@@ -25,6 +25,13 @@ def reconciled(tmp_path_factory, oracle_policies):
     policies, holdings = oracle_policies
     policies.write_csv(path.parent / "policies.csv")
     holdings.write_csv(path.parent / "policy_funds.csv")
+    caps = path.parent / "basis" / "ul_riy_caps.csv"
+    pl.read_csv(caps).with_columns(
+        pl.when((pl.col("year") == 11) & (pl.col("key") == 0))
+        .then(0.01)
+        .otherwise(pl.col("value"))
+        .alias("value")
+    ).write_csv(caps)
     config = json.loads(path.read_text())
     config["Output_seriatim_cf_flag"] = 1
     path.write_text(json.dumps(config))
@@ -80,6 +87,7 @@ def test_oracle_book_exercises_the_features(reconciled):
     _, results, _, _ = reconciled
     be = {number: data["be"] for number, data in results.items()}
     assert max(be["O1"]["addition_outgo"]) > 0
+    assert max(be["O1"]["residual_additions"]) > 0
     assert max(be["O2"]["partial_withdrawal_outgo"]) > 0
     assert max(be["O3"]["dpf_lockin_paid"]) > 0 and be["O3"]["D_begin"][1] == 1
     assert be["O4"]["R_begin"][1] == 1 and max(be["O4"]["expiries_R"]) > 0

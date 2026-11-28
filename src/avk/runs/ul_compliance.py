@@ -19,12 +19,12 @@ from avk.esg.library import flat
 from avk.model.data import ScenarioSet, Table
 from avk.outputs.sinks import CsvSink
 from avk.products.unit_linked.bindings import ASSET_CLASSES, CODE, MAX_FUND_SLOTS
+from avk.products.unit_linked.compliance_inputs import case_from_row, schedule_for
 from avk.products.unit_linked.illustration import (
     FEATURES,
     FIRST_MEASUREMENT_YEAR,
     Assessment,
     Case,
-    ChargeSchedule,
     Gross,
     assess,
     project,
@@ -40,78 +40,6 @@ TERMS = (10, 20, 30)
 FREQUENCIES = (1, 12)
 ENTRY_AGE = 35
 SEVERITY = {"pass": 0, "pass_with_additions": 1, "fail": 2, "design_fail": 3}
-SCALE_FIELDS = (
-    "premium_allocation_rate",
-    "admin_charge_monthly",
-    "loyalty_rate",
-    "booster_rate",
-    "disc_pct_low",
-    "disc_cap_low",
-    "disc_pct_high",
-    "disc_cap_high",
-)
-
-
-def _column(table: Table, key: object) -> tuple[float, ...]:
-    """The values of a year or age table in the column of `key`."""
-    keys = list(table.axes[1].keys)
-    if key not in keys:
-        raise InputError(f"{table.name}: no column {key!r}")
-    return tuple(float(v) for v in table.values[:, keys.index(key)])
-
-
-def schedule_for(
-    tables: Mapping[str, Table], variant_id: int, regime_id: int, charge_column: int
-) -> ChargeSchedule:
-    """The per-year charge arrays of one variant and regime, and the mortality charges of a
-    charge column, from the run's bound tables."""
-    scales = {
-        name: _column(tables[f"ul_charge_scales/{name}"], variant_id) for name in SCALE_FIELDS
-    }
-    return ChargeSchedule(
-        pac_rate=scales["premium_allocation_rate"],
-        admin=scales["admin_charge_monthly"],
-        loyalty_rate=scales["loyalty_rate"],
-        booster_rate=scales["booster_rate"],
-        disc_pct_low=scales["disc_pct_low"],
-        disc_cap_low=scales["disc_cap_low"],
-        disc_pct_high=scales["disc_pct_high"],
-        disc_cap_high=scales["disc_cap_high"],
-        riy_cap=_column(tables["ul_riy_caps"], regime_id),
-        mortality_per_mille=_column(tables["mortality_charges_ul"], charge_column),
-    )
-
-
-def case_from_row(row: Mapping[str, Any], tables: Mapping[str, Table], label: str = "") -> Case:
-    """A case from one prepared model point (the engine's field contract), as sold: the
-    contract terms, the variant's features and the funds that receive premiums."""
-    slots = [
-        (float(row[f"Fund_{k}_Allocation"]), float(row[f"Fund_{k}_FMC"]))
-        for k in range(1, MAX_FUND_SLOTS + 1)
-        if float(row[f"Fund_{k}_Allocation"]) > 0
-    ]
-    if not slots:
-        raise InputError(f"{label or row.get('Policy_Number')}: no fund receives premiums")
-    return Case(
-        term_years=int(row["Policy_Term"]),
-        payment_years=int(row["Premium_Payment_Term"]),
-        frequency=int(row["Premium_Frequency"]),
-        instalment=float(row["Instalment_Premium"]),
-        annualised_premium=float(row["Annualised_Premium"]),
-        instalments_payable=int(row["Instalments_Payable"]),
-        sum_assured=float(row["Sum_Assured"]),
-        entry_age=int(row["Age_at_Entry"]),
-        emr=float(row["EMR"]),
-        flat_extra=float(row["Flat_Extra"]),
-        flat_extra_months=int(row["Flat_Extra_Term_Months"]),
-        features={name: float(row[f"V_{name}"]) for name in FEATURES},
-        allocations=tuple(a for a, _ in slots),
-        fmcs=tuple(c for _, c in slots),
-        schedule=schedule_for(
-            tables, int(row["Variant_Id"]), int(row["Regime_Id"]), int(row["Charge_Column"])
-        ),
-        label=label or str(row.get("Policy_Number", "")),
-    )
 
 
 def library_gross(annual: float) -> Gross:
@@ -437,6 +365,14 @@ def ul_illustration(
     if found.height == 0:
         raise InputError(f"unknown policy {policy!r}")
     row = found.row(0, named=True)
+    highest_nav = row["V_highest_nav_start_month"] > 0 and any(
+        row[f"Fund_{k}_Guarantee_Type"] == 1 for k in range(1, MAX_FUND_SLOTS + 1)
+    )
+    if row["V_topup_on"] or row["Strategy_Id"] or highest_nav:
+        raise InputError(
+            "UNIT_LINKED benefit illustration does not support top-ups, fund strategies "
+            "or highest-NAV guarantees."
+        )
     case = _eligible_case(row, report.tables)
     rows: list[dict[str, Any]] = []
     for gross in grosses:

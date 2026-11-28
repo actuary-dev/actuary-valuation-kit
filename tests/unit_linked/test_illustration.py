@@ -1,6 +1,7 @@
 """Single-life projection, net yield and reduction in yield (RIY), checked by hand."""
 
 import numpy as np
+import polars as pl
 import pytest
 
 from avk.products.unit_linked.bindings import ASSET_CLASSES
@@ -263,16 +264,25 @@ def test_projection_reconciles_with_the_engine_per_life(
         **{f"Fund_{k}_Alpha": 0.0 for k in range(1, 6)},
         **overrides,
     }
-    model, frame = ul_projection(
+    # This test restarts the case at issue. Rebase the prepared schedule to that
+    # date as well, so the engine and the illustration use the same fixed credits.
+    row = report.points.frame.row(index, named=True) | fields
+    case = case_from_row(row, report.tables)
+    solved = project(case, Gross.of(0.04), risk_charges=False, residual=True)
+    credits = solved.year_end(solved.residual)
+    schedule = np.zeros(report.config.projection_term)
+    schedule[: len(credits)] = credits
+    fields["RIY_Residual_Schedule"] = pl.Series(
+        schedule[None, :], dtype=pl.Array(pl.Float64, len(schedule))
+    )
+    model, _ = ul_projection(
         index,
         scenario_overrides={
             f"ret_{asset}": np.full((1, horizon), monthly) for asset in ASSET_CLASSES
         },
         **fields,
     )
-    row = frame.row(0, named=True)
-    case = case_from_row(row, report.tables)
-    path = project(case, Gross.of(annual), risk_charges=True)
+    path = project(case, Gross.of(annual), risk_charges=True, credited=credits)
     be = model["be"]
     months = case.months
     steps = slice(1, months + 1)
@@ -286,6 +296,7 @@ def test_projection_reconciles_with_the_engine_per_life(
         "loyalty_pp": path.loyalty,
         "booster_pp": path.booster,
         "guaranteed_addition_pp": path.guaranteed_addition,
+        "residual_addition_pp": path.residual,
         "tpp_pp": path.premiums_to_date,
         "sar": path.sum_at_risk,
     }.items():

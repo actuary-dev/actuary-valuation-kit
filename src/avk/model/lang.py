@@ -166,7 +166,7 @@ def keymap(field: str, *, unknown: Unknown, above: Above) -> AxisRule:
 
 @dataclass(frozen=True)
 class Binding:
-    kind: Literal["tables", "params", "run_params", "scen_vars", "curves"]
+    kind: Literal["tables", "params", "run_params", "scen_vars", "curves", "policy_schedules"]
     name: str
     value: str | None = None
     axes: tuple[AxisRule, ...] = ()
@@ -191,6 +191,22 @@ class BasisBinding:
 
 def table(name: str, *, value: str | None = None, axes: tuple[AxisRule, ...]) -> Binding:
     return Binding("tables", name, value, axes)
+
+
+def policy_schedule(name: str, *, index: str) -> Binding:
+    """Read a zero-based schedule from the prepared model point by an integer formula.
+
+    Preparation supplies a fixed-width numeric array per policy. Lookups outside the
+    supplied schedule return zero.
+    """
+    return Binding(
+        "policy_schedules",
+        name,
+        axes=(
+            int_axis(index, below="zero_rows", above="zero"),
+            keymap(name, unknown="error", above="error"),
+        ),
+    )
 
 
 def param(name: str) -> Binding:

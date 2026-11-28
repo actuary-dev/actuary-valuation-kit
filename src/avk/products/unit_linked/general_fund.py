@@ -6,6 +6,7 @@ charges are deducted at the start of the month and earn a month's interest with 
 acquisition and maintenance expenses; the rest arrive or are paid at the month's end.
 """
 
+from avk.model.lang import if_, policy_schedule
 from avk.products.unit_linked.gf_interest import GeneralFundInterest
 
 
@@ -13,8 +14,11 @@ class GeneralFundCashflows(GeneralFundInterest):
     """Income, outgo and the net cashflow the general fund reserve funds."""
 
     REQUIRES = (
+        "A_begin",
         "acquisition_cost",
         "admin_income",
+        "allocation_total",
+        "anniversary",
         "charge_income",
         "claim_expenses",
         "dpf_fmc",
@@ -25,13 +29,30 @@ class GeneralFundCashflows(GeneralFundInterest):
         "mc_income",
         "non_unit_benefit_outgo",
         "pac_income",
+        "policy_year",
         "rpu_fmc_total",
         "switch_charge_income",
     )
+    riy_schedule = policy_schedule("RIY_Residual_Schedule", index="riy_schedule_index")
+
+    def riy_schedule_index(self, t):
+        """Zero-based number of the future anniversary relative to the valuation date."""
+        return self.policy_year(t) - self.policy.Duration_in_Months // 12 - 1
+
+    def residual_addition_pp(self, t):
+        """End-of-month RIY credit per opening active life."""
+        return if_(
+            self.policy.V_riy_additions_on == 1
+            and self.anniversary(t)
+            and self.A_begin(t) > 0
+            and self.allocation_total(t) > 0,
+            self.riy_schedule[self.riy_schedule_index(t)],
+            0.0,
+        )
 
     def residual_additions(self, t):
-        """Reduction-in-yield residual additions: none until phase P3 replaces this."""
-        return 0.0
+        """Expected general-fund outgo for the reduction-in-yield credit."""
+        return self.A_begin(t) * self.residual_addition_pp(t)
 
     def charges_start(self, t):
         """Charges deducted at the start of the month: allocation, administration,

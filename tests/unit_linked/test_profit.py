@@ -126,6 +126,35 @@ def test_guarantee_variant_uses_the_with_guarantee_factors(ul_projection):
     )
 
 
+@pytest.mark.parametrize(
+    ("gmmb", "window", "fund_type", "uses_guarantee_factors"),
+    [(1, 0, 0, True), (0, 120, 1, True), (0, 0, 1, False), (0, 120, 2, False)],
+)
+def test_capital_guarantee_classification(
+    ul_projection, gmmb, window, fund_type, uses_guarantee_factors
+):
+    model, _ = ul_projection(
+        2,
+        V_gmmb_on=gmmb,
+        V_highest_nav_start_month=window,
+        Fund_5_Guarantee_Type=fund_type,
+        mc_params={"sar_capital_factor_guarantee": 0.013},
+    )
+    data = model["mc"]
+    params = model.params("mc")
+    suffix = "guarantee" if uses_guarantee_factors else "no_guarantee"
+    ratio = params["target_capital_ratio"]
+    reserves = data("capital_reserves")[1] + data("unit_reserve")[1]
+    sar = data("sum_at_risk")[1]
+    assert reserves > 0 and sar > 0
+    assert data("part1_sm")[1] == pytest.approx(
+        params[f"reserve_capital_factor_{suffix}"] * reserves * ratio, rel=1e-12
+    )
+    assert data("part2_sm")[1] == pytest.approx(
+        params[f"sar_capital_factor_{suffix}"] * sar * ratio, rel=1e-12
+    )
+
+
 def test_capital_is_zero_at_valuation_and_stops_after_maturity(ul_projection):
     model, frame = ul_projection()
     for basis in ("be", "mc"):

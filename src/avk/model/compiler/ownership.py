@@ -16,6 +16,7 @@ KINDS = {
     "run_params": "run_param",
     "scen_vars": "scen",
     "curves": "curve",
+    "policy_schedules": "policy schedule",
 }
 
 
@@ -156,7 +157,7 @@ def check(composition: Composition) -> Resolved:
                     )
             if isinstance(value, lang.Binding) and value.kind == "curves":
                 curves.setdefault(value.name, declared)
-            if isinstance(value, lang.Binding) and value.kind == "tables":
+            if isinstance(value, lang.Binding) and value.kind in ("tables", "policy_schedules"):
                 seen = tables.setdefault(value.name, (value, declared))
                 if seen[0] != value:
                     raise _binding_error(

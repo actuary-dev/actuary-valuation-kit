@@ -25,6 +25,7 @@ ROLL_COLUMNS = (
     "dpf_credited_return",
     "dpf_fmc",
     "lives_end",
+    "residual_additions",
     "rpu_deduction_total",
     "rpu_fmc_total",
     "unit_exit_benefits",
@@ -69,6 +70,7 @@ def unit_roll(data):
         + paid_up_growth
         - fmc
         + data("additions_pp") * active
+        + data("residual_additions")
         - data("unit_exit_benefits")
         - data("disc_charge_income")
         + data("dpf_credited_return")

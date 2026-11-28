@@ -16,6 +16,7 @@ from avk.runs.config import load_run_config as load_run_config
 from avk.runs.context import RunResult as RunResult
 from avk.runs.registry import run as run_config
 from avk.runs.scenario_statistics import tvog as tvog
+from avk.runs.scenario_statistics import ul_tvog as ul_tvog
 from avk.runs.ul_compliance import AdditionsReport as AdditionsReport
 from avk.runs.ul_compliance import ComplianceReport as ComplianceReport
 from avk.runs.ul_compliance import Illustration as Illustration

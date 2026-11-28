@@ -462,3 +462,33 @@ def oracle_book() -> tuple[pl.DataFrame, pl.DataFrame]:
 @pytest.fixture(scope="session")
 def oracle_policies():
     return oracle_book()
+
+
+@pytest.fixture(scope="module")
+def breach_run(tmp_path_factory):
+    """The six-policy book with UL6 (single premium) cut to 109,000, so its charges breach the
+    caps from the seventh policy year and residual additions are needed."""
+    from avk.demo.generate import generate
+
+    path = generate(tmp_path_factory.mktemp("ul-breach"), "UNIT_LINKED", 6, 209)
+    policies, holdings = valid_book()
+    is_six = pl.col("Policy Number") == "UL6"
+    policies = policies.with_columns(
+        *(
+            pl.when(is_six).then(value).otherwise(pl.col(name)).alias(name)
+            for name, value in (
+                ("Annualised Premium", 109_000.0),
+                ("Premiums Paid To Date", 109_000.0),
+                ("Sum Assured", 150_000.0),
+            )
+        )
+    )
+    holdings = holdings.with_columns(
+        pl.when(pl.col("Policy Number") == "UL6")
+        .then(109_000.0)
+        .otherwise(pl.col("Premiums Allocated To Fund"))
+        .alias("Premiums Allocated To Fund")
+    )
+    policies.write_csv(path.parent / "policies.csv")
+    holdings.write_csv(path.parent / "policy_funds.csv")
+    return path

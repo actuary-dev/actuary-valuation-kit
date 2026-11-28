@@ -63,6 +63,7 @@ class Basis:
     variants: dict[str, dict[str, float]]
     regimes: dict[int, dict[str, float]]
     scales: dict[str, dict[tuple[int, int], float]]
+    riy_caps: dict[tuple[int, int], float]
     mortality: dict[tuple[int, int], float]
     charges: dict[tuple[int, int], float]
     lapse: dict[tuple[int, int], float]
@@ -124,6 +125,7 @@ class Basis:
             variants,
             regimes,
             scales,
+            {(r["year"], r["key"]): r["value"] for r in frame("ul_riy_caps").iter_rows(named=True)},
             by_age("mortality", MORTALITY_FIELDS),
             by_age("mortality_charges_ul", CHARGE_FIELDS),
             by_channel("lapse_rates_ul"),
@@ -260,7 +262,75 @@ class Policy:
         )
 
 
-def project_basis(p: Policy, b: Basis, basis: str, horizon: int) -> dict[str, list[float]]:
+def residual_credits(p: Policy, b: Basis) -> dict[int, float]:
+    """Independently roll the 4% base contract from issue and solve each anniversary."""
+    variant = p.variant
+    allocation = sum(slot["allocation"] for slot in p.slots)
+    if not variant["riy_additions_on"] or p.status != 0 or not allocation:
+        return {}
+    weights = [s["allocation"] / allocation for s in p.slots]
+    factors = [(1.04 * (1 - s["fmc"])) ** (1 / 12) for s in p.slots]
+    values = [0.0] * len(weights)
+    paid_months = []
+    credits = {}
+    variant_id, regime_id = int(variant["variant_id"]), int(variant["regime_id"])
+    for year in range(1, p.term + 1):
+        if year > 1 and variant["auto_rebalance"]:
+            values = [sum(values) * w for w in weights]
+        average = 0.0
+        for month_in_year in range(12):
+            month = 12 * (year - 1) + month_in_year + 1
+            due = (
+                (month == 1)
+                if p.frequency == 0
+                else (year <= p.ppt and month_in_year % (12 // p.frequency) == 0)
+            )
+            if due:
+                paid_months.append(month)
+                pac = clamp_year(b.scales["premium_allocation_rate"], year, variant_id)
+                values = [
+                    val + w * p.instalment * (1 - pac)
+                    for val, w in zip(values, weights, strict=True)
+                ]
+            fund = sum(values)
+            admin = clamp_year(b.scales["admin_charge_monthly"], year, variant_id)
+            admin *= (1 + variant["admin_escalation"]) ** (year - 1)
+            net = max(fund - admin, 0)
+            if month_in_year == 11:
+                average += net / 12
+                addition = variant["guaranteed_addition_rate"] * p.annual_premium
+                full = len(paid_months) >= min(max(1, year * p.frequency), p.instalments_payable)
+                if (
+                    variant["loyalty_on"]
+                    and year >= variant["loyalty_start_year"]
+                    and (full or not variant["loyalty_requires_full_premiums"])
+                ):
+                    rate = clamp_year(b.scales["loyalty_rate"], year, variant_id)
+                    addition += rate * (
+                        average if variant["loyalty_basis"] == 1 else p.annual_premium
+                    )
+                addition += clamp_year(b.scales["booster_rate"], year, variant_id) * average
+                net += addition
+            values = [
+                net * (val / fund if fund else w) * factor
+                for val, w, factor in zip(values, weights, factors, strict=True)
+            ]
+            if month_in_year < 11:
+                average += sum(values) / 12
+        if year >= 6:
+            cap = clamp_year(b.riy_caps, year, regime_id)
+            target = sum(
+                p.instalment * (1.04 - cap) ** (year - (month - 1) / 12) for month in paid_months
+            )
+            credit = max(target - sum(values), 0.0)
+            credits[year] = credit
+            values = [val + w * credit for val, w in zip(values, weights, strict=True)]
+    return credits
+
+
+def project_basis(
+    p: Policy, b: Basis, basis: str, horizon: int, credits: dict[int, float]
+) -> dict[str, list[float]]:
     """Every monthly quantity of one basis, forward then backward."""
     v, par = p.variant, b.params
     reserving = basis == "reserving"
@@ -446,7 +516,9 @@ def project_basis(p: Policy, b: Basis, basis: str, horizon: int) -> dict[str, li
         ]
         grown = [(after_charges[k] + additions_k[k]) * (1 + rates_k[k]) for k in range(n)]
         fmc_k = [grown[k] * fmc_rates[k] for k in range(n)]
-        close = [grown[k] - fmc_k[k] for k in range(n)]
+        residual_pp = credits.get(py, 0.0) if anniversary and has_A else 0.0
+        residual = A_begin * residual_pp
+        close = [grown[k] - fmc_k[k] + residual_pp * weights[k] for k in range(n)]
         fund_close = sum(close)
         fund_growth = sum((after_charges[k] + additions_k[k]) * rates_k[k] for k in range(n))
         fund_fmc = sum(fmc_k)
@@ -601,11 +673,18 @@ def project_basis(p: Policy, b: Basis, basis: str, horizon: int) -> dict[str, li
         expense = renewal + fund_expenses
         interest = (charges_start - acquisition - expense) * gf_rate[t] * (t > 0)
         net_cashflows = -(
-            charges - acquisition - expense - claim_expenses - non_unit_benefits + interest
+            charges
+            - acquisition
+            - expense
+            - claim_expenses
+            - non_unit_benefits
+            - residual
+            + interest
         ) * (t > 0)
         unit_profit = (
             A_begin * allocated_pp
             + additions
+            + residual
             + A_begin * fund_growth
             + rpu_growth
             + dpf_credited
@@ -674,7 +753,7 @@ def project_basis(p: Policy, b: Basis, basis: str, horizon: int) -> dict[str, li
             ("addition_outgo", additions),
             ("dpf_guarantee_cost", dpf_guarantee_cost),
             ("non_unit_benefit_outgo", non_unit_benefits),
-            ("residual_additions", 0.0),
+            ("residual_additions", residual),
             ("commissions", commissions),
             ("initial_expense", initial),
             ("renewal_expenses", renewal),
@@ -773,7 +852,8 @@ def project(p: Policy, b: Basis, horizon: int) -> dict[str | None, dict[str, lis
     """Every basis, then capital, the best-estimate profit chain and MCEV."""
     par = b.params
     tax, transfer = par["Tax Rate"], par["profit_transfer_rate"]
-    data = {basis: project_basis(p, b, basis, horizon) for basis in BASES}
+    credits = residual_credits(p, b)
+    data = {basis: project_basis(p, b, basis, horizon, credits) for basis in BASES}
     reserve_pp = data["reserving"]["non_unit_reserve_pp"]
     for basis in BASES:
         data[basis].update(capital(p, b, data[basis], reserve_pp))

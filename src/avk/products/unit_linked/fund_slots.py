@@ -26,6 +26,7 @@ class FundSlots(Component):
         "age",
         "policy_year",
         "policy_month",
+        "residual_addition_pp",
     )
     fund_return_margin = param("fund_return_margin")
     mc_fund_return_source = param("mc_fund_return_source")
@@ -307,9 +308,13 @@ class FundSlots(Component):
         """Fund management charge for active slot 1."""
         return self.fund_1_grown(t) * self.fund_1_fmc_rate(t)
 
+    def fund_1_residual_addition(self, t):
+        """End-of-month residual credit allocated to active slot 1."""
+        return self.residual_addition_pp(t) * self.fund_1_allocation(t)
+
     def fund_1_close(self, t):
         """Closing active value of slot 1 before expected exits."""
-        return self.fund_1_grown(t) - self.fund_1_fmc(t)
+        return self.fund_1_grown(t) - self.fund_1_fmc(t) + self.fund_1_residual_addition(t)
 
     def fund_1_topup_close(self, t):
         """Closing value of tagged top-up units before expected exits."""
@@ -369,7 +374,12 @@ class FundSlots(Component):
         return if_(
             self.fund_1_nav_excess_per_unit(t) > 0 and self.fund_1_nav_open(t) > 0,
             self.fund_1_nav_excess_per_unit(t)
-            * ((self.fund_1_after_charges(t) + self.fund_1_additions(t)) / self.fund_1_nav_open(t)),
+            * (
+                (self.fund_1_after_charges(t) + self.fund_1_additions(t)) / self.fund_1_nav_open(t)
+                + if_(
+                    self.fund_1_nav(t) > 0, self.fund_1_residual_addition(t) / self.fund_1_nav(t), 0
+                )
+            ),
             0,
         )
 
@@ -612,9 +622,13 @@ class FundSlots(Component):
         """Fund management charge for active slot 2."""
         return self.fund_2_grown(t) * self.fund_2_fmc_rate(t)
 
+    def fund_2_residual_addition(self, t):
+        """End-of-month residual credit allocated to active slot 2."""
+        return self.residual_addition_pp(t) * self.fund_2_allocation(t)
+
     def fund_2_close(self, t):
         """Closing active value of slot 2 before expected exits."""
-        return self.fund_2_grown(t) - self.fund_2_fmc(t)
+        return self.fund_2_grown(t) - self.fund_2_fmc(t) + self.fund_2_residual_addition(t)
 
     def fund_2_topup_close(self, t):
         """Closing value of tagged top-up units before expected exits."""
@@ -674,7 +688,12 @@ class FundSlots(Component):
         return if_(
             self.fund_2_nav_excess_per_unit(t) > 0 and self.fund_2_nav_open(t) > 0,
             self.fund_2_nav_excess_per_unit(t)
-            * ((self.fund_2_after_charges(t) + self.fund_2_additions(t)) / self.fund_2_nav_open(t)),
+            * (
+                (self.fund_2_after_charges(t) + self.fund_2_additions(t)) / self.fund_2_nav_open(t)
+                + if_(
+                    self.fund_2_nav(t) > 0, self.fund_2_residual_addition(t) / self.fund_2_nav(t), 0
+                )
+            ),
             0,
         )
 
@@ -917,9 +936,13 @@ class FundSlots(Component):
         """Fund management charge for active slot 3."""
         return self.fund_3_grown(t) * self.fund_3_fmc_rate(t)
 
+    def fund_3_residual_addition(self, t):
+        """End-of-month residual credit allocated to active slot 3."""
+        return self.residual_addition_pp(t) * self.fund_3_allocation(t)
+
     def fund_3_close(self, t):
         """Closing active value of slot 3 before expected exits."""
-        return self.fund_3_grown(t) - self.fund_3_fmc(t)
+        return self.fund_3_grown(t) - self.fund_3_fmc(t) + self.fund_3_residual_addition(t)
 
     def fund_3_topup_close(self, t):
         """Closing value of tagged top-up units before expected exits."""
@@ -979,7 +1002,12 @@ class FundSlots(Component):
         return if_(
             self.fund_3_nav_excess_per_unit(t) > 0 and self.fund_3_nav_open(t) > 0,
             self.fund_3_nav_excess_per_unit(t)
-            * ((self.fund_3_after_charges(t) + self.fund_3_additions(t)) / self.fund_3_nav_open(t)),
+            * (
+                (self.fund_3_after_charges(t) + self.fund_3_additions(t)) / self.fund_3_nav_open(t)
+                + if_(
+                    self.fund_3_nav(t) > 0, self.fund_3_residual_addition(t) / self.fund_3_nav(t), 0
+                )
+            ),
             0,
         )
 
@@ -1222,9 +1250,13 @@ class FundSlots(Component):
         """Fund management charge for active slot 4."""
         return self.fund_4_grown(t) * self.fund_4_fmc_rate(t)
 
+    def fund_4_residual_addition(self, t):
+        """End-of-month residual credit allocated to active slot 4."""
+        return self.residual_addition_pp(t) * self.fund_4_allocation(t)
+
     def fund_4_close(self, t):
         """Closing active value of slot 4 before expected exits."""
-        return self.fund_4_grown(t) - self.fund_4_fmc(t)
+        return self.fund_4_grown(t) - self.fund_4_fmc(t) + self.fund_4_residual_addition(t)
 
     def fund_4_topup_close(self, t):
         """Closing value of tagged top-up units before expected exits."""
@@ -1284,7 +1316,12 @@ class FundSlots(Component):
         return if_(
             self.fund_4_nav_excess_per_unit(t) > 0 and self.fund_4_nav_open(t) > 0,
             self.fund_4_nav_excess_per_unit(t)
-            * ((self.fund_4_after_charges(t) + self.fund_4_additions(t)) / self.fund_4_nav_open(t)),
+            * (
+                (self.fund_4_after_charges(t) + self.fund_4_additions(t)) / self.fund_4_nav_open(t)
+                + if_(
+                    self.fund_4_nav(t) > 0, self.fund_4_residual_addition(t) / self.fund_4_nav(t), 0
+                )
+            ),
             0,
         )
 
@@ -1527,9 +1564,13 @@ class FundSlots(Component):
         """Fund management charge for active slot 5."""
         return self.fund_5_grown(t) * self.fund_5_fmc_rate(t)
 
+    def fund_5_residual_addition(self, t):
+        """End-of-month residual credit allocated to active slot 5."""
+        return self.residual_addition_pp(t) * self.fund_5_allocation(t)
+
     def fund_5_close(self, t):
         """Closing active value of slot 5 before expected exits."""
-        return self.fund_5_grown(t) - self.fund_5_fmc(t)
+        return self.fund_5_grown(t) - self.fund_5_fmc(t) + self.fund_5_residual_addition(t)
 
     def fund_5_topup_close(self, t):
         """Closing value of tagged top-up units before expected exits."""
@@ -1589,7 +1630,12 @@ class FundSlots(Component):
         return if_(
             self.fund_5_nav_excess_per_unit(t) > 0 and self.fund_5_nav_open(t) > 0,
             self.fund_5_nav_excess_per_unit(t)
-            * ((self.fund_5_after_charges(t) + self.fund_5_additions(t)) / self.fund_5_nav_open(t)),
+            * (
+                (self.fund_5_after_charges(t) + self.fund_5_additions(t)) / self.fund_5_nav_open(t)
+                + if_(
+                    self.fund_5_nav(t) > 0, self.fund_5_residual_addition(t) / self.fund_5_nav(t), 0
+                )
+            ),
             0,
         )
 
@@ -1624,6 +1670,16 @@ class FundSlots(Component):
             self.fund_5_nav_excess_per_unit(t)
             * (self.rpu_5_after_charges(t) / self.fund_5_nav_open(t)),
             0,
+        )
+
+    def highest_nav_on(self, t):
+        """Whether any held slot carries a highest-NAV guarantee."""
+        return (
+            self.fund_1_highest_nav_on(t)
+            or self.fund_2_highest_nav_on(t)
+            or self.fund_3_highest_nav_on(t)
+            or self.fund_4_highest_nav_on(t)
+            or self.fund_5_highest_nav_on(t)
         )
 
     def nav_excess_A_pp(self, t):
