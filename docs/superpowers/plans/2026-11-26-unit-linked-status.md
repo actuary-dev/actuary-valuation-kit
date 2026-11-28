@@ -244,4 +244,12 @@ merged, blocked.
   UL saved valuation regenerated: 68 of 210 columns move; premiums, decrements and unit
   reserves do not. Step 0: BE general-fund DCF +1.39m, reserving +1.01m, MC `gf_bel` and
   BEL +0.94m, PVFP -0.79m, VIF -0.79m, CRNHR +193, FCC +47. Unit-segment profit stays
-  nil (largest 3.5e-7).
+  nil (largest 3.5e-7). Default suite 632 passed, slow suite 9 passed; pushed as 5dc1594.
+- 2026-11-29 feature/unit-linked merged into ul/p5-ifrs17 in `C:\avkwt\p5` (f7ca8ac).
+  Conflicts kept both sides; the DPF equity shock now applies in every invested month
+  (engine and oracle). Orchestrator's focused run: 31 passed, including the VFA identity
+  tests that failed before the timing fixes. The only failure is the uncaptured capital
+  saved mode. The 10k StressCapital run completed inside nine minutes. P5 Codex resumed
+  with `C:\avkwt\prompts\p5-resume.md` (log `C:\avkwt\logs\p5-resume-*`).
+  Noted for later: the optional highest-NAV output column lacks the `cashflows_` prefix
+  of the default UL columns.
