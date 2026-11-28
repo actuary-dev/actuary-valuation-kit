@@ -25,6 +25,8 @@ from avk.model.ir import Call, ProductIR, walk
 
 DECORATOR = '_jit = numba.njit(error_model="numpy", cache=True)'
 DRIVER = 'numba.njit(error_model="numpy", cache=True, parallel=True)'
+# Bound the size of each function Numba's live-variable analysis sees.
+MAX_STAGE_COLUMNS = 160
 
 
 def _arguments(layout: Layout) -> str:
@@ -38,19 +40,34 @@ def _stage(ir: ProductIR, layout: Layout, index: int, part: str) -> list[str]:
     emitter = Stage(ir, layout, stage, part)
     if not emitter.members:
         return []
-    body = emitter.body()
     months = "range(M - 1, -1, -1)" if stage.direction == "backward" else "range(M)"
-    lines = [f"def stage_{index}{part}(oi, od, s0, ns, i, {_arguments(layout)}):"]
-    lines += [f"    f{j} = fld[{j}, i]" for j in range(len(layout.fields))]
-    lines += [f"    k{j} = key[{j}, i]" for j in range(len(layout.keymaps))]
-    lines += [f"    p{j} = prm[{j}]" for j in range(len(layout.params) + len(layout.run_params))]
+    name = f"stage_{index}{part}"
+    args = _arguments(layout)
+    loads = [f"    f{j} = fld[{j}, i]" for j in range(len(layout.fields))]
+    loads += [f"    k{j} = key[{j}, i]" for j in range(len(layout.keymaps))]
+    loads += [f"    p{j} = prm[{j}]" for j in range(len(layout.params) + len(layout.run_params))]
+    lines = [f"def {name}(oi, od, s0, ns, i, {args}):"]
+    helpers: list[str] = []
+    if len(emitter.members) > MAX_STAGE_COLUMNS:
+        step_args = f"oi, od, s0, i, t, tf{', u' if part == 'd' else ''}, {args}"
+        body = []
+        for start in range(0, len(emitter.members), MAX_STAGE_COLUMNS):
+            step = f"{name}_step_{start // MAX_STAGE_COLUMNS}"
+            members = emitter.members[start : start + MAX_STAGE_COLUMNS]
+            helpers += ["", "", f"def {step}({step_args}):", *loads]
+            helpers += [f"    {line}" for line in emitter.body(members)]
+            helpers.append(f"{step} = _jit({step})")
+            body.append(f"{step}({step_args})")
+    else:
+        lines += loads
+        body = emitter.body(emitter.members)
     lines += [f"    for t in {months}:", "        tf = float(t)"]
     if part == "d":
         lines += ["        for u in range(ns):"]
         lines += [f"            {line}" for line in body]
     else:
         lines += [f"        {line}" for line in body]
-    return ["", "", *lines, f"stage_{index}{part} = _jit(stage_{index}{part})"]
+    return [*helpers, "", "", *lines, f"{name} = _jit({name})"]
 
 
 def emit(ir: ProductIR) -> tuple[str, Layout]:

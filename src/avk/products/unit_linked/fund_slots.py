@@ -14,6 +14,7 @@ class FundSlots(Component):
         "active_retention",
         "additions_pp",
         "allocated_pp",
+        "invested",
         "live",
         "maturity",
         "rpu_retention",
@@ -26,6 +27,7 @@ class FundSlots(Component):
         "age",
         "policy_year",
         "policy_month",
+        "residual_addition_pp",
     )
     fund_return_margin = param("fund_return_margin")
     mc_fund_return_source = param("mc_fund_return_source")
@@ -306,12 +308,14 @@ class FundSlots(Component):
 
     def fund_1_growth_rate(self, t):
         """Gross investment return for slot 1."""
-        return self.fund_1_market_return(t) * self.live(t)
+        return self.fund_1_market_return(t) * self.invested(t)
 
     @on("reserving", overrides="fund_1_growth_rate")
     def fund_1_reserving_growth_rate(self, t):
         """Slot 1's return including the reserving margin."""
-        return ((1 + self.fund_1_market_return(t)) * self.fund_return_factor(t) - 1) * self.live(t)
+        return (
+            (1 + self.fund_1_market_return(t)) * self.fund_return_factor(t) - 1
+        ) * self.invested(t)
 
     @on("mc", overrides="fund_1_growth_rate")
     def fund_1_mc_growth_rate(self, t):
@@ -320,7 +324,7 @@ class FundSlots(Component):
             self.mc_fund_return_source == 0,
             self.reference_forward[t],
             self.fund_1_market_return(t),
-        ) * self.live(t)
+        ) * self.invested(t)
 
     def fund_1_additions(self, t):
         """Slot 1's share of the active anniversary additions."""
@@ -338,15 +342,19 @@ class FundSlots(Component):
 
     def fund_1_fmc_rate(self, t):
         """Monthly fund management charge rate for slot 1."""
-        return (1 - (1 - self.policy.Fund_1_FMC) ** (1 / 12)) * self.live(t)
+        return (1 - (1 - self.policy.Fund_1_FMC) ** (1 / 12)) * self.invested(t)
 
     def fund_1_fmc(self, t):
         """Fund management charge for active slot 1."""
         return self.fund_1_grown(t) * self.fund_1_fmc_rate(t)
 
+    def fund_1_residual_addition(self, t):
+        """End-of-month residual credit allocated to active slot 1."""
+        return self.residual_addition_pp(t) * self.fund_1_allocation(t)
+
     def fund_1_close(self, t):
         """Closing active value of slot 1 before expected exits."""
-        return self.fund_1_grown(t) - self.fund_1_fmc(t)
+        return self.fund_1_grown(t) - self.fund_1_fmc(t) + self.fund_1_residual_addition(t)
 
     def fund_1_topup_close(self, t):
         """Closing value of tagged top-up units before expected exits."""
@@ -410,7 +418,12 @@ class FundSlots(Component):
         return if_(
             self.fund_1_nav_excess_per_unit(t) > 0 and self.fund_1_nav_open(t) > 0,
             self.fund_1_nav_excess_per_unit(t)
-            * ((self.fund_1_after_charges(t) + self.fund_1_additions(t)) / self.fund_1_nav_open(t)),
+            * (
+                (self.fund_1_after_charges(t) + self.fund_1_additions(t)) / self.fund_1_nav_open(t)
+                + if_(
+                    self.fund_1_nav(t) > 0, self.fund_1_residual_addition(t) / self.fund_1_nav(t), 0
+                )
+            ),
             0,
         )
 
@@ -651,12 +664,14 @@ class FundSlots(Component):
 
     def fund_2_growth_rate(self, t):
         """Gross investment return for slot 2."""
-        return self.fund_2_market_return(t) * self.live(t)
+        return self.fund_2_market_return(t) * self.invested(t)
 
     @on("reserving", overrides="fund_2_growth_rate")
     def fund_2_reserving_growth_rate(self, t):
         """Slot 2's return including the reserving margin."""
-        return ((1 + self.fund_2_market_return(t)) * self.fund_return_factor(t) - 1) * self.live(t)
+        return (
+            (1 + self.fund_2_market_return(t)) * self.fund_return_factor(t) - 1
+        ) * self.invested(t)
 
     @on("mc", overrides="fund_2_growth_rate")
     def fund_2_mc_growth_rate(self, t):
@@ -665,7 +680,7 @@ class FundSlots(Component):
             self.mc_fund_return_source == 0,
             self.reference_forward[t],
             self.fund_2_market_return(t),
-        ) * self.live(t)
+        ) * self.invested(t)
 
     def fund_2_additions(self, t):
         """Slot 2's share of the active anniversary additions."""
@@ -683,15 +698,19 @@ class FundSlots(Component):
 
     def fund_2_fmc_rate(self, t):
         """Monthly fund management charge rate for slot 2."""
-        return (1 - (1 - self.policy.Fund_2_FMC) ** (1 / 12)) * self.live(t)
+        return (1 - (1 - self.policy.Fund_2_FMC) ** (1 / 12)) * self.invested(t)
 
     def fund_2_fmc(self, t):
         """Fund management charge for active slot 2."""
         return self.fund_2_grown(t) * self.fund_2_fmc_rate(t)
 
+    def fund_2_residual_addition(self, t):
+        """End-of-month residual credit allocated to active slot 2."""
+        return self.residual_addition_pp(t) * self.fund_2_allocation(t)
+
     def fund_2_close(self, t):
         """Closing active value of slot 2 before expected exits."""
-        return self.fund_2_grown(t) - self.fund_2_fmc(t)
+        return self.fund_2_grown(t) - self.fund_2_fmc(t) + self.fund_2_residual_addition(t)
 
     def fund_2_topup_close(self, t):
         """Closing value of tagged top-up units before expected exits."""
@@ -755,7 +774,12 @@ class FundSlots(Component):
         return if_(
             self.fund_2_nav_excess_per_unit(t) > 0 and self.fund_2_nav_open(t) > 0,
             self.fund_2_nav_excess_per_unit(t)
-            * ((self.fund_2_after_charges(t) + self.fund_2_additions(t)) / self.fund_2_nav_open(t)),
+            * (
+                (self.fund_2_after_charges(t) + self.fund_2_additions(t)) / self.fund_2_nav_open(t)
+                + if_(
+                    self.fund_2_nav(t) > 0, self.fund_2_residual_addition(t) / self.fund_2_nav(t), 0
+                )
+            ),
             0,
         )
 
@@ -996,12 +1020,14 @@ class FundSlots(Component):
 
     def fund_3_growth_rate(self, t):
         """Gross investment return for slot 3."""
-        return self.fund_3_market_return(t) * self.live(t)
+        return self.fund_3_market_return(t) * self.invested(t)
 
     @on("reserving", overrides="fund_3_growth_rate")
     def fund_3_reserving_growth_rate(self, t):
         """Slot 3's return including the reserving margin."""
-        return ((1 + self.fund_3_market_return(t)) * self.fund_return_factor(t) - 1) * self.live(t)
+        return (
+            (1 + self.fund_3_market_return(t)) * self.fund_return_factor(t) - 1
+        ) * self.invested(t)
 
     @on("mc", overrides="fund_3_growth_rate")
     def fund_3_mc_growth_rate(self, t):
@@ -1010,7 +1036,7 @@ class FundSlots(Component):
             self.mc_fund_return_source == 0,
             self.reference_forward[t],
             self.fund_3_market_return(t),
-        ) * self.live(t)
+        ) * self.invested(t)
 
     def fund_3_additions(self, t):
         """Slot 3's share of the active anniversary additions."""
@@ -1028,15 +1054,19 @@ class FundSlots(Component):
 
     def fund_3_fmc_rate(self, t):
         """Monthly fund management charge rate for slot 3."""
-        return (1 - (1 - self.policy.Fund_3_FMC) ** (1 / 12)) * self.live(t)
+        return (1 - (1 - self.policy.Fund_3_FMC) ** (1 / 12)) * self.invested(t)
 
     def fund_3_fmc(self, t):
         """Fund management charge for active slot 3."""
         return self.fund_3_grown(t) * self.fund_3_fmc_rate(t)
 
+    def fund_3_residual_addition(self, t):
+        """End-of-month residual credit allocated to active slot 3."""
+        return self.residual_addition_pp(t) * self.fund_3_allocation(t)
+
     def fund_3_close(self, t):
         """Closing active value of slot 3 before expected exits."""
-        return self.fund_3_grown(t) - self.fund_3_fmc(t)
+        return self.fund_3_grown(t) - self.fund_3_fmc(t) + self.fund_3_residual_addition(t)
 
     def fund_3_topup_close(self, t):
         """Closing value of tagged top-up units before expected exits."""
@@ -1100,7 +1130,12 @@ class FundSlots(Component):
         return if_(
             self.fund_3_nav_excess_per_unit(t) > 0 and self.fund_3_nav_open(t) > 0,
             self.fund_3_nav_excess_per_unit(t)
-            * ((self.fund_3_after_charges(t) + self.fund_3_additions(t)) / self.fund_3_nav_open(t)),
+            * (
+                (self.fund_3_after_charges(t) + self.fund_3_additions(t)) / self.fund_3_nav_open(t)
+                + if_(
+                    self.fund_3_nav(t) > 0, self.fund_3_residual_addition(t) / self.fund_3_nav(t), 0
+                )
+            ),
             0,
         )
 
@@ -1341,12 +1376,14 @@ class FundSlots(Component):
 
     def fund_4_growth_rate(self, t):
         """Gross investment return for slot 4."""
-        return self.fund_4_market_return(t) * self.live(t)
+        return self.fund_4_market_return(t) * self.invested(t)
 
     @on("reserving", overrides="fund_4_growth_rate")
     def fund_4_reserving_growth_rate(self, t):
         """Slot 4's return including the reserving margin."""
-        return ((1 + self.fund_4_market_return(t)) * self.fund_return_factor(t) - 1) * self.live(t)
+        return (
+            (1 + self.fund_4_market_return(t)) * self.fund_return_factor(t) - 1
+        ) * self.invested(t)
 
     @on("mc", overrides="fund_4_growth_rate")
     def fund_4_mc_growth_rate(self, t):
@@ -1355,7 +1392,7 @@ class FundSlots(Component):
             self.mc_fund_return_source == 0,
             self.reference_forward[t],
             self.fund_4_market_return(t),
-        ) * self.live(t)
+        ) * self.invested(t)
 
     def fund_4_additions(self, t):
         """Slot 4's share of the active anniversary additions."""
@@ -1373,15 +1410,19 @@ class FundSlots(Component):
 
     def fund_4_fmc_rate(self, t):
         """Monthly fund management charge rate for slot 4."""
-        return (1 - (1 - self.policy.Fund_4_FMC) ** (1 / 12)) * self.live(t)
+        return (1 - (1 - self.policy.Fund_4_FMC) ** (1 / 12)) * self.invested(t)
 
     def fund_4_fmc(self, t):
         """Fund management charge for active slot 4."""
         return self.fund_4_grown(t) * self.fund_4_fmc_rate(t)
 
+    def fund_4_residual_addition(self, t):
+        """End-of-month residual credit allocated to active slot 4."""
+        return self.residual_addition_pp(t) * self.fund_4_allocation(t)
+
     def fund_4_close(self, t):
         """Closing active value of slot 4 before expected exits."""
-        return self.fund_4_grown(t) - self.fund_4_fmc(t)
+        return self.fund_4_grown(t) - self.fund_4_fmc(t) + self.fund_4_residual_addition(t)
 
     def fund_4_topup_close(self, t):
         """Closing value of tagged top-up units before expected exits."""
@@ -1445,7 +1486,12 @@ class FundSlots(Component):
         return if_(
             self.fund_4_nav_excess_per_unit(t) > 0 and self.fund_4_nav_open(t) > 0,
             self.fund_4_nav_excess_per_unit(t)
-            * ((self.fund_4_after_charges(t) + self.fund_4_additions(t)) / self.fund_4_nav_open(t)),
+            * (
+                (self.fund_4_after_charges(t) + self.fund_4_additions(t)) / self.fund_4_nav_open(t)
+                + if_(
+                    self.fund_4_nav(t) > 0, self.fund_4_residual_addition(t) / self.fund_4_nav(t), 0
+                )
+            ),
             0,
         )
 
@@ -1686,12 +1732,14 @@ class FundSlots(Component):
 
     def fund_5_growth_rate(self, t):
         """Gross investment return for slot 5."""
-        return self.fund_5_market_return(t) * self.live(t)
+        return self.fund_5_market_return(t) * self.invested(t)
 
     @on("reserving", overrides="fund_5_growth_rate")
     def fund_5_reserving_growth_rate(self, t):
         """Slot 5's return including the reserving margin."""
-        return ((1 + self.fund_5_market_return(t)) * self.fund_return_factor(t) - 1) * self.live(t)
+        return (
+            (1 + self.fund_5_market_return(t)) * self.fund_return_factor(t) - 1
+        ) * self.invested(t)
 
     @on("mc", overrides="fund_5_growth_rate")
     def fund_5_mc_growth_rate(self, t):
@@ -1700,7 +1748,7 @@ class FundSlots(Component):
             self.mc_fund_return_source == 0,
             self.reference_forward[t],
             self.fund_5_market_return(t),
-        ) * self.live(t)
+        ) * self.invested(t)
 
     def fund_5_additions(self, t):
         """Slot 5's share of the active anniversary additions."""
@@ -1718,15 +1766,19 @@ class FundSlots(Component):
 
     def fund_5_fmc_rate(self, t):
         """Monthly fund management charge rate for slot 5."""
-        return (1 - (1 - self.policy.Fund_5_FMC) ** (1 / 12)) * self.live(t)
+        return (1 - (1 - self.policy.Fund_5_FMC) ** (1 / 12)) * self.invested(t)
 
     def fund_5_fmc(self, t):
         """Fund management charge for active slot 5."""
         return self.fund_5_grown(t) * self.fund_5_fmc_rate(t)
 
+    def fund_5_residual_addition(self, t):
+        """End-of-month residual credit allocated to active slot 5."""
+        return self.residual_addition_pp(t) * self.fund_5_allocation(t)
+
     def fund_5_close(self, t):
         """Closing active value of slot 5 before expected exits."""
-        return self.fund_5_grown(t) - self.fund_5_fmc(t)
+        return self.fund_5_grown(t) - self.fund_5_fmc(t) + self.fund_5_residual_addition(t)
 
     def fund_5_topup_close(self, t):
         """Closing value of tagged top-up units before expected exits."""
@@ -1790,7 +1842,12 @@ class FundSlots(Component):
         return if_(
             self.fund_5_nav_excess_per_unit(t) > 0 and self.fund_5_nav_open(t) > 0,
             self.fund_5_nav_excess_per_unit(t)
-            * ((self.fund_5_after_charges(t) + self.fund_5_additions(t)) / self.fund_5_nav_open(t)),
+            * (
+                (self.fund_5_after_charges(t) + self.fund_5_additions(t)) / self.fund_5_nav_open(t)
+                + if_(
+                    self.fund_5_nav(t) > 0, self.fund_5_residual_addition(t) / self.fund_5_nav(t), 0
+                )
+            ),
             0,
         )
 
@@ -1829,6 +1886,16 @@ class FundSlots(Component):
             self.fund_5_nav_excess_per_unit(t)
             * (self.rpu_5_after_charges(t) / self.fund_5_nav_open(t)),
             0,
+        )
+
+    def highest_nav_on(self, t):
+        """Whether any held slot carries a highest-NAV guarantee."""
+        return (
+            self.fund_1_highest_nav_on(t)
+            or self.fund_2_highest_nav_on(t)
+            or self.fund_3_highest_nav_on(t)
+            or self.fund_4_highest_nav_on(t)
+            or self.fund_5_highest_nav_on(t)
         )
 
     def carried_fund_total(self, t):

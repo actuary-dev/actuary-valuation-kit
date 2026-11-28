@@ -37,6 +37,10 @@ Environment facts learned:
   `run_codex.sh`.
 - Claude sessions get app-managed worktrees under `.claude\worktrees\` and commit
   themselves.
+- Memory: two Codex workers with overlapping long pytest runs starved the machine
+  (1.3 GB free of 23.6 GB; one P5 run held 7.9 GB and ran about seven hours). Every
+  worker prompt must say: run one test suite at a time, wait for it, and stop any
+  background run you no longer need.
 - The app refuses to start a nested session on a turn begun by a background-task event
   (for example a Codex completion). Such a turn can only propose a card, and the card
   drops `source_branch`, so the brief must check its base branch. Codex runs have no such
@@ -55,7 +59,7 @@ Environment facts learned:
 | P4b stochastic results, part 1 | merged | ul/p4b-stochastic | `C:\avkwt\p4b` (full clone) | Codex gpt-6.2-sol | dd12ceb | TVOG wiring in the integration pass |
 | P5 IFRS 17 VFA and stress capital | running | ul/p5-ifrs17 | `C:\avkwt\p5` (full clone) | Codex gpt-6.2-sol, prompt `C:\avkwt\prompts\p5.md` | — | plan `2026-11-27-ul-p5-ifrs17-stress.md` |
 | P6a top-ups, fund strategies, highest NAV | merged | ul/p6a-unit-features | `C:\avkwt\p6a` (full clone) | Codex gpt-6.2-sol | 9fcd327 (merge 950f637) | switch charges integrated |
-| Integration pass | running | ul/integration | `C:\avkwt\integ` (full clone) | Codex gpt-6.2-sol, prompt `C:\avkwt\prompts\integ.md` | — | residual additions, highest-NAV capital, TVOG wiring, illustration limits |
+| Integration pass | merged | ul/integration | `C:\avkwt\integ` (full clone) | Codex gpt-6.2-sol, prompt `C:\avkwt\prompts\integ.md` | bd9a5aa (merge 8ce2403) | residual additions, highest-NAV capital, TVOG wiring, illustration limits |
 | P6b premium funding, settlement, pension | plan merged (3f0f164); build after P2b, P5 and P6a | — | — | — | — | plan `2026-11-27-ul-p6b-features.md` (9 tasks); GST and reinsurance excluded (design call 10) |
 
 Status values: not started, running, stopped (usage limit or error), in review,
@@ -200,3 +204,44 @@ merged, blocked.
   additions in the projection, highest-NAV capital classification, TVOG wiring,
   illustration limits, status docs), and P5 in Codex (`C:\avkwt\prompts\p5.md`), in
   parallel.
+- 2026-11-29 A side session, at the maintainer's request, stopped three stale P5 Codex
+  test runs in `C:\avkwt\p5` to free memory. Any P5 result from `.tmp/p5-task1-reg`,
+  `.tmp/p5-slow` or `.tmp/p5-all` is invalid. Before merging P5, the orchestrator re-runs
+  its demo-suite, slow and full checks itself. Left running: P5's StressCapital test,
+  the integration pass's final `pytest` and `pytest -m slow`, and both Codex processes.
+- 2026-11-29 P5 Codex finished partly (WIP committed in the clone as 1a07978, not merged).
+  Done: equity shock, StressCapital sources and presets, VFA settings, in-force
+  measurement, scalar oracles; 32 focused tests pass. It stopped at the VFA identity
+  (IFRS BEL = mc unit reserve + `gf_bel`; largest gap INR 46,218), which exposed two
+  engine timing defects:
+  1. Additions are credited to the units before growth (as the specification orders it),
+     but P2b's general fund paid them at month end, so their first month of growth had no
+     funding. Fix: additions, and residual additions, become a start-of-month
+     general-fund outgo inside `interest_earning_cashflow`.
+  2. Policies whose term ends in the valuation month settle at step 1 from step-0
+     balances with no return, but are paid at month end. Fix: the funds (slots, paid-up
+     and DPF) earn the basis's return less FMC in the settlement month; still no premium,
+     other charges, decrements or additions.
+  Both change UL valuation results; the goldens will be regenerated and the moves
+  documented. Not run: the full default and slow suites (the stale runs were stopped,
+  and the slow TERM roll-forward hit a memory error); the capital kernel's native
+  compile took over 20 minutes. Plan: merge the integration pass, apply both fixes on
+  feature/unit-linked, then merge that into the P5 branch and resume P5.
+- 2026-11-29 Integration pass merged (bd9a5aa, merge 8ce2403, pushed). Review: no text
+  shared with the private specifications; the new generic `policy_schedule` binding keeps
+  the model free of product code and keeps the other products' kernel identities.
+  Residual additions are sized once, as sold, at the 4% illustration rate that the
+  product specification uses for its reduction-in-yield demonstration; testing them at
+  8% and 10% is left open. The orchestrator's own run on the merged tree (in the clone,
+  with an orchestrator temp folder because the sandbox owns `.tmp`): 632 passed. Step-0
+  moves: BEL +4.82m, PVFP -4.04m, VIF -4.05m.
+- 2026-11-29 Both engine timing fixes applied on feature/unit-linked. A new `invested`
+  column (live or settling) masks fund growth and FMC on the slots, paid-up funds and
+  DPF, so a policy whose term ends in the valuation month earns the basis's return less
+  FMC until it settles at the end of month 1. Anniversary additions are deducted in
+  `interest_earning_cashflow`, so the general fund pays them at the start of the month.
+  Residual additions were already consistent (credited after FMC, paid at month end).
+  UL saved valuation regenerated: 68 of 210 columns move; premiums, decrements and unit
+  reserves do not. Step 0: BE general-fund DCF +1.39m, reserving +1.01m, MC `gf_bel` and
+  BEL +0.94m, PVFP -0.79m, VIF -0.79m, CRNHR +193, FCC +47. Unit-segment profit stays
+  nil (largest 3.5e-7).

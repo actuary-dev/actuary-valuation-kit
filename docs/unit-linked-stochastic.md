@@ -1,8 +1,8 @@
 # Stochastic UNIT_LINKED valuation
 
 This example projects an invented 200-policy book under eight risk-neutral
-scenarios. It summarizes the portfolio cashflows, measures the time value on a
-unit benefit, and reruns the same paths with dynamic lapse.
+scenarios. It summarizes the portfolio results, compares the market-consistent
+present values with the certainty equivalent, and reruns the paths with dynamic lapse.
 
 Save the Python blocks in order in one script and run it from the project root
 with `uv run --no-sync python <script>`.
@@ -14,10 +14,12 @@ all ten asset classes. Vary large-cap equity at 18% annual volatility and set
 the other asset volatilities to zero. Zero volatility in the risk-neutral
 generator still uses its risk-free drift. The correlation matrix is the identity.
 
-The P2a MC projection with `mc_fund_return_source = 1` uses the scenario returns
+The MC projection with `mc_fund_return_source = 1` uses the scenario returns
 and fund alpha. Set the invented fund alphas to zero for both projections so
 that the asset drift and the reference path use the same growth assumption.
-The certainty-equivalent projection uses `mc_fund_return_source = 0`.
+The certainty-equivalent projection uses `mc_fund_return_source = 0`. Set its asset
+returns to the reference forwards too, because MC profit and capital use the
+reserving basis's general-fund reserve.
 
 ```python
 import csv
@@ -25,10 +27,9 @@ import json
 import subprocess
 from pathlib import Path
 
-import numpy as np
 import polars as pl
 
-from avk.api import check, run, tvog
+from avk.api import check, run, ul_tvog
 from avk.demo.generate import generate
 
 folder = Path(".tmp/ul-stochastic-tutorial").resolve()
@@ -38,6 +39,16 @@ funds = folder / "basis/ul_funds.csv"
 pl.read_csv(funds).with_columns(
     pl.when(pl.col("field") == "alpha").then(0.0).otherwise(pl.col("value")).alias("value")
 ).write_csv(funds)
+
+asset_returns = folder / "basis/ul_asset_returns.csv"
+forwards = (
+    pl.read_csv(folder / "basis/interest_rates.csv")
+    .filter(pl.col("field") == "reference_forward_rates")
+    .select("year", pl.col("value").alias("forward"))
+)
+pl.read_csv(asset_returns).join(forwards, on="year").select(
+    "year", "field", pl.col("forward").alias("value")
+).write_csv(asset_returns)
 
 reference_scenarios = check(reference_run).scenarios
 assets = [name for name in reference_scenarios.variables if name.startswith("ret_")]
@@ -109,7 +120,7 @@ summary_file = folder / "stochastic/UNIT_LINKED_Base_scenario_summary.csv"
 summary = pl.read_csv(summary_file)
 print(
     summary.filter(
-        (pl.col("Output_Column") == "funds_total_MC") & (pl.col("Projection_Step") == 12)
+        (pl.col("Output_Column") == "MCEV_bel_MC") & (pl.col("Projection_Step") == 12)
     ).write_csv()
 )
 ```
@@ -123,50 +134,31 @@ value whose cumulative weight reaches its level. Level zero gives the minimum
 and level one gives the maximum. An empty list omits that statistic. Use
 `Tail: lower` to average the lowest `1 - level` probability mass. An undefined
 positive-weight path result leaves the statistics blank for that column and step.
-In this run the month-12 mean MC fund is about 364.58 million, and both the
-95th percentile and its upper-tail CTE are about 381.43 million.
 
 ## Compare with the certainty equivalent
 
-Run the same book on the deterministic reference-forward path. For this
-example, the chosen payment is the active unit maturity benefit. Each payment
-falls at month end, so discount its aggregate cashflow with the cumulative
-product of monthly gross forward rates from month 1. Compute one PV for each
-path, then subtract the deterministic PV from their probability-weighted mean.
+Run the same book on the deterministic reference-forward path. The valuation
+has already discounted future cashflows within each path. `ul_tvog` reads
+`MCEV_pvfp_MC`, `MCEV_bel_MC` and `MCEV_vif_MC` at step 0 and subtracts each
+certainty-equivalent value from its risk-neutral weighted mean.
 
 ```python
 run(reference_run, output=folder / "reference")
 aggregate_name = "UNIT_LINKED_Base_aggregate_output.csv"
-benefit = "benefits_unit_active_maturity_MC"
-risk_neutral = pl.read_csv(folder / "stochastic" / aggregate_name)
-reference = pl.read_csv(folder / "reference" / aggregate_name)
-
-
-def maturity_pv(rows, forward):
-    payments = rows.sort("Projection_Step")[benefit].to_numpy()
-    return float(np.sum(payments[1:] / np.cumprod(1 + forward[1:])))
-
-
-path_pvs = [
-    maturity_pv(
-        risk_neutral.filter(pl.col("Scenario") == int(scenario)),
-        scenarios.variables["reference_forward"][index],
-    )
-    for index, scenario in enumerate(scenarios.ids)
-]
-ce = maturity_pv(reference, reference_scenarios.variables["reference_forward"][0])
-print(
-    f"Reference PV {ce:,.2f}. TVOG on the chosen unit benefit {tvog(scenarios, path_pvs, ce):,.2f}."
+risk_neutral = pl.read_csv(
+    folder / "stochastic" / aggregate_name, schema_overrides={"Scenario": pl.String}
 )
+reference = pl.read_csv(folder / "reference" / aggregate_name)
+for column, tvog in ul_tvog(scenarios, risk_neutral, reference).items():
+    print(f"{column} TVOG = {tvog:,.2f}")
 ```
 
-This example demonstrates the calculation on an existing unit cashflow. To
-measure TVOG on guarantee outgo, supply the maturity and DPF guarantee-cost
-PVs computed on their respective MC paths. The helper applies the same
-risk-neutral mean less certainty-equivalent convention to any matched PVs.
-Eight paths are illustrative. Assessment of sampling error requires more paths.
-The reference PV in this example is 379,075,063.52 and the difference is
-2,146,137.98 in the demo currency.
+The helper keeps the signs of the output columns. BEL is liability positive,
+while PVFP and VIF are shareholder values. To isolate guarantee outgo,
+discount the MC maturity top-ups, any highest-NAV outgo, and the DPF
+guarantee cost using each path's reference forwards. Pass those path PVs
+and the corresponding deterministic PV to the generic `avk.api.tvog`.
+Eight paths are illustrative.
 
 ## Turn on dynamic lapse
 
@@ -179,8 +171,8 @@ off = {"Enabled": False, "Slope": 2.0, "Floor": 0.5, "Cap": 1.5}
 config["Dynamic_Lapse"] = {"reserving": off, "be": off, "mc": {**off, "Enabled": True}}
 run(write_config("dynamic.json"), output=folder / "dynamic")
 
-dynamic = pl.read_csv(folder / "dynamic" / aggregate_name)
-column = "surrenders_active_MC"
+dynamic = pl.read_csv(folder / "dynamic" / aggregate_name, schema_overrides={"Scenario": pl.String})
+column = "decrements_surrenders_active_MC"
 print(
     risk_neutral.select("Scenario", "Projection_Step", pl.col(column).alias("Off"))
     .join(
@@ -202,5 +194,3 @@ higher relative value of the guarantee proxy. The adjusted monthly ordinary
 surrender probability is capped at one. Premium cessation, DPF rules, and the
 case mass-lapse parameter keep their existing formulas. For a TVOG comparison
 with dynamic lapse enabled, apply the same lapse settings to the CE projection.
-At month 12 the expected active surrenders are about 0.7304 on each path with
-the switch off, and range from 0.8298 to 0.9679 with it on.

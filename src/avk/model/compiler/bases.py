@@ -25,7 +25,12 @@ from avk.model.ir import (
     walk,
 )
 
-KIND_WORDS = {"tables": "table", "scen_vars": "scenario variable", "curves": "curve"}
+KIND_WORDS = {
+    "tables": "table",
+    "scen_vars": "scenario variable",
+    "curves": "curve",
+    "policy_schedules": "prepared policy schedule",
+}
 
 
 def _binding_value(resolved: Resolved, attr: str, basis: str) -> lang.Binding | float:
@@ -79,6 +84,12 @@ def _lower_use(use: Use, basis: str, resolved: Resolved, method: Method) -> Node
         raise fail(
             f"{KIND_WORDS[value.kind]} {value.name} is read with an index: self.{use.attr}[...]"
         )
+    if value.kind == "policy_schedules":
+        index_column = value.axes[0].field
+        if use.index != (Ref(index_column, None, 0, None),):
+            raise fail(f"policy schedule {value.name} must be indexed by self.{index_column}(t)")
+        # The packed table's policy axis is resolved by position during lowering.
+        return Lookup(value.kind, value.name, (*use.index, Const(0.0)))
     if value.kind == "tables":
         if len(use.index) != len(value.axes):
             raise fail(

@@ -8,23 +8,14 @@ benefit type, the lock-in and Discontinued Policy Fund (DPF), reduced paid-up,
 partial withdrawals, loyalty and booster additions, return of charges, a maturity
 guarantee and regulatory caps.
 
-**Status.** The first delivery is complete. A valuation projects the units and the
-general fund on three bases. It reports the unit reserve, the general fund reserve
-with its regulatory floors, the best-estimate profit signature split into unit and
-non-unit segments, solvency capital, and the market-consistent embedded value
-(MCEV). The Discontinued Policy Fund and the reduced paid-up state each pool expected
-balances and lives into a single cohort per policy. Reduction in yield and benefit
-illustrations (P3) and stochastic summaries (P4b) are described below. Phase P5
-adds stress-based capital. The IFRS 17 measurement remains under review.
-
-Phase P3 adds the [compliance layer](unit-linked-compliance.md): the reduction in yield
-against `ul_riy_caps`, the residual additions that would restore a breached cap, a
-pricing-time demonstration for every variant at 4% and 8%, and the benefit illustration
-(`avk ul compliance`, `avk ul additions`, `avk ul illustration`). Residual additions are
-not yet a cashflow of the projection.
-
-Phase P6a adds top-ups, lifecycle and systematic transfer strategies, and a
-highest-NAV maturity guarantee, each off by default.
+**Status.** The first delivery values the units and general fund on three bases.
+It reports reserves, the unit and non-unit profit signature, solvency capital and
+market-consistent embedded value (MCEV). It includes reduction-in-yield checks,
+residual additions and benefit illustrations (P3), scenario summaries, TVOG
+and optional dynamic lapse (P4b part 1), and optional top-ups, lifecycle and
+systematic transfer strategies, and a highest-NAV maturity guarantee (P6a).
+Phase P5 adds stress-based capital; the IFRS 17 measurement is in progress.
+[Compliance tools](unit-linked-compliance.md) · [Stochastic tutorial](../unit-linked-stochastic.md)
 
 Run the invented demo:
 
@@ -92,9 +83,11 @@ end.
 Policies mature in the final month of their term. A policy whose term ends in the
 valuation month matures at the valuation date, and step 0 holds its maturity value
 in the unit reserve.
-The policy settles in projection month 1 from those balances, with the applicable
-return of charges and maturity guarantee. No premiums, charges, investment returns,
-decrements, rebalancing or additions apply in that settlement month.
+The policy settles at the end of projection month 1, with the applicable return of
+charges and maturity guarantee. Because the payment is made at the month's end, the
+active, paid-up and DPF balances earn the basis's return less the fund management
+charge for that month (the DPF at least its guaranteed rate). No premiums, other
+charges, decrements, rebalancing or additions apply in that settlement month.
 
 The Discontinued Policy Fund (DPF) releases at the earlier of lock-in end and term
 end. A balance already due at valuation is paid in projection month 1. An
@@ -327,16 +320,19 @@ for the basis's lives. Step 0 is the valuation instant and carries none.
 - Claim expense: `claim_expense` per death in any state, inflated like renewal expenses.
 - Benefits above the units: the death benefit over the closing fund, maturity guarantee
   top-ups, returned charges, loyalty, booster and guaranteed additions, the DPF guarantee
-  cost, and residual additions (zero until reduction in yield is modelled).
+  cost, and residual additions.
 
 The reserving basis loads every expense, but not commission, by
 `1 + prudent_margin_expense`. Case shocks act as for TERM: `expense_add` raises the
 fixed initial and renewal amounts, `expense_mult` scales every expense, and an inflation
 shock changes the escalation.
 
-Start-of-month charges less acquisition costs and maintenance expenses earn a month's
-interest at the basis's rate: VROI (reserving), ROI (best estimate) or the reference
-forward rate (market consistent). `net_cashflows` is outgo less income including that
+Start-of-month charges less acquisition costs, maintenance expenses and anniversary
+additions earn a month's interest at the basis's rate: VROI (reserving), ROI (best
+estimate) or the reference forward rate (market consistent). Loyalty, booster and
+guaranteed additions are paid at the start of the month because the units receive them
+before that month's growth; residual additions are credited after the fund management
+charge and paid at the month's end. `net_cashflows` is outgo less income including that
 interest, so it is positive when the general fund pays out.
 
 ## Reserves and floors
@@ -391,10 +387,12 @@ Required capital on basis b (best estimate and market consistent) is
 `max(factor1 x (unit reserve + non-unit reserve) + factor2 x sum at risk, 0) x
 target_capital_ratio`. Here the non-unit reserve is the reserving basis's per-policy
 reserve held for basis b's lives. The sum-at-risk part stops in the month of maturity.
-Variants with a maturity guarantee (`gmmb_on` 1) use
-`reserve_capital_factor_guarantee` and `sar_capital_factor_guarantee`; the others use
-the `_no_guarantee` factors. Capital is zero at the valuation instant and earns interest
-at the basis's general fund rate.
+Use `reserve_capital_factor_guarantee` and `sar_capital_factor_guarantee` when
+`gmmb_on` is 1 or the policy holds a type-1 fund with a positive
+`highest_nav_start_month`. This classification applies from valuation,
+including before the window opens. All other policies use the `_no_guarantee`
+factors. Capital is zero at the valuation instant and earns interest at the
+basis's general-fund rate.
 
 The demo uses the required solvency margin factors that IRDAI has long published for
 linked life business: 0.8% of mathematical reserves and 0.2% of the sum at risk without
@@ -459,23 +457,13 @@ the mc funds grow at the risk-free rate.
 
 The reserving check compares the held reserve with the best-estimate basis's unit
 reserve plus its unfloored general fund DCF, on the same real-world economics, so that
-only the margins differ. The margins do not push every policy the same way. The +20%
-lapse margin is adverse for most policies but favourable for one that refunds its
-allocation charges at maturity, because a lapse forfeits the refund. On the demo book
-one such policy, seven months from maturity, is INR 2.85 below its best-estimate
-liability, within the money tolerance. The reserving reserve is not compared with the mc
+only the margins differ. The +20% lapse margin can favour a policy that refunds
+allocation charges at maturity, because a lapse forfeits the refund. The comparison
+uses the repository's money tolerance. The reserving reserve is not compared with the mc
 BEL: the reserving basis takes credit for real-world fund growth less 0.5%, while the
-mc basis grows funds at the risk-free rate. On the demo book 29 of 1,000 policies, mostly
-return-of-charge variants, sit a combined INR 58,608 below their mc BEL. The suite
+mc basis grows funds at the risk-free rate. On the demo book, 33 of 1,000 policies
+in return-of-charge variants sit a combined INR 77,512.53 below their mc BEL. The suite
 reports this but does not assert it.
-
-The check that the reserving reserve is at least the BEL fails for some demo
-policies. On the demo basis, 29 of 1,000 policies fail it, all of them
-return-of-charges variants whose general fund reserve is positive. The reserving basis
-grows the funds at the best-estimate return less 0.5% a year, so it counts more future
-fund management charge income than the mc basis, which grows them at the risk-free
-rate. A wider `fund_return_margin` reduces the breaches. The tests report the margin
-per variant and mark this check as a known failure of the demo calibration.
 
 An independent scalar model in `tests/unit_linked/oracle.py` reimplements the product
 from this design. It reconciles every output column for six policies, every basis and
@@ -489,6 +477,8 @@ One compiled kernel runs a supplied or generated multi-path scenario set (see
 every path. The mc profit chain and capital still vary by path, because they hold the
 reserving basis's reserve, whose funds follow each path's returns. For a risk-neutral
 set, set `mc_fund_return_source` 1 so that the mc funds follow the paths.
+`avk.api.ul_tvog` compares the step-0 MC PVFP, BEL and VIF with a matched
+certainty-equivalent valuation. [Stochastic tutorial](../unit-linked-stochastic.md)
 
 ## Performance
 
@@ -499,11 +489,10 @@ cached load takes about 8 seconds. A 10,000-policy valuation took 68 s wall time
 
 ## Known simplifications
 
-Monthly time step; static fund allocation (no switching); partial withdrawals as a
-continuous drawdown rate; the DPF and reduced paid-up states as single cohorts per
-policy; revival only as a strain provision; no residual additions until reduction in
-yield is modelled; tax applied symmetrically (a loss earns a full credit); no
-reinsurance, riders, top-ups or settlement options; GST on charges not modelled.
+The model projects monthly, treats partial withdrawals as a continuous drawdown,
+and pools the DPF and reduced paid-up states into one cohort each per policy.
+Revival uses a strain provision and tax applies symmetrically to profits and losses.
+The calculation excludes reinsurance, riders, settlement options and GST on charges.
 
 ## Top-up and strategy timing
 
@@ -562,7 +551,8 @@ Valuations with an enabled type-1 holding show `benefits_non_unit_highest_nav`
 with the usual basis suffixes. This amount is included in
 `non_unit_benefit_outgo`. A policy maturing at valuation uses its carried
 NAV and peak at step 1. Unit quantities use a positive opening NAV for any
-month in which units are bought, cancelled or switched.
+month in which units are bought, cancelled or switched. Residual additions buy
+units at the closing NAV.
 
 ## Not modelled
 

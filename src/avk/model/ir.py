@@ -87,7 +87,7 @@ class RunParam(Node):
 class Lookup(Node):
     """A table, scenario-variable or curve value at integer indices."""
 
-    kind: Literal["tables", "scen_vars", "curves", "run_params"]
+    kind: Literal["tables", "scen_vars", "curves", "run_params", "policy_schedules"]
     name: str
     index: tuple[Node, ...]
 
@@ -143,7 +143,7 @@ class Call(Node):
 class Bound(Node):
     """The declaration behind a binding quantity (never inside a formula)."""
 
-    kind: Literal["tables", "params", "run_params", "scen_vars", "curves"]
+    kind: Literal["tables", "params", "run_params", "scen_vars", "curves", "policy_schedules"]
     name: str
     value: str | None
     axes: tuple[AxisRule, ...]

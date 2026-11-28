@@ -40,6 +40,7 @@ class UnitSegmentProfit(Component):
         "mc_income",
         "partial_withdrawal_outgo",
         "rpu_growth_total",
+        "residual_additions",
         "switch_charge_income",
         "unit_exit_benefits",
         "unit_reserve",
@@ -70,6 +71,7 @@ class UnitSegmentProfit(Component):
         return (
             self.allocated_premiums(t)
             + self.addition_outgo(t)
+            + self.residual_additions(t)
             + self.unit_fund_growth(t)
             + self.dpf_credited_return(t)
             - self.unit_charges_deducted(t)

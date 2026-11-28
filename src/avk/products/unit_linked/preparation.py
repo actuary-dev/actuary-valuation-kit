@@ -3,6 +3,7 @@ and the fund holdings pivoted into `MAX_FUND_SLOTS` slots, all vectorised over r
 
 from collections.abc import Mapping
 
+import numpy as np
 import polars as pl
 
 from avk.inputs.policies import ModelPointAdapter, PreparationConfig, dates, numeric
@@ -20,7 +21,9 @@ from avk.products.unit_linked.bindings import (
     TOPUP_UNITS,
     VARIANTS_TABLE,
 )
+from avk.products.unit_linked.compliance_inputs import case_from_row
 from avk.products.unit_linked.formulas import FIELDS, REGIME_FIELDS, SLOT_FIELDS, VARIANT_FEATURES
+from avk.products.unit_linked.illustration import FIRST_ADDITION_YEAR, Gross, project
 from avk.products.unit_linked.strategies import prepare_strategies, strategy_policy_messages
 from avk.products.unit_linked.validation import (
     ALLOCATION_TOLERANCE,
@@ -139,7 +142,29 @@ class UnitLinkedModelPointAdapter(ModelPointAdapter):
                 .replace_strict({0: "onerous", 1: "no_significant_possibility", 2: "other"})
                 .alias("IFRS_Profitability")
             )
+        prepared = self._residual_schedule(prepared, config.projection_term)
         return ModelPoints(prepared.drop(KEY), self.fields)
+
+    def _residual_schedule(self, prepared: pl.DataFrame, years: int) -> pl.DataFrame:
+        """Calculate future anniversary credits per active life on the P3 4% basis."""
+        amounts = np.zeros((prepared.height, years), dtype=np.float64)
+        candidates = prepared.with_row_index("_residual_row").filter(
+            (pl.col("V_riy_additions_on") == 1)
+            & (pl.col("Policy_Status") == 0)
+            & (pl.col("Policy_Term") >= FIRST_ADDITION_YEAR)
+            & (pl.col("Duration_in_Months") < pl.col("Policy_Term") * 12)
+            & (pl.sum_horizontal(f"Fund_{k}_Allocation" for k in range(1, MAX_FUND_SLOTS + 1)) > 0)
+        )
+        gross = Gross.of(0.04)
+        for row in candidates.iter_rows(named=True):
+            case = case_from_row(row, self.tables, risk_charges=False)
+            rolled = project(case, gross, risk_charges=False, residual=True)
+            first = row["Duration_in_Months"] // 12
+            future = rolled.year_end(rolled.residual)[first : first + years]
+            amounts[row["_residual_row"], : len(future)] = future
+        return prepared.with_columns(
+            pl.Series("RIY_Residual_Schedule", amounts, dtype=pl.Array(pl.Float64, years))
+        )
 
     def _policy_fields(
         self,

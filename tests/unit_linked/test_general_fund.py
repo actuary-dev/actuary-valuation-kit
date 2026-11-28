@@ -131,7 +131,6 @@ def test_charges_split_start_and_end_of_month(ul_projection):
             rtol=1e-12,
             atol=1e-10,
         )
-        assert not data("residual_additions").any()
 
 
 @pytest.mark.parametrize("step", [1, 2, 12, 40])
@@ -144,13 +143,14 @@ def test_net_cashflow_equals_hand_formula(ul_projection, step):
         acquisition = data("commissions") + data("initial_expense")
         expense = data("renewal_expenses") + data("fund_expenses")
         start = data("pac_income") + data("admin_income") + data("mc_income") + data("gc_income")
-        interest = (start - acquisition - expense) * i
+        interest = (start - acquisition - expense - data("addition_outgo")) * i
         expected = -(
             data("charge_income")
             - acquisition
             - expense
             - data("claim_expenses")
             - data("non_unit_benefit_outgo")
+            - data("residual_additions")
             + interest
         )
         np.testing.assert_allclose(

@@ -38,6 +38,7 @@ def test_fields_are_the_contract(book, ul_tables):
     assert points.fields == PREPARED_FIELDS
     assert set(PREPARED_FIELDS) <= set(points.frame.columns)
     assert len(PREPARED_FIELDS) == len(set(PREPARED_FIELDS)) == 46 + 31 + 3 + 13 + 5 * 22
+    assert points.frame.schema["RIY_Residual_Schedule"] == pl.Array(pl.Float64, 40)
     assert points.frame["Policy_Number"].to_list() == ["UL1", "UL2", "UL3", "UL4", "UL5", "UL6"]
 
 
@@ -121,6 +122,7 @@ def test_batches_give_the_same_points(book, ul_tables, tmp_path):
     parts = pl.concat(
         prepare(ul_tables, policies.slice(i, 2), holdings).frame for i in range(0, 6, 2)
     )
+    assert whole["RIY_Residual_Schedule"].equals(parts["RIY_Residual_Schedule"])
     whole.select(PREPARED_FIELDS).write_csv(tmp_path / "whole.csv")
     parts.select(PREPARED_FIELDS).write_csv(tmp_path / "parts.csv")
     classes = {name: "identifier" for name in PREPARED_FIELDS}

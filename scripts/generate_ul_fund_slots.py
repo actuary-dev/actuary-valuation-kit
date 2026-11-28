@@ -185,14 +185,14 @@ SLOT = '''
 
     def fund_{k}_growth_rate(self, t):
         """Gross investment return for slot {k}."""
-        return self.fund_{k}_market_return(t) * self.live(t)
+        return self.fund_{k}_market_return(t) * self.invested(t)
 
     @on("reserving", overrides="fund_{k}_growth_rate")
     def fund_{k}_reserving_growth_rate(self, t):
         """Slot {k}'s return including the reserving margin."""
         return (
             (1 + self.fund_{k}_market_return(t)) * self.fund_return_factor(t) - 1
-        ) * self.live(t)
+        ) * self.invested(t)
 
     @on("mc", overrides="fund_{k}_growth_rate")
     def fund_{k}_mc_growth_rate(self, t):
@@ -201,7 +201,7 @@ SLOT = '''
             self.mc_fund_return_source == 0,
             self.reference_forward[t],
             self.fund_{k}_market_return(t),
-        ) * self.live(t)
+        ) * self.invested(t)
 
 
     def fund_{k}_additions(self, t):
@@ -220,15 +220,19 @@ SLOT = '''
 
     def fund_{k}_fmc_rate(self, t):
         """Monthly fund management charge rate for slot {k}."""
-        return (1 - (1 - self.policy.Fund_{k}_FMC) ** (1 / 12)) * self.live(t)
+        return (1 - (1 - self.policy.Fund_{k}_FMC) ** (1 / 12)) * self.invested(t)
 
     def fund_{k}_fmc(self, t):
         """Fund management charge for active slot {k}."""
         return self.fund_{k}_grown(t) * self.fund_{k}_fmc_rate(t)
 
+    def fund_{k}_residual_addition(self, t):
+        """End-of-month residual credit allocated to active slot {k}."""
+        return self.residual_addition_pp(t) * self.fund_{k}_allocation(t)
+
     def fund_{k}_close(self, t):
         """Closing active value of slot {k} before expected exits."""
-        return self.fund_{k}_grown(t) - self.fund_{k}_fmc(t)
+        return self.fund_{k}_grown(t) - self.fund_{k}_fmc(t) + self.fund_{k}_residual_addition(t)
 
     def fund_{k}_topup_close(self, t):
         """Closing value of tagged top-up units before expected exits."""
@@ -294,6 +298,8 @@ SLOT = '''
             self.fund_{k}_nav_excess_per_unit(t) * (
                 (self.fund_{k}_after_charges(t) + self.fund_{k}_additions(t))
                 / self.fund_{k}_nav_open(t)
+                + if_(self.fund_{k}_nav(t) > 0,
+                      self.fund_{k}_residual_addition(t) / self.fund_{k}_nav(t), 0)
             ),
             0,
         )
@@ -354,9 +360,9 @@ class FundSlots(Component):
 
     REQUIRES = (
         "A_begin", "R_survival", "active_retention", "additions_pp", "allocated_pp",
-        "live", "maturity", "rpu_retention", "to_rpu", "year_start",
+        "invested", "live", "maturity", "rpu_retention", "to_rpu", "year_start",
         "allocated_topup_pp", "pw_pp", "retention_after_withdrawal", "topup_lock_active",
-        "age", "policy_year", "policy_month",
+        "age", "policy_year", "policy_month", "residual_addition_pp",
     )
     fund_return_margin = param("fund_return_margin")
     mc_fund_return_source = param("mc_fund_return_source")
@@ -527,6 +533,12 @@ def render(count: int, assets: tuple[str, ...]) -> str:
         )
         source += SLOT.format(k=k, asset_return=asset_return, equity_weight=equity_weight)
         source += RPU_SLOT.format(k=k)
+    guaranteed = " or ".join(f"self.fund_{k}_highest_nav_on(t)" for k in slots)
+    source += f'''
+    def highest_nav_on(self, t):
+        """Whether any held slot carries a highest-NAV guarantee."""
+        return {guaranteed}
+'''
     for name, term, doc, factor in TOTALS:
         total = " + ".join(term.format(k=k) for k in slots)
         source += f'''

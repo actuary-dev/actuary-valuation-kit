@@ -13,6 +13,7 @@ class Manifest:
     curves: frozenset[str]
     fields: frozenset[str]
     run_params: frozenset[str] = frozenset()
+    policy_schedules: frozenset[str] = frozenset()
 
 
 def table_bindings(definition: type[Product]) -> dict[str, Binding]:
