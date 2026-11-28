@@ -107,6 +107,12 @@ class UnitLinkedDecrements(Component):
             t == 1 and self.matured_at_valuation(t)
         )
 
+    def invested(self, t):
+        """Months in which the funds earn their return and pay the fund management
+        charge: the policy term, and the step-1 settlement of a term that ended at
+        valuation, since that settlement is paid at the month's end."""
+        return self.live(t) or self.maturity(t)
+
     def year_start(self, t):
         """First month of a new policy year after issue."""
         return self.live(t) and self.policy_month(t) > 1 and self.policy_month(t) % 12 == 1

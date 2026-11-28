@@ -3,7 +3,8 @@
 `net_cashflows` is outgo less income, interest included, so it is positive when the
 general fund reserve pays out. Charges other than the fund management and discontinuance
 charges are deducted at the start of the month and earn a month's interest with the
-acquisition and maintenance expenses; the rest arrive or are paid at the month's end.
+acquisition and maintenance expenses and the anniversary additions, which are paid then;
+the rest arrive or are paid at the month's end.
 """
 
 from avk.model.lang import if_, policy_schedule
@@ -16,6 +17,7 @@ class GeneralFundCashflows(GeneralFundInterest):
     REQUIRES = (
         "A_begin",
         "acquisition_cost",
+        "addition_outgo",
         "admin_income",
         "allocation_total",
         "anniversary",
@@ -77,9 +79,15 @@ class GeneralFundCashflows(GeneralFundInterest):
         )
 
     def interest_earning_cashflow(self, t):
-        """The start-of-month cashflow: those charges less acquisition costs and
-        maintenance expenses."""
-        return self.charges_start(t) - self.acquisition_cost(t) - self.expense_outgo(t)
+        """The start-of-month cashflow: those charges less acquisition costs, maintenance
+        expenses and the anniversary additions, which the units receive before the
+        month's growth."""
+        return (
+            self.charges_start(t)
+            - self.acquisition_cost(t)
+            - self.expense_outgo(t)
+            - self.addition_outgo(t)
+        )
 
     def interest_on_cashflows(self, t):
         """A month's interest on the interest-earning cashflow, at the basis's rate."""

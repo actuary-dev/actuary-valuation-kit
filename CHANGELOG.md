@@ -35,6 +35,10 @@
   A policy with an enabled highest-NAV holding uses the guarantee factors. The
   UNIT_LINKED cost of capital nets the interest on capital of the profit transfer and
   then tax. The reserving-adequacy check compares with the best-estimate liability.
+  The general fund pays loyalty, booster and guaranteed additions at the start of the
+  month, as the units receive them before that month's growth. A policy whose term ends
+  in the valuation month earns its funds' return less the fund management charge until
+  it settles at the end of projection month 1.
 - Add UNIT_LINKED top-ups, lifecycle and systematic transfer fund strategies,
   and a highest-NAV maturity guarantee.
 - `python -m avk.testing.demo --products` captures saved results for chosen products.

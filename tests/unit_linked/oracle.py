@@ -389,6 +389,7 @@ def project_basis(
         age = p.age_entry + (pm - 1) // 12
         live = t > 0 and 1 <= pm <= term_m
         maturity = (live and pm == term_m) or (t == 1 and p.duration == term_m)
+        invested = live or maturity
         year_start = live and pm > 1 and pm % 12 == 1
         anniversary = live and pm % 12 == 0
         lock_in = pm <= lock
@@ -509,8 +510,8 @@ def project_basis(
         rates_k = []
         for s in p.slots:
             market = sum(s[a] * returns[a][t] for a in ASSETS) + monthly(s["alpha"])
-            rates_k.append(growth(market, t, live))
-        fmc_rates = [decrement(s["fmc"]) * live for s in p.slots]
+            rates_k.append(growth(market, t, invested))
+        fmc_rates = [decrement(s["fmc"]) * invested for s in p.slots]
         additions_k = [
             additions_pp * (after_charges[k] / fac if fac > 0 else weights[k]) for k in range(n)
         ]
@@ -565,12 +566,12 @@ def project_basis(
         disc_income = (to_dpf + paid_out_A * lock_in) * disc_charge_pp
         f = p.dpf_fund
         dpf_market = sum(f[f"w_{a}"] * returns[a][t] for a in ASSETS) + monthly(f["alpha"])
-        dpf_return = growth(dpf_market, t, live)
-        dpf_guaranteed = monthly(p.dpf_min_rate) * live
+        dpf_return = growth(dpf_market, t, invested)
+        dpf_guaranteed = monthly(p.dpf_min_rate) * invested
         dpf_open = dpf
         dpf_credited = dpf_open * max(dpf_return, dpf_guaranteed)
         dpf_grown = dpf_open + dpf_credited
-        dpf_fmc = dpf_grown * decrement(f["fmc"]) * live
+        dpf_fmc = dpf_grown * decrement(f["fmc"]) * invested
         dpf_guarantee_cost = dpf_open * max(dpf_guaranteed - dpf_return, 0)
         dpf_after = dpf_grown - dpf_fmc
         dpf_death = dpf_after * q
@@ -671,7 +672,7 @@ def project_basis(
         ) * (t > 0)
         acquisition = commissions + initial
         expense = renewal + fund_expenses
-        interest = (charges_start - acquisition - expense) * gf_rate[t] * (t > 0)
+        interest = (charges_start - acquisition - expense - additions) * gf_rate[t] * (t > 0)
         net_cashflows = -(
             charges
             - acquisition

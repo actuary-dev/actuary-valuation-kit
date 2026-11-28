@@ -34,9 +34,11 @@ rejected with `UNIT_LINKED supports the Valuation run type only`. It has three b
 Policies mature in the final month of their term. A policy whose term ends in the
 valuation month matures at the valuation date, and step 0 holds its maturity value
 in the unit reserve.
-The policy settles in projection month 1 from those balances, with the applicable
-return of charges and maturity guarantee. No premiums, charges, investment returns,
-decrements, rebalancing or additions apply in that settlement month.
+The policy settles at the end of projection month 1, with the applicable return of
+charges and maturity guarantee. Because the payment is made at the month's end, the
+active, paid-up and DPF balances earn the basis's return less the fund management
+charge for that month (the DPF at least its guaranteed rate). No premiums, other
+charges, decrements, rebalancing or additions apply in that settlement month.
 
 The Discontinued Policy Fund (DPF) releases at the earlier of lock-in end and term
 end. A balance already due at valuation is paid in projection month 1. An
@@ -276,9 +278,12 @@ The reserving basis loads every expense, but not commission, by
 fixed initial and renewal amounts, `expense_mult` scales every expense, and an inflation
 shock changes the escalation.
 
-Start-of-month charges less acquisition costs and maintenance expenses earn a month's
-interest at the basis's rate: VROI (reserving), ROI (best estimate) or the reference
-forward rate (market consistent). `net_cashflows` is outgo less income including that
+Start-of-month charges less acquisition costs, maintenance expenses and anniversary
+additions earn a month's interest at the basis's rate: VROI (reserving), ROI (best
+estimate) or the reference forward rate (market consistent). Loyalty, booster and
+guaranteed additions are paid at the start of the month because the units receive them
+before that month's growth; residual additions are credited after the fund management
+charge and paid at the month's end. `net_cashflows` is outgo less income including that
 interest, so it is positive when the general fund pays out.
 
 ## Reserves and floors

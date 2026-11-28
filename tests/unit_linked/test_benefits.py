@@ -115,26 +115,46 @@ def test_policy_matured_at_valuation_settles_at_step_one(
         assert top_up > 0
     assert opening > 0
 
+    dpf_fmc_kept = (1 - row["DPF_FMC"]) ** (1 / 12)
     for basis in UnitLinked.BASES:
         data = model[basis]
+        # The funds earn the basis's return less FMC in the settlement month, as the
+        # payment is made at its end; nothing else happens in that month.
+        dpf_growth = max(data("dpf_return")[1], data("dpf_guaranteed")[1])
+        gross = row["DPF_Value"] * (1 + dpf_growth) + sum(
+            row[f"Fund_{i}_Value"] * (1 + data(f"fund_{i}_growth_rate")[1]) for i in slots
+        )
+        settled = row["DPF_Value"] * (1 + dpf_growth) * dpf_fmc_kept + sum(
+            row[f"Fund_{i}_Value"]
+            * (1 + data(f"fund_{i}_growth_rate")[1])
+            * (1 - data(f"fund_{i}_fmc_rate")[1])
+            for i in slots
+        )
+        assert settled != opening, basis
         assert data("unit_reserve")[0] == opening
         assert data("lives_end")[0] == 1
         assert data(exit_column)[0] == data(unit_payment)[0] == 0
         assert data(exit_column)[1] == 1, basis
-        assert data(unit_payment)[1] == opening
+        assert data(unit_payment)[1] == pytest.approx(settled, rel=1e-12)
+        assert data("unit_exit_benefits")[1] == pytest.approx(settled, rel=1e-12)
+        assert data("charge_income")[1] == pytest.approx(gross - settled, rel=1e-9)
         assert data("return_of_charges")[1] == pytest.approx(refund)
         guarantee = data("maturity_guarantee_A")[1] + data("maturity_guarantee_R")[1]
-        assert guarantee == pytest.approx(top_up)
+        assert guarantee == pytest.approx(max(top_up + opening - settled, 0.0))
+        dpf_top_up = row["DPF_Value"] * max(data("dpf_guaranteed")[1] - data("dpf_return")[1], 0.0)
+        assert data("dpf_guarantee_cost")[1] == pytest.approx(dpf_top_up, rel=1e-12)
         assert data("unit_benefit_outgo")[1] + data("non_unit_benefit_outgo")[1] == (
-            pytest.approx(opening + refund + top_up)
+            pytest.approx(settled + refund + guarantee + dpf_top_up)
         )
+        assert data("invested")[1] == 1
         for name in (
             "live",
             "premium_income",
-            "charge_income",
+            "charges_start",
+            "disc_charge_income",
             "addition_outgo",
+            "residual_additions",
             "partial_withdrawal_outgo",
-            "dpf_credited_return",
             "q",
             "surrenders_A",
             "cessations_A",
@@ -143,8 +163,5 @@ def test_policy_matured_at_valuation_settles_at_step_one(
             "rebalance",
         ):
             assert data(name)[1] == 0, (name, basis)
-        for i in slots:
-            assert data(f"fund_{i}_growth_rate")[1] == 0
         np.testing.assert_array_equal(data("lives_end")[1:], 0)
         np.testing.assert_array_equal(data("unit_reserve")[1:], 0)
-        assert data("unit_reserve")[1] == data("unit_reserve")[0] - data("unit_exit_benefits")[1]

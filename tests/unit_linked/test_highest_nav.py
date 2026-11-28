@@ -55,10 +55,8 @@ def test_highest_nav_peaks_are_per_path_and_inside_the_window(
 
 
 @pytest.mark.parametrize(("row", "state"), [(5, "A"), (4, "R")])
-@pytest.mark.parametrize(("guarantee_type", "expected"), [(1, 10), (2, 0)])
-def test_highest_nav_at_valuation_month_settlement(
-    ul_projection, row, state, guarantee_type, expected
-):
+@pytest.mark.parametrize("guarantee_type", [1, 2])
+def test_highest_nav_at_valuation_month_settlement(ul_projection, row, state, guarantee_type):
     model, _ = ul_projection(
         row,
         Duration_in_Months=120,
@@ -72,9 +70,19 @@ def test_highest_nav_at_valuation_month_settlement(
     )
     for basis in ("reserving", "be", "mc"):
         data = model[basis]
-        assert data(f"maturity_unit_{state}")[1] == 50
+        # The 5 units earn the month's return less FMC until the month-end settlement;
+        # the guarantee tops their value up to the highest price in the window.
+        kept = (1 + data("fund_1_growth_rate")[1]) * (1 - data("fund_1_fmc_rate")[1])
+        settled = 50 * kept
+        assert kept != 1, basis
+        assert data(f"maturity_unit_{state}")[1] == pytest.approx(settled, rel=1e-12)
+        expected = 0.0
+        if guarantee_type == 1:
+            assert data("fund_1_nav")[1] == pytest.approx(10 * kept, rel=1e-12)
+            assert data("fund_1_highest_nav")[1] == 12
+            expected = max(5 * 12 - settled, 0.0)
         assert data("highest_nav_cost")[:2] == pytest.approx([0, expected])
-        assert data("non_unit_benefit_outgo")[1] == expected
+        assert data("non_unit_benefit_outgo")[1] == pytest.approx(expected)
 
 
 def test_paid_up_nav_is_net_of_fmc_and_weighted_by_maturity_lives(ul_projection):
@@ -138,6 +146,10 @@ def test_highest_nav_shortfall_is_reported_through_valuation(tmp_path):
     run(config)
     aggregate = pl.read_csv(tmp_path / "output/valuation/UNIT_LINKED_Base_aggregate_output.csv")
     for suffix in ("reserving", "BE", "MC"):
-        assert aggregate[f"benefits_non_unit_highest_nav_{suffix}"][:2].to_list() == pytest.approx(
-            [0, 5 * price]
-        )
+        # Units and guarantee together pay the 5 units at the guaranteed price.
+        cost = aggregate[f"benefits_non_unit_highest_nav_{suffix}"]
+        assert cost[0] == 0
+        assert 0 < cost[1] < 10 * price
+        if suffix != "MC":
+            units = aggregate[f"cashflows_benefits_unit_active_maturity_{suffix}"][1]
+            assert cost[1] + units == pytest.approx(10 * price)

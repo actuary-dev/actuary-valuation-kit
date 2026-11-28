@@ -165,14 +165,14 @@ SLOT = '''
 
     def fund_{k}_growth_rate(self, t):
         """Gross investment return for slot {k}."""
-        return self.fund_{k}_market_return(t) * self.live(t)
+        return self.fund_{k}_market_return(t) * self.invested(t)
 
     @on("reserving", overrides="fund_{k}_growth_rate")
     def fund_{k}_reserving_growth_rate(self, t):
         """Slot {k}'s return including the reserving margin."""
         return (
             (1 + self.fund_{k}_market_return(t)) * self.fund_return_factor(t) - 1
-        ) * self.live(t)
+        ) * self.invested(t)
 
     @on("mc", overrides="fund_{k}_growth_rate")
     def fund_{k}_mc_growth_rate(self, t):
@@ -181,7 +181,7 @@ SLOT = '''
             self.mc_fund_return_source == 0,
             self.reference_forward[t],
             self.fund_{k}_market_return(t),
-        ) * self.live(t)
+        ) * self.invested(t)
 
 
     def fund_{k}_additions(self, t):
@@ -200,7 +200,7 @@ SLOT = '''
 
     def fund_{k}_fmc_rate(self, t):
         """Monthly fund management charge rate for slot {k}."""
-        return (1 - (1 - self.policy.Fund_{k}_FMC) ** (1 / 12)) * self.live(t)
+        return (1 - (1 - self.policy.Fund_{k}_FMC) ** (1 / 12)) * self.invested(t)
 
     def fund_{k}_fmc(self, t):
         """Fund management charge for active slot {k}."""
@@ -333,7 +333,7 @@ class FundSlots(Component):
 
     REQUIRES = (
         "A_begin", "R_survival", "active_retention", "additions_pp", "allocated_pp",
-        "live", "maturity", "rpu_retention", "to_rpu", "year_start",
+        "invested", "live", "maturity", "rpu_retention", "to_rpu", "year_start",
         "allocated_topup_pp", "pw_pp", "retention_after_withdrawal", "topup_lock_active",
         "age", "policy_year", "policy_month", "residual_addition_pp",
     )

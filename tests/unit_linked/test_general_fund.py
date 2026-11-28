@@ -143,7 +143,7 @@ def test_net_cashflow_equals_hand_formula(ul_projection, step):
         acquisition = data("commissions") + data("initial_expense")
         expense = data("renewal_expenses") + data("fund_expenses")
         start = data("pac_income") + data("admin_income") + data("mc_income") + data("gc_income")
-        interest = (start - acquisition - expense) * i
+        interest = (start - acquisition - expense - data("addition_outgo")) * i
         expected = -(
             data("charge_income")
             - acquisition

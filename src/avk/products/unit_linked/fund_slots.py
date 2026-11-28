@@ -14,6 +14,7 @@ class FundSlots(Component):
         "active_retention",
         "additions_pp",
         "allocated_pp",
+        "invested",
         "live",
         "maturity",
         "rpu_retention",
@@ -270,12 +271,14 @@ class FundSlots(Component):
 
     def fund_1_growth_rate(self, t):
         """Gross investment return for slot 1."""
-        return self.fund_1_market_return(t) * self.live(t)
+        return self.fund_1_market_return(t) * self.invested(t)
 
     @on("reserving", overrides="fund_1_growth_rate")
     def fund_1_reserving_growth_rate(self, t):
         """Slot 1's return including the reserving margin."""
-        return ((1 + self.fund_1_market_return(t)) * self.fund_return_factor(t) - 1) * self.live(t)
+        return (
+            (1 + self.fund_1_market_return(t)) * self.fund_return_factor(t) - 1
+        ) * self.invested(t)
 
     @on("mc", overrides="fund_1_growth_rate")
     def fund_1_mc_growth_rate(self, t):
@@ -284,7 +287,7 @@ class FundSlots(Component):
             self.mc_fund_return_source == 0,
             self.reference_forward[t],
             self.fund_1_market_return(t),
-        ) * self.live(t)
+        ) * self.invested(t)
 
     def fund_1_additions(self, t):
         """Slot 1's share of the active anniversary additions."""
@@ -302,7 +305,7 @@ class FundSlots(Component):
 
     def fund_1_fmc_rate(self, t):
         """Monthly fund management charge rate for slot 1."""
-        return (1 - (1 - self.policy.Fund_1_FMC) ** (1 / 12)) * self.live(t)
+        return (1 - (1 - self.policy.Fund_1_FMC) ** (1 / 12)) * self.invested(t)
 
     def fund_1_fmc(self, t):
         """Fund management charge for active slot 1."""
@@ -584,12 +587,14 @@ class FundSlots(Component):
 
     def fund_2_growth_rate(self, t):
         """Gross investment return for slot 2."""
-        return self.fund_2_market_return(t) * self.live(t)
+        return self.fund_2_market_return(t) * self.invested(t)
 
     @on("reserving", overrides="fund_2_growth_rate")
     def fund_2_reserving_growth_rate(self, t):
         """Slot 2's return including the reserving margin."""
-        return ((1 + self.fund_2_market_return(t)) * self.fund_return_factor(t) - 1) * self.live(t)
+        return (
+            (1 + self.fund_2_market_return(t)) * self.fund_return_factor(t) - 1
+        ) * self.invested(t)
 
     @on("mc", overrides="fund_2_growth_rate")
     def fund_2_mc_growth_rate(self, t):
@@ -598,7 +603,7 @@ class FundSlots(Component):
             self.mc_fund_return_source == 0,
             self.reference_forward[t],
             self.fund_2_market_return(t),
-        ) * self.live(t)
+        ) * self.invested(t)
 
     def fund_2_additions(self, t):
         """Slot 2's share of the active anniversary additions."""
@@ -616,7 +621,7 @@ class FundSlots(Component):
 
     def fund_2_fmc_rate(self, t):
         """Monthly fund management charge rate for slot 2."""
-        return (1 - (1 - self.policy.Fund_2_FMC) ** (1 / 12)) * self.live(t)
+        return (1 - (1 - self.policy.Fund_2_FMC) ** (1 / 12)) * self.invested(t)
 
     def fund_2_fmc(self, t):
         """Fund management charge for active slot 2."""
@@ -898,12 +903,14 @@ class FundSlots(Component):
 
     def fund_3_growth_rate(self, t):
         """Gross investment return for slot 3."""
-        return self.fund_3_market_return(t) * self.live(t)
+        return self.fund_3_market_return(t) * self.invested(t)
 
     @on("reserving", overrides="fund_3_growth_rate")
     def fund_3_reserving_growth_rate(self, t):
         """Slot 3's return including the reserving margin."""
-        return ((1 + self.fund_3_market_return(t)) * self.fund_return_factor(t) - 1) * self.live(t)
+        return (
+            (1 + self.fund_3_market_return(t)) * self.fund_return_factor(t) - 1
+        ) * self.invested(t)
 
     @on("mc", overrides="fund_3_growth_rate")
     def fund_3_mc_growth_rate(self, t):
@@ -912,7 +919,7 @@ class FundSlots(Component):
             self.mc_fund_return_source == 0,
             self.reference_forward[t],
             self.fund_3_market_return(t),
-        ) * self.live(t)
+        ) * self.invested(t)
 
     def fund_3_additions(self, t):
         """Slot 3's share of the active anniversary additions."""
@@ -930,7 +937,7 @@ class FundSlots(Component):
 
     def fund_3_fmc_rate(self, t):
         """Monthly fund management charge rate for slot 3."""
-        return (1 - (1 - self.policy.Fund_3_FMC) ** (1 / 12)) * self.live(t)
+        return (1 - (1 - self.policy.Fund_3_FMC) ** (1 / 12)) * self.invested(t)
 
     def fund_3_fmc(self, t):
         """Fund management charge for active slot 3."""
@@ -1212,12 +1219,14 @@ class FundSlots(Component):
 
     def fund_4_growth_rate(self, t):
         """Gross investment return for slot 4."""
-        return self.fund_4_market_return(t) * self.live(t)
+        return self.fund_4_market_return(t) * self.invested(t)
 
     @on("reserving", overrides="fund_4_growth_rate")
     def fund_4_reserving_growth_rate(self, t):
         """Slot 4's return including the reserving margin."""
-        return ((1 + self.fund_4_market_return(t)) * self.fund_return_factor(t) - 1) * self.live(t)
+        return (
+            (1 + self.fund_4_market_return(t)) * self.fund_return_factor(t) - 1
+        ) * self.invested(t)
 
     @on("mc", overrides="fund_4_growth_rate")
     def fund_4_mc_growth_rate(self, t):
@@ -1226,7 +1235,7 @@ class FundSlots(Component):
             self.mc_fund_return_source == 0,
             self.reference_forward[t],
             self.fund_4_market_return(t),
-        ) * self.live(t)
+        ) * self.invested(t)
 
     def fund_4_additions(self, t):
         """Slot 4's share of the active anniversary additions."""
@@ -1244,7 +1253,7 @@ class FundSlots(Component):
 
     def fund_4_fmc_rate(self, t):
         """Monthly fund management charge rate for slot 4."""
-        return (1 - (1 - self.policy.Fund_4_FMC) ** (1 / 12)) * self.live(t)
+        return (1 - (1 - self.policy.Fund_4_FMC) ** (1 / 12)) * self.invested(t)
 
     def fund_4_fmc(self, t):
         """Fund management charge for active slot 4."""
@@ -1526,12 +1535,14 @@ class FundSlots(Component):
 
     def fund_5_growth_rate(self, t):
         """Gross investment return for slot 5."""
-        return self.fund_5_market_return(t) * self.live(t)
+        return self.fund_5_market_return(t) * self.invested(t)
 
     @on("reserving", overrides="fund_5_growth_rate")
     def fund_5_reserving_growth_rate(self, t):
         """Slot 5's return including the reserving margin."""
-        return ((1 + self.fund_5_market_return(t)) * self.fund_return_factor(t) - 1) * self.live(t)
+        return (
+            (1 + self.fund_5_market_return(t)) * self.fund_return_factor(t) - 1
+        ) * self.invested(t)
 
     @on("mc", overrides="fund_5_growth_rate")
     def fund_5_mc_growth_rate(self, t):
@@ -1540,7 +1551,7 @@ class FundSlots(Component):
             self.mc_fund_return_source == 0,
             self.reference_forward[t],
             self.fund_5_market_return(t),
-        ) * self.live(t)
+        ) * self.invested(t)
 
     def fund_5_additions(self, t):
         """Slot 5's share of the active anniversary additions."""
@@ -1558,7 +1569,7 @@ class FundSlots(Component):
 
     def fund_5_fmc_rate(self, t):
         """Monthly fund management charge rate for slot 5."""
-        return (1 - (1 - self.policy.Fund_5_FMC) ** (1 / 12)) * self.live(t)
+        return (1 - (1 - self.policy.Fund_5_FMC) ** (1 / 12)) * self.invested(t)
 
     def fund_5_fmc(self, t):
         """Fund management charge for active slot 5."""
