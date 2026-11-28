@@ -297,10 +297,7 @@ def project(
             wanted = accumulate(premium_times, premium_amounts, target, year)
             added = max(wanted - total, 0.0)
         if added > 0:
-            funds = [
-                value + added * (value / total if total > 0 else w)
-                for value, w in zip(funds, norm, strict=True)
-            ]
+            funds = [value + added * w for value, w in zip(funds, norm, strict=True)]
             total = sum(funds)
         year_sum = 0.0 if anniversary else year_sum + total
         cum_mc += mc

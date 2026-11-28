@@ -3,7 +3,6 @@
 import numpy as np
 import polars as pl
 import pytest
-from conftest import valid_book
 
 from avk import api
 from avk.cli import main
@@ -17,36 +16,6 @@ RATES = (0.04, 0.08)
 @pytest.fixture(scope="module")
 def run_file(projection_inputs):
     return projection_inputs[0].config._path
-
-
-@pytest.fixture(scope="module")
-def breach_run(tmp_path_factory):
-    """The six-policy book with UL6 (single premium) cut to 109,000, so its charges breach the
-    caps from the seventh policy year and residual additions are needed."""
-    from avk.demo.generate import generate
-
-    path = generate(tmp_path_factory.mktemp("ul-breach"), "UNIT_LINKED", 6, 209)
-    policies, holdings = valid_book()
-    is_six = pl.col("Policy Number") == "UL6"
-    policies = policies.with_columns(
-        *(
-            pl.when(is_six).then(value).otherwise(pl.col(name)).alias(name)
-            for name, value in (
-                ("Annualised Premium", 109_000.0),
-                ("Premiums Paid To Date", 109_000.0),
-                ("Sum Assured", 150_000.0),
-            )
-        )
-    )
-    holdings = holdings.with_columns(
-        pl.when(pl.col("Policy Number") == "UL6")
-        .then(109_000.0)
-        .otherwise(pl.col("Premiums Allocated To Fund"))
-        .alias("Premiums Allocated To Fund")
-    )
-    policies.write_csv(path.parent / "policies.csv")
-    holdings.write_csv(path.parent / "policy_funds.csv")
-    return path
 
 
 def rows_of(report, number):
@@ -125,6 +94,35 @@ def test_illustration_agrees_with_the_projection_of_the_policy(run_file, project
         np.testing.assert_allclose(sub["Fund_Value"].to_numpy(), ye.fund, rtol=1e-12)
         np.testing.assert_allclose(sub["Mortality_Charge"].to_numpy(), ye.mortality, rtol=1e-12)
         np.testing.assert_allclose(sub["Premiums_Paid"].to_numpy(), ye.premiums, rtol=1e-12)
+
+
+@pytest.mark.parametrize(
+    "feature",
+    [
+        {"V_topup_on": 1},
+        {"Strategy_Id": 1},
+        {"V_highest_nav_start_month": 1, "Fund_1_Guarantee_Type": 1},
+    ],
+)
+def test_illustration_rejects_unsupported_contract_features(
+    run_file, projection_inputs, monkeypatch, feature
+):
+    from dataclasses import replace
+
+    from avk.runs import ul_compliance
+
+    report, _ = projection_inputs
+    points = report.points
+    frame = points.frame.with_columns(pl.lit(value).alias(name) for name, value in feature.items())
+    monkeypatch.setattr(
+        ul_compliance, "_load", lambda *_: replace(report, points=replace(points, frame=frame))
+    )
+    with pytest.raises(InputError) as error:
+        api.ul_illustration(run_file, "UL1")
+    assert str(error.value) == (
+        "UNIT_LINKED benefit illustration does not support top-ups, fund strategies "
+        "or highest-NAV guarantees."
+    )
 
 
 def test_credited_additions_enter_the_illustrated_fund(breach_run):

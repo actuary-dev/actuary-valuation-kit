@@ -70,8 +70,8 @@ addition at the anniversary is the shortfall, never below zero:
     target fund  =  sum_j P_j x (1 + g - cap)^(n - t_j)
     addition_n   =  max(target fund - fund value_n, 0)
 
-It is credited at the end of month `12n`, pro rata to the fund slots, so the units
-credited and the cost to the general fund are the same amount. Additions are found year by
+It is credited at the end of month `12n` by premium allocation weights. The unit
+credit and the cost to the general fund are the same amount. Additions are found year by
 year: a later year sees the fund enlarged by earlier additions, so it needs less than its
 stand-alone shortfall. The result is reported per policy and policy year by `avk ul additions`.
 
@@ -86,9 +86,14 @@ stand-alone shortfall. The result is reported per policy and policy year by `avk
 
 A breach is an excess of RIY over the cap above 1e-12 (a rate, not a percentage).
 
-**Status in the projection.** Residual additions are computed and reported here. They are
-**not yet** a cashflow of the unit-linked projection: `residual_additions` in the general
-fund is still zero. Wiring the amount into the general fund and the units is a later step.
+**Valuation.** Preparation runs the as-sold RIY calculation at the fixed 4% gross
+reference rate and passes each policy's future anniversary credits into the kernel.
+The schedule uses the base contract and premium allocation, excluding top-ups
+and strategy transfers. Each valuation basis and scenario applies that same
+per-life schedule to its opening active lives. The general fund pays the credit
+after fund management charges and before end-of-month exits, including maturity.
+The credit covers future anniversaries only. Opening fund balances come from
+the holdings supplied at valuation.
 
 ## `avk ul compliance`: the pricing-time demonstration
 
@@ -147,6 +152,11 @@ deducted and the residual additions that the RIY test needs are credited. The fi
 | `RIY_Before_Additions` | The design RIY, before any addition |
 
 Rows are CSV only: the repository has no spreadsheet writer. Amounts are not rounded.
+
+The illustration rejects a policy whose variant enables top-ups, whose fund
+strategy is nonzero, or whose type-1 holding has an enabled highest-NAV
+window. The error is
+`UNIT_LINKED benefit illustration does not support top-ups, fund strategies or highest-NAV guarantees.`
 
 ## Limits
 

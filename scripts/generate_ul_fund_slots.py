@@ -206,9 +206,13 @@ SLOT = '''
         """Fund management charge for active slot {k}."""
         return self.fund_{k}_grown(t) * self.fund_{k}_fmc_rate(t)
 
+    def fund_{k}_residual_addition(self, t):
+        """End-of-month residual credit allocated to active slot {k}."""
+        return self.residual_addition_pp(t) * self.fund_{k}_allocation(t)
+
     def fund_{k}_close(self, t):
         """Closing active value of slot {k} before expected exits."""
-        return self.fund_{k}_grown(t) - self.fund_{k}_fmc(t)
+        return self.fund_{k}_grown(t) - self.fund_{k}_fmc(t) + self.fund_{k}_residual_addition(t)
 
     def fund_{k}_topup_close(self, t):
         """Closing value of tagged top-up units before expected exits."""
@@ -269,6 +273,8 @@ SLOT = '''
             self.fund_{k}_nav_excess_per_unit(t) * (
                 (self.fund_{k}_after_charges(t) + self.fund_{k}_additions(t))
                 / self.fund_{k}_nav_open(t)
+                + if_(self.fund_{k}_nav(t) > 0,
+                      self.fund_{k}_residual_addition(t) / self.fund_{k}_nav(t), 0)
             ),
             0,
         )
@@ -329,7 +335,7 @@ class FundSlots(Component):
         "A_begin", "R_survival", "active_retention", "additions_pp", "allocated_pp",
         "live", "maturity", "rpu_retention", "to_rpu", "year_start",
         "allocated_topup_pp", "pw_pp", "retention_after_withdrawal", "topup_lock_active",
-        "age", "policy_year", "policy_month",
+        "age", "policy_year", "policy_month", "residual_addition_pp",
     )
     fund_return_margin = param("fund_return_margin")
     mc_fund_return_source = param("mc_fund_return_source")
@@ -489,6 +495,12 @@ def render(count: int, assets: tuple[str, ...]) -> str:
             f"self.policy.Fund_{k}_W_{asset} * self.ret_{asset}[t]" for asset in assets
         )
         source += SLOT.format(k=k, asset_return=asset_return) + RPU_SLOT.format(k=k)
+    guaranteed = " or ".join(f"self.fund_{k}_highest_nav_on(t)" for k in slots)
+    source += f'''
+    def highest_nav_on(self, t):
+        """Whether any held slot carries a highest-NAV guarantee."""
+        return {guaranteed}
+'''
     for name, term, doc, factor in TOTALS:
         total = " + ".join(term.format(k=k) for k in slots)
         source += f'''

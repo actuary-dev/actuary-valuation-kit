@@ -38,6 +38,7 @@ COLUMNS = (
     "unit_reserve",
     "allocated_premiums",
     "addition_outgo",
+    "residual_additions",
     "fund_growth_total",
     "rpu_growth_total",
     "dpf_credited_return",
@@ -150,6 +151,7 @@ def test_check_02_unit_fund_reconciles_every_month(book, basis):
         previous
         + d["allocated_premiums"]
         + d["addition_outgo"]
+        + d["residual_additions"]
         + d["A_begin"] * d["fund_growth_total"]
         + d["rpu_growth_total"]
         + d["dpf_credited_return"]

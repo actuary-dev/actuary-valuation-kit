@@ -6,11 +6,14 @@ from typing import Literal
 
 import numpy as np
 import numpy.typing as npt
+import polars as pl
 
 from avk.model.data import ScenarioSet
+from avk.outputs.schema import SCENARIO
 
 type FloatArray = npt.NDArray[np.float64]
 type Tail = Literal["upper", "lower"]
+UL_TVOG_COLUMNS = ("MCEV_pvfp_MC", "MCEV_bel_MC", "MCEV_vif_MC")
 
 
 def _cumulative_mass(weights: FloatArray) -> FloatArray:
@@ -91,3 +94,34 @@ def tvog(scenarios: ScenarioSet, path_values: npt.ArrayLike, certainty_equivalen
     if not math.isfinite(mean) or not math.isfinite(certainty_equivalent):
         raise ValueError("TVOG requires a finite reference PV and finite positive-weight path PVs")
     return mean - certainty_equivalent
+
+
+def ul_tvog(
+    scenarios: ScenarioSet, path_aggregate: pl.DataFrame, reference_aggregate: pl.DataFrame
+) -> dict[str, float]:
+    """Compare step-0 UNIT_LINKED PVFP, BEL and VIF with their certainty equivalents.
+
+    Supply the aggregate outputs for the same book, valuation date, case and assumptions.
+    The risk-neutral run uses `mc_fund_return_source = 1`. The reference is a single
+    certainty-equivalent path. Results retain the output columns' signs.
+    """
+    step = "Projection_Step"
+    required = {step, *UL_TVOG_COLUMNS}
+    if not required.union({SCENARIO}).issubset(path_aggregate.columns) or not required.issubset(
+        reference_aggregate.columns
+    ):
+        raise ValueError("UNIT_LINKED TVOG requires the MCEV aggregate output columns")
+    paths = path_aggregate.filter(pl.col(step) == 0)
+    positions = {name: i for i, name in enumerate(paths[SCENARIO].cast(pl.String))}
+    if paths.height != len(scenarios.ids) or positions.keys() != set(scenarios.ids):
+        raise ValueError("UNIT_LINKED TVOG requires one row at step 0 for every scenario")
+    reference = reference_aggregate.filter(pl.col(step) == 0)
+    if reference.height != 1:
+        raise ValueError("UNIT_LINKED TVOG requires one step-0 reference row")
+
+    columns = [pl.col(name).cast(pl.Float64) for name in UL_TVOG_COLUMNS]
+    ordered = paths.select(columns).to_numpy()[[positions[name] for name in scenarios.ids]]
+    ce = reference.select(columns).to_numpy()[0]
+    return {
+        name: tvog(scenarios, ordered[:, i], float(ce[i])) for i, name in enumerate(UL_TVOG_COLUMNS)
+    }

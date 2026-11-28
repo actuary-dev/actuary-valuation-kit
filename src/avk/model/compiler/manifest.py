@@ -10,7 +10,7 @@ from types import MappingProxyType
 from avk.model.ir import Bound, Field, Lookup, Param, ProductIR, Quantity, RunParam, walk
 from avk.model.manifest import Manifest
 
-GROUPS = ("tables", "params", "run_params", "scen_vars", "curves", "fields")
+GROUPS = ("tables", "params", "run_params", "scen_vars", "curves", "policy_schedules", "fields")
 
 
 def _manifest(groups: Mapping[str, set[str]]) -> Manifest:

@@ -7,7 +7,8 @@
 - Summarize multi-path valuation aggregates with weighted means, percentiles and
   conditional tail expectations. Supplied scenario Parquet accepts optional path weights.
 - Add a risk-neutral TVOG helper to `avk.api` and optional basis-specific dynamic
-  surrender for UNIT_LINKED. The stochastic UNIT_LINKED tutorial works through both.
+  surrender for UNIT_LINKED. Use `avk.api.ul_tvog` to compare step-0 MC PVFP, BEL
+  and VIF with a matched certainty-equivalent valuation.
 - Add the UNIT_LINKED input contract: policy table `policies_ul`, fund holdings
   companion table `policy_funds_ul`, fund universe, variant, charge-scale and
   regulatory-cap tables with formats `avk_ul_keyed_v1` and `avk_ul_year_key_v1`,
@@ -18,7 +19,9 @@
   additions that restore a breached cap per policy and policy year, and
   `avk ul illustration` writes a benefit illustration by policy year. The Python entry
   points are `avk.api.ul_compliance`, `ul_residual_additions` and `ul_illustration`.
-  Residual additions are not yet a cashflow of the projection.
+  Valuation credits the as-sold 4% RIY schedule from the sixth anniversary, with
+  matching outgo from the general fund. Benefit illustrations reject policies
+  with top-ups enabled, a fund strategy or a highest-NAV guarantee.
 - Value UNIT_LINKED business on reserving, best-estimate and market-consistent
   bases: units in five fund slots with active, discontinued (DPF) and reduced
   paid-up states, charges, additions and guarantees. The general fund carries
@@ -28,9 +31,12 @@
   frictional cost, CRNHR, VIF, BEL) complete the valuation. Add the final
   UNIT_LINKED output schema and saved 10,000-policy valuation results.
   The demo capital factors are IRDAI's linked-life values: 0.8% of reserves and 0.2%
-  of the sum at risk without an investment guarantee, and 1.8% and 0.2% with one. The
+  of the sum at risk without an investment guarantee, and 1.8% and 0.2% with one.
+  A policy with an enabled highest-NAV holding uses the guarantee factors. The
   UNIT_LINKED cost of capital nets the interest on capital of the profit transfer and
   then tax. The reserving-adequacy check compares with the best-estimate liability.
+- Add UNIT_LINKED top-ups, lifecycle and systematic transfer fund strategies,
+  and a highest-NAV maturity guarantee.
 - `python -m avk.testing.demo --products` captures saved results for chosen products.
 - Let a product factory name companion policy tables that the run reads once,
   validates and gives to the model-point adapter; existing products declare none.

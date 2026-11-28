@@ -190,11 +190,11 @@ class Layout:
         rules: dict[str, tuple[AxisRule, ...]] = {}
         for quantity in ir.quantities:
             if isinstance(quantity.expr, Bound) and (
-                quantity.expr.kind in ("tables", "curves")
+                quantity.expr.kind in ("tables", "curves", "policy_schedules")
                 or (quantity.expr.kind == "run_params" and quantity.expr.axes)
             ):
                 rules[quantity.expr.name] = quantity.expr.axes
-        tables = sorted(set().union(*(m.tables for m in ir.manifest.values())))
+        tables = sorted(set().union(*(m.tables | m.policy_schedules for m in ir.manifest.values())))
         curves = sorted(set().union(*(m.curves for m in ir.manifest.values())))
         run_params = set().union(*(m.run_params for m in ir.manifest.values()))
         monthly = run_params & {
@@ -297,9 +297,12 @@ class Stage:
         self.temp += 1
         return f"{prefix}{self.temp}"
 
-    def body(self) -> list[str]:
-        """The statements evaluating this part's members at month `t`, in order."""
-        for key in self.members:
+    def body(self, members: tuple[tuple[str, str | None], ...]) -> list[str]:
+        """Emit a block of members, reading preceding blocks from scratch storage."""
+        self.lines = []
+        self.done.clear()
+        self.temp = 0
+        for key in members:
             self.quantity = self.quantities[key]
             value = self.expr(self.quantity.expr)
             row = self.rows[key]

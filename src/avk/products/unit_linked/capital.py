@@ -4,7 +4,8 @@
   reserve held for the basis's lives.
 - **Part 2** is a factor times the sum at risk, until the month of maturity.
 
-Variants with a maturity guarantee use the with-guarantee factors. Both parts are scaled by
+Policies with a maturity guarantee or a highest-NAV holding use the with-guarantee factors.
+Both parts are scaled by
 the target capital ratio. Capital is zero at the valuation instant; its movement and the
 interest it earns (at the basis's general fund rate) are on an opening-balance basis.
 """
@@ -17,6 +18,7 @@ class UnitLinkedCapital(GeneralFundInterest):
     """Part 1 and Part 2 solvency margins, the capital they require and its movement."""
 
     REQUIRES = (
+        "highest_nav_on",
         "lives_end",
         "maturities",
         "non_unit_reserve_pp",
@@ -32,8 +34,8 @@ class UnitLinkedCapital(GeneralFundInterest):
     solvency_ratio = param("target_capital_ratio")
 
     def guaranteed(self, t):
-        """Whether the variant carries an investment (maturity) guarantee."""
-        return self.policy.V_gmmb_on == 1
+        """Whether the policy has a contractual investment guarantee."""
+        return self.policy.V_gmmb_on == 1 or self.highest_nav_on(t)
 
     def reserve_capital_factor(self, t):
         """Part 1's factor, with or without a guarantee."""
