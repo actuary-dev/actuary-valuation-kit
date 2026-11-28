@@ -36,3 +36,17 @@ class GeneralMeasurementModel(Regime):
         return Applicability(
             "IFRS17 GMM", ("group keys", "locked-in curves"), tuple(sorted(ports - capabilities))
         )
+
+
+class VariableFeeApproach(Regime):
+    def applicability(self, capabilities: frozenset[str]) -> Applicability:
+        ports = {
+            "premium_income",
+            "charge_income",
+            "non_unit_benefit_outgo",
+            "unit_reserve",
+            "coverage_units",
+            "expense_outgo",
+            "acquisition_cost",
+        }
+        return Applicability("IFRS17 VFA", ("group keys",), tuple(sorted(ports - capabilities)))

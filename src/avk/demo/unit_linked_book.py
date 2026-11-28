@@ -1,10 +1,11 @@
-"""Invented unit-linked demo book: policies, fund holdings and the Valuation run file.
+"""Invented unit-linked demo book: policies, fund holdings and run configurations.
 
 Vectorised over policies with prefix-stable seeded streams from SeedSequence([seed, 5]).
 History fields are approximate invented values, consistent in sign and order only.
 """
 
 import json
+from importlib.resources import files
 from pathlib import Path
 
 import numpy as np
@@ -273,7 +274,7 @@ def _holdings(
 def generate_ul(
     folder: Path, count: int, seed: int, locations: dict[str, dict[str, str]], horizon: int
 ) -> Path:
-    """Write the book, the holdings and a Valuation run file (UNIT_LINKED's only run type)."""
+    """Write the shared book and run configurations."""
     policies, holdings = ul_book(count, seed)
     policies.write_csv(folder / "policies.csv")
     holdings.write_csv(folder / "policy_funds.csv")
@@ -296,4 +297,13 @@ def generate_ul(
     }
     result = folder / "valuation.json"
     result.write_text(json.dumps(config, indent=2) + "\n")
+    preset = files("avk.presets").joinpath("solvency_ii_unit_linked.yaml")
+    (folder / "stress-source.yaml").write_bytes(preset.read_bytes())
+    capital = {
+        **config,
+        "Run_Type": "StressCapital",
+        "Output_path": str(folder / "output/capital"),
+        "Stress_Set": "stress-source.yaml",
+    }
+    (folder / "capital.json").write_text(json.dumps(capital, indent=2) + "\n")
     return result

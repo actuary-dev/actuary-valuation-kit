@@ -14,6 +14,7 @@ class DiscontinuedFund(Component):
         "live",
         "lock_in",
         "lockin_due",
+        "opening_equity_fall",
         "paid_out_A",
         "policy_year",
         "q",
@@ -71,9 +72,17 @@ class DiscontinuedFund(Component):
             + self.policy.DPF_W_real_assets * self.ret_real_assets[t]
         ) + ((1 + self.policy.DPF_Alpha) ** (1 / 12) - 1)
 
-    def dpf_return(self, t):
+    def dpf_asset_return(self, t):
         """Monthly gross return of the DPF assets."""
         return self.dpf_market_return(t) * self.live(t)
+
+    def dpf_return(self, t):
+        """Return on opening assets, including the market stress in month one."""
+        return if_(
+            self.opening_equity_fall(t) > 0 and self.live(t),
+            (1 + self.dpf_asset_return(t)) * (1 - self.opening_equity_fall(t)) - 1,
+            self.dpf_asset_return(t),
+        )
 
     def dpf_guaranteed(self, t):
         """Minimum monthly DPF return before fund management charges."""
@@ -126,12 +135,12 @@ class DiscontinuedFund(Component):
             - self.dpf_lockin_paid(t)
         )
 
-    @on("reserving", overrides="dpf_return")
+    @on("reserving", overrides="dpf_asset_return")
     def dpf_reserving_return(self, t):
         """DPF return adjusted by the reserving margin."""
         return ((1 + self.dpf_market_return(t)) * self.fund_return_factor(t) - 1) * self.live(t)
 
-    @on("mc", overrides="dpf_return")
+    @on("mc", overrides="dpf_asset_return")
     def dpf_mc_return(self, t):
         """DPF return using the selected MC source."""
         return if_(

@@ -31,7 +31,10 @@
   of the sum at risk without an investment guarantee, and 1.8% and 0.2% with one. The
   UNIT_LINKED cost of capital nets the interest on capital of the profit transfer and
   then tax. The reserving-adequacy check compares with the best-estimate liability.
+- Add UNIT_LINKED StressCapital settings and a teaching preset for life and market
+  risks, measured on the market-consistent general fund liability.
 - `python -m avk.testing.demo --products` captures saved results for chosen products.
+  Use `--modes` to limit the capture to selected run modes.
 - Let a product factory name companion policy tables that the run reads once,
   validates and gives to the model-point adapter; existing products declare none.
 - Allow a 1e-10 percentage-point floor in parity checks for percentage-change rate columns.

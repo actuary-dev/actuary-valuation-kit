@@ -9,8 +9,9 @@ import numpy as np
 import polars as pl
 
 from avk.inputs.formats import FormatSpec, read
+from avk.inputs.policies import dates
 from avk.model.measures.stress import Array
-from avk.model.regimes import GeneralMeasurementModel
+from avk.model.regimes import GeneralMeasurementModel, VariableFeeApproach
 from avk.runs.capital_settings import discount_curve
 from avk.runs.numbers import finite_number
 from avk.runtime.errors import AvkError, ConfigError
@@ -38,6 +39,7 @@ class MeasurementSettings:
     groups: pl.DataFrame
     curves: dict[str, dict[int, float]]
     stress_set: dict[str, Any] | str | None
+    measurement_model: str = "GMM"
 
     def locked_rates(self, cohorts: list[str], when: date, months: int) -> Array:
         start = serial(when)
@@ -56,25 +58,51 @@ def measurement_settings(report: "CheckReport") -> MeasurementSettings:
     from avk.runs.check import run_factory
 
     cfg = report.config
+    factory = run_factory(cfg)
+    vfa = factory.measurement_model == "VFA"
+    unit_linked = factory.code == "UNIT_LINKED"
     if report.scenarios is None or report.scenarios.measure != "deterministic":
         raise ConfigError("IFRS17 currently requires deterministic curves")
     raw = cfg.ifrs17
     required = {
         "Reporting_Months",
-        "Locked_In_Curves",
         "Current_Curve",
         "Profitability_Field",
         "RA_Method",
         "RI_RA_Ratio",
     }
     optional = {"RA_Ratio", "Portfolio_Field", "Cohort_Field", "Stress_Set"}
+    (optional if vfa else required).add("Locked_In_Curves")
+    if unit_linked:
+        required.remove("Profitability_Field")
+        optional.add("Profitability_Field")
     if not isinstance(raw, dict) or required - raw.keys() or raw.keys() - required - optional:
         raise ConfigError(f"IFRS17 requires {sorted(required)} and only declared settings")
-    applicability = GeneralMeasurementModel().applicability(
-        frozenset(dir(run_factory(cfg).definition()))
-    )
+    regime = VariableFeeApproach() if vfa else GeneralMeasurementModel()
+    applicability = regime.applicability(frozenset(dir(factory.definition())))
     if not applicability.supported:
-        raise ConfigError(f"IFRS17 GMM unsupported capabilities: {applicability.unsupported}")
+        raise ConfigError(
+            f"{applicability.method} unsupported capabilities: {applicability.unsupported}"
+        )
+    if unit_linked:
+        group_fields = {
+            "Portfolio_Field": "Portfolio",
+            "Cohort_Field": "Issue Cohort",
+            "Profitability_Field": "IFRS_Profitability",
+        }
+        if raw["Current_Curve"] != "reference_forward":
+            raise ConfigError("UNIT_LINKED: IFRS17.Current_Curve must be reference_forward")
+        if report.contexts["mc"].params["mc_fund_return_source"] != 0:
+            raise ConfigError("UNIT_LINKED: IFRS17 requires mc_fund_return_source = 0")
+        if report.contexts["mc"].params["ifrs_coverage_units_basis"] not in (0, 1):
+            raise ConfigError("UNIT_LINKED: ifrs_coverage_units_basis must be 0 or 1")
+        raw = {**raw, **group_fields}
+        note = (
+            "UNIT_LINKED IFRS17 transition simplification: in-force contracts are "
+            "measured from the valuation date."
+        )
+        if note not in report.notes:
+            report.notes.append(note)
     months = raw["Reporting_Months"]
     if type(months) is not int or not 1 <= months <= 120:
         raise ConfigError("IFRS17.Reporting_Months must be an integer from 1 to 120")
@@ -114,7 +142,7 @@ def measurement_settings(report: "CheckReport") -> MeasurementSettings:
     )
     groups = frame.select(
         "Policy_Number",
-        pl.col(start_field).alias("start"),
+        dates(start_field, frame.schema[start_field]).alias("start"),
         (
             pl.col(raw["Portfolio_Field"]).cast(pl.String)
             if "Portfolio_Field" in raw
@@ -123,7 +151,7 @@ def measurement_settings(report: "CheckReport") -> MeasurementSettings:
         (
             pl.col(raw["Cohort_Field"]).cast(pl.String)
             if "Cohort_Field" in raw
-            else pl.col(start_field).dt.year().cast(pl.String)
+            else dates(start_field, frame.schema[start_field]).dt.year().cast(pl.String)
         ).alias("cohort"),
         pl.col(profitability).cast(pl.String).alias("profitability"),
     ).with_columns(
@@ -138,9 +166,18 @@ def measurement_settings(report: "CheckReport") -> MeasurementSettings:
     existing = groups.filter(~pl.col("recognised_new_business"))
     if (
         existing["profitability"].null_count()
-        or (~existing["profitability"].is_in(["onerous", "other"])).any()
+        or (
+            ~existing["profitability"].is_in(["onerous", "no_significant_possibility", "other"])
+        ).any()
     ):
-        raise ConfigError("IFRS17: in-force/future profitability must be onerous or other")
+        raise ConfigError(
+            "IFRS17: in-force/future profitability must be onerous, "
+            "no_significant_possibility or other"
+        )
+    if vfa:
+        return MeasurementSettings(
+            months, name, method, ratio, ri_ratio, groups, {}, raw.get("Stress_Set"), "VFA"
+        )
     logical = raw["Locked_In_Curves"]
     if not isinstance(logical, str) or not logical:
         raise ConfigError("IFRS17.Locked_In_Curves must name a logical input table")

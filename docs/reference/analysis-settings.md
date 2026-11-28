@@ -15,7 +15,8 @@ End_Month may be "last". Without bounds the shock covers the run.
 Lapse alone accepts Maximum_Decrease, a fraction in [0,1], default 1.
 Mortality, morbidity, lapse and expense may use lists of nonoverlapping windows.
 Inflation windows stop further shocked growth at the end, retaining the
-accumulated change in the price level.
+accumulated change in the price level. The UNIT_LINKED native stress preset also
+uses equity with a single Additive fall in [0,1) at valuation.
 
 Optional Mass_Lapse is a fraction; optional Overrides changes inputs first:
 
@@ -60,7 +61,7 @@ The generated public capital JSON and cited stress presets are complete examples
 These run-setting defaults do not supply missing assumption values.
 
 ## IFRS17
-Use Run_Type IFRS17. Required settings are Reporting_Months (integer 1..120),
+For GMM runs, use Run_Type IFRS17. Required settings are Reporting_Months (integer 1..120),
 Locked_In_Curves (logical table), Current_Curve (scenario/curve name),
 Profitability_Field (policy column), RA_Method and signed RI_RA_Ratio.
 Optional Portfolio_Field and Cohort_Field select grouping columns; otherwise
@@ -68,7 +69,9 @@ the product code and issue-year cohort provide those labels.
 RA_Method ratio requires nonnegative RA_Ratio and excludes Stress_Set.
 RA_Method cost_of_capital requires Stress_Set and excludes RA_Ratio.
 Locked-in curves must cover each cohort and required calendar month.
-The group profitability values are "onerous" and "other".
+The group profitability values are "onerous", "no_significant_possibility" and
+"other". The UNIT_LINKED VFA settings under review are described in the
+[unit-linked product guide](../products/unit-linked.md).
 
 Optional Roll_Forward contains exactly Opening and Opening_Balances.
 Opening uses the override keys above and requires Valuation_Date plus each

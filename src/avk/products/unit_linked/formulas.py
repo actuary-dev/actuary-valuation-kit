@@ -14,6 +14,7 @@ from avk.products.unit_linked.paid_up import PaidUpCashflows
 from avk.products.unit_linked.premiums import ActiveCashflows
 from avk.products.unit_linked.profit import UnitLinkedProfit, UnitSegmentProfit
 from avk.products.unit_linked.reserves import GeneralFundReserves
+from avk.products.unit_linked.stress_sources import UnitLinkedStressSources
 
 # Formula modules import only the authoring API, so the model-point contract is spelled
 # here; tests tie ASSETS, VARIANT_FEATURES and SLOTS to `bindings` and `features`.
@@ -179,6 +180,7 @@ class UnitLinked(
     UnitLinkedProfit,
     UnitLinkedCapital,
     UnitLinkedMarketConsistentValue,
+    UnitLinkedStressSources,
     UnitLinkedProduct,
 ):
     CODE, LABEL, BASES = "UNIT_LINKED", "Unit-linked insurance", ("reserving", "be", "mc")

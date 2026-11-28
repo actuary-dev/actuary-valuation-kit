@@ -60,10 +60,10 @@ WEIGHTS = tuple(f"W_{a}" for a in ASSET_CLASSES)
 PREPARED_FIELDS = FIELDS  # the model-point contract, spelled in formulas.py
 INTEGER_SLOT_FIELDS = ("Present", "Fund_Index", "Selectable", "Guarantee_Type")
 KEY = "_policy_key"
-RUN_TYPES = ("Valuation",)
+RUN_TYPES = ("Valuation", "StressCapital", "IFRS17")
 
 
-def require_valuation(run_type: str) -> None:
+def require_run_type(run_type: str) -> None:
     if run_type not in RUN_TYPES:
         raise ConfigError("UNIT_LINKED supports the Valuation run type only")
 
@@ -103,7 +103,9 @@ class UnitLinkedModelPointAdapter(ModelPointAdapter):
     def prepare(self, frame: pl.DataFrame, config: PreparationConfig) -> ModelPoints[pl.DataFrame]:
         if self.holdings is None:
             raise ConfigError(f"{self.code}: preparation needs the {HOLDINGS_TABLE} table")
-        require_valuation(config.run_type)
+        require_run_type(config.run_type)
+        if config.run_type == "IFRS17" and (frame["Measurement Model"] != "VFA").any():
+            raise InputError(f"{self.table}: Measurement Model must be VFA for IFRS17")
         codes = self.dispatched_codes(frame, config)
         self._check_tables()
         frame = frame.with_columns(pl.col("Policy Number").cast(pl.String).alias(KEY))
@@ -130,6 +132,13 @@ class UnitLinkedModelPointAdapter(ModelPointAdapter):
         )
         if messages:
             raise InputError("\n".join(messages))
+        if config.run_type == "IFRS17":
+            prepared = prepared.with_columns(
+                numeric("Profitability Group")
+                .cast(pl.Int64)
+                .replace_strict({0: "onerous", 1: "no_significant_possibility", 2: "other"})
+                .alias("IFRS_Profitability")
+            )
         return ModelPoints(prepared.drop(KEY), self.fields)
 
     def _policy_fields(

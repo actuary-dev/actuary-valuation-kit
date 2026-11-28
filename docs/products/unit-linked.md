@@ -14,7 +14,8 @@ with its regulatory floors, the best-estimate profit signature split into unit a
 non-unit segments, solvency capital, and the market-consistent embedded value
 (MCEV). The Discontinued Policy Fund and the reduced paid-up state each pool expected
 balances and lives into a single cohort per policy. Reduction in yield and benefit
-illustrations (P3), stochastic summaries (P4b) and IFRS 17 (P5) come later.
+illustrations (P3) and stochastic summaries (P4b) are described below. Phase P5
+adds stress-based capital. The IFRS 17 measurement remains under review.
 
 Phase P3 adds the [compliance layer](unit-linked-compliance.md): the reduction in yield
 against `ul_riy_caps`, the residual additions that would restore a breached cap, a
@@ -33,9 +34,58 @@ uv run avk check "$HOME\avk-work\demo-ul\valuation.json"
 uv run avk run "$HOME\avk-work\demo-ul\valuation.json"
 ```
 
-UNIT_LINKED supports the Valuation run type only; StressCapital and IFRS17 are
-rejected with `UNIT_LINKED supports the Valuation run type only`. It has three bases:
-`reserving`, `be` (best estimate) and `mc` (market consistent).
+UNIT_LINKED runs valuations and StressCapital projections. The three projection
+bases are `reserving`, `be` (best estimate) and `mc` (market consistent).
+
+## Stress capital
+
+Run the generated `capital.json` to use the unit-linked teaching preset. It
+combines mortality, catastrophe, lapse, expenses, equity and interest risk.
+The engine takes the larger loss across the 39% and 49% equity falls and across
+the +1 and −1 percentage-point flat interest shifts. The gains and losses
+are calculated per policy. Portfolio capital uses the preset's single
+correlation matrix and discounts the 6% annual cost of capital at
+`reference_forward`.
+
+Equity applies once to the opening active and paid-up funds before the first
+month's transactions, in proportion to each fund's weight in the four equity
+asset classes. New premiums buy units after that adjustment. In the DPF the
+fall reduces the return on opening assets and can increase the cost of the
+minimum crediting rate. Interest shifts the interest-rate curve on which
+market-consistent funds grow and cashflows are discounted. Lapse stresses
+change the discontinuance rate, which governs both surrender and premium
+cessation.
+
+Own-funds losses come from increases in the market-consistent general fund BEL
+per policy, since the unit assets and associated reserve move together. Mass
+lapse uses the non-unit surrender payment, including the discontinuance charge
+within lock-in. Operational risk, when configured, uses the total liability.
+The valuation run continues to calculate factor-based solvency capital and
+MCEV cost of residual non-hedgeable risk.
+
+## IFRS 17 measurement under review
+
+The illustrated contract identifies the held funds in its terms, passes a
+substantial share of their investment performance to policyholders, and has
+benefit payments that largely vary with the fund values. The VFA path takes
+that assessment as an input and requires `Measurement Model = VFA`.
+
+Measurement uses the market-consistent projection at `reference_forward`
+with `mc_fund_return_source = 0`. This certainty-equivalent projection omits
+the time value of the maturity guarantee and the DPF floor. External premiums,
+payouts and directly attributable expenses are fulfilment cashflows. Partial
+withdrawals are start-of-month benefits. Charges are transfers between the
+funds and the entity and their PV is reported as the entity's share. Ratio RA
+uses death top-ups and attributable expenses. A life-risk-only stress set is
+available for cost-of-capital RA. Coverage units use in-force fund values,
+with an option to include the sum at risk.
+
+Groups use Portfolio, Issue Cohort and the three input profitability classes.
+In-force contracts are measured from the valuation date as a transition
+simplification. The VFA identity and the recognition and roll-forward modes
+are pending reconciliation. Anniversary additions accrue a month's return
+in the unit projection, while the valuation general fund costs them at month
+end.
 
 ## Timing conventions
 

@@ -1,7 +1,7 @@
 # How to run analyses
 See [nested analysis keys](reference/analysis-settings.md) for case, stress and IFRS settings.
 Start in the package directory after installation. Generate a public book once
-with the README command. It writes five complete JSON configurations:
+with the README command. For the protection products the generated files are
 `valuation.json`, `cases.json`, `capital.json`, `measurement.json` and
 `rollforward.json`. Each writes to a separate subfolder under `output`.
 
@@ -36,7 +36,11 @@ See the [capital notebook](../notebooks/capital.ipynb) for worked results.
 [rider](../src/avk/presets/solvency_ii_riders.yaml) presets retain their
 calibration citations; review suitability before using any preset.
 
-IFRS 17 uses `Run_Type: IFRS17` and an `IFRS17` block:
+The UNIT_LINKED demo writes `valuation.json` and `capital.json`. Its teaching
+preset includes equity and interest stresses and measures own-funds losses
+on the general fund. See the [unit-linked product guide](products/unit-linked.md).
+
+For the GMM products, IFRS 17 uses `Run_Type: IFRS17` and an `IFRS17` block:
 `Reporting_Months` (1..120), `Locked_In_Curves`, `Current_Curve`,
 `Profitability_Field`, `RA_Method` and signed `RI_RA_Ratio`.
 Optional `Portfolio_Field` and `Cohort_Field` select existing policy columns.

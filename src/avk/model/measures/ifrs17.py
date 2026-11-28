@@ -43,7 +43,7 @@ def measurement(
         "ri_cashflow": ri_premium - recovery,
     }
     for basis, rates in (("current", current), ("locked", locked)):
-        claims = pv(claim, rates)
+        claims = pv(grid.get("risk_outflows", claim), rates)
         result[f"bel_{basis}"] = pv(claim + grid["claim_expense"], rates) + pv(
             expenses - premium, rates, start=True
         )
@@ -60,6 +60,22 @@ def measurement(
             "pv_coverage_units": pv(grid["coverage"], locked),
         }
     )
+    if "claims_start" in grid:
+        claims_start = grid["claims_start"]
+        result["claims_start"] = claims_start
+        result["fulfilment_cashflow"] = result["fulfilment_cashflow"] + claims_start
+        result["bel_current"] = result["bel_current"] + pv(claims_start, current, start=True)
+        locked_start = pv(claims_start, locked, start=True)
+        result["bel_locked"] = result["bel_locked"] + locked_start
+        result["pv_claims"] = result["pv_claims"] + locked_start
+    if "underlying_items" in grid:
+        result["underlying_items"] = grid["underlying_items"]
+        result["entity_share"] = pv(grid["charges_start"], current, start=True) + pv(
+            grid["charges_end"], current
+        )
+        result["variable_fee"] = (
+            grid["underlying_items"] - result["bel_current"] - result["ra_current"]
+        )
     return result
 
 

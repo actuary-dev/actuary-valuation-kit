@@ -108,6 +108,7 @@ def run_factory(cfg: RunConfig) -> ProductFactory:
             IfrsDisabilityFactory,
         )
         from avk.products.term.factory import IfrsTermFactory
+        from avk.products.unit_linked.factory import IfrsUnitLinkedFactory
 
         factories: dict[str, type[ProductFactory]] = {
             "TERM": IfrsTermFactory,
@@ -115,6 +116,7 @@ def run_factory(cfg: RunConfig) -> ProductFactory:
             "CRITICAL_ILLNESS_RIDER": IfrsCriticalIllnessFactory,
             "DISABILITY_RIDER": IfrsDisabilityFactory,
             "CREDIT_LIFE": IfrsCreditLifeFactory,
+            "UNIT_LINKED": IfrsUnitLinkedFactory,
         }
         if cfg.products_to_run[0] in factories:
             return factories[cfg.products_to_run[0]]()
@@ -190,6 +192,7 @@ def _prepare(
     raw: pl.DataFrame | None = None,
     *,
     batch: bool = False,
+    recognition: bool = False,
 ) -> ModelPoints[pl.DataFrame]:
     if raw is None and inputs.location(factory.policy_table).source == "parquet":
         import sqlite3
@@ -280,6 +283,10 @@ def _prepare(
         report.release_prepared_pages()
         return ModelPoints(frame, fields)
     raw = inputs.read(factory.policy_table) if raw is None else raw
+    if recognition:
+        companions = _companions(factory, inputs, report)
+        raw, snapshot_companions = factory.recognition_tables(raw, companions, cfg.valuation_date)
+        companions = dict(snapshot_companions)
     issues = factory.validator().validate_at(raw, cfg.valuation_date)
     errors = [issue.message for issue in issues if issue.severity == "error"]
     report.notes.extend(issue.message for issue in issues if issue.severity == "warning")
@@ -293,7 +300,8 @@ def _prepare(
             errors.append(f"{factory.policy_table}: product code not in Products_to_run")
         raise InputError("\n".join(errors))
     tables = MappingProxyType(dict(report.tables))
-    companions = _companions(factory, inputs, report)
+    if not recognition:
+        companions = _companions(factory, inputs, report)
     if companions:
         validator = factory.validator()
         _raise_errors(validator.validate_companions(raw, companions, cfg.valuation_date), report)
@@ -326,6 +334,7 @@ def _check_single(
     raw: pl.DataFrame | None = None,
     defer_dumps: bool = False,
     shared: CheckReport | None = None,
+    recognition: bool = False,
 ) -> CheckReport:
     cfg = config if isinstance(config, RunConfig) else load_run_config(config)
     base_root = Path(root or cfg.root_folder or Path.cwd()).resolve()
@@ -387,7 +396,7 @@ def _check_single(
         else ProductParameters.load_table(inputs, spec.parameter_column or spec.product, months)
     )
 
-    report.points = _prepare(factory, inputs, cfg, report, raw)
+    report.points = _prepare(factory, inputs, cfg, report, raw, recognition=recognition)
 
     location = cfg.inputs.scenarios if cfg.inputs else None
     if location is None:

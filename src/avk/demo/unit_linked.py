@@ -447,6 +447,7 @@ PARAMETERS = {
     "target_capital_ratio": 1.5,
     "cost_of_capital_rate": 0.025,
     "mc_fund_return_source": 0.0,
+    "ifrs_coverage_units_basis": 0.0,
 }
 TABLES = (
     "ul_funds",

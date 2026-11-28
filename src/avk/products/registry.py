@@ -2,6 +2,7 @@
 
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
+from datetime import date
 from importlib.metadata import entry_points
 
 import polars as pl
@@ -15,6 +16,8 @@ from avk.outputs.schema import OutputSchema
 from avk.products.diagnostics import ProductDiagnostics
 from avk.runtime.errors import ConfigError
 
+STANDARD_SHOCKS = frozenset({"mortality", "morbidity", "lapse", "expense", "inflation", "interest"})
+
 
 class ProductFactory(ABC):
     """Everything the run layer needs about one product code. Factories are stateless:
@@ -26,6 +29,35 @@ class ProductFactory(ABC):
     # each once, validates it with `validator().validate_companions` and builds the adapter
     # with `companion_adapter` instead of `model_point_adapter`.
     companion_tables: tuple[str, ...] = ()
+    measurement_model = "GMM"
+    supported_shocks = STANDARD_SHOCKS
+
+    def capital_sources(self) -> dict[str, tuple[str, str | None]]:
+        """Kernel columns and bases for the standard stress measures."""
+        return {
+            name: (name, "be")
+            for name in (
+                "bel_pp",
+                "bel",
+                "premium_income",
+                "lives_end",
+                "lives_begin",
+                "maturities",
+                "sum_assured",
+                "reins_sum_assured",
+                "claim_stock",
+                "sv",
+            )
+        }
+
+    def recognition_tables(
+        self,
+        policies: pl.DataFrame,
+        companions: Mapping[str, pl.DataFrame],
+        snapshot_date: date,
+    ) -> tuple[pl.DataFrame, Mapping[str, pl.DataFrame]]:
+        """Supply policy inputs as of the month end before recognition."""
+        return policies, companions
 
     @abstractmethod
     def definition(self, extensions: tuple[str, ...] = ()) -> type[Product]: ...

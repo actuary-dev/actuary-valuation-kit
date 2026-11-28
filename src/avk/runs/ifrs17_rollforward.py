@@ -5,6 +5,7 @@ import polars as pl
 
 from avk.model.measures.ifrs17_rollforward import rollforward
 from avk.model.measures.stress import Array
+from avk.runs.capital_settings import discount_curve
 from avk.runs.check import CheckReport
 from avk.runs.ifrs17_rollforward_settings import BALANCES, KEYS, OPENING, PRIOR
 from avk.runs.ifrs17_settings import month_date, serial
@@ -17,6 +18,7 @@ PRODUCT_ORDER = (
     "ACCIDENTAL_DEATH_RIDER",
     "DISABILITY_RIDER",
     "CRITICAL_ILLNESS_RIDER",
+    "UNIT_LINKED",
 )
 
 
@@ -135,7 +137,12 @@ def build_rollforward(
         # only new business may have no curve before its first issue month.
         held = arrays["opening_policies"] > 0
         growth = np.zeros(facts.height)
-        if held.any():
+        if held.any() and settings.measurement_model == "VFA":
+            opening_parent = report.case_reports[OPENING]
+            opening_report = opening_parent.products.get(code, opening_parent)
+            rates = discount_curve(opening_report, settings.current_curve)
+            growth[held] = np.prod(1 + rates[1 : months + 1]) - 1
+        elif held.any():
             cohorts = facts.filter(pl.Series(held))["cohort"].to_list()
             growth[held] = np.prod(1 + settings.locked_rates(cohorts, first, months), axis=1) - 1
         for name, extra in zip(

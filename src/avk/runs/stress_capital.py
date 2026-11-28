@@ -25,6 +25,7 @@ from avk.model.measures.stress import (
 from avk.outputs.names import file_name
 from avk.outputs.sinks import CsvSink
 from avk.products.diagnostics import ProjectionRecorder
+from avk.products.registry import ProductFactory
 from avk.runs.capital_settings import discount_curve
 from avk.runs.cases import case_parameters
 from avk.runs.check import CheckReport, check, run_factory
@@ -76,7 +77,7 @@ def _diagnostic(
             **{name: grid.reshape(-1) for name, grid in columns.items()},
         }
     )
-    with path.open("a" if append else "w") as stream:
+    with path.open("ab" if append else "wb") as stream:
         frame.write_csv(stream, include_header=not append)
 
 
@@ -88,22 +89,17 @@ def _lower_batch(
     return lower(report.contexts, points, report.scenarios, kernel, parameters)
 
 
-def _columns(kernel: Kernel) -> dict[str, str]:
-    names = {
-        name: _label(kernel, name, "be")
-        for name in (
-            "bel_pp",
-            "lives_end",
-            "lives_begin",
-            "maturities",
-            "sum_assured",
-            "reins_sum_assured",
+def _columns(kernel: Kernel, factory: ProductFactory, combined: bool) -> dict[str, str]:
+    return {
+        name: _label(kernel, column, basis)
+        for name, (column, basis) in factory.capital_sources().items()
+        if (combined or name not in {"bel", "premium_income"})
+        and (
+            name not in {"claim_stock", "sv"}
+            or (column, basis) in kernel.layout.keys
+            or (column, None) in kernel.layout.keys
         )
     }
-    for name in ("claim_stock", "sv"):
-        if (name, "be") in kernel.layout.keys or (name, None) in kernel.layout.keys:
-            names[name] = _label(kernel, name, "be")
-    return names
 
 
 def _grids(
@@ -251,17 +247,16 @@ class StressCapital(RunType):
     ) -> tuple[list[Path], _CapitalTotals]:
         assert base.points is not None and base.scenarios is not None
         months, policies = base.config.projection_term * 12, base.points.frame.height
-        names = _columns(kernel)
         settings = report.capital_settings
+        factory = run_factory(base.config)
+        names = _columns(kernel, factory, settings is not None)
         rates = None
         if settings is not None:
-            names.update({n: _label(kernel, n, "be") for n in ("bel", "premium_income")})
             rates = discount_curve(base, settings.curve)  # one curve for every block
         prepared = {"Base": base}
         run_parameters = {"Base": {**self.parameters, **case_parameters(None, months)}}
         recorders = {}
         if ctx.diagnostics is not None:
-            factory = run_factory(base.config)
             for name in ("Base", *(s.name for s in report.stresses if s.method == "revaluation")):
                 recorders[name] = factory.diagnostics().projection_recorder(
                     base.points.frame["Policy_Number"].cast(pl.String), base.config.batch_size
