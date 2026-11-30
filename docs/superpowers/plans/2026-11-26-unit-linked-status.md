@@ -57,10 +57,10 @@ Environment facts learned:
 | P2b general fund and results | merged | claude/nostalgic-shannon-5d7738 | app worktree | Claude session `local_32b69ad7-2b4c-43cc-b350-eb0c78dfe618`, Opus 5.5 medium | acb486a (merge 2f9cbe4; fixes affdaf6) | methodology review 2026-11-28 |
 | P3 compliance (RIY, illustration) | merged; general-fund wiring of residual additions waits for P2b | claude/ul-p3-compliance-c1cbcb | app worktree | Claude session `local_9a05dfb5-71ef-4db0-9ce3-440ffd29d952`, Sonnet 5.5 high | cafa52a (merge 1c3e888) | plan `2026-11-27-ul-p3-compliance.md`; log `ul-p3-log.md` |
 | P4b stochastic results, part 1 | merged | ul/p4b-stochastic | `C:\avkwt\p4b` (full clone) | Codex gpt-6.2-sol | dd12ceb | TVOG wiring in the integration pass |
-| P5 IFRS 17 VFA and stress capital | running | ul/p5-ifrs17 | `C:\avkwt\p5` (full clone) | Codex gpt-6.2-sol, prompt `C:\avkwt\prompts\p5.md` | — | plan `2026-11-27-ul-p5-ifrs17-stress.md` |
+| P5 IFRS 17 VFA and stress capital | merged | ul/p5-ifrs17 | `C:\avkwt\p5` (full clone) | Codex gpt-6.2-sol, prompts `C:\avkwt\prompts\p5.md`, then `p5-resume.md` | 16e6658 (merge 56610d2) | plan `2026-11-27-ul-p5-ifrs17-stress.md`; log `ul-p5-log.md` |
 | P6a top-ups, fund strategies, highest NAV | merged | ul/p6a-unit-features | `C:\avkwt\p6a` (full clone) | Codex gpt-6.2-sol | 9fcd327 (merge 950f637) | switch charges integrated |
 | Integration pass | merged | ul/integration | `C:\avkwt\integ` (full clone) | Codex gpt-6.2-sol, prompt `C:\avkwt\prompts\integ.md` | bd9a5aa (merge 8ce2403) | residual additions, highest-NAV capital, TVOG wiring, illustration limits |
-| P6b premium funding, settlement, pension | plan merged (3f0f164); build after P2b, P5 and P6a | — | — | — | — | plan `2026-11-27-ul-p6b-features.md` (9 tasks); GST and reinsurance excluded (design call 10) |
+| P6b premium funding, settlement, pension | running | ul/p6b-features | `C:\avkwt\p6b` (full clone) | Codex gpt-6.2-sol, prompt `C:\avkwt\prompts\p6b.md` | cut at 56610d2 | plan `2026-11-27-ul-p6b-features.md` (9 tasks) as amended in the prompt; GST and reinsurance excluded (design call 10) |
 
 Status values: not started, running, stopped (usage limit or error), in review,
 merged, blocked.
@@ -253,3 +253,44 @@ merged, blocked.
   with `C:\avkwt\prompts\p5-resume.md` (log `C:\avkwt\logs\p5-resume-*`).
   Noted for later: the optional highest-NAV output column lacks the `cashflows_` prefix
   of the default UL columns.
+- 2026-11-30 P5 merged (16e6658, merge 56610d2). It adds VFA recognition and roll-forward:
+  - Recognition rebuilds each issue-month cohort with nil funds and history at its
+    reported fund elections. A new contract already reported in the DPF raises an
+    input error, because its holdings row lacks the issue allocations.
+  - The roll-forward measures changes in future service on fulfilment cashflows less
+    the underlying items.
+  - New saved modes: UL capital, measurement and roll-forward at 10k. All 171 existing
+    saved files are unchanged.
+  - Review: no text shared with the private specifications (9-gram scan of 23 files).
+    The shared IFRS 17 code changes are gated to issue-month recognition and VFA.
+  - Noted: at recognition, a non-onerous VFA contract keeps an input class of "no
+    significant possibility", while GMM products still assign "other". Align later if
+    the maintainer wants one rule.
+  - Codex's runs: 675 default, 9 slow and 16 no-JIT tests passed; cold kernel
+    compiles take 107 s and 108 s. 10k wall times, warm: valuation 12.7 s,
+    StressCapital 123 s, measurement 25 s, roll-forward 63 s.
+  - The orchestrator's runs in the clone: ruff, format, mypy, 14 import contracts,
+    reference and fund-slot generators, clean install and build all passed. The
+    default suite gave 674 passed and 1 failed in 5 h 7 min, on a machine loaded far
+    beyond normal. The failure was a 10-second CLI subprocess timeout in
+    `test_demo_guards.py`; that file re-ran alone in 9.7 s, 7 passed. The slow suite
+    was not repeated, because P5 does not change projection formulas.
+- 2026-11-30 P6b started in `C:\avkwt\p6b` (cut at 56610d2) with
+  `C:\avkwt\prompts\p6b.md`. The orchestrator answered the plan's maintainer questions:
+  1. Funded (F) lives get no additions of any kind and no return of charges.
+  2. PFB on Type II stays rejected.
+  3. The settlement state allows deaths only.
+  4. Pension requires the maturity guarantee in every regime and no partial
+     withdrawals.
+  5. No new status codes.
+  6. The UL saved tables may be regenerated if every existing column in every UL mode
+     stays bit-identical and every new column is 0.
+
+  Amendments in the prompt:
+  - Pension variants have 0% capital on sum at risk.
+  - The settlement state grows while settling, independent of `invested`.
+  - PFB variants cannot hold a highest-NAV fund.
+  - F and S get no residual additions.
+  - The IFRS 17 ports classify funded premiums as internal.
+  - A compile-time rise above 30% is logged rather than stopping the work.
+  - New columns use the default prefixes.
