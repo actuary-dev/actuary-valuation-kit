@@ -60,7 +60,7 @@ Environment facts learned:
 | P5 IFRS 17 VFA and stress capital | merged | ul/p5-ifrs17 | `C:\avkwt\p5` (full clone) | Codex gpt-6.2-sol, prompts `C:\avkwt\prompts\p5.md`, then `p5-resume.md` | 16e6658 (merge 56610d2) | plan `2026-11-27-ul-p5-ifrs17-stress.md`; log `ul-p5-log.md` |
 | P6a top-ups, fund strategies, highest NAV | merged | ul/p6a-unit-features | `C:\avkwt\p6a` (full clone) | Codex gpt-6.2-sol | 9fcd327 (merge 950f637) | switch charges integrated |
 | Integration pass | merged | ul/integration | `C:\avkwt\integ` (full clone) | Codex gpt-6.2-sol, prompt `C:\avkwt\prompts\integ.md` | bd9a5aa (merge 8ce2403) | residual additions, highest-NAV capital, TVOG wiring, illustration limits |
-| P6b premium funding, settlement, pension | running | ul/p6b-features | `C:\avkwt\p6b` (full clone) | Codex gpt-6.2-sol, prompt `C:\avkwt\prompts\p6b.md` | cut at 56610d2 | plan `2026-11-27-ul-p6b-features.md` (9 tasks) as amended in the prompt; GST and reinsurance excluded (design call 10) |
+| P6b premium funding, settlement, pension | merged | ul/p6b-features | `C:\avkwt\p6b` (full clone) | Codex gpt-6.2-sol, prompt `C:\avkwt\prompts\p6b.md` | 8e526b2 (merge 222a1be) | log `ul-p6b-log.md`; plan `2026-11-27-ul-p6b-features.md` (9 tasks) as amended in the prompt; GST and reinsurance excluded (design call 10) |
 
 Status values: not started, running, stopped (usage limit or error), in review,
 merged, blocked.
@@ -294,3 +294,36 @@ merged, blocked.
   - The IFRS 17 ports classify funded premiums as internal.
   - A compile-time rise above 30% is logged rather than stopping the work.
   - New columns use the default prefixes.
+- 2026-11-30 P6b merged (8e526b2, merge 222a1be). It adds three variant features:
+  - Premium funding benefit: on death in the premium term, the company pays the
+    remaining premiums into the fund (state F) and pays a lump sum. The sum at risk
+    includes the annuity value of the remaining premiums.
+  - Settlement option: at maturity, an elected share of the fund moves to state S and
+    is paid in instalments. S keeps growing, pays charges and allows deaths only.
+  - Pension variant: surrenders are limited to the lock-in, and vesting splits into
+    commutation and annuity purchase. It has 0% capital on sum at risk.
+  - New `avk demo generate --features` book; independent scalar oracle for all three.
+  - Saved results: UL valuation goes from 210 to 282 columns. All existing columns in
+    the four UL modes are bit-identical, and the 72 new columns are exactly 0. The 170
+    files of other products are byte-identical. The 1,276 diagnostic grid hashes match
+    on all three bases. The orchestrator re-ran the comparison independently.
+  - Codex reached its usage limit after finishing all nine tasks. The orchestrator ran
+    the final checks in the clone: ruff, format, mypy, import contracts, reference
+    check, clean install and build passed; default suite 730 passed in 42 min; slow
+    suite 9 passed in 32 min.
+  - Cold kernel compile is 147 s, up 33.9% from 110 s (above the 30% flag; logged and
+    accepted). Warm 10k: valuation 16.2 s, StressCapital 168 s.
+  - Review: no text shared with the private specifications (9-gram scan).
+  - Open notes for the maintainer:
+    1. The aggregate of `pfb_remaining_premium_annuity_pp` has no meaning; read it per
+       policy.
+    2. The funded-state maturity guarantee uses a pooled maximum, not per policy.
+    3. The pension surrender override repeats the base surrender formula, so a later
+       base change must be copied there.
+    4. Residual additions at 8% and 10% are not covered by a test.
+    5. The demo roll-forward opening-balance generator sums in an unordered way. Two
+       runs gave CSM inputs differing by up to 1.49e-8 in 20 of 240 groups. P6b
+       verified with the approved balances; the generator itself still needs a fixed
+       summation order.
+    6. `scripts/compare_ul_p6b_saved.py` is specific to this phase; fold it into a
+       general saved-table comparison later.
