@@ -11,7 +11,7 @@ import hashlib
 import importlib.util
 import sys
 import traceback
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -54,14 +54,22 @@ def product_ir(definition: type[Product]) -> ProductIR:
         raise FormulaError(str(exc)) from exc
 
 
-def product_kernel(definition: type[Product], *, device: str = "cpu") -> Kernel:
-    """The definition's kernel on all its bases, compiled once for this run."""
+def product_kernel(
+    definition: type[Product],
+    *,
+    device: str = "cpu",
+    outputs: Iterable[tuple[str, str | None]] | None = None,
+) -> Kernel:
+    """The definition's kernel on all its bases, compiled once for this run. `outputs`
+    restricts it to those column keys and what they read (the columns agree bit for bit)."""
     if device not in DEVICES:
         raise ConfigError(f"Unknown device {device!r}: choose from {DEVICES}")
     if device == "gpu":
         raise ConfigError("GPU execution is not available in this release")
     try:
-        kernel = compile_product(definition, bases=tuple(getattr(definition, "BASES", ())))
+        kernel = compile_product(
+            definition, bases=tuple(getattr(definition, "BASES", ())), outputs=outputs
+        )
         kernel_built(definition.CODE, kernel.identity)
         return kernel
     except DefinitionError as exc:

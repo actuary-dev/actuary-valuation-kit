@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Speed up StressCapital without changing a number. Unless diagnostics are requested,
+  each run compiles a kernel restricted to the capital sources and the columns they
+  read, and projects several 1,024-policy blocks per call so every thread works. The
+  10,000-policy demo capital run is about five times faster for UNIT_LINKED and four
+  times faster for TERM. Its run record lists the restricted kernel's identity.
+  Kernels now compile one parallel driver instead of two, which shortens a cold
+  compile by about 13%.
 - Generate correlated lognormal economic scenarios in valuation runs. Export them
   to supplied-scenario Parquet or build deterministic paths with `avk scenarios`.
 - Summarize multi-path valuation aggregates with weighted means, percentiles and
