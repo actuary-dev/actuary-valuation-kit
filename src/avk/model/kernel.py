@@ -5,7 +5,7 @@ the generated source plus the emitter version, the Numba version and the target,
 docstrings and labels, which are never emitted, cannot change it. The module is written once
 per identity to `<cache>/kernels/<code>-<identity16>/kernel.py` (one file per identity, never
 rewritten, so Numba's source stamp and cache stay valid) and imported; its functions use
-`cache=True`, so a later process loads the compiled drivers instead of compiling them.
+`cache=True`, so a later process loads the compiled driver instead of compiling it.
 
 Within a process a loaded kernel is reused by identity: compiling is idempotent, and nothing
 about a run is kept.
@@ -18,7 +18,7 @@ import os
 import platform
 import sys
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -28,16 +28,16 @@ from numba import types
 from numba.core.errors import NumbaError
 
 from avk.model.cache import cache_root, numba_cache_dir
-from avk.model.compiler import build_ir
+from avk.model.compiler import build_ir, restrict
 from avk.model.emit import numba_cpu
 from avk.model.emit.common import Layout
 from avk.model.ir import ProductIR
 from avk.model.lang import Product
 from avk.model.manifest import Manifest
 
-EMITTER = "avk-emitter-2"
+EMITTER = "avk-emitter-3"
 DEVICES = ("cpu",)
-_LOADED: dict[str, tuple[Callable[..., None], Callable[..., None]]] = {}
+_LOADED: dict[str, Callable[..., None]] = {}
 
 
 class KernelBuildError(RuntimeError):
@@ -55,9 +55,8 @@ class Kernel:
     layout: Layout
     source: str
     compile_seconds: float  # compiling, or loading from the cache
-    run_aggregate: Callable[..., None]
-    run_rows: Callable[..., None]
-    cache_hit: bool = False  # the drivers were loaded, not compiled
+    run_rows: Callable[..., None]  # the driver (see `avk.model.emit.numba_cpu`)
+    cache_hit: bool = False  # the driver was loaded, not compiled
     path: Path | None = None  # the generated module
 
 
@@ -76,12 +75,22 @@ def target(device: str) -> str:
 
 
 def emit_product(
-    definition: type[Product], *, bases: tuple[str, ...], device: str = "cpu"
+    definition: type[Product],
+    *,
+    bases: tuple[str, ...],
+    device: str = "cpu",
+    outputs: Iterable[tuple[str, str | None]] | None = None,
 ) -> Emitted:
-    """Check, schedule and emit `definition`, and hash the source into its identity."""
+    """Check, schedule and emit `definition`, and hash the source into its identity.
+
+    `outputs` restricts the kernel to those column keys and what they read (see
+    `avk.model.compiler.restrict`); a restricted kernel has its own source and identity.
+    """
     if device not in DEVICES:
         raise ValueError(f"device {device!r} is not available in this release")
     ir = build_ir(definition, bases=bases)
+    if outputs is not None:
+        ir = restrict(ir, outputs)
     source, layout = numba_cpu.emit(ir)
     identity = hashlib.sha256(
         "\n".join((source, EMITTER, numba.__version__, target(device))).encode()
@@ -89,8 +98,8 @@ def emit_product(
     return Emitted(ir, source, layout, identity)
 
 
-def _signatures(tables: tuple[int, ...]) -> tuple[Any, Any]:
-    """The drivers' Numba signatures: C-contiguous arrays, one per table (or curve) of its
+def _signature(tables: tuple[int, ...]) -> Any:
+    """The driver's Numba signature: C-contiguous arrays, one per table (or curve) of its
     dimension."""
     numba_array: Any = types.Array
 
@@ -116,10 +125,7 @@ def _signatures(tables: tuple[int, ...]) -> tuple[Any, Any]:
         array(types.float64, 3),
     )
     head = (types.int64, types.int64)
-    return (
-        types.void(*head, *args, *accumulate),
-        types.void(*head, *args, *accumulate, *rows),
-    )
+    return types.void(*head, *args, *accumulate, *rows)
 
 
 def _module_file(code: str, identity: str, source: str) -> Path:
@@ -160,11 +166,15 @@ def _hits(function: Any) -> bool:
 
 
 def compile_product(
-    definition: type[Product], *, bases: tuple[str, ...], device: str = "cpu"
+    definition: type[Product],
+    *,
+    bases: tuple[str, ...],
+    device: str = "cpu",
+    outputs: Iterable[tuple[str, str | None]] | None = None,
 ) -> Kernel:
     """Check, schedule, emit and compile `definition` on `bases` for `device`, through the
-    disk cache."""
-    emitted = emit_product(definition, bases=bases, device=device)
+    disk cache; `outputs` restricts it to those columns and their dependencies."""
+    emitted = emit_product(definition, bases=bases, device=device, outputs=outputs)
     ir, layout, identity = emitted.ir, emitted.layout, emitted.identity
     started = time.perf_counter()
     path = _module_file(ir.code, identity, emitted.source)
@@ -174,21 +184,19 @@ def compile_product(
         if not config.CACHE_DIR:  # Numba was imported before Actuary Valuation Kit set its default
             config.CACHE_DIR = str(numba_cache_dir())
         module = _load(identity, path)
-        aggregate, rows = module.run_aggregate, module.run_rows
-        if hasattr(aggregate, "compile"):  # absent under NUMBA_DISABLE_JIT=1
+        rows = module.run_rows
+        if hasattr(rows, "compile"):  # absent under NUMBA_DISABLE_JIT=1
             # One array per table of its dimension, then one vector per curve.
             ndims = tuple(len(axes) for _, axes in layout.tables) + (1,) * len(layout.curves)
-            signature_aggregate, signature_rows = _signatures(ndims)
             try:
-                aggregate.compile(signature_aggregate)
-                rows.compile(signature_rows)
+                rows.compile(_signature(ndims))
             except NumbaError as exc:
                 raise KernelBuildError(
                     f"{ir.code}: Numba cannot compile the kernel: {exc}"
                 ) from exc
-            hit = _hits(aggregate) and _hits(rows)
-        _LOADED[identity] = (aggregate, rows)
-    aggregate, rows = _LOADED[identity]
+            hit = _hits(rows)
+        _LOADED[identity] = rows
+    rows = _LOADED[identity]
     return Kernel(
         identity,
         layout.columns,
@@ -197,7 +205,6 @@ def compile_product(
         layout,
         emitted.source,
         time.perf_counter() - started,
-        aggregate,
         rows,
         hit,
         path,

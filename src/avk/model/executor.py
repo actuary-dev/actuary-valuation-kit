@@ -214,16 +214,13 @@ def project(
     st = min(S, scenario_tile or max(1, TILE_BYTES // max(1, dependent * M * 8)))
     part = np.zeros((S, -(-P // BLOCK), len(out_idx), M))
     sel_out = np.full((S, len(sel_idx), P), np.nan)
-    rows_wanted = len(grid_idx) > 0 or len(sel_idx) > 0
     size = request.batch_size or max(P, 1)
     whole = (
         None if on_batch is not None or not len(grid_idx) else np.empty((S, len(grid_idx), P, M))
     )
     for lo in range(0, P, size):
         hi = min(P, lo + size)
-        if not rows_wanted:
-            kernel.run_aggregate(lo, hi, *args, st, out_idx, part)
-            continue
+        # Aggregate-only requests pass no grid or slice rows (empty arrays) to the one driver.
         grid_out = np.empty((S, len(grid_idx), hi - lo, M))
         kernel.run_rows(
             lo, hi, *args, st, out_idx, part, grid_idx, grid_out, sel_idx, sel_step, sel_out

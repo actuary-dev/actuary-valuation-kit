@@ -11,10 +11,11 @@ from avk.model.compiler import bases as basis_sets
 from avk.model.compiler import ownership, parse
 from avk.model.compiler.explain import explain
 from avk.model.compiler.manifest import bound, reached
+from avk.model.compiler.restrict import restrict
 from avk.model.compiler.schedule import schedule
 from avk.model.ir import DefinitionError, ProductIR
 
-__all__ = ["DefinitionError", "bound", "build_ir", "explain"]
+__all__ = ["DefinitionError", "bound", "build_ir", "explain", "restrict"]
 
 
 def build_ir(definition: type[lang.Product], *, bases: tuple[str, ...]) -> ProductIR:

@@ -1,5 +1,5 @@
 """The Numba CPU kernel module: helpers, two stage functions per pass, `project_one` and the
-two drivers, as one source text (one file per kernel, so a cache never mixes versions).
+driver, as one source text (one file per kernel, so a cache never mixes versions).
 
 Stage functions and helpers are the plain scalar subset shared with the GPU and pure Python.
 Each pass has a scenario-independent part `stage_<k>i`, computed once per policy into
@@ -8,15 +8,16 @@ tile starting at `s0` into `od (ND, M, tile)` by an inner loop over the tile (th
 run as vectors, not as one projection each). `project_one` runs every independent part, then
 every dependent part; an independent column never reads a dependent one.
 
-The drivers are CPU-specific: `prange` over work items (scenario tile, logical block of `BLOCK`
-policies of the current batch `[lo, hi)`), each adding its policies in input order into its
-block's accumulator `part[s, b]`, skipping NaN like `np.nansum`. A block that straddles two
-batches continues where it stopped, so neither threads, tiles nor batch sizes change a bit.
+The driver `run_rows` is CPU-specific: `prange` over work items (scenario tile, logical block
+of `BLOCK` policies of the current batch `[lo, hi)`), each adding its policies in input order
+into its block's accumulator `part[s, b]`, skipping NaN like `np.nansum`, and copying any
+requested grid rows and slices. A block that straddles two batches continues where it
+stopped, so neither threads, tiles nor batch sizes change a bit.
 
 Arguments, in order: `fld (NF, P)` fields, `key (NK, P)` dense keymap indices, `ist (NI,)`
 integer-axis starts, `prm (NP,)` product parameters then run parameters, `scn (NS, S, M)`
 scenario variables, one array per table, one monthly schedule `cv<j> (n,)` per curve, then `M`;
-the drivers take the scenario tile size `st` after them.
+the driver takes the scenario tile size `st` after them.
 """
 
 from avk.model.arithmetic import FMA_SUPPORT
@@ -114,6 +115,9 @@ def emit(ir: ProductIR) -> tuple[str, Layout]:
 
 
 def _drivers(args: str) -> list[str]:
+    """The one driver, `run_rows`. Aggregate-only projections call it with no grid or slice
+    rows: Numba optimizes every function it links in again for each top-level function, so
+    a second driver would roughly double the drivers' share of the compile."""
     head = [
         "    S = part.shape[0]",
         "    nt = (S + st - 1) // st",
@@ -162,16 +166,11 @@ def _drivers(args: str) -> list[str]:
     return [
         "",
         "",
-        f"def run_aggregate(lo, hi, {args}, st, out_idx, part):",
-        *head,
-        "",
-        "",
         f"def run_rows(lo, hi, {args}, st, out_idx, part, grid_idx, grid_out, sel_idx, sel_step, "
         "sel_out):",
         *head,
         *rows,
         "",
         "",
-        f"run_aggregate = {DRIVER}(run_aggregate)",
         f"run_rows = {DRIVER}(run_rows)",
     ]
