@@ -1,6 +1,6 @@
 # UL P6a: unit-engine features — implementation plan
 
-> **For agentic workers:** Use superpowers:executing-plans, inline and test first.
+> **For agentic workers:** work inline and test first.
 > Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Project top-up premiums and cover, lifecycle and systematic fund
