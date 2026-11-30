@@ -44,19 +44,7 @@ WEIGHT_TOLERANCE = 1e-12
 
 POLICY_DATES = ("Policy Start Date", "Valuation Date", "Date of Birth", "Status Date")
 POLICY_LAST_PREMIUM = "Date Of Last Premium Paid"
-POLICY_NUMBERS = (
-    "Policy Term (Years)",
-    "Premium Payment Term (Years)",
-    "Premium Frequency",
-    "Annualised Premium",
-    "Sum Assured",
-    "Distribution Channel",
-    "Age at Policy Start",
-    "Underwriting Class",
-    "EMR",
-    "Flat Extra",
-    "Flat Extra Term (Years)",
-    "Policy Status",
+POLICY_HISTORY = (
     "Paid Up Sum Assured",
     "Premiums Paid To Date",
     "Instalments Paid",
@@ -70,6 +58,21 @@ POLICY_NUMBERS = (
     "Withdrawals Previous Policy Year",
     "Fund Value Sum Current Policy Year",
     "Discontinuance Charge Paid",
+)
+POLICY_NUMBERS = (
+    "Policy Term (Years)",
+    "Premium Payment Term (Years)",
+    "Premium Frequency",
+    "Annualised Premium",
+    "Sum Assured",
+    "Distribution Channel",
+    "Age at Policy Start",
+    "Underwriting Class",
+    "EMR",
+    "Flat Extra",
+    "Flat Extra Term (Years)",
+    "Policy Status",
+    *POLICY_HISTORY,
     "Issue Cohort",
     "Profitability Group",
     "Transition Approach",
@@ -110,7 +113,7 @@ POLICY_COLUMNS = (
     "Status Date",
     "Paid Up Sum Assured",
     "Date Of Last Premium Paid",
-    *POLICY_NUMBERS[13:25],
+    *POLICY_HISTORY[1:],
     "Portfolio",
     "Issue Cohort",
     "Profitability Group",
@@ -204,8 +207,9 @@ def months_elapsed(start: pl.Expr, valuation: date) -> pl.Expr:
 class UnitLinkedPolicyValidator(PolicyValidator):
     maturity_rule = MaturityRule("Policy Start Date", "Policy Term (Years)")
 
-    def __init__(self, code: str = CODE) -> None:
+    def __init__(self, code: str = CODE, *, recognition: bool = False) -> None:
         self.code = code
+        self.recognition = recognition
 
     def validate(self, frame: pl.DataFrame) -> list[Issue]:
         """Rules on the policy rows alone; dates against the run in `validate_at`."""
@@ -232,7 +236,12 @@ class UnitLinkedPolicyValidator(PolicyValidator):
                     f"{valuation_date.isoformat()}",
                 )
             )
-        if checks["start"] or checks["status"]:
+        if self.recognition:
+            if frame.select(
+                ((months_elapsed(start, valuation_date) != 0) | (status != start)).any()
+            ).item():
+                issues.append(Issue("error", f"{POLICY_TABLE}: invalid recognition snapshot dates"))
+        elif checks["start"] or checks["status"]:
             issues.append(
                 Issue(
                     "error",
@@ -343,7 +352,9 @@ class UnitLinkedPolicyValidator(PolicyValidator):
         """Holding rows of `policies`; rules that need the fund universe run in the adapter."""
         return [
             Issue("error", m)
-            for m in holding_messages(policies, companions[HOLDINGS_TABLE], valuation_date)
+            for m in holding_messages(
+                policies, companions[HOLDINGS_TABLE], valuation_date, recognition=self.recognition
+            )
         ]
 
     def companion_orphans(
@@ -368,7 +379,11 @@ class UnitLinkedPolicyValidator(PolicyValidator):
 
 
 def holding_messages(
-    policies: pl.DataFrame, holdings: pl.DataFrame, valuation_date: date
+    policies: pl.DataFrame,
+    holdings: pl.DataFrame,
+    valuation_date: date,
+    *,
+    recognition: bool = False,
 ) -> list[str]:
     table = HOLDINGS_TABLE
     messages = _missing(holdings, HOLDING_COLUMNS, table)
@@ -403,12 +418,13 @@ def holding_messages(
             messages.append(f"{table}: {TOPUP_UNITS} cannot exceed Units")
     if (values["Premium Allocation"] > 1).any():
         messages.append(f"{table}: Premium Allocation must lie in [0, 1]")
-    if (values["Fund Entry Date"] > valuation_date).any():
+    if not recognition and (values["Fund Entry Date"] > valuation_date).any():
         messages.append(f"{table}: Fund Entry Date cannot follow the valuation date")
     keys = policies.select(
         pl.col("Policy Number"),
         pl.col("Product Code").cast(pl.String).alias("policy_code"),
         dates("Valuation Date", policies.schema["Valuation Date"]).alias("policy_date"),
+        dates("Policy Start Date", policies.schema["Policy Start Date"]).alias("start"),
         numeric("Policy Status").alias("status"),
         numeric("Premium Payment Term (Years)").alias("ppt"),
         months_elapsed(
@@ -417,6 +433,8 @@ def holding_messages(
         numeric("Premiums Paid To Date").alias("paid"),
     )
     joined = values.join(keys, on="Policy Number", how="inner")
+    if recognition and (joined["Fund Entry Date"] != joined["start"]).any():
+        messages.append(f"{table}: Fund Entry Date must equal Policy Start Date at recognition")
     if (
         (joined["Product Code"].cast(pl.String) != joined["policy_code"])
         | (joined["Valuation Date"] != joined["policy_date"])
@@ -449,8 +467,7 @@ def holding_messages(
         )
     paying = held.filter(
         (pl.col("status") == STATUS_ACTIVE)
-        & (pl.col("ppt") > 0)
-        & (pl.col("month") <= pl.col("ppt") * 12)
+        & (pl.lit(recognition) | ((pl.col("ppt") > 0) & (pl.col("month") <= pl.col("ppt") * 12)))
     )
     if ((paying["allocation"] - 1).abs() > ALLOCATION_TOLERANCE).any():
         messages.append(f"{table}: allocations of a premium-paying policy must sum to 1")

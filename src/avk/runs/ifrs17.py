@@ -159,7 +159,13 @@ def _capital_report(
         if case.overrides:
             config, inputs = resolve_overrides(report, case.overrides, root)
             assert report.points is not None
-            child = _check_single(config, root=root, inputs=inputs)
+            child = _check_single(
+                config,
+                root=root,
+                inputs=inputs,
+                recognition=report.recognition_snapshot
+                and run_factory(config).recognition_issue_month_only,
+            )
             assert child.points is not None
             if not child.points.frame["Policy_Number"].equals(report.points.frame["Policy_Number"]):
                 raise ConfigError("IFRS17 risk stress must preserve ordered policy identifiers")
@@ -501,6 +507,10 @@ def _assess(
             if period_months is not None:
                 for name in ("bel_locked", "ra_locked", "ri_bel_locked", "ri_ra_locked"):
                     policy[f"expected_{name}"] = measured[name][:, period_months]
+                if "underlying_items" in measured:
+                    policy["expected_underlying_items"] = measured["underlying_items"][
+                        :, period_months
+                    ]
                 released_start = measured["maintenance"]
                 if "claims_start" in measured:
                     released_start = released_start + measured["claims_start"]
@@ -603,8 +613,15 @@ def _prepare(
         )
         if issues is not None:
             dates = issues[case.name if case else "Base"]
-        recognitions = []
+        recognitions: list[tuple[date, CheckReport | None, CheckReport | None]] = []
+        issue_only = run_factory(child.config).recognition_issue_month_only
         for issue in dates:
+            groups = settings.groups
+            if issue_only:
+                groups = groups.filter(groups["start"].dt.truncate("1mo") == issue)
+                if groups.is_empty():
+                    recognitions.append((issue, None, None))
+                    continue
             when = month_date(serial(issue) - 1, end=True)
             cfg = child.config.model_copy(update={"valuation_date": when, "cases": None})
             earlier = _check_single(
@@ -612,10 +629,14 @@ def _prepare(
             )
             earlier.measurement = replace(
                 settings,
-                groups=settings.groups.with_columns(
+                groups=groups.with_columns(
                     (pl.col("start") <= month_date(serial(issue), end=True)).alias("recognised")
                 ),
             )
+            if issue_only:
+                assert earlier.points is not None
+                if not earlier.points.frame["Policy_Number"].equals(groups["Policy_Number"]):
+                    raise ConfigError("IFRS17: recognition snapshot must preserve issue policy IDs")
             if case is not None:
                 earlier = case_report(earlier, case)
             recognitions.append((issue, earlier, _capital_report(earlier, root, case, scope)))
@@ -682,6 +703,8 @@ class IFRS17(RunType):
                         continue
                     if issue is not None:
                         _, child, capital = recognitions[snapshot_index - 1]
+                        if child is None:
+                            continue
                     params = {
                         **self.parameters,
                         **case_parameters(case, child.config.projection_term * 12),
@@ -759,6 +782,7 @@ class IFRS17(RunType):
         """Per-policy new-business balances at each issue month's recognition snapshot."""
         assert child.measurement is not None
         keys = child.measurement.groups
+        issue_only = run_factory(child.config).recognition_issue_month_only
         frames = []
         for issue, earlier, earlier_capital in recognitions:
             mask = keys["start"].dt.truncate("1mo") == issue
@@ -773,7 +797,8 @@ class IFRS17(RunType):
                 portfolio=portfolios.get((name, issue)),
                 period_months=duration if period else None,
             )
-            old = old.filter(mask)
+            if not issue_only:
+                old = old.filter(mask)
             selected_keys = keys.filter(mask)
             if child.measurement.measurement_model == "VFA":
                 curve = discount_curve(earlier, child.measurement.current_curve)
@@ -868,6 +893,13 @@ class IFRS17(RunType):
                     if n not in values.columns:
                         values = values.with_columns(pl.lit(0.0).alias(n))
             numeric = [n for n in values.columns if n != "Policy_Number"]
+            profitable = pl.lit("other")
+            if child.measurement.measurement_model == "VFA":
+                profitable = (
+                    pl.when(pl.col("profitability") == "no_significant_possibility")
+                    .then(pl.col("profitability"))
+                    .otherwise(profitable)
+                )
             values = keys.join(values, on="Policy_Number", how="left").with_columns(
                 pl.col(numeric).fill_null(0.0),
                 pl.when(
@@ -876,7 +908,7 @@ class IFRS17(RunType):
                 .then(
                     pl.when(pl.col("recognition_fcf").fill_null(0) > 0)
                     .then(pl.lit("onerous"))
-                    .otherwise(pl.lit("other"))
+                    .otherwise(profitable)
                 )
                 .otherwise(pl.col("profitability"))
                 .alias("profitability"),

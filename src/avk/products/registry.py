@@ -30,6 +30,7 @@ class ProductFactory(ABC):
     # with `companion_adapter` instead of `model_point_adapter`.
     companion_tables: tuple[str, ...] = ()
     measurement_model = "GMM"
+    recognition_issue_month_only = False
     supported_shocks = STANDARD_SHOCKS
 
     def capital_sources(self) -> dict[str, tuple[str, str | None]]:
@@ -58,6 +59,10 @@ class ProductFactory(ABC):
     ) -> tuple[pl.DataFrame, Mapping[str, pl.DataFrame]]:
         """Supply policy inputs as of the month end before recognition."""
         return policies, companions
+
+    def recognition_validator(self) -> PolicyValidator:
+        """Validate the policy state supplied by recognition_tables."""
+        return self.validator()
 
     @abstractmethod
     def definition(self, extensions: tuple[str, ...] = ()) -> type[Product]: ...

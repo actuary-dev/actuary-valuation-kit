@@ -26,7 +26,7 @@ Optional Mass_Lapse is a fraction; optional Overrides changes inputs first:
 | Parameters | Product code to parameter-name/value mapping |
 | Curves | Declared curve logical name to path or location |
 | Valuation_Date | Date, using the run-file date parser |
-| Policy_Data | Each policy-table logical name to path or location |
+| Policy_Data | Each policy or companion-table logical name to path or location |
 
 Unused/unknown names are rejected. CSV cases use columns such as
 mortality.Multiplicative, lapse.Start_Month, lapse.End_Month,
@@ -70,12 +70,14 @@ RA_Method ratio requires nonnegative RA_Ratio and excludes Stress_Set.
 RA_Method cost_of_capital requires Stress_Set and excludes RA_Ratio.
 Locked-in curves must cover each cohort and required calendar month.
 The group profitability values are "onerous", "no_significant_possibility" and
-"other". The UNIT_LINKED VFA settings under review are described in the
-[unit-linked product guide](../products/unit-linked.md).
+"other". For UNIT_LINKED VFA, the current curve is reference_forward, group
+fields come from the policy data, and Locked_In_Curves may be omitted.
+See the [unit-linked product guide](../products/unit-linked.md).
 
 Optional Roll_Forward contains exactly Opening and Opening_Balances.
 Opening uses the override keys above and requires Valuation_Date plus each
 opening Policy_Data source. Opening_Balances names a logical group-balance table.
+For UNIT_LINKED, Policy_Data requires both policies_ul and policy_funds_ul.
 The run file itself supplies closing date, inventories and assumptions.
 No additional Cases can be combined with a roll-forward.
 See the [roll-forward notebook](../../notebooks/rollforward.ipynb)

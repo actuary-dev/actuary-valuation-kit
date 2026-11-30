@@ -159,17 +159,9 @@ def check_rollforward(report: "CheckReport", logical: str) -> pl.DataFrame:
                 assert snapshot.points is not None and snapshot.measurement is not None
                 groups = snapshot.measurement.groups
                 points = snapshot.points.frame.filter(groups["recognised"])
-                start = "Policy_start_date" if code == "CREDIT_LIFE" else "Policy Start Date"
-                end = points.select(
-                    pl.col(start).dt.year() * 12
-                    + pl.col(start).dt.month()
-                    - 1
-                    + pl.col("Policy_Term") * 12
-                    + 2
-                ).to_series()
-                starts = points.select(
-                    pl.col(start).dt.year() * 12 + pl.col(start).dt.month() - 1
-                ).to_series()
+                start = groups.filter(pl.col("recognised"))["start"]
+                starts = start.dt.year() * 12 + start.dt.month() - 1
+                end = starts + points["Policy_Term"] * 12 + 2
                 for at in (serial(snapshot.config.valuation_date), *(d - 1 for d in dates)):
                     if (
                         (starts <= at + 1) & (end - at >= snapshot.config.projection_term * 12)

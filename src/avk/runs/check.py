@@ -63,6 +63,7 @@ class CheckReport:
     measurement: "MeasurementSettings | None" = None
     rollforward_balances: pl.DataFrame | None = None
     streamed_policies: bool = False
+    recognition_snapshot: bool = False
     # Companion policy tables, read once per run (`ProductFactory.companion_tables`).
     companions: dict[str, pl.DataFrame] = field(default_factory=dict)
     prepared_mapping: mmap.mmap | None = field(default=None, repr=False)
@@ -194,7 +195,11 @@ def _prepare(
     batch: bool = False,
     recognition: bool = False,
 ) -> ModelPoints[pl.DataFrame]:
-    if raw is None and inputs.location(factory.policy_table).source == "parquet":
+    if (
+        not recognition
+        and raw is None
+        and inputs.location(factory.policy_table).source == "parquet"
+    ):
         import sqlite3
 
         import pyarrow as pa  # type: ignore[import-untyped]
@@ -287,7 +292,8 @@ def _prepare(
         companions = _companions(factory, inputs, report)
         raw, snapshot_companions = factory.recognition_tables(raw, companions, cfg.valuation_date)
         companions = dict(snapshot_companions)
-    issues = factory.validator().validate_at(raw, cfg.valuation_date)
+    validator = factory.recognition_validator() if recognition else factory.validator()
+    issues = validator.validate_at(raw, cfg.valuation_date)
     errors = [issue.message for issue in issues if issue.severity == "error"]
     report.notes.extend(issue.message for issue in issues if issue.severity == "warning")
     if errors:
@@ -303,7 +309,6 @@ def _prepare(
     if not recognition:
         companions = _companions(factory, inputs, report)
     if companions:
-        validator = factory.validator()
         _raise_errors(validator.validate_companions(raw, companions, cfg.valuation_date), report)
         adapter = factory.companion_adapter(tables, MappingProxyType(companions))
     else:
@@ -341,7 +346,7 @@ def _check_single(
     factory = run_factory(cfg)
     inputs = _resolve_inputs(cfg, base_root) if inputs is None else inputs
     diagnostics = factory.diagnostics()
-    report = CheckReport(cfg, inputs)
+    report = CheckReport(cfg, inputs, recognition_snapshot=recognition)
     months = cfg.projection_term * 12
 
     # The formulas are checked first: a definition error is reported with its file and line

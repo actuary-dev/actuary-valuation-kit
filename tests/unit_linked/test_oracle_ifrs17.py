@@ -10,11 +10,20 @@ from avk.api import run
 from avk.testing.parity import compare
 
 
-def test_oracle_in_force_vfa(tmp_path, oracle_policies):
+def test_oracle_in_force_vfa_excludes_residual_credits_from_external_cashflows(
+    tmp_path, oracle_policies
+):
     policies, holdings = oracle_policies
     config = measurement_config(tmp_path, policies.height)
     policies.write_csv(tmp_path / "policies.csv")
     holdings.write_csv(tmp_path / "policy_funds.csv")
+    caps = tmp_path / "basis/ul_riy_caps.csv"
+    pl.read_csv(caps).with_columns(
+        pl.when((pl.col("year") == 11) & (pl.col("key") == 0))
+        .then(0.01)
+        .otherwise(pl.col("value"))
+        .alias("value")
+    ).write_csv(caps)
     basis = oracle.Basis.read(tmp_path / "basis")
     valuation = date.fromisoformat(config["Valuation_Date"])
     horizon = config["Projection_Term"] * 12
@@ -23,6 +32,11 @@ def test_oracle_in_force_vfa(tmp_path, oracle_policies):
         number = row["Policy Number"]
         funds = holdings.filter(pl.col("Policy Number") == number).to_dicts()
         point = oracle.Policy.prepare(row, funds, basis, valuation)
+        if number == "O1":
+            credits = oracle.residual_credits(point, basis)
+            assert any(
+                12 * year > point.duration and amount > 0 for year, amount in credits.items()
+            )
         data = oracle.ifrs_measurement(point, basis, horizon, config["IFRS17"]["RA_Ratio"])
         frames.append(
             pl.DataFrame(

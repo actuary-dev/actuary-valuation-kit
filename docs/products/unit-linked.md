@@ -14,7 +14,8 @@ market-consistent embedded value (MCEV). It includes reduction-in-yield checks,
 residual additions and benefit illustrations (P3), scenario summaries, TVOG
 and optional dynamic lapse (P4b part 1), and optional top-ups, lifecycle and
 systematic transfer strategies, and a highest-NAV maturity guarantee (P6a).
-Phase P5 adds stress-based capital; the IFRS 17 measurement is in progress.
+Phase P5 adds StressCapital and IFRS 17 measurement and roll-forward under
+the variable fee approach (VFA).
 [Compliance tools](unit-linked-compliance.md) · [Stochastic tutorial](../unit-linked-stochastic.md)
 
 Run the invented demo:
@@ -25,7 +26,7 @@ uv run avk check "$HOME\avk-work\demo-ul\valuation.json"
 uv run avk run "$HOME\avk-work\demo-ul\valuation.json"
 ```
 
-UNIT_LINKED runs valuations and StressCapital projections. The three projection
+UNIT_LINKED supports `Valuation`, `StressCapital` and `IFRS17`. The three projection
 bases are `reserving`, `be` (best estimate) and `mc` (market consistent).
 
 ## Stress capital
@@ -54,7 +55,7 @@ within lock-in. Operational risk, when configured, uses the total liability.
 The valuation run continues to calculate factor-based solvency capital and
 MCEV cost of residual non-hedgeable risk.
 
-## IFRS 17 measurement under review
+## IFRS 17 measurement and recognition
 
 The illustrated contract identifies the held funds in its terms, passes a
 substantial share of their investment performance to policyholders, and has
@@ -62,21 +63,52 @@ benefit payments that largely vary with the fund values. The VFA path takes
 that assessment as an input and requires `Measurement Model = VFA`.
 
 Measurement uses the market-consistent projection at `reference_forward`
-with `mc_fund_return_source = 0`. This certainty-equivalent projection omits
-the time value of the maturity guarantee and the DPF floor. External premiums,
-payouts and directly attributable expenses are fulfilment cashflows. Partial
-withdrawals are start-of-month benefits. Charges are transfers between the
-funds and the entity and their PV is reported as the entity's share. Ratio RA
-uses death top-ups and attributable expenses. A life-risk-only stress set is
-available for cost-of-capital RA. Coverage units use in-force fund values,
-with an option to include the sum at risk.
+with `mc_fund_return_source = 0`. It measures the maturity guarantee and DPF
+floor on a certainty-equivalent path, excluding stochastic time value.
+Fulfilment cashflows include external premiums, unit-funded payouts, non-unit
+benefits and directly attributable expenses and commission. Partial withdrawals
+are start-of-month benefits. Charges, anniversary additions, residual additions
+and the DPF guarantee cost are transfers between the unit and general funds.
+The IFRS best estimate liability (BEL) equals the sum of the market-consistent
+unit reserve and general fund BEL.
 
-Groups use Portfolio, Issue Cohort and the three input profitability classes.
+The present value of expected charges, discounted at their start- or end-of-month
+timing, is reported as `entity_share`. The variable fee equals the underlying
+items less the BEL and risk adjustment (RA). Ratio RA applies to death top-ups,
+maintenance expenses and claim expenses. For cost-of-capital RA, use the
+life-risk-only `solvency_ii_unit_linked_ifrs.yaml` preset, which revalues the
+non-unit BEL. Coverage units use in-force fund values across all three states.
+Set `ifrs_coverage_units_basis` to 1 to include insurance sum at risk as well.
+
+Groups use Portfolio, Issue Cohort and the three profitability classes.
 In-force contracts are measured from the valuation date as a transition
-simplification. The VFA identity and the recognition and roll-forward modes
-are pending reconciliation. Anniversary additions accrue a month's return
-in the unit projection, while the valuation general fund costs them at month
-end.
+simplification. For each issue month in the reporting period, the recognition
+snapshot starts those policies with nil funds and history and credits the
+first premium in projection month 1. The snapshot uses their reported fund
+elections as issue allocations. A new contract already reported in the DPF
+requires issue allocation information that the DPF-only holdings row cannot
+supply. The engine raises an input error for that case.
+
+At recognition, positive BEL plus RA creates a loss component and assigns the
+contract to the onerous class. Otherwise the surplus establishes the CSM and
+a contract with an input class of no significant possibility retains that
+classification. VFA uses the current curve for values labelled `locked` in
+the common output and accrues recognition interest on the recognition curve.
+
+## IFRS 17 roll-forward
+
+Run the generated `measurement.json` for valuation-date results and
+`rollforward.json` for a six-month bridge. Use `Roll_Forward.Opening.Policy_Data`
+to supply both `policies_ul` and `policy_funds_ul` at the opening month end.
+Use `Opening_Balances` for the carried CSM and loss component by group.
+
+The bridge reports opening balances and movements for new business, interest,
+experience, assumption changes and release. The opening current curve governs
+interest. The changes in future service use the fulfilment cashflows less the
+underlying items, so investment experience can move the CSM through the
+expected non-unit margin on the updated fund balance. CSM releases on
+the provided share of discounted coverage units. The loss component releases
+on the expected outflows and risk adjustment released in the period.
 
 ## Timing conventions
 
@@ -149,10 +181,12 @@ Additions To Date, Partial Withdrawals To Date, Withdrawals Current Policy Year,
 Withdrawals Previous Policy Year, Fund Value Sum Current Policy Year (sum of
 month-end fund values since the last anniversary), Discontinuance Charge Paid.
 
-IFRS 17 grouping (not read yet): Portfolio (text), Issue Cohort (year), Profitability
+IFRS 17 fields: Portfolio (text), Issue Cohort (year), Profitability
 Group (0 onerous at recognition, 1 no significant possibility of becoming onerous,
 2 other), Transition Approach (0 full retrospective, 1 modified retrospective, 2 fair
-value), Measurement Model (VFA or GMM), Legal Entity (text).
+value), Measurement Model (VFA or GMM), Legal Entity (text). The IFRS17 run
+requires VFA and uses Portfolio, Issue Cohort and Profitability Group as its
+grouping keys.
 
 ## Fund holdings table `policy_funds_ul`
 

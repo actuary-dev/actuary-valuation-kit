@@ -15,7 +15,7 @@ MODES = ("valuation", "cases", "capital", "measurement", "rollforward")
 # Run modes captured per product.
 PRODUCT_MODES: dict[str, tuple[str, ...]] = {
     **dict.fromkeys(PRODUCTS, MODES),
-    "UNIT_LINKED": ("valuation", "capital"),
+    "UNIT_LINKED": ("valuation", "capital", "measurement", "rollforward"),
 }
 
 

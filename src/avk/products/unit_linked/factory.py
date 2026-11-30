@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping
 from dataclasses import replace
+from datetime import date
 from typing import Literal
 
 import polars as pl
@@ -53,7 +54,11 @@ from avk.products.unit_linked.output_columns import (
     RATIOS,
     SERIATIM,
 )
-from avk.products.unit_linked.preparation import UnitLinkedModelPointAdapter, require_run_type
+from avk.products.unit_linked.preparation import (
+    UnitLinkedModelPointAdapter,
+    recognition_rows,
+    require_run_type,
+)
 from avk.products.unit_linked.validation import UnitLinkedPolicyValidator
 from avk.runtime.errors import ConfigError
 
@@ -268,6 +273,19 @@ class UnitLinkedFactory(ProductFactory):
 
 class IfrsUnitLinkedFactory(UnitLinkedFactory):
     definition_class = IfrsUnitLinked
+    recognition_issue_month_only = True
+
+    def recognition_tables(
+        self,
+        policies: pl.DataFrame,
+        companions: Mapping[str, pl.DataFrame],
+        snapshot_date: date,
+    ) -> tuple[pl.DataFrame, Mapping[str, pl.DataFrame]]:
+        rows, holdings = recognition_rows(policies, companions[HOLDINGS_TABLE], snapshot_date)
+        return rows, {HOLDINGS_TABLE: holdings}
+
+    def recognition_validator(self) -> UnitLinkedPolicyValidator:
+        return UnitLinkedPolicyValidator(self.code, recognition=True)
 
     def output_schema(self, run_type: str) -> OutputSchema:
         if run_type != "IFRS17":

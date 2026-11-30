@@ -94,21 +94,25 @@ def pages():
         lines += [""]
     # Dynamic reporting tables have no standalone schema class. Read only public
     # Parquet headers, never their numerical values; preserve writer order.
-    home = ROOT / "tests/saved/demo/10000/TERM"
-    for mode in ("cases", "capital", "measurement", "rollforward"):
-        lines += [f"## Term {mode} reporting tables", ""]
-        for path in sorted((home / mode).rglob("*.parquet"), key=lambda path: path.as_posix()):
-            columns = list(pl.read_parquet_schema(path))
-            if mode == "measurement" and "aggregate" in path.name:
-                columns = [c for c in columns if c.startswith("IFRS17_")]
-            elif mode == "rollforward" and path.name != "IFRS17_rollforward.parquet":
-                continue
-            lines += [f"### {path.name}", "", ", ".join(f"`{c}`" for c in columns), ""]
+    home = ROOT / "tests/saved/demo/10000"
+    for product, label, modes in (
+        ("TERM", "Term", ("cases", "capital", "measurement", "rollforward")),
+        ("UNIT_LINKED", "UNIT_LINKED", ("capital", "measurement", "rollforward")),
+    ):
+        for mode in modes:
+            lines += [f"## {label} {mode} reporting tables", ""]
+            paths = (home / product / mode).rglob("*.parquet")
+            for path in sorted(paths, key=lambda path: path.as_posix()):
+                columns = list(pl.read_parquet_schema(path))
+                if mode == "measurement" and "aggregate" in path.name:
+                    columns = [c for c in columns if c.startswith("IFRS17_")]
+                elif mode == "rollforward" and path.name != "IFRS17_rollforward.parquet":
+                    continue
+                lines += [f"### {path.name}", "", ", ".join(f"`{c}`" for c in columns), ""]
     lines += [
-        "Other products use the same IFRS17 and bridge measure labels; capital risk labels",
-        "come from the selected stress set and can include morbidity for riders.",
-        "The generated dynamic list above describes the public Term demo, not arbitrary",
-        "plug-in outputs. The selected factory and run record identify the actual contract.",
+        "Capital risk labels come from the selected stress set and can include morbidity",
+        "for riders. The tables above show the public Term and UNIT_LINKED demos.",
+        "The selected factory and run record identify the actual output contract.",
         "",
     ]
     result["output-columns.md"] = "\n".join(lines)

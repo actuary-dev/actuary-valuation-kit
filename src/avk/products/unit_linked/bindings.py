@@ -92,4 +92,5 @@ PARAMETERS = (
     "target_capital_ratio",
     "cost_of_capital_rate",
     "mc_fund_return_source",
+    "ifrs_coverage_units_basis",
 )

@@ -36,6 +36,9 @@ def build_rollforward(
     for code, closing_report in (
         report.products or {report.config.products_to_run[0]: report}
     ).items():
+        settings = closing_report.measurement
+        assert settings is not None
+        vfa = settings.measurement_model == "VFA"
         opening = captured[(code, OPENING)].filter(pl.col("recognised"))
         prior = captured[(code, PRIOR)].filter(pl.col("recognised"))
         # The closing case already carries new business recognised under opening assumptions.
@@ -56,6 +59,12 @@ def build_rollforward(
             )
 
         fcf = pl.col("bel_locked") + pl.col("ra_locked")
+        expected_fcf = pl.col("expected_bel_locked") + pl.col("expected_ra_locked")
+        if vfa:
+            # The obligation to pay the underlying items moves with their value.
+            # The remaining FCF change adjusts the variable fee and therefore the CSM.
+            fcf = fcf - pl.col("underlying_items")
+            expected_fcf = expected_fcf - pl.col("expected_underlying_items")
         ri_fcf = pl.col("ri_bel_locked") + pl.col("ri_ra_locked")
         pieces = [
             summarise(
@@ -63,7 +72,7 @@ def build_rollforward(
                 opening_policies=pl.lit(1.0),
                 opening_claims=pl.col("pv_claims"),
                 opening_recoveries=pl.col("pv_recoveries"),
-                expected_fcf=pl.col("expected_bel_locked") + pl.col("expected_ra_locked"),
+                expected_fcf=expected_fcf,
                 expected_ri_fcf=pl.col("expected_ri_bel_locked") + pl.col("expected_ri_ra_locked"),
                 provided_coverage_units=pl.when(stayed)
                 .then(pl.col("survivor_coverage_units"))
@@ -129,15 +138,13 @@ def build_rollforward(
                 "loss expected to be recovered (IFRS 17 B119F) for "
                 + ", ".join("/".join(map(str, row)) for row in bad.select(KEYS).iter_rows())
             )
-        settings = closing_report.measurement
-        assert settings is not None
         months = settings.reporting_months
         first = month_date(serial(closing_report.config.valuation_date) - months + 1)
         # Only opening groups carry a balance through the whole period; a group that holds
         # only new business may have no curve before its first issue month.
         held = arrays["opening_policies"] > 0
         growth = np.zeros(facts.height)
-        if held.any() and settings.measurement_model == "VFA":
+        if held.any() and vfa:
             opening_parent = report.case_reports[OPENING]
             opening_report = opening_parent.products.get(code, opening_parent)
             rates = discount_curve(opening_report, settings.current_curve)

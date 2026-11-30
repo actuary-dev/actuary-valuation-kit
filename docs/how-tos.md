@@ -36,9 +36,10 @@ See the [capital notebook](../notebooks/capital.ipynb) for worked results.
 [rider](../src/avk/presets/solvency_ii_riders.yaml) presets retain their
 calibration citations; review suitability before using any preset.
 
-The UNIT_LINKED demo writes `valuation.json` and `capital.json`. Its teaching
-preset includes equity and interest stresses and measures own-funds losses
-on the general fund. See the [unit-linked product guide](products/unit-linked.md).
+The UNIT_LINKED demo writes `valuation.json`, `capital.json`, `measurement.json`
+and `rollforward.json`. Its capital preset includes equity and interest stresses
+and measures own-funds losses on the general fund.
+See the [unit-linked product guide](products/unit-linked.md).
 
 For the GMM products, IFRS 17 uses `Run_Type: IFRS17` and an `IFRS17` block:
 `Reporting_Months` (1..120), `Locked_In_Curves`, `Current_Curve`,
@@ -51,6 +52,11 @@ The demo uses 0.08 direct RA ratio and -0.05 held RA ratio.
 `Opening_Balances` (logical table). Additional cases are excluded in a
 roll-forward. The generated example moves from 2025-12-31 to 2026-06-30.
 See [the bridge notebook](../notebooks/rollforward.ipynb).
+
+UNIT_LINKED uses the VFA under the same `IFRS17` run type. Set
+`Current_Curve: reference_forward` and use the groups declared in the policy data.
+The generated six-month roll-forward supplies both the opening policy and
+fund holdings tables. See the [VFA settings](products/unit-linked.md#ifrs-17-measurement-and-recognition).
 
 ## Economic scenarios
 

@@ -41,6 +41,9 @@
   it settles at the end of projection month 1.
 - Add UNIT_LINKED StressCapital settings and a teaching preset for life and market
   risks, measured on the market-consistent general fund liability.
+- Add UNIT_LINKED IFRS 17 measurement and roll-forward under the variable fee
+  approach, with issue-state recognition, risk adjustment on non-financial
+  risks and release of CSM on fund-value coverage units.
 - Add UNIT_LINKED top-ups, lifecycle and systematic transfer fund strategies,
   and a highest-NAV maturity guarantee.
 - `python -m avk.testing.demo --products` captures saved results for chosen products.

@@ -2,6 +2,7 @@
 and the fund holdings pivoted into `MAX_FUND_SLOTS` slots, all vectorised over rows."""
 
 from collections.abc import Mapping
+from datetime import date
 
 import numpy as np
 import polars as pl
@@ -16,6 +17,7 @@ from avk.products.unit_linked.bindings import (
     HOLDINGS_TABLE,
     MAX_FUND_SLOTS,
     SMOKER_CODES,
+    STATUS_DPF,
     STRATEGY_COLUMN,
     TOPUP_POLICY_FIELDS,
     TOPUP_UNITS,
@@ -27,6 +29,10 @@ from avk.products.unit_linked.illustration import FIRST_ADDITION_YEAR, Gross, pr
 from avk.products.unit_linked.strategies import prepare_strategies, strategy_policy_messages
 from avk.products.unit_linked.validation import (
     ALLOCATION_TOLERANCE,
+    HOLDING_NUMBERS,
+    POLICY_COLUMNS,
+    POLICY_HISTORY,
+    POLICY_LAST_PREMIUM,
     check_policies_against_tables,
     check_tables,
     keyed_frames,
@@ -64,6 +70,53 @@ PREPARED_FIELDS = FIELDS  # the model-point contract, spelled in formulas.py
 INTEGER_SLOT_FIELDS = ("Present", "Fund_Index", "Selectable", "Guarantee_Type")
 KEY = "_policy_key"
 RUN_TYPES = ("Valuation", "StressCapital", "IFRS17")
+
+
+def recognition_rows(
+    policies: pl.DataFrame, holdings: pl.DataFrame, snapshot: date
+) -> tuple[pl.DataFrame, pl.DataFrame]:
+    """Rebuild the month-after-snapshot issue cohort from its reported fund elections."""
+    start = dates("Policy Start Date", policies.schema["Policy Start Date"])
+    optional = (STRATEGY_COLUMN, *(name for _, name, _ in TOPUP_POLICY_FIELDS))
+    issued = policies.filter(months_elapsed(start, snapshot) == 0).select(
+        *POLICY_COLUMNS, *(name for name in optional if name in policies.columns)
+    )
+    if issued.select((numeric("Policy Status") == STATUS_DPF).any()).item():
+        raise InputError(
+            f"{HOLDINGS_TABLE}: recognition requires issue fund allocations for policies "
+            "reported in the DPF"
+        )
+    reset = (
+        "Policy Status",
+        *POLICY_HISTORY,
+        "Top-Up Premiums Paid To Date",
+        "Last Top-Up Policy Month",
+    )
+    issue_date = pl.col("Policy Start Date")
+    state = issued.with_columns(
+        pl.lit(snapshot.isoformat()).alias("Valuation Date"),
+        issue_date.alias("Status Date"),
+        pl.lit(snapshot.isoformat()).alias(POLICY_LAST_PREMIUM),
+        *(pl.lit(0).alias(name) for name in reset if name in issued.columns),
+    )
+    funds = (
+        holdings.drop("Fund Entry Date")
+        .join(
+            issued.select("Policy Number", issue_date.alias("Fund Entry Date")),
+            on="Policy Number",
+            how="inner",
+            maintain_order="left",
+        )
+        .with_columns(
+            pl.lit(snapshot.isoformat()).alias("Valuation Date"),
+            *(
+                pl.lit(0).alias(name)
+                for name in (*HOLDING_NUMBERS, TOPUP_UNITS)
+                if name != "Premium Allocation" and name in holdings.columns
+            ),
+        )
+    )
+    return state, funds
 
 
 def require_run_type(run_type: str) -> None:

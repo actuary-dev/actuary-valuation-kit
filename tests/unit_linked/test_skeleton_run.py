@@ -62,6 +62,13 @@ def test_demo_passes_check(demo):
         "valuation.json",
         "capital.json",
         "stress-source.yaml",
+        "measurement.json",
+        "rollforward.json",
+        "ifrs_policies.csv",
+        "ifrs_policy_funds.csv",
+        "opening_policies.csv",
+        "opening_policy_funds.csv",
+        "balances.csv",
     }
 
 
