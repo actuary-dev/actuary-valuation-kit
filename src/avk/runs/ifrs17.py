@@ -28,6 +28,7 @@ from avk.outputs.names import file_name
 from avk.outputs.schema import CALENDAR, POLICY, STEP, OutputSchema
 from avk.outputs.sinks import CsvSink
 from avk.outputs.writers import write_aggregate, write_per_policy_month, write_seriatim
+from avk.products.registry import ProductFactory
 from avk.runs.capital_settings import CapitalSettings, capital_settings, discount_curve
 from avk.runs.cases import Case, case_parameters, case_report, load_cases
 from avk.runs.check import CheckReport, _check_single, check, run_factory
@@ -42,7 +43,7 @@ from avk.runs.stresses import load_stresses
 from avk.runs.valuation import _label
 from avk.runtime.errors import ConfigError, OutputError
 
-PORTS = {
+GMM_PORTS = {
     "premiums": ("measurement_premiums", None),
     "claims": ("measurement_claims", None),
     "acquisition": ("measurement_acquisition", None),
@@ -54,10 +55,31 @@ PORTS = {
     "commissions": ("commissions", "be"),
     "inforce": ("lives_end", "be"),
     "maturities": ("maturities", "be"),
-    "sum_assured": ("sum_assured", "be"),
-    "reins_sum_assured": ("reins_sum_assured", "be"),
     "onerous_rate": ("fcc_rate", None),
     "ifrs_expense_capital": ("ifrs_expense_capital", None),
+}
+PORTS = {
+    "GMM": GMM_PORTS,
+    "VFA": {
+        **{
+            name: source
+            for name, source in GMM_PORTS.items()
+            if name not in ("onerous_rate", "ifrs_expense_capital")
+        },
+        "inforce": ("lives_end", "mc"),
+        "maturities": ("maturities", "mc"),
+        "commissions": ("commissions", "mc"),
+        **{
+            name: (f"measurement_{name}", None)
+            for name in (
+                "claims_start",
+                "risk_outflows",
+                "underlying_items",
+                "charges_start",
+                "charges_end",
+            )
+        },
+    },
 }
 GROUP_KEYS = ["portfolio", "cohort", "profitability"]
 
@@ -65,14 +87,16 @@ GROUP_KEYS = ["portfolio", "cohort", "profitability"]
 def _rates(
     report: CheckReport, settings: MeasurementSettings, grid: dict[str, Array], lo: int, hi: int
 ) -> tuple[Array, Array]:
-    cohorts = settings.groups["cohort"][lo:hi].to_list()
-    locked = settings.locked_rates(
-        cohorts, report.config.valuation_date, report.config.projection_term * 12
-    )
     current = (
         grid["onerous_rate"]
         if settings.current_curve == "onerous"
         else discount_curve(report, settings.current_curve)
+    )
+    if settings.measurement_model == "VFA":
+        return current, np.broadcast_to(current, grid["premiums"].shape)
+    cohorts = settings.groups["cohort"][lo:hi].to_list()
+    locked = settings.locked_rates(
+        cohorts, report.config.valuation_date, report.config.projection_term * 12
     )
     return current, locked
 
@@ -98,6 +122,13 @@ def _capital_report(
     )
     cfg, stresses = load_stresses(cfg, root)
     cases = load_cases(cfg, root)
+    if settings.measurement_model == "VFA" and any(
+        {"equity", "interest"} & case.shocks.keys() for case in cases
+    ):
+        raise ConfigError(
+            f"{report.config.products_to_run[0]}: IFRS17 cost-of-capital RA excludes "
+            "equity and interest shocks"
+        )
     cfg = cfg.model_copy(update={"products_to_run": report.config.products_to_run})
     assert isinstance(cfg.stress_set, dict)
     combined = capital_settings(
@@ -128,7 +159,13 @@ def _capital_report(
         if case.overrides:
             config, inputs = resolve_overrides(report, case.overrides, root)
             assert report.points is not None
-            child = _check_single(config, root=root, inputs=inputs)
+            child = _check_single(
+                config,
+                root=root,
+                inputs=inputs,
+                recognition=report.recognition_snapshot
+                and run_factory(config).recognition_issue_month_only,
+            )
             assert child.points is not None
             if not child.points.frame["Policy_Number"].equals(report.points.frame["Policy_Number"]):
                 raise ConfigError("IFRS17 risk stress must preserve ordered policy identifiers")
@@ -171,7 +208,7 @@ def _stress_parameters(parameters: dict[str, Any], case: Any, months: int) -> di
                 ):
                     raise ConfigError("IFRS17 cost RA does not combine differing inflation windows")
                 result[key] = value
-        elif key == "case_mass_lapse":
+        elif key in ("case_mass_lapse", "equity_fall"):
             result[key] = 1 - (1 - parameters[key]) * (1 - value)
     if any(not np.isfinite(value).all() for value in result.values()):
         raise ConfigError("IFRS17 combined stress parameters must be finite")
@@ -194,8 +231,11 @@ def _risk_grids(
     covered = grid["inforce"] + grid.get("claim_stock", 0.0)
     if report.config.products_to_run[0].endswith("_RIDER"):
         covered = covered + grid["maturities"]
-    with np.errstate(divide="ignore", invalid="ignore"):
-        pp = current_bel / (grid["inforce"] + grid["maturities"] + grid.get("claim_stock", 0.0))
+    if "bel_pp" in grid:
+        pp = grid["bel_pp"]
+    else:
+        with np.errstate(divide="ignore", invalid="ignore"):
+            pp = current_bel / (grid["inforce"] + grid["maturities"] + grid.get("claim_stock", 0.0))
     for stress, case in zip(capital.stresses, capital.cases, strict=True):
         if stress.method == "mass_lapse":
             assert stress.factor is not None
@@ -219,12 +259,15 @@ def _risk_grids(
                 names,
                 batch_size=report.config.batch_size,
             )
-            current, locked = _rates(child, settings, shocked, lo, hi)
-            value = measurement(shocked, current, locked, 0.0, 0.0)["bel_current"]
-            with np.errstate(divide="ignore", invalid="ignore"):
-                stressed_pp = value / (
-                    shocked["inforce"] + shocked["maturities"] + shocked.get("claim_stock", 0.0)
-                )
+            if "bel_pp" in shocked:
+                stressed_pp = shocked["bel_pp"]
+            else:
+                current, locked = _rates(child, settings, shocked, lo, hi)
+                value = measurement(shocked, current, locked, 0.0, 0.0)["bel_current"]
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    stressed_pp = value / (
+                        shocked["inforce"] + shocked["maturities"] + shocked.get("claim_stock", 0.0)
+                    )
             values = revaluation(pp, stressed_pp, covered)
         risks[stress.risk] = (
             np.maximum(risks[stress.risk], values) if stress.risk in risks else values
@@ -264,14 +307,23 @@ def _project_block(
     return {key: grids[label] for key, label in names.items()}, result
 
 
-def _measurement_names(kernel: Kernel) -> dict[str, str]:
-    ports = dict(PORTS)
+def _measurement_names(kernel: Kernel, factory: ProductFactory) -> dict[str, str]:
+    ports = dict(PORTS[factory.measurement_model])
     if ("ifrs_onerous_rate", None) in kernel.layout.keys:
         ports["onerous_rate"] = ("ifrs_onerous_rate", None)
-    if ("claim_stock", "be") in kernel.layout.keys:
-        ports["claim_stock"] = ("claim_stock", "be")
-    if ("sv", "be") in kernel.layout.keys or ("sv", None) in kernel.layout.keys:
-        ports["sv"] = ("sv", "be")
+    sources = factory.capital_sources()
+    for name in ("sum_assured", "reins_sum_assured"):
+        ports[name] = sources[name]
+    for name in ("claim_stock", "sv"):
+        if name in sources:
+            column, basis = sources[name]
+            if (column, basis) in kernel.layout.keys or (
+                name == "sv" and (column, None) in kernel.layout.keys
+            ):
+                ports[name] = sources[name]
+    if factory.measurement_model == "VFA":
+        for name in ("bel_pp", "bel"):
+            ports[name] = sources[name]
     return {name: _label(kernel, column, basis) for name, (column, basis) in ports.items()}
 
 
@@ -295,7 +347,7 @@ def _portfolio_ra(
     for report, kernel, parameters, capital in items:
         settings, points = report.measurement, report.points
         assert settings is not None and points is not None
-        names = _measurement_names(kernel)
+        names = _measurement_names(kernel, run_factory(report.config))
         for lo in range(0, points.frame.height, BLOCK):
             hi = min(points.frame.height, lo + BLOCK)
             grid, _ = _project_block(report, kernel, names, lo, hi, parameters)
@@ -322,7 +374,8 @@ def _portfolio_ra(
             )
             active = settings.groups["recognised"][lo:hi].to_numpy()[:, None]
             premiums = premiums + np.nansum(grid["premiums"] * active, axis=0)
-            bel = bel + np.nansum(base["bel_current"] * active, axis=0)
+            liability = -grid["bel"] if "bel" in grid else base["bel_current"]
+            bel = bel + np.nansum(liability * active, axis=0)
             for label in combined_settings.labels:
                 total_risks[label] = total_risks[label] + np.nansum(risks[label] * active, axis=0)
     undiversified = np.stack(list(total_risks.values())).sum(axis=0)
@@ -359,14 +412,14 @@ def _assess(
     assert report.measurement is not None and report.points is not None
     settings, cfg, points = report.measurement, report.config, report.points
     count, months = points.frame.height, cfg.projection_term * 12
-    names = _measurement_names(kernel)
+    factory = run_factory(cfg)
+    names = _measurement_names(kernel, factory)
     risk_names = dict(names)
     combined_settings: CapitalSettings | None = capital.capital_settings if capital else None
     if combined_settings is not None and combined_settings.aggregation == "portfolio":
         assert capital is not None
         if portfolio is None:
             portfolio = _portfolio_ra([(report, kernel, parameters, capital)])
-    factory = run_factory(cfg)
     schema = factory.output_schema(cfg.run_type) if output is not None else None
     extra_names: list[str] = []
     if schema:
@@ -416,7 +469,7 @@ def _assess(
                     )["combined"]
                     total = total + operational(
                         grid["premiums"],
-                        -measured["bel_current"],
+                        grid["bel"] if "bel" in grid else -measured["bel_current"],
                         combined_settings.premium_charge,
                         combined_settings.bel_charge,
                     )
@@ -441,6 +494,12 @@ def _assess(
                         combined_settings.loading,
                     )["pv_cost_of_capital"]
                     measured["ra_locked"] = weights * locked_total
+                if "variable_fee" in measured:
+                    measured["variable_fee"] = (
+                        measured["underlying_items"]
+                        - measured["bel_current"]
+                        - measured["ra_current"]
+                    )
             # Policy diagnostics retain every month; policy output retains the feed's time-0 slice.
             ids = points.frame["Policy_Number"][lo:hi].cast(pl.String)
             policy = {name: value[:, 0] for name, value in measured.items()}
@@ -448,12 +507,19 @@ def _assess(
             if period_months is not None:
                 for name in ("bel_locked", "ra_locked", "ri_bel_locked", "ri_ra_locked"):
                     policy[f"expected_{name}"] = measured[name][:, period_months]
+                if "underlying_items" in measured:
+                    policy["expected_underlying_items"] = measured["underlying_items"][
+                        :, period_months
+                    ]
+                released_start = measured["maintenance"]
+                if "claims_start" in measured:
+                    released_start = released_start + measured["claims_start"]
                 policy.update(
                     period_service(
                         measured["coverage_units"],
                         grid["inforce"],
                         measured["claims"] + measured["claim_expense"],
-                        measured["maintenance"],
+                        released_start,
                         measured["ra_locked"],
                         locked,
                         period_months,
@@ -547,17 +613,30 @@ def _prepare(
         )
         if issues is not None:
             dates = issues[case.name if case else "Base"]
-        recognitions = []
+        recognitions: list[tuple[date, CheckReport | None, CheckReport | None]] = []
+        issue_only = run_factory(child.config).recognition_issue_month_only
         for issue in dates:
+            groups = settings.groups
+            if issue_only:
+                groups = groups.filter(groups["start"].dt.truncate("1mo") == issue)
+                if groups.is_empty():
+                    recognitions.append((issue, None, None))
+                    continue
             when = month_date(serial(issue) - 1, end=True)
             cfg = child.config.model_copy(update={"valuation_date": when, "cases": None})
-            earlier = _check_single(cfg, root=root, inputs=child.inputs, raw=child.points.frame)
+            earlier = _check_single(
+                cfg, root=root, inputs=child.inputs, raw=child.points.frame, recognition=True
+            )
             earlier.measurement = replace(
                 settings,
-                groups=settings.groups.with_columns(
+                groups=groups.with_columns(
                     (pl.col("start") <= month_date(serial(issue), end=True)).alias("recognised")
                 ),
             )
+            if issue_only:
+                assert earlier.points is not None
+                if not earlier.points.frame["Policy_Number"].equals(groups["Policy_Number"]):
+                    raise ConfigError("IFRS17: recognition snapshot must preserve issue policy IDs")
             if case is not None:
                 earlier = case_report(earlier, case)
             recognitions.append((issue, earlier, _capital_report(earlier, root, case, scope)))
@@ -624,6 +703,8 @@ class IFRS17(RunType):
                         continue
                     if issue is not None:
                         _, child, capital = recognitions[snapshot_index - 1]
+                        if child is None:
+                            continue
                     params = {
                         **self.parameters,
                         **case_parameters(case, child.config.projection_term * 12),
@@ -701,6 +782,7 @@ class IFRS17(RunType):
         """Per-policy new-business balances at each issue month's recognition snapshot."""
         assert child.measurement is not None
         keys = child.measurement.groups
+        issue_only = run_factory(child.config).recognition_issue_month_only
         frames = []
         for issue, earlier, earlier_capital in recognitions:
             mask = keys["start"].dt.truncate("1mo") == issue
@@ -715,11 +797,16 @@ class IFRS17(RunType):
                 portfolio=portfolios.get((name, issue)),
                 period_months=duration if period else None,
             )
-            old = old.filter(mask)
+            if not issue_only:
+                old = old.filter(mask)
             selected_keys = keys.filter(mask)
-            locked = child.measurement.locked_rates(
-                selected_keys["cohort"].to_list(), issue, duration
-            )
+            if child.measurement.measurement_model == "VFA":
+                curve = discount_curve(earlier, child.measurement.current_curve)
+                locked = np.broadcast_to(curve[1 : duration + 1], (old.height, duration))
+            else:
+                locked = child.measurement.locked_rates(
+                    selected_keys["cohort"].to_list(), issue, duration
+                )
             balances = recognition(
                 old["bel_locked"].to_numpy(),
                 old["ra_locked"].to_numpy(),
@@ -806,6 +893,13 @@ class IFRS17(RunType):
                     if n not in values.columns:
                         values = values.with_columns(pl.lit(0.0).alias(n))
             numeric = [n for n in values.columns if n != "Policy_Number"]
+            profitable = pl.lit("other")
+            if child.measurement.measurement_model == "VFA":
+                profitable = (
+                    pl.when(pl.col("profitability") == "no_significant_possibility")
+                    .then(pl.col("profitability"))
+                    .otherwise(profitable)
+                )
             values = keys.join(values, on="Policy_Number", how="left").with_columns(
                 pl.col(numeric).fill_null(0.0),
                 pl.when(
@@ -814,7 +908,7 @@ class IFRS17(RunType):
                 .then(
                     pl.when(pl.col("recognition_fcf").fill_null(0) > 0)
                     .then(pl.lit("onerous"))
-                    .otherwise(pl.lit("other"))
+                    .otherwise(profitable)
                 )
                 .otherwise(pl.col("profitability"))
                 .alias("profitability"),

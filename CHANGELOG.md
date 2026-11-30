@@ -39,9 +39,15 @@
   month, as the units receive them before that month's growth. A policy whose term ends
   in the valuation month earns its funds' return less the fund management charge until
   it settles at the end of projection month 1.
+- Add UNIT_LINKED StressCapital settings and a teaching preset for life and market
+  risks, measured on the market-consistent general fund liability.
+- Add UNIT_LINKED IFRS 17 measurement and roll-forward under the variable fee
+  approach, with issue-state recognition, risk adjustment on non-financial
+  risks and release of CSM on fund-value coverage units.
 - Add UNIT_LINKED top-ups, lifecycle and systematic transfer fund strategies,
   and a highest-NAV maturity guarantee.
 - `python -m avk.testing.demo --products` captures saved results for chosen products.
+  Use `--modes` to limit the capture to selected run modes.
 - Let a product factory name companion policy tables that the run reads once,
   validates and gives to the model-point adapter; existing products declare none.
 - Allow a 1e-10 percentage-point floor in parity checks for percentage-change rate columns.

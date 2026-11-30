@@ -6,7 +6,7 @@ rows and the basis CSV files itself (polars only), builds its own monthly scenar
 returns, per basis, every quantity the valuation output reports under the product's column
 names. It uses no `avk` code.
 
-Case shocks are not modelled: the oracle reproduces the base case only.
+The stress-capital checks also use the demonstration stresses from the P5 plan.
 """
 
 from __future__ import annotations
@@ -262,6 +262,21 @@ class Policy:
         )
 
 
+@dataclass(frozen=True)
+class Stress:
+    mortality_multiplier: float = 1.0
+    catastrophe: float = 0.0
+    lapse_multiplier: float = 1.0
+    lapse_decrease_limit: float = 1.0
+    expense_multiplier: float = 1.0
+    inflation_increase: float = 0.0
+    equity_fall: float = 0.0
+    interest_shift: float = 0.0
+
+
+BASE_STRESS = Stress()
+
+
 def residual_credits(p: Policy, b: Basis) -> dict[int, float]:
     """Independently roll the 4% base contract from issue and solve each anniversary."""
     variant = p.variant
@@ -329,7 +344,13 @@ def residual_credits(p: Policy, b: Basis) -> dict[int, float]:
 
 
 def project_basis(
-    p: Policy, b: Basis, basis: str, horizon: int, credits: dict[int, float]
+    p: Policy,
+    b: Basis,
+    basis: str,
+    horizon: int,
+    credits: dict[int, float],
+    *,
+    stress: Stress = BASE_STRESS,
 ) -> dict[str, list[float]]:
     """Every monthly quantity of one basis, forward then backward."""
     v, par = p.variant, b.params
@@ -340,7 +361,10 @@ def project_basis(
     mad_e = par["prudent_margin_expense"] if reserving else 0.0
     share = par["surrender_share"]
     returns = {a: b.scenario(b.returns[a], horizon) for a in ASSETS}
-    rate = {k: b.scenario(b.rates[f], horizon) for k, f in RATE_FIELDS.items()}
+    rate = {
+        k: b.scenario([r + stress.interest_shift for r in b.rates[f]], horizon)
+        for k, f in RATE_FIELDS.items()
+    }
     rf = rate["reference_forward"]
     gf_rate = rate[{"reserving": "vroi", "be": "roi", "mc": "reference_forward"}[basis]]
     margin_factor = (1 + par["fund_return_margin"]) ** (1 / 12)
@@ -352,6 +376,10 @@ def project_basis(
     n = len(p.slots)
     alloc_total = sum(s["allocation"] for s in p.slots)
     weights = [s["allocation"] / alloc_total if alloc_total > 0 else 0.0 for s in p.slots]
+    equity_factors = [
+        1 - stress.equity_fall * sum(slot[asset] for asset in ASSETS if asset.startswith("eq_"))
+        for slot in p.slots
+    ]
 
     def growth(market: float, t: int, live: bool) -> float:
         if basis == "be":
@@ -404,9 +432,17 @@ def project_basis(
         # Rates.
         base_q = clamp_age(b.mortality, age, p.gender) * par["experience_mortality_pct"]
         base_q *= par["smoker_mortality_loading"] if p.smoker == 1 else 1
-        annual_q = min(min(max(base_q, 0), 1) * p.emr * (1 + mad_q), 1)
+        if 1 <= t <= 12:
+            base_q += stress.catastrophe
+        annual_q = min(
+            min(max(base_q * stress.mortality_multiplier, 0), 1) * p.emr * (1 + mad_q), 1
+        )
         q = decrement(annual_q) * live
-        disc = min(min(max(clamp_year(b.lapse, py, p.channel), 0), 1) * (1 + mad_w), 1)
+        base_disc = clamp_year(b.lapse, py, p.channel)
+        adjusted_disc = max(
+            0, base_disc - stress.lapse_decrease_limit, base_disc * stress.lapse_multiplier
+        )
+        disc = min(min(adjusted_disc, 1) * (1 + mad_w), 1)
         w_surr = decrement(disc * (share if paying else 1)) * live * (1 - maturity)
         w_full = decrement(disc) * live * (1 - maturity)
         w_cess = decrement(disc * (1 - share), max(p.frequency, 1)) * due * paying * (1 - maturity)
@@ -453,6 +489,10 @@ def project_basis(
         sa_eff = max(p.sum_assured - v["pw_reduces_sa"] * (pw_this_open + pw_last), 0)
         floor_db = v["min_db_premium_multiple"] * tpp
         rebalance = v["auto_rebalance"] and year_start and alloc_total > 0
+        if t == 1 and stress.equity_fall:
+            close = [value * factor for value, factor in zip(close, equity_factors, strict=True)]
+            rpu = [value * factor for value, factor in zip(rpu, equity_factors, strict=True)]
+            close_total_prev = sum(close)
         if t == 0 or ((live or maturity) and has_A):
             if rebalance:
                 opening = [close_total_prev * w for w in weights]
@@ -567,6 +607,8 @@ def project_basis(
         f = p.dpf_fund
         dpf_market = sum(f[f"w_{a}"] * returns[a][t] for a in ASSETS) + monthly(f["alpha"])
         dpf_return = growth(dpf_market, t, invested)
+        if t == 1 and invested and stress.equity_fall:
+            dpf_return = (1 + dpf_return) * (1 - stress.equity_fall) - 1
         dpf_guaranteed = monthly(p.dpf_min_rate) * invested
         dpf_open = dpf
         dpf_credited = dpf_open * max(dpf_return, dpf_guaranteed)
@@ -644,7 +686,8 @@ def project_basis(
         unit_reserve = unit_reserve_A + rpu_close + dpf
 
         # General fund cashflows.
-        inflation = (1 + par["Inflation"]) ** ((t - 1) / 12)
+        inflation = (1 + par["Inflation"] + stress.inflation_increase) ** ((t - 1) / 12)
+        expense_loading = (1 + mad_e) * stress.expense_multiplier
         commissions = clamp_year(b.commission, py, p.channel) * premiums * (t > 0)
         initial = (
             (
@@ -652,7 +695,7 @@ def project_basis(
                 + par["initial_percent_premium_expense"] * premium_pp
                 + par["initial_percent_sa_expense"] * p.sum_assured
             )
-            * (1 + mad_e)
+            * expense_loading
             * A_begin
             * (pm == 1)
             * (t > 0)
@@ -661,14 +704,16 @@ def project_basis(
             par["renewal_fixed_expense"]
             / 12
             * inflation
-            * (1 + mad_e)
+            * expense_loading
             * (A_begin + R_begin + D_begin)
             * (py >= 2)
             * live
         )
-        fund_expenses = par["fund_expense_rate"] / 12 * (1 + mad_e) * unit_reserve_prev * (t > 0)
+        fund_expenses = (
+            par["fund_expense_rate"] / 12 * expense_loading * unit_reserve_prev * (t > 0)
+        )
         claim_expenses = (
-            par["claim_expense"] * inflation * (1 + mad_e) * (deaths_A + deaths_R + deaths_D)
+            par["claim_expense"] * inflation * expense_loading * (deaths_A + deaths_R + deaths_D)
         ) * (t > 0)
         acquisition = commissions + initial
         expense = renewal + fund_expenses
@@ -728,6 +773,7 @@ def project_basis(
             ("rpu_fmc_total", rpu_fmc),
             ("dpf_fmc", dpf_fmc),
             ("disc_charge_income", disc_income),
+            ("_disc_charge_pp", disc_charge_pp),
             ("charges_start", charges_start),
             ("charges_end", charges_end),
             ("charge_income", charges),
@@ -933,3 +979,145 @@ def project(p: Policy, b: Basis, horizon: int) -> dict[str | None, dict[str, lis
     ]
     s["annualised_premium"] = [p.annual_premium] * horizon
     return {**data, None: s}
+
+
+def stress_capital(p: Policy, b: Basis, horizon: int) -> dict[str, list[float]]:
+    """Own-funds losses under the teaching preset, before portfolio diversification."""
+    cases = {
+        "mortality": (Stress(mortality_multiplier=1.15),),
+        "lapse up": (Stress(lapse_multiplier=1.5),),
+        "lapse down": (Stress(lapse_multiplier=0.5, lapse_decrease_limit=0.20),),
+        "expense": (Stress(expense_multiplier=1.10, inflation_increase=0.01),),
+        "life catastrophe": (Stress(catastrophe=0.0015),),
+        "equity": (Stress(equity_fall=0.39), Stress(equity_fall=0.49)),
+        "interest": (Stress(interest_shift=0.01), Stress(interest_shift=-0.01)),
+    }
+    base = project_basis(p, b, "mc", horizon, residual_credits(p, b))
+    stressed = {
+        risk: [
+            project_basis(p, b, "mc", horizon, residual_credits(p, b), stress=case)
+            for case in group
+        ]
+        for risk, group in cases.items()
+    }
+
+    def liability_per_policy(projection, month):
+        lives = projection["eligible_lives"][month]
+        return projection["gf_reserve_dcf"][month] / lives if lives else 0.0
+
+    result = {risk: [] for risk in (*cases, "mass lapse", "lapse")}
+    for t in range(horizon):
+        inforce = base["lives_end"][t]
+        eligible = base["eligible_lives"][t]
+        base_liability = liability_per_policy(base, t)
+        for risk, projections in stressed.items():
+            adverse_liability = max(
+                liability_per_policy(projection, t) for projection in projections
+            )
+            result[risk].append(inforce * max(adverse_liability - base_liability, 0.0))
+        if eligible:
+            immediate = -base["A_end"][t] * base["_disc_charge_pp"][t] / eligible
+            mass = 0.40 * max(immediate - base_liability, 0.0) * inforce
+            lapse = max(mass, result["lapse up"][-1], result["lapse down"][-1])
+        else:
+            mass = lapse = math.nan
+        result["mass lapse"].append(mass)
+        result["lapse"].append(lapse)
+    return result
+
+
+def ifrs_measurement(p: Policy, b: Basis, horizon: int, ratio: float) -> dict[str, list[float]]:
+    """Externally payable benefits and expenses on the illustrated MC basis."""
+    mc = project_basis(p, b, "mc", horizon, residual_credits(p, b))
+    rates = mc["_rf"]
+    premiums = mc["premium_income"]
+    withdrawals = mc["partial_withdrawal_outgo"]
+    claim_expenses = mc["claim_expenses"]
+    coverage = [0.0, *mc["unit_reserve"][1:]]
+
+    def add(*names: str) -> list[float]:
+        return [sum(month) for month in zip(*(mc[name] for name in names), strict=True)]
+
+    claims = add(
+        "death_unit_A",
+        "surrender_unit_A",
+        "maturity_unit_A",
+        "dpf_death_paid",
+        "dpf_lockin_paid",
+        "death_unit_R",
+        "surrender_unit_R",
+        "expiry_unit_R",
+        "maturity_unit_R",
+        "death_non_unit_A",
+        "death_non_unit_R",
+        "return_of_charges",
+        "maturity_guarantee_A",
+        "maturity_guarantee_R",
+    )
+    acquisition = add("initial_expense", "commissions")
+    maintenance = add("renewal_expenses", "fund_expenses")
+
+    # Discount the contract's external start- and end-of-month amounts independently.
+    expense_end = [claim + cost for claim, cost in zip(claims, claim_expenses, strict=True)]
+    expense_start = [
+        acq + maint + wd - premium
+        for acq, maint, wd, premium in zip(
+            acquisition, maintenance, withdrawals, premiums, strict=True
+        )
+    ]
+    bel = [
+        start + end
+        for start, end in zip(
+            end_of_month_pv(expense_start, rates, start=True),
+            end_of_month_pv(expense_end, rates),
+            strict=True,
+        )
+    ]
+    risk_outgo = add(
+        "death_non_unit_A",
+        "death_non_unit_R",
+        "renewal_expenses",
+        "fund_expenses",
+        "claim_expenses",
+    )
+    ra = [ratio * value for value in end_of_month_pv(risk_outgo, rates)]
+    share = [
+        start + end
+        for start, end in zip(
+            end_of_month_pv(mc["charges_start"], rates, start=True),
+            end_of_month_pv(mc["charges_end"], rates),
+            strict=True,
+        )
+    ]
+    pv_claims = [
+        start + end
+        for start, end in zip(
+            end_of_month_pv(withdrawals, rates, start=True),
+            end_of_month_pv(claims, rates),
+            strict=True,
+        )
+    ]
+    return {
+        "premiums": premiums,
+        "claims": claims,
+        "claims_start": withdrawals,
+        "acquisition": acquisition,
+        "maintenance": maintenance,
+        "claim_expense": claim_expenses,
+        "coverage_units": coverage,
+        "pv_coverage_units": end_of_month_pv(coverage, rates),
+        "pv_claims": pv_claims,
+        "pv_premiums": end_of_month_pv(premiums, rates, start=True),
+        "pv_acquisition": end_of_month_pv(acquisition, rates, start=True),
+        "pv_maintenance": end_of_month_pv(maintenance, rates, start=True),
+        "underlying_items": mc["unit_reserve"],
+        "entity_share": share,
+        "bel_current": bel,
+        "bel_locked": bel,
+        "ra_current": ra,
+        "ra_locked": ra,
+        "variable_fee": [
+            items - liability - adjustment
+            for items, liability, adjustment in zip(mc["unit_reserve"], bel, ra, strict=True)
+        ],
+    }

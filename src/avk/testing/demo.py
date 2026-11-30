@@ -12,10 +12,10 @@ from avk.demo.generate import PRODUCTS, generate
 from avk.testing.parity import NON_MONETARY_VALUES
 
 MODES = ("valuation", "cases", "capital", "measurement", "rollforward")
-# Run modes captured per product; UNIT_LINKED supports the Valuation run type only.
+# Run modes captured per product.
 PRODUCT_MODES: dict[str, tuple[str, ...]] = {
     **dict.fromkeys(PRODUCTS, MODES),
-    "UNIT_LINKED": ("valuation",),
+    "UNIT_LINKED": ("valuation", "capital", "measurement", "rollforward"),
 }
 
 
@@ -77,7 +77,11 @@ def column_class(name: str, dtype: pl.DataType) -> str:
 
 
 def regenerate(
-    destination: Path, scratch: Path, counts: list[int], products: list[str] | None = None
+    destination: Path,
+    scratch: Path,
+    counts: list[int],
+    products: list[str] | None = None,
+    modes: list[str] | None = None,
 ) -> None:
     manifest_path = destination / "MANIFEST.json"
     manifest: dict[str, Any] = (
@@ -90,6 +94,8 @@ def regenerate(
             folder = scratch / str(count) / product
             generate(folder, product, count, 209)
             for mode in PRODUCT_MODES[product]:
+                if modes is not None and mode not in modes:
+                    continue
                 print(f"RUN {count} {product} {mode}", flush=True)
                 run(folder / f"{mode}.json")
                 for name, source in tables(folder / "output" / mode).items():
@@ -122,11 +128,12 @@ def main() -> None:
         help="products to capture (default: the five original demo products)",
     )
     parser.add_argument("--prune", action="store_true")
+    parser.add_argument("--modes", nargs="+", choices=MODES, help="capture only these modes")
     args = parser.parse_args()
     if args.prune:
         prune(args.destination)
     else:
-        regenerate(args.destination, args.scratch, args.counts, args.products)
+        regenerate(args.destination, args.scratch, args.counts, args.products, args.modes)
 
 
 if __name__ == "__main__":

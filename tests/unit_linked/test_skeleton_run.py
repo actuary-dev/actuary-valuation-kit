@@ -60,6 +60,15 @@ def test_demo_passes_check(demo):
         "policies.csv",
         "policy_funds.csv",
         "valuation.json",
+        "capital.json",
+        "stress-source.yaml",
+        "measurement.json",
+        "rollforward.json",
+        "ifrs_policies.csv",
+        "ifrs_policy_funds.csv",
+        "opening_policies.csv",
+        "opening_policy_funds.csv",
+        "balances.csv",
     }
 
 
@@ -100,24 +109,11 @@ def test_run_reports_the_opening_unit_reserve(demo, tmp_path):
         assert opening[f"decrements_lives_total_end_{suffix}"].item() == 200
 
 
-@pytest.mark.parametrize("run_type", ["StressCapital", "IFRS17"])
-def test_other_run_types_rejected(tmp_path, run_type):
-    term = generate(tmp_path / "term", "TERM", 24, 209)
-    source = json.loads(
-        (
-            term.parent / ("capital.json" if run_type == "StressCapital" else "measurement.json")
-        ).read_text()
-    )
+def test_sensitivities_rejected(tmp_path):
     config = json.loads(generate(tmp_path / "ul", "UNIT_LINKED", 24, 209).read_text())
-    config["Run_Type"] = run_type
-    for key in ("Stress_Set", "IFRS17"):
-        if key in source:
-            config[key] = source[key]
-    if run_type == "IFRS17":
-        config["Inputs"]["Replace"]["locked"] = source["Inputs"]["Replace"]["locked"]
-        config["Inputs"]["Replace"]["ifrs17_interest_rates"] = source["Inputs"]["Replace"][
-            "ifrs17_interest_rates"
-        ]
+    config["Run_Type"] = "Sensitivities"
+    config["Cases"] = [{"Name": "Mortality", "Shocks": {"mortality": {"Multiplicative": 1.1}}}]
+
     path = tmp_path / "other.json"
     path.write_text(json.dumps(config))
     with pytest.raises(AvkError, match="UNIT_LINKED supports the Valuation run type only"):
@@ -182,3 +178,14 @@ def test_orphan_holdings_across_batches(demo, tmp_path):
     assert str(info.value) == (
         "policy_funds_ul: 3 holding row(s) for 2 Policy Number(s) absent from policies_ul"
     )
+
+
+def test_demo_declares_capital_config(demo):
+    config = json.loads((demo.parent / "capital.json").read_text())
+    assert config["Run_Type"] == "StressCapital"
+    assert {stress.risk for stress in check(demo.parent / "capital.json").stresses} >= {
+        "equity",
+        "interest",
+        "mortality",
+        "mass lapse",
+    }

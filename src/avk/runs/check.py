@@ -63,6 +63,7 @@ class CheckReport:
     measurement: "MeasurementSettings | None" = None
     rollforward_balances: pl.DataFrame | None = None
     streamed_policies: bool = False
+    recognition_snapshot: bool = False
     # Companion policy tables, read once per run (`ProductFactory.companion_tables`).
     companions: dict[str, pl.DataFrame] = field(default_factory=dict)
     prepared_mapping: mmap.mmap | None = field(default=None, repr=False)
@@ -108,6 +109,7 @@ def run_factory(cfg: RunConfig) -> ProductFactory:
             IfrsDisabilityFactory,
         )
         from avk.products.term.factory import IfrsTermFactory
+        from avk.products.unit_linked.factory import IfrsUnitLinkedFactory
 
         factories: dict[str, type[ProductFactory]] = {
             "TERM": IfrsTermFactory,
@@ -115,6 +117,7 @@ def run_factory(cfg: RunConfig) -> ProductFactory:
             "CRITICAL_ILLNESS_RIDER": IfrsCriticalIllnessFactory,
             "DISABILITY_RIDER": IfrsDisabilityFactory,
             "CREDIT_LIFE": IfrsCreditLifeFactory,
+            "UNIT_LINKED": IfrsUnitLinkedFactory,
         }
         if cfg.products_to_run[0] in factories:
             return factories[cfg.products_to_run[0]]()
@@ -190,8 +193,13 @@ def _prepare(
     raw: pl.DataFrame | None = None,
     *,
     batch: bool = False,
+    recognition: bool = False,
 ) -> ModelPoints[pl.DataFrame]:
-    if raw is None and inputs.location(factory.policy_table).source == "parquet":
+    if (
+        not recognition
+        and raw is None
+        and inputs.location(factory.policy_table).source == "parquet"
+    ):
         import sqlite3
 
         import pyarrow as pa  # type: ignore[import-untyped]
@@ -280,7 +288,12 @@ def _prepare(
         report.release_prepared_pages()
         return ModelPoints(frame, fields)
     raw = inputs.read(factory.policy_table) if raw is None else raw
-    issues = factory.validator().validate_at(raw, cfg.valuation_date)
+    if recognition:
+        companions = _companions(factory, inputs, report)
+        raw, snapshot_companions = factory.recognition_tables(raw, companions, cfg.valuation_date)
+        companions = dict(snapshot_companions)
+    validator = factory.recognition_validator() if recognition else factory.validator()
+    issues = validator.validate_at(raw, cfg.valuation_date)
     errors = [issue.message for issue in issues if issue.severity == "error"]
     report.notes.extend(issue.message for issue in issues if issue.severity == "warning")
     if errors:
@@ -293,9 +306,9 @@ def _prepare(
             errors.append(f"{factory.policy_table}: product code not in Products_to_run")
         raise InputError("\n".join(errors))
     tables = MappingProxyType(dict(report.tables))
-    companions = _companions(factory, inputs, report)
+    if not recognition:
+        companions = _companions(factory, inputs, report)
     if companions:
-        validator = factory.validator()
         _raise_errors(validator.validate_companions(raw, companions, cfg.valuation_date), report)
         adapter = factory.companion_adapter(tables, MappingProxyType(companions))
     else:
@@ -326,13 +339,14 @@ def _check_single(
     raw: pl.DataFrame | None = None,
     defer_dumps: bool = False,
     shared: CheckReport | None = None,
+    recognition: bool = False,
 ) -> CheckReport:
     cfg = config if isinstance(config, RunConfig) else load_run_config(config)
     base_root = Path(root or cfg.root_folder or Path.cwd()).resolve()
     factory = run_factory(cfg)
     inputs = _resolve_inputs(cfg, base_root) if inputs is None else inputs
     diagnostics = factory.diagnostics()
-    report = CheckReport(cfg, inputs)
+    report = CheckReport(cfg, inputs, recognition_snapshot=recognition)
     months = cfg.projection_term * 12
 
     # The formulas are checked first: a definition error is reported with its file and line
@@ -387,7 +401,7 @@ def _check_single(
         else ProductParameters.load_table(inputs, spec.parameter_column or spec.product, months)
     )
 
-    report.points = _prepare(factory, inputs, cfg, report, raw)
+    report.points = _prepare(factory, inputs, cfg, report, raw, recognition=recognition)
 
     location = cfg.inputs.scenarios if cfg.inputs else None
     if location is None:

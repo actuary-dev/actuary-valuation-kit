@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping
 from dataclasses import replace
+from datetime import date
 from typing import Literal
 
 import polars as pl
@@ -42,6 +43,7 @@ from avk.products.unit_linked.bindings import (
     WITHDRAWALS_TABLE,
 )
 from avk.products.unit_linked.formulas import UnitLinked
+from avk.products.unit_linked.ifrs17 import IfrsUnitLinked
 from avk.products.unit_linked.output_columns import (
     BE_ONLY,
     CASHFLOWS,
@@ -52,7 +54,11 @@ from avk.products.unit_linked.output_columns import (
     RATIOS,
     SERIATIM,
 )
-from avk.products.unit_linked.preparation import UnitLinkedModelPointAdapter, require_valuation
+from avk.products.unit_linked.preparation import (
+    UnitLinkedModelPointAdapter,
+    recognition_rows,
+    require_run_type,
+)
 from avk.products.unit_linked.validation import UnitLinkedPolicyValidator
 from avk.runtime.errors import ConfigError
 
@@ -82,6 +88,21 @@ class UnitLinkedFactory(ProductFactory):
     companion_tables = (HOLDINGS_TABLE,)
     definition_class = UnitLinked
     parameter_column = CODE
+    measurement_model = "VFA"
+    supported_shocks = ProductFactory.supported_shocks | {"equity"}
+
+    def capital_sources(self) -> dict[str, tuple[str, str | None]]:
+        return {
+            "bel_pp": ("gf_bel_pp", "mc"),
+            "lives_end": ("lives_end", "mc"),
+            "lives_begin": ("lives_begin", "mc"),
+            "maturities": ("maturities", "mc"),
+            "sum_assured": ("death_strain_pp", "mc"),
+            "reins_sum_assured": ("no_reinsurance", "mc"),
+            "sv": ("sv_non_unit_pp", "mc"),
+            "bel": ("capital_bel_total", "mc"),
+            "premium_income": ("premium_income", "mc"),
+        }
 
     def definition(self, extensions: tuple[str, ...] = ()) -> type[UnitLinked]:
         if extensions:
@@ -189,7 +210,7 @@ class UnitLinkedFactory(ProductFactory):
         best-estimate bases (the latter with the profit chain, segments and capital), and
         MCEV values on the market-consistent basis. The seriatim file holds step-0 reserves,
         values, the sum at risk and the annualised premium."""
-        require_valuation(run_type)
+        require_run_type(run_type)
         mc = LAYERS["mc"]
         entries = (
             *(
@@ -248,3 +269,34 @@ class UnitLinkedFactory(ProductFactory):
 
     def validator(self) -> UnitLinkedPolicyValidator:
         return UnitLinkedPolicyValidator(self.code)
+
+
+class IfrsUnitLinkedFactory(UnitLinkedFactory):
+    definition_class = IfrsUnitLinked
+    recognition_issue_month_only = True
+
+    def recognition_tables(
+        self,
+        policies: pl.DataFrame,
+        companions: Mapping[str, pl.DataFrame],
+        snapshot_date: date,
+    ) -> tuple[pl.DataFrame, Mapping[str, pl.DataFrame]]:
+        rows, holdings = recognition_rows(policies, companions[HOLDINGS_TABLE], snapshot_date)
+        return rows, {HOLDINGS_TABLE: holdings}
+
+    def recognition_validator(self) -> UnitLinkedPolicyValidator:
+        return UnitLinkedPolicyValidator(self.code, recognition=True)
+
+    def output_schema(self, run_type: str) -> OutputSchema:
+        if run_type != "IFRS17":
+            return super().output_schema(run_type)
+        return OutputSchema(
+            entries=(),
+            keys=(
+                ("Policy_Number", POLICY, None),
+                ("Policy_Month", "policy_month", None),
+                ("Calendar_Month", CALENDAR, None),
+                ("Projection_Step", STEP, None),
+            ),
+            integer_keys=frozenset({"Policy_Month"}),
+        )
