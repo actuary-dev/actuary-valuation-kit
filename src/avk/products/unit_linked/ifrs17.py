@@ -16,6 +16,7 @@ class UnitLinkedIfrsMeasurement(Component):
         "expense_outgo",
         "highest_nav_cost",
         "maturity_guarantee_A",
+        "maturity_guarantee_F",
         "maturity_guarantee_R",
         "partial_withdrawal_outgo",
         "premium_income",
@@ -30,7 +31,7 @@ class UnitLinkedIfrsMeasurement(Component):
         return at_basis("mc", self.premium_income)(t)
 
     def measurement_claims(self, t):
-        """External benefit payments at month end, including maturity guarantees."""
+        """External month-end claims, including funded maturity and settlement payments."""
         return (
             at_basis("mc", self.unit_exit_benefits)(t)
             + at_basis("mc", self.death_non_unit_A)(t)
@@ -39,6 +40,7 @@ class UnitLinkedIfrsMeasurement(Component):
             + at_basis("mc", self.maturity_guarantee_A)(t)
             + at_basis("mc", self.maturity_guarantee_R)(t)
             + at_basis("mc", self.highest_nav_cost)(t)
+            + at_basis("mc", self.maturity_guarantee_F)(t)
         )
 
     def measurement_claims_start(self, t):
@@ -98,7 +100,7 @@ class IfrsUnitLinked(UnitLinkedIfrsMeasurement, UnitLinked):
 
     @override
     def coverage_units(self, t):
-        """Fund value in force, optionally including the insurance sum at risk."""
+        """Fund value across all five states, optionally including the insurance sum at risk."""
         return (
             at_basis("mc", self.unit_reserve)(t)
             + self.ifrs_coverage_units_basis * at_basis("mc", self.sum_at_risk)(t)

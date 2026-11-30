@@ -177,4 +177,8 @@ def test_demo_guarantee_variant_switches_the_guarantee_on():
     variants = pl.read_csv(basis / "ul_variants.csv")
     flags = dict(variants.filter(pl.col("field") == "gmmb_on").select("key", "value").iter_rows())
     assert flags[GUARANTEE_VARIANT] == 1
-    assert {key for key, value in flags.items() if value == 1} == {GUARANTEE_VARIANT}
+    assert {key for key, value in flags.items() if value == 1} == {
+        GUARANTEE_VARIANT,
+        "ULIP_CHILD_PFB",
+        "ULIP_PENSION",
+    }

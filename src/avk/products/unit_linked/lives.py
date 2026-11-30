@@ -1,6 +1,6 @@
 """Expected lives and exits for the active, discontinued and reduced paid-up states."""
 
-from avk.model.lang import Component, if_, prev, run_param
+from avk.model.lang import Component, if_, override, prev, run_param
 
 
 class UnitLinkedLives(Component):
@@ -135,3 +135,25 @@ class UnitLinkedLives(Component):
     def maturities(self, t):
         """Maturities across both insured states."""
         return self.maturities_A(t) + self.maturities_R(t)
+
+
+class FeatureLives(UnitLinkedLives):
+    """In-force and exiting lives across all supported states."""
+
+    REQUIRES = ("F_end", "S_end", "S_last", "maturities_F", "to_settlement")
+
+    @override
+    def lives_end(self, t):
+        """Total closing lives, including funded and settling lives."""
+        return self.A_end(t) + self.D_end(t) + self.R_end(t) + self.F_end(t) + self.S_end(t)
+
+    @override
+    def maturities(self, t):
+        """Lives exiting at maturity or on the last settlement instalment."""
+        return (
+            self.maturities_A(t)
+            + self.maturities_R(t)
+            + self.maturities_F(t)
+            - self.to_settlement(t)
+            + self.S_last(t)
+        )

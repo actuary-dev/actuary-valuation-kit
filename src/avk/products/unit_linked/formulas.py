@@ -1,19 +1,18 @@
 """Unit-linked insurance: composition and model-point contract."""
 
 from avk.model.lang import Component, UnitLinkedProduct, curve, table
-from avk.products.unit_linked.benefits import UnitSegment
 from avk.products.unit_linked.capital import UnitLinkedCapital
 from avk.products.unit_linked.decrements import UnitLinkedDecrements, year_table
 from avk.products.unit_linked.dpf import DiscontinuedFund
-from avk.products.unit_linked.expenses import UnitLinkedExpenses
-from avk.products.unit_linked.fund_slots import SLOTS, FundSlots
-from avk.products.unit_linked.general_fund import GeneralFundCashflows
-from avk.products.unit_linked.lives import UnitLinkedLives
+from avk.products.unit_linked.expenses import FeatureExpenses
+from avk.products.unit_linked.fund_slots import SLOTS, FundedSlots, FundSlots, SettlementSlots
+from avk.products.unit_linked.general_fund import FeatureGeneralFundCashflows
 from avk.products.unit_linked.mcev import UnitLinkedMarketConsistentValue
 from avk.products.unit_linked.paid_up import PaidUpCashflows
-from avk.products.unit_linked.premiums import ActiveCashflows
-from avk.products.unit_linked.profit import UnitLinkedProfit, UnitSegmentProfit
+from avk.products.unit_linked.pension import Pension
+from avk.products.unit_linked.profit import FeatureUnitSegmentProfit, UnitLinkedProfit
 from avk.products.unit_linked.reserves import GeneralFundReserves
+from avk.products.unit_linked.settlement import Settlement
 from avk.products.unit_linked.stress_sources import UnitLinkedStressSources
 
 # Formula modules import only the authoring API, so the model-point contract is spelled
@@ -62,6 +61,14 @@ VARIANT_FEATURES = (
     "topup_lock_in_months",
     "switch_charge",
     "highest_nav_start_month",
+    "pfb_on",
+    "pfb_sar_rate",
+    "settlement_on",
+    "settlement_instalments",
+    "settlement_frequency",
+    "settlement_take_up",
+    "pension_on",
+    "pension_commutation_fraction",
 )
 REGIME_FIELDS = ("dpf_min_rate", "dpf_fmc_max", "caps_apply")
 SLOT_FIELDS = (
@@ -167,16 +174,17 @@ class UnitLinked(
     PolicyTime,
     OpeningFunds,
     UnitLinkedDecrements,
-    UnitLinkedLives,
-    ActiveCashflows,
+    Pension,
+    Settlement,
     FundSlots,
+    FundedSlots,
+    SettlementSlots,
     DiscontinuedFund,
     PaidUpCashflows,
-    UnitSegment,
-    UnitLinkedExpenses,
-    GeneralFundCashflows,
+    FeatureExpenses,
+    FeatureGeneralFundCashflows,
     GeneralFundReserves,
-    UnitSegmentProfit,
+    FeatureUnitSegmentProfit,
     UnitLinkedProfit,
     UnitLinkedCapital,
     UnitLinkedMarketConsistentValue,

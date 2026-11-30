@@ -193,6 +193,61 @@ def valid_book() -> tuple[pl.DataFrame, pl.DataFrame]:
     return pl.DataFrame(policies), pl.DataFrame(holdings)
 
 
+def p6b_book() -> tuple[pl.DataFrame, pl.DataFrame]:
+    """One policy exercising each new feature with nonzero benefits."""
+    policies = [
+        policy(
+            "PFB",
+            "ULIP_CHILD_PFB",
+            **{
+                "Policy Term (Years)": 8,
+                "Premium Payment Term (Years)": 7,
+                "Premium Frequency": 12,
+                "Instalments Paid": 70,
+            },
+        ),
+        policy(
+            "SETTLE",
+            "ULIP_SETTLEMENT",
+            **{
+                "Policy Start Date": "2016-02-01",
+                "Status Date": "2016-02-01",
+                "Date of Birth": "1981-07-15",
+                "Policy Term (Years)": 10,
+                "Premium Payment Term (Years)": 10,
+                "Issue Cohort": 2016,
+            },
+        ),
+        policy(
+            "PENSION",
+            "ULIP_PENSION",
+            **{
+                "Policy Term (Years)": 6,
+                "Premium Payment Term (Years)": 6,
+                "Sum Assured": 0.0,
+            },
+        ),
+    ]
+    holdings = [
+        holding("PFB", "EQ_LARGE_CAP", 2500.0, 0.6),
+        holding("PFB", "DT_GILT", 1500.0, 0.4),
+        holding("SETTLE", "EQ_LARGE_CAP", 4000.0, 1.0),
+        holding("PENSION", "HY_BALANCED", 2000.0, 1.0),
+    ]
+    return pl.DataFrame(policies), pl.DataFrame(holdings)
+
+
+@pytest.fixture
+def p6b_run(tmp_path):
+    from avk.demo.generate import generate
+
+    path = generate(tmp_path, "UNIT_LINKED", 3, 209)
+    policies, holdings = p6b_book()
+    policies.write_csv(tmp_path / "policies.csv")
+    holdings.write_csv(tmp_path / "policy_funds.csv")
+    return path
+
+
 @pytest.fixture
 def book():
     return valid_book()

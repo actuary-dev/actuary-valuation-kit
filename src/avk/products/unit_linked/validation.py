@@ -550,7 +550,40 @@ def check_tables(tables: Mapping[str, Table]) -> list[str]:
             break
     if messages:
         return messages
-    return messages + _cap_messages(tables, variants, caps, dpf["fmc"].item())
+    return _feature_messages(variants) + _cap_messages(tables, variants, caps, dpf["fmc"].item())
+
+
+def _feature_messages(variants: pl.DataFrame) -> list[str]:
+    messages: list[str] = []
+    checks = (
+        ("pfb_on", "single_premium", 0, "pfb_on requires single_premium 0"),
+        ("pfb_on", "death_benefit_type", 1, "pfb_on requires death_benefit_type 1"),
+        ("pfb_on", "pension_on", 0, "pfb_on is incompatible with pension_on"),
+        ("settlement_on", "pension_on", 0, "settlement_on is incompatible with pension_on"),
+        ("pension_on", "rpu_mode", 1, "pension_on requires rpu_mode 1"),
+        ("pension_on", "gmmb_on", 1, "pension_on requires gmmb_on 1"),
+        ("pension_on", "pw_allowed", 0, "pension_on requires pw_allowed 0"),
+    )
+    for row in variants.iter_rows(named=True):
+        prefix = f"{VARIANTS_TABLE}: variant {row['key']}: "
+        messages.extend(
+            prefix + message
+            for flag, field, required, message in checks
+            if row[flag] and row[field] != required
+        )
+        if row["settlement_on"] and row["settlement_instalments"] < 2:
+            messages.append(prefix + "settlement_on requires at least 2 instalments")
+    return messages
+
+
+def settlement_horizon_messages(prepared: pl.DataFrame, projection_years: int) -> list[str]:
+    """Ensure the horizon includes the last instalment, including a delayed maturity."""
+    last = pl.max_horizontal(1, pl.col("Policy_Term") * 12 - pl.col("Duration_in_Months")) + (
+        (pl.col("V_settlement_instalments") - 1) * (12 / pl.col("V_settlement_frequency"))
+    )
+    if prepared.filter((pl.col("V_settlement_on") == 1) & (last >= projection_years * 12)).height:
+        return [f"{POLICY_TABLE}: settlement period extends beyond Projection_Term"]
+    return []
 
 
 def _cap_messages(
@@ -638,7 +671,9 @@ def check_policies_against_tables(
         pl.col("Policy Number"),
         pl.col("Fund Code").cast(pl.String).alias("key"),
         numeric("Premium Allocation").alias("allocation"),
-    ).join(funds.select("key", "fmc", "is_dpf", "selectable"), on="key", how="left")
+    ).join(
+        funds.select("key", "fmc", "is_dpf", "selectable", "guarantee_type"), on="key", how="left"
+    )
     policy = (
         policies.select(
             pl.col("Policy Number"),
@@ -650,7 +685,13 @@ def check_policies_against_tables(
             numeric("Age at Policy Start").alias("age"),
         )
         .join(
-            variants.select(pl.col("key").alias("variant"), "regime_id", "single_premium"),
+            variants.select(
+                pl.col("key").alias("variant"),
+                "regime_id",
+                "single_premium",
+                "pension_on",
+                "pfb_on",
+            ),
             on="variant",
             how="left",
         )
@@ -676,6 +717,12 @@ def check_policies_against_tables(
         messages.append(f"{HOLDINGS_TABLE}: only Policy Status 1 policies hold the DPF")
     if ((held["selectable"] == 0) & (held["allocation"] != 0)).any():
         messages.append(f"{HOLDINGS_TABLE}: Premium Allocation must be 0 for non-selectable funds")
+    if (
+        held.filter(pl.col("guarantee_type") == 1)
+        .join(policy.filter(pl.col("pfb_on") == 1).select("Policy Number"), on="Policy Number")
+        .height
+    ):
+        messages.append(f"{HOLDINGS_TABLE}: pfb_on is incompatible with a highest-NAV fund")
     capped = held.join(
         policy.select("Policy Number", "caps_apply", "fmc_max", "dpf_fmc_max"), on="Policy Number"
     )
@@ -700,8 +747,10 @@ def check_policies_against_tables(
         ],
         policy["min_sa_multiple_single_old"].to_numpy(),
     )
-    short = (policy["caps_apply"].to_numpy() == 1) & (
-        policy["sum_assured"].to_numpy() < minimum * policy["premium"].to_numpy() * (1 - 1e-12)
+    short = (
+        (policy["caps_apply"].to_numpy() == 1)
+        & (policy["pension_on"].to_numpy() == 0)
+        & (policy["sum_assured"].to_numpy() < minimum * policy["premium"].to_numpy() * (1 - 1e-12))
     )
     if short.any():
         messages.append(

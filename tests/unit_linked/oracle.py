@@ -1,7 +1,7 @@
 """An independent scalar model of UNIT_LINKED, one policy and one month at a time.
 
 Written from the product design (`docs/superpowers/specs/2026-11-26-unit-linked-product-design.md`)
-and the P2a and P2b plans, not from the formula modules. It reads the raw policy and holding
+and the P2a, P2b and P6b plans. It reads the raw policy and holding
 rows and the basis CSV files itself (polars only), builds its own monthly scenarios, and
 returns, per basis, every quantity the valuation output reports under the product's column
 names. It uses no `avk` code.
@@ -374,6 +374,12 @@ def project_basis(
     single = v["single_premium"] == 1
     lock = v["lock_in_months"]
     n = len(p.slots)
+    premium_months = range(1, p.ppt * 12 + 1, 12 // max(p.frequency, 1))
+    first_settlement = max(term_m - p.duration, 1)
+    instalment_count = int(v["settlement_instalments"])
+    spacing = 12 // int(v["settlement_frequency"])
+    last_settlement = first_settlement + spacing * (instalment_count - 1)
+    election = v["settlement_take_up"] if v["settlement_on"] else 0.0
     alloc_total = sum(s["allocation"] for s in p.slots)
     weights = [s["allocation"] / alloc_total if alloc_total > 0 else 0.0 for s in p.slots]
     equity_factors = [
@@ -399,6 +405,10 @@ def project_basis(
     A = 1.0 if p.status == 0 else 0.0
     D = 1.0 if p.status == 1 else 0.0
     R = 1.0 if p.status == 2 else 0.0
+    F = S = 0.0
+    funded = [0.0] * n
+    settling = [0.0] * n
+    funded_paid = 0.0
     close = [s["value"] * (p.status == 0) for s in p.slots]
     close_total_prev = 0.0
     rpu = [s["value"] * (p.status == 2) for s in p.slots]
@@ -424,6 +434,15 @@ def project_basis(
         lockin_due = t > 0 and pm >= min(lock, term_m)
         in_pt = pm <= p.ppt * 12
         paying = in_pt and not single
+        eligible = bool(v["pfb_on"] and paying and pm < p.ppt * 12)
+        pfb_annuity = 0.0
+        if eligible:
+            remaining = sum(month > pm for month in premium_months)
+            pfb_annuity = math.fsum(
+                p.instalment / (1 + v["pfb_sar_rate"]) ** (j / p.frequency)
+                for j in range(remaining)
+            )
+        settlement_live = bool(election and first_settlement < t <= last_settlement)
         if single:
             due = live and pm == 1
         else:
@@ -450,9 +469,10 @@ def project_basis(
         pw_rate = decrement(pw_annual) * v["pw_allowed"] * (py >= v["pw_start_year"]) * live
 
         # Lives.
-        A_begin, D_begin, R_begin = A, D, R
+        A_begin, D_begin, R_begin, F_begin, S_begin = A, D, R, F, S
         deaths_A = A_begin * q
-        surrenders_A = (A_begin - deaths_A) * w_surr
+        funded_deaths = deaths_A if eligible else 0.0
+        surrenders_A = 0.0 if v["pension_on"] and not lock_in else (A_begin - deaths_A) * w_surr
         cessations_A = (A_begin - deaths_A - surrenders_A) * w_cess
         maturities_A = (A_begin - deaths_A - surrenders_A - cessations_A) * maturity
         A_end = max(A_begin - deaths_A - surrenders_A - cessations_A - maturities_A, 0)
@@ -463,7 +483,7 @@ def project_basis(
         lockin_exits_D = (D_begin - deaths_D + to_dpf) * lockin_due
         D_end = max(D_begin - deaths_D + to_dpf - lockin_exits_D, 0)
         deaths_R = R_begin * q
-        surrenders_R = (R_begin - deaths_R) * w_full
+        surrenders_R = 0.0 if v["pension_on"] else (R_begin - deaths_R) * w_full
         expiries_R = (
             (R_begin - deaths_R - surrenders_R)
             * (v["rpu_mode"] == 2)
@@ -475,6 +495,13 @@ def project_basis(
         R_end = max(R_before - maturities_R + to_rpu, 0)
         R_survival = (R_before - maturities_R) / R_begin if R_begin > 0 else 0.0
         A, D, R = A_end, D_end, R_end
+        maturities_F = F_begin if maturity else 0.0
+        F = F_begin + funded_deaths - maturities_F
+        q_S = decrement(annual_q) if settlement_live else 0.0
+        deaths_S = S_begin * q_S
+        from_maturity = election * (maturities_A + maturities_R + maturities_F)
+        last_exits = (S_begin - deaths_S) if settlement_live and t == last_settlement else 0.0
+        S = S_begin - deaths_S - last_exits + from_maturity
 
         # Active premium and deductions per life.
         has_A = A_begin > 0
@@ -492,6 +519,8 @@ def project_basis(
         if t == 1 and stress.equity_fall:
             close = [value * factor for value, factor in zip(close, equity_factors, strict=True)]
             rpu = [value * factor for value, factor in zip(rpu, equity_factors, strict=True)]
+            funded = [x * f for x, f in zip(funded, equity_factors, strict=True)]
+            settling = [x * f for x, f in zip(settling, equity_factors, strict=True)]
             close_total_prev = sum(close)
         if t == 0 or ((live or maturity) and has_A):
             if rebalance:
@@ -513,7 +542,7 @@ def project_basis(
         gc_req = fap * gc_rate
         before_mortality = fap - pw_req - admin_req - gc_req
         if v["death_benefit_type"] == 1:
-            sar = max(max(sa_eff, floor_db) - before_mortality, 0)
+            sar = max(max(sa_eff, floor_db) + pfb_annuity - before_mortality, 0)
         else:
             sar = max(sa_eff, floor_db - before_mortality)
         mc_rate = clamp_age(b.charges, age, 2 * p.gender + p.smoker) * v[
@@ -547,10 +576,11 @@ def project_basis(
         booster = clamp_year(b.scales["booster_rate"], py, vid) * average if additions_due else 0
         guaranteed_addition = additions_due * v["guaranteed_addition_rate"] * p.annual_premium
         additions_pp = loyalty + booster + guaranteed_addition
-        rates_k = []
+        markets = []
         for s in p.slots:
             market = sum(s[a] * returns[a][t] for a in ASSETS) + monthly(s["alpha"])
-            rates_k.append(growth(market, t, invested))
+            markets.append(market)
+        rates_k = [growth(market, t, invested) for market in markets]
         fmc_rates = [decrement(s["fmc"]) * invested for s in p.slots]
         additions_k = [
             additions_pp * (after_charges[k] / fac if fac > 0 else weights[k]) for k in range(n)
@@ -597,6 +627,75 @@ def project_basis(
         pusa = pusa * R_survival + to_rpu * p.sum_assured * inst / max(p.instalments_payable, 1)
         rpu_tpp = rpu_tpp * R_survival + to_rpu * tpp
 
+        # Opening funded units roll before the active death transfers arrive.
+        funded_premium = F_begin * p.instalment if due else 0.0
+        funded_pac = funded_premium * clamp_year(b.scales["premium_allocation_rate"], py, vid)
+        funded_net = funded_premium - funded_pac
+        funded = [
+            balance + weight * funded_net for balance, weight in zip(funded, weights, strict=True)
+        ]
+        before_charges = sum(funded)
+        admin_f = admin_rate * F_begin
+        gc_f = before_charges * gc_rate
+        deductions_f = admin_f + gc_f
+        if deductions_f > before_charges:
+            scale = before_charges / deductions_f
+            admin_f *= scale
+            gc_f *= scale
+            funded = [0.0] * n
+        elif before_charges > 0:
+            funded = [x * (1 - deductions_f / before_charges) for x in funded]
+        growth_f = sum(x * r for x, r in zip(funded, rates_k, strict=True))
+        funded_grown = [x * (1 + r) for x, r in zip(funded, rates_k, strict=True)]
+        fmc_f = [x * r for x, r in zip(funded_grown, fmc_rates, strict=True)]
+        funded_after = [x - fee for x, fee in zip(funded_grown, fmc_f, strict=True)]
+        funded_paid += funded_premium
+        maturity_amounts_f = funded_after if maturity else [0.0] * n
+        maturity_gross_f = sum(maturity_amounts_f)
+        guarantee_f = (
+            max(v["gmmb_premium_multiple"] * funded_paid - maturity_gross_f, 0)
+            if v["gmmb_on"] and maturity
+            else 0.0
+        )
+        funded_paid = (0.0 if maturity else funded_paid) + funded_deaths * tpp
+        funded = [
+            after - payment + funded_deaths * units
+            for after, payment, units in zip(funded_after, maturity_amounts_f, close, strict=True)
+        ]
+
+        # A maturity election transfers units. Carried settlement funds grow, pay FMC,
+        # pay deaths, then pay the due share to the survivors.
+        maturity_share_R = maturities_R / R_begin if R_begin > 0 else 0.0
+        incoming = [
+            election * (active * maturities_A + paid_up * maturity_share_R + funded_value)
+            for active, paid_up, funded_value in zip(
+                close, rpu_after_fmc, maturity_amounts_f, strict=True
+            )
+        ]
+        first_payout = sum(incoming) / instalment_count
+        later_instalments, settlement_fmc, settlement_deaths = 0.0, 0.0, 0.0
+        growth_s = 0.0
+        periods, part = divmod(t - first_settlement, spacing)
+        for k, slot in enumerate(p.slots):
+            interest_k = settling[k] * growth(markets[k], t, settlement_live)
+            growth_s += interest_k
+            grown = settling[k] + interest_k
+            fmc = grown * decrement(slot["fmc"]) if settlement_live else 0.0
+            after = grown - fmc
+            death = after * q_S
+            remaining_fund = after - death
+            instalment = (
+                remaining_fund / (instalment_count - periods)
+                if settlement_live and part == 0
+                else 0.0
+            )
+            settling[k] = remaining_fund - instalment + incoming[k] * (1 - 1 / instalment_count)
+            later_instalments += instalment
+            settlement_fmc += fmc
+            settlement_deaths += death
+        fraction_cash = (1 - election) + election / instalment_count
+        maturity_unit_F = maturity_gross_f * fraction_cash
+
         # Discontinuance charge and the DPF.
         high = p.annual_premium > v["disc_ap_threshold"]
         band = "high" if high else "low"
@@ -628,10 +727,11 @@ def project_basis(
         else:
             db = max(sa_eff + fund_close, floor_db)
             db_R = max(pusa_open + rpu_after_fmc_total, rpu_floor)
-        death_unit_A = deaths_A * fund_close
-        death_non_unit_A = deaths_A * (db - fund_close)
+        pfb_lump = funded_deaths * max(sa_eff, floor_db)
+        death_unit_A = 0.0 if eligible else deaths_A * fund_close
+        death_non_unit_A = pfb_lump if eligible else deaths_A * (db - fund_close)
         surrender_unit_A = paid_out_A * (fund_close - disc_charge_pp)
-        maturity_unit_A = maturities_A * fund_close
+        maturity_unit_A = maturities_A * fund_close * fraction_cash
         roc_pp = (
             v["romc_fraction"] * mc_cum
             + v["ropac_fraction"] * pac_cum
@@ -644,11 +744,23 @@ def project_basis(
         death_non_unit_R = q * (db_R - rpu_after_fmc_total)
         surrender_unit_R = rpu_after_fmc_total * surrenders_R / R_begin if R_begin > 0 else 0.0
         expiry_unit_R = rpu_after_fmc_total * expiries_R / R_begin if R_begin > 0 else 0.0
-        maturity_share_R = maturities_R / R_begin if R_begin > 0 else 0.0
-        maturity_unit_R = rpu_after_fmc_total * maturity_share_R
+        maturity_gross_r = rpu_after_fmc_total * maturity_share_R
+        maturity_unit_R = maturity_gross_r * fraction_cash
         maturity_guarantee_R = v["gmmb_on"] * max(
-            v["gmmb_premium_multiple"] * rpu_tpp_open * maturity_share_R - maturity_unit_R, 0
+            v["gmmb_premium_multiple"] * rpu_tpp_open * maturity_share_R - maturity_gross_r, 0
         )
+        vesting = (
+            (
+                maturity_unit_A
+                + maturity_unit_R
+                + maturity_guarantee_A
+                + maturity_guarantee_R
+                + return_of_charges
+            )
+            if v["pension_on"]
+            else 0.0
+        )
+        commutation = vesting * v["pension_commutation_fraction"]
         withdrawals = A_begin * pw_pp
         additions = A_begin * additions_pp
         unit_exits = (
@@ -661,6 +773,9 @@ def project_basis(
             + surrender_unit_R
             + expiry_unit_R
             + maturity_unit_R
+            + maturity_unit_F
+            + later_instalments
+            + settlement_deaths
         )
         non_unit_benefits = (
             death_non_unit_A
@@ -670,20 +785,22 @@ def project_basis(
             + maturity_guarantee_R
             + additions
             + dpf_guarantee_cost
+            + guarantee_f
+            + funded_premium
         )
 
         # Charges and the unit reserve.
         premiums = premium_pp * A_begin
-        pac = A_begin * pac_pp
-        admin = A_begin * admin_pp + rpu_admin
+        pac = A_begin * pac_pp + funded_pac
+        admin = A_begin * admin_pp + rpu_admin + admin_f
         mortality_charge = A_begin * mc_pp + rpu_mc
-        guarantee = A_begin * gc_pp + rpu_gc
+        guarantee = A_begin * gc_pp + rpu_gc + gc_f
         fmc_A = A_begin * fund_fmc
         charges_start = pac + admin + mortality_charge + guarantee
-        charges_end = fmc_A + rpu_fmc + dpf_fmc + disc_income
+        charges_end = fmc_A + rpu_fmc + dpf_fmc + disc_income + sum(fmc_f) + settlement_fmc
         charges = charges_start + charges_end
         unit_reserve_A = A_end * fund_close
-        unit_reserve = unit_reserve_A + rpu_close + dpf
+        unit_reserve = unit_reserve_A + rpu_close + dpf + sum(funded) + sum(settling)
 
         # General fund cashflows.
         inflation = (1 + par["Inflation"] + stress.inflation_increase) ** ((t - 1) / 12)
@@ -705,19 +822,25 @@ def project_basis(
             / 12
             * inflation
             * expense_loading
-            * (A_begin + R_begin + D_begin)
+            * ((A_begin + R_begin + D_begin + F_begin) * live + S_begin * settlement_live)
             * (py >= 2)
-            * live
         )
         fund_expenses = (
             par["fund_expense_rate"] / 12 * expense_loading * unit_reserve_prev * (t > 0)
         )
         claim_expenses = (
-            par["claim_expense"] * inflation * expense_loading * (deaths_A + deaths_R + deaths_D)
+            par["claim_expense"]
+            * inflation
+            * expense_loading
+            * (deaths_A + deaths_R + deaths_D + deaths_S)
         ) * (t > 0)
         acquisition = commissions + initial
         expense = renewal + fund_expenses
-        interest = (charges_start - acquisition - expense - additions) * gf_rate[t] * (t > 0)
+        interest = (
+            (charges_start - acquisition - expense - additions - funded_premium)
+            * gf_rate[t]
+            * (t > 0)
+        )
         net_cashflows = -(
             charges
             - acquisition
@@ -729,10 +852,13 @@ def project_basis(
         ) * (t > 0)
         unit_profit = (
             A_begin * allocated_pp
+            + funded_net
             + additions
             + residual
             + A_begin * fund_growth
             + rpu_growth
+            + growth_f
+            + growth_s
             + dpf_credited
             - (admin + mortality_charge + guarantee + charges_end)
             - unit_exits
@@ -748,7 +874,32 @@ def project_basis(
             ("A_end", A_end),
             ("D_end", D_end),
             ("R_end", R_end),
-            ("lives_end", A_end + D_end + R_end),
+            ("lives_end", A_end + D_end + R_end + F + S),
+            ("F_begin", F_begin),
+            ("F_end", F),
+            ("S_begin", S_begin),
+            ("S_end", S),
+            ("deaths_pfb", funded_deaths),
+            ("deaths_S", deaths_S),
+            ("maturities_F", maturities_F),
+            ("S_last", last_exits),
+            ("maturity_exits_F", maturities_F * (1 - election)),
+            ("settlement_exits", deaths_S + last_exits),
+            ("to_settlement", from_maturity),
+            ("pfb_premium_outgo", funded_premium),
+            ("pfb_charge_income", funded_pac + admin_f + gc_f + sum(fmc_f)),
+            ("settlement_fmc_income", settlement_fmc),
+            ("pfb_close_total", sum(funded)),
+            ("stl_close_total", sum(settling)),
+            ("maturity_unit_F", maturity_unit_F),
+            ("maturity_guarantee_F", guarantee_f),
+            ("settlement_instalment_outgo", first_payout + later_instalments),
+            ("settlement_death_outgo", settlement_deaths),
+            ("_settlement_later", later_instalments),
+            ("pfb_lump_sum", pfb_lump),
+            ("pfb_annuity_pp", pfb_annuity),
+            ("vesting_commutation", commutation),
+            ("annuity_purchase", vesting - commutation),
             ("deaths_A", deaths_A),
             ("deaths_D", deaths_D),
             ("deaths_R", deaths_R),
@@ -762,7 +913,7 @@ def project_basis(
             ("expiries_R", expiries_R),
             ("maturities_A", maturities_A),
             ("maturities_R", maturities_R),
-            ("maturities", maturities_A + maturities_R),
+            ("maturities", maturities_A + maturities_R + maturities_F - from_maturity + last_exits),
             ("premium_income", premiums),
             ("allocated_premiums", A_begin * allocated_pp),
             ("pac_income", pac),
@@ -862,7 +1013,13 @@ def capital(
     f1 = par[
         "reserve_capital_factor_guarantee" if guaranteed else "reserve_capital_factor_no_guarantee"
     ]
-    f2 = par["sar_capital_factor_guarantee" if guaranteed else "sar_capital_factor_no_guarantee"]
+    f2 = (
+        0.0
+        if p.variant["pension_on"]
+        else par[
+            "sar_capital_factor_guarantee" if guaranteed else "sar_capital_factor_no_guarantee"
+        ]
+    )
     ratio = par["target_capital_ratio"]
     horizon = len(reserve_pp)
     part1, part2, capital_, increase, interest = ([0.0] * horizon for _ in range(5))
@@ -1048,11 +1205,15 @@ def ifrs_measurement(p: Policy, b: Basis, horizon: int, ratio: float) -> dict[st
         "surrender_unit_R",
         "expiry_unit_R",
         "maturity_unit_R",
+        "maturity_unit_F",
+        "_settlement_later",
+        "settlement_death_outgo",
         "death_non_unit_A",
         "death_non_unit_R",
         "return_of_charges",
         "maturity_guarantee_A",
         "maturity_guarantee_R",
+        "maturity_guarantee_F",
     )
     acquisition = add("initial_expense", "commissions")
     maintenance = add("renewal_expenses", "fund_expenses")

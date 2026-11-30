@@ -1,5 +1,7 @@
 """External cashflow VFA measurement and the unit plus non-unit liability identity."""
 
+import json
+
 import numpy as np
 import polars as pl
 import pytest
@@ -43,6 +45,20 @@ def test_vfa_identity(tmp_path, count, measurement_kernel, assert_parity):
         {"bel_current": values["bel_current"]},
         {"bel_current": grid["unit_reserve"] + grid["gf_bel"]},
     )
+
+
+def test_vfa_identity_with_each_p6b_feature(p6b_run, measurement_kernel, tmp_path, assert_parity):
+    config = json.loads((p6b_run.parent / "measurement.json").read_text())
+    config["Inputs"] = json.loads(p6b_run.read_text())["Inputs"]
+    config["IFRS17"]["Reporting_Months"] = 1
+    report = check(write_run(tmp_path, config))
+    grid, _, values = measure(report, measurement_kernel)
+    assert_parity(
+        tmp_path,
+        {"bel_current": values["bel_current"]},
+        {"bel_current": grid["unit_reserve"] + grid["gf_bel"]},
+    )
+    np.testing.assert_array_equal(values["coverage_units"][:, 1:], grid["unit_reserve"][:, 1:])
 
 
 def test_vfa_ports_and_outputs(tmp_path, measurement_kernel):

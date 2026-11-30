@@ -115,7 +115,7 @@ def test_capped_variants_sit_within_caps(folder):
         f: load(folder, "ul_disc_charge_caps", (f,)) for f in names(features.DISC_CAP_FIELDS)
     }
     capped = variants.filter(pl.col("regime_id") == irdai["regime_id"])
-    assert capped.height == 5
+    assert capped.height == 8
     for row in capped.iter_rows(named=True):
         allocation = scale(folder, "premium_allocation_rate")
         column = allocation.axes[1].keys.index(row["variant_id"])

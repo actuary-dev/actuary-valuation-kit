@@ -116,6 +116,14 @@ VARIANT_FIELDS = (
     integer("topup_lock_in_months", 0, "Top-up partial withdrawal lock from most recent payment"),
     amount("switch_charge", "Charge per month in which a strategy switches units"),
     integer("highest_nav_start_month", 0, "First policy month of the highest-NAV window; 0 off"),
+    flag("pfb_on", "1 funds the remaining base premiums after an eligible death"),
+    rate("pfb_sar_rate", "Annual discount rate on remaining funded premiums", maximum_open=True),
+    flag("settlement_on", "1 offers instalments on the maturing unit value"),
+    integer("settlement_instalments", 1, "Number of settlement instalments"),
+    code("settlement_frequency", (1, 2, 4, 12), "Settlement instalments per year"),
+    rate("settlement_take_up", "Share of eligible maturities electing instalments"),
+    flag("pension_on", "1 pension variant with a vesting benefit"),
+    rate("pension_commutation_fraction", "Share of vesting benefit paid as a lump sum"),
 )
 
 STRATEGY_FIELDS = (

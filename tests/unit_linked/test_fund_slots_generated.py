@@ -1,9 +1,12 @@
 """The generated formulas agree with the slot catalogue."""
 
+import ast
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 from avk.products.unit_linked import bindings
 
@@ -46,3 +49,25 @@ def test_generator_uses_slot_count_from_bindings(tmp_path):
     generated = (tmp_path / MODULE).read_text(encoding="utf-8")
     assert f"def fund_{count}_close(" in generated
     assert f"self.fund_{count}_close(t)" in generated
+    assert f"def pfb_{count}_close(" in generated
+    assert f"def stl_{count}_close(" in generated
+
+
+@pytest.mark.parametrize(
+    ("prefix", "totals"),
+    [
+        ("pfb", ("open", "after_premium", "growth", "fmc", "after_fmc", "close")),
+        ("stl", ("open", "growth", "fmc", "inflow", "death", "first", "later", "close")),
+    ],
+)
+def test_state_totals_sum_the_generated_slots(prefix, totals):
+    tree = ast.parse((ROOT / MODULE).read_text(encoding="utf-8"))
+    formulas = {node.name: node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
+    slots = range(1, bindings.MAX_FUND_SLOTS + 1)
+    for stage in totals:
+        methods = [f"{prefix}_{k}_{stage}" for k in slots]
+        assert all(method in formulas for method in methods)
+        expected = " + ".join(f"self.{method}(t)" for method in methods)
+        result = formulas[f"{prefix}_{stage}_total"].body[-1]
+        assert isinstance(result, ast.Return)
+        assert ast.dump(result.value) == ast.dump(ast.parse(expected, mode="eval").body)

@@ -46,6 +46,10 @@
   risks and release of CSM on fund-value coverage units.
 - Add UNIT_LINKED top-ups, lifecycle and systematic transfer fund strategies,
   and a highest-NAV maturity guarantee.
+- Add UNIT_LINKED premium funding after eligible deaths, maturity settlement in
+  instalments, and pension vesting with a cash and annuity purchase split. Run
+  `avk demo generate --product UNIT_LINKED --features` to exercise the three variants.
+  Existing variant packs need the eight explicit feature fields with their off settings.
 - `python -m avk.testing.demo --products` captures saved results for chosen products.
   Use `--modes` to limit the capture to selected run modes.
 - Let a product factory name companion policy tables that the run reads once,

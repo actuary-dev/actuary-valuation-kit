@@ -9,6 +9,7 @@ import pytest
 from avk.demo.generate import generate
 from avk.products.registry import ProductRegistry
 from avk.products.unit_linked.formulas import UnitLinked
+from avk.products.unit_linked.output_columns import FEATURE_CASHFLOWS
 from avk.runs.compile import product_kernel
 
 
@@ -23,7 +24,9 @@ def test_schema_builds_without_duplicates(schema):
     layers = {name.rsplit("_", 1)[-1] for name, _, _ in schema.entries}
     assert layers == {"reserving", "BE", "MC"}
     assert all(name.startswith(("decrements_", "cashflows_", "MCEV_")) for name in names[4:])
-    assert not any(name.startswith("cashflows_") and name.endswith("_MC") for name in names)
+    assert {name for name in names if name.startswith("cashflows_") and name.endswith("_MC")} == {
+        f"cashflows_{name}_MC" for name, _ in FEATURE_CASHFLOWS
+    }
     assert not any(
         name.startswith("cashflows_") and "profit" in name and name.endswith("_reserving")
         for name in names

@@ -154,6 +154,5 @@ class UnitLinkedMarketConsistentValue(UnitLinkedProfitRates):
         return self.bel(t) / self.mc_lives(t)
 
     def coverage_units(self, t):
-        """Investment-related service: the best-estimate fund value in force across the
-        active, paid-up and discontinued states; none at the valuation instant."""
+        """Investment-related service: best-estimate funds across all five states."""
         return at_basis("be", self.unit_reserve)(t) * (t > 0)

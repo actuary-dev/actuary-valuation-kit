@@ -48,6 +48,8 @@ from avk.products.unit_linked.output_columns import (
     BE_ONLY,
     CASHFLOWS,
     DECREMENTS,
+    FEATURE_CASHFLOWS,
+    FEATURE_DECREMENTS,
     HIGHEST_NAV,
     LAYERS,
     MCEV,
@@ -225,6 +227,16 @@ class UnitLinkedFactory(ProductFactory):
             ),
             *((f"cashflows_{name}_{LAYERS['be']}", column, "be") for name, column in BE_ONLY),
             *((f"MCEV_{name}_{mc}", column, "mc") for name, column in MCEV),
+            *(
+                (f"decrements_{name}_{layer}", column, basis)
+                for basis, layer in LAYERS.items()
+                for name, column in FEATURE_DECREMENTS
+            ),
+            *(
+                (f"cashflows_{name}_{layer}", column, basis)
+                for basis, layer in LAYERS.items()
+                for name, column in FEATURE_CASHFLOWS
+            ),
         )
         return OutputSchema(
             entries=entries,

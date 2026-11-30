@@ -219,6 +219,14 @@ BASE_VARIANT = {
     "disc_ap_threshold": 50000.0,
     "auto_rebalance": 0,
     "riy_additions_on": 1,
+    "pfb_on": 0,
+    "pfb_sar_rate": 0,
+    "settlement_on": 0,
+    "settlement_instalments": 1,
+    "settlement_frequency": 12,
+    "settlement_take_up": 0,
+    "pension_on": 0,
+    "pension_commutation_fraction": 1,
 }
 VARIANTS: dict[str, dict[str, float]] = {
     "ULIP_CLASSIC": {"variant_id": 0, "loyalty_on": 1},
@@ -259,6 +267,31 @@ VARIANTS: dict[str, dict[str, float]] = {
         "rpu_mode": 0,
         "pw_start_year": 2,
         "riy_additions_on": 0,
+    },
+    "ULIP_CHILD_PFB": {
+        "variant_id": 6,
+        "pfb_on": 1,
+        "pfb_sar_rate": 0.05,
+        "gmmb_on": 1,
+        "gmmb_premium_multiple": 1.0,
+        "guarantee_charge": 0.004,
+    },
+    "ULIP_SETTLEMENT": {
+        "variant_id": 7,
+        "settlement_on": 1,
+        "settlement_instalments": 5,
+        "settlement_frequency": 1,
+        "settlement_take_up": 0.4,
+    },
+    "ULIP_PENSION": {
+        "variant_id": 8,
+        "rpu_mode": 1,
+        "pw_allowed": 0,
+        "gmmb_on": 1,
+        "gmmb_premium_multiple": 1.05,
+        "guarantee_charge": 0.004,
+        "pension_on": 1,
+        "pension_commutation_fraction": 0.3,
     },
 }
 
@@ -356,7 +389,12 @@ def scale(variant: str, year: int) -> dict[str, float]:
         admin = 250.0 if year <= 5 else 200.0
         loyalty = 0.002 * (year >= 6)
         booster = 0.01 * (year % 5 == 0 and year >= 10)
-    elif variant == "ULIP_MATURITY_GUARANTEE":
+    elif variant in {
+        "ULIP_MATURITY_GUARANTEE",
+        "ULIP_CHILD_PFB",
+        "ULIP_SETTLEMENT",
+        "ULIP_PENSION",
+    }:
         pac = (
             (0.07, 0.05, 0.05, 0.04, 0.04)[year - 1] if year <= 5 else 0.02 if year <= 10 else 0.01
         )
@@ -470,12 +508,12 @@ def variants() -> dict[str, dict[str, float]]:
     return {
         name: {
             **BASE_VARIANT,
-            **fields,
             "topup_on": 0.0,
             "topup_sa_multiple": 0.0,
             "topup_lock_in_months": 0.0,
             "switch_charge": 0.0,
             "highest_nav_start_month": 0.0,
+            **fields,
         }
         for name, fields in VARIANTS.items()
     }

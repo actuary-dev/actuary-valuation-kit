@@ -13,6 +13,7 @@ import yaml  # type: ignore[import-untyped]
 
 from avk.demo import unit_linked, unit_linked_book
 from avk.products.unit_linked.bindings import CODE as UL_CODE
+from avk.runtime.errors import ConfigError
 
 PRODUCTS = (
     "TERM",
@@ -72,7 +73,7 @@ PARAMETERS = {
 }
 
 
-def basis(folder: Path) -> dict[str, dict[str, str]]:
+def basis(folder: Path, *, interest_years: int = HORIZON + 1) -> dict[str, dict[str, str]]:
     """Write small tables from formulas specified in demo/README.md."""
     folder.mkdir(parents=True, exist_ok=True)
     locations: dict[str, dict[str, str]] = {}
@@ -207,7 +208,7 @@ def basis(folder: Path) -> dict[str, dict[str, str]]:
             name,
             [
                 {"year": y, "field": field, "value": rate}
-                for y in range(1, 33)
+                for y in range(1, interest_years + 1)
                 for field, rate in fields
             ],
             "curves",
@@ -380,11 +381,21 @@ def stress(folder: Path, product: str) -> dict[str, Any]:
     }
 
 
-def generate(folder: Path, product: str, count: int, seed: int) -> Path:
+def generate(folder: Path, product: str, count: int, seed: int, *, features: bool = False) -> Path:
     """Generate inputs/configs; output paths always belong to the caller's folder."""
     folder = folder.resolve()
     if product == UL_CODE:
-        return unit_linked_book.generate_ul(folder, count, seed, basis(folder / "basis"), HORIZON)
+        horizon = HORIZON + 4 if features else HORIZON
+        return unit_linked_book.generate_ul(
+            folder,
+            count,
+            seed,
+            basis(folder / "basis", interest_years=horizon + 1),
+            horizon,
+            features=features,
+        )
+    if features:
+        raise ConfigError("--features requires --product UNIT_LINKED")
     locations = {
         name: location
         for name, location in basis(folder / "basis").items()
@@ -520,13 +531,18 @@ def add_generate_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--product", required=True, choices=(*PRODUCTS, UL_CODE))
     parser.add_argument("--count", type=_positive_count, default=10000)
     parser.add_argument("--seed", type=int, default=209)
+    parser.add_argument(
+        "--features",
+        action="store_true",
+        help="Use UNIT_LINKED funding, settlement and pension variants",
+    )
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     add_generate_arguments(parser)
     args = parser.parse_args()
-    print(generate(args.folder, args.product, args.count, args.seed))
+    print(generate(args.folder, args.product, args.count, args.seed, features=args.features))
 
 
 if __name__ == "__main__":

@@ -15,7 +15,8 @@ residual additions and benefit illustrations (P3), scenario summaries, TVOG
 and optional dynamic lapse (P4b part 1), and optional top-ups, lifecycle and
 systematic transfer strategies, and a highest-NAV maturity guarantee (P6a).
 Phase P5 adds StressCapital and IFRS 17 measurement and roll-forward under
-the variable fee approach (VFA).
+the variable fee approach (VFA). P6b adds premium funding, settlement instalments
+and pension vesting.
 [Compliance tools](unit-linked-compliance.md) · [Stochastic tutorial](../unit-linked-stochastic.md)
 
 Run the invented demo:
@@ -41,7 +42,8 @@ correlation matrix and discounts the 6% annual cost of capital at
 
 Equity applies once to the opening active and paid-up funds before the first
 month's transactions, in proportion to each fund's weight in the four equity
-asset classes. New premiums buy units after that adjustment. In the DPF the
+asset classes. New premiums buy units after that adjustment. First-month transfers
+to funded and settlement units carry the resulting fund values. In the DPF the
 fall reduces the return on opening assets and can increase the cost of the
 minimum crediting rate. Interest shifts the interest-rate curve on which
 market-consistent funds grow and cashflows are discounted. Lapse stresses
@@ -51,7 +53,9 @@ cessation.
 Own-funds losses come from increases in the market-consistent general fund BEL
 per policy, since the unit assets and associated reserve move together. Mass
 lapse uses the non-unit surrender payment, including the discontinuance charge
-within lock-in. Operational risk, when configured, uses the total liability.
+within lock-in. Funded and settling lives have zero non-unit surrender value.
+PFB death strain includes the lump sum and the value of the remaining base premiums.
+Operational risk, when configured, uses the total liability.
 The valuation run continues to calculate factor-based solvency capital and
 MCEV cost of residual non-hedgeable risk.
 
@@ -67,8 +71,10 @@ with `mc_fund_return_source = 0`. It measures the maturity guarantee and DPF
 floor on a certainty-equivalent path, excluding stochastic time value.
 Fulfilment cashflows include external premiums, unit-funded payouts, non-unit
 benefits and directly attributable expenses and commission. Partial withdrawals
-are start-of-month benefits. Charges, anniversary additions, residual additions
-and the DPF guarantee cost are transfers between the unit and general funds.
+are start-of-month benefits. External benefits include the PFB lump sum, the funded
+maturity and guarantee, settlement instalments and settlement deaths. Charges,
+funded premiums, anniversary additions, residual additions and the DPF guarantee
+cost are transfers between the unit and general funds.
 The IFRS best estimate liability (BEL) equals the sum of the market-consistent
 unit reserve and general fund BEL.
 
@@ -77,7 +83,7 @@ timing, is reported as `entity_share`. The variable fee equals the underlying
 items less the BEL and risk adjustment (RA). Ratio RA applies to death top-ups,
 maintenance expenses and claim expenses. For cost-of-capital RA, use the
 life-risk-only `solvency_ii_unit_linked_ifrs.yaml` preset, which revalues the
-non-unit BEL. Coverage units use in-force fund values across all three states.
+non-unit BEL. Coverage units use in-force fund values across all five states.
 Set `ifrs_coverage_units_basis` to 1 to include insurance sum at risk as well.
 
 Groups use Portfolio, Issue Cohort and the three profitability classes.
@@ -127,6 +133,52 @@ anniversary addition requires either a positive fund balance after deductions or
 positive allocation weights. Without either, both the unit credit and the
 general-fund cost are zero.
 
+## Premium funding benefit
+
+An active life on a PFB variant can die before the end of the recurring premium
+payment term. The general fund pays the higher of the effective sum assured and
+the premium-based death floor. The closing units and premium history transfer
+to the funded state (F). The mortality charge includes the annuity-due value
+of the base instalments still scheduled after that month, discounted at
+`pfb_sar_rate`. A zero rate values the instalments at their undiscounted total.
+PFB requires regular or limited premium payments and Type I death cover.
+Pension variants and highest-NAV holdings are incompatible with PFB.
+
+The general fund pays the remaining base premiums at the start of each due month.
+The funded slots take allocation, administration, guarantee and fund management
+charges. Funded lives receive no loyalty, booster, guaranteed or residual
+additions and no return of charges. The funded state has no mortality charge,
+withdrawals, deaths or discontinuances. At maturity it pays the unit fund and any
+guaranteed top-up based on premiums paid, including funded premiums.
+
+## Settlement option
+
+At maturity, the elected share of active, paid-up and funded lives enters the
+settlement state (S). The elected units pay the first instalment immediately.
+Later instalments occur at the selected frequency. Each payment takes the fund
+left after growth, fund management charges and deaths, and divides it by the count
+of unpaid instalments. A settlement death pays its share of the fund. Settlement
+offers scheduled instalments and death payments. Maturity guarantees, highest-NAV
+top-ups and returned charges are paid in cash at maturity.
+
+For a term ending in the valuation month, instalment 1 uses the step-1 fund
+after its return and fund management charge. Future instalments are spaced
+from step 1. The last payment must fit within `Projection_Term`. S retains
+its basis growth and FMC until that payment.
+
+## Pension vesting
+
+A pension variant requires `gmmb_on = 1`, `rpu_mode = 1` and `pw_allowed = 0`
+in every regime. After lock-in, active surrenders stop and a premium cessation
+converts to paid-up. Paid-up surrenders are disabled. DPF-enabled variants retain
+the existing lock-in transfer and regulatory release. A pension variant can have zero
+sum assured and is exempt from the regime's minimum cover multiple.
+
+The units and any cash top-ups and returned charges form the vesting benefit.
+It splits into a commuted lump sum and an annuity purchase amount for the provider.
+The projection ends the policy at vesting. Pension uses a zero sum-at-risk capital
+factor and cannot elect settlement instalments.
+
 ## Policy table `policies_ul`
 
 One row per policy. Contract and history columns are required. The feature
@@ -144,7 +196,7 @@ layouts the policy readers accept).
 | Premium Payment Term (Years) | integer | 0 for single premium; at most the term |
 | Premium Frequency | code | 0 single, 1, 2, 4 or 12; 0 if and only if the payment term is 0 and the variant is single premium |
 | Annualised Premium | amount | The single premium for single-premium policies |
-| Sum Assured | amount | At least the regime's minimum cover multiple of the premium for the entry age (when the regime applies caps) |
+| Sum Assured | amount | Nonnegative. The regime's minimum cover multiple applies to capped life variants. |
 | Distribution Channel | integer | A channel of the lapse, withdrawal and commission tables |
 | Currency | text | One currency per run |
 | Date of Birth | date | |
@@ -259,6 +311,14 @@ Format `avk_ul_keyed_v1` (key = Product Variant). Every field is required:
 | topup_on, topup_sa_multiple, topup_lock_in_months | 0/1, >= 0, integer >= 0 | Top-up enablement, additional insured cover per unit of gross top-up premium, and partial withdrawal lock |
 | switch_charge | >= 0 | Fixed charge per month with strategy sales, funded from the proceeds |
 | highest_nav_start_month | integer >= 0 | First included policy month of the highest-NAV window. Use 0 to disable. |
+| pfb_on | 0, 1 | Premium funding benefit. Use 0 to disable. |
+| pfb_sar_rate | [0, 1) | Annual discount rate on the remaining funded premiums. Off setting 0. |
+| settlement_on | 0, 1 | Offers instalments at maturity. Use 0 to disable. |
+| settlement_instalments | integer >= 1 | Number of instalments. Use 1 when off. An enabled variant requires at least 2. |
+| settlement_frequency | 1, 2, 4, 12 | Instalments per year. Off setting 12. |
+| settlement_take_up | [0, 1] | Share of maturing lives electing instalments. Off setting 0. |
+| pension_on | 0, 1 | Pension variant with a vesting benefit. Use 0 to disable. |
+| pension_commutation_fraction | [0, 1] | Share of the vesting benefit paid as a lump sum. Off setting 1. |
 
 ## Charge scales and regulatory caps
 
@@ -283,7 +343,8 @@ an administration charge above admin_max_monthly; admin_escalation above
 admin_escalation_max; guarantee_charge above guarantee_charge_max;
 min_db_premium_multiple or lock_in_months below the regime minimum; a discontinuance
 scale above `ul_disc_charge_caps` in any year; a held fund whose FMC exceeds fmc_max
-(the DPF: dpf_fmc_max); and a sum assured below the regime's minimum cover multiple.
+(the DPF: dpf_fmc_max); and a life variant's sum assured below the regime's minimum
+cover multiple.
 For a capped variant that can transfer to the DPF, the DPF FMC is checked before
 projection even when the book starts with no DPF holdings.
 The regime `UNCAPPED` sets caps_apply 0 and explicit non-binding values, so none of
@@ -342,27 +403,26 @@ and the part of each benefit the units do not cover. Every item is an expected a
 for the basis's lives. Step 0 is the valuation instant and carries none.
 
 - Income: allocation, administration, mortality and guarantee charges (start of month);
-  fund management charges on the active, paid-up and DPF funds and discontinuance
+  fund management charges on all five states and discontinuance
   charges (end of month).
 - Commission: the `commissions_ul` rate by policy year and channel times the premiums.
 - Initial expense: `initial_fixed_expense` plus `initial_percent_premium_expense` of the
   premium plus `initial_percent_sa_expense` of the sum assured, in policy month 1 only.
 - Renewal expense: `renewal_fixed_expense` a year, spread monthly from policy year 2 over
-  every policy in force (active, paid-up and in the DPF), inflated from the valuation
-  date at `Inflation`.
+  every policy in force, inflated from the valuation date at `Inflation`.
 - Fund expense: `fund_expense_rate` a year on the unit reserve at the start of the month.
 - Claim expense: `claim_expense` per death in any state, inflated like renewal expenses.
 - Benefits above the units: the death benefit over the closing fund, maturity guarantee
   top-ups, returned charges, loyalty, booster and guaranteed additions, the DPF guarantee
-  cost, and residual additions.
+  cost, and residual additions. Funded premiums are internal general-fund outgo.
 
 The reserving basis loads every expense, but not commission, by
 `1 + prudent_margin_expense`. Case shocks act as for TERM: `expense_add` raises the
 fixed initial and renewal amounts, `expense_mult` scales every expense, and an inflation
 shock changes the escalation.
 
-Start-of-month charges less acquisition costs, maintenance expenses and anniversary
-additions earn a month's interest at the basis's rate: VROI (reserving), ROI (best
+Start-of-month charges less acquisition costs, maintenance expenses, funded premiums
+and anniversary additions earn a month's interest at the basis's rate: VROI (reserving), ROI (best
 estimate) or the reference forward rate (market consistent). Loyalty, booster and
 guaranteed additions are paid at the start of the month because the units receive them
 before that month's growth; residual additions are credited after the fund management
@@ -371,7 +431,8 @@ interest, so it is positive when the general fund pays out.
 
 ## Reserves and floors
 
-- Unit reserve: the expected closing value of the active, paid-up and DPF funds.
+- Unit reserve: the expected closing value of the active, paid-up, DPF, funded
+  and settlement funds.
 - General fund reserve (DCF): the net cashflows discounted backwards at the basis's
   rate, `pv(t) = (pv(t + 1) + cf(t)) / (1 + i(t))`, reported at the end of each month
   (also at step 0). On a charge-funded contract it is usually negative.
@@ -383,9 +444,10 @@ interest, so it is positive when the general fund pays out.
   the paid-up funds.
 - Non-unit reserve = held general fund reserve + revival provision; total reserve =
   unit reserve + non-unit reserve. Per-policy values divide by the lives in force plus
-  those maturing in the month (at least 1e-6).
+  those exiting at maturity or the last instalment in the month (at least 1e-6).
 - Sum at risk: active cover above the units for the lives in force at the month's end,
-  plus the paid-up cohort's cover scaled to its survivors.
+  plus the paid-up cohort's cover scaled to its survivors. Eligible active PFB
+  lives include the annuity value of the remaining premiums.
 
 ## Profit and segments
 
@@ -469,6 +531,14 @@ Aggregate entries, per layer `reserving`, `BE` and `MC`:
   `total_profit`, `part1_sm`, `part2_sm` and the capital columns.
 - `MCEV_*_MC`: the mc profit chain and capital, frictional cost, CRNHR, `pvfp`,
   `pv_premium`, `fcc`, `crnhr`, `vif`, `gf_bel`, `bel` and `bel_pp`.
+- Feature cashflows (every basis): funded and settlement units, premiums, charges
+  and payouts, the PFB lump sum and annuity term, and the vesting split. The
+  state-specific maturity payments include instalment 1. The settlement instalment
+  entry shows the entire schedule. Total unit benefits count instalment 1 once.
+- Feature decrements (every basis): funded and settlement lives, elections, deaths,
+  maturities and exits. `deaths_active` includes covered PFB deaths. Subtract
+  `deaths_pfb` when counting policy exits. Total maturities count final exits,
+  including the last settlement instalment.
 
 The aggregate per-policy reserves and `bel_pp` are ratios of the held amounts to the
 eligible lives. The seriatim file holds, per policy at step 0: the reserving unit
@@ -500,8 +570,9 @@ in return-of-charge variants sit a combined INR 77,512.53 below their mc BEL. Th
 reports this but does not assert it.
 
 An independent scalar model in `tests/unit_linked/oracle.py` reimplements the product
-from this design. It reconciles every output column for six policies, every basis and
-every month within the repository's parity tolerances.
+from the design. It reconciles every output column for six legacy cases and three
+feature cases, on every basis and month. The feature book extends the fund and
+decrement checks to five states. Generate it with the [feature example](../../examples/ul-features/README.md).
 
 ## Stochastic use
 
@@ -524,9 +595,12 @@ cached load takes about 8 seconds. A 10,000-policy valuation took 68 s wall time
 ## Known simplifications
 
 The model projects monthly, treats partial withdrawals as a continuous drawdown,
-and pools the DPF and reduced paid-up states into one cohort each per policy.
-Revival uses a strain provision and tax applies symmetrically to profits and losses.
-The calculation excludes reinsurance, riders, settlement options and GST on charges.
+and pools the DPF, paid-up, funded and settlement states into one cohort each per
+policy. Funded and settlement states start empty at valuation. Policies already
+in either state at valuation fall outside the input contract. The permitted Policy
+Status codes are 0, 1 and 2. Revival uses a strain provision and tax applies
+symmetrically to profits and losses. Benefit illustrations cover the base policy
+and omit the PFB, settlement and pension overlays.
 
 ## Top-up and strategy timing
 
@@ -590,6 +664,6 @@ units at the closing NAV.
 
 ## Not modelled
 
-Planned later: discretionary switching behaviour, premium funding benefit,
-capital-protection guarantees, settlement options, pension variants, tax on
-charges and reinsurance.
+Planned later: discretionary switching behaviour, capital-protection guarantees,
+tax on charges and reinsurance. Annuity payments after vesting and commutation
+during settlement are outside the projection.
