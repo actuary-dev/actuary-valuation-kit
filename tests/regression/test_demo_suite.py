@@ -19,15 +19,13 @@ from avk.testing.parity import compare
 SAVED = Path(__file__).resolve().parents[1] / "saved/demo"
 
 
-@pytest.fixture(scope="module", params=PRODUCTS)
-def demo_book(request, tmp_path_factory):
-    folder = tmp_path_factory.mktemp(request.param)
-    generate(folder, request.param, 10000, 209)
-    return folder, request.param
-
-
 def regression(folder, product, count, mode):
     run(folder / f"{mode}.json")
+    verify(folder, product, count, mode)
+
+
+def verify(folder, product, count, mode):
+    """The completed run's audit files, and its reporting tables against the saved ones."""
     output = folder / "output" / mode
     record = json.loads((output / "run_record.json").read_text())
     assert record["status"] == "completed"
@@ -55,15 +53,17 @@ def regression(folder, product, count, mode):
 
 
 @pytest.mark.parametrize("mode", MODES)
-def test_public_10k(demo_book, mode):
-    folder, product = demo_book
-    regression(folder, product, 10000, mode)
+@pytest.mark.parametrize("product", PRODUCTS)
+def test_public_10k(demo_runs, product, mode):
+    # The run is shared with test_parquet's byte comparison (see conftest.py).
+    demo_runs.output(product, mode)
+    verify(demo_runs.book(product), product, 10000, mode)
 
 
 @pytest.mark.parametrize("mode", PRODUCT_MODES["UNIT_LINKED"])
-def test_public_10k_unit_linked(tmp_path, mode):
-    generate(tmp_path, "UNIT_LINKED", 10000, 209)
-    regression(tmp_path, "UNIT_LINKED", 10000, mode)
+def test_public_10k_unit_linked(demo_runs, mode):
+    demo_runs.output("UNIT_LINKED", mode)
+    verify(demo_runs.book("UNIT_LINKED"), "UNIT_LINKED", 10000, mode)
 
 
 @pytest.mark.slow
