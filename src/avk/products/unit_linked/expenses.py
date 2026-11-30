@@ -6,7 +6,7 @@ valuation date. The reserving basis loads every expense, but not commission, by
 `1 + prudent_margin_expense`. Step 0 is the valuation instant and carries none.
 """
 
-from avk.model.lang import Component, by_basis, param, prev, run_param
+from avk.model.lang import Component, by_basis, override, param, prev, run_param
 from avk.products.unit_linked.decrements import channel_table
 
 
@@ -120,3 +120,38 @@ class UnitLinkedExpenses(ExpenseShocks):
     def expense_outgo(self, t):
         """The maintenance expense port: renewal and fund expenses."""
         return self.renewal_expenses(t) + self.fund_expenses(t)
+
+
+class FeatureExpenses(UnitLinkedExpenses):
+    """Maintenance and claims expenses extending to the new policy states."""
+
+    REQUIRES = ("F_begin", "S_begin", "deaths_S", "settle_live")
+
+    @override
+    def renewal_expenses(self, t):
+        """Monthly maintenance from policy year 2 across all in-force states."""
+        return (
+            (self.renewal_fixed_expense + self.expense_add[t])
+            * self.expense_mult[t]
+            / 12
+            * self.inflation_factor(t)
+            * (1 + self.mad_expense)
+            * (
+                (self.A_begin(t) + self.R_begin(t) + self.D_begin(t) + self.F_begin(t))
+                * self.live(t)
+                + self.S_begin(t) * self.settle_live(t)
+            )
+            * (self.policy_year(t) >= 2)
+        )
+
+    @override
+    def claim_expenses(self, t):
+        """Expenses paid when settling deaths in any insured or settlement state."""
+        return (
+            self.claim_expense
+            * self.expense_mult[t]
+            * self.inflation_factor(t)
+            * (1 + self.mad_expense)
+            * (self.deaths_A(t) + self.deaths_R(t) + self.deaths_D(t) + self.deaths_S(t))
+            * (t > 0)
+        )

@@ -2,8 +2,10 @@
 
 import numpy as np
 import pytest
+from numba import get_num_threads, set_num_threads
 
 from avk.assumptions.lowering import lower
+from avk.cli import main
 from avk.demo.generate import generate
 from avk.model.executor import OutputRequest, project
 from avk.products.unit_linked.bindings import MAX_FUND_SLOTS
@@ -317,3 +319,139 @@ def test_check_14_mc_funds_grow_at_the_risk_free_rate(book):
     for k in SLOTS:
         np.testing.assert_array_equal(d[f"fund_{k}_growth_rate"][live], expected[live])
     np.testing.assert_array_equal(d["dpf_return"][live], expected[live])
+
+
+@pytest.fixture(scope="module")
+def features_inputs(tmp_path_factory):
+    folder = tmp_path_factory.mktemp("ul-features")
+    assert (
+        main(
+            [
+                "demo",
+                "generate",
+                str(folder),
+                "--product",
+                "UNIT_LINKED",
+                "--count",
+                "20",
+                "--features",
+            ]
+        )
+        == 0
+    )
+    report = check(folder / "valuation.json")
+    kernel = product_kernel(UnitLinked)
+    months = next(iter(report.scenarios.variables.values())).shape[1]
+    inputs = lower(
+        report.contexts, report.points, report.scenarios, kernel, case_parameters(None, months)
+    )
+    return inputs, kernel, report.points.frame
+
+
+def test_feature_book_rolls_and_exits_reconcile(features_inputs):
+    inputs, kernel, points = features_inputs
+    projection = project(kernel, inputs, OutputRequest(diagnostics=True))
+    grids = dict(zip(projection.grid_columns, projection.grids[0], strict=True))
+    assert points.height == 20
+    assert set(points["Variant_Id"]) == {6, 7, 8}
+    for basis in BASES:
+
+        def c(name, basis=basis):
+            return grids.get(f"{name}@{basis}", grids.get(name))
+
+        assert c("F_end").max() > 0 and c("S_end").max() > 0
+        exits = (
+            c("deaths_A")
+            - c("deaths_pfb")
+            + c("deaths_R")
+            + c("deaths_D")
+            + c("deaths_S")
+            + c("paid_out_A")
+            + c("lockin_exits_D")
+            + c("surrenders_R")
+            + c("expiries_R")
+            + c("maturities")
+        )
+        closing = c("A_end") + c("D_end") + c("R_end") + c("F_end") + c("S_end")
+        decrement_close(closing + np.cumsum(exits, axis=1), np.ones_like(closing))
+        money_close(c("charge_income"), c("unit_charges_deducted") + c("pac_income"))
+        money_close(c("unit_segment_profit"), np.zeros_like(c("unit_segment_profit")))
+        money_close(
+            c("unit_reserve_A"),
+            c("A_begin")
+            * (
+                c("fund_after_premium_total")
+                - c("deduction_total")
+                + c("additions_pp")
+                + c("residual_addition_pp")
+                + c("fund_growth_total")
+                - c("fund_fmc_total")
+            )
+            - (c("deaths_A") + c("surrenders_A") + c("cessations_A") + c("maturities_A"))
+            * c("fund_close_total"),
+        )
+        money_close(
+            c("rpu_close_total"),
+            c("rpu_open_total")
+            - c("rpu_deduction_total")
+            + c("rpu_growth_total")
+            - c("rpu_fmc_total")
+            - c("death_unit_R")
+            - c("surrender_unit_R")
+            - c("expiry_unit_R")
+            - c("maturity_fund_R")
+            + c("to_rpu") * c("fund_close_total"),
+        )
+        money_close(
+            c("dpf_close"),
+            c("dpf_open")
+            + c("dpf_credited_return")
+            - c("dpf_fmc")
+            - c("dpf_death_paid")
+            + c("dpf_inflow")
+            - c("dpf_lockin_paid"),
+        )
+        money_close(
+            c("pfb_close_total"),
+            c("pfb_open_total")
+            + c("pfb_allocated_premium")
+            - c("pfb_admin")
+            - c("pfb_gc")
+            + c("pfb_growth_total")
+            - c("pfb_fmc_total")
+            - c("maturity_fund_F")
+            + c("deaths_pfb") * c("fund_close_total"),
+        )
+        money_close(
+            c("stl_close_total"),
+            c("stl_open_total")
+            + c("stl_growth_total")
+            - c("settlement_fmc_income")
+            + c("stl_inflow_total")
+            - c("settlement_instalment_outgo")
+            - c("settlement_death_outgo"),
+        )
+        maturity = np.maximum(
+            points["Policy_Term"].to_numpy() * 12 - points["Duration_in_Months"].to_numpy(), 1
+        )
+        steps = np.arange(closing.shape[1])
+        matured = steps[None, :] >= maturity[:, None]
+        after_settlement = steps[None, :] >= maturity[:, None] + c("settle_months")
+        for name in ("pfb_close_total", "unit_reserve_A", "dpf_close", "rpu_close_total"):
+            assert not c(name)[matured].any()
+        assert not c("stl_close_total")[after_settlement].any()
+
+
+def test_feature_book_batch_and_thread_invariance(features_inputs):
+    inputs, kernel, _ = features_inputs
+    names = ("unit_reserve@be", "unit_reserve@mc", "net_cashflows@be", "F_end@be", "S_end@be")
+    original = get_num_threads()
+    try:
+        set_num_threads(1)
+        base = project(kernel, inputs, OutputRequest(aggregate=names, grids=names))
+        set_num_threads(min(original, 4))
+        changed = project(kernel, inputs, OutputRequest(aggregate=names, grids=names, batch_size=7))
+    finally:
+        set_num_threads(original)
+    np.testing.assert_array_equal(base.aggregate.view("uint64"), changed.aggregate.view("uint64"))
+    np.testing.assert_array_equal(base.grids.view("uint64"), changed.grids.view("uint64"))

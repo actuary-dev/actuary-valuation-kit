@@ -183,25 +183,29 @@ SLOT = '''
         """Monthly asset-mix return and fund alpha of slot {k}."""
         return ({asset_return}) + ((1 + self.policy.Fund_{k}_Alpha) ** (1 / 12) - 1)
 
-    def fund_{k}_growth_rate(self, t):
-        """Gross investment return for slot {k}."""
-        return self.fund_{k}_market_return(t) * self.invested(t)
+    def fund_{k}_basis_return(self, t):
+        """Gross investment return for slot {k}, before the state mask."""
+        return self.fund_{k}_market_return(t)
 
-    @on("reserving", overrides="fund_{k}_growth_rate")
+    @on("reserving", overrides="fund_{k}_basis_return")
     def fund_{k}_reserving_growth_rate(self, t):
         """Slot {k}'s return including the reserving margin."""
         return (
             (1 + self.fund_{k}_market_return(t)) * self.fund_return_factor(t) - 1
-        ) * self.invested(t)
+        )
 
-    @on("mc", overrides="fund_{k}_growth_rate")
+    @on("mc", overrides="fund_{k}_basis_return")
     def fund_{k}_mc_growth_rate(self, t):
         """Slot {k}'s certainty-equivalent or scenario-driven return."""
         return if_(
             self.mc_fund_return_source == 0,
             self.reference_forward[t],
             self.fund_{k}_market_return(t),
-        ) * self.invested(t)
+        )
+
+    def fund_{k}_growth_rate(self, t):
+        """Gross investment return for an invested active, paid-up or funded slot."""
+        return self.fund_{k}_basis_return(t) * self.invested(t)
 
 
     def fund_{k}_additions(self, t):
@@ -218,9 +222,13 @@ SLOT = '''
             1 + self.fund_{k}_growth_rate(t)
         )
 
+    def fund_{k}_monthly_fmc(self, t):
+        """Monthly FMC before the state mask."""
+        return 1 - (1 - self.policy.Fund_{k}_FMC) ** (1 / 12)
+
     def fund_{k}_fmc_rate(self, t):
         """Monthly fund management charge rate for slot {k}."""
-        return (1 - (1 - self.policy.Fund_{k}_FMC) ** (1 / 12)) * self.invested(t)
+        return self.fund_{k}_monthly_fmc(t) * self.invested(t)
 
     def fund_{k}_fmc(self, t):
         """Fund management charge for active slot {k}."""
@@ -515,6 +523,127 @@ TOTALS = (
 )
 
 
+PFB_SLOT = '''
+
+    def pfb_{k}_open(self, t):
+        """Opening funded value of slot {k} after any first-step equity fall."""
+        return prev(self.pfb_{k}_close, 0) * self.fund_{k}_equity_factor(t)
+
+    def pfb_{k}_after_premium(self, t):
+        """Funded slot {k} plus its share of allocated base premium."""
+        return self.pfb_{k}_open(t) + self.pfb_allocated_premium(t) * self.fund_{k}_allocation(t)
+
+    def pfb_{k}_after_charges(self, t):
+        """Funded slot {k} after its share of admin and guarantee deductions."""
+        return self.pfb_{k}_after_premium(t) * self.pfb_retention(t)
+
+    def pfb_{k}_growth(self, t):
+        """Investment growth on funded slot {k}."""
+        return self.pfb_{k}_after_charges(t) * self.fund_{k}_growth_rate(t)
+
+    def pfb_{k}_grown(self, t):
+        """Funded slot {k} after growth."""
+        return self.pfb_{k}_after_charges(t) + self.pfb_{k}_growth(t)
+
+    def pfb_{k}_fmc(self, t):
+        """FMC on funded slot {k}."""
+        return self.pfb_{k}_grown(t) * self.fund_{k}_fmc_rate(t)
+
+    def pfb_{k}_after_fmc(self, t):
+        """Funded slot {k} before maturities and transfers in."""
+        return self.pfb_{k}_grown(t) - self.pfb_{k}_fmc(t)
+
+    def pfb_{k}_close(self, t):
+        """Funded slot {k} after maturity and new transfers from active lives."""
+        return self.pfb_{k}_after_fmc(t) * (1 - self.maturity(t)) + (
+            self.deaths_pfb(t) * self.fund_{k}_close(t)
+        )
+'''
+
+SETTLEMENT_SLOT = '''
+
+    def stl_{k}_open(self, t):
+        """Opening settlement value of slot {k} after any first-step equity fall."""
+        return prev(self.stl_{k}_close, 0) * self.fund_{k}_equity_factor(t)
+
+    def stl_{k}_growth(self, t):
+        """Growth on the carried settlement units in slot {k}."""
+        return self.stl_{k}_open(t) * self.fund_{k}_basis_return(t) * self.settle_live(t)
+
+    def stl_{k}_grown(self, t):
+        """Settlement slot {k} after investment growth."""
+        return self.stl_{k}_open(t) + self.stl_{k}_growth(t)
+
+    def stl_{k}_fmc(self, t):
+        """FMC on the carried settlement units in slot {k}."""
+        return self.stl_{k}_grown(t) * self.fund_{k}_monthly_fmc(t) * self.settle_live(t)
+
+    def stl_{k}_after_fmc(self, t):
+        """Settlement slot {k} before claims and transfers in."""
+        return self.stl_{k}_grown(t) - self.stl_{k}_fmc(t)
+
+    def stl_{k}_death(self, t):
+        """Settlement slot {k}'s share paid to deaths."""
+        return self.stl_{k}_after_fmc(t) * self.q_settle(t)
+
+    def stl_{k}_surviving(self, t):
+        """Settlement slot {k} remaining after deaths."""
+        return self.stl_{k}_after_fmc(t) - self.stl_{k}_death(t)
+
+    def stl_{k}_inflow(self, t):
+        """Maturity units elected into settlement slot {k}."""
+        return self.settle_elect(t) * (
+            self.fund_{k}_close(t) * self.maturities_A(t)
+            + self.rpu_{k}_after_fmc(t) * self.maturity_share_R(t)
+            + self.pfb_{k}_after_fmc(t) * self.maturity(t)
+        )
+
+    def stl_{k}_first(self, t):
+        """First instalment paid from slot {k}, in the maturity payment month."""
+        return self.stl_{k}_inflow(t) / max(self.policy.V_settlement_instalments, 1)
+
+    def stl_{k}_later(self, t):
+        """Scheduled instalment from the surviving carried balance in slot {k}."""
+        return self.stl_{k}_surviving(t) * self.settle_due(t) / self.settle_remaining(t)
+
+    def stl_{k}_close(self, t):
+        """Settlement slot {k} after the instalment and death payouts."""
+        return (
+            self.stl_{k}_surviving(t) - self.stl_{k}_later(t)
+            + self.stl_{k}_inflow(t) - self.stl_{k}_first(t)
+        )
+'''
+
+
+def state_slots(
+    name: str,
+    prefix: str,
+    template: str,
+    stages: tuple[str, ...],
+    requires: tuple[str, ...],
+    slots: range,
+) -> str:
+    source = (
+        f'\n\nclass {name}(Component):\n    """Per-slot rolls and totals for the {name} state."""\n'
+    )
+    source += "\n    REQUIRES = (\n"
+    source += "".join(
+        f'        "{port}",\n'
+        for field in requires
+        for port in (tuple(field.format(k=k) for k in slots) if "{k}" in field else (field,))
+    )
+    source += "    )\n"
+    source += "".join(template.format(k=k) for k in slots)
+    for stage in stages:
+        total = " + ".join(f"self.{prefix}_{k}_{stage}(t)" for k in slots)
+        source += f'''
+    def {prefix}_{stage}_total(self, t):
+        """Sum the {stage.replace("_", " ")} values across this state's slots."""
+        return {total}
+'''
+    return source
+
+
 def render(count: int, assets: tuple[str, ...]) -> str:
     slots = range(1, count + 1)
     scenarios = "\n".join(f'    ret_{asset} = scen("ret_{asset}")' for asset in assets)
@@ -546,6 +675,47 @@ def render(count: int, assets: tuple[str, ...]) -> str:
         """{doc}"""
         return ({total}){factor}
 '''
+    source += state_slots(
+        "FundedSlots",
+        "pfb",
+        PFB_SLOT,
+        ("open", "after_premium", "growth", "fmc", "after_fmc", "close"),
+        (
+            "deaths_pfb",
+            "maturity",
+            "pfb_allocated_premium",
+            "pfb_retention",
+            "fund_{k}_equity_factor",
+            "fund_{k}_allocation",
+            "fund_{k}_growth_rate",
+            "fund_{k}_fmc_rate",
+            "fund_{k}_close",
+        ),
+        slots,
+    )
+    source += state_slots(
+        "SettlementSlots",
+        "stl",
+        SETTLEMENT_SLOT,
+        ("open", "growth", "fmc", "inflow", "death", "first", "later", "close"),
+        (
+            "maturities_A",
+            "maturity",
+            "maturity_share_R",
+            "q_settle",
+            "settle_due",
+            "settle_elect",
+            "settle_live",
+            "settle_remaining",
+            "fund_{k}_equity_factor",
+            "fund_{k}_basis_return",
+            "fund_{k}_monthly_fmc",
+            "fund_{k}_close",
+            "rpu_{k}_after_fmc",
+            "pfb_{k}_after_fmc",
+        ),
+        slots,
+    )
     result = subprocess.run(
         ["ruff", "format", "--stdin-filename", str(MODULE), "-"],
         input=source,

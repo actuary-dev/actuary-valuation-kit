@@ -306,25 +306,27 @@ class FundSlots(Component):
             + self.policy.Fund_1_W_real_assets * self.ret_real_assets[t]
         ) + ((1 + self.policy.Fund_1_Alpha) ** (1 / 12) - 1)
 
-    def fund_1_growth_rate(self, t):
-        """Gross investment return for slot 1."""
-        return self.fund_1_market_return(t) * self.invested(t)
+    def fund_1_basis_return(self, t):
+        """Gross investment return for slot 1, before the state mask."""
+        return self.fund_1_market_return(t)
 
-    @on("reserving", overrides="fund_1_growth_rate")
+    @on("reserving", overrides="fund_1_basis_return")
     def fund_1_reserving_growth_rate(self, t):
         """Slot 1's return including the reserving margin."""
-        return (
-            (1 + self.fund_1_market_return(t)) * self.fund_return_factor(t) - 1
-        ) * self.invested(t)
+        return (1 + self.fund_1_market_return(t)) * self.fund_return_factor(t) - 1
 
-    @on("mc", overrides="fund_1_growth_rate")
+    @on("mc", overrides="fund_1_basis_return")
     def fund_1_mc_growth_rate(self, t):
         """Slot 1's certainty-equivalent or scenario-driven return."""
         return if_(
             self.mc_fund_return_source == 0,
             self.reference_forward[t],
             self.fund_1_market_return(t),
-        ) * self.invested(t)
+        )
+
+    def fund_1_growth_rate(self, t):
+        """Gross investment return for an invested active, paid-up or funded slot."""
+        return self.fund_1_basis_return(t) * self.invested(t)
 
     def fund_1_additions(self, t):
         """Slot 1's share of the active anniversary additions."""
@@ -340,9 +342,13 @@ class FundSlots(Component):
             1 + self.fund_1_growth_rate(t)
         )
 
+    def fund_1_monthly_fmc(self, t):
+        """Monthly FMC before the state mask."""
+        return 1 - (1 - self.policy.Fund_1_FMC) ** (1 / 12)
+
     def fund_1_fmc_rate(self, t):
         """Monthly fund management charge rate for slot 1."""
-        return (1 - (1 - self.policy.Fund_1_FMC) ** (1 / 12)) * self.invested(t)
+        return self.fund_1_monthly_fmc(t) * self.invested(t)
 
     def fund_1_fmc(self, t):
         """Fund management charge for active slot 1."""
@@ -662,25 +668,27 @@ class FundSlots(Component):
             + self.policy.Fund_2_W_real_assets * self.ret_real_assets[t]
         ) + ((1 + self.policy.Fund_2_Alpha) ** (1 / 12) - 1)
 
-    def fund_2_growth_rate(self, t):
-        """Gross investment return for slot 2."""
-        return self.fund_2_market_return(t) * self.invested(t)
+    def fund_2_basis_return(self, t):
+        """Gross investment return for slot 2, before the state mask."""
+        return self.fund_2_market_return(t)
 
-    @on("reserving", overrides="fund_2_growth_rate")
+    @on("reserving", overrides="fund_2_basis_return")
     def fund_2_reserving_growth_rate(self, t):
         """Slot 2's return including the reserving margin."""
-        return (
-            (1 + self.fund_2_market_return(t)) * self.fund_return_factor(t) - 1
-        ) * self.invested(t)
+        return (1 + self.fund_2_market_return(t)) * self.fund_return_factor(t) - 1
 
-    @on("mc", overrides="fund_2_growth_rate")
+    @on("mc", overrides="fund_2_basis_return")
     def fund_2_mc_growth_rate(self, t):
         """Slot 2's certainty-equivalent or scenario-driven return."""
         return if_(
             self.mc_fund_return_source == 0,
             self.reference_forward[t],
             self.fund_2_market_return(t),
-        ) * self.invested(t)
+        )
+
+    def fund_2_growth_rate(self, t):
+        """Gross investment return for an invested active, paid-up or funded slot."""
+        return self.fund_2_basis_return(t) * self.invested(t)
 
     def fund_2_additions(self, t):
         """Slot 2's share of the active anniversary additions."""
@@ -696,9 +704,13 @@ class FundSlots(Component):
             1 + self.fund_2_growth_rate(t)
         )
 
+    def fund_2_monthly_fmc(self, t):
+        """Monthly FMC before the state mask."""
+        return 1 - (1 - self.policy.Fund_2_FMC) ** (1 / 12)
+
     def fund_2_fmc_rate(self, t):
         """Monthly fund management charge rate for slot 2."""
-        return (1 - (1 - self.policy.Fund_2_FMC) ** (1 / 12)) * self.invested(t)
+        return self.fund_2_monthly_fmc(t) * self.invested(t)
 
     def fund_2_fmc(self, t):
         """Fund management charge for active slot 2."""
@@ -1018,25 +1030,27 @@ class FundSlots(Component):
             + self.policy.Fund_3_W_real_assets * self.ret_real_assets[t]
         ) + ((1 + self.policy.Fund_3_Alpha) ** (1 / 12) - 1)
 
-    def fund_3_growth_rate(self, t):
-        """Gross investment return for slot 3."""
-        return self.fund_3_market_return(t) * self.invested(t)
+    def fund_3_basis_return(self, t):
+        """Gross investment return for slot 3, before the state mask."""
+        return self.fund_3_market_return(t)
 
-    @on("reserving", overrides="fund_3_growth_rate")
+    @on("reserving", overrides="fund_3_basis_return")
     def fund_3_reserving_growth_rate(self, t):
         """Slot 3's return including the reserving margin."""
-        return (
-            (1 + self.fund_3_market_return(t)) * self.fund_return_factor(t) - 1
-        ) * self.invested(t)
+        return (1 + self.fund_3_market_return(t)) * self.fund_return_factor(t) - 1
 
-    @on("mc", overrides="fund_3_growth_rate")
+    @on("mc", overrides="fund_3_basis_return")
     def fund_3_mc_growth_rate(self, t):
         """Slot 3's certainty-equivalent or scenario-driven return."""
         return if_(
             self.mc_fund_return_source == 0,
             self.reference_forward[t],
             self.fund_3_market_return(t),
-        ) * self.invested(t)
+        )
+
+    def fund_3_growth_rate(self, t):
+        """Gross investment return for an invested active, paid-up or funded slot."""
+        return self.fund_3_basis_return(t) * self.invested(t)
 
     def fund_3_additions(self, t):
         """Slot 3's share of the active anniversary additions."""
@@ -1052,9 +1066,13 @@ class FundSlots(Component):
             1 + self.fund_3_growth_rate(t)
         )
 
+    def fund_3_monthly_fmc(self, t):
+        """Monthly FMC before the state mask."""
+        return 1 - (1 - self.policy.Fund_3_FMC) ** (1 / 12)
+
     def fund_3_fmc_rate(self, t):
         """Monthly fund management charge rate for slot 3."""
-        return (1 - (1 - self.policy.Fund_3_FMC) ** (1 / 12)) * self.invested(t)
+        return self.fund_3_monthly_fmc(t) * self.invested(t)
 
     def fund_3_fmc(self, t):
         """Fund management charge for active slot 3."""
@@ -1374,25 +1392,27 @@ class FundSlots(Component):
             + self.policy.Fund_4_W_real_assets * self.ret_real_assets[t]
         ) + ((1 + self.policy.Fund_4_Alpha) ** (1 / 12) - 1)
 
-    def fund_4_growth_rate(self, t):
-        """Gross investment return for slot 4."""
-        return self.fund_4_market_return(t) * self.invested(t)
+    def fund_4_basis_return(self, t):
+        """Gross investment return for slot 4, before the state mask."""
+        return self.fund_4_market_return(t)
 
-    @on("reserving", overrides="fund_4_growth_rate")
+    @on("reserving", overrides="fund_4_basis_return")
     def fund_4_reserving_growth_rate(self, t):
         """Slot 4's return including the reserving margin."""
-        return (
-            (1 + self.fund_4_market_return(t)) * self.fund_return_factor(t) - 1
-        ) * self.invested(t)
+        return (1 + self.fund_4_market_return(t)) * self.fund_return_factor(t) - 1
 
-    @on("mc", overrides="fund_4_growth_rate")
+    @on("mc", overrides="fund_4_basis_return")
     def fund_4_mc_growth_rate(self, t):
         """Slot 4's certainty-equivalent or scenario-driven return."""
         return if_(
             self.mc_fund_return_source == 0,
             self.reference_forward[t],
             self.fund_4_market_return(t),
-        ) * self.invested(t)
+        )
+
+    def fund_4_growth_rate(self, t):
+        """Gross investment return for an invested active, paid-up or funded slot."""
+        return self.fund_4_basis_return(t) * self.invested(t)
 
     def fund_4_additions(self, t):
         """Slot 4's share of the active anniversary additions."""
@@ -1408,9 +1428,13 @@ class FundSlots(Component):
             1 + self.fund_4_growth_rate(t)
         )
 
+    def fund_4_monthly_fmc(self, t):
+        """Monthly FMC before the state mask."""
+        return 1 - (1 - self.policy.Fund_4_FMC) ** (1 / 12)
+
     def fund_4_fmc_rate(self, t):
         """Monthly fund management charge rate for slot 4."""
-        return (1 - (1 - self.policy.Fund_4_FMC) ** (1 / 12)) * self.invested(t)
+        return self.fund_4_monthly_fmc(t) * self.invested(t)
 
     def fund_4_fmc(self, t):
         """Fund management charge for active slot 4."""
@@ -1730,25 +1754,27 @@ class FundSlots(Component):
             + self.policy.Fund_5_W_real_assets * self.ret_real_assets[t]
         ) + ((1 + self.policy.Fund_5_Alpha) ** (1 / 12) - 1)
 
-    def fund_5_growth_rate(self, t):
-        """Gross investment return for slot 5."""
-        return self.fund_5_market_return(t) * self.invested(t)
+    def fund_5_basis_return(self, t):
+        """Gross investment return for slot 5, before the state mask."""
+        return self.fund_5_market_return(t)
 
-    @on("reserving", overrides="fund_5_growth_rate")
+    @on("reserving", overrides="fund_5_basis_return")
     def fund_5_reserving_growth_rate(self, t):
         """Slot 5's return including the reserving margin."""
-        return (
-            (1 + self.fund_5_market_return(t)) * self.fund_return_factor(t) - 1
-        ) * self.invested(t)
+        return (1 + self.fund_5_market_return(t)) * self.fund_return_factor(t) - 1
 
-    @on("mc", overrides="fund_5_growth_rate")
+    @on("mc", overrides="fund_5_basis_return")
     def fund_5_mc_growth_rate(self, t):
         """Slot 5's certainty-equivalent or scenario-driven return."""
         return if_(
             self.mc_fund_return_source == 0,
             self.reference_forward[t],
             self.fund_5_market_return(t),
-        ) * self.invested(t)
+        )
+
+    def fund_5_growth_rate(self, t):
+        """Gross investment return for an invested active, paid-up or funded slot."""
+        return self.fund_5_basis_return(t) * self.invested(t)
 
     def fund_5_additions(self, t):
         """Slot 5's share of the active anniversary additions."""
@@ -1764,9 +1790,13 @@ class FundSlots(Component):
             1 + self.fund_5_growth_rate(t)
         )
 
+    def fund_5_monthly_fmc(self, t):
+        """Monthly FMC before the state mask."""
+        return 1 - (1 - self.policy.Fund_5_FMC) ** (1 / 12)
+
     def fund_5_fmc_rate(self, t):
         """Monthly fund management charge rate for slot 5."""
-        return (1 - (1 - self.policy.Fund_5_FMC) ** (1 / 12)) * self.invested(t)
+        return self.fund_5_monthly_fmc(t) * self.invested(t)
 
     def fund_5_fmc(self, t):
         """Fund management charge for active slot 5."""
@@ -2126,4 +2156,660 @@ class FundSlots(Component):
             + self.fund_3_withdrawable(t)
             + self.fund_4_withdrawable(t)
             + self.fund_5_withdrawable(t)
+        )
+
+
+class FundedSlots(Component):
+    """Per-slot rolls and totals for the FundedSlots state."""
+
+    REQUIRES = (
+        "deaths_pfb",
+        "maturity",
+        "pfb_allocated_premium",
+        "pfb_retention",
+        "fund_1_equity_factor",
+        "fund_2_equity_factor",
+        "fund_3_equity_factor",
+        "fund_4_equity_factor",
+        "fund_5_equity_factor",
+        "fund_1_allocation",
+        "fund_2_allocation",
+        "fund_3_allocation",
+        "fund_4_allocation",
+        "fund_5_allocation",
+        "fund_1_growth_rate",
+        "fund_2_growth_rate",
+        "fund_3_growth_rate",
+        "fund_4_growth_rate",
+        "fund_5_growth_rate",
+        "fund_1_fmc_rate",
+        "fund_2_fmc_rate",
+        "fund_3_fmc_rate",
+        "fund_4_fmc_rate",
+        "fund_5_fmc_rate",
+        "fund_1_close",
+        "fund_2_close",
+        "fund_3_close",
+        "fund_4_close",
+        "fund_5_close",
+    )
+
+    def pfb_1_open(self, t):
+        """Opening funded value of slot 1 after any first-step equity fall."""
+        return prev(self.pfb_1_close, 0) * self.fund_1_equity_factor(t)
+
+    def pfb_1_after_premium(self, t):
+        """Funded slot 1 plus its share of allocated base premium."""
+        return self.pfb_1_open(t) + self.pfb_allocated_premium(t) * self.fund_1_allocation(t)
+
+    def pfb_1_after_charges(self, t):
+        """Funded slot 1 after its share of admin and guarantee deductions."""
+        return self.pfb_1_after_premium(t) * self.pfb_retention(t)
+
+    def pfb_1_growth(self, t):
+        """Investment growth on funded slot 1."""
+        return self.pfb_1_after_charges(t) * self.fund_1_growth_rate(t)
+
+    def pfb_1_grown(self, t):
+        """Funded slot 1 after growth."""
+        return self.pfb_1_after_charges(t) + self.pfb_1_growth(t)
+
+    def pfb_1_fmc(self, t):
+        """FMC on funded slot 1."""
+        return self.pfb_1_grown(t) * self.fund_1_fmc_rate(t)
+
+    def pfb_1_after_fmc(self, t):
+        """Funded slot 1 before maturities and transfers in."""
+        return self.pfb_1_grown(t) - self.pfb_1_fmc(t)
+
+    def pfb_1_close(self, t):
+        """Funded slot 1 after maturity and new transfers from active lives."""
+        return self.pfb_1_after_fmc(t) * (1 - self.maturity(t)) + (
+            self.deaths_pfb(t) * self.fund_1_close(t)
+        )
+
+    def pfb_2_open(self, t):
+        """Opening funded value of slot 2 after any first-step equity fall."""
+        return prev(self.pfb_2_close, 0) * self.fund_2_equity_factor(t)
+
+    def pfb_2_after_premium(self, t):
+        """Funded slot 2 plus its share of allocated base premium."""
+        return self.pfb_2_open(t) + self.pfb_allocated_premium(t) * self.fund_2_allocation(t)
+
+    def pfb_2_after_charges(self, t):
+        """Funded slot 2 after its share of admin and guarantee deductions."""
+        return self.pfb_2_after_premium(t) * self.pfb_retention(t)
+
+    def pfb_2_growth(self, t):
+        """Investment growth on funded slot 2."""
+        return self.pfb_2_after_charges(t) * self.fund_2_growth_rate(t)
+
+    def pfb_2_grown(self, t):
+        """Funded slot 2 after growth."""
+        return self.pfb_2_after_charges(t) + self.pfb_2_growth(t)
+
+    def pfb_2_fmc(self, t):
+        """FMC on funded slot 2."""
+        return self.pfb_2_grown(t) * self.fund_2_fmc_rate(t)
+
+    def pfb_2_after_fmc(self, t):
+        """Funded slot 2 before maturities and transfers in."""
+        return self.pfb_2_grown(t) - self.pfb_2_fmc(t)
+
+    def pfb_2_close(self, t):
+        """Funded slot 2 after maturity and new transfers from active lives."""
+        return self.pfb_2_after_fmc(t) * (1 - self.maturity(t)) + (
+            self.deaths_pfb(t) * self.fund_2_close(t)
+        )
+
+    def pfb_3_open(self, t):
+        """Opening funded value of slot 3 after any first-step equity fall."""
+        return prev(self.pfb_3_close, 0) * self.fund_3_equity_factor(t)
+
+    def pfb_3_after_premium(self, t):
+        """Funded slot 3 plus its share of allocated base premium."""
+        return self.pfb_3_open(t) + self.pfb_allocated_premium(t) * self.fund_3_allocation(t)
+
+    def pfb_3_after_charges(self, t):
+        """Funded slot 3 after its share of admin and guarantee deductions."""
+        return self.pfb_3_after_premium(t) * self.pfb_retention(t)
+
+    def pfb_3_growth(self, t):
+        """Investment growth on funded slot 3."""
+        return self.pfb_3_after_charges(t) * self.fund_3_growth_rate(t)
+
+    def pfb_3_grown(self, t):
+        """Funded slot 3 after growth."""
+        return self.pfb_3_after_charges(t) + self.pfb_3_growth(t)
+
+    def pfb_3_fmc(self, t):
+        """FMC on funded slot 3."""
+        return self.pfb_3_grown(t) * self.fund_3_fmc_rate(t)
+
+    def pfb_3_after_fmc(self, t):
+        """Funded slot 3 before maturities and transfers in."""
+        return self.pfb_3_grown(t) - self.pfb_3_fmc(t)
+
+    def pfb_3_close(self, t):
+        """Funded slot 3 after maturity and new transfers from active lives."""
+        return self.pfb_3_after_fmc(t) * (1 - self.maturity(t)) + (
+            self.deaths_pfb(t) * self.fund_3_close(t)
+        )
+
+    def pfb_4_open(self, t):
+        """Opening funded value of slot 4 after any first-step equity fall."""
+        return prev(self.pfb_4_close, 0) * self.fund_4_equity_factor(t)
+
+    def pfb_4_after_premium(self, t):
+        """Funded slot 4 plus its share of allocated base premium."""
+        return self.pfb_4_open(t) + self.pfb_allocated_premium(t) * self.fund_4_allocation(t)
+
+    def pfb_4_after_charges(self, t):
+        """Funded slot 4 after its share of admin and guarantee deductions."""
+        return self.pfb_4_after_premium(t) * self.pfb_retention(t)
+
+    def pfb_4_growth(self, t):
+        """Investment growth on funded slot 4."""
+        return self.pfb_4_after_charges(t) * self.fund_4_growth_rate(t)
+
+    def pfb_4_grown(self, t):
+        """Funded slot 4 after growth."""
+        return self.pfb_4_after_charges(t) + self.pfb_4_growth(t)
+
+    def pfb_4_fmc(self, t):
+        """FMC on funded slot 4."""
+        return self.pfb_4_grown(t) * self.fund_4_fmc_rate(t)
+
+    def pfb_4_after_fmc(self, t):
+        """Funded slot 4 before maturities and transfers in."""
+        return self.pfb_4_grown(t) - self.pfb_4_fmc(t)
+
+    def pfb_4_close(self, t):
+        """Funded slot 4 after maturity and new transfers from active lives."""
+        return self.pfb_4_after_fmc(t) * (1 - self.maturity(t)) + (
+            self.deaths_pfb(t) * self.fund_4_close(t)
+        )
+
+    def pfb_5_open(self, t):
+        """Opening funded value of slot 5 after any first-step equity fall."""
+        return prev(self.pfb_5_close, 0) * self.fund_5_equity_factor(t)
+
+    def pfb_5_after_premium(self, t):
+        """Funded slot 5 plus its share of allocated base premium."""
+        return self.pfb_5_open(t) + self.pfb_allocated_premium(t) * self.fund_5_allocation(t)
+
+    def pfb_5_after_charges(self, t):
+        """Funded slot 5 after its share of admin and guarantee deductions."""
+        return self.pfb_5_after_premium(t) * self.pfb_retention(t)
+
+    def pfb_5_growth(self, t):
+        """Investment growth on funded slot 5."""
+        return self.pfb_5_after_charges(t) * self.fund_5_growth_rate(t)
+
+    def pfb_5_grown(self, t):
+        """Funded slot 5 after growth."""
+        return self.pfb_5_after_charges(t) + self.pfb_5_growth(t)
+
+    def pfb_5_fmc(self, t):
+        """FMC on funded slot 5."""
+        return self.pfb_5_grown(t) * self.fund_5_fmc_rate(t)
+
+    def pfb_5_after_fmc(self, t):
+        """Funded slot 5 before maturities and transfers in."""
+        return self.pfb_5_grown(t) - self.pfb_5_fmc(t)
+
+    def pfb_5_close(self, t):
+        """Funded slot 5 after maturity and new transfers from active lives."""
+        return self.pfb_5_after_fmc(t) * (1 - self.maturity(t)) + (
+            self.deaths_pfb(t) * self.fund_5_close(t)
+        )
+
+    def pfb_open_total(self, t):
+        """Sum the open values across this state's slots."""
+        return (
+            self.pfb_1_open(t)
+            + self.pfb_2_open(t)
+            + self.pfb_3_open(t)
+            + self.pfb_4_open(t)
+            + self.pfb_5_open(t)
+        )
+
+    def pfb_after_premium_total(self, t):
+        """Sum the after premium values across this state's slots."""
+        return (
+            self.pfb_1_after_premium(t)
+            + self.pfb_2_after_premium(t)
+            + self.pfb_3_after_premium(t)
+            + self.pfb_4_after_premium(t)
+            + self.pfb_5_after_premium(t)
+        )
+
+    def pfb_growth_total(self, t):
+        """Sum the growth values across this state's slots."""
+        return (
+            self.pfb_1_growth(t)
+            + self.pfb_2_growth(t)
+            + self.pfb_3_growth(t)
+            + self.pfb_4_growth(t)
+            + self.pfb_5_growth(t)
+        )
+
+    def pfb_fmc_total(self, t):
+        """Sum the fmc values across this state's slots."""
+        return (
+            self.pfb_1_fmc(t)
+            + self.pfb_2_fmc(t)
+            + self.pfb_3_fmc(t)
+            + self.pfb_4_fmc(t)
+            + self.pfb_5_fmc(t)
+        )
+
+    def pfb_after_fmc_total(self, t):
+        """Sum the after fmc values across this state's slots."""
+        return (
+            self.pfb_1_after_fmc(t)
+            + self.pfb_2_after_fmc(t)
+            + self.pfb_3_after_fmc(t)
+            + self.pfb_4_after_fmc(t)
+            + self.pfb_5_after_fmc(t)
+        )
+
+    def pfb_close_total(self, t):
+        """Sum the close values across this state's slots."""
+        return (
+            self.pfb_1_close(t)
+            + self.pfb_2_close(t)
+            + self.pfb_3_close(t)
+            + self.pfb_4_close(t)
+            + self.pfb_5_close(t)
+        )
+
+
+class SettlementSlots(Component):
+    """Per-slot rolls and totals for the SettlementSlots state."""
+
+    REQUIRES = (
+        "maturities_A",
+        "maturity",
+        "maturity_share_R",
+        "q_settle",
+        "settle_due",
+        "settle_elect",
+        "settle_live",
+        "settle_remaining",
+        "fund_1_equity_factor",
+        "fund_2_equity_factor",
+        "fund_3_equity_factor",
+        "fund_4_equity_factor",
+        "fund_5_equity_factor",
+        "fund_1_basis_return",
+        "fund_2_basis_return",
+        "fund_3_basis_return",
+        "fund_4_basis_return",
+        "fund_5_basis_return",
+        "fund_1_monthly_fmc",
+        "fund_2_monthly_fmc",
+        "fund_3_monthly_fmc",
+        "fund_4_monthly_fmc",
+        "fund_5_monthly_fmc",
+        "fund_1_close",
+        "fund_2_close",
+        "fund_3_close",
+        "fund_4_close",
+        "fund_5_close",
+        "rpu_1_after_fmc",
+        "rpu_2_after_fmc",
+        "rpu_3_after_fmc",
+        "rpu_4_after_fmc",
+        "rpu_5_after_fmc",
+        "pfb_1_after_fmc",
+        "pfb_2_after_fmc",
+        "pfb_3_after_fmc",
+        "pfb_4_after_fmc",
+        "pfb_5_after_fmc",
+    )
+
+    def stl_1_open(self, t):
+        """Opening settlement value of slot 1 after any first-step equity fall."""
+        return prev(self.stl_1_close, 0) * self.fund_1_equity_factor(t)
+
+    def stl_1_growth(self, t):
+        """Growth on the carried settlement units in slot 1."""
+        return self.stl_1_open(t) * self.fund_1_basis_return(t) * self.settle_live(t)
+
+    def stl_1_grown(self, t):
+        """Settlement slot 1 after investment growth."""
+        return self.stl_1_open(t) + self.stl_1_growth(t)
+
+    def stl_1_fmc(self, t):
+        """FMC on the carried settlement units in slot 1."""
+        return self.stl_1_grown(t) * self.fund_1_monthly_fmc(t) * self.settle_live(t)
+
+    def stl_1_after_fmc(self, t):
+        """Settlement slot 1 before claims and transfers in."""
+        return self.stl_1_grown(t) - self.stl_1_fmc(t)
+
+    def stl_1_death(self, t):
+        """Settlement slot 1's share paid to deaths."""
+        return self.stl_1_after_fmc(t) * self.q_settle(t)
+
+    def stl_1_surviving(self, t):
+        """Settlement slot 1 remaining after deaths."""
+        return self.stl_1_after_fmc(t) - self.stl_1_death(t)
+
+    def stl_1_inflow(self, t):
+        """Maturity units elected into settlement slot 1."""
+        return self.settle_elect(t) * (
+            self.fund_1_close(t) * self.maturities_A(t)
+            + self.rpu_1_after_fmc(t) * self.maturity_share_R(t)
+            + self.pfb_1_after_fmc(t) * self.maturity(t)
+        )
+
+    def stl_1_first(self, t):
+        """First instalment paid from slot 1, in the maturity payment month."""
+        return self.stl_1_inflow(t) / max(self.policy.V_settlement_instalments, 1)
+
+    def stl_1_later(self, t):
+        """Scheduled instalment from the surviving carried balance in slot 1."""
+        return self.stl_1_surviving(t) * self.settle_due(t) / self.settle_remaining(t)
+
+    def stl_1_close(self, t):
+        """Settlement slot 1 after the instalment and death payouts."""
+        return (
+            self.stl_1_surviving(t)
+            - self.stl_1_later(t)
+            + self.stl_1_inflow(t)
+            - self.stl_1_first(t)
+        )
+
+    def stl_2_open(self, t):
+        """Opening settlement value of slot 2 after any first-step equity fall."""
+        return prev(self.stl_2_close, 0) * self.fund_2_equity_factor(t)
+
+    def stl_2_growth(self, t):
+        """Growth on the carried settlement units in slot 2."""
+        return self.stl_2_open(t) * self.fund_2_basis_return(t) * self.settle_live(t)
+
+    def stl_2_grown(self, t):
+        """Settlement slot 2 after investment growth."""
+        return self.stl_2_open(t) + self.stl_2_growth(t)
+
+    def stl_2_fmc(self, t):
+        """FMC on the carried settlement units in slot 2."""
+        return self.stl_2_grown(t) * self.fund_2_monthly_fmc(t) * self.settle_live(t)
+
+    def stl_2_after_fmc(self, t):
+        """Settlement slot 2 before claims and transfers in."""
+        return self.stl_2_grown(t) - self.stl_2_fmc(t)
+
+    def stl_2_death(self, t):
+        """Settlement slot 2's share paid to deaths."""
+        return self.stl_2_after_fmc(t) * self.q_settle(t)
+
+    def stl_2_surviving(self, t):
+        """Settlement slot 2 remaining after deaths."""
+        return self.stl_2_after_fmc(t) - self.stl_2_death(t)
+
+    def stl_2_inflow(self, t):
+        """Maturity units elected into settlement slot 2."""
+        return self.settle_elect(t) * (
+            self.fund_2_close(t) * self.maturities_A(t)
+            + self.rpu_2_after_fmc(t) * self.maturity_share_R(t)
+            + self.pfb_2_after_fmc(t) * self.maturity(t)
+        )
+
+    def stl_2_first(self, t):
+        """First instalment paid from slot 2, in the maturity payment month."""
+        return self.stl_2_inflow(t) / max(self.policy.V_settlement_instalments, 1)
+
+    def stl_2_later(self, t):
+        """Scheduled instalment from the surviving carried balance in slot 2."""
+        return self.stl_2_surviving(t) * self.settle_due(t) / self.settle_remaining(t)
+
+    def stl_2_close(self, t):
+        """Settlement slot 2 after the instalment and death payouts."""
+        return (
+            self.stl_2_surviving(t)
+            - self.stl_2_later(t)
+            + self.stl_2_inflow(t)
+            - self.stl_2_first(t)
+        )
+
+    def stl_3_open(self, t):
+        """Opening settlement value of slot 3 after any first-step equity fall."""
+        return prev(self.stl_3_close, 0) * self.fund_3_equity_factor(t)
+
+    def stl_3_growth(self, t):
+        """Growth on the carried settlement units in slot 3."""
+        return self.stl_3_open(t) * self.fund_3_basis_return(t) * self.settle_live(t)
+
+    def stl_3_grown(self, t):
+        """Settlement slot 3 after investment growth."""
+        return self.stl_3_open(t) + self.stl_3_growth(t)
+
+    def stl_3_fmc(self, t):
+        """FMC on the carried settlement units in slot 3."""
+        return self.stl_3_grown(t) * self.fund_3_monthly_fmc(t) * self.settle_live(t)
+
+    def stl_3_after_fmc(self, t):
+        """Settlement slot 3 before claims and transfers in."""
+        return self.stl_3_grown(t) - self.stl_3_fmc(t)
+
+    def stl_3_death(self, t):
+        """Settlement slot 3's share paid to deaths."""
+        return self.stl_3_after_fmc(t) * self.q_settle(t)
+
+    def stl_3_surviving(self, t):
+        """Settlement slot 3 remaining after deaths."""
+        return self.stl_3_after_fmc(t) - self.stl_3_death(t)
+
+    def stl_3_inflow(self, t):
+        """Maturity units elected into settlement slot 3."""
+        return self.settle_elect(t) * (
+            self.fund_3_close(t) * self.maturities_A(t)
+            + self.rpu_3_after_fmc(t) * self.maturity_share_R(t)
+            + self.pfb_3_after_fmc(t) * self.maturity(t)
+        )
+
+    def stl_3_first(self, t):
+        """First instalment paid from slot 3, in the maturity payment month."""
+        return self.stl_3_inflow(t) / max(self.policy.V_settlement_instalments, 1)
+
+    def stl_3_later(self, t):
+        """Scheduled instalment from the surviving carried balance in slot 3."""
+        return self.stl_3_surviving(t) * self.settle_due(t) / self.settle_remaining(t)
+
+    def stl_3_close(self, t):
+        """Settlement slot 3 after the instalment and death payouts."""
+        return (
+            self.stl_3_surviving(t)
+            - self.stl_3_later(t)
+            + self.stl_3_inflow(t)
+            - self.stl_3_first(t)
+        )
+
+    def stl_4_open(self, t):
+        """Opening settlement value of slot 4 after any first-step equity fall."""
+        return prev(self.stl_4_close, 0) * self.fund_4_equity_factor(t)
+
+    def stl_4_growth(self, t):
+        """Growth on the carried settlement units in slot 4."""
+        return self.stl_4_open(t) * self.fund_4_basis_return(t) * self.settle_live(t)
+
+    def stl_4_grown(self, t):
+        """Settlement slot 4 after investment growth."""
+        return self.stl_4_open(t) + self.stl_4_growth(t)
+
+    def stl_4_fmc(self, t):
+        """FMC on the carried settlement units in slot 4."""
+        return self.stl_4_grown(t) * self.fund_4_monthly_fmc(t) * self.settle_live(t)
+
+    def stl_4_after_fmc(self, t):
+        """Settlement slot 4 before claims and transfers in."""
+        return self.stl_4_grown(t) - self.stl_4_fmc(t)
+
+    def stl_4_death(self, t):
+        """Settlement slot 4's share paid to deaths."""
+        return self.stl_4_after_fmc(t) * self.q_settle(t)
+
+    def stl_4_surviving(self, t):
+        """Settlement slot 4 remaining after deaths."""
+        return self.stl_4_after_fmc(t) - self.stl_4_death(t)
+
+    def stl_4_inflow(self, t):
+        """Maturity units elected into settlement slot 4."""
+        return self.settle_elect(t) * (
+            self.fund_4_close(t) * self.maturities_A(t)
+            + self.rpu_4_after_fmc(t) * self.maturity_share_R(t)
+            + self.pfb_4_after_fmc(t) * self.maturity(t)
+        )
+
+    def stl_4_first(self, t):
+        """First instalment paid from slot 4, in the maturity payment month."""
+        return self.stl_4_inflow(t) / max(self.policy.V_settlement_instalments, 1)
+
+    def stl_4_later(self, t):
+        """Scheduled instalment from the surviving carried balance in slot 4."""
+        return self.stl_4_surviving(t) * self.settle_due(t) / self.settle_remaining(t)
+
+    def stl_4_close(self, t):
+        """Settlement slot 4 after the instalment and death payouts."""
+        return (
+            self.stl_4_surviving(t)
+            - self.stl_4_later(t)
+            + self.stl_4_inflow(t)
+            - self.stl_4_first(t)
+        )
+
+    def stl_5_open(self, t):
+        """Opening settlement value of slot 5 after any first-step equity fall."""
+        return prev(self.stl_5_close, 0) * self.fund_5_equity_factor(t)
+
+    def stl_5_growth(self, t):
+        """Growth on the carried settlement units in slot 5."""
+        return self.stl_5_open(t) * self.fund_5_basis_return(t) * self.settle_live(t)
+
+    def stl_5_grown(self, t):
+        """Settlement slot 5 after investment growth."""
+        return self.stl_5_open(t) + self.stl_5_growth(t)
+
+    def stl_5_fmc(self, t):
+        """FMC on the carried settlement units in slot 5."""
+        return self.stl_5_grown(t) * self.fund_5_monthly_fmc(t) * self.settle_live(t)
+
+    def stl_5_after_fmc(self, t):
+        """Settlement slot 5 before claims and transfers in."""
+        return self.stl_5_grown(t) - self.stl_5_fmc(t)
+
+    def stl_5_death(self, t):
+        """Settlement slot 5's share paid to deaths."""
+        return self.stl_5_after_fmc(t) * self.q_settle(t)
+
+    def stl_5_surviving(self, t):
+        """Settlement slot 5 remaining after deaths."""
+        return self.stl_5_after_fmc(t) - self.stl_5_death(t)
+
+    def stl_5_inflow(self, t):
+        """Maturity units elected into settlement slot 5."""
+        return self.settle_elect(t) * (
+            self.fund_5_close(t) * self.maturities_A(t)
+            + self.rpu_5_after_fmc(t) * self.maturity_share_R(t)
+            + self.pfb_5_after_fmc(t) * self.maturity(t)
+        )
+
+    def stl_5_first(self, t):
+        """First instalment paid from slot 5, in the maturity payment month."""
+        return self.stl_5_inflow(t) / max(self.policy.V_settlement_instalments, 1)
+
+    def stl_5_later(self, t):
+        """Scheduled instalment from the surviving carried balance in slot 5."""
+        return self.stl_5_surviving(t) * self.settle_due(t) / self.settle_remaining(t)
+
+    def stl_5_close(self, t):
+        """Settlement slot 5 after the instalment and death payouts."""
+        return (
+            self.stl_5_surviving(t)
+            - self.stl_5_later(t)
+            + self.stl_5_inflow(t)
+            - self.stl_5_first(t)
+        )
+
+    def stl_open_total(self, t):
+        """Sum the open values across this state's slots."""
+        return (
+            self.stl_1_open(t)
+            + self.stl_2_open(t)
+            + self.stl_3_open(t)
+            + self.stl_4_open(t)
+            + self.stl_5_open(t)
+        )
+
+    def stl_growth_total(self, t):
+        """Sum the growth values across this state's slots."""
+        return (
+            self.stl_1_growth(t)
+            + self.stl_2_growth(t)
+            + self.stl_3_growth(t)
+            + self.stl_4_growth(t)
+            + self.stl_5_growth(t)
+        )
+
+    def stl_fmc_total(self, t):
+        """Sum the fmc values across this state's slots."""
+        return (
+            self.stl_1_fmc(t)
+            + self.stl_2_fmc(t)
+            + self.stl_3_fmc(t)
+            + self.stl_4_fmc(t)
+            + self.stl_5_fmc(t)
+        )
+
+    def stl_inflow_total(self, t):
+        """Sum the inflow values across this state's slots."""
+        return (
+            self.stl_1_inflow(t)
+            + self.stl_2_inflow(t)
+            + self.stl_3_inflow(t)
+            + self.stl_4_inflow(t)
+            + self.stl_5_inflow(t)
+        )
+
+    def stl_death_total(self, t):
+        """Sum the death values across this state's slots."""
+        return (
+            self.stl_1_death(t)
+            + self.stl_2_death(t)
+            + self.stl_3_death(t)
+            + self.stl_4_death(t)
+            + self.stl_5_death(t)
+        )
+
+    def stl_first_total(self, t):
+        """Sum the first values across this state's slots."""
+        return (
+            self.stl_1_first(t)
+            + self.stl_2_first(t)
+            + self.stl_3_first(t)
+            + self.stl_4_first(t)
+            + self.stl_5_first(t)
+        )
+
+    def stl_later_total(self, t):
+        """Sum the later values across this state's slots."""
+        return (
+            self.stl_1_later(t)
+            + self.stl_2_later(t)
+            + self.stl_3_later(t)
+            + self.stl_4_later(t)
+            + self.stl_5_later(t)
+        )
+
+    def stl_close_total(self, t):
+        """Sum the close values across this state's slots."""
+        return (
+            self.stl_1_close(t)
+            + self.stl_2_close(t)
+            + self.stl_3_close(t)
+            + self.stl_4_close(t)
+            + self.stl_5_close(t)
         )

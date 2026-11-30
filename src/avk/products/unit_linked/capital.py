@@ -44,8 +44,12 @@ class UnitLinkedCapital(GeneralFundInterest):
         )
 
     def sar_capital_factor(self, t):
-        """Part 2's factor, with or without a guarantee."""
-        return if_(self.guaranteed(t), self.sar_factor_guarantee, self.sar_factor_no_guarantee)
+        """Part 2's factor for insured life variants. Pension variants have a zero factor."""
+        return if_(
+            self.policy.V_pension_on,
+            0.0,
+            if_(self.guaranteed(t), self.sar_factor_guarantee, self.sar_factor_no_guarantee),
+        )
 
     def capital_reserves(self, t):
         """The reserving basis's non-unit reserve per policy, held for this basis's lives."""

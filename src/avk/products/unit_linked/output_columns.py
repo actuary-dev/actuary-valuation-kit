@@ -9,6 +9,36 @@ LAYERS = {"reserving": "reserving", "be": "BE", "mc": "MC"}
 
 HIGHEST_NAV = ("benefits_non_unit_highest_nav", "highest_nav_cost")
 
+FEATURE_DECREMENTS = (
+    ("lives_funded_begin", "F_begin"),
+    ("lives_funded_end", "F_end"),
+    ("lives_settlement_begin", "S_begin"),
+    ("lives_settlement_end", "S_end"),
+    ("deaths_pfb", "deaths_pfb"),
+    ("deaths_settlement", "deaths_S"),
+    ("maturities_funded", "maturities_F"),
+    ("maturities_settlement", "S_last"),
+    ("exits_funded", "maturity_exits_F"),
+    ("exits_settlement", "settlement_exits"),
+    ("transfers_to_settlement", "to_settlement"),
+)
+
+FEATURE_CASHFLOWS = (
+    ("funded_premiums", "pfb_premium_outgo"),
+    ("charges_funded", "pfb_charge_income"),
+    ("charges_fmc_settlement", "settlement_fmc_income"),
+    ("funds_funded", "pfb_close_total"),
+    ("funds_settlement", "stl_close_total"),
+    ("benefits_unit_funded_maturity", "maturity_unit_F"),
+    ("benefits_non_unit_funded_maturity_top_up", "maturity_guarantee_F"),
+    ("benefits_unit_settlement_instalment", "settlement_instalment_outgo"),
+    ("benefits_unit_settlement_death", "settlement_death_outgo"),
+    ("benefits_non_unit_pfb_lump_sum", "pfb_lump_sum"),
+    ("pfb_remaining_premium_annuity_pp", "pfb_annuity_pp"),
+    ("vesting_commutation", "vesting_commutation"),
+    ("annuity_purchase", "annuity_purchase"),
+)
+
 DECREMENTS = (
     ("lives_active_begin", "A_begin"),
     ("lives_dpf_begin", "D_begin"),

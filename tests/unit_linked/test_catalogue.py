@@ -87,6 +87,14 @@ def test_variant_fields_exact():
         "topup_lock_in_months",
         "switch_charge",
         "highest_nav_start_month",
+        "pfb_on",
+        "pfb_sar_rate",
+        "settlement_on",
+        "settlement_instalments",
+        "settlement_frequency",
+        "settlement_take_up",
+        "pension_on",
+        "pension_commutation_fraction",
     ]
 
 

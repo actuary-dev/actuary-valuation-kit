@@ -7,7 +7,7 @@ acquisition and maintenance expenses and the anniversary additions, which are pa
 the rest arrive or are paid at the month's end.
 """
 
-from avk.model.lang import if_, policy_schedule
+from avk.model.lang import if_, override, policy_schedule
 from avk.products.unit_linked.gf_interest import GeneralFundInterest
 
 
@@ -104,3 +104,32 @@ class GeneralFundCashflows(GeneralFundInterest):
             - self.residual_additions(t)
             + self.interest_on_cashflows(t)
         ) * (t > 0)
+
+
+class FeatureGeneralFundCashflows(GeneralFundCashflows):
+    """Funded and settlement cashflows with their payment timings."""
+
+    REQUIRES = ("pfb_fmc_total", "pfb_premium_outgo", "settlement_fmc_income")
+
+    @override
+    def charges_end(self, t):
+        """Closing FMC across five states and discontinuance charges."""
+        return (
+            self.fmc_income_A(t)
+            + self.rpu_fmc_total(t)
+            + self.dpf_fmc(t)
+            + self.disc_charge_income(t)
+            + self.pfb_fmc_total(t)
+            + self.settlement_fmc_income(t)
+        )
+
+    @override
+    def interest_earning_cashflow(self, t):
+        """Start-of-month charges net of expenses, anniversary credits and funded premiums."""
+        return (
+            self.charges_start(t)
+            - self.acquisition_cost(t)
+            - self.expense_outgo(t)
+            - self.addition_outgo(t)
+            - self.pfb_premium_outgo(t)
+        )

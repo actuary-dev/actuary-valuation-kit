@@ -24,6 +24,7 @@ START_MONTHS = 240
 REGULAR_VARIANTS = ("ULIP_CLASSIC", "ULIP_WEALTH_T2", "ULIP_MATURITY_GUARANTEE")
 LIMITED_VARIANTS = ("ULIP_LIMITED_PAY_ROC", "ULIP_CLASSIC")
 SINGLE_VARIANTS = ("ULIP_SINGLE", "UL_INVESTMENT_BOND")
+FEATURE_VARIANTS = ("ULIP_CHILD_PFB", "ULIP_SETTLEMENT", "ULIP_PENSION")
 PORTFOLIOS = {
     "ULIP_CLASSIC": "UL_REGULAR",
     "ULIP_WEALTH_T2": "UL_REGULAR",
@@ -31,6 +32,9 @@ PORTFOLIOS = {
     "ULIP_LIMITED_PAY_ROC": "UL_LIMITED",
     "ULIP_SINGLE": "UL_SINGLE",
     "UL_INVESTMENT_BOND": "UL_SINGLE",
+    "ULIP_CHILD_PFB": "UL_CHILD_PFB",
+    "ULIP_SETTLEMENT": "UL_SETTLEMENT",
+    "ULIP_PENSION": "UL_PENSION",
 }
 FUND_COUNTS = ([1, 2, 3, 4, 5], [0.30, 0.35, 0.20, 0.10, 0.05])
 
@@ -46,7 +50,12 @@ def _dates(index: np.ndarray) -> np.ndarray:
 
 
 def ul_book(
-    count: int, seed: int, *, valuation: str = VALUATION, for_ifrs17: bool = False
+    count: int,
+    seed: int,
+    *,
+    valuation: str = VALUATION,
+    for_ifrs17: bool = False,
+    features: bool = False,
 ) -> tuple[pl.DataFrame, pl.DataFrame]:
     """Invented unit-linked policies and their fund holdings."""
     if count <= 0:
@@ -64,6 +73,10 @@ def ul_book(
             np.take(SINGLE_VARIANTS, rng[5].choice(2, count)),
         ),
     )
+    if features:
+        kind = np.zeros_like(kind)
+        variant = np.take(FEATURE_VARIANTS, np.arange(count) % len(FEATURE_VARIANTS))
+    pension = variant == "ULIP_PENSION"
     single = kind == 2
     frequency = np.where(single, 0, rng[6].choice([1, 2, 4, 12], count))
     ppt = np.where(kind == 0, terms, np.where(kind == 1, rng[7].choice([5, 7, 10], count), 0))
@@ -80,7 +93,7 @@ def ul_book(
         1.01,
         np.where(single, np.where(ages < 45, 1.25, 1.10), regular_multiple),
     )
-    sum_assured = np.round(multiple * premium, 2)
+    sum_assured = np.where(pension, 0.0, np.round(multiple * premium, 2))
     # Start month (from 2006-01) late enough that the term has not ended.
     lowest = np.maximum(0, START_MONTHS - 12 * terms)
     start = lowest + np.floor(rng[10].random(count) * (START_MONTHS - lowest)).astype(np.int64)
@@ -94,7 +107,7 @@ def ul_book(
     if for_ifrs17:
         # Keep issue elections available for all new business in both reporting periods.
         dpf &= start_year < date.fromisoformat(VALUATION).year
-    rpu = ~single & (duration > 62) & (draw < 0.08)
+    rpu = ~single & ~pension & (duration > 62) & (draw < 0.08)
     status = np.where(dpf, 1, np.where(rpu, 2, 0))
     # The month premiums stopped: inside the lock-in for status 1, within the 36-month
     # revival period after the lock-in for status 2.
@@ -148,7 +161,9 @@ def ul_book(
             "Policy Administration Charges To Date": 200.0 * charged_months,
             "Mortality Charges To Date": np.round(paid * 0.02, 2),
             "Guarantee Charges To Date": np.where(
-                variant == "ULIP_MATURITY_GUARANTEE", np.round(value * 0.004 * years, 2), 0.0
+                np.isin(variant, ("ULIP_MATURITY_GUARANTEE", "ULIP_CHILD_PFB", "ULIP_PENSION")),
+                np.round(value * 0.004 * years, 2),
+                0.0,
             ),
             "Loyalty Additions To Date": np.where(
                 np.isin(variant, ("ULIP_CLASSIC", "ULIP_WEALTH_T2")) & (years > 10),
@@ -156,13 +171,13 @@ def ul_book(
                 0.0,
             ),
             "Partial Withdrawals To Date": np.where(
-                years > 6, np.round(value * 0.006 * (years - 6), 2), 0.0
+                (years > 6) & ~pension, np.round(value * 0.006 * (years - 6), 2), 0.0
             ),
             "Withdrawals Current Policy Year": np.where(
-                years > 6, np.round(value * 0.006 * since / 12, 2), 0.0
+                (years > 6) & ~pension, np.round(value * 0.006 * since / 12, 2), 0.0
             ),
             "Withdrawals Previous Policy Year": np.where(
-                years > 7, np.round(value * 0.006, 2), 0.0
+                (years > 7) & ~pension, np.round(value * 0.006, 2), 0.0
             ),
             "Fund Value Sum Current Policy Year": np.round(value * since, 2),
             "Discontinuance Charge Paid": np.where(
@@ -200,7 +215,9 @@ def ul_book(
     after = columns.index("Currency") + 1
     columns[after:after] = ["Date of Birth", "Age at Policy Start"]
     policies = policies.select(columns)
-    holdings = _holdings(policies, rng[19], value, paid, status, valuation)
+    holdings = _holdings(
+        policies, rng[19], value, paid, status, valuation, exclude_highest_nav=features
+    )
     policies = policies.filter(pl.Series(start < closed_months))
     return policies, holdings.filter(
         pl.col("Policy Number").is_in(policies["Policy Number"].implode())
@@ -214,10 +231,14 @@ def _holdings(
     paid: np.ndarray,
     status: np.ndarray,
     valuation: str,
+    *,
+    exclude_highest_nav: bool,
 ) -> pl.DataFrame:
     """One to five selectable funds per policy; a status-1 policy holds the DPF alone."""
     count = policies.height
-    selectable = [f for f in FUNDS if f[0] != DPF_CODE]
+    selectable = [
+        fund for fund in FUNDS if fund[0] != DPF_CODE and (not exclude_highest_nav or fund[4] != 1)
+    ]
     codes = np.array([f[0] for f in selectable])
     prices = np.array([f[2] for f in selectable])
     guaranteed = np.array([f[4] > 0 for f in selectable])
@@ -287,11 +308,15 @@ def _holdings(
     )
 
 
-def _write_ifrs17(folder: Path, config: dict[str, Any], count: int, seed: int) -> None:
-    policies, holdings = ul_book(count, seed, for_ifrs17=True)
+def _write_ifrs17(
+    folder: Path, config: dict[str, Any], count: int, seed: int, *, features: bool
+) -> None:
+    policies, holdings = ul_book(count, seed, for_ifrs17=True, features=features)
     policies.write_csv(folder / "ifrs_policies.csv")
     holdings.write_csv(folder / "ifrs_policy_funds.csv")
-    opening, opening_funds = ul_book(count, seed, valuation=OPENING_VALUATION, for_ifrs17=True)
+    opening, opening_funds = ul_book(
+        count, seed, valuation=OPENING_VALUATION, for_ifrs17=True, features=features
+    )
     opening.write_csv(folder / "opening_policies.csv")
     opening_funds.write_csv(folder / "opening_policy_funds.csv")
     prices = {fund[0]: fund[2] for fund in FUNDS}
@@ -368,10 +393,16 @@ def _write_ifrs17(folder: Path, config: dict[str, Any], count: int, seed: int) -
 
 
 def generate_ul(
-    folder: Path, count: int, seed: int, locations: dict[str, dict[str, str]], horizon: int
+    folder: Path,
+    count: int,
+    seed: int,
+    locations: dict[str, dict[str, str]],
+    horizon: int,
+    *,
+    features: bool = False,
 ) -> Path:
     """Write the shared book and run configurations."""
-    policies, holdings = ul_book(count, seed)
+    policies, holdings = ul_book(count, seed, features=features)
     policies.write_csv(folder / "policies.csv")
     holdings.write_csv(folder / "policy_funds.csv")
     config = {
@@ -402,5 +433,5 @@ def generate_ul(
         "Stress_Set": "stress-source.yaml",
     }
     (folder / "capital.json").write_text(json.dumps(capital, indent=2) + "\n")
-    _write_ifrs17(folder, config, count, seed)
+    _write_ifrs17(folder, config, count, seed, features=features)
     return result

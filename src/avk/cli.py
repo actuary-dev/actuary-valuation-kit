@@ -198,7 +198,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "ul":
             return _ul_command(args)
         if args.command == "demo":
-            print(generate(args.folder, args.product, args.count, args.seed))
+            print(
+                generate(args.folder, args.product, args.count, args.seed, features=args.features)
+            )
         elif args.command == "scenarios":
             if args.action == "generate":
                 print(generate_scenarios(args.run_file, args.output))

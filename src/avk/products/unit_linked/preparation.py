@@ -37,6 +37,7 @@ from avk.products.unit_linked.validation import (
     check_tables,
     keyed_frames,
     months_elapsed,
+    settlement_horizon_messages,
 )
 from avk.runtime.errors import ConfigError, InputError
 
@@ -185,6 +186,7 @@ class UnitLinkedModelPointAdapter(ModelPointAdapter):
             topup_messages(prepared, frame, holdings)
             + strategy_policy_messages(prepared)
             + highest_nav_messages(prepared)
+            + settlement_horizon_messages(prepared, config.projection_term)
         )
         if messages:
             raise InputError("\n".join(messages))

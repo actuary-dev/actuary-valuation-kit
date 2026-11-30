@@ -135,15 +135,19 @@ class UnitSegment(Component):
         """Share of the opening paid-up cohort maturing this month."""
         return if_(self.R_begin(t) > 0, self.maturities_R(t) / self.R_begin(t), 0)
 
-    def maturity_unit_R(self, t):
-        """Share of the charged and grown paid-up funds paid on maturity."""
+    def maturity_fund_R(self, t):
+        """Share of the charged and grown paid-up funds due at maturity."""
         return self.rpu_after_fmc_total(t) * self.maturity_share_R(t)
+
+    def maturity_unit_R(self, t):
+        """Paid-up units paid at maturity."""
+        return self.maturity_fund_R(t)
 
     def maturity_guarantee_R(self, t):
         """Expected general-fund maturity top-up for paid-up lives."""
         return self.policy.V_gmmb_on * max(
             self.policy.V_gmmb_premium_multiple * self.rpu_tpp_open(t) * self.maturity_share_R(t)
-            - self.maturity_unit_R(t)
+            - self.maturity_fund_R(t)
             - self.nav_excess_R(t) * self.maturity_share_R(t),
             0,
         )

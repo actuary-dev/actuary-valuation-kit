@@ -13,7 +13,7 @@ in the unit reserve) must be nil. Profit columns read the best-estimate basis ex
 each is computed once.
 """
 
-from avk.model.lang import Component, at_basis, param, prev, scen
+from avk.model.lang import Component, at_basis, if_, override, param, prev, scen
 
 
 class UnitLinkedProfitRates(Component):
@@ -70,6 +70,40 @@ class UnitSegmentProfit(Component):
         unit-funded benefits and withdrawals, less the increase in the unit reserve."""
         return (
             self.allocated_premiums(t)
+            + self.addition_outgo(t)
+            + self.residual_additions(t)
+            + self.unit_fund_growth(t)
+            + self.dpf_credited_return(t)
+            - self.unit_charges_deducted(t)
+            - self.unit_exit_benefits(t)
+            - self.partial_withdrawal_outgo(t)
+            - self.increase_in_unit_reserve(t)
+        ) * (t > 0)
+
+
+class FeatureUnitSegmentProfit(UnitSegmentProfit):
+    """Unit segment movements with transfers to and between the additional states."""
+
+    REQUIRES = ("pfb_allocated_premium", "pfb_growth_total", "stl_growth_total")
+
+    @override
+    def unit_fund_growth(self, t):
+        """Investment return credited to active, paid-up, funded and settlement units."""
+        return if_(
+            self.policy.V_pfb_on or self.policy.V_settlement_on,
+            self.A_begin(t) * self.fund_growth_total(t)
+            + self.rpu_growth_total(t)
+            + self.pfb_growth_total(t)
+            + self.stl_growth_total(t),
+            self.A_begin(t) * self.fund_growth_total(t) + self.rpu_growth_total(t),
+        )
+
+    @override
+    def unit_segment_profit(self, t):
+        """Investment and other unit credits less payments, charges and reserve movement."""
+        return (
+            self.allocated_premiums(t)
+            + self.pfb_allocated_premium(t)
             + self.addition_outgo(t)
             + self.residual_additions(t)
             + self.unit_fund_growth(t)
