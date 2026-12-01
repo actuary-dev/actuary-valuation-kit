@@ -61,6 +61,7 @@ Environment facts learned:
 | P6a top-ups, fund strategies, highest NAV | merged | ul/p6a-unit-features | `C:\avkwt\p6a` (full clone) | Codex gpt-6.2-sol | 9fcd327 (merge 950f637) | switch charges integrated |
 | Integration pass | merged | ul/integration | `C:\avkwt\integ` (full clone) | Codex gpt-6.2-sol, prompt `C:\avkwt\prompts\integ.md` | bd9a5aa (merge 8ce2403) | residual additions, highest-NAV capital, TVOG wiring, illustration limits |
 | P6b premium funding, settlement, pension | merged | ul/p6b-features | `C:\avkwt\p6b` (full clone) | Codex gpt-6.2-sol, prompt `C:\avkwt\prompts\p6b.md` | 8e526b2 (merge 222a1be) | log `ul-p6b-log.md`; plan `2026-11-27-ul-p6b-features.md` (9 tasks) as amended in the prompt; GST and reinsurance excluded (design call 10) |
+| Performance review | merged | claude/ul-perf-review-bd472e | app worktree; combined test copy `C:\avkwt\perfmerge` | Claude session `local_e8121b47-9c2b-411a-b33d-729597bd7bd8` (perf-review), Opus 5.5 xhigh | c3bbe3f (merge e381dba) | report `2026-11-30-performance-review.md` |
 
 Status values: not started, running, stopped (usage limit or error), in review,
 merged, blocked.
@@ -327,3 +328,35 @@ merged, blocked.
        summation order.
     6. `scripts/compare_ul_p6b_saved.py` is specific to this phase; fold it into a
        general saved-table comparison later.
+- 2026-11-30 Final PR opened: https://github.com/actuary-dev/actuary-valuation-kit/pull/3
+  (feature/unit-linked to main; the maintainer merges it).
+- 2026-12-02 Performance review merged (c3bbe3f, merge e381dba) with the maintainer's
+  approval. The changes:
+  - StressCapital projects several 1,024-policy blocks per call. Each measure still
+    reduces block by block.
+  - StressCapital uses a kernel restricted to its capital sources (`avk.model.compiler.
+    restrict`). The restricted kernel's columns agree bit for bit with the whole
+    kernel's.
+  - Each kernel compiles one driver instead of two (`EMITTER` is now
+    `avk-emitter-3`, so every kernel identity changes once).
+  - The regression tests share the 10k CSV runs between the saved-table and Parquet
+    comparisons.
+
+  Verification:
+  - The merge was tested in `C:\avkwt\perfmerge` on top of the P6b merge. ruff,
+    format, mypy, 14 import contracts, the reference and fund-slot checks, the clean
+    install and the build passed.
+  - Default suite: 733 passed in 44 min with a cold kernel cache, then 22 min warm
+    (42 min warm at 222a1be, not paired). Slow suite: 9 passed in 31 min.
+  - Saved tables are untouched.
+
+  Measured by the review: UL 10k capital 5.6x faster (paired 182 s to 33 s), and cold
+  compiles 13% shorter.
+
+  Proposed, not done:
+  - Use the same multi-block projection in the IFRS 17 runs, with a restricted IFRS 17
+    kernel; UL measurement and roll-forward should roughly halve.
+  - The demo `balances.csv` order fix (`maintain_order`), which is open note 5 above.
+  - Run suites with `--durations`.
+  - Keeping the `.venv` folders out of OneDrive and adding Defender exclusions are
+    the user's settings.
