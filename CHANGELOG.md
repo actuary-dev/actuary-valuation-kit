@@ -2,6 +2,65 @@
 
 ## Unreleased
 
+- Speed up StressCapital without changing a number. Unless diagnostics are requested,
+  each run compiles a kernel restricted to the capital sources and the columns they
+  read, and projects several 1,024-policy blocks per call so every thread works. The
+  10,000-policy demo capital run is about five times faster for UNIT_LINKED and four
+  times faster for TERM. Its run record lists the restricted kernel's identity.
+  Kernels now compile one parallel driver instead of two, which shortens a cold
+  compile by about 13%.
+- Generate correlated lognormal economic scenarios in valuation runs. Export them
+  to supplied-scenario Parquet or build deterministic paths with `avk scenarios`.
+- Summarize multi-path valuation aggregates with weighted means, percentiles and
+  conditional tail expectations. Supplied scenario Parquet accepts optional path weights.
+- Add a risk-neutral TVOG helper to `avk.api` and optional basis-specific dynamic
+  surrender for UNIT_LINKED. Use `avk.api.ul_tvog` to compare step-0 MC PVFP, BEL
+  and VIF with a matched certainty-equivalent valuation.
+- Add the UNIT_LINKED input contract: policy table `policies_ul`, fund holdings
+  companion table `policy_funds_ul`, fund universe, variant, charge-scale and
+  regulatory-cap tables with formats `avk_ul_keyed_v1` and `avk_ul_year_key_v1`,
+  validation before projection, model points in five fund slots, a skeleton
+  Valuation product reporting opening funds, and an invented demo book.
+- Add UNIT_LINKED compliance tools: `avk ul compliance` tests every variant against the
+  reduction-in-yield caps at 4% and 8% gross, `avk ul additions` reports the residual
+  additions that restore a breached cap per policy and policy year, and
+  `avk ul illustration` writes a benefit illustration by policy year. The Python entry
+  points are `avk.api.ul_compliance`, `ul_residual_additions` and `ul_illustration`.
+  Valuation credits the as-sold 4% RIY schedule from the sixth anniversary, with
+  matching outgo from the general fund. Benefit illustrations reject policies
+  with top-ups enabled, a fund strategy or a highest-NAV guarantee.
+- Value UNIT_LINKED business on reserving, best-estimate and market-consistent
+  bases: units in five fund slots with active, discontinued (DPF) and reduced
+  paid-up states, charges, additions and guarantees. The general fund carries
+  commission, expenses and interest. The general fund reserve has its zero and
+  mortality-charge floors and a revival provision. The best-estimate profit
+  signature has unit and non-unit segments. Solvency capital and MCEV (PVFP,
+  frictional cost, CRNHR, VIF, BEL) complete the valuation. Add the final
+  UNIT_LINKED output schema and saved 10,000-policy valuation results.
+  The demo capital factors are IRDAI's linked-life values: 0.8% of reserves and 0.2%
+  of the sum at risk without an investment guarantee, and 1.8% and 0.2% with one.
+  A policy with an enabled highest-NAV holding uses the guarantee factors. The
+  UNIT_LINKED cost of capital nets the interest on capital of the profit transfer and
+  then tax. The reserving-adequacy check compares with the best-estimate liability.
+  The general fund pays loyalty, booster and guaranteed additions at the start of the
+  month, as the units receive them before that month's growth. A policy whose term ends
+  in the valuation month earns its funds' return less the fund management charge until
+  it settles at the end of projection month 1.
+- Add UNIT_LINKED StressCapital settings and a teaching preset for life and market
+  risks, measured on the market-consistent general fund liability.
+- Add UNIT_LINKED IFRS 17 measurement and roll-forward under the variable fee
+  approach, with issue-state recognition, risk adjustment on non-financial
+  risks and release of CSM on fund-value coverage units.
+- Add UNIT_LINKED top-ups, lifecycle and systematic transfer fund strategies,
+  and a highest-NAV maturity guarantee.
+- Add UNIT_LINKED premium funding after eligible deaths, maturity settlement in
+  instalments, and pension vesting with a cash and annuity purchase split. Run
+  `avk demo generate --product UNIT_LINKED --features` to exercise the three variants.
+  Existing variant packs need the eight explicit feature fields with their off settings.
+- `python -m avk.testing.demo --products` captures saved results for chosen products.
+  Use `--modes` to limit the capture to selected run modes.
+- Let a product factory name companion policy tables that the run reads once,
+  validates and gives to the model-point adapter; existing products declare none.
 - Allow a 1e-10 percentage-point floor in parity checks for percentage-change rate columns.
 - Document Windows long paths and check that repository file paths stay within 140 characters.
 

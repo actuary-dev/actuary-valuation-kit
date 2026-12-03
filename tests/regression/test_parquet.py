@@ -11,7 +11,9 @@ from avk.demo.generate import PRODUCTS, generate
 from avk.testing.demo import MODES
 
 
-def parquet_config(path: Path) -> Path:
+def parquet_config(path: Path, suffix: str = "-parquet") -> Path:
+    """A copy of the run file reading its policy books from Parquet, writing to the output
+    folder and run file named with `suffix`."""
     cfg = json.loads(path.read_text())
     for name, location in cfg["Inputs"]["Replace"].items():
         if "polic" not in name:
@@ -27,35 +29,34 @@ def parquet_config(path: Path) -> Path:
         target = source.with_suffix(".parquet")
         pl.read_csv(source, infer_schema_length=None).write_parquet(target, row_group_size=1703)
         opening["Policy_Data"][name] = {"Path": str(target), "Source": "parquet"}
-    cfg["Output_path"] += "-parquet"
-    result = path.with_name(path.stem + "-parquet.json")
+    cfg["Output_path"] += suffix
+    result = path.with_name(path.stem + suffix + ".json")
     result.write_text(json.dumps(cfg))
     return result
 
 
 @pytest.mark.parametrize("product", PRODUCTS)
 @pytest.mark.parametrize("batch_size", [8192, 3073])
-def test_parquet_product_bytes(tmp_path, product, batch_size):
-    generate(tmp_path, product, 10000, 209)
+def test_parquet_product_bytes(demo_runs, product, batch_size):
+    # The CSV runs are the session's shared 10k runs (see conftest.py), which
+    # test_demo_suite also compares with the saved tables; only the Parquet runs are new.
+    book = demo_runs.book(product)
     for mode in MODES:
-        original = tmp_path / f"{mode}.json"
-        run(original)
-        alternate = parquet_config(original)
+        left = demo_runs.output(product, mode)
+        suffix = f"-parquet-{batch_size}"
+        alternate = parquet_config(book / f"{mode}.json", suffix)
         cfg = json.loads(alternate.read_text())
         cfg["Batch_Size"] = batch_size
         alternate.write_text(json.dumps(cfg))
         run(alternate)
-        record = json.loads(
-            (tmp_path / "output" / (mode + "-parquet") / "run_record.json").read_text()
-        )
+        right = book / "output" / (mode + suffix)
+        record = json.loads((right / "run_record.json").read_text())
         assert record["policy_sources"]
         for source in record["policy_sources"].values():
             assert source["batch_rows"] <= batch_size
             assert source["rows"] > 0
             assert source["batches"] == (source["rows"] + batch_size - 1) // batch_size
 
-        left = tmp_path / "output" / mode
-        right = tmp_path / "output" / (mode + "-parquet")
         expected = {p.relative_to(left): p.read_bytes() for p in left.rglob("*.csv")}
         actual = {p.relative_to(right): p.read_bytes() for p in right.rglob("*.csv")}
         assert actual and actual == expected

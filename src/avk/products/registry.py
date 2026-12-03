@@ -2,7 +2,10 @@
 
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
+from datetime import date
 from importlib.metadata import entry_points
+
+import polars as pl
 
 from avk.assumptions.context import AssumptionSpec
 from avk.inputs.policies import ModelPointAdapter
@@ -13,6 +16,8 @@ from avk.outputs.schema import OutputSchema
 from avk.products.diagnostics import ProductDiagnostics
 from avk.runtime.errors import ConfigError
 
+STANDARD_SHOCKS = frozenset({"mortality", "morbidity", "lapse", "expense", "inflation", "interest"})
+
 
 class ProductFactory(ABC):
     """Everything the run layer needs about one product code. Factories are stateless:
@@ -20,6 +25,44 @@ class ProductFactory(ABC):
 
     code: str
     policy_table: str  # logical name of the product's model-point table
+    # Logical names of extra policy-level tables (for example fund holdings). The run reads
+    # each once, validates it with `validator().validate_companions` and builds the adapter
+    # with `companion_adapter` instead of `model_point_adapter`.
+    companion_tables: tuple[str, ...] = ()
+    measurement_model = "GMM"
+    recognition_issue_month_only = False
+    supported_shocks = STANDARD_SHOCKS
+
+    def capital_sources(self) -> dict[str, tuple[str, str | None]]:
+        """Kernel columns and bases for the standard stress measures."""
+        return {
+            name: (name, "be")
+            for name in (
+                "bel_pp",
+                "bel",
+                "premium_income",
+                "lives_end",
+                "lives_begin",
+                "maturities",
+                "sum_assured",
+                "reins_sum_assured",
+                "claim_stock",
+                "sv",
+            )
+        }
+
+    def recognition_tables(
+        self,
+        policies: pl.DataFrame,
+        companions: Mapping[str, pl.DataFrame],
+        snapshot_date: date,
+    ) -> tuple[pl.DataFrame, Mapping[str, pl.DataFrame]]:
+        """Supply policy inputs as of the month end before recognition."""
+        return policies, companions
+
+    def recognition_validator(self) -> PolicyValidator:
+        """Validate the policy state supplied by recognition_tables."""
+        return self.validator()
 
     @abstractmethod
     def definition(self, extensions: tuple[str, ...] = ()) -> type[Product]: ...
@@ -28,11 +71,21 @@ class ProductFactory(ABC):
     def model_point_adapter(self, tables: Mapping[str, Table]) -> ModelPointAdapter:
         """An adapter over this run's validated tables (from its assumption contexts)."""
 
+    def companion_adapter(
+        self, tables: Mapping[str, Table], companions: Mapping[str, pl.DataFrame]
+    ) -> ModelPointAdapter:
+        """An adapter over this run's validated tables and companion policy tables."""
+        raise ConfigError(f"{self.code}: companion tables need a companion adapter")
+
     @abstractmethod
     def assumption_spec(self) -> AssumptionSpec: ...
 
     @abstractmethod
     def output_schema(self, run_type: str) -> OutputSchema: ...
+
+    def valuation_output_schema(self, run_type: str, points: pl.DataFrame) -> OutputSchema:
+        """Resolve optional valuation entries from the prepared book."""
+        return self.output_schema(run_type)
 
     @abstractmethod
     def validator(self) -> PolicyValidator: ...
@@ -95,6 +148,7 @@ class ProductRegistry:
             DisabilityFactory,
         )
         from avk.products.term.factory import TermFactory
+        from avk.products.unit_linked.factory import UnitLinkedFactory
 
         registry = cls()
         registry.register(TermFactory())
@@ -102,6 +156,7 @@ class ProductRegistry:
         registry.register(CriticalIllnessFactory())
         registry.register(DisabilityFactory())
         registry.register(CreditLifeFactory())
+        registry.register(UnitLinkedFactory())
         for entry in entry_points(group="avk.products"):
             try:
                 loaded = entry.load()

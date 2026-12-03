@@ -86,6 +86,38 @@ class LoanLinkedProduct(Product):
         """Outstanding insured loan cover in force."""
 
 
+class UnitLinkedProduct(Product):
+    """Unit-linked family: cashflow and reserve ports of the unit segment."""
+
+    @abstractmethod
+    def premium_income(self, t: float) -> float:
+        """Premiums received for opening active lives."""
+
+    @abstractmethod
+    def charge_income(self, t: float) -> float:
+        """Charges received from premiums and the unit funds."""
+
+    @abstractmethod
+    def non_unit_benefit_outgo(self, t: float) -> float:
+        """Benefits and additions payable by the general fund."""
+
+    @abstractmethod
+    def acquisition_cost(self, t: float) -> float:
+        """Commission and initial expenses."""
+
+    @abstractmethod
+    def expense_outgo(self, t: float) -> float:
+        """Maintenance expenses."""
+
+    @abstractmethod
+    def coverage_units(self, t: float) -> float:
+        """Quantity of service provided, for IFRS 17."""
+
+    @abstractmethod
+    def unit_reserve(self, t: float) -> float:
+        """Expected value of the closing funds across policy states."""
+
+
 class RiderProduct(Product):
     """Rider family: benefits, premiums, insured events and coverage units."""
 
@@ -134,7 +166,7 @@ def keymap(field: str, *, unknown: Unknown, above: Above) -> AxisRule:
 
 @dataclass(frozen=True)
 class Binding:
-    kind: Literal["tables", "params", "run_params", "scen_vars", "curves"]
+    kind: Literal["tables", "params", "run_params", "scen_vars", "curves", "policy_schedules"]
     name: str
     value: str | None = None
     axes: tuple[AxisRule, ...] = ()
@@ -159,6 +191,22 @@ class BasisBinding:
 
 def table(name: str, *, value: str | None = None, axes: tuple[AxisRule, ...]) -> Binding:
     return Binding("tables", name, value, axes)
+
+
+def policy_schedule(name: str, *, index: str) -> Binding:
+    """Read a zero-based schedule from the prepared model point by an integer formula.
+
+    Preparation supplies a fixed-width numeric array per policy. Lookups outside the
+    supplied schedule return zero.
+    """
+    return Binding(
+        "policy_schedules",
+        name,
+        axes=(
+            int_axis(index, below="zero_rows", above="zero"),
+            keymap(name, unknown="error", above="error"),
+        ),
+    )
 
 
 def param(name: str) -> Binding:

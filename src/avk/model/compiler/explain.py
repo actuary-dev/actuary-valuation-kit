@@ -32,6 +32,7 @@ WORDS = {
     "run_params": "run_param",
     "scen_vars": "scen",
     "curves": "curve",
+    "policy_schedules": "policy_schedule",
 }
 
 
@@ -58,6 +59,8 @@ def _render(node: Node) -> tuple[str, int]:
         case RunParam(name):
             return f'run_param("{name}")', atom
         case Lookup(kind, name, index):
+            if kind == "policy_schedules":
+                index = index[:1]
             return f'{WORDS[kind]}("{name}")[{", ".join(render(i) for i in index)}]', atom
         case Col(name, basis, offset, default):
             label = name if basis is None else f"{name}@{basis}"
@@ -83,6 +86,8 @@ def _render(node: Node) -> tuple[str, int]:
         case Call(fn, args):
             return f"{fn}({', '.join(render(arg) for arg in args)})", atom
         case Bound(kind, name, value, axes):
+            if kind == "policy_schedules":
+                return f'policy_schedule("{name}", index="{axes[0].field}")', atom
             rules = ", ".join(
                 f"{axis.field}: {axis.kind}"
                 + (f" below={axis.below}" if axis.below else "")
@@ -99,6 +104,7 @@ def _groups(manifest: Manifest, indent: str) -> list[str]:
     return [
         f"{indent}{group + ':':<12}{', '.join(sorted(getattr(manifest, group))) or '-'}"
         for group in GROUPS
+        if group != "policy_schedules" or manifest.policy_schedules
     ]
 
 

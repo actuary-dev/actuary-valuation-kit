@@ -18,6 +18,7 @@ import polars as pl
 from avk.assumptions.context import (
     AssumptionContext,
     AssumptionSpec,
+    ScenarioVariable,
     build_context,
     load_declared,
 )
@@ -25,6 +26,7 @@ from avk.assumptions.models import InterestCurveAssumption, ProductParameters, T
 from avk.esg import registry as generators
 from avk.inputs.registry import InputSpec
 from avk.inputs.sources import ResolvedInputs, Sources
+from avk.inputs.validation import Issue
 from avk.model.compiler import bound
 from avk.model.data import ModelPoints, ScenarioSet, Table
 from avk.model.manifest import Manifest
@@ -61,6 +63,9 @@ class CheckReport:
     measurement: "MeasurementSettings | None" = None
     rollforward_balances: pl.DataFrame | None = None
     streamed_policies: bool = False
+    recognition_snapshot: bool = False
+    # Companion policy tables, read once per run (`ProductFactory.companion_tables`).
+    companions: dict[str, pl.DataFrame] = field(default_factory=dict)
     prepared_mapping: mmap.mmap | None = field(default=None, repr=False)
 
     def release_prepared_pages(self) -> None:
@@ -104,6 +109,7 @@ def run_factory(cfg: RunConfig) -> ProductFactory:
             IfrsDisabilityFactory,
         )
         from avk.products.term.factory import IfrsTermFactory
+        from avk.products.unit_linked.factory import IfrsUnitLinkedFactory
 
         factories: dict[str, type[ProductFactory]] = {
             "TERM": IfrsTermFactory,
@@ -111,6 +117,7 @@ def run_factory(cfg: RunConfig) -> ProductFactory:
             "CRITICAL_ILLNESS_RIDER": IfrsCriticalIllnessFactory,
             "DISABILITY_RIDER": IfrsDisabilityFactory,
             "CREDIT_LIFE": IfrsCreditLifeFactory,
+            "UNIT_LINKED": IfrsUnitLinkedFactory,
         }
         if cfg.products_to_run[0] in factories:
             return factories[cfg.products_to_run[0]]()
@@ -121,6 +128,27 @@ def _resolve_inputs(cfg: RunConfig, base_root: Path) -> ResolvedInputs:
     if cfg.inputs is None:
         raise ConfigError("Inputs is required. Set Inputs.Tables to the table list.")
     return Sources.resolve(cfg.inputs, base=cfg._path.parent if cfg._path else base_root)
+
+
+def _scenario_variables(cfg: RunConfig, spec: AssumptionSpec) -> tuple[ScenarioVariable, ...]:
+    return tuple(
+        replace(variable, fiscal_start_month=cfg.fiscal_start_month)
+        if variable.fiscal_start_month == "fiscal_start_month"
+        else variable
+        for variable in spec.scenario_variables
+    )
+
+
+def _scenario_curves(
+    spec: AssumptionSpec, assumptions: dict[str, TabularAssumption]
+) -> dict[str, InterestCurveAssumption]:
+    curves: dict[str, InterestCurveAssumption] = {}
+    for name in sorted({variable.curve for variable in spec.scenario_variables}):
+        curve = assumptions.get(name)
+        if not isinstance(curve, InterestCurveAssumption):
+            raise ConfigError(f"{spec.product}: {name} is not an interest curve")
+        curves[name] = curve
+    return curves
 
 
 def _check_declarations(code: str, spec: AssumptionSpec, declared: Manifest) -> None:
@@ -140,27 +168,52 @@ def _check_declarations(code: str, spec: AssumptionSpec, declared: Manifest) -> 
         )
 
 
+def _companions(
+    factory: ProductFactory, inputs: ResolvedInputs, report: CheckReport
+) -> dict[str, pl.DataFrame]:
+    """The factory's companion policy tables, each read once per run."""
+    for name in factory.companion_tables:
+        if name not in report.companions:
+            report.companions[name] = inputs.read(name)
+    return {name: report.companions[name] for name in factory.companion_tables}
+
+
+def _raise_errors(issues: list[Issue], report: CheckReport) -> None:
+    report.notes.extend(issue.message for issue in issues if issue.severity == "warning")
+    errors = [issue.message for issue in issues if issue.severity == "error"]
+    if errors:
+        raise InputError("\n".join(errors))
+
+
 def _prepare(
     factory: ProductFactory,
     inputs: ResolvedInputs,
     cfg: RunConfig,
     report: CheckReport,
     raw: pl.DataFrame | None = None,
+    *,
+    batch: bool = False,
+    recognition: bool = False,
 ) -> ModelPoints[pl.DataFrame]:
-    if raw is None and inputs.location(factory.policy_table).source == "parquet":
+    if (
+        not recognition
+        and raw is None
+        and inputs.location(factory.policy_table).source == "parquet"
+    ):
         import sqlite3
 
         import pyarrow as pa  # type: ignore[import-untyped]
         import pyarrow.ipc as ipc  # type: ignore[import-untyped]
 
+        companions = _companions(factory, inputs, report)
         spool = inputs.temporary()
         fields: tuple[str, ...] = ()
         with spool.open("wb") as handle:
             writer = None
             schema = None
             try:
-                for batch in inputs.policy_batches(factory.policy_table, cfg.batch_size):
-                    prepared = _prepare(factory, inputs, cfg, report, batch)
+                for rows in inputs.policy_batches(factory.policy_table, cfg.batch_size):
+                    prepared = _prepare(factory, inputs, cfg, report, rows, batch=True)
                     fields = prepared.fields
                     if schema is None:
                         schema = prepared.frame.schema
@@ -183,21 +236,46 @@ def _prepare(
         # An exact on-disk index bounds duplicate-check scratch independently of the
         # book. Arrow reads one record batch, never a whole identifier column.
         index = spool.with_suffix(".sqlite")
+        orphans: list[Issue] = []
         try:
             with closing(sqlite3.connect(index)) as connection:
                 connection.execute("PRAGMA cache_size=-2048")
                 connection.execute("CREATE TABLE ids (value PRIMARY KEY) WITHOUT ROWID")
-                with ipc.open_file(spool) as reader:
+                # Close the spool explicitly: Arrow's reader keeps a path-opened file
+                # open after its block, and Windows cannot remove an open file.
+                with pa.OSFile(str(spool), "rb") as source, ipc.open_file(source) as reader:
                     column = reader.schema.get_field_index("Policy_Number")
                     for i in range(reader.num_record_batches):
                         identifiers = reader.get_batch(i).column(column).to_pylist()
                         connection.executemany("INSERT INTO ids VALUES (?)", zip(identifiers))
+                if companions:
+                    assert schema is not None
+                    dtype = schema["Policy_Number"]
+
+                    def known(values: pl.Series) -> pl.Series:
+                        """Policy numbers present in the streamed book (index lookups)."""
+                        probe = values.cast(dtype, strict=False)
+                        candidates = probe.drop_nulls().unique().to_list()
+                        found: list[Any] = []
+                        for start in range(0, len(candidates), 900):
+                            chunk = candidates[start : start + 900]
+                            marks = ",".join("?" * len(chunk))
+                            found.extend(
+                                row[0]
+                                for row in connection.execute(
+                                    f"SELECT value FROM ids WHERE value IN ({marks})", chunk
+                                )
+                            )
+                        return probe.is_in(pl.Series(found, dtype=dtype).implode()).fill_null(False)
+
+                    orphans = factory.validator().companion_orphans(known, companions)
         except sqlite3.IntegrityError as exc:
             raise InputError(
                 f"{factory.policy_table}: duplicate value(s) in identifier column"
             ) from exc
         finally:
             index.unlink(missing_ok=True)
+        _raise_errors(orphans, report)
         report.streamed_policies = True
         report.notes[:] = list(dict.fromkeys(report.notes))
         # Own the mapping so clean pages can be discarded after each physical batch.
@@ -210,7 +288,12 @@ def _prepare(
         report.release_prepared_pages()
         return ModelPoints(frame, fields)
     raw = inputs.read(factory.policy_table) if raw is None else raw
-    issues = factory.validator().validate_at(raw, cfg.valuation_date)
+    if recognition:
+        companions = _companions(factory, inputs, report)
+        raw, snapshot_companions = factory.recognition_tables(raw, companions, cfg.valuation_date)
+        companions = dict(snapshot_companions)
+    validator = factory.recognition_validator() if recognition else factory.validator()
+    issues = validator.validate_at(raw, cfg.valuation_date)
     errors = [issue.message for issue in issues if issue.severity == "error"]
     report.notes.extend(issue.message for issue in issues if issue.severity == "warning")
     if errors:
@@ -222,11 +305,29 @@ def _prepare(
         except pl.exceptions.PolarsError:
             errors.append(f"{factory.policy_table}: product code not in Products_to_run")
         raise InputError("\n".join(errors))
-    adapter = factory.model_point_adapter(MappingProxyType(dict(report.tables)))
+    tables = MappingProxyType(dict(report.tables))
+    if not recognition:
+        companions = _companions(factory, inputs, report)
+    if companions:
+        _raise_errors(validator.validate_companions(raw, companions, cfg.valuation_date), report)
+        adapter = factory.companion_adapter(tables, MappingProxyType(companions))
+    else:
+        adapter = factory.model_point_adapter(tables)
     try:
-        return adapter.prepare(raw, cfg)
+        points = adapter.prepare(raw, cfg)
     except pl.exceptions.PolarsError as exc:
         raise InputError(f"{factory.policy_table}: cannot prepare model points: {exc}") from exc
+    if companions and not batch:
+        numbers = points.frame["Policy_Number"]
+
+        def known(values: pl.Series) -> pl.Series:
+            """Policy numbers present in the book."""
+            return (
+                values.cast(numbers.dtype, strict=False).is_in(numbers.implode()).fill_null(False)
+            )
+
+        _raise_errors(validator.companion_orphans(known, companions), report)
+    return points
 
 
 def _check_single(
@@ -238,13 +339,14 @@ def _check_single(
     raw: pl.DataFrame | None = None,
     defer_dumps: bool = False,
     shared: CheckReport | None = None,
+    recognition: bool = False,
 ) -> CheckReport:
     cfg = config if isinstance(config, RunConfig) else load_run_config(config)
     base_root = Path(root or cfg.root_folder or Path.cwd()).resolve()
     factory = run_factory(cfg)
     inputs = _resolve_inputs(cfg, base_root) if inputs is None else inputs
     diagnostics = factory.diagnostics()
-    report = CheckReport(cfg, inputs)
+    report = CheckReport(cfg, inputs, recognition_snapshot=recognition)
     months = cfg.projection_term * 12
 
     # The formulas are checked first: a definition error is reported with its file and line
@@ -264,12 +366,7 @@ def _check_single(
             ):
                 spec.cache[name] = assumption
     # Strict parameters first retains the existing failure order and diagnostics.
-    spec.scenario_variables = tuple(
-        replace(variable, fiscal_start_month=cfg.fiscal_start_month)
-        if variable.fiscal_start_month == "fiscal_start_month"
-        else variable
-        for variable in spec.scenario_variables
-    )
+    spec.scenario_variables = _scenario_variables(cfg, spec)
     parameters = spec.load_parameters(inputs)
     # The input gate validates everything the definition declares (bound); each basis
     # context then holds exactly what that basis's formulas reach (the IR's manifest).
@@ -281,12 +378,7 @@ def _check_single(
         parameters.require(name)
     # The generator reads the interest curves its scenario variables name; schedule curves are
     # read by formulas instead.
-    curves: dict[str, InterestCurveAssumption] = {}
-    for name in sorted({variable.curve for variable in spec.scenario_variables}):
-        curve = assumptions.get(name)
-        if not isinstance(curve, InterestCurveAssumption):
-            raise ConfigError(f"{factory.code}: {name} is not an interest curve")
-        curves[name] = curve
+    curves = _scenario_curves(spec, assumptions)
     for basis in ir.bases:
         context = build_context(spec, ir.manifest[basis], basis, inputs, cfg)
         old = shared.contexts[basis] if shared is not None else None
@@ -309,7 +401,7 @@ def _check_single(
         else ProductParameters.load_table(inputs, spec.parameter_column or spec.product, months)
     )
 
-    report.points = _prepare(factory, inputs, cfg, report, raw)
+    report.points = _prepare(factory, inputs, cfg, report, raw, recognition=recognition)
 
     location = cfg.inputs.scenarios if cfg.inputs else None
     if location is None:
@@ -325,6 +417,8 @@ def _check_single(
         and all(shared.assumptions[name] is curve for name, curve in curves.items())
         else generator.generate(curves, months)
     )
+    if cfg.scenario_summary is not None and len(report.scenarios.ids) < 2:
+        raise ConfigError("Scenario_Summary requires multiple scenario paths")
 
     if dump_inputs is not None:
         report.dumps = diagnostics.assumption_dumps(assumptions, parameters, inputs, cfg)

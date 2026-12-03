@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from types import MappingProxyType
 
+import numba
 import numpy as np
 import polars as pl
 
@@ -25,15 +26,18 @@ from avk.model.measures.stress import (
 from avk.outputs.names import file_name
 from avk.outputs.sinks import CsvSink
 from avk.products.diagnostics import ProjectionRecorder
+from avk.products.registry import ProductFactory
 from avk.runs.capital_settings import discount_curve
 from avk.runs.cases import case_parameters
 from avk.runs.check import CheckReport, check, run_factory
-from avk.runs.compile import product_kernel
+from avk.runs.compile import product_ir, product_kernel
 from avk.runs.context import RunContext, RunResult
 from avk.runs.registry import RunType
 from avk.runs.valuation import _label, _write_dumps
 from avk.runtime.errors import OutputError
 
+# Policy grids held at once by a capital run (base sources plus each revaluation's BEL).
+CHUNK_BYTES = 512 * 1024 * 1024
 METRICS = {
     "diversified": "diversified_capital",
     "combined": "combined_capital",
@@ -76,7 +80,7 @@ def _diagnostic(
             **{name: grid.reshape(-1) for name, grid in columns.items()},
         }
     )
-    with path.open("a" if append else "w") as stream:
+    with path.open("ab" if append else "wb") as stream:
         frame.write_csv(stream, include_header=not append)
 
 
@@ -88,22 +92,45 @@ def _lower_batch(
     return lower(report.contexts, points, report.scenarios, kernel, parameters)
 
 
-def _columns(kernel: Kernel) -> dict[str, str]:
-    names = {
-        name: _label(kernel, name, "be")
-        for name in (
-            "bel_pp",
-            "lives_end",
-            "lives_begin",
-            "maturities",
-            "sum_assured",
-            "reins_sum_assured",
+def _columns(kernel: Kernel, factory: ProductFactory, combined: bool) -> dict[str, str]:
+    return {
+        name: _label(kernel, column, basis)
+        for name, (column, basis) in factory.capital_sources().items()
+        if (combined or name not in {"bel", "premium_income"})
+        and (
+            name not in {"claim_stock", "sv"}
+            or (column, basis) in kernel.layout.keys
+            or (column, None) in kernel.layout.keys
         )
     }
-    for name in ("claim_stock", "sv"):
-        if (name, "be") in kernel.layout.keys or (name, None) in kernel.layout.keys:
-            names[name] = _label(kernel, name, "be")
-    return names
+
+
+def _blocks_per_call(grids: int, months: int) -> int:
+    """Logical blocks projected per call: enough for the drivers to use every thread (they
+    run one block per thread), bounded by `CHUNK_BYTES` of policy grids. Never changes a
+    number: grids are per policy and every measure is still reduced block by block."""
+    per_block = max(1, grids) * BLOCK * months * 8
+    threads = int(numba.get_num_threads())  # type: ignore[no-untyped-call]
+    return max(1, min(threads, CHUNK_BYTES // per_block))
+
+
+def _capital_kernel(factory: ProductFactory, device: str, restricted: bool) -> Kernel:
+    """One product's kernel for this run. Without diagnostics the run reads only the capital
+    sources, so the kernel computes just those and what they read, which agree bit for bit
+    with the whole kernel's columns (base and stressed projections alike). Diagnostic dumps
+    hold every column, so they use the whole kernel."""
+    definition = factory.definition()
+    if not restricted:
+        return product_kernel(definition, device=device)
+    computed = {q.key for q in product_ir(definition).quantities if q.kind != "binding"}
+    roots = set()
+    for column, basis in factory.capital_sources().values():
+        # The source's own basis, else the shared column, as `_label` resolves it.
+        for key in ((column, basis), (column, None)):
+            if key in computed:
+                roots.add(key)
+                break
+    return product_kernel(definition, device=device, outputs=roots)
 
 
 def _grids(
@@ -143,7 +170,9 @@ class StressCapital(RunType):
         report = check(ctx.config, root=ctx.root, dump_inputs=ctx.diagnostics)
         products = report.products or {ctx.config.products_to_run[0]: report}
         kernels = {
-            code: product_kernel(run_factory(child.config).definition(), device=child.config.device)
+            code: _capital_kernel(
+                run_factory(child.config), child.config.device, ctx.diagnostics is None
+            )
             for code, child in products.items()
         }
         files: list[Path] = []
@@ -251,17 +280,16 @@ class StressCapital(RunType):
     ) -> tuple[list[Path], _CapitalTotals]:
         assert base.points is not None and base.scenarios is not None
         months, policies = base.config.projection_term * 12, base.points.frame.height
-        names = _columns(kernel)
         settings = report.capital_settings
+        factory = run_factory(base.config)
+        names = _columns(kernel, factory, settings is not None)
         rates = None
         if settings is not None:
-            names.update({n: _label(kernel, n, "be") for n in ("bel", "premium_income")})
             rates = discount_curve(base, settings.curve)  # one curve for every block
         prepared = {"Base": base}
         run_parameters = {"Base": {**self.parameters, **case_parameters(None, months)}}
         recorders = {}
         if ctx.diagnostics is not None:
-            factory = run_factory(base.config)
             for name in ("Base", *(s.name for s in report.stresses if s.method == "revaluation")):
                 recorders[name] = factory.diagnostics().projection_recorder(
                     base.points.frame["Policy_Number"].cast(pl.String), base.config.batch_size
@@ -320,17 +348,46 @@ class StressCapital(RunType):
             folder = ctx.diagnostics / code
             folder.mkdir(parents=True, exist_ok=True)
             diagnostic = folder / "stress_capital.csv"
-        # A logical block is invariant to physical Batch_Size. Never keep whole-book grids.
+        revaluations = [
+            case.name
+            for stress, case in zip(report.stresses, report.cases, strict=True)
+            if stress.method not in ("mass_lapse", "catastrophe")
+        ]
+        # Diagnostic batches carry every kernel column, so they keep one block per call.
+        chunk = BLOCK * (
+            1 if recorders else _blocks_per_call(len(names) + len(revaluations), months)
+        )
+        start = stop = 0
+        chunk_grid: dict[str, Array] = {}
+        chunk_shocked: dict[str, Array] = {}
+        # A logical block is invariant to physical Batch_Size. Never keep whole-book grids:
+        # each projection call covers a bounded chunk of whole logical blocks (so the drivers
+        # can run its blocks in parallel), and every measure is still reduced block by block.
         for lo in range(0, policies, BLOCK):
             hi = min(lo + BLOCK, policies)
-            grid = _grids(
-                kernel,
-                _lower_batch(base, kernel, run_parameters["Base"], lo, hi),
-                names,
-                batch_size=base.config.batch_size,
-                recorder=recorders.get("Base"),
-                offset=lo,
-            )
+            if lo >= stop:
+                start, stop = lo, min(lo + chunk, policies)
+                chunk_grid = _grids(
+                    kernel,
+                    _lower_batch(base, kernel, run_parameters["Base"], start, stop),
+                    names,
+                    batch_size=base.config.batch_size,
+                    recorder=recorders.get("Base"),
+                    offset=start,
+                )
+                chunk_shocked = {
+                    name: _grids(
+                        kernel,
+                        _lower_batch(prepared[name], kernel, run_parameters[name], start, stop),
+                        {"bel_pp": names["bel_pp"]},
+                        batch_size=base.config.batch_size,
+                        recorder=recorders.get(name),
+                        offset=start,
+                    )["bel_pp"]
+                    for name in revaluations
+                }
+            rows = slice(lo - start, hi - start)
+            grid = {name: values[rows] for name, values in chunk_grid.items()}
             inforce = grid["lives_end"]
             if code.endswith("_RIDER"):
                 inforce = inforce + grid["maturities"] + grid.get("claim_stock", 0.0)
@@ -353,17 +410,7 @@ class StressCapital(RunType):
                         stress.factor,
                     )
                 else:
-                    shocked = _grids(
-                        kernel,
-                        _lower_batch(
-                            prepared[case.name], kernel, run_parameters[case.name], lo, hi
-                        ),
-                        {"bel_pp": names["bel_pp"]},
-                        batch_size=base.config.batch_size,
-                        recorder=recorders.get(case.name),
-                        offset=lo,
-                    )
-                    values = revaluation(grid["bel_pp"], shocked["bel_pp"], inforce)
+                    values = revaluation(grid["bel_pp"], chunk_shocked[case.name][rows], inforce)
                 capital[stress.risk] = (
                     np.maximum(capital[stress.risk], values) if stress.risk in capital else values
                 )

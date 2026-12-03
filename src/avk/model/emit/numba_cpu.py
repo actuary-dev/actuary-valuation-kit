@@ -1,5 +1,5 @@
 """The Numba CPU kernel module: helpers, two stage functions per pass, `project_one` and the
-two drivers, as one source text (one file per kernel, so a cache never mixes versions).
+driver, as one source text (one file per kernel, so a cache never mixes versions).
 
 Stage functions and helpers are the plain scalar subset shared with the GPU and pure Python.
 Each pass has a scenario-independent part `stage_<k>i`, computed once per policy into
@@ -8,15 +8,16 @@ tile starting at `s0` into `od (ND, M, tile)` by an inner loop over the tile (th
 run as vectors, not as one projection each). `project_one` runs every independent part, then
 every dependent part; an independent column never reads a dependent one.
 
-The drivers are CPU-specific: `prange` over work items (scenario tile, logical block of `BLOCK`
-policies of the current batch `[lo, hi)`), each adding its policies in input order into its
-block's accumulator `part[s, b]`, skipping NaN like `np.nansum`. A block that straddles two
-batches continues where it stopped, so neither threads, tiles nor batch sizes change a bit.
+The driver `run_rows` is CPU-specific: `prange` over work items (scenario tile, logical block
+of `BLOCK` policies of the current batch `[lo, hi)`), each adding its policies in input order
+into its block's accumulator `part[s, b]`, skipping NaN like `np.nansum`, and copying any
+requested grid rows and slices. A block that straddles two batches continues where it
+stopped, so neither threads, tiles nor batch sizes change a bit.
 
 Arguments, in order: `fld (NF, P)` fields, `key (NK, P)` dense keymap indices, `ist (NI,)`
 integer-axis starts, `prm (NP,)` product parameters then run parameters, `scn (NS, S, M)`
 scenario variables, one array per table, one monthly schedule `cv<j> (n,)` per curve, then `M`;
-the drivers take the scenario tile size `st` after them.
+the driver takes the scenario tile size `st` after them.
 """
 
 from avk.model.arithmetic import FMA_SUPPORT
@@ -25,6 +26,8 @@ from avk.model.ir import Call, ProductIR, walk
 
 DECORATOR = '_jit = numba.njit(error_model="numpy", cache=True)'
 DRIVER = 'numba.njit(error_model="numpy", cache=True, parallel=True)'
+# Bound the size of each function Numba's live-variable analysis sees.
+MAX_STAGE_COLUMNS = 160
 
 
 def _arguments(layout: Layout) -> str:
@@ -38,19 +41,34 @@ def _stage(ir: ProductIR, layout: Layout, index: int, part: str) -> list[str]:
     emitter = Stage(ir, layout, stage, part)
     if not emitter.members:
         return []
-    body = emitter.body()
     months = "range(M - 1, -1, -1)" if stage.direction == "backward" else "range(M)"
-    lines = [f"def stage_{index}{part}(oi, od, s0, ns, i, {_arguments(layout)}):"]
-    lines += [f"    f{j} = fld[{j}, i]" for j in range(len(layout.fields))]
-    lines += [f"    k{j} = key[{j}, i]" for j in range(len(layout.keymaps))]
-    lines += [f"    p{j} = prm[{j}]" for j in range(len(layout.params) + len(layout.run_params))]
+    name = f"stage_{index}{part}"
+    args = _arguments(layout)
+    loads = [f"    f{j} = fld[{j}, i]" for j in range(len(layout.fields))]
+    loads += [f"    k{j} = key[{j}, i]" for j in range(len(layout.keymaps))]
+    loads += [f"    p{j} = prm[{j}]" for j in range(len(layout.params) + len(layout.run_params))]
+    lines = [f"def {name}(oi, od, s0, ns, i, {args}):"]
+    helpers: list[str] = []
+    if len(emitter.members) > MAX_STAGE_COLUMNS:
+        step_args = f"oi, od, s0, i, t, tf{', u' if part == 'd' else ''}, {args}"
+        body = []
+        for start in range(0, len(emitter.members), MAX_STAGE_COLUMNS):
+            step = f"{name}_step_{start // MAX_STAGE_COLUMNS}"
+            members = emitter.members[start : start + MAX_STAGE_COLUMNS]
+            helpers += ["", "", f"def {step}({step_args}):", *loads]
+            helpers += [f"    {line}" for line in emitter.body(members)]
+            helpers.append(f"{step} = _jit({step})")
+            body.append(f"{step}({step_args})")
+    else:
+        lines += loads
+        body = emitter.body(emitter.members)
     lines += [f"    for t in {months}:", "        tf = float(t)"]
     if part == "d":
         lines += ["        for u in range(ns):"]
         lines += [f"            {line}" for line in body]
     else:
         lines += [f"        {line}" for line in body]
-    return ["", "", *lines, f"stage_{index}{part} = _jit(stage_{index}{part})"]
+    return [*helpers, "", "", *lines, f"{name} = _jit({name})"]
 
 
 def emit(ir: ProductIR) -> tuple[str, Layout]:
@@ -97,6 +115,9 @@ def emit(ir: ProductIR) -> tuple[str, Layout]:
 
 
 def _drivers(args: str) -> list[str]:
+    """The one driver, `run_rows`. Aggregate-only projections call it with no grid or slice
+    rows: Numba optimizes every function it links in again for each top-level function, so
+    a second driver would roughly double the drivers' share of the compile."""
     head = [
         "    S = part.shape[0]",
         "    nt = (S + st - 1) // st",
@@ -145,16 +166,11 @@ def _drivers(args: str) -> list[str]:
     return [
         "",
         "",
-        f"def run_aggregate(lo, hi, {args}, st, out_idx, part):",
-        *head,
-        "",
-        "",
         f"def run_rows(lo, hi, {args}, st, out_idx, part, grid_idx, grid_out, sel_idx, sel_step, "
         "sel_out):",
         *head,
         *rows,
         "",
         "",
-        f"run_aggregate = {DRIVER}(run_aggregate)",
         f"run_rows = {DRIVER}(run_rows)",
     ]

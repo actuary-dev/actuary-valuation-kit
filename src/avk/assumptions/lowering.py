@@ -76,6 +76,29 @@ def _table(
     return table
 
 
+def _policy_table(frame: pl.DataFrame, name: str, rules: tuple[AxisRule, ...]) -> Table:
+    if name not in frame.columns:
+        raise InputError(f"model points lack the policy schedule {name}")
+    column = frame[name]
+    if not isinstance(column.dtype, pl.Array) or column.dtype.inner != pl.Float64:
+        raise InputError(f"policy schedule {name} must be a fixed-width array of amounts")
+    amounts = column.to_numpy()
+    if amounts.ndim != 2 or not amounts.shape[1] or not np.isfinite(amounts).all():
+        raise InputError(f"policy schedule {name} needs finite amounts for every policy")
+    year, policy = rules
+    return Table(
+        name,
+        (
+            Axis(year.field, "int", 0, amounts.shape[1], year.below, year.above, (), None),
+            Axis(
+                policy.field, "keymap", None, frame.height, None, policy.above, (), policy.unknown
+            ),
+        ),
+        amounts.T,
+        {},
+    )
+
+
 def lower(
     contexts: Mapping[str, AssumptionContext],
     points: ModelPoints[pl.DataFrame],
@@ -92,12 +115,22 @@ def lower(
     unset = [name for name in layout.run_params if name not in run_params]
     if unset:
         raise KernelError(f"the run type sets no value for the run parameters {unset}")
-    tables = {name: _table(name, rules, contexts) for name, rules in layout.tables}
+    policy_schedules = set().union(*(m.policy_schedules for m in kernel.manifest.values()))
+    tables = {
+        name: _policy_table(frame, name, rules)
+        if name in policy_schedules
+        else _table(name, rules, contexts)
+        for name, rules in layout.tables
+    }
     rules = dict(layout.tables)
     keys = {}
     for name, axis in layout.keymaps:
         rule = rules[name][axis]
-        keys[(name, axis)] = _dense(_field(frame, rule.field), tables[name].axes[axis], rule, name)
+        keys[(name, axis)] = (
+            np.arange(frame.height, dtype=np.int64)
+            if name in policy_schedules
+            else _dense(_field(frame, rule.field), tables[name].axes[axis], rule, name)
+        )
     params = {
         basis: np.array(
             [contexts[basis].params[name] for owner, name in layout.params if owner == basis],

@@ -42,9 +42,9 @@ def configure_rollforward(cfg: RunConfig) -> tuple[RunConfig, str | None]:
     opening = parse_overrides(settings["Opening"], "IFRS17 roll-forward Opening")
     if not {"Valuation_Date", "Policy_Data"} <= opening.keys() or not opening["Policy_Data"]:
         raise ConfigError("IFRS17 roll-forward Opening requires date and policy-data overrides")
-    policy_names = {
-        ProductRegistry.default().for_code(code).policy_table for code in cfg.products_to_run
-    }
+    registry = ProductRegistry.default()
+    factories = [registry.for_code(code) for code in cfg.products_to_run]
+    policy_names = {name for f in factories for name in (f.policy_table, *f.companion_tables)}
     if set(opening["Policy_Data"]) != policy_names or set(opening.get("Tables", {})) & policy_names:
         raise ConfigError(
             "IFRS17 roll-forward: declare each opening policy source in Policy_Data only"
@@ -133,9 +133,10 @@ def check_rollforward(report: "CheckReport", logical: str) -> pl.DataFrame:
                 raise ConfigError("reporting period must fit within the projection horizon")
             old = opening.measurement.groups.filter(pl.col("recognised"))
             # Opening balances accrue interest over the whole period on their cohort curves.
-            closing.measurement.locked_rates(
-                old["cohort"].unique().to_list(), month_date(serial(when) + 1), months
-            )
+            if closing.measurement.measurement_model != "VFA":
+                closing.measurement.locked_rates(
+                    old["cohort"].unique().to_list(), month_date(serial(when) + 1), months
+                )
             now = closing.measurement.groups
             existing = now.filter(pl.col("start") <= when)
             joined = now.join(old, on="Policy_Number", how="inner", suffix="_opening")
@@ -158,17 +159,9 @@ def check_rollforward(report: "CheckReport", logical: str) -> pl.DataFrame:
                 assert snapshot.points is not None and snapshot.measurement is not None
                 groups = snapshot.measurement.groups
                 points = snapshot.points.frame.filter(groups["recognised"])
-                start = "Policy_start_date" if code == "CREDIT_LIFE" else "Policy Start Date"
-                end = points.select(
-                    pl.col(start).dt.year() * 12
-                    + pl.col(start).dt.month()
-                    - 1
-                    + pl.col("Policy_Term") * 12
-                    + 2
-                ).to_series()
-                starts = points.select(
-                    pl.col(start).dt.year() * 12 + pl.col(start).dt.month() - 1
-                ).to_series()
+                start = groups.filter(pl.col("recognised"))["start"]
+                starts = start.dt.year() * 12 + start.dt.month() - 1
+                end = starts + points["Policy_Term"] * 12 + 2
                 for at in (serial(snapshot.config.valuation_date), *(d - 1 for d in dates)):
                     if (
                         (starts <= at + 1) & (end - at >= snapshot.config.projection_term * 12)

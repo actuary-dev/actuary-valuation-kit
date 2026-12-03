@@ -24,9 +24,9 @@ from avk.runtime.progress import fingerprint, generated_file
 
 if TYPE_CHECKING:
     from avk.runs.check import CheckReport
-    from avk.runs.config import RunConfig
+    from avk.runs.config import DynamicLapse, RunConfig
 
-SHOCK_NAMES = ("mortality", "morbidity", "lapse", "expense", "inflation", "interest")
+SHOCK_NAMES = ("mortality", "morbidity", "lapse", "expense", "inflation", "interest", "equity")
 RATE_SHOCKS = ("mortality", "morbidity", "lapse", "expense")  # monthly add/mult schedules
 
 
@@ -73,14 +73,18 @@ def _inflation_months(shock: Shock | None, months: int) -> npt.NDArray[np.float6
     return np.clip(month - first + 1, 0.0, max(shock.end - first + 1, 0))
 
 
-def case_parameters(case: Case | None, months: int) -> dict[str, float | npt.NDArray[np.float64]]:
-    """The run parameters one case sets (the base, None, sets the neutral ones)."""
+def case_parameters(
+    case: Case | None, months: int, *, dynamic_lapse: "DynamicLapse | None" = None
+) -> dict[str, float | npt.NDArray[np.float64]]:
+    """Case shock parameters and the run's optional unit-linked lapse settings."""
     shocks = case.shocks if case is not None else {}
     lapse_cap = np.ones(months)
     parameters: dict[str, float | npt.NDArray[np.float64]] = {
         "case_mass_lapse": case.mass_lapse if case is not None else 0.0,
         "lapse_maximum_decrease": lapse_cap,
     }
+    equity = shocks.get("equity")
+    parameters["equity_fall"] = equity.additive if equity is not None else 0.0
     for name in RATE_SHOCKS:
         addition, multiplier = np.zeros(months), np.ones(months)
         shock = shocks.get(name)
@@ -95,6 +99,12 @@ def case_parameters(case: Case | None, months: int) -> dict[str, float | npt.NDA
     parameters["inflation_add"] = inflation.additive if inflation is not None else 0.0
     parameters["inflation_mult"] = inflation.multiplicative if inflation is not None else 1.0
     parameters["inflation_months"] = _inflation_months(inflation, months)
+    for basis in ("reserving", "be", "mc"):
+        setting = getattr(dynamic_lapse, basis) if dynamic_lapse is not None else None
+        parameters[f"ul_dynamic_lapse_enabled_{basis}"] = float(setting.enabled) if setting else 0.0
+        parameters[f"ul_dynamic_lapse_slope_{basis}"] = setting.slope if setting else 0.0
+        parameters[f"ul_dynamic_lapse_floor_{basis}"] = setting.floor if setting else 1.0
+        parameters[f"ul_dynamic_lapse_cap_{basis}"] = setting.cap if setting else 1.0
     return parameters
 
 
@@ -103,6 +113,14 @@ def _blank(value: object) -> bool:
 
 
 def _parse_shock(factors: object, key: str, name: str, months: int) -> Shock:
+    if key == "equity":
+        message = f"{name}: equity: expected Additive in [0, 1)"
+        if not isinstance(factors, dict) or set(factors) != {"Additive"}:
+            raise ConfigError(message)
+        fall = finite_number(factors["Additive"], f"{name}: equity.Additive")
+        if not 0 <= fall < 1:
+            raise ConfigError(message)
+        return Shock(fall, 1.0)
     if isinstance(factors, list):
         if key not in RATE_SHOCKS or not factors:
             raise ConfigError(f"{name}: {key}: nonempty windows supported for rate shocks only")
@@ -154,6 +172,7 @@ def _parse_shock(factors: object, key: str, name: str, months: int) -> Shock:
 
 
 def load_cases(cfg: "RunConfig", root: Path) -> tuple[Case, ...]:
+    from avk.products.registry import ProductRegistry
     from avk.runs.overrides import csv_override, parse_overrides
 
     raw = cfg.cases
@@ -204,6 +223,8 @@ def load_cases(cfg: "RunConfig", root: Path) -> tuple[Case, ...]:
                 else:
                     csv_shocks.setdefault(parts[0], {})[parts[1]] = number
             raw.append(item)
+    registry = ProductRegistry.default()
+    factories = tuple(registry.for_code(code) for code in cfg.products_to_run)
     result = []
     seen: set[str] = set()
     for item in raw:
@@ -249,6 +270,9 @@ def load_cases(cfg: "RunConfig", root: Path) -> tuple[Case, ...]:
                 code.endswith("_RIDER") for code in cfg.products_to_run
             ):
                 raise ConfigError(f"{name}: shock morbidity is not used by this run")
+            for factory in factories:
+                if key not in factory.supported_shocks:
+                    raise ConfigError(f"{name}: {key} shock is not supported by {factory.code}")
             shocks[key] = _parse_shock(factors, key, name, cfg.projection_term * 12)
         mass = finite_number(item.get("Mass_Lapse", 0), f"{name}: Mass_Lapse")
         if not 0 <= mass <= 1:
@@ -270,6 +294,10 @@ def case_report(base: "CheckReport", case: Case) -> "CheckReport":
     scenarios. Every other shock is a run parameter, validated here before any output."""
     from avk.runs.check import run_factory
 
+    factory = run_factory(base.config)
+    for name in case.shocks:
+        if name not in factory.supported_shocks:
+            raise ConfigError(f"{case.name}: {name} shock is not supported by {factory.code}")
     inflation = case.shocks.get("inflation")
     if inflation is not None:
         for context in base.contexts.values():
@@ -301,7 +329,7 @@ def case_report(base: "CheckReport", case: Case) -> "CheckReport":
         replace(variable, fiscal_start_month=base.config.fiscal_start_month)
         if variable.fiscal_start_month == "fiscal_start_month"
         else variable
-        for variable in run_factory(base.config).assumption_spec().scenario_variables
+        for variable in factory.assumption_spec().scenario_variables
     )
     scenarios = DeterministicCurveESG(variables).generate(curves, months)
     if interest.start is not None:

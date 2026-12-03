@@ -43,3 +43,8 @@ purposes; neither silently replaces the other. Mass lapse retains the clean
 surrender-value measure. The lapse alternatives reduce once to their per-policy
 maximum before correlation. Optional floor, operational charges and cost loading
 are absent and therefore off. Regulatory operational-risk formulas are not supplied.
+
+The unit-linked teaching preset adds two immediate equity falls and two flat
+interest shifts. Each market risk uses its more adverse case. The single
+correlation matrix combines the market and life risks directly. The IFRS 17
+preset retains the life risks for the non-financial risk adjustment.

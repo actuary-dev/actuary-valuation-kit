@@ -1,7 +1,7 @@
 # How to run analyses
 See [nested analysis keys](reference/analysis-settings.md) for case, stress and IFRS settings.
 Start in the package directory after installation. Generate a public book once
-with the README command. It writes five complete JSON configurations:
+with the README command. For the protection products the generated files are
 `valuation.json`, `cases.json`, `capital.json`, `measurement.json` and
 `rollforward.json`. Each writes to a separate subfolder under `output`.
 
@@ -36,7 +36,12 @@ See the [capital notebook](../notebooks/capital.ipynb) for worked results.
 [rider](../src/avk/presets/solvency_ii_riders.yaml) presets retain their
 calibration citations; review suitability before using any preset.
 
-IFRS 17 uses `Run_Type: IFRS17` and an `IFRS17` block:
+The UNIT_LINKED demo writes `valuation.json`, `capital.json`, `measurement.json`
+and `rollforward.json`. Its capital preset includes equity and interest stresses
+and measures own-funds losses on the general fund.
+See the [unit-linked product guide](products/unit-linked.md).
+
+For the GMM products, IFRS 17 uses `Run_Type: IFRS17` and an `IFRS17` block:
 `Reporting_Months` (1..120), `Locked_In_Curves`, `Current_Curve`,
 `Profitability_Field`, `RA_Method` and signed `RI_RA_Ratio`.
 Optional `Portfolio_Field` and `Cohort_Field` select existing policy columns.
@@ -47,6 +52,19 @@ The demo uses 0.08 direct RA ratio and -0.05 held RA ratio.
 `Opening_Balances` (logical table). Additional cases are excluded in a
 roll-forward. The generated example moves from 2025-12-31 to 2026-06-30.
 See [the bridge notebook](../notebooks/rollforward.ipynb).
+
+UNIT_LINKED uses the VFA under the same `IFRS17` run type. Set
+`Current_Curve: reference_forward` and use the groups declared in the policy data.
+The generated six-month roll-forward supplies both the opening policy and
+fund holdings tables. See the [VFA settings](products/unit-linked.md#ifrs-17-measurement-and-recognition).
+
+## Economic scenarios
+
+Generate seeded paths, export them to Parquet, or build deterministic
+illustration and shock paths with `avk scenarios`. See the worked TERM
+example and the settings and file layouts in [economic scenarios](scenarios.md).
+For weighted summaries, the risk-neutral PV comparison and dynamic lapse, see
+[stochastic UNIT_LINKED valuation](unit-linked-stochastic.md).
 
 ## Python API
 This complete script runs an invented book and prints the files written:
