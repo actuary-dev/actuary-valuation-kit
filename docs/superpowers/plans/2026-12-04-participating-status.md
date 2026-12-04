@@ -70,7 +70,7 @@ blocked.
   The workbook file had no cached formula values (it was never calculated by Excel), so
   Codex wrote a private formula evaluator and matched all 162,450 monthly cells of policy 1.
   The orchestrator then recalculated the workbook in Excel through COM (works outside the
-  Codex sandbox; copies in `C:vkwt\_ref\parecalc\`) and re-ran the runner against
+  Codex sandbox; copies in `C:\avkwt\_ref\par\recalc\`) and re-ran the runner against
   Excel's own values: every monthly cell of policy 1 agrees (largest difference 1.5e-7 on
   IFRS 17 amounts; six t = 0 cells hold the text "0" in the workbook). Review: no text
   shared with the private material (9-gram scan), 5 self-check tests, Codex's full default
