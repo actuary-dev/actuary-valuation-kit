@@ -6,7 +6,6 @@ from datetime import date
 import numpy as np
 import polars as pl
 import pytest
-from .conftest import VALUATION, valid_book
 
 from avk.products.participating import features
 from avk.products.participating.bindings import CODE, POLICY_TABLE
@@ -19,6 +18,8 @@ from avk.products.participating.formulas import (
 )
 from avk.products.participating.preparation import ParticipatingModelPointAdapter
 from avk.runtime.errors import ConfigError, InputError
+
+from .conftest import VALUATION, valid_book
 
 
 @dataclass(frozen=True)

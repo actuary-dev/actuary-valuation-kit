@@ -2,13 +2,14 @@
 
 import polars as pl
 import pytest
-from .conftest import VALUATION, frame, policy, valid_rows
 
 from avk.products.participating.validation import (
     ParticipatingPolicyValidator,
     check_policies_against_tables,
     whole_months,
 )
+
+from .conftest import VALUATION, frame, policy, valid_rows
 
 T = "policies_par: "
 

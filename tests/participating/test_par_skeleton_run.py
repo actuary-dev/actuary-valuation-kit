@@ -5,7 +5,6 @@ from datetime import date
 
 import polars as pl
 import pytest
-from .conftest import load_tables
 
 from avk.cli import main
 from avk.demo.generate import PRODUCTS, generate
@@ -22,6 +21,8 @@ from avk.products.registry import ProductRegistry
 from avk.runs.check import check
 from avk.runtime.errors import AvkError
 from avk.testing.parity import compare
+
+from .conftest import load_tables
 
 VALUATION = date(2025, 12, 31)
 
