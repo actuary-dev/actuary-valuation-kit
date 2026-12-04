@@ -40,7 +40,7 @@ Environment facts carried over from the UL build:
 |---|---|---|---|---|---|---|
 | P0 design and tracking | merged | feature/participating | main checkout | orchestrator | this commit | cut from main 3c94882 |
 | P1 inputs and contracts | running | claude/par-p1-inputs-* | app worktree | Claude session `local_93c70e5c-3512-4af9-a61e-e10e9f66554b` (par-p1-inputs), Opus 5.5 medium | | |
-| PO workbook oracle | running | par/po-oracle | `C:\avkwt\par-oracle` (full clone) | Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-po.md` | | log `C:\avkwt\logs\par-po-*` |
+| PO workbook oracle | merged | par/po-oracle | `C:\avkwt\par-oracle` (full clone) | Codex gpt-6.2-sol high | ca50279 (merge ea4d905) | private runner `_private/reconcile.py` in the clone |
 | PL engine plans | running | claude/par-pl-plans-* | app worktree | Claude session `local_dc5aabbf-da64-4202-9c6c-0c2dc59449c8` (par-pl-plans), Opus 5.5 medium | | docs only |
 | P2a engine core | not started | | | Codex | | after P1, PO, PL |
 | P2b valuation | not started | | | Codex | | after P2a |
@@ -63,3 +63,27 @@ blocked.
 - 2026-12-04 Started in parallel: P1 (Claude session par-p1-inputs), PL (Claude session
   par-pl-plans) and PO (Codex in `C:\avkwt\par-oracle`). Merge order: P1, then PO, then PL;
   P2a starts in Codex once all three are merged.
+- 2026-12-04 P1 and PL stopped at the usage limit (P1 tasks 1-5 committed, PL three of four
+  plans committed); both resumed by message after the reset.
+- 2026-12-04 PO merged (ca50279, merge ea4d905). The oracle (`tests/participating/oracle.py`,
+  scalar Python, invented defaults) replicates every projection column of the workbook.
+  The workbook file had no cached formula values (it was never calculated by Excel), so
+  Codex wrote a private formula evaluator and matched all 162,450 monthly cells of policy 1.
+  The orchestrator then recalculated the workbook in Excel through COM (works outside the
+  Codex sandbox; copies in `C:vkwt\_ref\parecalc\`) and re-ran the runner against
+  Excel's own values: every monthly cell of policy 1 agrees (largest difference 1.5e-7 on
+  IFRS 17 amounts; six t = 0 cells hold the text "0" in the workbook). Review: no text
+  shared with the private material (9-gram scan), 5 self-check tests, Codex's full default
+  suite 738 passed and every CLAUDE.md check passed.
+  Workbook findings (for the maintainer; the live formulas are the reference):
+  1. BookResults stored TVOG scales with sum assured, and the stored VIF and MCEV deduct
+     the selected policy's TVOG on top of each policy's own (139 of 660 stored cells
+     disagree with the live formulas: CRNHR, TVOG, VIF, MCEV, risk adjustment, recognition
+     margin, CSM, loss component; IFRS17Groups follows).
+  2. The stored CRNHR and IFRS 17 risk adjustments differ from the live formulas, even for
+     policy 1.
+  3. The high-inflation scenario changes only the fund return; live expense inflation has
+     no link to the scenario selector.
+  4. The estate switch (cost of guarantee borne by the estate or the shareholder) has no
+     live formula dependency.
+  5. The book macro stores a check token where the cost-of-guarantee figure belongs.
