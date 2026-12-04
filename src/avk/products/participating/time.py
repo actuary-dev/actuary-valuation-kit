@@ -34,6 +34,8 @@ class PolicyFlags(Component):
     "Not paid-up" reads the status at the valuation date; policies that convert to paid-up
     in the projection leave the premium-paying population instead (phase P2a)."""
 
+    REQUIRES = ("policy_month",)
+
     def in_projection(self, t):
         """1 while the policy month lies inside the term."""
         return 1.0 * (

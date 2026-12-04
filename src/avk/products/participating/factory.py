@@ -1,0 +1,179 @@
+"""Participating definition-layer factory: loading specification, preparation, validation."""
+
+from collections.abc import Mapping
+from typing import Literal
+
+from avk.assumptions.context import AssumptionSpec, ScenarioVariable, declare
+from avk.assumptions.models import (
+    CommissionAssumption,
+    InterestCurveAssumption,
+    LapseAssumption,
+    MortalityAssumption,
+    TabularAssumption,
+)
+from avk.inputs.policies import ModelPointAdapter
+from avk.model.data import Table
+from avk.model.manifest import table_bindings
+from avk.outputs.schema import CALENDAR, POLICY, STEP, OutputSchema
+from avk.products.participating import features
+from avk.products.participating.bindings import (
+    BONUS_RATES_TABLE,
+    BONUS_SCALES_TABLE,
+    CODE,
+    COMMISSIONS_TABLE,
+    DECLARED_RATES_TABLE,
+    FUND_CURVE_FIELDS,
+    FUND_CURVES_TABLE,
+    FUND_MIX_TABLE,
+    GSV_SCALES_TABLE,
+    LAPSE_TABLE,
+    POLICY_TABLE,
+    REGULATION_TABLE,
+    SPOT_FIELDS,
+    SPOT_RATES_TABLE,
+    VARIANTS_TABLE,
+)
+from avk.products.participating.formulas import Participating
+from avk.products.participating.output_columns import FLAGS, SERIATIM_STEP
+from avk.products.participating.preparation import (
+    ParticipatingModelPointAdapter,
+    require_run_type,
+)
+from avk.products.participating.validation import ParticipatingPolicyValidator
+from avk.products.registry import ProductFactory
+from avk.products.term.bindings import SEX
+from avk.runtime.errors import ConfigError
+
+SCENARIOS = (
+    ScenarioVariable("roi", "interest_rates", "ROI", "lag", months=1),
+    ScenarioVariable("vroi", "interest_rates", "VROI", "lag", months=1),
+    ScenarioVariable(
+        "reference_forward", "interest_rates", "Reference Forward Rates", "lag", months=1
+    ),
+    *(
+        ScenarioVariable(name, FUND_CURVES_TABLE, name, "lag", months=1)
+        for name in FUND_CURVE_FIELDS
+    ),
+)
+
+
+class ParticipatingTableAssumption(TabularAssumption):
+    """The participating keyed, year-key and calendar-key tables; field rules live in
+    `features.py` and are checked by the adapter."""
+
+    kind: Literal["par_keyed", "par_year_key", "par_calendar_key"]
+
+
+def _names(rules: tuple[features.FieldRule, ...]) -> tuple[str, ...]:
+    return tuple(rule.name for rule in rules)
+
+
+class ParticipatingFactory(ProductFactory):
+    code = CODE
+    policy_table = POLICY_TABLE
+    definition_class = Participating
+    parameter_column = CODE
+    measurement_model = "VFA"
+
+    def definition(self, extensions: tuple[str, ...] = ()) -> type[Participating]:
+        if extensions:
+            raise ConfigError(f"{CODE} extensions are not implemented: {extensions}")
+        return self.definition_class
+
+    def assumption_spec(self) -> AssumptionSpec:
+        declared = table_bindings(self.definition_class)
+        tables = {}
+        for name, rules in (
+            (VARIANTS_TABLE, features.VARIANT_FIELDS),
+            (BONUS_RATES_TABLE, features.BONUS_RATE_FIELDS),
+            (REGULATION_TABLE, features.REGULATION_FIELDS),
+            (FUND_MIX_TABLE, features.FUND_MIX_FIELDS),
+        ):
+            tables[name] = declare(
+                declared,
+                name,
+                ParticipatingTableAssumption,
+                "par_keyed",
+                "mixed",
+                columns=_names(rules),
+                below="error",
+                above="error",
+            )
+        for rule in features.BONUS_SCALE_FIELDS:
+            name = f"{BONUS_SCALES_TABLE}/{rule.name}"
+            tables[name] = declare(
+                declared,
+                name,
+                ParticipatingTableAssumption,
+                "par_year_key",
+                "mixed",
+                columns=(rule.name,),
+                logical_name=BONUS_SCALES_TABLE,
+            )
+        tables[GSV_SCALES_TABLE] = declare(
+            declared,
+            GSV_SCALES_TABLE,
+            ParticipatingTableAssumption,
+            "par_year_key",
+            "mixed",
+            columns=_names(features.GSV_SCALE_FIELDS),
+        )
+        tables[DECLARED_RATES_TABLE] = declare(
+            declared,
+            DECLARED_RATES_TABLE,
+            ParticipatingTableAssumption,
+            "par_calendar_key",
+            "mixed",
+            columns=_names(features.DECLARED_RATE_FIELDS),
+        )
+        tables["mortality"] = declare(
+            declared, "mortality", MortalityAssumption, "age_sex", "probability", columns=SEX
+        )
+        tables[LAPSE_TABLE] = declare(
+            declared, LAPSE_TABLE, LapseAssumption, "year_channel", "probability"
+        )
+        tables[COMMISSIONS_TABLE] = declare(
+            declared, COMMISSIONS_TABLE, CommissionAssumption, "year_channel", "probability"
+        )
+        for name, columns in (
+            ("interest_rates", ("ROI", "VROI", "Reference Forward Rates")),
+            (FUND_CURVES_TABLE, FUND_CURVE_FIELDS),
+            (SPOT_RATES_TABLE, SPOT_FIELDS),
+        ):
+            tables[name] = declare(
+                declared,
+                name,
+                InterestCurveAssumption,
+                "annual_curve",
+                "annual_effective",
+                columns=columns,
+                below="error",
+                above="error",
+            )
+        return AssumptionSpec(self.code, tables, SCENARIOS, parameter_column=self.parameter_column)
+
+    def model_point_adapter(self, tables: Mapping[str, Table]) -> ModelPointAdapter:
+        return ParticipatingModelPointAdapter(
+            self.code, self.policy_table, tables, self.definition_class.FIELDS
+        )
+
+    def output_schema(self, run_type: str) -> OutputSchema:
+        """The skeleton's flags (basis-independent), keyed like Term; seriatim at step 1."""
+        require_run_type(run_type)
+        return OutputSchema(
+            entries=tuple((name, column, None) for name, column in FLAGS),
+            keys=(
+                ("Policy_Number", POLICY, None),
+                ("Policy_Month", "policy_month", None),
+                ("Calendar_Month", CALENDAR, None),
+                ("Projection_Step", STEP, None),
+            ),
+            integer_keys=frozenset({"Policy_Month"}),
+            seriatim=tuple((name, column, None, SERIATIM_STEP) for name, column in FLAGS),
+        )
+
+    def aggregate_ratios(self, schema: OutputSchema) -> dict[str, tuple[str, str, str, float]]:
+        return {}
+
+    def validator(self) -> ParticipatingPolicyValidator:
+        return ParticipatingPolicyValidator(self.code)

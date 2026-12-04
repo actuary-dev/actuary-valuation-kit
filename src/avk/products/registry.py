@@ -142,6 +142,7 @@ class ProductRegistry:
     @classmethod
     def default(cls) -> "ProductRegistry":
         from avk.products.credit_life.factory import CreditLifeFactory
+        from avk.products.participating.factory import ParticipatingFactory
         from avk.products.rider.factory import (
             AccidentalDeathFactory,
             CriticalIllnessFactory,
@@ -157,6 +158,7 @@ class ProductRegistry:
         registry.register(DisabilityFactory())
         registry.register(CreditLifeFactory())
         registry.register(UnitLinkedFactory())
+        registry.register(ParticipatingFactory())
         for entry in entry_points(group="avk.products"):
             try:
                 loaded = entry.load()

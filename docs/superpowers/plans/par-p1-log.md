@@ -108,20 +108,38 @@ Next: Task 1.
   - The Parquet-in-batches parity test moves to Task 6 (it needs the run layer).
 - Next: Task 6 (skeleton, factory, registration, book generator).
 
-## Task 6: skeleton, factory, demo book — IN PROGRESS (stopped: usage limit)
+## Task 6: skeleton, factory, registration and demo book — done
 
-- Done: `src/avk/products/participating/time.py` (clocks and flags, one return per
-  column; not yet compiled or tested). Committed as WIP.
-- Left in Task 6: skeleton `Participating(PolicyClock, PolicyFlags, Product)` in
-  `formulas.py` with every binding (keyed tables `axes=()`, `par_bonus_scales/<field>` and
-  `par_declared_rates` by Variant_Id, `par_gsv_scales` by Regime_Id, `mortality` keymap
-  `Mortality_Column`, channel tables value `rate`, curves `interest_rates`,
-  `par_fund_curves`, `par_spot_rates`, scenarios roi/vroi/reference_forward/
-  par_fund_return/expense_inflation_add, every `PARAMETERS` name as `param`);
-  `factory.py` (assumption spec as UL P1, `ParticipatingTableAssumption` kinds),
-  `output_columns.py` (`time_in_projection`, `time_premium_due`, `time_bonus_vests`,
-  `time_maturity`), register in `ProductRegistry.default()`, pyproject mypy override and
-  import-linter edges for `participating.time`/`formulas`, `participating_book.py` +
-  `generate.py` branch and CLI choice, tests (compile, check, run, other run types,
-  determinism, Parquet batches parity, invalid records).
-- Then Task 7 (docs) and Task 8 (private recon inputs), then every CLAUDE.md check.
+- Files: `src/avk/products/participating/{time,formulas,factory,output_columns}.py`,
+  `src/avk/products/registry.py` (registers `ParticipatingFactory`), `pyproject.toml`
+  (mypy override and the two import-linter edges of `participating.time`), new
+  `src/avk/demo/participating_book.py`, `src/avk/demo/generate.py` (PARTICIPATING branch and
+  CLI choice; `PRODUCTS` unchanged), `tests/participating/test_par_skeleton_run.py`,
+  `tests/unit_linked/test_demo_basis.py` (appended parameter rows may now be UNIT_LINKED
+  or PARTICIPATING).
+- Tests: `tests/participating` → 115 passed; `test_demo_inputs.py`, `test_demo_guards.py`,
+  `tests/unit_linked/test_demo_basis.py`, `tests/unit_linked/test_skeleton_run.py` → 81
+  passed after the one-line UL test change. Ruff, format, mypy, import contracts pass.
+- Behaviour: `avk compile PARTICIPATING` → 8 columns, 1 pass, bases reserving/be/mc; the
+  200-policy demo passes `avk check`; `avk run` writes `time_in_projection`,
+  `time_premium_due`, `time_bonus_vests`, `time_maturity` (aggregate counts; seriatim at
+  step 1), equal to counts computed independently from the book at steps 0, 1, 2 and 13;
+  StressCapital and IFRS17 fail with `PARTICIPATING supports the Valuation run type only`;
+  a Parquet book in batches of 7 prepares exactly as the CSV book.
+- Decisions:
+  - The flags component lists `policy_month` in `REQUIRES` (the compiler demands it).
+  - Twenty fixed archetypes (design 5.18; the plan said 24) then random policies seeded
+    `[seed, 6]`; a book smaller than 20 keeps the first archetypes.
+  - Derived history: instalments paid = instalments due (paid-up: the drawn count, at
+    least two years); vested bonus compounds the declared rate of each anniversary's
+    calendar year (paid-up policies stop at cessation; revived ones keep every year);
+    opening asset share = instalments net of commission accumulated at
+    `historic_fund_return`, less maintenance, an invented 0.2% a year cost of cover on the
+    sum assured and acquisition at issue, floored at 0, times Asset Share Scaling.
+  - Revived policies: Status Date 30 months and Revival Date 6 months before the valuation.
+  - `invalid_policies.csv` holds nine records: seven break one eligibility or status rule
+    each, one breaks the premium consistency rule, and one has the source workbook's
+    failing shape (entry age 58, 20-year term) on the second variant, which breaks entry
+    and maturity age. It is written beside the book and named by no configuration.
+  - The demo configuration names every basis table except the UL ones; Projection_Term 31.
+- Next: Task 7 (documentation).

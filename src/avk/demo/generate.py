@@ -11,7 +11,8 @@ import numpy as np
 import polars as pl
 import yaml  # type: ignore[import-untyped]
 
-from avk.demo import participating, unit_linked, unit_linked_book
+from avk.demo import participating, participating_book, unit_linked, unit_linked_book
+from avk.products.participating.bindings import CODE as PAR_CODE
 from avk.products.unit_linked.bindings import CODE as UL_CODE
 from avk.runtime.errors import ConfigError
 
@@ -402,6 +403,18 @@ def generate(folder: Path, product: str, count: int, seed: int, *, features: boo
         )
     if features:
         raise ConfigError("--features requires --product UNIT_LINKED")
+    if product == PAR_CODE:
+        return participating_book.generate_par(
+            folder,
+            count,
+            seed,
+            {
+                name: location
+                for name, location in basis(folder / "basis").items()
+                if name not in unit_linked.TABLES
+            },
+            HORIZON,
+        )
     locations = {
         name: location
         for name, location in basis(folder / "basis").items()
@@ -534,7 +547,7 @@ def _positive_count(raw: str) -> int:
 
 def add_generate_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("folder", type=Path)
-    parser.add_argument("--product", required=True, choices=(*PRODUCTS, UL_CODE))
+    parser.add_argument("--product", required=True, choices=(*PRODUCTS, UL_CODE, PAR_CODE))
     parser.add_argument("--count", type=_positive_count, default=10000)
     parser.add_argument("--seed", type=int, default=209)
     parser.add_argument(
