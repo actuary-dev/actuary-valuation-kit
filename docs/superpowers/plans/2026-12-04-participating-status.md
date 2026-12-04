@@ -40,7 +40,7 @@ Environment facts carried over from the UL build:
 |---|---|---|---|---|---|---|
 | P0 design and tracking | merged | feature/participating | main checkout | orchestrator | this commit | cut from main 3c94882 |
 | P1 inputs and contracts | running | claude/par-p1-inputs-* | app worktree | Claude session `local_93c70e5c-3512-4af9-a61e-e10e9f66554b` (par-p1-inputs), Opus 5.5 medium | | |
-| PO workbook oracle | not started | par/po-oracle | `C:\avkwt\par-oracle` | Codex gpt-6.2-sol high | | |
+| PO workbook oracle | running | par/po-oracle | `C:\avkwt\par-oracle` (full clone) | Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-po.md` | | log `C:\avkwt\logs\par-po-*` |
 | PL engine plans | running | claude/par-pl-plans-* | app worktree | Claude session `local_dc5aabbf-da64-4202-9c6c-0c2dc59449c8` (par-pl-plans), Opus 5.5 medium | | docs only |
 | P2a engine core | not started | | | Codex | | after P1, PO, PL |
 | P2b valuation | not started | | | Codex | | after P2a |
