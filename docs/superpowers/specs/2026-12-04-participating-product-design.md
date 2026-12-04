@@ -464,3 +464,35 @@ run on the machine at a time.
 
 Exact column, field, format and output names; module split; demo calibration; which shared
 components are reused (only where the semantics match exactly); performance tuning.
+
+## 11. Amendments after the PL plans and the oracle (2026-12-04)
+
+These override the sections they name.
+
+1. 5.4: the high-inflation path's expense addition is not live in the workbook (its expense
+   formulas do not read the scenario). The kernel keeps `expense_inflation_add` as a
+   scenario variable and the library writes it for path 8; the private reconciliation sets
+   it to zero to match the workbook.
+2. 5.13: the workbook's estate switch has no live effect. `estate_absorbs = 1` (default)
+   is the workbook; `estate_absorbs = 0` charges the cost of guarantee and smoothing to the
+   shareholder instead of the estate, as the P2b plan defines it, pinned by hand-computed
+   tests.
+3. 5.14: the workbook's TVOG is the undiscounted mean, over the eight paths, of the
+   maturity guarantee cost less the central path's, deducted once from VIF. The kernel
+   reproduces it under that name and also reports a discounted path-mean as a separate,
+   documented output.
+4. 5.14 and 5.16: CRNHR and the IFRS 17 risk adjustment in the workbook run off a single
+   capital figure at step 1 on a driver. First delivery: the step-1 capital is
+   `flat + ratio x driver(1)` from product parameters (parity with the workbook). P4 adds
+   per-policy stress capital from StressCapital as an alternative source.
+5. 5.16: coverage-unit basis 1 uses the maturity benefit (the workbook's formula), not the
+   death benefit plus expected terminal bonus.
+6. 5.17: AVK has no calendar or policy-year aggregation in the run layer. The monthly
+   aggregate output carries every figure; an annual analysis view (the workbook's Analysis
+   sheet) is deferred to the final phase.
+7. 6: check P19 is the timing split of the cashflows (start-of-month and end-of-month items
+   reconcile to the total), not a bonus-cost reconciliation; the bonus-cost presentation
+   is reconciled to the benefit-outgo presentation as its own test.
+8. Workbook stored results: where BookResults disagrees with the live formulas (TVOG,
+   VIF, MCEV, CRNHR, risk adjustment, recognition margin, CSM, loss component) the live
+   formulas are the reference.
