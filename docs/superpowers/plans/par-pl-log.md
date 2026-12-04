@@ -9,9 +9,9 @@ Documentation only; no source changes.
 - [x] Read every workbook column map and the non-grid extracts named in the prompt.
 - [x] Read the formula language, the compiler scheduler and basis instantiation, the UL
       modules, `products/common`, the run layer and the UL oracle tests.
-- [ ] `2026-12-04-par-p2a-engine.md`
-- [ ] `2026-12-04-par-p2b-valuation.md`
-- [ ] `2026-12-04-par-p3-supportability.md`
+- [x] `2026-12-04-par-p2a-engine.md` (1ed54e9)
+- [x] `2026-12-04-par-p2b-valuation.md` (60efeda)
+- [x] `2026-12-04-par-p3-supportability.md`
 - [ ] `2026-12-04-par-p4-ifrs17-stress.md`
 
 ## State of the parallel work when the plans were written
@@ -54,4 +54,4 @@ See the report at the end of this log.
 
 ## Next step
 
-Write the P2a plan.
+Stopped at the usage limit. Write the P4 plan (design 5.16: kernel IFRS 17 columns per the workbook's IFRS17 sheet, optional measurement grid keys for net outgo, risk adjustment and CSM accretion at the fund return, grouping by cohort and profitability with a 1% of SA threshold; StressCapital sources on the be liability with the nine stresses, module aggregation and the three nested scopes). Then the final report.
