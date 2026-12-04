@@ -24,6 +24,7 @@ class FormatSpec:
     product: str
     projection_months: int
     units: Literal["probability", "fraction", "amount", "annual_effective", "mixed"]
+    optional_columns: tuple[str, ...] = ()
 
 
 READERS: dict[str, Callable[[pl.DataFrame, FormatSpec], Table]] = {}

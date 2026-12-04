@@ -334,6 +334,11 @@ def check_tables(tables: Mapping[str, Table]) -> list[str]:
         *features.check_rules(regulation, features.REGULATION_FIELDS, REGULATION_TABLE),
         *features.check_rules(mix, features.FUND_MIX_FIELDS, FUND_MIX_TABLE),
     ]
+    derived = features.DERIVED_BONUS_RATE
+    if derived.name in rates.columns:
+        messages.extend(features.check_rules(rates, (derived,), BONUS_RATES_TABLE))
+    elif (rates["bonus_mode"] == 1).any():
+        messages.append(f"{BONUS_RATES_TABLE}: {derived.name} is required when bonus_mode is 1")
     for rule in features.BONUS_SCALE_FIELDS:
         frame = _year_frame(bonus_scale(tables, rule.name), rule.name)
         messages.extend(features.check_rules(frame, (rule,), BONUS_SCALES_TABLE))

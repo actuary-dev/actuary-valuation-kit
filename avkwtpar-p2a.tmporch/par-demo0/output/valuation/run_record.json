@@ -1,0 +1,489 @@
+{
+  "cases": [
+    "Base"
+  ],
+  "diagnostics_path": null,
+  "engine_version": "0.1.0",
+  "finished_at": "2026-12-04T14:51:55.626539+00:00",
+  "inputs": {
+    "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\commissions_par.csv": {
+      "path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\commissions_par.csv",
+      "sha256": "11c98c7f02ee45dde147a21e4b094862e193021b9cda46a002485e8c23165970"
+    },
+    "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\interest_rates.csv": {
+      "path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\interest_rates.csv",
+      "sha256": "8953a532ae04796dc0658123bcc52d456a1d3dcf158aaed7a39c4ec23a77db55"
+    },
+    "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\lapse_rates_par.csv": {
+      "path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\lapse_rates_par.csv",
+      "sha256": "9d5d0907b68df77889705d9bc6012aac34fcca965340a9d69c2e198e7521098b"
+    },
+    "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\mortality.csv": {
+      "path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\mortality.csv",
+      "sha256": "76f1e6915eb8d0bd2f94025b18239b471e46f3f508e31b9d1de52d9e99a67ac8"
+    },
+    "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\par_bonus_rates.csv": {
+      "path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\par_bonus_rates.csv",
+      "sha256": "e3e8f23645d1c0633cd4c43fd5dc18b927995cf4c3fc006f613c4dc526b462c2"
+    },
+    "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\par_bonus_scales.csv": {
+      "path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\par_bonus_scales.csv",
+      "sha256": "832e1e66ae84288490e20bc777f1b4f2adb04783e7490bcb81285d9f4560d24c"
+    },
+    "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\par_declared_rates.csv": {
+      "path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\par_declared_rates.csv",
+      "sha256": "d7404ace5287eabc917c006e5c637ee4e3100ef4e4644a054004b21b358c4c71"
+    },
+    "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\par_fund_curves.csv": {
+      "path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\par_fund_curves.csv",
+      "sha256": "64e537d468c1bd1e356d2aaaa2b2e4b1cd33a9b88e5c468163c31a3958415173"
+    },
+    "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\par_fund_mix.csv": {
+      "path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\par_fund_mix.csv",
+      "sha256": "ca5e0c510aaf00b94c34f32e03e4f62743c1fbcf42c8804b07e853fffad5d9fa"
+    },
+    "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\par_gsv_scales.csv": {
+      "path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\par_gsv_scales.csv",
+      "sha256": "4d35b8f3bfb78b0dc12888407794df24099b01a03767d6316f6f3b96d79718a0"
+    },
+    "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\par_regulation.csv": {
+      "path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\par_regulation.csv",
+      "sha256": "d829e5ff393f700e19cc573e18c8d37b86a8148e134c9c913f72253ce0175ed8"
+    },
+    "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\par_spot_rates.csv": {
+      "path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\par_spot_rates.csv",
+      "sha256": "48b294310604923eed4e22381f7128f995268047f8bcfc0c13198e435e9182d8"
+    },
+    "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\par_variants.csv": {
+      "path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\par_variants.csv",
+      "sha256": "8d3639b685d86d8f72f1bfd7a828d7b967063a91e8387ccbd0eaca3ddc5eb286"
+    },
+    "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\product_parameters.csv": {
+      "path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\product_parameters.csv",
+      "sha256": "a98e9b1d259fd58386ccb2a476a360be0f96984969ad5c7b666edf23a428a686"
+    },
+    "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\policies.csv": {
+      "path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\policies.csv",
+      "sha256": "ca7e2b13fcaf6c6681c5c1c47a812a96883fba319f18e4a2b444d00ace6d7a9f"
+    },
+    "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\valuation.json": {
+      "path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\valuation.json",
+      "sha256": "f691bf335be15e3bd4ea4d74df60c4dd4e7988526f0d648d33b5490b434f1866"
+    }
+  },
+  "kernel_identities": {
+    "PARTICIPATING": "4b309f108cee3df7ab20ff69e1f13b5a40f02584a11eb4be1cb00a9be06f4f86"
+  },
+  "output_path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\output\\valuation",
+  "product_summaries": [
+    "PARTICIPATING: 200 policies; 15 tables; bases reserving, be, mc; 372 months; 1 scenarios"
+  ],
+  "resolved_root": "C:\\avkwt\\par-p2a",
+  "settings": {
+    "Batch_Size": 8192,
+    "Cases": null,
+    "Device": "cpu",
+    "Dynamic_Lapse": null,
+    "IFRS17": null,
+    "Inputs": {
+      "Connections": {},
+      "Replace": {
+        "commissions_credit_life": {
+          "Connection": null,
+          "Format": "avk_commission_v1",
+          "Generator": null,
+          "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\commissions_credit_life.csv",
+          "Query": null,
+          "Settings": {},
+          "Source": "csv",
+          "Table": null
+        },
+        "commissions_par": {
+          "Connection": null,
+          "Format": "avk_commission_v1",
+          "Generator": null,
+          "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\commissions_par.csv",
+          "Query": null,
+          "Settings": {},
+          "Source": "csv",
+          "Table": null
+        },
+        "commissions_term": {
+          "Connection": null,
+          "Format": "avk_commission_v1",
+          "Generator": null,
+          "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\commissions_term.csv",
+          "Query": null,
+          "Settings": {},
+          "Source": "csv",
+          "Table": null
+        },
+        "expenses_credit_life": {
+          "Connection": null,
+          "Format": "avk_expenses_v1",
+          "Generator": null,
+          "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\expenses_credit_life.csv",
+          "Query": null,
+          "Settings": {},
+          "Source": "csv",
+          "Table": null
+        },
+        "expenses_rider": {
+          "Connection": null,
+          "Format": "avk_expenses_v1",
+          "Generator": null,
+          "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\expenses_rider.csv",
+          "Query": null,
+          "Settings": {},
+          "Source": "csv",
+          "Table": null
+        },
+        "expenses_term": {
+          "Connection": null,
+          "Format": "avk_expenses_v1",
+          "Generator": null,
+          "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\expenses_term.csv",
+          "Query": null,
+          "Settings": {},
+          "Source": "csv",
+          "Table": null
+        },
+        "ifrs17_initial_expenses_rider": {
+          "Connection": null,
+          "Format": "avk_expenses_v1",
+          "Generator": null,
+          "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\ifrs17_initial_expenses_rider.csv",
+          "Query": null,
+          "Settings": {},
+          "Source": "csv",
+          "Table": null
+        },
+        "ifrs17_initial_expenses_term": {
+          "Connection": null,
+          "Format": "avk_expenses_v1",
+          "Generator": null,
+          "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\ifrs17_initial_expenses_term.csv",
+          "Query": null,
+          "Settings": {},
+          "Source": "csv",
+          "Table": null
+        },
+        "ifrs17_interest_rates": {
+          "Connection": null,
+          "Format": "avk_curves_v1",
+          "Generator": null,
+          "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\ifrs17_interest_rates.csv",
+          "Query": null,
+          "Settings": {},
+          "Source": "csv",
+          "Table": null
+        },
+        "ifrs17_renewal_expenses_credit_life": {
+          "Connection": null,
+          "Format": "avk_expenses_v1",
+          "Generator": null,
+          "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\ifrs17_renewal_expenses_credit_life.csv",
+          "Query": null,
+          "Settings": {},
+          "Source": "csv",
+          "Table": null
+        },
+        "ifrs17_renewal_expenses_rider": {
+          "Connection": null,
+          "Format": "avk_expenses_v1",
+          "Generator": null,
+          "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\ifrs17_renewal_expenses_rider.csv",
+          "Query": null,
+          "Settings": {},
+          "Source": "csv",
+          "Table": null
+        },
+        "ifrs17_renewal_expenses_term": {
+          "Connection": null,
+          "Format": "avk_expenses_v1",
+          "Generator": null,
+          "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\ifrs17_renewal_expenses_term.csv",
+          "Query": null,
+          "Settings": {},
+          "Source": "csv",
+          "Table": null
+        },
+        "interest_rates": {
+          "Connection": null,
+          "Format": "avk_curves_v1",
+          "Generator": null,
+          "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\interest_rates.csv",
+          "Query": null,
+          "Settings": {},
+          "Source": "csv",
+          "Table": null
+        },
+        "lapse_rates_credit_life": {
+          "Connection": null,
+          "Format": "avk_lapse_v1",
+          "Generator": null,
+          "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\lapse_rates_credit_life.csv",
+          "Query": null,
+          "Settings": {},
+          "Source": "csv",
+          "Table": null
+        },
+        "lapse_rates_par": {
+          "Connection": null,
+          "Format": "avk_lapse_v1",
+          "Generator": null,
+          "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\lapse_rates_par.csv",
+          "Query": null,
+          "Settings": {},
+          "Source": "csv",
+          "Table": null
+        },
+        "lapse_rates_term": {
+          "Connection": null,
+          "Format": "avk_lapse_v1",
+          "Generator": null,
+          "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\lapse_rates_term.csv",
+          "Query": null,
+          "Settings": {},
+          "Source": "csv",
+          "Table": null
+        },
+        "locked": {
+          "Connection": null,
+          "Format": "avk_curves_v1",
+          "Generator": null,
+          "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\locked.csv",
+          "Query": null,
+          "Settings": {},
+          "Source": "csv",
+          "Table": null
+        },
+        "morbidity": {
+          "Connection": null,
+          "Format": "avk_morbidity_v1",
+          "Generator": null,
+          "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\morbidity.csv",
+          "Query": null,
+          "Settings": {},
+          "Source": "csv",
+          "Table": null
+        },
+        "mortality": {
+          "Connection": null,
+          "Format": "avk_mortality_v1",
+          "Generator": null,
+          "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\mortality.csv",
+          "Query": null,
+          "Settings": {},
+          "Source": "csv",
+          "Table": null
+        },
+        "mortality_loadings_credit_life": {
+          "Connection": null,
+          "Format": "avk_mortality_v1",
+          "Generator": null,
+          "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\mortality_loadings_credit_life.csv",
+          "Query": null,
+          "Settings": {},
+          "Source": "csv",
+          "Table": null
+        },
+        "mortality_loadings_term": {
+          "Connection": null,
+          "Format": "avk_bands_v1",
+          "Generator": null,
+          "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\mortality_loadings_term.csv",
+          "Query": null,
+          "Settings": {},
+          "Source": "csv",
+          "Table": null
+        },
+        "par_bonus_rates": {
+          "Connection": null,
+          "Format": "avk_ul_keyed_v1",
+          "Generator": null,
+          "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\par_bonus_rates.csv",
+          "Query": null,
+          "Settings": {},
+          "Source": "csv",
+          "Table": null
+        },
+        "par_bonus_scales": {
+          "Connection": null,
+          "Format": "avk_ul_year_key_v1",
+          "Generator": null,
+          "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\par_bonus_scales.csv",
+          "Query": null,
+          "Settings": {},
+          "Source": "csv",
+          "Table": null
+        },
+        "par_declared_rates": {
+          "Connection": null,
+          "Format": "avk_calendar_key_v1",
+          "Generator": null,
+          "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\par_declared_rates.csv",
+          "Query": null,
+          "Settings": {},
+          "Source": "csv",
+          "Table": null
+        },
+        "par_fund_curves": {
+          "Connection": null,
+          "Format": "avk_curves_v1",
+          "Generator": null,
+          "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\par_fund_curves.csv",
+          "Query": null,
+          "Settings": {},
+          "Source": "csv",
+          "Table": null
+        },
+        "par_fund_mix": {
+          "Connection": null,
+          "Format": "avk_ul_keyed_v1",
+          "Generator": null,
+          "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\par_fund_mix.csv",
+          "Query": null,
+          "Settings": {},
+          "Source": "csv",
+          "Table": null
+        },
+        "par_gsv_scales": {
+          "Connection": null,
+          "Format": "avk_ul_year_key_v1",
+          "Generator": null,
+          "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\par_gsv_scales.csv",
+          "Query": null,
+          "Settings": {},
+          "Source": "csv",
+          "Table": null
+        },
+        "par_regulation": {
+          "Connection": null,
+          "Format": "avk_ul_keyed_v1",
+          "Generator": null,
+          "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\par_regulation.csv",
+          "Query": null,
+          "Settings": {},
+          "Source": "csv",
+          "Table": null
+        },
+        "par_spot_rates": {
+          "Connection": null,
+          "Format": "avk_curves_v1",
+          "Generator": null,
+          "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\par_spot_rates.csv",
+          "Query": null,
+          "Settings": {},
+          "Source": "csv",
+          "Table": null
+        },
+        "par_variants": {
+          "Connection": null,
+          "Format": "avk_ul_keyed_v1",
+          "Generator": null,
+          "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\par_variants.csv",
+          "Query": null,
+          "Settings": {},
+          "Source": "csv",
+          "Table": null
+        },
+        "policies_par": {
+          "Connection": null,
+          "Format": null,
+          "Generator": null,
+          "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\policies.csv",
+          "Query": null,
+          "Settings": {},
+          "Source": "csv",
+          "Table": null
+        },
+        "premium_frequency_factors": {
+          "Connection": null,
+          "Format": "avk_frequencies_v1",
+          "Generator": null,
+          "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\premium_frequency_factors.csv",
+          "Query": null,
+          "Settings": {},
+          "Source": "csv",
+          "Table": null
+        },
+        "product_parameters": {
+          "Connection": null,
+          "Format": "avk_parameters_v1",
+          "Generator": null,
+          "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\product_parameters.csv",
+          "Query": null,
+          "Settings": {},
+          "Source": "csv",
+          "Table": null
+        },
+        "reinsurance_morbidity": {
+          "Connection": null,
+          "Format": "avk_morbidity_v1",
+          "Generator": null,
+          "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\reinsurance_morbidity.csv",
+          "Query": null,
+          "Settings": {},
+          "Source": "csv",
+          "Table": null
+        },
+        "reinsurance_mortality": {
+          "Connection": null,
+          "Format": "avk_mortality_v1",
+          "Generator": null,
+          "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\reinsurance_mortality.csv",
+          "Query": null,
+          "Settings": {},
+          "Source": "csv",
+          "Table": null
+        },
+        "reinsurance_mortality_credit_life": {
+          "Connection": null,
+          "Format": "avk_mortality_v1",
+          "Generator": null,
+          "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\reinsurance_mortality_credit_life.csv",
+          "Query": null,
+          "Settings": {},
+          "Source": "csv",
+          "Table": null
+        },
+        "reinsurance_mortality_loadings_term": {
+          "Connection": null,
+          "Format": "avk_bands_v1",
+          "Generator": null,
+          "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\basis\\reinsurance_mortality_loadings_term.csv",
+          "Query": null,
+          "Settings": {},
+          "Source": "csv",
+          "Table": null
+        }
+      },
+      "Scenarios": null,
+      "Tables": null
+    },
+    "Output_path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\par-demo0\\output\\valuation",
+    "Output_seriatim_cf_flag": 0,
+    "Products_to_run": [
+      "PARTICIPATING"
+    ],
+    "Projection_Term": 31,
+    "Run_Type": "Valuation",
+    "Scenario_Summary": null,
+    "Stream_Parquet_Path": null,
+    "Stress_Set": null,
+    "Valuation_Date": "2025-12-31",
+    "fiscal_start_month": 1,
+    "root_folder": null
+  },
+  "started_at": "2026-12-04T14:51:55.275458+00:00",
+  "status": "completed",
+  "stresses": [],
+  "timings": {
+    "compile": 0.0003554000286385417,
+    "gate": 0.15800079994369298,
+    "overhead": 0.24798139999620616,
+    "project": 0.06772679998539388,
+    "wall": 0.35187989997211844
+  }
+}

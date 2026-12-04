@@ -143,9 +143,12 @@ class ParticipatingModelPointAdapter(ModelPointAdapter):
             pl.col("regime_id").alias("Regime_Id"),
             *(pl.col(name).alias(f"V_{name}") for name in VARIANT_FEATURES),
         )
-        rates = keyed[BONUS_RATES_TABLE].select(
+        bonus_rates = keyed[BONUS_RATES_TABLE]
+        derived = "rate_be_derived" if "rate_be_derived" in bonus_rates.columns else "rate_be"
+        rates = bonus_rates.select(
             pl.col("key").alias(VARIANT),
             *(pl.col(name).alias(f"B_{name}") for name in BONUS_FEATURES),
+            pl.col(derived).alias("B_rate_be_derived"),
         )
         regimes = keyed[REGULATION_TABLE].select(
             pl.col("regime_id").alias("Regime_Id"),

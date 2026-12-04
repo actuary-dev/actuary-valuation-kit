@@ -85,6 +85,8 @@ def case_parameters(
     }
     equity = shocks.get("equity")
     parameters["equity_fall"] = equity.additive if equity is not None else 0.0
+    interest = shocks.get("interest")
+    parameters["interest_shift"] = interest.additive if interest is not None else 0.0
     for name in RATE_SHOCKS:
         addition, multiplier = np.zeros(months), np.ones(months)
         shock = shocks.get(name)

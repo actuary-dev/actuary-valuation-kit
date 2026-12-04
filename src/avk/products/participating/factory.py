@@ -3,9 +3,13 @@
 from collections.abc import Mapping
 from typing import Literal
 
+import numpy as np
+import numpy.typing as npt
+
 from avk.assumptions.context import AssumptionSpec, ScenarioVariable, declare
 from avk.assumptions.models import (
     CommissionAssumption,
+    ExpenseAssumption,
     InterestCurveAssumption,
     LapseAssumption,
     MortalityAssumption,
@@ -64,6 +68,15 @@ class ParticipatingTableAssumption(TabularAssumption):
     kind: Literal["par_keyed", "par_year_key", "par_calendar_key"]
 
 
+class RiskFreeSpotSchedule(ExpenseAssumption):
+    """Annual spot rates interpolated at each month from the valuation date."""
+
+    def schedule(self, horizon: int) -> npt.NDArray[np.float64]:
+        column = self.table.axes[1].keys.index("risk_free")
+        terms = np.arange(1, len(self.table.values) + 1)
+        return np.interp(np.arange(horizon) / 12, terms, self.table.values[:, column])
+
+
 def _names(rules: tuple[features.FieldRule, ...]) -> tuple[str, ...]:
     return tuple(rule.name for rule in rules)
 
@@ -96,6 +109,9 @@ class ParticipatingFactory(ProductFactory):
                 "par_keyed",
                 "mixed",
                 columns=_names(rules),
+                optional_columns=(features.DERIVED_BONUS_RATE.name,)
+                if name == BONUS_RATES_TABLE
+                else (),
                 below="error",
                 above="error",
             )
@@ -138,7 +154,6 @@ class ParticipatingFactory(ProductFactory):
         for name, columns in (
             ("interest_rates", ("ROI", "VROI", "Reference Forward Rates")),
             (FUND_CURVES_TABLE, FUND_CURVE_FIELDS),
-            (SPOT_RATES_TABLE, SPOT_FIELDS),
         ):
             tables[name] = declare(
                 declared,
@@ -150,6 +165,14 @@ class ParticipatingFactory(ProductFactory):
                 below="error",
                 above="error",
             )
+        tables[SPOT_RATES_TABLE] = declare(
+            declared,
+            SPOT_RATES_TABLE,
+            RiskFreeSpotSchedule,
+            "annual_schedule",
+            "annual_effective",
+            columns=SPOT_FIELDS,
+        )
         return AssumptionSpec(self.code, tables, SCENARIOS, parameter_column=self.parameter_column)
 
     def model_point_adapter(self, tables: Mapping[str, Table]) -> ModelPointAdapter:
