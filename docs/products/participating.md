@@ -9,12 +9,11 @@ the regime's paid-up years becomes reduced paid-up and keeps its vested bonus. S
 shared 90:10 between policyholders and shareholders: the shareholder transfer is one-ninth
 of what policyholders receive. An asset share records what each policy has earned.
 
-**Status.** Phase P1 provides the input contract, validation, model points and a skeleton
-`Valuation` product that reports the projection clocks and flags. Later phases add the
-bonus roll-forward, decrements, asset share, surrender values, cashflows and reserves
-(P2a, P2b), bonus supportability and scenario sets (P3), IFRS 17 and stress capital (P4).
-Bindings those phases read are declared now, so `avk check` already validates every table,
-curve, scenario variable and parameter below.
+**Status.** The `Valuation` product projects the contract and asset share on three bases.
+The CLI reports the projection flags. The Python projection diagnostics include the
+bonus, lives, paid-up benefits, guarantee costs and surrender values. Cashflows and
+reserves are phase P2b, bonus supportability and scenario sets are P3, and IFRS 17 and
+stress capital are P4.
 
 Run the invented demo:
 
@@ -24,7 +23,7 @@ uv run avk check "$HOME\avk-work\demo-par\valuation.json"
 uv run avk run "$HOME\avk-work\demo-par\valuation.json"
 ```
 
-PARTICIPATING supports the `Valuation` run type only in P1; other run types fail with
+PARTICIPATING supports the `Valuation` run type. Other run types fail with
 `PARTICIPATING supports the Valuation run type only`. The bases are `reserving`, `be`
 (best estimate) and `mc` (market consistent).
 
@@ -198,6 +197,7 @@ nil before `bonus_sv_first_year` and grades linearly from `bonus_sv_start_rate` 
 |---|---|---|
 | rate_reserving | >= 0, < 1 | Reversionary bonus rate projected on the reserving basis (valuation bonus rate) |
 | rate_be | >= 0, < 1 | Reversionary bonus rate projected on the best-estimate basis (declared rate) |
+| rate_be_derived | >= 0, < 1 | Externally calculated best-estimate rate. Required for all variants in the file when any variant uses bonus mode 1. |
 | rate_mc | >= 0, < 1 | Reversionary bonus rate projected on the market-consistent basis |
 | payout_target | > 0 | Aimed-for payout at maturity as a multiple of the asset share then |
 | bonus_mode | 0, 1 | 0 the declared rate (`rate_be`); 1 the derived supportable rate |
@@ -293,9 +293,12 @@ Scenario variables, each monthly effective, zero at step 0 (`lag` one month):
 | `par_fund_return` | `par_fund_curves` | the participating fund's return net of investment expense; deterministically `(1 + sum of weight x expected_return - investment_expense)^(1/12) - 1` |
 | `expense_inflation_add` | `par_fund_curves` | addition to expense inflation (zero centrally); annual equivalent `(1 + x)^12 - 1` |
 
-The reserving basis reads the central path as a curve binding (`par_fund_curves`), never
-the scenario, so a reserve does not move with the selected path. Risk-free and IFRS 17
-spot rates are given at whole-year terms and interpolated linearly between them.
+The central asset share earns the net expected return of the fund mix. The
+best-estimate asset share earns the selected `par_fund_return` path. The
+market-consistent asset share earns risk-free forwards implied by the discount
+factors in `par_spot_rates`. Risk-free spots are interpolated linearly between
+whole-year terms and held flat before the first term. The central and market-consistent
+returns are independent of the selected fund-return path.
 
 Product parameters (column `PARTICIPATING` of `product_parameters`): mortality
 (`mortality_experience_pct`, `female_setback_years`, `smoker_loading`,
@@ -339,9 +342,45 @@ The policy month is `m = duration + t`; the policy year is `(m - 1) // 12 + 1` (
 valuation date), bonus vests (`t > 0`, `m > 0`, `m % 12 = 0`, `m` within the term, not
 paid-up) and maturity (`m` = term months).
 
-The P1 valuation writes `time_in_projection`, `time_premium_due`, `time_bonus_vests` and
+Valuation writes `time_in_projection`, `time_premium_due`, `time_bonus_vests` and
 `time_maturity`: aggregate counts of policies by projection step, and a seriatim file at
 step 1.
+
+## Projection engine
+
+Vested reversionary bonus compounds on the basic sum assured and opening vested
+bonus. Interim bonus on death uses the elapsed months since the last anniversary,
+and terminal bonus uses the completed-year scale. The death sum assured includes
+the contractual floors on annualised premium and cumulative premiums.
+
+Deaths occur on opening lives. Discontinuances on survivors can lapse without
+value, surrender for cash or transfer to the paid-up population. After the
+premium payment term, active lives use the monthly paid-up surrender rate.
+Reduced sums assured and vested bonus roll forward with surviving paid-up lives
+and new conversions. Maturity settles the remaining lives.
+
+The backward unit guarantee values later deaths, maturities and the contractual
+surrender portion of vested bonus. Multiplying by this month's vesting gives the
+declaration cost per active policy. The shareholder transfer is one-ninth of the
+policyholder cost and the total fund cost is the policyholder cost divided by 0.9
+under the demo regime.
+
+Guaranteed surrender value combines the premium and bonus scales and uses
+best-estimate vested bonus on all bases. Special surrender value uses the
+claim-point asset share, the discounted paid-up benefit or the greater of those
+amounts, according to the variant. The higher of the guaranteed and special
+amounts is payable.
+
+The asset share adds premium, deducts commission and expenses, and allocates the
+net cost of exits, claim expenses, shareholder transfer and cost of capital across
+survivors. The remaining balance earns investment return after tax. Asset shares
+close to zero at maturity. The central path uses best-estimate decrements,
+expenses, active benefits and shareholder transfer. The market-consistent path
+uses best-estimate decrements and expenses with its own active benefits and
+transfer. Each calculates surrender at its own claim point.
+
+In Python, `avk.model.executor.project` with `OutputRequest(diagnostics=True)`
+returns the monthly policy grids with a basis suffix on basis-specific columns.
 
 ## Demo
 

@@ -1,0 +1,123 @@
+{
+  "Valuation_Date": "2025-12-31",
+  "fiscal_start_month": 1,
+  "Projection_Term": 31,
+  "Run_Type": "Valuation",
+  "Products_to_run": [
+    "DISABILITY_RIDER"
+  ],
+  "Output_path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\test_other_products_configs_na0\\DISABILITY_RIDER\\output\\valuation",
+  "Output_seriatim_cf_flag": 0,
+  "Batch_Size": 8192,
+  "Inputs": {
+    "Replace": {
+      "mortality": {
+        "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\test_other_products_configs_na0\\DISABILITY_RIDER\\basis\\mortality.csv",
+        "Format": "avk_mortality_v1"
+      },
+      "reinsurance_mortality": {
+        "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\test_other_products_configs_na0\\DISABILITY_RIDER\\basis\\reinsurance_mortality.csv",
+        "Format": "avk_mortality_v1"
+      },
+      "reinsurance_mortality_credit_life": {
+        "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\test_other_products_configs_na0\\DISABILITY_RIDER\\basis\\reinsurance_mortality_credit_life.csv",
+        "Format": "avk_mortality_v1"
+      },
+      "morbidity": {
+        "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\test_other_products_configs_na0\\DISABILITY_RIDER\\basis\\morbidity.csv",
+        "Format": "avk_morbidity_v1"
+      },
+      "reinsurance_morbidity": {
+        "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\test_other_products_configs_na0\\DISABILITY_RIDER\\basis\\reinsurance_morbidity.csv",
+        "Format": "avk_morbidity_v1"
+      },
+      "mortality_loadings_credit_life": {
+        "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\test_other_products_configs_na0\\DISABILITY_RIDER\\basis\\mortality_loadings_credit_life.csv",
+        "Format": "avk_mortality_v1"
+      },
+      "mortality_loadings_term": {
+        "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\test_other_products_configs_na0\\DISABILITY_RIDER\\basis\\mortality_loadings_term.csv",
+        "Format": "avk_bands_v1"
+      },
+      "reinsurance_mortality_loadings_term": {
+        "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\test_other_products_configs_na0\\DISABILITY_RIDER\\basis\\reinsurance_mortality_loadings_term.csv",
+        "Format": "avk_bands_v1"
+      },
+      "lapse_rates_term": {
+        "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\test_other_products_configs_na0\\DISABILITY_RIDER\\basis\\lapse_rates_term.csv",
+        "Format": "avk_lapse_v1"
+      },
+      "commissions_term": {
+        "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\test_other_products_configs_na0\\DISABILITY_RIDER\\basis\\commissions_term.csv",
+        "Format": "avk_commission_v1"
+      },
+      "lapse_rates_credit_life": {
+        "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\test_other_products_configs_na0\\DISABILITY_RIDER\\basis\\lapse_rates_credit_life.csv",
+        "Format": "avk_lapse_v1"
+      },
+      "commissions_credit_life": {
+        "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\test_other_products_configs_na0\\DISABILITY_RIDER\\basis\\commissions_credit_life.csv",
+        "Format": "avk_commission_v1"
+      },
+      "expenses_term": {
+        "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\test_other_products_configs_na0\\DISABILITY_RIDER\\basis\\expenses_term.csv",
+        "Format": "avk_expenses_v1"
+      },
+      "ifrs17_initial_expenses_term": {
+        "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\test_other_products_configs_na0\\DISABILITY_RIDER\\basis\\ifrs17_initial_expenses_term.csv",
+        "Format": "avk_expenses_v1"
+      },
+      "ifrs17_renewal_expenses_term": {
+        "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\test_other_products_configs_na0\\DISABILITY_RIDER\\basis\\ifrs17_renewal_expenses_term.csv",
+        "Format": "avk_expenses_v1"
+      },
+      "expenses_rider": {
+        "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\test_other_products_configs_na0\\DISABILITY_RIDER\\basis\\expenses_rider.csv",
+        "Format": "avk_expenses_v1"
+      },
+      "ifrs17_initial_expenses_rider": {
+        "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\test_other_products_configs_na0\\DISABILITY_RIDER\\basis\\ifrs17_initial_expenses_rider.csv",
+        "Format": "avk_expenses_v1"
+      },
+      "ifrs17_renewal_expenses_rider": {
+        "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\test_other_products_configs_na0\\DISABILITY_RIDER\\basis\\ifrs17_renewal_expenses_rider.csv",
+        "Format": "avk_expenses_v1"
+      },
+      "expenses_credit_life": {
+        "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\test_other_products_configs_na0\\DISABILITY_RIDER\\basis\\expenses_credit_life.csv",
+        "Format": "avk_expenses_v1"
+      },
+      "ifrs17_renewal_expenses_credit_life": {
+        "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\test_other_products_configs_na0\\DISABILITY_RIDER\\basis\\ifrs17_renewal_expenses_credit_life.csv",
+        "Format": "avk_expenses_v1"
+      },
+      "interest_rates": {
+        "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\test_other_products_configs_na0\\DISABILITY_RIDER\\basis\\interest_rates.csv",
+        "Format": "avk_curves_v1"
+      },
+      "ifrs17_interest_rates": {
+        "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\test_other_products_configs_na0\\DISABILITY_RIDER\\basis\\ifrs17_interest_rates.csv",
+        "Format": "avk_curves_v1"
+      },
+      "premium_frequency_factors": {
+        "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\test_other_products_configs_na0\\DISABILITY_RIDER\\basis\\premium_frequency_factors.csv",
+        "Format": "avk_frequencies_v1"
+      },
+      "product_parameters": {
+        "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\test_other_products_configs_na0\\DISABILITY_RIDER\\basis\\product_parameters.csv",
+        "Format": "avk_parameters_v1"
+      },
+      "locked": {
+        "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\test_other_products_configs_na0\\DISABILITY_RIDER\\basis\\locked.csv",
+        "Format": "avk_curves_v1"
+      },
+      "policies_disability": {
+        "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\test_other_products_configs_na0\\DISABILITY_RIDER\\policies.csv"
+      },
+      "opening_balances": {
+        "Path": "C:\\avkwt\\par-p2a\\avkwtpar-p2a.tmporch\\test_other_products_configs_na0\\DISABILITY_RIDER\\balances.csv",
+        "Format": "avk_opening_v1"
+      }
+    }
+  }
+}

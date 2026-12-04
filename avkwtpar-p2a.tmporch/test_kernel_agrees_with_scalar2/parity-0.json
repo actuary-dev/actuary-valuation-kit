@@ -1,0 +1,1433 @@
+{
+  "maxima": {
+    "policy_month": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "policy_year": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "completed_years": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "age": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "in_projection": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "premium_due": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "bonus_vests": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "maturity": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "instalments_paid": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "premiums_paid": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "paid_up_sum_assured": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "sa_on_death": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "paid_up_proportion": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "declarations": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "tb_rate": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "gsv_premium_scale": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "gsv_bonus_scale": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "gsv_pp": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "paid_up_benefit_pp": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "unit_pup_pv": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "ssv_comparator": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_premium": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_commission": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_acquisition": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_maintenance": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_claim_expense": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_spread": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_q_death": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_q_surrender": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_q_lapse": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_q_maturity": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "pup_tb_rate": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "q_monthly_be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "rb_rate@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "rb_open@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "rb_vesting@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "rb_vested@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "interim_bonus@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "terminal_bonus@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "death_benefit@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "maturity_benefit@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "guaranteed_benefit@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "rb_closed_form@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "q_annual@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "q_monthly@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "lapse_annual@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "lapse_per_instalment@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "pup_surrender_monthly@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "deaths_active@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "deaths_paid_up@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "lapses_nv@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "surrenders_active@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "conversions@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "surrenders_paid_up@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "maturities_active@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "maturities_paid_up@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "active_end@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "paid_up_end@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "in_force_end@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "exits_cumulative@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "decrement_identity@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "pup_sa_stock@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "pup_rb_stock@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "pup_sa_pp@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "pup_rb_pp@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "pup_sa_open@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "pup_rb_open@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "pup_premiums_open@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "pup_death_payable@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "pup_maturity_payable@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "disc_rate@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "discount_factor@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "unit_pv@reserving": {
+      "absolute": 2.220446049250313e-16,
+      "relative": 2.3129406774352843e-16
+    },
+    "bonus_cost_pp@reserving": {
+      "absolute": 7.275957614183426e-12,
+      "relative": 2.112166074156197e-16
+    },
+    "sh_transfer_pp@reserving": {
+      "absolute": 9.094947017729282e-13,
+      "relative": 2.3761868334257217e-16
+    },
+    "fund_cost_pp@reserving": {
+      "absolute": 1.4551915228366852e-11,
+      "relative": 3.801898933481155e-16
+    },
+    "as_death_benefit@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_guarantee@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_maturity_benefit@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "rb_rate@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "rb_open@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "rb_vesting@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "rb_vested@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "interim_bonus@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "terminal_bonus@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "death_benefit@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "maturity_benefit@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "guaranteed_benefit@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "rb_closed_form@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "q_annual@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "q_monthly@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "lapse_annual@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "lapse_per_instalment@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "pup_surrender_monthly@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "deaths_active@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "deaths_paid_up@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "lapses_nv@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "surrenders_active@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "conversions@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "surrenders_paid_up@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "maturities_active@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "maturities_paid_up@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "active_end@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "paid_up_end@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "in_force_end@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "exits_cumulative@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "decrement_identity@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "pup_sa_stock@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "pup_rb_stock@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "pup_sa_pp@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "pup_rb_pp@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "pup_sa_open@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "pup_rb_open@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "pup_premiums_open@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "pup_death_payable@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "pup_maturity_payable@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "disc_rate@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "discount_factor@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "unit_pv@be": {
+      "absolute": 1.1102230246251565e-16,
+      "relative": 1.2822661056390419e-16
+    },
+    "bonus_cost_pp@be": {
+      "absolute": 1.4551915228366852e-11,
+      "relative": 2.1109760353147723e-16
+    },
+    "sh_transfer_pp@be": {
+      "absolute": 1.8189894035458565e-12,
+      "relative": 2.3748480397291187e-16
+    },
+    "fund_cost_pp@be": {
+      "absolute": 1.4551915228366852e-11,
+      "relative": 1.899878431783295e-16
+    },
+    "as_death_benefit@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_guarantee@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_maturity_benefit@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "rb_rate@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "rb_open@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "rb_vesting@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "rb_vested@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "interim_bonus@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "terminal_bonus@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "death_benefit@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "maturity_benefit@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "guaranteed_benefit@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "rb_closed_form@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "q_annual@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "q_monthly@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "lapse_annual@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "lapse_per_instalment@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "pup_surrender_monthly@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "deaths_active@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "deaths_paid_up@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "lapses_nv@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "surrenders_active@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "conversions@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "surrenders_paid_up@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "maturities_active@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "maturities_paid_up@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "active_end@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "paid_up_end@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "in_force_end@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "exits_cumulative@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "decrement_identity@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "pup_sa_stock@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "pup_rb_stock@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "pup_sa_pp@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "pup_rb_pp@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "pup_sa_open@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "pup_rb_open@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "pup_premiums_open@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "pup_death_payable@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "pup_maturity_payable@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "disc_rate@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "discount_factor@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "unit_pv@mc": {
+      "absolute": 2.220446049250313e-16,
+      "relative": 5.298236319104519e-16
+    },
+    "bonus_cost_pp@mc": {
+      "absolute": 1.4551915228366852e-11,
+      "relative": 5.700900035550011e-16
+    },
+    "sh_transfer_pp@mc": {
+      "absolute": 1.8189894035458565e-12,
+      "relative": 6.413512539993762e-16
+    },
+    "fund_cost_pp@mc": {
+      "absolute": 1.4551915228366852e-11,
+      "relative": 5.551350568794621e-16
+    },
+    "as_death_benefit@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_guarantee@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_maturity_benefit@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "ten_pct_transfer@be": {
+      "absolute": 1.8189894035458565e-12,
+      "relative": 2.6387200441434653e-16
+    },
+    "ten_pct_gap@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "sv_binding@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "ssv_below_paid_up_pv@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "fund_return@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "fund_return@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "pup_sv_payable@reserving": {
+      "absolute": 1.1641532182693481e-08,
+      "relative": 3.955520296912018e-15
+    },
+    "pup_sv_payable@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_open@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_bonus_cost@be": {
+      "absolute": 1.4551915228366852e-11,
+      "relative": 2.895355489297366e-16
+    },
+    "as_sh_transfer@be": {
+      "absolute": 1.8189894035458565e-12,
+      "relative": 3.257274925459537e-16
+    },
+    "as_fund_cost@be": {
+      "absolute": 1.4551915228366852e-11,
+      "relative": 2.60581994036763e-16
+    },
+    "as_after_premium@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_after_commission@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_after_acquisition@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_claim@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "ssv_pp@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "sv_pp@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_death_paid@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_released_death@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_cost_death@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_surrender_paid@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_released_surrender@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_cost_surrender@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_released_lapse@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_cost_lapse@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_capital_proxy@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_cost_of_capital@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_after_death@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_after_surrender@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_after_lapse@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_after_claim_expense@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_after_transfer@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_before_return@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_investment_income@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_tax@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_after_return@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_close@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "asset_share@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_recon@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_maturity_payment@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_cost_maturity@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_estate_absorbs@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_open@reserving": {
+      "absolute": 2.514570951461792e-08,
+      "relative": 3.8469025179745434e-15
+    },
+    "as_claim@reserving": {
+      "absolute": 2.514570951461792e-08,
+      "relative": 3.847021662139366e-15
+    },
+    "sv_pp@reserving": {
+      "absolute": 2.514570951461792e-08,
+      "relative": 3.847021662139366e-15
+    },
+    "as_total_cost@reserving": {
+      "absolute": 3.637978807091713e-11,
+      "relative": 2.5518957644285386e-14
+    },
+    "as_close@reserving": {
+      "absolute": 2.514570951461792e-08,
+      "relative": 3.8469025179745434e-15
+    },
+    "asset_share@reserving": {
+      "absolute": 2.514570951461792e-08,
+      "relative": 3.8469025179745434e-15
+    },
+    "as_open@mc": {
+      "absolute": 1.5832483768463135e-08,
+      "relative": 3.853270103721681e-15
+    },
+    "as_claim@mc": {
+      "absolute": 1.5832483768463135e-08,
+      "relative": 3.847226496396912e-15
+    },
+    "sv_pp@mc": {
+      "absolute": 1.5832483768463135e-08,
+      "relative": 3.847226496396912e-15
+    },
+    "as_total_cost@mc": {
+      "absolute": 1.7280399333685637e-11,
+      "relative": 6.613290333567087e-15
+    },
+    "as_close@mc": {
+      "absolute": 1.5832483768463135e-08,
+      "relative": 3.853270103721681e-15
+    },
+    "asset_share@mc": {
+      "absolute": 1.5832483768463135e-08,
+      "relative": 3.853270103721681e-15
+    },
+    "term_months": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "ppt_months": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "paid_up_status": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "mortality_age": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "before_paid_up_years": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "gsv_prescribed_year": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "q_base": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "net_fund_return_annual": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "gsv_prescribed_rate": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_equity_loss": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_inflation": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_expense_factor": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_open_lives": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_surviving_fraction": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_active_share": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "fund_return@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "rb_rate_basis@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "annual_discount_rate@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "lapse_factor@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "pup_retention@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "pup_open_fraction@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "active_begin@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "paid_up_begin@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "active_before_maturity@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "paid_up_before_maturity@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "discontinuing@reserving": {
+      "absolute": 3.469446951953614e-18,
+      "relative": 1.3202547928394205e-16
+    },
+    "exits@reserving": {
+      "absolute": 1.1102230246251565e-16,
+      "relative": 7.85467445397083e-13
+    },
+    "active_share@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "unit_pv_flow@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "pup_entry_bonus@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "ten_pct_transfer@reserving": {
+      "absolute": 1.8189894035458565e-12,
+      "relative": 3.1265925180148736e-16
+    },
+    "ten_pct_gap@reserving": {
+      "absolute": 1.8189894035458565e-12,
+      "relative": 1.9467589544048564e-15
+    },
+    "ssv_first_special_step@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_bonus_cost@reserving": {
+      "absolute": 1.4551915228366852e-11,
+      "relative": 2.895355489297366e-16
+    },
+    "as_sh_transfer@reserving": {
+      "absolute": 1.8189894035458565e-12,
+      "relative": 3.257274925459537e-16
+    },
+    "as_fund_cost@reserving": {
+      "absolute": 1.4551915228366852e-11,
+      "relative": 2.60581994036763e-16
+    },
+    "as_after_premium@reserving": {
+      "absolute": 2.514570951461792e-08,
+      "relative": 3.8469025179745434e-15
+    },
+    "as_after_commission@reserving": {
+      "absolute": 2.514570951461792e-08,
+      "relative": 3.8469025179745434e-15
+    },
+    "as_after_acquisition@reserving": {
+      "absolute": 2.514570951461792e-08,
+      "relative": 3.8469025179745434e-15
+    },
+    "ssv_pp@reserving": {
+      "absolute": 2.514570951461792e-08,
+      "relative": 3.847021662139366e-15
+    },
+    "as_death_paid@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_released_death@reserving": {
+      "absolute": 5.6843418860808015e-12,
+      "relative": 3.952897656106765e-15
+    },
+    "as_cost_death@reserving": {
+      "absolute": 5.6843418860808015e-12,
+      "relative": 7.0518886265612765e-12
+    },
+    "as_surrender_paid@reserving": {
+      "absolute": 1.0550138540565968e-10,
+      "relative": 3.919139023450266e-15
+    },
+    "as_released_surrender@reserving": {
+      "absolute": 1.0550138540565968e-10,
+      "relative": 3.919139023450266e-15
+    },
+    "as_cost_surrender@reserving": {
+      "absolute": 3.8198777474462986e-11,
+      "relative": 1.1237671316263293e-12
+    },
+    "as_released_lapse@reserving": {
+      "absolute": 7.275957614183426e-12,
+      "relative": 7.829333176792765e-16
+    },
+    "as_cost_lapse@reserving": {
+      "absolute": 7.275957614183426e-12,
+      "relative": 7.829333176792765e-16
+    },
+    "as_capital_proxy@reserving": {
+      "absolute": 1.57160684466362e-09,
+      "relative": 3.848758082706206e-15
+    },
+    "as_cost_of_capital@reserving": {
+      "absolute": 1.4551915228366852e-11,
+      "relative": 3.943239282323959e-15
+    },
+    "as_after_death@reserving": {
+      "absolute": 10240.0,
+      "relative": 1.365569192076781e-14
+    },
+    "as_after_surrender@reserving": {
+      "absolute": 10240.0,
+      "relative": 1.365569192076781e-14
+    },
+    "as_after_lapse@reserving": {
+      "absolute": 10240.0,
+      "relative": 1.365569192076781e-14
+    },
+    "as_after_claim_expense@reserving": {
+      "absolute": 10240.0,
+      "relative": 1.3384107573551741e-14
+    },
+    "as_after_transfer@reserving": {
+      "absolute": 16384.0,
+      "relative": 3.846838408841512e-15
+    },
+    "as_before_return@reserving": {
+      "absolute": 2.60770320892334e-08,
+      "relative": 3.84895693030717e-15
+    },
+    "as_investment_income@reserving": {
+      "absolute": 1.6007106751203537e-10,
+      "relative": 3.794244431874617e-15
+    },
+    "as_tax@reserving": {
+      "absolute": 2.3646862246096134e-11,
+      "relative": 3.806677873929244e-15
+    },
+    "as_after_return@reserving": {
+      "absolute": 2.60770320892334e-08,
+      "relative": 3.84336870100656e-15
+    },
+    "as_recon@reserving": {
+      "absolute": 9.313225746154785e-10,
+      "relative": 0.0
+    },
+    "as_maturity_payment@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_cost_maturity@reserving": {
+      "absolute": 2.514570951461792e-08,
+      "relative": 1.6577707949874634e-13
+    },
+    "as_estate_absorbs@reserving": {
+      "absolute": 2.514570951461792e-08,
+      "relative": 1.3314659677670392e-13
+    },
+    "sv_binding@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "ssv_below_paid_up_pv@reserving": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "rb_rate_basis@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "annual_discount_rate@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "lapse_factor@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "pup_retention@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "pup_open_fraction@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "active_begin@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "paid_up_begin@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "active_before_maturity@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "paid_up_before_maturity@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "discontinuing@be": {
+      "absolute": 3.469446951953614e-18,
+      "relative": 1.3271885734708212e-16
+    },
+    "exits@be": {
+      "absolute": 1.1102230246251565e-16,
+      "relative": 9.737541468873661e-13
+    },
+    "active_share@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "unit_pv_flow@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "pup_entry_bonus@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "ssv_first_special_step@be": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_total_cost@be": {
+      "absolute": 1.8189894035458565e-12,
+      "relative": 2.5982787177807676e-16
+    },
+    "rb_rate_basis@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "annual_discount_rate@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "lapse_factor@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "pup_retention@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "pup_open_fraction@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "active_begin@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "paid_up_begin@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "active_before_maturity@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "paid_up_before_maturity@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "discontinuing@mc": {
+      "absolute": 3.469446951953614e-18,
+      "relative": 1.3271885734708212e-16
+    },
+    "exits@mc": {
+      "absolute": 1.1102230246251565e-16,
+      "relative": 9.737541468873661e-13
+    },
+    "active_share@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "unit_pv_flow@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "pup_entry_bonus@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "ten_pct_transfer@mc": {
+      "absolute": 1.8189894035458565e-12,
+      "relative": 5.938437537031261e-16
+    },
+    "ten_pct_gap@mc": {
+      "absolute": 1.8189894035458565e-12,
+      "relative": 1.9956297436031676e-15
+    },
+    "ssv_first_special_step@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_bonus_cost@mc": {
+      "absolute": 1.4551915228366852e-11,
+      "relative": 5.760245260462055e-16
+    },
+    "as_sh_transfer@mc": {
+      "absolute": 1.8189894035458565e-12,
+      "relative": 6.480275918019811e-16
+    },
+    "as_fund_cost@mc": {
+      "absolute": 1.4551915228366852e-11,
+      "relative": 6.22106488129902e-16
+    },
+    "as_after_premium@mc": {
+      "absolute": 1.5832483768463135e-08,
+      "relative": 3.846838496935854e-15
+    },
+    "as_after_commission@mc": {
+      "absolute": 1.5832483768463135e-08,
+      "relative": 3.8470953489486746e-15
+    },
+    "as_after_acquisition@mc": {
+      "absolute": 1.5832483768463135e-08,
+      "relative": 3.8470953489486746e-15
+    },
+    "ssv_pp@mc": {
+      "absolute": 1.5832483768463135e-08,
+      "relative": 3.847226496396912e-15
+    },
+    "as_death_paid@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_released_death@mc": {
+      "absolute": 6.821210263296962e-12,
+      "relative": 3.862031675063961e-15
+    },
+    "as_cost_death@mc": {
+      "absolute": 6.821210263296962e-12,
+      "relative": 1.1007420607318446e-11
+    },
+    "as_surrender_paid@mc": {
+      "absolute": 8.36735125631094e-11,
+      "relative": 3.965487311363778e-15
+    },
+    "as_released_surrender@mc": {
+      "absolute": 8.36735125631094e-11,
+      "relative": 3.965487311363778e-15
+    },
+    "as_cost_surrender@mc": {
+      "absolute": 1.8189894035458565e-11,
+      "relative": 1.971019327221953e-12
+    },
+    "as_released_lapse@mc": {
+      "absolute": 1.4551915228366852e-11,
+      "relative": 5.427270240589648e-16
+    },
+    "as_cost_lapse@mc": {
+      "absolute": 1.4551915228366852e-11,
+      "relative": 5.427270240589648e-16
+    },
+    "as_capital_proxy@mc": {
+      "absolute": 9.604264050722122e-10,
+      "relative": 3.919349284512057e-15
+    },
+    "as_cost_of_capital@mc": {
+      "absolute": 9.094947017729282e-12,
+      "relative": 4.0182429148530595e-15
+    },
+    "as_after_death@mc": {
+      "absolute": 4096.0,
+      "relative": 1.0321558449653661e-14
+    },
+    "as_after_surrender@mc": {
+      "absolute": 4096.0,
+      "relative": 1.0321558449653661e-14
+    },
+    "as_after_lapse@mc": {
+      "absolute": 4096.0,
+      "relative": 1.0321558449653661e-14
+    },
+    "as_after_claim_expense@mc": {
+      "absolute": 4096.0,
+      "relative": 1.0064691534701585e-14
+    },
+    "as_after_transfer@mc": {
+      "absolute": 8192.0,
+      "relative": 3.847048054442696e-15
+    },
+    "as_before_return@mc": {
+      "absolute": 1.5832483768463135e-08,
+      "relative": 3.8491676491004554e-15
+    },
+    "as_investment_income@mc": {
+      "absolute": 1.0186340659856796e-10,
+      "relative": 3.884420918949403e-15
+    },
+    "as_tax@mc": {
+      "absolute": 1.546140993013978e-11,
+      "relative": 3.984021455332721e-15
+    },
+    "as_after_return@mc": {
+      "absolute": 1.6298145055770874e-08,
+      "relative": 3.939059055651156e-15
+    },
+    "as_recon@mc": {
+      "absolute": 1.862645149230957e-09,
+      "relative": 0.0
+    },
+    "as_maturity_payment@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "as_cost_maturity@mc": {
+      "absolute": 1.4901161193847656e-08,
+      "relative": 2.5140285508847813e-14
+    },
+    "as_estate_absorbs@mc": {
+      "absolute": 1.4901161193847656e-08,
+      "relative": 2.6792331181774415e-14
+    },
+    "sv_binding@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "ssv_below_paid_up_pv@mc": {
+      "absolute": 0.0,
+      "relative": 0.0
+    },
+    "pup_sv_payable@mc": {
+      "absolute": 1.30385160446167e-08,
+      "relative": 3.9945648684351704e-15
+    }
+  },
+  "mismatches": {}
+}

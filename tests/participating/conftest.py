@@ -232,3 +232,131 @@ def book() -> pl.DataFrame:
 @pytest.fixture(scope="session")
 def par_tables() -> dict:
     return load_tables()
+
+
+def par_policy(
+    number="CORE", variant="PAR_ENDOWMENT", *, start="2025-12-31", birth="1981-05-01", **fields
+):
+    """A demo-basis row with modal premium history consistent with its duration."""
+    from avk.demo.participating import VARIANTS
+    from avk.products.participating.bindings import MODES
+
+    row = policy(number, start=start, birth=birth, **{"Product Variant": variant, **fields})
+    issued = date.fromisoformat(start)
+    duration = (VALUATION.year - issued.year) * 12 + VALUATION.month - issued.month
+    duration -= VALUATION.day < issued.day
+    mode = row["Premium Frequency"]
+    instalment = row["Annualised Premium"] * VARIANTS[variant][f"modal_factor_{MODES[mode]}"] / mode
+    payable = row["Premium Payment Term (Years)"] * mode
+    paid = fields.get("Instalments Paid", min(payable, (duration + 12 // mode - 1) // (12 // mode)))
+    row.update({"Instalments Paid": paid, "Premiums Paid To Date": instalment * paid})
+    if row["Policy Status"] == 1:
+        row["Paid Up Sum Assured"] = row["Sum Assured"] * (paid / payable)
+    if duration == 0:
+        row["Opening Asset Share"] = fields.get("Opening Asset Share", 0.0)
+        row["Vested Reversionary Bonus"] = fields.get("Vested Reversionary Bonus", 0.0)
+    return row
+
+
+def clock_rows():
+    return [
+        par_policy("CORE01"),
+        par_policy("CORE02", start="2024-06-30", **{"Premium Frequency": 4}),
+        par_policy("CORE03", start="2014-12-31", **{"Premium Payment Term (Years)": 10}),
+        par_policy("CORE04", start="2025-05-31", **{"Premium Frequency": 12}),
+        par_policy(
+            "CORE05",
+            start="2020-12-31",
+            **{"Policy Status": 1, "Status Date": "2023-12-31", "Instalments Paid": 3},
+        ),
+        valid_rows()[5],
+        valid_rows()[6],
+    ]
+
+
+@pytest.fixture(scope="session")
+def par_run(tmp_path_factory):
+    from avk.demo.generate import generate
+
+    return generate(tmp_path_factory.mktemp("par-p2a"), "PARTICIPATING", 20, 209)
+
+
+@pytest.fixture
+def parity_rows(par_run):
+    rows = pl.read_csv(par_run.parent / "policies.csv", infer_schema_length=None).to_dicts()
+    return [*rows, *clock_rows()]
+
+
+@pytest.fixture
+def par_case(par_run):
+    import json
+
+    from avk.runs.check import check
+
+    source = par_run.parent / "core-book.csv"
+    config = par_run.with_name("core.json")
+
+    def load(rows=None, *, input_paths=None, supplied=None, **fields):
+        cfg = json.loads(par_run.read_text())
+        frame([par_policy(**fields)] if rows is None else rows).write_csv(source)
+        paths = {"policies_par": source, **(input_paths or {})}
+        cfg["Inputs"]["Replace"].update({name: {"Path": str(p)} for name, p in paths.items()})
+        if supplied is not None:
+            cfg["Inputs"]["Scenarios"] = supplied
+        config.write_text(json.dumps(cfg))
+        return check(config)
+
+    return load
+
+
+@pytest.fixture(scope="session")
+def par_kernel():
+    from avk.products.participating.formulas import Participating
+    from avk.runs.compile import product_kernel
+
+    return product_kernel(Participating)
+
+
+@pytest.fixture
+def par_projection(par_kernel, par_case):
+    def run(rows=None, *, report=None, **options):
+        if report is None:
+            report = par_case(rows)
+        return project_par(par_kernel, report, **options)
+
+    return run
+
+
+def project_par(kernel, report, *, case=None, fields=None, scenarios=None, batch_size=None):
+    from avk.assumptions.lowering import lower
+    from avk.model.data import ModelPoints
+    from avk.model.executor import OutputRequest, project
+    from avk.runs.cases import case_parameters
+
+    points = report.points
+    assert points is not None
+    if fields:
+        points = ModelPoints(
+            points.frame.with_columns(pl.lit(value).alias(name) for name, value in fields.items()),
+            points.fields,
+        )
+    scen = report.scenarios if scenarios is None else scenarios
+    assert scen is not None
+    months = next(iter(scen.variables.values())).shape[1]
+    ingredients = lower(report.contexts, points, scen, kernel, case_parameters(case, months))
+    result = project(kernel, ingredients, OutputRequest(diagnostics=True, batch_size=batch_size))
+    return ParGrids(dict(zip(result.grid_columns, result.grids.swapaxes(0, 1), strict=True)))
+
+
+class ParGrids:
+    """Diagnostics as (path, policy, month) arrays, including basis-invariant columns."""
+
+    def __init__(self, columns):
+        self.columns = columns
+
+    def get(self, column, basis=None):
+        label = f"{column}@{basis}"
+        return self.columns[label if label in self.columns else column]
+
+    def __call__(self, column, basis=None, *, policy=0, path=0):
+        return self.get(column, basis)[path, policy]

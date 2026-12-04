@@ -112,6 +112,12 @@ BONUS_RATE_FIELDS = (
     ),
 )
 
+DERIVED_BONUS_RATE = rate(
+    "rate_be_derived",
+    "Externally calculated best-estimate reversionary bonus rate for bonus mode 1",
+    maximum_open=True,
+)
+
 REGULATION_FIELDS = (
     integer("regime_id", 0, "Unique integer key of the regime; keys `par_gsv_scales`"),
     positive("death_multiple_1", "Minimum death benefit multiple of AP, entry ages below band 2"),

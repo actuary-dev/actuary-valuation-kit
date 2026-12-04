@@ -1,6 +1,12 @@
 """Participating endowment: composition and model-point contract."""
 
 from avk.model.lang import Product, curve, int_axis, keymap, param, scen, table
+from avk.products.participating.asset_share import AssetShare
+from avk.products.participating.bonus import Bonus
+from avk.products.participating.decrements import Decrements
+from avk.products.participating.guarantee import UnitGuarantee
+from avk.products.participating.paid_up import PaidUp
+from avk.products.participating.surrender import SurrenderAtClaim, SurrenderScales
 from avk.products.participating.time import PolicyClock, PolicyFlags
 
 # Formula modules import only the authoring API, so the model-point contract is spelled
@@ -111,6 +117,7 @@ FIELDS = (
     *POLICY_FIELDS,
     *(f"V_{name}" for name in VARIANT_FEATURES),
     *(f"B_{name}" for name in BONUS_FEATURES),
+    "B_rate_be_derived",
     *(f"R_{name}" for name in REGIME_FIELDS),
     *(f"F_{name}" for name in FUND_FIELDS),
 )
@@ -166,21 +173,19 @@ def year_table(name: str, axis: str, key: str) -> object:
     )
 
 
-def channel_table(name: str) -> object:
-    return table(
-        name,
-        value="rate",
-        axes=(
-            int_axis("policy_year", below="clamp", above="clamp"),
-            keymap("Distribution_Channel", unknown="error", above="error"),
-        ),
-    )
-
-
-class Participating(PolicyClock, PolicyFlags, Product):
-    """The P1 skeleton: the two clocks and the flags. Every table, curve, scenario variable
-    and parameter later phases read is declared here so `avk check` validates it now; each
-    phase moves the bindings it reads into its component."""
+class Participating(
+    PolicyClock,
+    PolicyFlags,
+    Bonus,
+    Decrements,
+    PaidUp,
+    SurrenderScales,
+    UnitGuarantee,
+    SurrenderAtClaim,
+    AssetShare,
+    Product,
+):
+    """Participating endowment through the three asset-share paths and surrender."""
 
     CODE, LABEL, BASES = "PARTICIPATING", "Participating endowment", ("reserving", "be", "mc")
     FIELDS = FIELDS
@@ -189,54 +194,18 @@ class Participating(PolicyClock, PolicyFlags, Product):
     bonus_rates = table("par_bonus_rates", axes=())
     regulation = table("par_regulation", axes=())
     fund_mix = table("par_fund_mix", axes=())
-    terminal_in_force = year_table(
-        "par_bonus_scales/terminal_in_force", "completed_years", "Variant_Id"
-    )
-    terminal_paid_up = year_table(
-        "par_bonus_scales/terminal_paid_up", "completed_years", "Variant_Id"
-    )
-    gsv_premium_rate = year_table("par_gsv_scales", "policy_year", "Regime_Id")
     declared_rate = year_table("par_declared_rates", "calendar_year", "Variant_Id")
-    mortality = table(
-        "mortality",
-        axes=(
-            int_axis("age", below="error", above="clamp"),
-            keymap("Mortality_Column", unknown="error", above="error"),
-        ),
-    )
-    discontinuance = channel_table("lapse_rates_par")
-    commission = channel_table("commissions_par")
     interest_curve = curve("interest_rates")
     fund_curves = curve("par_fund_curves")
-    spot_rates = curve("par_spot_rates")
     roi = scen("roi")
     vroi = scen("vroi")
     reference_forward = scen("reference_forward")
-    par_fund_return = scen("par_fund_return")
-    expense_inflation_add = scen("expense_inflation_add")
-    mortality_experience_pct = param("mortality_experience_pct")
-    female_setback_years = param("female_setback_years")
-    smoker_loading = param("smoker_loading")
-    reserving_margin_mortality = param("reserving_margin_mortality")
-    paid_up_surrender_rate = param("paid_up_surrender_rate")
-    cash_take_up = param("cash_take_up")
-    reserving_margin_lapse = param("reserving_margin_lapse")
-    acquisition_expense_fixed = param("acquisition_expense_fixed")
-    acquisition_expense_pct_ap = param("acquisition_expense_pct_ap")
-    maintenance_expense_pa = param("maintenance_expense_pa")
-    claim_expense = param("claim_expense")
-    expense_inflation = param("expense_inflation")
     pricing_expense_uplift = param("pricing_expense_uplift")
     reserving_margin_expense = param("reserving_margin_expense")
     reserving_margin_inflation = param("reserving_margin_inflation")
-    valuation_rate = param("valuation_rate")
-    investment_expense = param("investment_expense")
-    tax_rate = param("tax_rate")
-    hurdle_rate = param("hurdle_rate")
     ifrs17_coc_rate = param("ifrs17_coc_rate")
     ifrs17_ra_discount_rate = param("ifrs17_ra_discount_rate")
     contingency_rate = param("contingency_rate")
-    ssv_comparator_rate = param("ssv_comparator_rate")
     opening_estate_per_policy = param("opening_estate_per_policy")
     opening_estate_pct_reserve = param("opening_estate_pct_reserve")
     historic_fund_return = param("historic_fund_return")

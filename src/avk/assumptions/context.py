@@ -39,6 +39,7 @@ class AssumptionBinding:
     above: Above
     unknown: Unknown = "error"
     format_name: str | None = None
+    optional_columns: tuple[str, ...] = ()
 
     @property
     def fractional_age(self) -> Literal["floor", "not_applicable"]:
@@ -57,6 +58,7 @@ def declare(
     above: Above | None = None,
     logical_name: str | None = None,
     format_name: str | None = None,
+    optional_columns: tuple[str, ...] = (),
 ) -> AssumptionBinding:
     """Loader details for the table bound as `name` (see `model.manifest.table_bindings`).
     Rules the formulas already declare (the integer axis, unknown keys, the value column)
@@ -82,7 +84,16 @@ def declare(
     if columns is None:
         raise ConfigError(f"{name}: value columns must be declared")
     return AssumptionBinding(
-        logical_name or name, columns, model, kind, units, below, above, unknown, format_name
+        logical_name or name,
+        columns,
+        model,
+        kind,
+        units,
+        below,
+        above,
+        unknown,
+        format_name,
+        optional_columns,
     )
 
 
@@ -180,6 +191,7 @@ def _load(
         spec.product,
         config.projection_term * 12,
         binding.units,
+        binding.optional_columns,
     )
     selected_format = (
         inputs.location(binding.logical_name).format

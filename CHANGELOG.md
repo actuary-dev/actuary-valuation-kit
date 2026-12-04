@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Project PARTICIPATING bonus, decrements, reduced paid-up stock, guarantee costs,
+  surrender values and asset shares on reserving, best-estimate and market-consistent
+  bases. The engine grids are available in projection diagnostics.
+
 - Add the PARTICIPATING input contract: policy table `policies_par`, variant, bonus-rate,
   regulation, fund-mix, bonus-scale, GSV-scale and declared-rate tables (new format
   `avk_calendar_key_v1`), fund and spot curves, the scenario variables `par_fund_return`

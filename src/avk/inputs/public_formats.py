@@ -313,16 +313,18 @@ def opening_balances(frame: pl.DataFrame, spec: FormatSpec) -> Table:
 
 
 def keyed(frame: pl.DataFrame, spec: FormatSpec) -> Table:
-    """Unit-linked tables keyed by a code: one value per key and declared field.
+    """Tables keyed by a code, with one value per key and field.
 
-    Keys are exact strings (no stripping or case folding), sorted; the file holds exactly
-    the declared fields."""
+    Keys are exact strings and are sorted. A declared optional field, when present, must
+    cover every key."""
     exact(frame, ("key", "field", "value"), spec)
     frame = frame.with_columns(pl.col("key").cast(pl.String), pl.col("field").cast(pl.String))
     unique(frame, ["key", "field"], spec)
     numbers(frame, ("value",), spec)
-    fields = tuple(field_name(c) for c in spec.columns)
     present = set(frame["field"])
+    optional = tuple(c for c in spec.optional_columns if field_name(c) in present)
+    columns = (*spec.columns, *optional)
+    fields = tuple(field_name(c) for c in columns)
     if present != set(fields):
         unknown = sorted(present - set(fields))
         if unknown:
@@ -333,7 +335,7 @@ def keyed(frame: pl.DataFrame, spec: FormatSpec) -> Table:
         raise InputError(f"{spec.name}: missing key/field combination")
     pivoted = frame.pivot(on="field", index="key", values="value").sort("key")
     values = numbers(pivoted, fields, spec)
-    return table(spec, values, (key_axis("key", keys), key_axis("field", spec.columns)))
+    return table(spec, values, (key_axis("key", keys), key_axis("field", columns)))
 
 
 def year_key(frame: pl.DataFrame, spec: FormatSpec) -> Table:
