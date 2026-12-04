@@ -39,9 +39,9 @@ Environment facts carried over from the UL build:
 | Phase | Status | Branch | Worktree | Worker | Last checkpoint | Notes |
 |---|---|---|---|---|---|---|
 | P0 design and tracking | merged | feature/participating | main checkout | orchestrator | this commit | cut from main 3c94882 |
-| P1 inputs and contracts | not started | | app worktree | Claude session, Opus 5.5 | | |
+| P1 inputs and contracts | running | claude/par-p1-inputs-* | app worktree | Claude session `local_93c70e5c-3512-4af9-a61e-e10e9f66554b` (par-p1-inputs), Opus 5.5 medium | | |
 | PO workbook oracle | not started | par/po-oracle | `C:\avkwt\par-oracle` | Codex gpt-6.2-sol high | | |
-| PL engine plans | not started | | app worktree | Claude session, Opus 5.5 | | |
+| PL engine plans | running | claude/par-pl-plans-* | app worktree | Claude session `local_dc5aabbf-da64-4202-9c6c-0c2dc59449c8` (par-pl-plans), Opus 5.5 medium | | docs only |
 | P2a engine core | not started | | | Codex | | after P1, PO, PL |
 | P2b valuation | not started | | | Codex | | after P2a |
 | P3 supportability | not started | | | Codex | | after P2b |
@@ -60,3 +60,6 @@ blocked.
   workbook (35 sheets; stored results for 20 policies; full monthly grids cached for
   policy 1, scenario 1). Extracts written to `C:\avkwt\_ref\par\dump\`. Integration branch
   `feature/participating` cut from `main` at 3c94882. Design, prompts and tracker written.
+- 2026-12-04 Started in parallel: P1 (Claude session par-p1-inputs), PL (Claude session
+  par-pl-plans) and PO (Codex in `C:vkwt\par-oracle`). Merge order: P1, then PO, then PL;
+  P2a starts in Codex once all three are merged.
