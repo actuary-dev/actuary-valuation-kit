@@ -88,7 +88,8 @@ P1's style, with a validation test:
    asset share does not cover (P2a `as_estate_absorbs`, best-estimate path). Portfolio
    estate is the sum over policies. P7 holds per policy and in aggregate; P9 (estate never
    negative) is reported on the aggregate and per policy, never failed on a policy.
-6. **`estate_absorbs`.** The workbook's switch is not wired into its grid; with the shipped
+6. **`estate_absorbs`.** The workbook's switch is not wired into its grid (the PO log
+   confirms no live formula depends on it); with the shipped
    value (1, the estate bears the cost) the kernel reproduces the workbook. With 0 the
    guarantee part of the maturity cost, `maturity x q_mat x max(0, guarantee - asset share)`
    per policy in force (best estimate), moves from the estate to the shareholder: the estate
@@ -101,10 +102,13 @@ P1's style, with a validation test:
    normalised at step 1. The kernel uses `nh_capital_flat + nh_capital_ratio x driver(1)`:
    the workbook's convention is a flat amount (ratio 0); the public demo uses a ratio (flat
    0). The stress-based per-policy requirement is P4's StressCapital output; feeding it back
-   into the valuation is a question below.
+   into the valuation is a question below. The workbook's stored CRNHR differs from its live
+   formula (PO log); the live formula is the reference, and parity uses the ratio form of
+   Task 7.
 8. **TVOG is P3's.** P2b's `vif_mc` and `mcev` exclude it and are named so in the outputs
    (`vif_before_tvog`, `mcev_before_tvog`). P3 adds the TVOG and the after-TVOG figures at
-   run level.
+   run level. The workbook's live VIF deducts TVOG once; its stored VIF deducts it twice
+   (PO log). The live value is the reference.
 9. **`coverage_units` port.** P2b returns the best-estimate SA on death plus vested bonus
    times opening lives (coverage-unit basis 0) so the abstract port is satisfied; P4
    overrides it with `@override` and the switch.
@@ -450,13 +454,56 @@ Book ratios through `aggregate_ratios` (held amounts over lives, as UL). Regener
 
 **Files:** `tests/participating/parity_map.py` (extend), `tests/participating/test_kernel_parity_p2b.py`.
 
-- [ ] Map every column of this plan to the oracle (or list it with a reason). Run the
-  parity book on the central path, on one adverse path and with `equity_fall = 0.3`. Compare
-  every column, every basis, every month with `parity_check`, never relaxing. Record the
-  maxima in the log.
-- [ ] The step-0 headline figures per policy (reserve, raw GPV, SV, AS, BEL, MC liability,
-  RSM, capital, traditional VIF, PVFP, frictional cost, CRNHR, VIF before TVOG, MCEV before
-  TVOG) against the oracle's.
+The oracle API is as in the P2a plan, Task 7 (`oracle.project(policy, basis, options)`,
+`Result.monthly[sheet][column]`, the adapter `oracle_policy`, `oracle_basis`,
+`oracle_options`). This plan's sheets: `cashflows_reserving`, `cashflows_be`,
+`cashflows_mc` (one sheet per basis, unprefixed columns), `reserve`, `par_fund`,
+`solvency`, `mcev`.
+
+**Live formulas are the reference, never the workbook's stored results.** The PO log found
+that the stored BookResults values of TVOG, VIF, CRNHR and the risk adjustment disagree with
+the workbook's own live formulas (the stored VIF deducts TVOG twice). The oracle computes the
+live values; compare with `Result.book` and `Result.mcev`, never with a stored table.
+
+- [ ] Map every column of this plan in `MAP` (or list it with a reason). Examples:
+  `(liability_if, "be") -> ("cashflows_be", "liability", "value")`,
+  `(start_interest, "mc") -> ("cashflows_mc", "start_interest", "value")`,
+  `(res_raw_pp, None) -> ("reserve", "raw_reserve", "value")`,
+  `(reserve_floor_code, None) -> ("reserve", "binding", "identifier")`,
+  `(estate, None) -> ("par_fund", "estate", "value")`,
+  `(surplus_mortality, None) -> ("par_fund", "mortality_surplus", "value")`,
+  `(loss_carried_forward, None) -> ("solvency", "loss_carried_forward", "value")`,
+  `(frictional_flow, None) -> ("mcev", "friction", "value")`. Where the oracle's floor
+  code differs in encoding, map through a fixed dictionary in `parity_map.py`.
+- [ ] Run the parity book with `oracle_options` on the central path, on
+  `oracle.scenario_options(basis, months, 3, options)` (equity down) and with
+  `RunOptions(stress=7)` against the kernel's `equity_fall` equal to the basis's equity
+  stress size. Compare every mapped column, every basis, every oracle month with
+  `parity_check`, never relaxing. Record the maxima in the log.
+- [ ] **CRNHR in ratio form.** The oracle's non-hedgeable requirement at step 1 is the
+  policy's stress-based figure (`Result.risk_capital["nonhedgeable"]`); the kernel's is
+  `nh_capital_flat + nh_capital_ratio x driver(1)` (decision 7). The CRNHR and the
+  requirement run-off are linear in it, so compare `nh_requirement / nh_capital_t1` with
+  `monthly["mcev"]["nonhedgeable_requirement"] / risk_capital["nonhedgeable"]` per month,
+  and `crnhr / nh_capital_t1` with `Result.mcev["crnhr"] / risk_capital["nonhedgeable"]`
+  (value class; skip a policy whose oracle requirement is nil and say so). Columns that
+  depend on the CRNHR (`vif_before_tvog`, `mcev_before_tvog`) are compared as
+  `vif_before_tvog - crnhr` with `mcev["vif"] + mcev["tvog"] - mcev["crnhr"]`. A one-policy
+  run with `nh_capital_flat` set to the oracle's figure and ratio 0 checks the direct form
+  on three policies.
+- [ ] **VIF before TVOG.** The oracle's live `mcev["vif"]` deducts TVOG once
+  (`pvfp - friction - crnhr - tvog`); compare `vif_before_tvog` with `mcev["vif"] +
+  mcev["tvog"]` (subject to the CRNHR form above). The workbook's stored VIF, which deducts
+  TVOG twice, is not a reference; the product page says so.
+- [ ] **`estate_absorbs`.** The PO log confirms that the workbook's estate switch has no
+  live formula dependency (the oracle's `estate_on` changes nothing). Parity runs use
+  `estate_absorbs = 1` only; the value 0 is pinned by the hand cases of Tasks 3 and 5
+  (decision 6).
+- [ ] The step-0 headline figures per policy against `Result.book` (`reserve`,
+  `raw_reserve`, `surrender`, `asset_share`, `liability_be`, `liability_mc`,
+  `solvency_margin`, `capital_held`, `traditional_vif`, `pvfp`, `friction`) and
+  `Result.mcev` (`pvfp`, `friction`, the capital identity terms; `crnhr`, `vif`, `value`
+  as above).
 
 ### Task 8: Invariance and the JIT guard
 
