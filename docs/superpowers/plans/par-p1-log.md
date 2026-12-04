@@ -90,3 +90,20 @@ Next: Task 1.
     term is matured.
   - Derived-amount tolerance: 1e-9 relative plus 0.01 absolute.
 - Next: Task 5 (preparation).
+
+## Task 5: preparation — done
+
+- Files: `src/avk/products/participating/{preparation,formulas}.py` (`formulas.FIELDS`
+  spells the contract), `tests/participating/test_par_preparation.py`.
+- Test: `test_par_preparation.py` → 13 passed; `tests/participating` → 102 passed.
+- Decisions:
+  - 79 prepared fields: 33 policy fields, 25 `V_*`, 7 `B_*`, 12 `R_*`, 2 `F_*`.
+  - Integer fields (Int64): ids, codes, terms and months, Instalment_Gap,
+    Instalments_Payable, Instalments_Paid, Is_Paid_Up, Is_Revived, Mortality_Column.
+    Policy_Status and every amount, rate and feature value are Float64.
+  - `Death_Benefit_Multiple` by entry age: band 3 from `death_multiple_age_3`, band 2 from
+    `death_multiple_age_2`, else band 1.
+  - `F_expected_return` is gross of the investment expense (the net return is
+    `F_expected_return - investment_expense`, the parameter).
+  - The Parquet-in-batches parity test moves to Task 6 (it needs the run layer).
+- Next: Task 6 (skeleton, factory, registration, book generator).
