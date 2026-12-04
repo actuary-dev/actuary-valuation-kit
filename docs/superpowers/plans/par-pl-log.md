@@ -21,9 +21,11 @@ Documentation only; no source changes.
 - P1 (`claude/par-p1-inputs-c917fe`): no commit yet under `src/avk/products/participating`
   and no P1 plan file. Every plan therefore lists its assumptions about P1 names at the top
   and tells the worker to use P1's names where they differ, recording the mapping in its log.
-- PO (`par/po-oracle` in `C:\avkwt\par-oracle`): only a self-check test file and the log
-  exist; `oracle.py` is not written. The plans fix how the oracle is used (an input adapter
-  and a name map in the tests) rather than the oracle's internal names.
+- PO (`par/po-oracle` in `C:\avkwt\par-oracle`): at first only a log; on resumption the
+  oracle was complete (not merged) and matched the workbook on every monthly column for
+  policy 1. The plans now call it by its names: `project(Policy, Basis, RunOptions) ->
+  Result`, `scenario_options`, `group_inputs`, `Result.monthly[sheet][column]` and the
+  headline blocks `book`, `bonus`, `scenarios`, `risk_capital`, `mcev`, `ifrs17`.
 
 ## Decisions taken in the plans (summary; each plan states them in full)
 
