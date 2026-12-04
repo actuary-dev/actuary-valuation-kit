@@ -70,3 +70,23 @@ Next: Task 1.
     table; the two terminal scales bind as `par_bonus_scales/<field>`.
   - The fund-return check reads `investment_expense` from `product_parameters`.
 - Next: Task 4 (policy validation tests).
+
+## Task 4: policy validation — done
+
+- Files: `src/avk/products/participating/validation.py` (`ParticipatingPolicyValidator`,
+  `policy_messages`, `dated_messages`, `check_policies_against_tables`, `whole_months`),
+  `tests/participating/test_par_validation.py`.
+- Test: `test_par_validation.py` → 43 passed (23 row rules, 15 eligibility and status
+  rules, the five-name cap, the tolerance, the workbook policy-20 shape, `whole_months`).
+- Decisions:
+  - Policy-level messages end `(<n> policy(ies): P1, ..., P5, ...)`; table-wide rules
+    (missing columns or values, Product Code, Currency, nonnegative amounts) do not list
+    policies.
+  - Eligibility and status rules need the variant and regime, so they run in the adapter
+    (`check_policies_against_tables`) and raise there together, as UL.
+  - Instalments due to date = `min(ceil(duration / gap), payable)`: statuses 0 and 2 equal
+    it (a revived policy has settled its arrears), status 1 has fewer.
+  - Maturity uses `MaturityRule(adjust_day=True)`: a policy whose whole months reach the
+    term is matured.
+  - Derived-amount tolerance: 1e-9 relative plus 0.01 absolute.
+- Next: Task 5 (preparation).
