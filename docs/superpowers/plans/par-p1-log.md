@@ -38,3 +38,13 @@ Next: Task 1.
   - `features.py` reuses the unit-linked `FieldRule` and `check_rules` (no copy).
   - The policy table has 35 columns (the plan's table).
 - Next: Task 2 (formats).
+
+## Task 2: public formats — done
+
+- Files: `src/avk/inputs/public_formats.py` (`calendar_key` = `avk_calendar_key_v1`),
+  `src/avk/inputs/registry.py` (eleven PAR logical tables), `docs/inputs/public-formats.md`,
+  regenerated `docs/reference`, `tests/participating/test_par_formats.py`.
+- Tests: `test_par_formats.py` → 10 passed; `tests/regression -k "format or input"` → 72 passed.
+- Decisions: the calendar axis is `calendar_year`, starting at the first year in the file;
+  the integer-axis rules come from the binding (as the year-key reader).
+- Next: Task 3 (table rules).

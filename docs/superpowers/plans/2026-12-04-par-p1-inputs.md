@@ -73,8 +73,13 @@ declared now on the skeleton class (Term and UL precedent), so `avk check` valid
 
 ```python
 class ParticipatingProduct(Product):
-    premium_income, acquisition_cost, expense_outgo, benefit_outgo,
-    guaranteed_benefit, asset_share, coverage_units   # abstract (self, t) -> float
+    (
+        premium_income,
+        acquisition_cost,
+        expense_outgo,
+        benefit_outgo,
+    )
+    guaranteed_benefit, asset_share, coverage_units  # abstract (self, t) -> float
 ```
 
 The P1 skeleton derives from `Product` (as UL P1 did); P2a switches the composition to
