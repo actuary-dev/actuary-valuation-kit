@@ -578,38 +578,96 @@ bonus forward; `unit_pv` and `unit_pup_pv` backward; the ladder forward. The lad
 
 **Files:** `tests/participating/oracle_inputs.py`, `tests/participating/parity_map.py`.
 
-The oracle is independent: it imports nothing from `avk.model` or `avk.products`. The
-adapter is test code that reads the public input files (policies and basis, CSV or Parquet,
-with polars) and builds the oracle's policy, basis and run-option dataclasses. It may use
-`avk.inputs` readers to parse the files, never kernel modules.
+#### The oracle contract (PO, `tests/participating/oracle.py`; read its docstring first)
 
-- [ ] `oracle_inputs.py`: `oracle_policy(row, valuation_date)`, `oracle_basis(folder)`,
-  `oracle_options(scenario_paths, stress=None)` mapping every field and table to the
-  oracle's dataclasses. The fund-return path for `be` is the scenario's `par_fund_return`;
-  the central path and the risk-free forwards come from the same basis files the kernel
-  reads.
-- [ ] `parity_map.py`: a dict `(avk_column, basis) -> oracle array name` for every column in
-  this plan, with the tolerance class (`decrement` for rates and lives, `rate` for scales and
-  discount rates, `value` for amounts). Unmapped kernel columns are listed with the reason
-  (for example `as_recon`, an identity).
-- [ ] A test that every column in the contract above is either mapped or listed with a reason.
-- [ ] If the oracle lacks a quantity the workbook has (for example the market-consistent
-  ladder rungs, which the workbook only computes in collapsed form), extend the oracle from
-  this plan and the design, never from the kernel code, and record it; compare the
-  collapsed workbook quantity (closing balance, claim point, total cost) where that is all the
-  oracle has.
+The oracle is independent: it imports nothing from `avk`. Its public API:
+
+- `oracle.project(policy: Policy, basis: Basis, options: RunOptions = DEFAULT_OPTIONS) -> Result`.
+- `Policy` (frozen dataclass): `reference`, `entry_age`, `term_years`, `payment_years`,
+  `premium_mode` (instalments a year), `annual_premium`, `sum_assured`, `duration` (months),
+  `premiums_paid`, `opening_bonus`, `opening_asset_share`, `status` (`"active"`,
+  `"paid_up"`, `"revived"`), `female`, `smoker`, `mortality_rating`, `flat_extra` (per
+  mille), `flat_extra_years`, `count`, `instalments_paid`, `opening_paid_up_fraction`.
+- `Basis` (frozen dataclass): sequences `mortality` (age 1 upwards), `terminal_rates` and
+  `paid_up_terminal_rates` (completed year 0 upwards), `spot_curve` ((years, rate) pairs),
+  `lapse_rates` (policy year 1 upwards) with `ultimate_lapse`, `commission_rates` (year 1,
+  years 2 to 3, later), `gsv_premium_rates` (years 1 to 3), `fund_weights` and
+  `asset_returns` (equity first), `stress_sizes` (nine, in the order mortality level,
+  catastrophe, lapse up, lapse down, expense level, expense inflation, equity, interest up,
+  interest down), `correlations`; scalars for every other assumption (`mortality_scale`,
+  `female_setback`, `smoker_loading`, `mortality_margin`, `paid_up_lapse`,
+  `cash_surrender_fraction`, `lapse_margin`, the expense, margin and inflation fields,
+  `valuation_rate`, `tax_rate`, `hurdle_rate`, `risk_cost_rate`, `risk_unwind_rate`,
+  `contingency_rate`, `comparator_rate`, `opening_estate`, `estate_reserve_fraction`,
+  `declared_rate`, `reserving_bonus`, `be_bonus`, `mc_bonus`, the regulation fields
+  `death_premium_multiple`, `death_paid_fraction`, `paid_up_years`, `policyholder_fraction`,
+  `shareholder_multiple`, `reserve_capital_factor`, `risk_capital_factor`,
+  `capital_multiple`, `modal_factors`, the GSV anchors `gsv_middle_rate`,
+  `gsv_final_rate`, `gsv_bonus_start`, `gsv_bonus_end`, `gsv_bonus_first_year`,
+  `investment_expense`, the scenario sizes and the eligibility limits). `expected_return`
+  is a property. Its field defaults are illustrative: the adapter sets every field.
+- `RunOptions`: `fund_returns` and `inflation_additions` (monthly paths from month 0,
+  covering the horizon), `stress` (0 central, 1 to 9 as `stress_sizes`), `bonus_mode`,
+  `surrender_basis` (the SSV switch), `estate_on`, `coverage_basis`, `payout_target`,
+  `declared_rate_override`, `observation_months`, `fixed_stress_liabilities`,
+  `fixed_tvog`.
+- `oracle.scenario_options(basis, months, scenario, options)` builds path 1 to 8.
+- `Result.monthly[sheet][column]` is a list indexed by projection month from 0. Sheets:
+  `bonus`, `decrements`, `asset_share`, `paid_up`, `bonus_cost`, `surrender`,
+  `cashflows_reserving`, `reserve`, `cashflows_be`, `cashflows_mc`, `par_fund`,
+  `solvency`, `mcev`, `ifrs17`. Per-basis columns carry the prefixes `reserving_`, `be_`,
+  `mc_`. The grid ends at the policy's maturity unless `observation_months` is larger:
+  compare the kernel only on the months the oracle returns (0 to the remaining term), or
+  pass a longer `observation_months` when a test needs months past maturity.
+- Headline blocks: `Result.book`, `bonus`, `scenarios` (one row per path),
+  `risk_capital`, `mcev`, `ifrs17`, `summary`; `oracle.group_inputs(results)` for IFRS 17
+  groups.
+
+The oracle's `asset_share` sheet holds the best-estimate ladder rung by rung (unprefixed:
+`opening`, `premium`, ..., `closing`, `ladder_residual`, `maturity_paid`,
+`maturity_cost`, `estate_absorption`) and the central and market-consistent paths in the
+workbook's collapsed form (`central_opening`, `central_claim_point`,
+`central_surrender`, `central_cost`, `central_closing`, and `mc_` likewise). Compare the
+kernel's `reserving` and `mc` ladders on those five quantities (opening, claim point,
+surrender value, the total cost `sum of the cost rungs`, closing); compare every rung on
+`be`.
+
+#### Steps
+
+- [ ] `oracle_inputs.py`: `oracle_policy(row, valuation_date) -> oracle.Policy`,
+  `oracle_basis(folder) -> oracle.Basis` (every field set from the demo basis files: no
+  oracle default may survive; a test asserts it by comparing `dataclasses.fields` with the
+  set the adapter writes), `oracle_options(scenarios, path_index, stress=0, **switches) ->
+  oracle.RunOptions` taking `par_fund_return` and `expense_inflation_add` from the
+  scenario set. The adapter reads files with polars (it may use `avk.inputs` readers),
+  never kernel modules.
+- [ ] `parity_map.py`: `MAP = {(avk_column, basis): (sheet, oracle_column, tolerance_class)}`
+  for every column of this plan. Per-basis columns map to `be_x`, `reserving_x`, `mc_x`
+  (for example `(rb_vested, "be") -> ("bonus", "be_vested", "value")`,
+  `(active_end, "reserving") -> ("decrements", "reserving_active", "decrement")`,
+  `(unit_pv, "mc") -> ("asset_share", "mc_guarantee_unit", "value")`,
+  `(as_claim, "reserving") -> ("asset_share", "central_claim_point", "value")`,
+  `(sv_pp, "be") -> ("asset_share", "surrender_value", "value")`,
+  `(gsv_premium_scale, None) -> ("surrender", "gsv_premium_scale", "rate")`). mc
+  decrements map to the oracle's `be_` columns (decision 3). Unmapped kernel columns are
+  listed with the reason (an identity, a kernel helper, a column the oracle collapses).
+- [ ] A test that every column of the contract is mapped or listed with a reason.
+- [ ] If the oracle lacks a quantity, extend the oracle from this plan and the design, never
+  from the kernel code, keep its independence, and record it in the log.
 
 ### Task 8: Kernel-versus-oracle parity
 
 **Files:** `tests/participating/test_kernel_parity_p2a.py`.
 
 - [ ] Parity book (at most 40 policies): the demo generator's mechanisms (design 5.18) plus
-  the six Task 1 cases. Run the kernel once (diagnostics grids) and the oracle once per
-  policy on the same inputs. For every mapped column and basis, compare per policy and
-  month with `parity_check` (copy the UL helper into the PAR conftest) and the mapped class.
-  Never relax a tolerance; a mismatch is a defect on one side: find it, fix it, log it.
-- [ ] Repeat for a second deterministic `be` path (the equity-down path from the PO oracle's
-  definitions, or a library path if P3 is merged) and with `equity_fall = 0.3`.
+  the six Task 1 cases. Run the kernel once (diagnostics grids) and `oracle.project` once
+  per policy with `oracle_options` for the same path. For every mapped column, compare per
+  policy and month over the oracle's months with `parity_check` (copy the UL helper into the
+  PAR conftest) and the mapped class. Never relax a tolerance; a mismatch is a defect on
+  one side: find it, fix it, log it.
+- [ ] Repeat on `oracle.scenario_options` paths 3 (equity down) and 4 (crash), built for the
+  oracle and, for the kernel, as a two-path scenario file with the same monthly values; and
+  with stress 7 (equity) against `equity_fall` set to the basis's equity stress size.
 - [ ] Record each column's largest relative difference in the log.
 
 ### Task 9: Invariance, JIT guard, checks
@@ -637,11 +695,13 @@ compile time and open points for P2b.
 
 ## Questions for the maintainer (default the orchestrator takes)
 
-1. The workbook's high-inflation path changes only the fund return; the expense inflation
-   addition it names is not wired into the projection. The kernel reads
-   `expense_inflation_add` from the scenario (design 5.4). Default: keep the design; the
-   private reconciliation compares path 8 both ways and the PO log says which the stored
-   table matches.
+1. The workbook's high-inflation path changes only the fund return; the live expense
+   formulas have no link to the scenario selector, so its expense inflation addition is
+   not applied (PO log, confirmed). The live formulas are the reference: the kernel reads
+   `expense_inflation_add` from the scenario (design 5.4), and the workbook reproduction
+   (private recon, oracle parity) sets that variable to 0 on path 8. Default: keep the
+   design's variable; parity runs with the oracle's `inflation_additions` equal to the
+   kernel's path.
 2. The central and market-consistent paths take decrements, expenses (with stresses) and
    claim expense from best estimate, and the central path takes the best-estimate death
    benefit, guarantee and transfer (workbook). Default: keep.
