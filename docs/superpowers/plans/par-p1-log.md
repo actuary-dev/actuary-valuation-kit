@@ -1,0 +1,28 @@
+# PAR P1 log
+
+Plan: `docs/superpowers/plans/2026-12-04-par-p1-inputs.md`. Branch:
+`claude/par-p1-inputs-c917fe` (cut from `feature/participating` at e6f1d09).
+
+## Plan — committed
+
+Decisions taken while writing the plan (the design left them to the builder):
+
+- The skeleton derives from `Product`; `ParticipatingProduct` is added with its ports and
+  P2a switches to it (the compiler refuses an unimplemented port).
+- Duration in months counts whole months elapsed (0 for a policy written on the valuation
+  date), the workbook's convention; UL counts the start month as 1.
+- Keyed tables reuse `avk_ul_keyed_v1`, year-keyed ones `avk_ul_year_key_v1`; the declared
+  rate history needs calendar years, so a new `avk_calendar_key_v1`.
+- The terminal scales are keyed by completed years from 1 with the axis clamped below, and
+  validation requires them nil below `terminal_bonus_first_year` (≥ 1), so completed year 0
+  reads the year-1 value safely.
+- The risk-free and IFRS 17 spots are a curve by whole term years (`par_spot_rates`); the
+  workbook's knots are expanded to every whole year by the same linear rule, which then
+  reproduces its interpolation.
+- The death-benefit multiple has three entry-age bands as fields of `par_regulation`
+  (equal multiples mean no split).
+- Total premiums paid includes the modal factor (instalments x instalment), as the workbook.
+- PAR mortality reads the male column of `mortality` with a female setback
+  (`Mortality_Column` is 0 for every policy).
+
+Next: Task 1.
