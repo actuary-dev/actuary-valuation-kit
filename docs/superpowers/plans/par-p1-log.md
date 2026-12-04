@@ -154,4 +154,24 @@ Next: Task 1.
   CHANGELOG has an Unreleased entry; `docs/reference/output-columns.md` regenerated (the
   four skeleton flags).
 - Tests: `scripts/generate_reference.py --check` current; `tests/regression/test_documentation.py` 2 passed.
-- Next: Task 8 (private reconciliation inputs).
+
+
+## Task 8: private reconciliation inputs (outside the repository)
+
+- `C:\avkwt\_ref\par\recon\build_inputs.py` (not committed) reads the oracle worker's
+  private extraction and writes `recon\policies_par.csv` (19 valid policies),
+  `recon\policies_par_invalid.csv` (the eligibility-failure policy), `recon\basis\` (the
+  demo basis with every PAR table, the mortality table and the PARTICIPATING parameters
+  replaced) and `recon\valuation.json` (valuation 2026-03-31).
+- Result: `avk check` passes (19 policies, 15 tables, three bases); `avk run` completes;
+  the invalid policy fails exactly the entry-age and maturity-age rules.
+- Mapping decisions: one variant and one channel; start date = valuation date less the
+  duration in months (day clamped to the month end); paid-up Status Date = start plus the
+  instalments paid; the revived policy's Status and Revival Dates are invented (30 and 6
+  months before valuation) because the source has none; Date of Birth is one month before
+  the entry-age birthday; workbook mortality in all three sex columns, age 0 from age 1 and
+  ages past the table at 1; the single spot curve serves both `risk_free` and `ifrs17`,
+  interpolated linearly to whole years; the lapse table ends with the ultimate rate in
+  year 11; commission year 1, years 2-3 and year 4 onwards; the bonus rates per basis
+  are the brief's; the opening estate takes both the per-policy amount and the percentage
+  from the extraction (P2b decides which one the formulas read).
