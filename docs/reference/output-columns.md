@@ -438,6 +438,28 @@ Book ratio columns (held numerator / eligible lives; sign shown):
 | `MCEV_bel_pp_BE` | `bel` | `eligible_reserve_lives` | be | -1 |
 | `MCEV_ifrs_bel_pp_BE` | `ifrs_bel` | `eligible_reserve_lives` | be | 1 |
 
+## PARTICIPATING
+
+| Output | Source | Basis | Role / step |
+|---|---|---|---|
+| `Policy_Number` | `<policy number>` | - | key |
+| `Policy_Month` | `policy_month` | - | key |
+| `Calendar_Month` | `<calendar month>` | - | key |
+| `Projection_Step` | `<projection step>` | - | key |
+| `time_in_projection` | `in_projection` | - | aggregate / policy-month |
+| `time_premium_due` | `premium_due` | - | aggregate / policy-month |
+| `time_bonus_vests` | `bonus_vests` | - | aggregate / policy-month |
+| `time_maturity` | `maturity` | - | aggregate / policy-month |
+| `time_in_projection` | `in_projection` | - | seriatim step 1 |
+| `time_premium_due` | `premium_due` | - | seriatim step 1 |
+| `time_bonus_vests` | `bonus_vests` | - | seriatim step 1 |
+| `time_maturity` | `maturity` | - | seriatim step 1 |
+
+Book ratio columns (held numerator / eligible lives; sign shown):
+
+| Output | Numerator | Denominator | Basis | Sign |
+|---|---|---|---|---|
+
 ## TERM
 
 | Output | Source | Basis | Role / step |

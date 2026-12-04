@@ -142,4 +142,16 @@ Next: Task 1.
     failing shape (entry age 58, 20-year term) on the second variant, which breaks entry
     and maturity age. It is written beside the book and named by no configuration.
   - The demo configuration names every basis table except the UL ones; Projection_Term 31.
-- Next: Task 7 (documentation).
+
+
+## Task 7: documentation
+
+- `docs/products/participating.md`: purpose and status, demo commands, the policy table,
+  status codes, validation rules with message prefixes, product and regulation tables,
+  every table field with its allowed range (generated from `features.py`), the demo regime
+  constants with their verification status, scenario variables, parameters, model points,
+  clocks and flags, the demo book and what is not modelled. README mentions the product;
+  CHANGELOG has an Unreleased entry; `docs/reference/output-columns.md` regenerated (the
+  four skeleton flags).
+- Tests: `scripts/generate_reference.py --check` current; `tests/regression/test_documentation.py` 2 passed.
+- Next: Task 8 (private reconciliation inputs).
