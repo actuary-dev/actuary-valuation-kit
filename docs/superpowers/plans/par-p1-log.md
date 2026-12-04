@@ -107,3 +107,21 @@ Next: Task 1.
     `F_expected_return - investment_expense`, the parameter).
   - The Parquet-in-batches parity test moves to Task 6 (it needs the run layer).
 - Next: Task 6 (skeleton, factory, registration, book generator).
+
+## Task 6: skeleton, factory, demo book — IN PROGRESS (stopped: usage limit)
+
+- Done: `src/avk/products/participating/time.py` (clocks and flags, one return per
+  column; not yet compiled or tested). Committed as WIP.
+- Left in Task 6: skeleton `Participating(PolicyClock, PolicyFlags, Product)` in
+  `formulas.py` with every binding (keyed tables `axes=()`, `par_bonus_scales/<field>` and
+  `par_declared_rates` by Variant_Id, `par_gsv_scales` by Regime_Id, `mortality` keymap
+  `Mortality_Column`, channel tables value `rate`, curves `interest_rates`,
+  `par_fund_curves`, `par_spot_rates`, scenarios roi/vroi/reference_forward/
+  par_fund_return/expense_inflation_add, every `PARAMETERS` name as `param`);
+  `factory.py` (assumption spec as UL P1, `ParticipatingTableAssumption` kinds),
+  `output_columns.py` (`time_in_projection`, `time_premium_due`, `time_bonus_vests`,
+  `time_maturity`), register in `ProductRegistry.default()`, pyproject mypy override and
+  import-linter edges for `participating.time`/`formulas`, `participating_book.py` +
+  `generate.py` branch and CLI choice, tests (compile, check, run, other run types,
+  determinism, Parquet batches parity, invalid records).
+- Then Task 7 (docs) and Task 8 (private recon inputs), then every CLAUDE.md check.
