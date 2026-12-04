@@ -61,5 +61,5 @@ blocked.
   policy 1, scenario 1). Extracts written to `C:\avkwt\_ref\par\dump\`. Integration branch
   `feature/participating` cut from `main` at 3c94882. Design, prompts and tracker written.
 - 2026-12-04 Started in parallel: P1 (Claude session par-p1-inputs), PL (Claude session
-  par-pl-plans) and PO (Codex in `C:vkwt\par-oracle`). Merge order: P1, then PO, then PL;
+  par-pl-plans) and PO (Codex in `C:\avkwt\par-oracle`). Merge order: P1, then PO, then PL;
   P2a starts in Codex once all three are merged.
