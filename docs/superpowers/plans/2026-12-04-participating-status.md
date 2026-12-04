@@ -39,10 +39,10 @@ Environment facts carried over from the UL build:
 | Phase | Status | Branch | Worktree | Worker | Last checkpoint | Notes |
 |---|---|---|---|---|---|---|
 | P0 design and tracking | merged | feature/participating | main checkout | orchestrator | this commit | cut from main 3c94882 |
-| P1 inputs and contracts | running | claude/par-p1-inputs-* | app worktree | Claude session `local_93c70e5c-3512-4af9-a61e-e10e9f66554b` (par-p1-inputs), Opus 5.5 medium | | |
+| P1 inputs and contracts | merged | claude/par-p1-inputs-c917fe | app worktree | Claude session `local_93c70e5c-3512-4af9-a61e-e10e9f66554b` (par-p1-inputs), Opus 5.5 medium | cb24f72 (merge 5271488) | fixes 8cf3482, 58ed2c9, b344408 |
 | PO workbook oracle | merged | par/po-oracle | `C:\avkwt\par-oracle` (full clone) | Codex gpt-6.2-sol high | ca50279 (merge ea4d905) | private runner `_private/reconcile.py` in the clone |
 | PL engine plans | merged | claude/par-pl-plans-9c345d | app worktree | Claude session `local_dc5aabbf-da64-4202-9c6c-0c2dc59449c8` (par-pl-plans), Opus 5.5 medium | 7f6ae9c (merge 674cc70) | four plans; design amendments 191a60a |
-| P2a engine core | not started | | | Codex | | after P1, PO, PL |
+| P2a engine core | running | par/p2a-engine | `C:\avkwt\par-p2a` (full clone, cut at b344408) | Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-p2a.md` | | log `C:\avkwt\logs\par-p2a-*` |
 | P2b valuation | not started | | | Codex | | after P2a |
 | P3 supportability | not started | | | Codex | | after P2b |
 | P4 IFRS 17 and stress | not started | | | Codex | | after P2b; may run beside P3 |
@@ -114,3 +114,20 @@ blocked.
   differences left are blocks the workbook stores as values for policy 1 (the eight-path
   scenario table on BonusDeclaration) when another policy is selected, and six t = 0 cells
   that hold the text "0".
+- 2026-12-04 P1 merged (cb24f72, merge 5271488). It adds the `ParticipatingProduct` family
+  ports, the `participating` package (bindings, features, formats for `policies_par` and
+  eleven PAR tables, validation of every eligibility and status rule, vectorised
+  preparation, factory, a skeleton exposing the clocks and flags), the invented demo basis
+  and book (`avk demo generate --product PARTICIPATING`), `docs/products/participating.md`,
+  and the private reconciliation inputs in `C:\avkwt\_ref\par\recon\` (19 valid policies
+  pass `avk check` and `avk run`; policy 20 fails exactly entry age and maturity age).
+  Session's run: 848 passed, every CLAUDE.md check passed; existing saved tables
+  untouched. Review fixes on the merge:
+  - two field descriptions reworded (close to the workbook's wording);
+  - PO made `tests/participating` a package, so P1's `from conftest import` lines resolved
+    to the top-level conftest; they now import relatively, which also keeps the PAR and
+    UL `oracle` modules apart.
+  Orchestrator's run in a clean clone: ruff, format, mypy, 14 import contracts, reference
+  check passed; PAR, UL demo-basis, UL oracle and documentation tests 131 passed. The full
+  default suite on the merged tree is P2a's first step (baseline).
+- 2026-12-04 P2a started in Codex (`C:\avkwt\par-p2a`, cut at b344408).
