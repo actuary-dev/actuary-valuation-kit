@@ -48,3 +48,25 @@ Next: Task 1.
 - Decisions: the calendar axis is `calendar_year`, starting at the first year in the file;
   the integer-axis rules come from the binding (as the year-key reader).
 - Next: Task 3 (table rules).
+
+## Task 3: table rules and the invented demo basis — done
+
+- Files: `src/avk/products/participating/validation.py` (`check_tables`; the policy rules
+  of Task 4 are written in the same module), `src/avk/demo/participating.py` (invented
+  basis, `par_basis`, `parameter_rows`), `src/avk/demo/generate.py` (writes the PAR tables
+  and parameter rows; keeps PAR tables out of every other product's configs, UL included),
+  eleven new `examples/demo/basis/*par*.csv` files and 35 appended rows of
+  `product_parameters.csv`, `tests/participating/conftest.py`,
+  `tests/participating/test_par_tables.py`.
+- Test: `test_par_tables.py` → 24 passed (one per rule plus the demo passing).
+- Decisions:
+  - The demo basis moved forward from Task 6 because the table tests mutate it.
+  - Only the new files and the appended parameter rows were copied into
+    `examples/demo/basis`; the shared mortality and morbidity files regenerate with
+    last-digit `exp()` differences on Windows (known since UL P1) and were left as committed.
+  - The demo basis uses plain arithmetic only (no `exp`), so its files are identical on
+    every platform.
+  - `par_gsv_scales`, `par_declared_rates` are single-field bindings named by the logical
+    table; the two terminal scales bind as `par_bonus_scales/<field>`.
+  - The fund-return check reads `investment_expense` from `product_parameters`.
+- Next: Task 4 (policy validation tests).
