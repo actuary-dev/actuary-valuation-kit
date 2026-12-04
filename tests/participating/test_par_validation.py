@@ -2,7 +2,7 @@
 
 import polars as pl
 import pytest
-from conftest import VALUATION, frame, policy, valid_rows
+from .conftest import VALUATION, frame, policy, valid_rows
 
 from avk.products.participating.validation import (
     ParticipatingPolicyValidator,

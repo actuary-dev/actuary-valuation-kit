@@ -6,7 +6,7 @@ from datetime import date
 import numpy as np
 import polars as pl
 import pytest
-from conftest import VALUATION, valid_book
+from .conftest import VALUATION, valid_book
 
 from avk.products.participating import features
 from avk.products.participating.bindings import CODE, POLICY_TABLE

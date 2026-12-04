@@ -5,7 +5,7 @@ from datetime import date
 
 import polars as pl
 import pytest
-from conftest import load_tables
+from .conftest import load_tables
 
 from avk.cli import main
 from avk.demo.generate import PRODUCTS, generate
