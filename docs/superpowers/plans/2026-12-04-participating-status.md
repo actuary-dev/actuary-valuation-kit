@@ -42,8 +42,8 @@ Environment facts carried over from the UL build:
 | P1 inputs and contracts | merged | claude/par-p1-inputs-c917fe | app worktree | Claude session `local_93c70e5c-3512-4af9-a61e-e10e9f66554b` (par-p1-inputs), Opus 5.5 medium | cb24f72 (merge 5271488) | fixes 8cf3482, 58ed2c9, b344408 |
 | PO workbook oracle | merged | par/po-oracle | `C:\avkwt\par-oracle` (full clone) | Codex gpt-6.2-sol high | ca50279 (merge ea4d905) | private runner `_private/reconcile.py` in the clone |
 | PL engine plans | merged | claude/par-pl-plans-9c345d | app worktree | Claude session `local_dc5aabbf-da64-4202-9c6c-0c2dc59449c8` (par-pl-plans), Opus 5.5 medium | 7f6ae9c (merge 674cc70) | four plans; design amendments 191a60a |
-| P2a engine core | running | par/p2a-engine | `C:\avkwt\par-p2a` (full clone, cut at b344408) | Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-p2a.md` | | log `C:\avkwt\logs\par-p2a-*` |
-| P2b valuation | not started | | | Codex | | after P2a |
+| P2a engine core | merged | par/p2a-engine | `C:\avkwt\par-p2a` (full clone, cut at b344408) | Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-p2a.md` | fece648, be42b44 (merges 0e64990, 349e39c) | log `par-p2a-log.md` |
+| P2b valuation | running | par/p2b-valuation | `C:\avkwt\par-p2b` (full clone, cut at 349e39c) | Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-p2b.md` | | log `C:\avkwt\logs\par-p2b-*` |
 | P3 supportability | not started | | | Codex | | after P2b |
 | P4 IFRS 17 and stress | not started | | | Codex | | after P2b; may run beside P3 |
 | PR private reconciliation | not started | | | orchestrator | | after P2b, again after P4 |
@@ -131,3 +131,22 @@ blocked.
   check passed; PAR, UL demo-basis, UL oracle and documentation tests 131 passed. The full
   default suite on the merged tree is P2a's first step (baseline).
 - 2026-12-04 P2a started in Codex (`C:\avkwt\par-p2a`, cut at b344408).
+- 2026-12-04 P2a merged (fece648, merge 0e64990). The engine core: clocks, bonus
+  roll-forward on three bases, decrements with lapse without value and paid-up conversion,
+  the paid-up stock, the unit-guarantee present value and the 90:10 declaration cost,
+  surrender values (GSV, SSV by switch, which binds), and the asset share on the central,
+  selected and market-consistent paths, with the asset-share and guaranteed-benefit ports.
+  357 columns, cold compile 15 s. Parity with the oracle on every column through one month
+  past maturity: 27 invented policies (central, two supplied paths, equity stress) and the
+  19 valid workbook policies (private). Largest relative differences 2.1e-14 except
+  meaningless maturity-month intermediate rungs, which follow the workbook's reciprocal
+  survivor spread (relative 1e-14 there too). Batch sizes 1/7/40 and threads 1/4 bitwise;
+  JIT off passes. Shared changes: an optional field in keyed tables (the derived bonus rate,
+  required only when a variant uses bonus mode 1) and an `interest_shift` case parameter.
+  Codex: baseline 853 passed on the merged tree, final 890 passed; every check passed;
+  saved tables untouched. Orchestrator re-ran static checks and the 157 PAR tests.
+  Orchestrator slip: a mangled `--basetemp` path put 915 pytest output files (invented
+  demo data and `C:\avkwt` paths only) into the P2a commit, which was pushed; removed in
+  be42b44 (merge 349e39c). They stay in this branch's history: squash-merge the final PR
+  or rewrite the branch with the maintainer's agreement.
+- 2026-12-04 P2b started in Codex (`C:\avkwt\par-p2b`, cut at 349e39c).
