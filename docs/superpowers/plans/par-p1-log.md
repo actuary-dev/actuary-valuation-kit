@@ -26,3 +26,15 @@ Decisions taken while writing the plan (the design left them to the builder):
   (`Mortality_Column` is 0 for every policy).
 
 Next: Task 1.
+
+## Task 1: family ports, constants and field catalogue — done
+
+- Files: `src/avk/model/lang.py` (`ParticipatingProduct`), `src/avk/products/participating/
+  {__init__,bindings,features}.py`, `tests/participating/test_par_catalogue.py`.
+- Test: `uv run pytest tests/participating/test_par_catalogue.py -q` → 12 passed.
+- Decisions:
+  - Test files are prefixed `test_par_` (no `__init__.py` in test folders; basenames must
+    stay unique across `tests/`).
+  - `features.py` reuses the unit-linked `FieldRule` and `check_rules` (no copy).
+  - The policy table has 35 columns (the plan's table).
+- Next: Task 2 (formats).
