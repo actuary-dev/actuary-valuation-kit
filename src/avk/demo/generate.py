@@ -11,7 +11,8 @@ import numpy as np
 import polars as pl
 import yaml  # type: ignore[import-untyped]
 
-from avk.demo import unit_linked, unit_linked_book
+from avk.demo import participating, participating_book, unit_linked, unit_linked_book
+from avk.products.participating.bindings import CODE as PAR_CODE
 from avk.products.unit_linked.bindings import CODE as UL_CODE
 from avk.runtime.errors import ConfigError
 
@@ -233,10 +234,12 @@ def basis(folder: Path, *, interest_years: int = HORIZON + 1) -> dict[str, dict[
                 "renewal_premium_expense_after_payment_term": float(product == "CREDIT_LIFE"),
             }.items()
         ]
-        + unit_linked.parameter_rows(),
+        + unit_linked.parameter_rows()
+        + participating.parameter_rows(),
         "parameters",
     )
     unit_linked.ul_basis(put, mortality)
+    participating.par_basis(put, years=max(participating.YEARS, interest_years))
     pl.DataFrame(
         [
             {"cohort": str(cohort), "month": f"{y}-{m:02}", "value": (1.035 ** (1.0 / 12)) - 1}
@@ -390,16 +393,32 @@ def generate(folder: Path, product: str, count: int, seed: int, *, features: boo
             folder,
             count,
             seed,
-            basis(folder / "basis", interest_years=horizon + 1),
+            {
+                name: location
+                for name, location in basis(folder / "basis", interest_years=horizon + 1).items()
+                if name not in participating.TABLES
+            },
             horizon,
             features=features,
         )
     if features:
         raise ConfigError("--features requires --product UNIT_LINKED")
+    if product == PAR_CODE:
+        return participating_book.generate_par(
+            folder,
+            count,
+            seed,
+            {
+                name: location
+                for name, location in basis(folder / "basis").items()
+                if name not in unit_linked.TABLES
+            },
+            HORIZON,
+        )
     locations = {
         name: location
         for name, location in basis(folder / "basis").items()
-        if name not in unit_linked.TABLES
+        if name not in unit_linked.TABLES and name not in participating.TABLES
     }
     policies = book(product, count, seed)
     path = folder / "policies.csv"
@@ -528,7 +547,7 @@ def _positive_count(raw: str) -> int:
 
 def add_generate_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("folder", type=Path)
-    parser.add_argument("--product", required=True, choices=(*PRODUCTS, UL_CODE))
+    parser.add_argument("--product", required=True, choices=(*PRODUCTS, UL_CODE, PAR_CODE))
     parser.add_argument("--count", type=_positive_count, default=10000)
     parser.add_argument("--seed", type=int, default=209)
     parser.add_argument(

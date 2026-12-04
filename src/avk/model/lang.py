@@ -118,6 +118,38 @@ class UnitLinkedProduct(Product):
         """Expected value of the closing funds across policy states."""
 
 
+class ParticipatingProduct(Product):
+    """Participating (with-profits) family: cashflow, guarantee and asset-share ports."""
+
+    @abstractmethod
+    def premium_income(self, t: float) -> float:
+        """Premiums received for opening premium-paying lives."""
+
+    @abstractmethod
+    def acquisition_cost(self, t: float) -> float:
+        """Commission and acquisition expenses."""
+
+    @abstractmethod
+    def expense_outgo(self, t: float) -> float:
+        """Maintenance and claim expenses."""
+
+    @abstractmethod
+    def benefit_outgo(self, t: float) -> float:
+        """Death, surrender and maturity benefits, bonuses included when paid."""
+
+    @abstractmethod
+    def guaranteed_benefit(self, t: float) -> float:
+        """Sum assured plus vested reversionary bonus, per policy in force."""
+
+    @abstractmethod
+    def asset_share(self, t: float) -> float:
+        """Retrospective asset share per policy in force at the end of the month."""
+
+    @abstractmethod
+    def coverage_units(self, t: float) -> float:
+        """Quantity of service provided, for IFRS 17."""
+
+
 class RiderProduct(Product):
     """Rider family: benefits, premiums, insured events and coverage units."""
 

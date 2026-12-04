@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Add the PARTICIPATING input contract: policy table `policies_par`, variant, bonus-rate,
+  regulation, fund-mix, bonus-scale, GSV-scale and declared-rate tables (new format
+  `avk_calendar_key_v1`), fund and spot curves, the scenario variables `par_fund_return`
+  and `expense_inflation_add`, validation of every eligibility and status rule before
+  projection, model points, the `ParticipatingProduct` family ports, a skeleton
+  Valuation product reporting the projection clocks and flags, and an invented demo
+  basis and book.
 - Speed up StressCapital without changing a number. Unless diagnostics are requested,
   each run compiles a kernel restricted to the capital sources and the columns they
   read, and projects several 1,024-policy blocks per call so every thread works. The

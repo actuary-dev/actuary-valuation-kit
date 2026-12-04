@@ -1,0 +1,555 @@
+"""Invented participating demo book: fixed archetypes for every mechanism of design 5.18,
+random policies within the eligibility limits, and one invalid record per rule.
+
+History is derived, not drawn: instalments paid follow the duration and status, vested
+bonus compounds the declared rate of each anniversary's calendar year, and the opening
+asset share accumulates each instalment net of commission and expenses at the historic
+fund return (then times Asset Share Scaling). Everything is vectorised over policies; the
+loops run over anniversaries and instalments.
+"""
+
+import json
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import polars as pl
+
+from avk.demo.participating import (
+    FIRST_DECLARATION,
+    LAST_DECLARATION,
+    PARAMETERS,
+    VARIANTS,
+    commission_rate,
+    declared_rate,
+)
+from avk.products.participating.bindings import CODE, MODES, POLICY_TABLE
+
+VALUATION = date(2025, 12, 31)
+VARIANT_NAMES = tuple(VARIANTS)
+CHANNEL_COMMISSION = (1.0, 0.8)
+COST_OF_COVER = 0.002  # invented annual charge on the sum assured in the derived asset share
+
+# Archetypes (design 5.18): purpose, variant index, start, age, gender, smoker, term,
+# ppt, frequency, AP, SA, status, instalments paid when paid-up, scaling, extras.
+Archetype = tuple[str, int, str, int, str, str, int, int, int, float, float, int, int, float]
+ARCHETYPES: tuple[Archetype, ...] = (
+    ("new business", 0, "2025-12-31", 35, "M", "NS", 20, 20, 1, 90000, 1000000, 0, 0, 1.0),
+    (
+        "105% of premiums floor",
+        0,
+        "2024-12-31",
+        40,
+        "M",
+        "NS",
+        15,
+        15,
+        1,
+        200000,
+        1400000,
+        0,
+        0,
+        1.0,
+    ),
+    ("7x AP floor", 0, "2023-12-31", 45, "M", "NS", 12, 12, 1, 100000, 600000, 0, 0, 1.0),
+    ("completed years 9", 0, "2016-12-31", 30, "F", "NS", 20, 20, 1, 106000, 1200000, 0, 0, 1.0),
+    ("completed years 11", 0, "2014-12-31", 38, "F", "NS", 20, 20, 1, 142000, 1600000, 0, 0, 1.0),
+    (
+        "limited pay after its term",
+        0,
+        "2013-12-31",
+        36,
+        "M",
+        "NS",
+        20,
+        10,
+        1,
+        196000,
+        1500000,
+        0,
+        0,
+        1.0,
+    ),
+    ("paid-up early", 0, "2016-12-31", 34, "M", "NS", 20, 20, 1, 86000, 960000, 1, 4, 1.0),
+    ("paid-up late", 0, "2007-06-30", 40, "F", "NS", 20, 20, 1, 117000, 1300000, 1, 12, 1.0),
+    ("duration 18 months", 0, "2024-06-30", 33, "M", "NS", 20, 20, 1, 81000, 900000, 0, 0, 1.0),
+    ("SSV crossover", 0, "2021-12-31", 37, "M", "NS", 20, 20, 1, 125000, 1400000, 0, 0, 1.0),
+    ("maximum entry age", 0, "2020-12-31", 60, "M", "NS", 15, 15, 1, 166000, 1500000, 0, 0, 1.0),
+    (
+        "minimum age, maximum term",
+        0,
+        "2025-12-31",
+        18,
+        "F",
+        "NS",
+        30,
+        30,
+        1,
+        57000,
+        750000,
+        0,
+        0,
+        1.0,
+    ),
+    ("monthly mode", 0, "2019-12-31", 31, "M", "NS", 20, 20, 12, 64000, 720000, 0, 0, 1.0),
+    (
+        "asset share below guarantee",
+        0,
+        "2012-12-31",
+        44,
+        "M",
+        "NS",
+        20,
+        20,
+        1,
+        138000,
+        1500000,
+        0,
+        0,
+        0.62,
+    ),
+    (
+        "asset share above guarantee",
+        0,
+        "2011-12-31",
+        29,
+        "F",
+        "NS",
+        20,
+        20,
+        1,
+        113000,
+        1275000,
+        0,
+        0,
+        1.28,
+    ),
+    ("revived", 0, "2017-12-31", 39, "M", "NS", 20, 20, 1, 100000, 1100000, 2, 0, 1.0),
+    (
+        "second variant, half-yearly, smoker",
+        1,
+        "2018-12-31",
+        32,
+        "M",
+        "S",
+        20,
+        20,
+        2,
+        134000,
+        1500000,
+        0,
+        0,
+        1.0,
+    ),
+    (
+        "second variant, quarterly, limited 5",
+        1,
+        "2022-12-31",
+        40,
+        "F",
+        "NS",
+        15,
+        5,
+        4,
+        300000,
+        2500000,
+        0,
+        0,
+        1.0,
+    ),
+    (
+        "quarterly, long duration",
+        0,
+        "2010-12-31",
+        42,
+        "M",
+        "NS",
+        25,
+        25,
+        4,
+        150000,
+        1800000,
+        0,
+        0,
+        1.0,
+    ),
+    (
+        "second variant, limited 10 after its term",
+        1,
+        "2014-06-30",
+        50,
+        "M",
+        "NS",
+        20,
+        10,
+        1,
+        180000,
+        1600000,
+        0,
+        0,
+        1.0,
+    ),
+)
+# Archetype extras: (index, column, value).
+EXTRAS = (
+    (10, "EMR", 1.5),
+    (10, "Underwriting Class", 1),
+    (13, "Flat Extra", 1.5),
+    (13, "Flat Extra Term (Years)", 5),
+    (13, "Underwriting Class", 1),
+    (19, "Distribution Channel", 1),
+)
+REVIVED_STATUS_MONTHS, REVIVED_REVIVAL_MONTHS = 30, 6  # months before the valuation date
+
+
+def _months_back(months: np.ndarray) -> pl.Series:
+    """Valuation date less whole months (month ends clip): whole months elapsed = months."""
+    frame = pl.DataFrame({"months": months.astype(np.int64)})
+    return frame.select(
+        pl.lit(VALUATION)
+        .dt.offset_by(pl.lit("-") + pl.col("months").cast(pl.String) + "mo")
+        .alias("start")
+    ).to_series()
+
+
+def _random_part(count: int, seed: int) -> pl.DataFrame:
+    rng = np.random.default_rng(np.random.SeedSequence([seed, 6]))
+    variant = (rng.random(count) < 0.2).astype(np.int64)  # 20% the second variant
+    limits = {
+        k: np.array([VARIANTS[v][k] for v in VARIANT_NAMES])[variant]
+        for k in VARIANTS[VARIANT_NAMES[0]]
+    }
+    age = rng.integers(limits["min_entry_age"], limits["max_entry_age"] + 1)
+    longest = np.minimum(limits["max_term"], limits["max_maturity_age"] - age)
+    term = rng.integers(limits["min_term"], longest + 1)
+    limited = np.stack([limits[f"limited_ppt_{k}"] for k in range(1, 5)], axis=1)
+    usable = (limited > 0) & (limited < term[:, None])
+    pick = rng.integers(0, 4, count)
+    chosen = limited[np.arange(count), pick]
+    ppt = np.where((rng.random(count) < 0.3) & usable[np.arange(count), pick], chosen, term)
+    frequency = rng.choice(np.array([1, 2, 4, 12]), count, p=[0.5, 0.15, 0.15, 0.2])
+    minimum = np.select(
+        [frequency == f for f in MODES],
+        [limits[f"min_premium_{m}"] for m in MODES.values()],
+    )
+    premium = np.maximum(np.round(rng.uniform(20000, 400000, count), -3), minimum)
+    sum_assured = np.maximum(
+        np.round(premium * rng.uniform(5, 25, count), -4), limits["min_sum_assured"]
+    )
+    available = np.minimum(term * 12 - 1, (VALUATION.year - FIRST_DECLARATION) * 12 + 11)
+    duration = np.floor(rng.random(count) * (available + 1)).astype(np.int64)
+    gap = 12 // frequency
+    due = np.minimum(np.ceil(duration / gap).astype(np.int64), frequency * ppt)
+    draw = rng.random(count)
+    can_pay_up = due > 2 * frequency
+    status = np.where(
+        can_pay_up & (draw < 0.04), 1, np.where((duration >= 36) & (draw > 0.98), 2, 0)
+    )
+    paid_up = np.floor(2 * frequency + rng.random(count) * np.maximum(due - 2 * frequency, 0))
+    scaling = np.select([draw < 0.06, draw > 0.94], [0.7, 1.25], 1.0)
+    extra = rng.random(count)
+    emr = np.select([extra < 0.03, extra < 0.05], [1.5, 1.25], 1.0)
+    return pl.DataFrame(
+        {
+            "variant": variant,
+            "duration": duration,
+            "age": age,
+            "gender": np.where(rng.random(count) < 0.5, "M", "F"),
+            "smoker": np.where(rng.random(count) < 0.15, "S", "NS"),
+            "term": term,
+            "ppt": ppt,
+            "frequency": frequency,
+            "premium": premium.astype(np.float64),
+            "sum_assured": sum_assured.astype(np.float64),
+            "status": status,
+            "paid_up_after": np.where(status == 1, paid_up, 0).astype(np.int64),
+            "scaling": scaling,
+            "EMR": emr,
+            "Underwriting Class": (emr > 1).astype(np.int64),
+            "Flat Extra": np.where(extra > 0.97, 2.0, 0.0),
+            "Flat Extra Term (Years)": np.where(extra > 0.97, 5, 0),
+            "Distribution Channel": (rng.random(count) < 0.3).astype(np.int64),
+            "Profitability Group": rng.integers(0, 3, count),
+        }
+    )
+
+
+def _archetype_part() -> pl.DataFrame:
+    columns: dict[str, list[Any]] = {
+        name: []
+        for name in (
+            "variant",
+            "duration",
+            "age",
+            "gender",
+            "smoker",
+            "term",
+            "ppt",
+            "frequency",
+            "premium",
+            "sum_assured",
+            "status",
+            "paid_up_after",
+            "scaling",
+        )
+    }
+    for (
+        _,
+        variant,
+        start,
+        age,
+        gender,
+        smoker,
+        term,
+        ppt,
+        freq,
+        ap,
+        sa,
+        status,
+        k,
+        scale,
+    ) in ARCHETYPES:
+        begin = date.fromisoformat(start)
+        months = (
+            (VALUATION.year - begin.year) * 12
+            + VALUATION.month
+            - begin.month
+            - (begin.day > VALUATION.day)
+        )
+        for name, value in zip(
+            columns,
+            (
+                variant,
+                months,
+                age,
+                gender,
+                smoker,
+                term,
+                ppt,
+                freq,
+                float(ap),
+                float(sa),
+                status,
+                k,
+                scale,
+            ),
+            strict=True,
+        ):
+            columns[name].append(value)
+    frame = pl.DataFrame(columns).with_columns(
+        pl.lit(1.0).alias("EMR"),
+        pl.lit(0, dtype=pl.Int64).alias("Underwriting Class"),
+        pl.lit(0.0).alias("Flat Extra"),
+        pl.lit(0, dtype=pl.Int64).alias("Flat Extra Term (Years)"),
+        pl.lit(0, dtype=pl.Int64).alias("Distribution Channel"),
+        pl.lit(1, dtype=pl.Int64).alias("Profitability Group"),
+    )
+    for index, column, value in EXTRAS:
+        values = frame[column].to_list()
+        values[index] = value
+        frame = frame.with_columns(pl.Series(column, values, dtype=frame.schema[column]))
+    return frame
+
+
+def _history(book: pl.DataFrame) -> pl.DataFrame:
+    """Derived instalments, premiums, vested bonus and asset share (vectorised)."""
+    variant = book["variant"].to_numpy()
+    duration = book["duration"].to_numpy()
+    frequency = book["frequency"].to_numpy()
+    gap = 12 // frequency
+    payable = frequency * book["ppt"].to_numpy()
+    status = book["status"].to_numpy()
+    premium = book["premium"].to_numpy()
+    sum_assured = book["sum_assured"].to_numpy()
+    modal = np.select(
+        [frequency == f for f in MODES],
+        [
+            np.array([VARIANTS[v][f"modal_factor_{m}"] for v in VARIANT_NAMES])[variant]
+            for m in MODES.values()
+        ],
+    )
+    instalment = premium * modal / frequency
+    due = np.minimum(np.ceil(duration / gap).astype(np.int64), payable)
+    paid = np.where(status == 1, book["paid_up_after"].to_numpy(), due)
+    start_year = book["start"].dt.year().to_numpy()
+    rates = np.array(
+        [
+            [declared_rate(v, y) for y in range(FIRST_DECLARATION, LAST_DECLARATION + 1)]
+            for v in VARIANT_NAMES
+        ]
+    )
+    guaranteed = sum_assured.copy()
+    cover_end = np.where(status == 1, paid * gap, duration)  # paid-up: no bonus after cessation
+    for j in range(1, int(duration.max()) // 12 + 1):  # over anniversaries
+        vests = (12 * j <= duration) & (12 * j <= cover_end)
+        year = np.clip(start_year + j, FIRST_DECLARATION, LAST_DECLARATION) - FIRST_DECLARATION
+        guaranteed = np.where(vests, guaranteed * (1 + rates[variant, year]), guaranteed)
+    growth = 1 + PARAMETERS["historic_fund_return"]
+    channel = book["Distribution Channel"].to_numpy()
+    asset = np.zeros(book.height)
+    for i in range(int(paid.max()) if book.height else 0):  # over instalments
+        months = i * gap
+        rate = np.array([commission_rate(int(y)) for y in range(1, 41)])[
+            np.minimum(months // 12, 39)
+        ]
+        net = instalment * (1 - rate * np.array(CHANNEL_COMMISSION)[channel])
+        asset += np.where(i < paid, net * growth ** ((duration - months) / 12), 0.0)
+    for y in range(1, int(duration.max()) // 12 + 2):  # over policy years begun
+        begun = 12 * (y - 1) < duration
+        charge = PARAMETERS["maintenance_expense_pa"] + COST_OF_COVER * sum_assured
+        asset -= np.where(begun, charge * growth ** ((duration - 12 * (y - 1)) / 12), 0.0)
+    acquisition = (
+        PARAMETERS["acquisition_expense_fixed"] + PARAMETERS["acquisition_expense_pct_ap"] * premium
+    )
+    asset -= np.where(duration > 0, acquisition * growth ** (duration / 12), 0.0)
+    asset = np.round(np.maximum(asset, 0.0) * book["scaling"].to_numpy(), 2)
+    return book.with_columns(
+        pl.Series("Instalments Paid", paid.astype(np.int64)),
+        pl.Series("Premiums Paid To Date", paid * instalment),
+        pl.Series("Vested Reversionary Bonus", np.round(guaranteed - sum_assured, 2)),
+        pl.Series("Opening Asset Share", asset),
+        pl.Series("Paid Up Sum Assured", np.where(status == 1, sum_assured * paid / payable, 0.0)),
+        pl.Series("_cessation_months", paid * gap),
+    )
+
+
+def _columns(book: pl.DataFrame, prefix: str) -> pl.DataFrame:
+    """The `policies_par` columns, in contract order."""
+    start = pl.col("start")
+    birth = start.dt.offset_by(pl.lit("-") + pl.col("age").cast(pl.String) + "y").dt.offset_by(
+        "-100d"
+    )
+    status = pl.col("status")
+    revived_status = pl.lit(VALUATION).dt.offset_by(f"-{REVIVED_STATUS_MONTHS}mo")
+    revival = pl.lit(VALUATION).dt.offset_by(f"-{REVIVED_REVIVAL_MONTHS}mo")
+    cessation = start.dt.offset_by(pl.col("_cessation_months").cast(pl.String) + "mo")
+    return book.with_row_index("_n", offset=1).select(
+        (pl.lit(prefix) + pl.col("_n").cast(pl.String).str.zfill(7)).alias("Policy Number"),
+        pl.lit(CODE).alias("Product Code"),
+        pl.col("variant").replace_strict(dict(enumerate(VARIANT_NAMES))).alias("Product Variant"),
+        pl.lit(VALUATION.isoformat()).alias("Valuation Date"),
+        start.dt.to_string("%Y-%m-%d").alias("Policy Start Date"),
+        pl.col("term").alias("Policy Term (Years)"),
+        pl.col("ppt").alias("Premium Payment Term (Years)"),
+        pl.col("frequency").alias("Premium Frequency"),
+        pl.col("premium").alias("Annualised Premium"),
+        pl.col("sum_assured").alias("Sum Assured"),
+        pl.col("Distribution Channel"),
+        pl.lit("INR").alias("Currency"),
+        birth.dt.to_string("%Y-%m-%d").alias("Date of Birth"),
+        pl.col("age").alias("Age at Policy Start"),
+        pl.col("gender").alias("Gender"),
+        pl.col("smoker").alias("Smoking Status"),
+        pl.col("Underwriting Class"),
+        pl.col("EMR"),
+        pl.col("Flat Extra"),
+        pl.col("Flat Extra Term (Years)"),
+        status.alias("Policy Status"),
+        pl.when(status == 1)
+        .then(cessation)
+        .when(status == 2)
+        .then(revived_status)
+        .otherwise(start)
+        .dt.to_string("%Y-%m-%d")
+        .alias("Status Date"),
+        pl.when(status == 2).then(revival.dt.to_string("%Y-%m-%d")).alias("Revival Date"),
+        pl.col("Paid Up Sum Assured"),
+        pl.col("Premiums Paid To Date"),
+        pl.col("Instalments Paid"),
+        pl.col("Vested Reversionary Bonus"),
+        pl.col("Opening Asset Share"),
+        pl.col("scaling").alias("Asset Share Scaling"),
+        pl.lit("PAR").alias("Portfolio"),
+        start.dt.year().cast(pl.Int64).alias("Issue Cohort"),
+        pl.col("Profitability Group"),
+        pl.when(start.dt.year() < 2023).then(2).otherwise(0).alias("Transition Approach"),
+        pl.lit("VFA").alias("Measurement Model"),
+        pl.lit("AVK Life").alias("Legal Entity"),
+    )
+
+
+def _with_start(book: pl.DataFrame) -> pl.DataFrame:
+    return book.with_columns(_months_back(book["duration"].to_numpy()).alias("start"))
+
+
+def par_book(count: int, seed: int) -> pl.DataFrame:
+    """`count` valid policies: the archetypes first (as many as fit), then random ones."""
+    fixed = _archetype_part().head(count)
+    parts = [fixed]
+    if count > fixed.height:
+        parts.append(_random_part(count - fixed.height, seed))
+    book = pl.concat(parts, how="diagonal_relaxed")
+    return _columns(_history(_with_start(book)), "PAR")
+
+
+# Invalid records: (rule fragment, archetype index, overrides). Each breaks one rule only.
+INVALID: tuple[tuple[str, int, dict[str, Any]], ...] = (
+    (
+        "Age at Policy Start must lie within the variant's entry ages",
+        10,
+        {"age": 61, "term": 10, "ppt": 10},
+    ),
+    ("must not exceed the variant's max_maturity_age", 10, {"term": 16, "ppt": 16}),
+    (
+        "Policy Term (Years) must lie within the variant's terms",
+        11,
+        {"term": 31, "ppt": 31, "age": 18},
+    ),
+    ("Premium Payment Term (Years) must equal the term", 5, {"ppt": 8}),
+    ("Sum Assured must be at least the variant's min_sum_assured", 2, {"sum_assured": 90000.0}),
+    ("Annualised Premium must be at least the variant's minimum", 12, {"premium": 20000.0}),
+    ("a paid-up policy (Policy Status 1) must have paid", 6, {"paid_up_after": 1}),
+)
+
+
+def invalid_book() -> pl.DataFrame:
+    """One record per eligibility rule: archetypes mutated to break exactly that rule, plus
+    the shape of the source workbook's failing record (entry age 58, term 20)."""
+    archetypes = _archetype_part()
+    rows = []
+    for _, index, overrides in INVALID:
+        row = archetypes.slice(index, 1)
+        rows.append(
+            row.with_columns(pl.lit(v).cast(row.schema[k]).alias(k) for k, v in overrides.items())
+        )
+    book = _columns(_history(_with_start(pl.concat(rows))), "BAD")
+    workbook_shape = archetypes.slice(0, 1).with_columns(
+        pl.lit(1, dtype=pl.Int64).alias("variant"),
+        pl.lit(58, dtype=pl.Int64).alias("age"),
+        pl.lit(12, dtype=pl.Int64).alias("duration"),
+    )
+    tail = _columns(_history(_with_start(workbook_shape)), "AGE")
+    mismatch = _columns(_history(_with_start(archetypes.slice(12, 1))), "PRM").with_columns(
+        (pl.col("Premiums Paid To Date") - 100.0).alias("Premiums Paid To Date")
+    )
+    return pl.concat([book, tail, mismatch])
+
+
+INVALID_RULES = (
+    *(fragment for fragment, _, _ in INVALID),
+    "Age at Policy Start must lie within the variant's entry ages",
+    "Premiums Paid To Date must equal Instalments Paid x instalment",
+)
+
+
+def generate_par(
+    folder: Path, count: int, seed: int, locations: dict[str, dict[str, str]], horizon: int
+) -> Path:
+    """Write the book, the invalid records and the valuation configuration."""
+    par_book(count, seed).write_csv(folder / "policies.csv")
+    invalid_book().write_csv(folder / "invalid_policies.csv")
+    config = {
+        "Valuation_Date": VALUATION.isoformat(),
+        "fiscal_start_month": 1,
+        "Projection_Term": horizon,
+        "Run_Type": "Valuation",
+        "Products_to_run": [CODE],
+        "Output_path": str(folder / "output/valuation"),
+        "Output_seriatim_cf_flag": 0,
+        "Batch_Size": 8192,
+        "Inputs": {"Replace": {**locations, POLICY_TABLE: {"Path": str(folder / "policies.csv")}}},
+    }
+    result = folder / "valuation.json"
+    result.write_text(json.dumps(config, indent=2) + "\n")
+    return result
