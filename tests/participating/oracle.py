@@ -790,8 +790,8 @@ def _paid_up(policy, basis, clocks, decrements, assets, instalment, payable, sca
             claim_point = share["central_claim_point" if name == "reserving" else "claim_point"]
             surrender = max(gsv, claim_point * fraction)
 
-            opening_sa = rows[-1][f"{name}_sum_assured"] if step else 0
-            opening_bonus = rows[-1][f"{name}_vested"] if step else 0
+            opening_sa = rows[-1][f"{name}_sum_assured"] if step else sa
+            opening_bonus = rows[-1][f"{name}_vested"] if step else bonus
             opening_fraction = _ratio(opening_sa, policy.sum_assured)
             opening_premiums = opening_fraction * payable * instalment
             death_paid = (
