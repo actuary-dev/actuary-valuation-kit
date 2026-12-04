@@ -175,3 +175,12 @@ Next: Task 1.
   year 11; commission year 1, years 2-3 and year 4 onwards; the bonus rates per basis
   are the brief's; the opening estate takes both the per-policy amount and the percentage
   from the extraction (P2b decides which one the formulas read).
+
+## Final checks (2026-12-04)
+
+- `uv sync --locked`, ruff check, ruff format --check, mypy (164 files), lint-imports (14
+  kept), `generate_reference.py --check`, `check_clean_install.py` and `uv build` pass.
+- Full default suite: 848 passed, 11 deselected (24 min). `tests/participating`: 115.
+- Open points: `tests/participating/oracle.py` from the oracle worker may clash with the UL
+  tests' `oracle` module (no `__init__.py` in test folders), so give it a distinct name on
+  merge. The `-m slow` suite was not run in P1: projection arithmetic is unchanged.
