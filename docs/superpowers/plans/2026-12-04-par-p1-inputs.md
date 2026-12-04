@@ -142,7 +142,7 @@ MEASUREMENT_MODELS = ("VFA",)
 
 Derived: duration in months = whole months from Policy Start Date to the valuation date
 (`12 x years + months`, less one when the valuation day of month precedes the start day):
-0 for a policy written on the valuation date (the workbook's convention; UL counts the start
+0 for new business issued at the valuation date (the workbook's convention; UL counts the start
 month as 1). Gap = `12 / frequency`; instalment = `AP x modal factor / frequency`;
 instalments payable = `frequency x PPT`.
 

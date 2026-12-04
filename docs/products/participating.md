@@ -199,7 +199,7 @@ nil before `bonus_sv_first_year` and grades linearly from `bonus_sv_start_rate` 
 | rate_reserving | >= 0, < 1 | Reversionary bonus rate projected on the reserving basis (valuation bonus rate) |
 | rate_be | >= 0, < 1 | Reversionary bonus rate projected on the best-estimate basis (declared rate) |
 | rate_mc | >= 0, < 1 | Reversionary bonus rate projected on the market-consistent basis |
-| payout_target | > 0 | Target ratio of the maturity payout to the asset share |
+| payout_target | > 0 | Aimed-for payout at maturity as a multiple of the asset share then |
 | bonus_mode | 0, 1 | 0 the declared rate (`rate_be`); 1 the derived supportable rate |
 | estate_absorbs | 0, 1 | Who bears the cost of guarantee: 0 the shareholder, 1 the estate |
 | coverage_unit_basis | 0, 1 | IFRS 17 coverage units: 0 sum assured on death plus vested bonus, 1 total benefit including expected terminal bonus |

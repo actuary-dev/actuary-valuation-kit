@@ -97,7 +97,7 @@ BONUS_RATE_FIELDS = (
         "Reversionary bonus rate projected on the market-consistent basis",
         maximum_open=True,
     ),
-    positive("payout_target", "Target ratio of the maturity payout to the asset share"),
+    positive("payout_target", "Aimed-for payout at maturity as a multiple of the asset share then"),
     code("bonus_mode", (0, 1), "0 the declared rate (`rate_be`); 1 the derived supportable rate"),
     code(
         "estate_absorbs",

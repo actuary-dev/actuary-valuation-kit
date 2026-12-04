@@ -9,7 +9,7 @@ Decisions taken while writing the plan (the design left them to the builder):
 
 - The skeleton derives from `Product`; `ParticipatingProduct` is added with its ports and
   P2a switches to it (the compiler refuses an unimplemented port).
-- Duration in months counts whole months elapsed (0 for a policy written on the valuation
+- Duration in months counts whole months elapsed (0 for new business issued at the valuation
   date), the workbook's convention; UL counts the start month as 1.
 - Keyed tables reuse `avk_ul_keyed_v1`, year-keyed ones `avk_ul_year_key_v1`; the declared
   rate history needs calendar years, so a new `avk_calendar_key_v1`.
