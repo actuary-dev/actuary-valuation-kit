@@ -104,3 +104,13 @@ blocked.
   7. The annual analysis view is deferred to the final phase.
   8. CRNHR at the IFRS 17 cost-of-capital rate and the interest stress leaving the
      valuation rate unchanged are kept as in the workbook and documented.
+- 2026-12-04 Oracle verified against Excel on every case. Excel recalculated the workbook
+  for all 20 policies (scenario 1), policy 1 on scenarios 2 to 8, and policy 1 under
+  stresses 1 to 9 (36 private copies, `run_recalc.ps1` beside them). The private runner
+  (`_private/reconcile_case.py` in the oracle clone) compared every live cell. One oracle
+  defect found and fixed (merged): for policies paid-up at the valuation date, the t = 0
+  "opening" paid-up amounts read the valuation-date stock, not zero (display columns; no
+  downstream figure moved). After the fix every live cell agrees in all 36 cases. The only
+  differences left are blocks the workbook stores as values for policy 1 (the eight-path
+  scenario table on BonusDeclaration) when another policy is selected, and six t = 0 cells
+  that hold the text "0".
