@@ -9,10 +9,12 @@ the regime's paid-up years becomes reduced paid-up and keeps its vested bonus. S
 shared 90:10 between policyholders and shareholders: the shareholder transfer is one-ninth
 of what policyholders receive. An asset share records what each policy has earned.
 
-**Status.** The `Valuation` product projects cashflows, reserves, the participating
-fund, shareholder profit and market-consistent embedded value before TVOG on three
-bases. The supplied scenario library supports maturity cost analysis and TVOG. IFRS 17
-and stress capital are P4.
+The `Valuation` run projects cashflows, reserves, the participating fund,
+shareholder profit and market-consistent embedded value on three bases.
+`IFRS17` measures the contracts under the variable fee approach.
+`StressCapital` revalues the best-estimate liability under nine configured
+demo stresses. The supplied scenario library supports maturity cost analysis
+and TVOG.
 
 Run the invented demo:
 
@@ -201,7 +203,7 @@ nil before `bonus_sv_first_year` and grades linearly from `bonus_sv_start_rate` 
 | payout_target | > 0 | Aimed-for payout at maturity as a multiple of the asset share then |
 | bonus_mode | 0, 1 | 0 the declared rate (`rate_be`); 1 the derived supportable rate |
 | estate_absorbs | 0, 1 | Who bears the cost of guarantee: 0 the shareholder, 1 the estate |
-| coverage_unit_basis | 0, 1 | IFRS 17 coverage units: 0 sum assured on death plus vested bonus, 1 total benefit including expected terminal bonus |
+| coverage_unit_basis | 0, 1 | IFRS 17 quantity of service. Basis 0 uses sum assured on death plus vested bonus. Basis 1 uses the maturity benefit. |
 
 ### `par_regulation`
 
@@ -310,6 +312,8 @@ Product parameters (column `PARTICIPATING` of `product_parameters`): mortality
 `ifrs17_ra_discount_rate`, `contingency_rate`, `ssv_comparator_rate`,
 `opening_estate_per_policy`, `opening_estate_pct_reserve`, `nh_capital_flat`,
 `nh_capital_ratio`, `historic_fund_return`);
+IFRS 17 and two-stage capital (`nf_capital_flat`, `nf_capital_ratio`,
+`nsp_threshold`, `stress_capital_source`);
 stresses (`stress_mortality_level`, `stress_mortality_catastrophe`, `stress_lapse_up`,
 `stress_lapse_down`, `stress_expense_level`, `stress_expense_inflation`, `stress_equity`,
 `stress_interest_up`, `stress_interest_down`).
@@ -482,7 +486,7 @@ code (0 unavailable, 1 guaranteed, 2 special), asset share, both liabilities,
 required margin, capital, traditional VIF, PVFP, frictional cost, CRNHR, VIF and
 MCEV before TVOG, sum at risk, annualised premium, sum assured, first special
 surrender crossover and vested bonus. VNB before TVOG is populated for policies
-written at valuation. The final three columns
+written at valuation. The maturity columns
 show the best-estimate maturity payout ratio, guarantee cost and smoothing cost
 on the selected path.
 
@@ -493,6 +497,114 @@ best-estimate liability (P5) and the minimum of the estate path (P9) are product
 checks. The public demo uses a 5% opening reserve allocation in addition to the
 flat amount. On the seeded 10,000-policy central run, the aggregate estate
 reaches a minimum of INR 821 million in projection month 109.
+
+## IFRS 17 variable fee measurement
+
+`avk run measurement.json` measures the deterministic best-estimate cashflows.
+The policyholder participates directly in the fund's surplus. The run reports
+asset share weighted by in-force lives as the underlying items, and the
+present value of projected shareholder transfers as the entity's share.
+
+Start-of-month cashflows accrue for one month at the best-estimate discount
+rate before they are combined with end-of-month items. The resulting net
+outgo is discounted using the risk-free forwards implied by
+`par_spot_rates.risk_free`. The demo measurement file selects
+`Current_Curve: projected` and `RA_Method: projected`. VFA uses the current
+curve throughout.
+
+The risk adjustment runs off non-financial capital on the same reserve
+plus floored sum-at-risk driver used for CRNHR. Each month's charge applies
+`ifrs17_coc_rate / 12` to the opening requirement. The risk adjustment
+discounts future charges at the monthly equivalent of
+`ifrs17_ra_discount_rate`. The unwind uses that same rate, and the release
+reconciles to the month's charge.
+
+- Coverage basis 0 multiplies sum assured on death plus vested reversionary
+  bonus by opening lives serviced.
+- Coverage basis 1 uses the workbook's maturity benefit. Coverage units are
+  zero before maturity, so this basis concentrates CSM release at maturity.
+
+The CSM and loss component accrete at the best-estimate fund return. The
+release fraction divides the current month's units by current units plus the
+risk-free present value of future units. Expected surrender payments are
+the investment component for revenue and expense presentation. The IFRS17
+run reports the projected service and finance results by month.
+
+The opening recognition margin is the negative of the sum of FCF and risk
+adjustment. For a policy at issue, a negative margin is onerous. A
+nonnegative margin of at least `nsp_threshold × Sum Assured` belongs to
+`no_significant_possibility`. The default threshold is 1%. The remaining
+issues belong to `other`. In-force policies use their supplied profitability
+group. The run groups by portfolio, issue cohort and profitability. It
+applies the CSM and loss floors to each group's summed margin.
+
+In-force contracts are measured as if first recognised at the valuation date,
+as in the workbook, and the run says so in a note. No transition balance is
+modelled: the `Transition Approach` field is validated and carried, but no
+modified retrospective or fair value CSM is derived from it. The opening
+margin of an in-force contract therefore ignores the asset share already
+built up, and most long-standing contracts show a loss component close to
+their fulfilment cashflows plus risk adjustment. On the seed-209 demo the
+in-force cohorts carry a loss component of about INR 22 billion against a CSM
+of about INR 75 million, almost all of it on the 2025 issues. Treat in-force
+group CSM and loss as a mechanical day-one test, not as transition balances.
+
+The valuation seriatim output carries FCF, risk adjustment, recognition
+margin, CSM, loss component and the opening profitability code (0 onerous,
+1 no significant possibility, 2 other). The workbook reconciliation uses
+live formulas for these balances and for CRNHR, TVOG, VIF and MCEV. Cached
+book and group results can differ from the live figures.
+
+## Stress capital
+
+`avk run capital.json` revalues the best-estimate liability under each demo
+stress. Each policy's capital for a stress is the positive excess of its
+stressed liability over its base liability at step 0. The seriatim report
+includes the ten liabilities, nine increases, five modules and three scopes.
+The aggregate report sums the policy capital by month.
+
+| Module | Revaluations | Within-module rule |
+|---|---|---|
+| Mortality | Level multiplier and an absolute catastrophe addition for months 1–12 | Root sum of squares |
+| Discontinuance | Up and down multipliers, including paid-up surrender | Maximum |
+| Expense | Expense level and expense inflation | Sum |
+| Equity | First-month fund loss equal to the equity fall times its weight | Single increase |
+| Interest | Parallel up and down shifts to best-estimate and risk-free discount curves | Maximum |
+
+Interest stresses leave the reserving valuation rate fixed. The stress set's
+`Module` and `Module_Rule` fields group revaluations before the labelled
+correlation matrix is applied. The full scope uses all five modules.
+`nonhedgeable` omits interest. `nonfinancial` omits interest and equity.
+Each scope reports the sum of module requirements, the diversified
+requirement and the difference between the two.
+
+### Use stress capital for risk adjustment and CRNHR
+
+The default `stress_capital_source = 0` sets each step-one requirement to its
+flat amount plus its ratio times the month-one driver. The demo's flat amounts
+are zero and its ratios are 5%. To use stress-based amounts, export the
+step-zero seriatim capital from the first run.
+
+```sh
+avk run capital.json --write-policy-capital
+```
+
+The Python equivalent is `avk.api.run("capital.json", write_policy_capital=True)`.
+Both write `par_policy_capital.csv` in the capital output folder. Use the file
+for the same book and valuation date. Set `stress_capital_source = 1` in the
+participating parameters and add the file to `Inputs.Replace` in the second
+run's configuration.
+
+```json
+"par_policy_capital": {"Path": "output/capital/par_policy_capital.csv"}
+```
+
+The input has one row per `Policy_Number`, with `Nonfinancial_Capital`
+for the risk adjustment and `Nonhedgeable_Capital` for CRNHR. The amounts
+must be finite and nonnegative. The kernel treats the exported amounts as
+step-one requirements and projects the same driver runoff. `Valuation`
+uses them for the opening IFRS 17 and embedded value columns. `IFRS17`
+also uses them in its policy and group measurement.
 
 ## Scenario library
 
@@ -605,8 +717,9 @@ BE liability.
 
 ## Demo
 
-`avk demo generate --product PARTICIPATING` writes `policies.csv`, `valuation.json` and
-`invalid_policies.csv` (one record per eligibility rule, named by no configuration). Two
+`avk demo generate --product PARTICIPATING` writes `policies.csv`, `valuation.json`,
+`capital.json` and `measurement.json`. The separate `invalid_policies.csv` illustrates
+eligibility failures. Two
 invented variants, `PAR_ENDOWMENT` and `PAR_ENDOWMENT_PLUS`, share the `IRDAI_2024`
 regime. The first twenty policies are fixed archetypes: new business, the 105% and 7x
 floors, completed years either side of the terminal bonus threshold, limited pay after
@@ -656,4 +769,5 @@ equal to 6.96% of the opening held reserve. The opening estate includes
 
 Simple reversionary bonus, single premium, money-back benefits, whole life, cash bonus,
 riders, policy loans, revival as a projected decrement, free look, grace periods and the
-suicide exclusion.
+suicide exclusion. IFRS 17 transition balances (modified retrospective or fair value
+approach) for contracts in force at the valuation date.

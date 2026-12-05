@@ -73,6 +73,8 @@ def test_demo_passes_check(demo):
         "policies.csv",
         "invalid_policies.csv",
         "valuation.json",
+        "capital.json",
+        "measurement.json",
     }
     config = json.loads(demo.read_text())
     for name in (*TABLES, "mortality", "interest_rates", "product_parameters"):
@@ -125,26 +127,12 @@ def test_run_reports_the_flags(demo):
         assert seriatim[name].sum() == opening[name].item()
 
 
-@pytest.mark.parametrize("run_type", ["StressCapital", "IFRS17"])
-def test_other_run_types_rejected(tmp_path, run_type):
-    term = generate(tmp_path / "term", "TERM", 24, 209)
-    source = json.loads(
-        (
-            term.parent / ("capital.json" if run_type == "StressCapital" else "measurement.json")
-        ).read_text()
-    )
-    config = json.loads(generate(tmp_path / "par", "PARTICIPATING", 24, 209).read_text())
-    config["Run_Type"] = run_type
-    for key in ("Stress_Set", "IFRS17"):
-        if key in source:
-            config[key] = source[key]
-    if run_type == "IFRS17":
-        for name in ("locked", "ifrs17_interest_rates"):
-            config["Inputs"]["Replace"][name] = source["Inputs"]["Replace"][name]
-    path = tmp_path / "other.json"
-    path.write_text(json.dumps(config))
-    with pytest.raises(AvkError, match="PARTICIPATING supports Valuation and Sensitivities"):
-        check(path)
+@pytest.mark.parametrize(
+    ("mode", "run_type"), [("capital", "StressCapital"), ("measurement", "IFRS17")]
+)
+def test_supported_analysis_configs(demo, mode, run_type):
+    report = check(demo.with_name(f"{mode}.json"))
+    assert report.config.run_type == run_type
 
 
 def test_same_seed_is_byte_identical(tmp_path):

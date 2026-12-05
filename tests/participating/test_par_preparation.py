@@ -48,7 +48,7 @@ def test_field_contract_matches_the_catalogue():
         for r in features.REGULATION_FIELDS
         if r.name != "regime_id" and not r.name.startswith("death_multiple")
     )
-    assert len(FIELDS) == len(set(FIELDS)) == 33 + 25 + 8 + 12 + 2
+    assert len(FIELDS) == len(set(FIELDS)) == 33 + 25 + 8 + 12 + 2 + 2
     assert set(INTEGER_FIELDS) <= set(FIELDS)
 
 
@@ -195,8 +195,8 @@ def test_death_benefit_multiple_by_entry_age_band(par_tables):
 
 
 def test_other_run_types_and_failing_rules_are_rejected(par_tables):
-    with pytest.raises(ConfigError, match="PARTICIPATING supports Valuation and Sensitivities"):
-        prepare(par_tables, config=Config(run_type="StressCapital"))
+    with pytest.raises(ConfigError, match="PARTICIPATING supports Valuation, Sensitivities"):
+        prepare(par_tables, config=Config(run_type="Illustration"))
     book = valid_book().with_columns(pl.lit(1.0).alias("Paid Up Sum Assured"))
     with pytest.raises(InputError, match="Paid Up Sum Assured must equal"):
         prepare(par_tables, book)

@@ -29,9 +29,25 @@ class ProductFactory(ABC):
     # each once, validates it with `validator().validate_companions` and builds the adapter
     # with `companion_adapter` instead of `model_point_adapter`.
     companion_tables: tuple[str, ...] = ()
+    optional_companion_tables: tuple[str, ...] = ()
     measurement_model = "GMM"
     recognition_issue_month_only = False
     supported_shocks = STANDARD_SHOCKS
+    capital_step = 1
+    capital_bel_sign = 1.0
+    policy_capital_output: str | None = None
+
+    def required_companions(self, tables: Mapping[str, Table]) -> tuple[str, ...]:
+        """Companion input names after the run's assumptions have been loaded."""
+        return self.companion_tables
+
+    def measurement_keys(self) -> dict[str, tuple[str, str | None]]:
+        """Optional product-specific measurement grid sources."""
+        return {}
+
+    def nsp_threshold(self, parameters: Mapping[str, float]) -> tuple[str, float] | None:
+        """Model-point field and fraction for the recognition profitability threshold."""
+        return None
 
     def capital_sources(self) -> dict[str, tuple[str, str | None]]:
         """Kernel columns and bases for the standard stress measures."""

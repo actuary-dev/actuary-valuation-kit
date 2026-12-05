@@ -13,6 +13,8 @@ from avk.products.participating.bindings import (
     FUND_MIX_TABLE,
     GENDER_CODES,
     MODES,
+    POLICY_CAPITAL_FIELDS,
+    POLICY_CAPITAL_TABLE,
     REGULATION_TABLE,
     SMOKER_CODES,
     STATUS_PAID_UP,
@@ -56,25 +58,32 @@ RAW_FIELDS = (
     ("Asset_Share_Scaling", "Asset Share Scaling"),
 )
 PREPARED_FIELDS = FIELDS  # the model-point contract, spelled in formulas.py
-RUN_TYPES = ("Valuation", "Sensitivities")
+RUN_TYPES = ("Valuation", "Sensitivities", "IFRS17", "StressCapital")
 VARIANT = "_variant"
 
 
 def require_run_type(run_type: str) -> None:
     if run_type not in RUN_TYPES:
-        raise ConfigError(f"{CODE} supports Valuation and Sensitivities")
+        raise ConfigError(f"{CODE} supports {', '.join(RUN_TYPES)}")
 
 
 class ParticipatingModelPointAdapter(ModelPointAdapter):
     """Built per run from the validated tables; table rules run once per adapter."""
 
     def __init__(
-        self, code: str, table: str, tables: Mapping[str, Table], fields: tuple[str, ...]
+        self,
+        code: str,
+        table: str,
+        tables: Mapping[str, Table],
+        fields: tuple[str, ...],
+        *,
+        capital: pl.DataFrame | None = None,
     ) -> None:
         self.code = code
         self.table = table
         self.tables = tables
         self.fields = fields
+        self.capital = capital
         self._tables_checked = False
 
     def product_codes(self, frame: pl.DataFrame) -> pl.Series:
@@ -99,6 +108,23 @@ class ParticipatingModelPointAdapter(ModelPointAdapter):
             raise InputError("\n".join(messages))
         prepared = self._policy_fields(frame, codes, config)
         prepared = self._table_fields(prepared)
+        if self.capital is None:
+            prepared = prepared.with_columns(
+                pl.lit(0.0).alias(field) for field in POLICY_CAPITAL_FIELDS
+            )
+        else:
+            prepared = prepared.join(
+                self.capital.select(
+                    pl.col("Policy_Number").cast(pl.String).alias("_capital_key"),
+                    *(pl.col(field).cast(pl.Float64) for field in POLICY_CAPITAL_FIELDS),
+                ),
+                left_on=pl.col("Policy_Number").cast(pl.String),
+                right_on="_capital_key",
+                how="left",
+                maintain_order="left",
+            ).drop("_capital_key")
+            if any(prepared[field].null_count() for field in POLICY_CAPITAL_FIELDS):
+                raise InputError(f"{POLICY_CAPITAL_TABLE}: every policy needs a capital row")
         prepared = prepared.with_columns(
             pl.col(name).cast(pl.Int64 if name in INTEGER_FIELDS else pl.Float64)
             for name in self.fields
@@ -115,6 +141,10 @@ class ParticipatingModelPointAdapter(ModelPointAdapter):
         return frame.with_columns(
             *(numeric(column).alias(name) for name, column in RAW_FIELDS),
             pl.col("Policy Number").alias("Policy_Number"),
+            numeric("Profitability Group")
+            .cast(pl.Int64)
+            .replace_strict({0: "onerous", 1: "no_significant_possibility", 2: "other"})
+            .alias("IFRS_Profitability"),
             codes,
             whole_months(start, config.valuation_date).alias("Duration_in_Months"),
             pl.col("Gender").cast(pl.String).replace_strict(GENDER_CODES).alias("Gender_Code"),

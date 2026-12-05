@@ -37,10 +37,10 @@ def _read(cfg: RunConfig, root: Path) -> dict[str, Any]:
             raise ConfigError(reader_failure("Stress_Set", path, exc)) from exc
     if (
         not isinstance(raw, dict)
-        or set(raw) - {"Cases", "Settings", "Correlation"}
+        or set(raw) - {"Cases", "Settings", "Correlation", "Scopes"}
         or "Cases" not in raw
     ):
-        raise ConfigError("Stress_Set expects Cases, optional Correlation and Settings")
+        raise ConfigError("Stress_Set expects Cases, optional Correlation, Scopes and Settings")
     if isinstance(raw["Cases"], dict):
         location = raw["Cases"]
         if set(location) != {"CSV", "Format"}:
@@ -156,7 +156,9 @@ def load_stresses(cfg: RunConfig, root: Path) -> tuple[RunConfig, tuple[Stress, 
         risk = _risk_label(item, seen)
         method = _method(item, risk)
         ordinary = {
-            k: v for k, v in item.items() if k not in ("Risk", "Method", "Factor", "Discount_Rate")
+            k: v
+            for k, v in item.items()
+            if k not in ("Risk", "Method", "Factor", "Discount_Rate", "Module", "Module_Rule")
         }
         ordinary.setdefault("Shocks", {})
         factor = _factor(item, ordinary, method, risk)

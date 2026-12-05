@@ -172,10 +172,11 @@ def _companions(
     factory: ProductFactory, inputs: ResolvedInputs, report: CheckReport
 ) -> dict[str, pl.DataFrame]:
     """The factory's companion policy tables, each read once per run."""
-    for name in factory.companion_tables:
+    required = factory.required_companions(report.tables)
+    for name in required:
         if name not in report.companions:
             report.companions[name] = inputs.read(name)
-    return {name: report.companions[name] for name in factory.companion_tables}
+    return {name: report.companions[name] for name in required}
 
 
 def _raise_errors(issues: list[Issue], report: CheckReport) -> None:

@@ -679,6 +679,12 @@ Book ratio columns (held numerator / eligible lives; sign shown):
 | `payout_ratio` | `payout_ratio` | be | seriatim step 0 |
 | `cost_of_guarantee` | `cost_of_guarantee` | be | seriatim step 0 |
 | `cost_of_smoothing` | `cost_of_smoothing` | be | seriatim step 0 |
+| `ifrs17_fcf` | `i17_fcf` | - | seriatim step 0 |
+| `ifrs17_risk_adjustment` | `risk_adjustment` | - | seriatim step 0 |
+| `ifrs17_recognition_margin` | `recognition_margin` | - | seriatim step 0 |
+| `ifrs17_csm` | `csm` | - | seriatim step 0 |
+| `ifrs17_loss_component` | `loss_component` | - | seriatim step 0 |
+| `ifrs17_profitability_code` | `profitability_code` | - | seriatim step 0 |
 
 Book ratio columns (held numerator / eligible lives; sign shown):
 
@@ -1178,6 +1184,42 @@ Book ratio columns (held numerator / eligible lives; sign shown):
 ### IFRS17_rollforward.parquet
 
 `Product`, `portfolio`, `cohort`, `profitability`, `csm_opening`, `loss_component_opening`, `ri_csm_opening`, `loss_recovery_component_opening`, `csm_new_business`, `loss_component_new_business`, `ri_csm_new_business`, `loss_recovery_component_new_business`, `csm_interest`, `loss_component_interest`, `ri_csm_interest`, `loss_recovery_component_interest`, `csm_experience`, `loss_component_experience`, `ri_csm_experience`, `loss_recovery_component_experience`, `csm_assumptions`, `loss_component_assumptions`, `ri_csm_assumptions`, `loss_recovery_component_assumptions`, `csm_release`, `loss_component_release`, `ri_csm_release`, `loss_recovery_component_release`, `csm_closing`, `loss_component_closing`, `ri_csm_closing`, `loss_recovery_component_closing`, `bel_current`, `ra_current`, `ri_bel_current`, `ri_ra_current`, `provided_coverage_units`, `future_coverage_units`, `release_fraction`, `released_outflows`, `future_outflows`, `loss_release_fraction`
+
+## PARTICIPATING capital reporting tables
+
+### PARTICIPATING_StressCapital_aggregate_output.parquet
+
+`Projection_Step`, `capital_mortality_level`, `capital_mortality_catastrophe`, `capital_lapse_up`, `capital_lapse_down`, `capital_expense_level`, `capital_expense_inflation`, `capital_equity`, `capital_interest_up`, `capital_interest_down`, `capital_module_mortality`, `capital_module_discontinuance`, `capital_module_expense`, `capital_module_equity`, `capital_module_interest`, `capital_undiversified_full`, `capital_diversified_full`, `capital_diversification_benefit_full`, `capital_undiversified_nonhedgeable`, `capital_diversified_nonhedgeable`, `capital_diversification_benefit_nonhedgeable`, `capital_undiversified_nonfinancial`, `capital_diversified_nonfinancial`, `capital_diversification_benefit_nonfinancial`, `diversified_capital`, `combined_capital`, `operational_risk`, `total_capital`, `cost_of_capital`, `pv_cost_of_capital`
+
+### PARTICIPATING_StressCapital_seriatim_output.parquet
+
+`Policy_Number`, `capital_mortality_level`, `capital_mortality_catastrophe`, `capital_lapse_up`, `capital_lapse_down`, `capital_expense_level`, `capital_expense_inflation`, `capital_equity`, `capital_interest_up`, `capital_interest_down`, `capital_module_mortality`, `capital_module_discontinuance`, `capital_module_expense`, `capital_module_equity`, `capital_module_interest`, `capital_undiversified_full`, `capital_diversified_full`, `capital_diversification_benefit_full`, `capital_undiversified_nonhedgeable`, `capital_diversified_nonhedgeable`, `capital_diversification_benefit_nonhedgeable`, `capital_undiversified_nonfinancial`, `capital_diversified_nonfinancial`, `capital_diversification_benefit_nonfinancial`, `diversified_capital`, `combined_capital`, `operational_risk`, `total_capital`, `cost_of_capital`, `pv_cost_of_capital`, `liability_Base`, `liability_mortality_level`, `liability_mortality_catastrophe`, `liability_lapse_up`, `liability_lapse_down`, `liability_expense_level`, `liability_expense_inflation`, `liability_equity`, `liability_interest_up`, `liability_interest_down`
+
+### cases_impact.parquet
+
+`Product`, `Case`, `combined_capital`, `operational_risk`, `total_capital`, `cost_of_capital`, `pv_cost_of_capital`, `combined_capital_change`, `operational_risk_change`, `total_capital_change`, `cost_of_capital_change`, `pv_cost_of_capital_change`, `combined_capital_change_pct`, `operational_risk_change_pct`, `total_capital_change_pct`, `cost_of_capital_change_pct`, `pv_cost_of_capital_change_pct`
+
+## PARTICIPATING measurement reporting tables
+
+### PARTICIPATING_Base_aggregate_output.parquet
+
+`IFRS17_acquisition`, `IFRS17_bel_current`, `IFRS17_bel_locked`, `IFRS17_claim_expense`, `IFRS17_claims`, `IFRS17_coverage_units`, `IFRS17_csm`, `IFRS17_csm_accretion_rate`, `IFRS17_csm_release`, `IFRS17_entity_share`, `IFRS17_finance_expense`, `IFRS17_fulfilment_cashflow`, `IFRS17_i17_fcf`, `IFRS17_i17_fcf_unwind`, `IFRS17_insurance_revenue`, `IFRS17_investment_component`, `IFRS17_loss_component`, `IFRS17_lrc`, `IFRS17_maintenance`, `IFRS17_nf_requirement`, `IFRS17_premiums`, `IFRS17_pv_acquisition`, `IFRS17_pv_claims`, `IFRS17_pv_coverage_units`, `IFRS17_pv_maintenance`, `IFRS17_pv_premiums`, `IFRS17_pv_recoveries`, `IFRS17_ra_charge`, `IFRS17_ra_current`, `IFRS17_ra_locked`, `IFRS17_ra_release`, `IFRS17_ra_unwind`, `IFRS17_ri_bel_current`, `IFRS17_ri_bel_locked`, `IFRS17_ri_cashflow`, `IFRS17_ri_premiums`, `IFRS17_ri_ra_current`, `IFRS17_ri_ra_locked`, `IFRS17_ri_recoveries`, `IFRS17_service_expense`, `IFRS17_service_result`, `IFRS17_underlying_items`, `IFRS17_variable_fee`, `IFRS17_variable_fee_change`
+
+### PARTICIPATING_Base_seriatim_output.parquet
+
+`Policy_Number`, `policy_month`, `reserve`, `raw_gpv`, `reserve_floor_code`, `surrender_value`, `sv_binding`, `asset_share`, `bel`, `mc_liability`, `required_margin`, `capital_held`, `traditional_vif`, `pvfp`, `frictional_cost`, `crnhr`, `vif_before_tvog`, `mcev_before_tvog`, `vnb_before_tvog`, `sum_at_risk`, `annualised_premium`, `sum_assured`, `ssv_first_special_step`, `vested_bonus`, `time_in_projection`, `time_premium_due`, `time_bonus_vests`, `time_maturity`, `payout_ratio`, `cost_of_guarantee`, `cost_of_smoothing`, `ifrs17_fcf`, `ifrs17_risk_adjustment`, `ifrs17_recognition_margin`, `ifrs17_csm`, `ifrs17_loss_component`, `ifrs17_profitability_code`
+
+### PARTICIPATING_IFRS17_group_output.parquet
+
+`portfolio`, `cohort`, `profitability`, `premiums`, `claims`, `acquisition`, `maintenance`, `claim_expense`, `coverage_units`, `ri_premiums`, `ri_recoveries`, `fulfilment_cashflow`, `ri_cashflow`, `bel_current`, `ra_current`, `ri_bel_current`, `ri_ra_current`, `bel_locked`, `ra_locked`, `ri_bel_locked`, `ri_ra_locked`, `pv_claims`, `pv_premiums`, `pv_acquisition`, `pv_maintenance`, `pv_recoveries`, `pv_coverage_units`, `csm_accretion_rate`, `underlying_items`, `entity_share`, `variable_fee`, `coverage_units_total`, `recognition_bel`, `recognition_ra`, `recognition_fcf`, `csm_at_recognition`, `loss_component`, `csm_interest`, `ri_csm_at_recognition`, `loss_recovery_component`, `ri_csm_interest`, `policies`
+
+### PARTICIPATING_IFRS17_policy_output.parquet
+
+`Policy_Number`, `start`, `portfolio`, `cohort`, `profitability`, `recognised_new_business`, `recognised`, `premiums`, `claims`, `acquisition`, `maintenance`, `claim_expense`, `coverage_units`, `ri_premiums`, `ri_recoveries`, `fulfilment_cashflow`, `ri_cashflow`, `bel_current`, `ra_current`, `ri_bel_current`, `ri_ra_current`, `bel_locked`, `ra_locked`, `ri_bel_locked`, `ri_ra_locked`, `pv_claims`, `pv_premiums`, `pv_acquisition`, `pv_maintenance`, `pv_recoveries`, `pv_coverage_units`, `csm_accretion_rate`, `underlying_items`, `entity_share`, `variable_fee`, `coverage_units_total`, `recognition_bel`, `recognition_ra`, `recognition_fcf`, `csm_at_recognition`, `loss_component`, `csm_interest`, `ri_csm_at_recognition`, `loss_recovery_component`, `ri_csm_interest`
+
+### cases_impact.parquet
+
+`Product`, `Case`, `bel_current`, `ra_current`, `csm_at_recognition`, `loss_component`, `ri_bel_current`, `ri_ra_current`, `ri_csm_at_recognition`, `loss_recovery_component`, `bel_current_change`, `ra_current_change`, `csm_at_recognition_change`, `loss_component_change`, `ri_bel_current_change`, `ri_ra_current_change`, `ri_csm_at_recognition_change`, `loss_recovery_component_change`, `bel_current_change_pct`, `ra_current_change_pct`, `csm_at_recognition_change_pct`, `loss_component_change_pct`, `ri_bel_current_change_pct`, `ri_ra_current_change_pct`, `ri_csm_at_recognition_change_pct`, `loss_recovery_component_change_pct`
 
 Capital risk labels come from the selected stress set and can include morbidity
 for riders. The tables above show the public Term and UNIT_LINKED demos.

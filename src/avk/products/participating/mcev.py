@@ -109,7 +109,11 @@ class MarketConsistentValue(Component):
 
     def nh_capital_t1(self, t):
         """Supplied flat amount plus a multiple of the month-one driver."""
-        return self.nh_capital_flat + self.nh_capital_ratio * self.nh_driver_t1(t)
+        return if_(
+            self.stress_capital_source == 1,
+            self.policy.Nonhedgeable_Capital,
+            self.nh_capital_flat + self.nh_capital_ratio * self.nh_driver_t1(t),
+        )
 
     def nh_requirement(self, t):
         """Non-hedgeable capital scaled by the driver relative to month one."""
@@ -145,7 +149,7 @@ class MarketConsistentValue(Component):
         return self.pvfp_flow(t) + nxt(self.pvfp_from, 0)
 
     def pvfp(self, t):
-        """Month-end value of future future shareholder profit."""
+        """Month-end value of future shareholder profit."""
         return nxt(self.pvfp_from, 0) / self.mc_v(t)
 
     def frictional_cost_from(self, t):

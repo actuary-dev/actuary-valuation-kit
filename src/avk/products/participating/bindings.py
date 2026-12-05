@@ -5,6 +5,8 @@ LABEL = "Participating endowment"
 BASES = ("reserving", "be", "mc")
 
 POLICY_TABLE = "policies_par"
+POLICY_CAPITAL_TABLE = "par_policy_capital"
+POLICY_CAPITAL_FIELDS = ("Nonfinancial_Capital", "Nonhedgeable_Capital")
 
 # Policy Status codes.
 STATUS_IN_FORCE, STATUS_PAID_UP, STATUS_REVIVED = 0, 1, 2
@@ -127,6 +129,10 @@ PARAMETERS = (
     "opening_estate_pct_reserve",
     "nh_capital_flat",
     "nh_capital_ratio",
+    "nf_capital_flat",
+    "nf_capital_ratio",
+    "nsp_threshold",
+    "stress_capital_source",
     "historic_fund_return",
     "stress_mortality_level",
     "stress_mortality_catastrophe",
@@ -138,3 +144,11 @@ PARAMETERS = (
     "stress_interest_up",
     "stress_interest_down",
 )
+
+# Explicit defaults keep bases prepared before IFRS 17 support usable.
+PARAMETER_DEFAULTS = {
+    "nf_capital_flat": 0.0,
+    "nf_capital_ratio": 0.05,
+    "nsp_threshold": 0.01,
+    "stress_capital_source": 0.0,
+}

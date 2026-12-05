@@ -117,7 +117,7 @@ def assert_par_demo_supportability(folder, seriatim):
 def test_public_10k(demo_runs, product, mode):
     # The run is shared with test_parquet's byte comparison (see conftest.py).
     output = demo_runs.output(product, mode)
-    if product == "PARTICIPATING":
+    if product == "PARTICIPATING" and mode == "valuation":
         aggregate = pl.read_csv(output / "PARTICIPATING_Base_aggregate_output.csv")
         assert aggregate["cashflows_estate_BE"].min() > 0
         assert_par_demo_supportability(

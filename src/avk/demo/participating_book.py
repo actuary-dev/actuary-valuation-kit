@@ -19,6 +19,7 @@ from avk.demo.mortality import base_mortality
 from avk.demo.participating import (
     CHANNEL_COMMISSION,
     FIRST_DECLARATION,
+    IFRS17_SETTINGS,
     LAST_DECLARATION,
     PARAMETERS,
     PRICING_DISPERSION,
@@ -29,6 +30,7 @@ from avk.demo.participating import (
     YEARS,
     commission_rate,
     declared_rate,
+    stress_set,
     terminal_rates,
 )
 from avk.products.participating.bindings import CODE, MODES, POLICY_TABLE
@@ -669,7 +671,7 @@ INVALID_RULES = (
 def generate_par(
     folder: Path, count: int, seed: int, locations: dict[str, dict[str, str]], horizon: int
 ) -> Path:
-    """Write the book, the invalid records and the valuation configuration."""
+    """Write the book, the invalid records and complete participating run configurations."""
     par_book(count, seed).write_csv(folder / "policies.csv")
     invalid_book().write_csv(folder / "invalid_policies.csv")
     config = {
@@ -685,4 +687,24 @@ def generate_par(
     }
     result = folder / "valuation.json"
     result.write_text(json.dumps(config, indent=2) + "\n")
+    stress = stress_set(PARAMETERS)
+    stress_path = folder / "basis/PARTICIPATING"
+    stress_path.mkdir(exist_ok=True)
+    correlation = stress.pop("Correlation")
+    pl.DataFrame([{"risk": name, **row} for name, row in correlation.items()]).write_csv(
+        stress_path / "par_correlations.csv"
+    )
+    stress["Correlation"] = "basis/PARTICIPATING/par_correlations.csv"
+    (stress_path / "stress-source.json").write_text(json.dumps(stress, indent=2) + "\n")
+    for name, run_type, settings in (
+        ("capital", "StressCapital", {"Stress_Set": "basis/PARTICIPATING/stress-source.json"}),
+        ("measurement", "IFRS17", {"IFRS17": IFRS17_SETTINGS}),
+    ):
+        mode = {
+            **config,
+            "Run_Type": run_type,
+            "Output_path": str(folder / "output" / name),
+            **settings,
+        }
+        (folder / f"{name}.json").write_text(json.dumps(mode, indent=2) + "\n")
     return result

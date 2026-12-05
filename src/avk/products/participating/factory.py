@@ -5,6 +5,7 @@ from typing import Literal
 
 import numpy as np
 import numpy.typing as npt
+import polars as pl
 
 from avk.assumptions.context import AssumptionSpec, ScenarioVariable, declare
 from avk.assumptions.models import (
@@ -31,6 +32,8 @@ from avk.products.participating.bindings import (
     FUND_MIX_TABLE,
     GSV_SCALES_TABLE,
     LAPSE_TABLE,
+    PARAMETER_DEFAULTS,
+    POLICY_CAPITAL_TABLE,
     POLICY_TABLE,
     REGULATION_TABLE,
     SPOT_FIELDS,
@@ -43,6 +46,7 @@ from avk.products.participating.output_columns import (
     CASHFLOWS,
     DECREMENTS,
     FLAGS,
+    IFRS17,
     LAYERS,
     MCEV,
     RATIOS,
@@ -53,7 +57,7 @@ from avk.products.participating.preparation import (
     ParticipatingModelPointAdapter,
     require_run_type,
 )
-from avk.products.participating.validation import ParticipatingPolicyValidator
+from avk.products.participating.validation import ParticipatingPolicyValidator, parameter
 from avk.products.registry import ProductFactory
 from avk.products.term.bindings import SEX
 from avk.runtime.errors import ConfigError
@@ -97,6 +101,63 @@ class ParticipatingFactory(ProductFactory):
     definition_class = Participating
     parameter_column = CODE
     measurement_model = "VFA"
+    supported_shocks = frozenset(
+        {"mortality", "lapse", "expense", "inflation", "interest", "equity"}
+    )
+    capital_step = 0
+    capital_bel_sign = -1.0
+    policy_capital_output = POLICY_CAPITAL_TABLE
+    optional_companion_tables = (POLICY_CAPITAL_TABLE,)
+
+    def capital_sources(self) -> dict[str, tuple[str, str | None]]:
+        return {
+            "bel_pp": ("liability_pp", "be"),
+            "bel": ("liability_if", "be"),
+            "sv": ("sv_pp", "be"),
+            "lives_end": ("in_force_end", "be"),
+            "lives_begin": ("in_force_begin", "be"),
+            "premium_income": ("premium_income", "be"),
+            "sum_assured": ("sum_assured", None),
+            "reins_sum_assured": ("i17_reinsurance", None),
+        }
+
+    def required_companions(self, tables: Mapping[str, Table]) -> tuple[str, ...]:
+        return (POLICY_CAPITAL_TABLE,) if parameter(tables, "stress_capital_source") == 1 else ()
+
+    def companion_adapter(
+        self, tables: Mapping[str, Table], companions: Mapping[str, pl.DataFrame]
+    ) -> ModelPointAdapter:
+        return ParticipatingModelPointAdapter(
+            self.code,
+            self.policy_table,
+            tables,
+            self.definition_class.FIELDS,
+            capital=companions[POLICY_CAPITAL_TABLE],
+        )
+
+    def measurement_keys(self) -> dict[str, tuple[str, str | None]]:
+        return {
+            "premiums": ("premium_income", "be"),
+            "claims": ("benefit_outgo", "be"),
+            "acquisition": ("acquisition_cost", "be"),
+            "maintenance": ("maintenance_expense", "be"),
+            "claim_expense": ("claim_expense_outgo", "be"),
+            "commissions": ("commission", "be"),
+            "inforce": ("in_force_end", "be"),
+            "coverage": ("coverage_units", None),
+            "ri_premiums": ("i17_reinsurance", None),
+            "ri_recoveries": ("i17_reinsurance", None),
+            "fcf_end": ("i17_outgo", None),
+            "fcf_rate": ("i17_rf", None),
+            "risk_adjustment": ("risk_adjustment", None),
+            "csm_accretion_rate": ("fund_return", "be"),
+            "underlying_items": ("asset_share_if", "be"),
+            "charges_start": ("i17_reinsurance", None),
+            "charges_end": ("sh_transfer_if", "be"),
+        }
+
+    def nsp_threshold(self, parameters: Mapping[str, float]) -> tuple[str, float]:
+        return "Sum_Assured", parameters["nsp_threshold"]
 
     def definition(self, extensions: tuple[str, ...] = ()) -> type[Participating]:
         if extensions:
@@ -183,7 +244,13 @@ class ParticipatingFactory(ProductFactory):
             "annual_effective",
             columns=SPOT_FIELDS,
         )
-        return AssumptionSpec(self.code, tables, SCENARIOS, parameter_column=self.parameter_column)
+        return AssumptionSpec(
+            self.code,
+            tables,
+            SCENARIOS,
+            parameter_column=self.parameter_column,
+            parameter_defaults=PARAMETER_DEFAULTS,
+        )
 
     def model_point_adapter(self, tables: Mapping[str, Table]) -> ModelPointAdapter:
         return ParticipatingModelPointAdapter(
@@ -193,6 +260,7 @@ class ParticipatingFactory(ProductFactory):
     def output_schema(self, run_type: str) -> OutputSchema:
         """Monthly valuation layers and step-zero policy amounts."""
         require_run_type(run_type)
+        ifrs17 = IFRS17 if run_type == "IFRS17" else ()
         return OutputSchema(
             entries=(
                 *((name, column, None) for name, column in FLAGS),
@@ -209,6 +277,7 @@ class ParticipatingFactory(ProductFactory):
                 *((f"cashflows_{column}_reserving", column, "reserving") for column in RESERVING),
                 *((f"cashflows_{column}_BE", column, "be") for column in BE),
                 *((f"MCEV_{column}_MC", column, "mc") for column in MCEV),
+                *((f"IFRS17_{column}", column, None) for column in ifrs17),
             ),
             keys=(
                 ("Policy_Number", POLICY, None),
@@ -218,7 +287,9 @@ class ParticipatingFactory(ProductFactory):
             ),
             integer_keys=frozenset({"Policy_Month"}),
             seriatim=tuple((name, column, basis, 0) for name, column, basis in SERIATIM),
-            integer_slices=frozenset({"policy_month", "reserve_floor_code", "sv_binding"}),
+            integer_slices=frozenset(
+                {"policy_month", "reserve_floor_code", "sv_binding", "ifrs17_profitability_code"}
+            ),
             blank_slices=(("vnb_before_tvog", "policy_month"),),
         )
 
