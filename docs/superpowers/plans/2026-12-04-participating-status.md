@@ -47,7 +47,7 @@ Environment facts carried over from the UL build:
 | P3 supportability | merged | par/p3-supportability | `C:\avkwt\par-p3` (full clone, cut at 81a5a18) | Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-p3.md` | d3b9b31 (merge 4dbf574) | log `par-p3-log.md` |
 | P3b demo book consistency | merged | par/p3b-demo-book | `C:\avkwt\par-p3b` (full clone, cut at f5fbeb9) | Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-p3b.md` | b39209d (merge 630748c) | log `par-p3b-log.md` |
 | P4 IFRS 17 and stress | merged | par/p4-ifrs17-stress | `C:\avkwt\par-p4` (full clone, cut at 59d381c) | Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-p4.md` | 50fd573 (merge 2ae884a) | log `par-p4-log.md` |
-| PR private reconciliation | running | | `C:\avkwt\par-pr` (full clone of the merged tree) | orchestrator | | end-to-end `avk run` on `recon\` against Excel's recalculated copies |
+| PR private reconciliation | merged | par/pr-recon (no commits) | `C:\avkwt\par-pr` (full clone at e299b1e) | Codex gpt-6.2-sol high (adversarial), prompt `C:\avkwt\prompts\par-pr.md`; orchestrator spot check | report `_private/pr/report.md` (private) | docs fix on the feature branch; findings triaged in the event log |
 | P5 feature extensions | plan merged | | app worktree (plan, eb545e0) | Claude session `local_b152e939-1c5d-4f1c-bc87-67576a83eeb2` (par-p5-plan), Opus 5.5 medium; then Codex | | dynamic bonus rule and dynamic lapses (design amendment 9); other extensions decided later |
 | PF final review and PR | not started | | | orchestrator | | |
 
@@ -239,3 +239,34 @@ blocked.
   tests pass; copy scan clean (one stock phrase already on main).
 - 2026-12-06 PR started: orchestrator end-to-end reconciliation of `avk run` on the private
   inputs against Excel's recalculated copies.
+- 2026-12-06 PR done (private report `C:/avkwt/par-pr/_private/pr/report.md`). Codex,
+  adversarially and through the CLI only, compared 4,816,823 policy-month cells directly
+  with Excel's recalculated copies (19 policies on scenario 1, policy 1 on scenarios 2-8
+  and under the nine stresses) plus 123,462 cells that depend on values the workbook
+  stores for policy 1 only, against the live oracle (0 breaches). Book-level IFRS 17,
+  capital, supportability, VIF, MCEV, CRNHR, TVOG: within tolerance. Batch 1 vs default,
+  1 vs 4 threads, JIT off: bit-identical. Orchestrator's own spot check (Summary cells vs
+  the CLI seriatim, 19 policies): reserve, GPV, BEL, payout ratio, guarantee and smoothing
+  costs within 2.3e-9 absolute. The 390 Excel breaches fall in four groups, triaged:
+  1. `lives_serviced` at step 0 is 0 in AVK and 1 in the workbook (E7 on the three
+     cashflow sheets). Display only: every other t = 0 cashflow cell in the workbook is a
+     literal 0, and AVK's zero keeps step-0 expenses and coverage units nil. Accepted,
+     no change (changing it would touch three consumers for one display cell).
+  2. Surplus analysis at month 360 (one policy maturing exactly then): the workbook gates
+     the surplus columns with `t >= 360` (its fixed 360-month grid), dropping that
+     policy's maturity-month surplus; AVK's longer grid reports it. Workbook grid-edge
+     artefact; BEL and reserve agree. Accepted, documented here.
+  3. Mortality catastrophe at step 0 (display q only, stress runs): the workbook shows
+     the catastrophe addition in the t = 0 row; AVK applies it from month 1. Stressed
+     BEL and capital agree. Accepted.
+  4. MC monthly forward at two late steps: 1.1e-12 relative against the 1e-12 rate rule
+     (absolute 6e-15). The discount factors agree within 1 ulp; the difference comes from
+     Excel's power function, amplified by D(t-1)/D(t)-1. Spot interpolation is
+     bit-identical (unit term steps). Tolerances unchanged; noted as a reference
+     arithmetic limit (kernel vs oracle passes).
+  Fixes: the product page still said only Valuation is supported (fixed on the feature
+  branch). The private recon basis had `opening_estate_pct_reserve` 0.08; the workbook
+  estate is the flat amount only, so `C:/avkwt/_ref/par/recon/basis/product_parameters.csv`
+  now has 0.0 and the P2b inputs `nh_capital_flat` 0 and `nh_capital_ratio` 0.05 (backup
+  `.pre-pr.csv.bak` beside it). IFRS 17 roll-forward is not in the workbook (no prior
+  snapshot); covered by P4's tests only.

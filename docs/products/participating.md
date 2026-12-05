@@ -24,9 +24,9 @@ uv run avk check "$HOME\avk-work\demo-par\valuation.json"
 uv run avk run "$HOME\avk-work\demo-par\valuation.json"
 ```
 
-PARTICIPATING supports the `Valuation` run type. Other run types fail with
-`PARTICIPATING supports the Valuation run type only`. The bases are `reserving`, `be`
-(best estimate) and `mc` (market consistent).
+The demo folder also holds `measurement.json` (`IFRS17`) and `capital.json`
+(`StressCapital`); run them the same way. The bases are `reserving`, `be` (best
+estimate) and `mc` (market consistent).
 
 ## Policy table `policies_par`
 
