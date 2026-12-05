@@ -166,6 +166,9 @@ SERIATIM = (
     ("ssv_first_special_step", "ssv_first_special_step", "be"),
     ("vested_bonus", "rb_vested", "be"),
     *((name, column, None) for name, column in FLAGS),
+    ("payout_ratio", "payout_ratio", "be"),
+    ("cost_of_guarantee", "cost_of_guarantee", "be"),
+    ("cost_of_smoothing", "cost_of_smoothing", "be"),
 )
 
 # Book ratios divide held amounts by the population on the respective basis.

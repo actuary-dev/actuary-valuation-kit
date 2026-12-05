@@ -320,7 +320,7 @@ _COLLAPSED = frozenset(
 def unmapped_reason(name, basis):
     if name in _COLLAPSED and basis in ("reserving", "mc"):
         return "Reconstructed from the oracle's central and market-consistent paths."
-    return _HELPERS.get(name) or _VALUATION_HELPERS.get(name)
+    return _HELPERS.get(name) or _VALUATION_HELPERS.get(name) or _SUPPORTABILITY_COLUMNS.get(name)
 
 
 P2A_KEYS = frozenset(MAP)
@@ -508,3 +508,24 @@ _VALUATION_HELPERS = {
 def valuation_label(label):
     name, _, basis = label.partition("@")
     return (name, basis or None) in P2B_KEYS or name in _VALUATION_HELPERS
+
+
+_SUPPORTABILITY_COLUMNS = {
+    "as_claim_at_maturity": "Compared with the maturity claim-point sample.",
+    "payout_at_maturity": "Compared with the contractual payout and the hand maturity case.",
+    "guarantee_at_maturity": "Compared with sum assured and vested bonus at maturity.",
+    "payout_ratio": "Compared against the BE and MC oracle maturity ratios.",
+    "cost_of_guarantee": "Compared against the maturity guarantee shortfalls.",
+    "cost_of_smoothing": "Compared against the signed smoothing costs.",
+    "cost_of_guarantee_pct": "Compared against the oracle's ratio of shortfall to asset share.",
+    "payout_within_target": "Count reconciles with the P10 oracle flags.",
+    "supportable_rate_base": "Growth multiple checked through the inverse compound rate.",
+    "supportable_rate_closed_form": "Compared with the oracle's inverse compound rate.",
+    "discounted_guarantee_flow": "Weighted maturity amount checked through discounted TVOG.",
+    "discounted_guarantee_from": "Backward carry checked through the discounted maturity cost.",
+    "discounted_guarantee_cost": "Discounted and probability-weighted oracle shortfall.",
+}
+
+
+def supportability_label(label):
+    return label.partition("@")[0] in _SUPPORTABILITY_COLUMNS

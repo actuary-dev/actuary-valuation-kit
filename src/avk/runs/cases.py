@@ -18,6 +18,7 @@ import polars as pl
 
 from avk.assumptions.models import InterestCurveAssumption
 from avk.esg.deterministic import DeterministicCurveESG
+from avk.products.participating.bindings import CODE as PAR_CODE
 from avk.runs.numbers import finite_number
 from avk.runtime.errors import ConfigError, reader_failure
 from avk.runtime.progress import fingerprint, generated_file
@@ -360,7 +361,7 @@ def impact_rows(
 ) -> tuple[list[dict[str, object]], dict[str, float]]:
     generated_file(f"{product}/{case}/aggregate", path)
     frame = pl.read_csv(path, infer_schema_length=None)
-    metrics = (
+    metrics: tuple[str, ...] = (
         "cashflows_gross_reserve_pp_reserving",
         "cashflows_net_reserve_pp_reserving",
         "cashflows_be_reserves_BE",
@@ -371,7 +372,14 @@ def impact_rows(
         "MCEV_ifrs_bel_BE",
         "cashflows_required_solvency_capital_BE",
     )
-    values = frame.row(1, named=True)
+    if product == PAR_CODE:
+        metrics = (
+            "cashflows_reserve_pp_reserving",
+            "cashflows_liability_pp_BE",
+            "cashflows_rsm_pp_BE",
+            "MCEV_vif_before_tvog_MC",
+        )
+    values = frame.row(0 if product == PAR_CODE else 1, named=True)
     current: dict[str, float] = {}
     row: dict[str, object] = {"Product": product, "Case": case}
     for metric in metrics:

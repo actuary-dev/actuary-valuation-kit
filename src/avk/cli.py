@@ -9,6 +9,8 @@ from typing import Any
 from avk.api import (
     check,
     compile,
+    par_calibrate,
+    par_sensitivities,
     run,
     ul_compliance,
     ul_illustration,
@@ -16,7 +18,7 @@ from avk.api import (
     version,
 )
 from avk.demo.generate import add_generate_arguments, generate
-from avk.runs.scenarios import generate_scenarios, scenario_library
+from avk.runs.scenarios import generate_par_scenarios, generate_scenarios, scenario_library
 from avk.runtime.errors import AvkError
 
 
@@ -181,6 +183,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         demo_actions = demo.add_subparsers(dest="action", required=True)
         add_generate_arguments(demo_actions.add_parser("generate", help="Generate a demo book"))
         _add_ul_arguments(commands)
+        par = commands.add_parser("par", help="Investigate participating bonus supportability")
+        par_actions = par.add_subparsers(dest="action", required=True)
+        calibrate = par_actions.add_parser("calibrate", help="Solve the three bonus rates")
+        calibrate.add_argument("config")
+        calibrate.add_argument("--policy")
+        calibrate.add_argument("--bonus-rates-output", type=Path)
+        sensitivities = par_actions.add_parser(
+            "sensitivities", help="Run the bonus and one-way grids"
+        )
+        sensitivities.add_argument("config")
+        sensitivities.add_argument("--policy")
+        sensitivities.add_argument("--output", type=Path)
         scenarios = commands.add_parser("scenarios", help="Write supplied scenario files")
         scenario_actions = scenarios.add_subparsers(dest="action", required=True)
         scenario_generate = scenario_actions.add_parser(
@@ -188,6 +202,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         scenario_generate.add_argument("run_file", type=Path)
         scenario_generate.add_argument("output", type=Path)
+        par_scenarios = scenario_actions.add_parser(
+            "participating", help="Write the participating fund scenario library"
+        )
+        par_scenarios.add_argument("run_file", type=Path)
+        par_scenarios.add_argument("output", type=Path)
         library = scenario_actions.add_parser(
             "library", help="Apply deterministic scenario overlays"
         )
@@ -201,9 +220,28 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(
                 generate(args.folder, args.product, args.count, args.seed, features=args.features)
             )
+        elif args.command == "par":
+            if args.action == "calibrate":
+                rates = par_calibrate(
+                    args.config, policy=args.policy, bonus_rates_output=args.bonus_rates_output
+                )
+                print(rates.write_csv(), end="")
+            else:
+                sensitivity = par_sensitivities(args.config, policy=args.policy, output=args.output)
+                if args.output is None:
+                    print(sensitivity.table.write_csv(), end="")
+                else:
+                    print(args.output)
+                print(f"First bonus step reaching target (bp) = {sensitivity.first_target_step}")
+                print(
+                    "Points with reserve below best-estimate liability = "
+                    f"{sensitivity.prudence_breaches}"
+                )
         elif args.command == "scenarios":
             if args.action == "generate":
                 print(generate_scenarios(args.run_file, args.output))
+            elif args.action == "participating":
+                print(generate_par_scenarios(args.run_file, args.output))
             else:
                 for path in scenario_library(args.run_file, args.library_file, args.folder):
                     print(path)

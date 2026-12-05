@@ -11,6 +11,7 @@ from avk.products.participating.mcev import MarketConsistentValue
 from avk.products.participating.paid_up import PaidUp
 from avk.products.participating.par_fund import ParFund
 from avk.products.participating.reserves import Reserves
+from avk.products.participating.supportability import Supportability
 from avk.products.participating.surrender import SurrenderAtClaim, SurrenderScales
 from avk.products.participating.time import PolicyClock, PolicyFlags
 
@@ -195,6 +196,7 @@ class Participating(
     ParFund,
     Capital,
     MarketConsistentValue,
+    Supportability,
     ParticipatingProduct,
 ):
     """Participating endowment valuation on three bases."""

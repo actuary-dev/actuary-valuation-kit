@@ -4537,6 +4537,42 @@
       },
       "rows": 372
     },
+    "10000/PARTICIPATING/valuation/PARTICIPATING_Base_seriatim_output.parquet": {
+      "classes": {
+        "Policy_Number": "text",
+        "annualised_premium": "value",
+        "asset_share": "value",
+        "bel": "value",
+        "capital_held": "value",
+        "cost_of_guarantee": "value",
+        "cost_of_smoothing": "value",
+        "crnhr": "value",
+        "frictional_cost": "value",
+        "mc_liability": "value",
+        "mcev_before_tvog": "value",
+        "payout_ratio": "rate",
+        "policy_month": "value",
+        "pvfp": "value",
+        "raw_gpv": "value",
+        "required_margin": "value",
+        "reserve": "value",
+        "reserve_floor_code": "value",
+        "ssv_first_special_step": "value",
+        "sum_assured": "value",
+        "sum_at_risk": "value",
+        "surrender_value": "value",
+        "sv_binding": "value",
+        "time_bonus_vests": "value",
+        "time_in_projection": "value",
+        "time_maturity": "value",
+        "time_premium_due": "value",
+        "traditional_vif": "value",
+        "vested_bonus": "value",
+        "vif_before_tvog": "value",
+        "vnb_before_tvog": "value"
+      },
+      "rows": 10000
+    },
     "10000/TERM/capital/TERM_StressCapital_aggregate_output.parquet": {
       "classes": {
         "Projection_Step": "identifier",

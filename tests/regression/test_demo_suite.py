@@ -65,7 +65,7 @@ def test_public_10k(demo_runs, product, mode):
     output = demo_runs.output(product, mode)
     if product == "PARTICIPATING":
         aggregate = pl.read_csv(output / "PARTICIPATING_Base_aggregate_output.csv")
-        assert aggregate["cashflows_estate_BE"].min() >= 0
+        assert aggregate["cashflows_estate_BE"].min() > 0
     verify(demo_runs.book(product), product, 10000, mode)
 
 

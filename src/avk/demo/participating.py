@@ -79,18 +79,18 @@ VARIANTS: dict[str, dict[str, float]] = {
 
 BONUS_RATES: dict[str, dict[str, float]] = {
     "PAR_ENDOWMENT": {
-        "rate_reserving": 0.030,
-        "rate_be": 0.038,
-        "rate_mc": 0.033,
+        "rate_reserving": 0.0115,
+        "rate_be": 0.020,
+        "rate_mc": 0.019,
         "payout_target": 1.0,
         "bonus_mode": 0,
         "estate_absorbs": 1,
         "coverage_unit_basis": 0,
     },
     "PAR_ENDOWMENT_PLUS": {
-        "rate_reserving": 0.032,
-        "rate_be": 0.042,
-        "rate_mc": 0.036,
+        "rate_reserving": 0.012,
+        "rate_be": 0.020,
+        "rate_mc": 0.0195,
         "payout_target": 1.0,
         "bonus_mode": 0,
         "estate_absorbs": 1,
@@ -166,7 +166,7 @@ PARAMETERS = {
     "contingency_rate": 0.02,
     "ssv_comparator_rate": 0.06,
     "opening_estate_per_policy": 50000.0,
-    "opening_estate_pct_reserve": 0.25,
+    "opening_estate_pct_reserve": 0.05,
     "nh_capital_flat": 0.0,
     "nh_capital_ratio": 0.05,
     "historic_fund_return": 0.075,
@@ -180,7 +180,18 @@ PARAMETERS = {
     "stress_interest_up": 0.01,
     "stress_interest_down": 0.01,
 }
+SCENARIO_PATHS = (
+    (1, "Central", "central", None, None, None),
+    (2, "Stronger equity", "equity_shift", 0.03, None, None),
+    (3, "Weaker equity", "equity_shift", -0.03, None, None),
+    (4, "Equity fall", "crash", 0.25, 4, None),
+    (5, "Persistent low return", "flat", 0.045, None, None),
+    (6, "Higher bond returns", "fixed_income_shift", 0.01, None, None),
+    (7, "Lower bond returns", "fixed_income_shift", -0.01, None, None),
+    (8, "Higher inflation", "inflation", 0.005, None, 0.02),
+)
 TABLES = (
+    "par_scenario_paths",
     "par_variants",
     "par_bonus_rates",
     "par_regulation",
@@ -199,13 +210,13 @@ def terminal_rates(variant: str, completed: int) -> tuple[float, float]:
     """Terminal bonus on vested bonus (in force, paid-up) by completed policy years."""
     if variant == "PAR_ENDOWMENT":
         start, step, cap, paid_up = 10, 0.025, 0.6, 0.5
-        base = 0.08
+        base, scale = 0.08, 0.5
     else:
         start, step, cap, paid_up = 8, 0.03, 0.7, 0.6
-        base = 0.1
+        base, scale = 0.1, 0.25
     if completed < start:
         return 0.0, 0.0
-    rate = min(cap, base + step * (completed - start))
+    rate = scale * min(cap, base + step * (completed - start))
     return rate, rate * paid_up
 
 
@@ -247,6 +258,12 @@ def keyed_rows(table: dict[str, dict[str, float]]) -> list[dict[str, Any]]:
 
 def par_basis(put: Put, *, years: int = YEARS) -> None:
     """Write the participating tables through `put` (name, rows, short format name)."""
+    fields = ("id", "name", "kind", "size", "recovery_years", "expense_inflation_add")
+    put(
+        "par_scenario_paths",
+        [dict(zip(fields, row, strict=True)) for row in SCENARIO_PATHS],
+        "par_scenario_paths",
+    )
     put("par_variants", keyed_rows(VARIANTS), "ul_keyed")
     put("par_bonus_rates", keyed_rows(BONUS_RATES), "ul_keyed")
     put("par_regulation", keyed_rows(REGIMES), "ul_keyed")

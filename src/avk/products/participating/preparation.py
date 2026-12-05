@@ -56,13 +56,13 @@ RAW_FIELDS = (
     ("Asset_Share_Scaling", "Asset Share Scaling"),
 )
 PREPARED_FIELDS = FIELDS  # the model-point contract, spelled in formulas.py
-RUN_TYPES = ("Valuation",)
+RUN_TYPES = ("Valuation", "Sensitivities")
 VARIANT = "_variant"
 
 
 def require_run_type(run_type: str) -> None:
     if run_type not in RUN_TYPES:
-        raise ConfigError(f"{CODE} supports the Valuation run type only")
+        raise ConfigError(f"{CODE} supports Valuation and Sensitivities")
 
 
 class ParticipatingModelPointAdapter(ModelPointAdapter):

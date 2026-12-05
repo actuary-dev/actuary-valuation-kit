@@ -30,7 +30,7 @@ from avk.model.emit.common import BLOCK
 from avk.model.executor import Batch, OutputRequest, Projection, project
 from avk.model.kernel import Kernel
 from avk.outputs.names import file_name
-from avk.outputs.schema import CALENDAR, POLICY, STEP, OutputSchema
+from avk.outputs.schema import CALENDAR, POLICY, SCENARIO, STEP, OutputSchema
 from avk.outputs.sinks import CsvSink, CsvStream
 from avk.outputs.writers import (
     write_aggregate,
@@ -38,11 +38,14 @@ from avk.outputs.writers import (
     write_scenario_summary,
     write_seriatim,
 )
+from avk.products.participating.bindings import CODE as PAR_CODE
 from avk.runs.batching import batch_size
 from avk.runs.cases import case_parameters, impact_rows
 from avk.runs.check import CheckReport, check, run_factory
 from avk.runs.compile import product_kernel
 from avk.runs.context import RunContext, RunResult
+from avk.runs.par_supportability import SLICES as PAR_SLICES
+from avk.runs.par_supportability import par_supportability
 from avk.runs.registry import RunType
 from avk.runs.scenario_statistics import summarize
 from avk.runtime.errors import ConfigError, OutputError
@@ -213,13 +216,15 @@ class Valuation(RunType):
             else report.points
         )
         inputs = lower(report.contexts, first_points, report.scenarios, kernel, run_parameters)
-        # A supplied scenario set (anything but the one deterministic path) is written with a
-        # leading Scenario column.
         scenarios = (
-            None if report.scenarios.measure == "deterministic" else tuple(report.scenarios.ids)
+            tuple(report.scenarios.ids)
+            if inputs.paths > 1
+            or report.scenarios.provenance.get("source") == "parquet"
+            or report.scenarios.measure != "deterministic"
+            else None
         )
-        if scenarios is None and inputs.paths != 1:
-            raise ConfigError("A deterministic Valuation projects one scenario path")
+        central = report.scenarios.provenance.get("central_id")
+        par_summary = factory.code == PAR_CODE and inputs.paths > 1 and central is not None
         month = cfg.valuation_date.month
         calendar = (month - 1 + np.arange(inputs.months)) % 12 + 1
 
@@ -236,6 +241,14 @@ class Valuation(RunType):
             output: (_label(kernel, column, basis), step)
             for output, column, basis, step in schema.seriatim
         }
+        extra_slices = {}
+        if factory.code == PAR_CODE:
+            extra_slices["payout_within_target"] = (_label(kernel, "payout_within_target", "be"), 0)
+        if par_summary:
+            extra_slices["discounted_guarantee_cost"] = (
+                _label(kernel, "discounted_guarantee_cost", None),
+                0,
+            )
         detail = cfg.output_seriatim_cf_flag == 1
         rows = tuple(dict.fromkeys((*keyed.values(), *entries.values()))) if detail else ()
         ratios = factory.aggregate_ratios(schema)
@@ -253,7 +266,7 @@ class Valuation(RunType):
         )
         request = OutputRequest(
             aggregate=aggregate_labels,
-            slices=tuple(sliced.values()),
+            slices=(*sliced.values(), *extra_slices.values()),
             grids=rows,
             diagnostics=ctx.diagnostics is not None,
             batch_size=batch_size(cfg),
@@ -411,6 +424,32 @@ class Valuation(RunType):
                         batch_size=cfg.batch_size if report.streamed_policies else None,
                     )
                 )
+            notes = list(report.notes)
+            if extra_slices:
+                support = {
+                    output: projection.slices[:, len(sliced) + k]
+                    for k, output in enumerate(extra_slices)
+                }
+                counts = support["payout_within_target"].sum(axis=1).astype(np.int64)
+                notes.extend(
+                    f"P10: {count}/{len(numbers)} within the payout target band on path {label}"
+                    for label, count in zip(report.scenarios.ids, counts, strict=True)
+                )
+                if par_summary:
+                    source = pl.DataFrame(
+                        {
+                            SCENARIO: np.repeat(report.scenarios.ids, len(numbers)),
+                            "Policy_Number": np.tile(numbers.to_numpy(), inputs.paths),
+                            **{
+                                label: (
+                                    support[label] if label in support else values[label]
+                                ).ravel()
+                                for label in PAR_SLICES
+                            },
+                        }
+                    )
+                    summary_table = par_supportability(report.scenarios, source)
+                    files.append(sink.write_table("PARTICIPATING_supportability", summary_table))
             if ctx.diagnostics is not None and recorder is not None:
                 _write_dumps(ctx.diagnostics, recorder.dumps())
             return RunResult(
@@ -418,7 +457,7 @@ class Valuation(RunType):
                 tuple(files),
                 {factory.code: kernel.identity},
                 timings,
-                tuple(report.notes),
+                tuple(notes),
                 ctx.diagnostics,
                 cache_hits={factory.code: kernel.cache_hit},
             )

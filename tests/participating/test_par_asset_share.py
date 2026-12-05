@@ -70,7 +70,7 @@ def test_cost_of_capital_and_bonus_transfer_in_a_zero_decrement_ladder(par_proje
         claim = closing + premium
         transfer = 0
         if step == 12:
-            added = 0.038 * guarantee
+            added = report.points.frame["B_rate_be"][0] * guarantee
             guarantee += added
             net_return = (
                 report.points.frame["F_expected_return"][0]
