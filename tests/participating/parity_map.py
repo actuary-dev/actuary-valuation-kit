@@ -1,4 +1,4 @@
-"""Names and tolerance classes for the P2a monthly comparison."""
+"""Names and tolerance classes for participating monthly parity."""
 
 from .oracle import BASES
 
@@ -320,4 +320,191 @@ _COLLAPSED = frozenset(
 def unmapped_reason(name, basis):
     if name in _COLLAPSED and basis in ("reserving", "mc"):
         return "Reconstructed from the oracle's central and market-consistent paths."
-    return _HELPERS.get(name)
+    return _HELPERS.get(name) or _VALUATION_HELPERS.get(name)
+
+
+P2A_KEYS = frozenset(MAP)
+
+for basis in BASES:
+    sheet = f"cashflows_{basis}"
+    _register(sheet, {"cf_inflation": "inflation_factor"}, basis=basis, tolerance="rate")
+    _register(sheet, {"lives_serviced": "lives_serviced"}, basis=basis, tolerance="decrement")
+    _register(
+        sheet,
+        {
+            "premium_income": "premium",
+            "commission": "commission",
+            "acquisition_expense": "acquisition",
+            "maintenance_expense": "maintenance",
+            "claim_expense_outgo": "claim_expense",
+            "death_outgo": "death",
+            "maturity_outgo": "maturity",
+            "surrender_outgo": "surrender",
+            "bonus_vesting_if": "bonus_vested",
+            "sh_transfer_if": "shareholder_transfer",
+            "start_net": "start_outgo",
+            "start_interest": "start_interest",
+            "end_net": "end_outgo",
+            "net_outgo": "discountable_outgo",
+            "liability_if": "liability",
+            "liability_pp": "liability_per_policy",
+            "liability_summed": "liability_sum",
+        },
+        basis=basis,
+    )
+
+_register("reserve", {"res_in_force": "in_force"}, tolerance="decrement")
+_register("reserve", {"res_rate": "monthly_rate"}, tolerance="rate")
+_register("reserve", {"reserve_floor_code": "binding"}, tolerance="identifier")
+_register(
+    "reserve",
+    {
+        "res_net_outgo": "outgo",
+        "res_unfloored_if": "unfloored_liability",
+        "res_raw_if": "raw_liability",
+        "res_raw_pp": "raw_reserve",
+        "res_floor_sv": "surrender_floor",
+        "res_floor_paid_up": "paid_up_floor",
+        "reserve_pp": "reserve",
+        "res_held_if": "reserve_in_force",
+        "res_floor_adjustment": "floor_adjustment",
+        "res_rolled_forward": "rolled_reserve",
+        "res_roll_overshoot": "floor_strain",
+        "sar_raw_pp": "unfloored_risk",
+        "sar_pp": "sum_at_risk",
+    },
+)
+_register("par_fund", {"pf_return": "fund_return"}, tolerance="rate")
+_register("par_fund", {"pf_in_force": "in_force"}, tolerance="decrement")
+_register(
+    "par_fund",
+    {
+        "asset_shares_if": "asset_shares",
+        "fund_assets": "fund_assets",
+        "estate": "estate",
+        "fund_identity": "fund_residual",
+        "res_open_held": "opening_reserve",
+        "res_interest": "reserve_interest",
+        "net_outgo_be": "actual_outgo",
+        "res_close_held": "closing_reserve",
+        "surplus_arising": "surplus",
+        "population_scale": "population_scale",
+        "surplus_mortality": "mortality_surplus",
+        "surplus_surrender": "surrender_surplus",
+        "surplus_maturity": "maturity_surplus",
+        "surplus_expense": "expense_surplus",
+        "surplus_investment": "investment_surplus",
+        "surplus_transfer": "transfer_surplus",
+        "surplus_flooring": "floor_release",
+        "surplus_residual": "surplus_residual",
+        "ph_distribution": "policyholder_distribution",
+        "sh_transfer_fund": "shareholder_transfer",
+        "fund_cost_total": "fund_distribution",
+        "estate_ratio": "relative_estate",
+    },
+)
+_register("asset_share", {"estate_absorbed_pp": "estate_absorption"})
+_register(
+    "solvency",
+    {
+        "rsm_reserve_part_pp": "reserve_charge",
+        "rsm_sar_part_pp": "risk_charge",
+        "rsm_pp": "requirement",
+        "rsm_if": "requirement_in_force",
+        "capital_pp": "held",
+        "capital_if": "held_in_force",
+        "capital_proxy_gap": "proxy_difference",
+        "profit_transfer": "shareholder_transfer",
+        "capital_interest": "interest_on_capital",
+        "profit_before_tax": "profit_before_tax",
+        "tax_loss_bf": "loss_brought_forward",
+        "tax_relief_used": "relief_used",
+        "taxable_profit": "taxable_profit",
+        "tax_loss_cf": "loss_carried_forward",
+        "shareholder_tax": "tax",
+        "profit_after_tax": "profit_after_tax",
+        "contingency_appropriation": "contingency",
+        "profit_after_appropriation": "profit_after_contingency",
+        "capital_increase": "capital_movement",
+        "distributable_profit": "distributable",
+        "distributable_discounted": "discounted_profit",
+    },
+)
+_register("mcev", {"mc_in_force": "in_force"}, tolerance="decrement")
+_register("mcev", {"mc_v": "discount_factor"}, tolerance="rate")
+_register("cashflows_mc", {"mc_rate": "monthly_rate"}, tolerance="rate")
+_register(
+    "mcev",
+    {
+        "mcev_transfer": "shareholder_transfer",
+        "mcev_transfer_tax": "transfer_tax",
+        "mcev_transfer_after_tax": "transfer_after_tax",
+        "pvfp_flow": "profit_pv",
+        "mcev_capital": "capital_held",
+        "capital_movement": "capital_movement",
+        "capital_movement_disc": "movement_pv",
+        "capital_rf_return": "risk_free_interest",
+        "capital_rf_tax": "interest_tax",
+        "capital_expense": "investment_expense",
+        "frictional_flow": "friction",
+        "frictional_disc": "friction_pv",
+        "nh_driver": "risk_driver",
+        "direct_flow": "direct_cashflow",
+        "direct_disc": "direct_pv",
+        "anw": "capital_held",
+    },
+)
+
+FLOOR_CODES = {"n/a": 0, "GPV": 1, "SurrenderValue": 2, "PaidUpValue": 3, "Zero": 4}
+P2B_KEYS = frozenset(MAP) - P2A_KEYS
+
+_VALUATION_HELPERS = {
+    "cf_expense_mult": "Input multiplier assessed through cashflow expenses and stress isolation.",
+    "pv_net_from": "Backward recurrence checked through the compared liability.",
+    "pv_net_disc_from": "Discounted running total checked through the compared liability sum.",
+    "benefit_outgo": "Sum of the three separately compared benefit cashflows.",
+    "acquisition_cost": "Sum of the separately compared commission and acquisition expense.",
+    "expense_outgo": "Alias of the compared maintenance expense.",
+    "coverage_units": "P2b service proxy based on the compared bonus and opening lives.",
+    "res_roll": "One-step reserve component checked through raw and rolled reserves.",
+    "res_closed": "Maturity boundary tested in the reserve floor suite.",
+    "guarantee_cost_maturity_pp": "Guarantee shortfall used by the switch and pinned by hand.",
+    "shareholder_guarantee_cost": "Switch-off contribution pinned by hand.",
+    "mc_guarantee_cost": "Switch-off contribution pinned by hand on the MC path.",
+    "vif_trad_from": "Discounted subtotal checked through traditional VIF.",
+    "vif_traditional": "Valuation headline and discounted profit checks.",
+    "capital_rf_return_disc": "Rebuilt from the oracle's discount factor and interest flow.",
+    "nh_driver_t1": "Month-one driver carried through the grid.",
+    "nh_capital_t1": "Explicit flat plus proportional input checked in the MCEV tests.",
+    "nh_requirement": "Compare after normalising both step-one capital amounts.",
+    "crnhr_flow": "Compare after normalising both step-one capital amounts.",
+    "crnhr_disc": "Compare after normalising both step-one capital amounts.",
+    "pvfp_from": "Discounted subtotal checked through PVFP.",
+    "frictional_cost_from": "Discounted subtotal checked through frictional cost.",
+    "crnhr_from": "Discounted subtotal checked through normalised CRNHR.",
+    "pv_capital_movements_from": "Discounted subtotal checked through capital movements.",
+    "pv_capital_rf_return_from": "Discounted subtotal checked through capital returns.",
+    "direct_value_from": "Discounted subtotal checked through direct value.",
+    "pvfp": "Valuation headline and remaining discounted oracle flows.",
+    "frictional_cost": "Valuation headline and remaining discounted oracle flows.",
+    "crnhr": "Compare after normalising both step-one capital amounts.",
+    "pv_capital_movements": "Valuation headline and remaining discounted oracle flows.",
+    "pv_capital_rf_return": "Valuation headline and remaining discounted oracle flows.",
+    "direct_value": "Valuation headline and remaining discounted oracle flows.",
+    "vif_before_tvog": "Compare before CRNHR in the ratio run and directly in the flat run.",
+    "mcev_before_tvog": "Compare before CRNHR in the ratio run and directly in the flat run.",
+    "vnb_before_tvog": "Checked at issue with the valuation headline in the MCEV tests.",
+    "in_force_begin": "Sum of the compared opening populations.",
+    "vested_bonus_if": "Product of the compared vested bonus and closing active population.",
+    "asset_share_if": "Product of the compared closing asset share and closing population.",
+    "bonus_cost_if": "Oracle policyholder declaration cost on the closing active population.",
+    "bonus_fund_cost_if": "Oracle total declaration cost on the closing active population.",
+    "sar_if": "Product of the compared sum at risk and reserving population.",
+    "annualised_premium": "Explicit contract input.",
+    "sum_assured": "Explicit contract input.",
+}
+
+
+def valuation_label(label):
+    name, _, basis = label.partition("@")
+    return (name, basis or None) in P2B_KEYS or name in _VALUATION_HELPERS

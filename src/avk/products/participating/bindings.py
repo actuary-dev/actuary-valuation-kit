@@ -125,6 +125,8 @@ PARAMETERS = (
     "ssv_comparator_rate",
     "opening_estate_per_policy",
     "opening_estate_pct_reserve",
+    "nh_capital_flat",
+    "nh_capital_ratio",
     "historic_fund_return",
     "stress_mortality_level",
     "stress_mortality_catastrophe",

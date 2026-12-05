@@ -3,12 +3,13 @@
 import json
 from datetime import date
 
+import numpy as np
 import polars as pl
 import pytest
 
 from avk.cli import main
 from avk.demo.generate import PRODUCTS, generate
-from avk.demo.participating import TABLES
+from avk.demo.participating import PARAMETERS, TABLES
 from avk.demo.participating_book import ARCHETYPES, INVALID_RULES
 from avk.products.participating import bindings, formulas
 from avk.products.participating.preparation import PREPARED_FIELDS
@@ -118,9 +119,9 @@ def test_run_reports_the_flags(demo):
     assert expected_flags(book, 1)["time_bonus_vests"] > 0
     seriatim = pl.read_csv(folder / "output/valuation/PARTICIPATING_Base_seriatim_output.csv")
     assert seriatim.height == 200
-    step_one = aggregate.filter(pl.col("Projection_Step") == 1)
+    opening = aggregate.filter(pl.col("Projection_Step") == 0)
     for name in ("time_in_projection", "time_premium_due"):
-        assert seriatim[name].sum() == step_one[name].item()
+        assert seriatim[name].sum() == opening[name].item()
 
 
 @pytest.mark.parametrize("run_type", ["StressCapital", "IFRS17"])
@@ -162,6 +163,22 @@ def test_small_book_keeps_the_first_archetypes(tmp_path):
     book = pl.read_csv(generate(tmp_path, "PARTICIPATING", 5, 209).parent / "policies.csv")
     assert book.height == 5
     assert book["Policy Start Date"].to_list() == [a[2] for a in ARCHETYPES[:5]]
+
+
+def test_demo_opening_asset_shares_have_plausible_bounds(demo):
+    book = pl.read_csv(demo.parent / "policies.csv").with_columns(
+        whole_months(pl.col("Policy Start Date").str.to_date(), VALUATION).alias("duration")
+    )
+    duration = book["duration"].to_numpy()
+    paid = book["Premiums Paid To Date"].to_numpy()
+    share = book["Opening Asset Share"].to_numpy() / book["Asset Share Scaling"].to_numpy()
+    # Accumulating every paid premium from issue without deductions bounds the
+    # invented history, which credits each instalment only after it is due.
+    upper = paid * (1 + PARAMETERS["historic_fund_return"]) ** (duration / 12)
+    assert np.all(share >= 0)
+    assert np.all(share <= upper + 0.01)
+    assert np.any(share[paid > 0] > 0)
+    assert np.all(share[duration == 0] == 0)
 
 
 def test_other_products_configs_name_no_participating_table(tmp_path):

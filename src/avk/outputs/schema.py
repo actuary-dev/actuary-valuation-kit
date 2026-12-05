@@ -32,6 +32,9 @@ class OutputSchema:
     # Keys formatted as integers in output files.
     integer_keys: frozenset[str] = frozenset()
     seriatim: tuple[SliceEntry, ...] = ()
+    integer_slices: frozenset[str] = frozenset()
+    # (value, condition) slice names. A nonzero condition makes the value inapplicable.
+    blank_slices: tuple[tuple[str, str], ...] = ()
 
     def __post_init__(self) -> None:
         # Projection values share section/alphabetical order across product families.
@@ -55,6 +58,12 @@ class OutputSchema:
         sliced = [entry[0] for entry in self.seriatim]
         if len(set(sliced)) != len(sliced) or self.policy in sliced:
             raise ValueError("Duplicate seriatim output name")
+        if not self.integer_slices <= set(sliced):
+            raise ValueError("integer_slices must name seriatim outputs")
+        if any(
+            value not in sliced or condition not in sliced for value, condition in self.blank_slices
+        ):
+            raise ValueError("blank_slices must refer to seriatim outputs")
         if any(step < 0 for _, _, _, step in self.seriatim):
             raise ValueError("A seriatim step is a projection step, never negative")
 
@@ -68,6 +77,8 @@ class OutputSchema:
             self.keys,
             self.integer_keys,
             self.seriatim,
+            self.integer_slices,
+            self.blank_slices,
         )
 
     def _key(self, marker: str, what: str) -> str:

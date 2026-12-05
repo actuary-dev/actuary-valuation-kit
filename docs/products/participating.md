@@ -9,11 +9,10 @@ the regime's paid-up years becomes reduced paid-up and keeps its vested bonus. S
 shared 90:10 between policyholders and shareholders: the shareholder transfer is one-ninth
 of what policyholders receive. An asset share records what each policy has earned.
 
-**Status.** The `Valuation` product projects the contract and asset share on three bases.
-The CLI reports the projection flags. The Python projection diagnostics include the
-bonus, lives, paid-up benefits, guarantee costs and surrender values. Cashflows and
-reserves are phase P2b, bonus supportability and scenario sets are P3, and IFRS 17 and
-stress capital are P4.
+**Status.** The `Valuation` product projects cashflows, reserves, the participating
+fund, shareholder profit and market-consistent embedded value before TVOG on three
+bases. Bonus supportability and the supplied scenario library are P3. IFRS 17
+and stress capital are P4.
 
 Run the invented demo:
 
@@ -309,7 +308,8 @@ Product parameters (column `PARTICIPATING` of `product_parameters`): mortality
 `reserving_margin_inflation`); economics and value (`valuation_rate`,
 `investment_expense`, `tax_rate`, `hurdle_rate`, `ifrs17_coc_rate`,
 `ifrs17_ra_discount_rate`, `contingency_rate`, `ssv_comparator_rate`,
-`opening_estate_per_policy`, `opening_estate_pct_reserve`, `historic_fund_return`);
+`opening_estate_per_policy`, `opening_estate_pct_reserve`, `nh_capital_flat`,
+`nh_capital_ratio`, `historic_fund_return`);
 stresses (`stress_mortality_level`, `stress_mortality_catastrophe`, `stress_lapse_up`,
 `stress_lapse_down`, `stress_expense_level`, `stress_expense_inflation`, `stress_equity`,
 `stress_interest_up`, `stress_interest_down`).
@@ -342,9 +342,9 @@ The policy month is `m = duration + t`; the policy year is `(m - 1) // 12 + 1` (
 valuation date), bonus vests (`t > 0`, `m > 0`, `m % 12 = 0`, `m` within the term, not
 paid-up) and maturity (`m` = term months).
 
-Valuation writes `time_in_projection`, `time_premium_due`, `time_bonus_vests` and
-`time_maturity`: aggregate counts of policies by projection step, and a seriatim file at
-step 1.
+The valuation files include `time_in_projection`, `time_premium_due`, `time_bonus_vests`
+and `time_maturity`. The aggregate file gives monthly counts and the seriatim
+file records each policy's flags at valuation.
 
 ## Projection engine
 
@@ -381,6 +381,115 @@ transfer. Each calculates surrender at its own claim point.
 
 In Python, `avk.model.executor.project` with `OutputRequest(diagnostics=True)`
 returns the monthly policy grids with a basis suffix on basis-specific columns.
+
+## Cashflows and gross premium valuation
+
+Premiums, commission, acquisition expenses and maintenance expenses fall at the
+start of the month. The valuation accumulates their net amount for one month at
+the discount rate, then adds death, maturity and surrender benefits, claim
+expenses and the shareholder bonus transfer. Two calculations value future net
+outgo at each month-end. One rolls the liability back month by month and the
+other sums discounted flows using the basis's discount factors.
+
+| Basis | Discount rate | Expense cashflows | Surrender values |
+|---|---|---|---|
+| Reserving | Flat valuation rate | Expense level and inflation margins | Central asset-share path |
+| Best estimate | Expected net fund return, including an interest shift when applied | Experience costs, level stresses and inflation inputs | Selected asset-share path |
+| Market consistent | Monthly forwards from the risk-free spot curve | Base expense levels and inflation | Market-consistent asset-share path |
+
+The gross premium valuation (GPV) discounts next month's net outgo and held
+reserve. The held reserve per policy is the largest of that raw GPV, the
+regime's minimum, the surrender value and, for policies paid-up at valuation,
+the present value of paid-up benefits. The reserve closes at maturity. The
+reserving surrender value comes from the central asset-share path, so changing
+the selected fund-return path leaves the reserve unchanged.
+
+| Reserve floor code | Binding component |
+|---:|---|
+| 0 | Reserve closed |
+| 1 | Raw GPV |
+| 2 | Surrender value |
+| 3 | Paid-up value |
+| 4 | Regime minimum, zero in the demo |
+
+The floor adjustment is held reserve less raw GPV, both weighted by reserving
+lives. Rolling the held reserve forward gives next month's held reserve plus
+that floor adjustment with one month's valuation interest.
+
+## Fund, estate and shareholder profit
+
+The fund starts with policy asset shares and the estate. Each policy's opening
+estate is `opening_estate_per_policy + opening_estate_pct_reserve × opening reserve`.
+The portfolio estate sums those amounts. The fund assets roll forward with fund
+cashflows and the after-tax fund return. The estate earns the same return and
+absorbs the maturity shortfall and costs left when the surviving population closes.
+With `estate_absorbs = 0`, the shareholder pays the maturity guarantee shortfall
+into the fund and charges it to profit. The remaining settlement costs stay in
+the estate.
+
+Monthly surplus is opening reserve plus fund earnings, less best-estimate net
+outgo and closing reserve. The analysis attributes it to mortality, surrender and
+lapse, maturity, expenses and premiums, investment, shareholder transfer and
+release of reserve floors. A residual records the difference from the sum of
+these sources.
+
+The required solvency margin uses the held reserve and the floored sum at risk.
+Sum at risk includes the vested bonus in the guaranteed death amount and excludes
+terminal bonus. The demo uses a reserve factor of 4%, a sum-at-risk factor of 0.3%
+and a capital control level of 150%. These illustrative factors have unverified
+regulatory applicability. Capital held is the margin at the control level,
+weighted by best-estimate surviving lives, including at step 0.
+
+Shareholder profit starts with the best-estimate bonus transfer and fund earnings
+on opening capital, after any shareholder guarantee charge. A loss is carried
+forward and used against later positive profit. Tax is payable only on positive
+profit after relief. The model carries losses without expiry. The contingency
+appropriation is a share of positive after-tax profit. Distributable profit
+deducts the increase in capital held, and its present value at the hurdle rate
+is traditional value of in force.
+
+## Market-consistent embedded value
+
+The present value of future profit (PVFP) discounts after-tax shareholder
+transfers on the market-consistent basis. Tax on risk-free earnings and
+investment expense on opening capital give the frictional cost. The cost of
+residual non-hedgeable risk (CRNHR) applies `ifrs17_coc_rate` to the opening
+non-hedgeable capital, in monthly instalments. Step-one capital is
+`nh_capital_flat + nh_capital_ratio × driver(1)`. The driver is the sum of
+reserve and floored sum at risk, weighted by market-consistent lives, and later
+capital runs off in proportion to it. The invented demo uses a 5% ratio and a
+flat amount of zero.
+
+VIF before TVOG equals PVFP less friction and CRNHR. MCEV before TVOG adds
+adjusted net worth, represented by opening held capital. Opening capital plus
+discounted movements less discounted risk-free earnings equals discounted
+terminal capital. The direct build discounts actual shareholder cashflows and
+ties to adjusted net worth plus PVFP less friction and discounted terminal
+capital. It is calculated before risk charges. Reconciliation follows the live
+valuation formulas, where TVOG enters VIF once. The after-TVOG values are P3.
+
+## Valuation files and checks
+
+The monthly aggregate contains `decrements_*` and `cashflows_*` on the
+`_reserving`, `_BE` and `_MC` layers. The BE layer carries the fund and profit
+signature, and `MCEV_*` supplies the market-consistent value and capital flows.
+Book ratios divide held amounts by the corresponding surviving population and
+are undefined once that population reaches zero. The optional detail export
+gives policy-by-month values on the same layers.
+
+Step-zero seriatim includes reserve and floor code, surrender value and binding
+code (0 unavailable, 1 guaranteed, 2 special), asset share, both liabilities,
+required margin, capital, traditional VIF, PVFP, frictional cost, CRNHR, VIF and
+MCEV before TVOG, sum at risk, annualised premium, sum assured, first special
+surrender crossover and vested bonus. VNB before TVOG is populated for policies
+written at valuation.
+
+The structural checks reconcile timing, liabilities, reserve roll-forward,
+fund assets to asset shares plus estate, the 90:10 transfer, the surplus analysis,
+the tax loss account and the two capital identities. Reserve adequacy against
+best-estimate liability (P5) and the minimum of the estate path (P9) are product
+checks. The public demo uses a 25% opening reserve allocation in addition to the
+flat amount to keep the aggregate estate positive on its deterministic path.
 
 ## Demo
 

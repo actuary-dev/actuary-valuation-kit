@@ -43,7 +43,7 @@ class AssetShare(Component):
         "unit_pv",
     )
 
-    commission = table(
+    commission_schedule = table(
         "commissions_par",
         value="rate",
         axes=(
@@ -109,7 +109,7 @@ class AssetShare(Component):
         """Commission payable on the projected premium."""
         return (
             self.as_premium(t)
-            * self.commission[self.policy_year(t), self.policy.Distribution_Channel]
+            * self.commission_schedule[self.policy_year(t), self.policy.Distribution_Channel]
         )
 
     def as_acquisition(self, t):
