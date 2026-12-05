@@ -46,8 +46,8 @@ Environment facts carried over from the UL build:
 | P2b valuation | merged | par/p2b-valuation | `C:\avkwt\par-p2b` (full clone, cut at 349e39c) | Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-p2b.md` | 8dc470c (merge 73911e9) | log `par-p2b-log.md` |
 | P3 supportability | merged | par/p3-supportability | `C:\avkwt\par-p3` (full clone, cut at 81a5a18) | Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-p3.md` | d3b9b31 (merge 4dbf574) | log `par-p3-log.md` |
 | P3b demo book consistency | merged | par/p3b-demo-book | `C:\avkwt\par-p3b` (full clone, cut at f5fbeb9) | Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-p3b.md` | b39209d (merge 630748c) | log `par-p3b-log.md` |
-| P4 IFRS 17 and stress | running | par/p4-ifrs17-stress | `C:\avkwt\par-p4` (full clone, cut at the P3b tracker commit) | Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-p4.md` | | log `C:\avkwt\logs\par-p4-*` |
-| PR private reconciliation | not started | | | orchestrator | | after P2b, again after P4 |
+| P4 IFRS 17 and stress | merged | par/p4-ifrs17-stress | `C:\avkwt\par-p4` (full clone, cut at 59d381c) | Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-p4.md` | 50fd573 (merge 2ae884a) | log `par-p4-log.md` |
+| PR private reconciliation | running | | `C:\avkwt\par-pr` (full clone of the merged tree) | orchestrator | | end-to-end `avk run` on `recon\` against Excel's recalculated copies |
 | P5 feature extensions | plan merged | | app worktree (plan, eb545e0) | Claude session `local_b152e939-1c5d-4f1c-bc87-67576a83eeb2` (par-p5-plan), Opus 5.5 medium; then Codex | | dynamic bonus rule and dynamic lapses (design amendment 9); other extensions decided later |
 | PF final review and PR | not started | | | orchestrator | | |
 
@@ -219,3 +219,23 @@ blocked.
   204 par tests pass (Codex: 938 default, 9 slow). The new 10k regression asserts the
   P10 share and median.
 - 2026-12-06 P4 started in Codex (`C:/avkwt/par-p4`), prompt updated to read the P3b log.
+- 2026-12-06 P4 merged (50fd573, merge 2ae884a). Live IFRS 17 VFA (FCF on the risk-free
+  forwards, cost-of-capital RA on the non-financial subset, coverage bases 0 and 1, CSM
+  and loss accreting at the BE fund return, grouping by cohort and profitability with the
+  1% `nsp_threshold`), StressCapital (nine stresses, five modules, three scopes, policy
+  aggregation, demo correlation 0.25) and the two-stage capital feed
+  (`stress_capital_source` 0 default / 1 per-policy table; `avk run --write-policy-capital`
+  and `run(write_policy_capital=True)`). Oracle parity: monthly IFRS 17 3.3e-9, stressed
+  liabilities 1.2e-10, modules and scopes 1.2e-10, groups 4.7e-10, eight-path TVOG/VIF/MCEV
+  4.4e-9 (public and private books; absolute RA and CRNHR with per-policy capital).
+  Codex: 956 default, 9 slow, 3 JIT-disabled tests; batch/thread invariance bit for bit.
+  Saved: eight new PAR references (capital, measurement); the valuation seriatim gains six
+  IFRS 17 columns with the earlier 31 bit-identical; all other payloads identical.
+  Review finding, fixed on the branch: in-force contracts are first recognised at the
+  valuation date (workbook), so the demo's in-force groups show about INR 22 bn of loss
+  component and only the 2025 issues a CSM. Not a defect against the workbook; the run now
+  adds a transition-simplification note, the product page explains it, and transition
+  balances are listed as not modelled. Orchestrator run: static checks and 260 focused
+  tests pass; copy scan clean (one stock phrase already on main).
+- 2026-12-06 PR started: orchestrator end-to-end reconciliation of `avk run` on the private
+  inputs against Excel's recalculated copies.
