@@ -47,7 +47,7 @@ Environment facts carried over from the UL build:
 | P3 supportability | running | par/p3-supportability | `C:\avkwt\par-p3` (full clone, cut at the P2b tracker commit) | Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-p3.md` | | log `C:\avkwt\logs\par-p3-*` |
 | P4 IFRS 17 and stress | not started | | | Codex | | after P3 (both regenerate the PAR saved table and share output files; memory allows one heavy run) |
 | PR private reconciliation | not started | | | orchestrator | | after P2b, again after P4 |
-| P5 feature extensions | not started | | | | | decided when reached |
+| P5 feature extensions | planning | | | Claude session (plan), then Codex | | dynamic bonus rule and dynamic lapses (design amendment 9); other extensions decided later |
 | PF final review and PR | not started | | | orchestrator | | |
 
 Status values: not started, running, stopped (usage limit or error), in review, merged,
@@ -171,3 +171,7 @@ blocked.
 - 2026-12-04 P3 started in Codex (`C:\avkwt\par-p3`). Its prompt adds the discounted TVOG
   output (design amendment 3), the demo supportability check and recalibration, and a
   private check of supportability, TVOG and the calibrated rates. P4 follows P3.
+- 2026-12-05 Maintainer decision: P5 adds an optional dynamic bonus rule (management action)
+  and optional dynamic lapses on the best-estimate and market-consistent bases, both off by
+  default so the workbook parity and saved tables stay unchanged (design amendment 9). A
+  Claude session writes the P5 plan now; implementation runs in Codex after P4.

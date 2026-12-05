@@ -496,3 +496,17 @@ These override the sections they name.
 8. Workbook stored results: where BookResults disagrees with the live formulas (TVOG,
    VIF, MCEV, CRNHR, risk adjustment, recognition margin, CSM, loss component) the live
    formulas are the reference.
+9. P5 scope (maintainer decision, 2026-12-05): two optional dynamic features, both off by
+   default. Switched off, every PARTICIPATING column is bit-identical to the first delivery
+   and oracle parity with the workbook is unchanged.
+   - A dynamic bonus rule (management action). On the best-estimate and market-consistent
+     bases, each anniversary's reversionary rate is set by an explicit rule from that
+     path's state before the declaration (for example last month's closing asset share
+     against the guaranteed benefit), within a floor, a cap and a maximum change per year.
+     The rule reads only earlier values, so it is not the in-kernel iteration the
+     anti-goals exclude. The reserving basis keeps its prescribed valuation rate.
+   - Dynamic lapses. On the same bases, a bounded multiplier on the discontinuance and
+     paid-up surrender rates responds to a path-dependent driver (for example a cut in the
+     bonus rate, or a market rate above the credited rate), so the eight-path library and
+     TVOG reflect policyholder behaviour.
+   The P5 plan fixes the rules, parameters, tests and the reference used for parity.
