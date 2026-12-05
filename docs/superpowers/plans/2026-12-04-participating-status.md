@@ -44,8 +44,9 @@ Environment facts carried over from the UL build:
 | PL engine plans | merged | claude/par-pl-plans-9c345d | app worktree | Claude session `local_dc5aabbf-da64-4202-9c6c-0c2dc59449c8` (par-pl-plans), Opus 5.5 medium | 7f6ae9c (merge 674cc70) | four plans; design amendments 191a60a |
 | P2a engine core | merged | par/p2a-engine | `C:\avkwt\par-p2a` (full clone, cut at b344408) | Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-p2a.md` | fece648, be42b44 (merges 0e64990, 349e39c) | log `par-p2a-log.md` |
 | P2b valuation | merged | par/p2b-valuation | `C:\avkwt\par-p2b` (full clone, cut at 349e39c) | Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-p2b.md` | 8dc470c (merge 73911e9) | log `par-p2b-log.md` |
-| P3 supportability | running | par/p3-supportability | `C:\avkwt\par-p3` (full clone, cut at the P2b tracker commit) | Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-p3.md` | | log `C:\avkwt\logs\par-p3-*` |
-| P4 IFRS 17 and stress | not started | | | Codex | | after P3 (both regenerate the PAR saved table and share output files; memory allows one heavy run) |
+| P3 supportability | merged | par/p3-supportability | `C:\avkwt\par-p3` (full clone, cut at 81a5a18) | Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-p3.md` | d3b9b31 (merge 4dbf574) | log `par-p3-log.md` |
+| P3b demo book consistency | running | par/p3b-demo-book | `C:\avkwt\par-p3b` (full clone) | Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-p3b.md` | | log `C:\avkwt\logs\par-p3b-*` |
+| P4 IFRS 17 and stress | not started | | | Codex | | after P3b (all regenerate the PAR saved tables and share output files; memory allows one heavy run) |
 | PR private reconciliation | not started | | | orchestrator | | after P2b, again after P4 |
 | P5 feature extensions | plan merged | | app worktree (plan, eb545e0) | Claude session `local_b152e939-1c5d-4f1c-bc87-67576a83eeb2` (par-p5-plan), Opus 5.5 medium; then Codex | | dynamic bonus rule and dynamic lapses (design amendment 9); other extensions decided later |
 | PF final review and PR | not started | | | orchestrator | | |
@@ -188,3 +189,20 @@ blocked.
   columns in P5 (diagnostics for the annual view in PF); 5 no saved table for the dynamic
   demo; 6 declared-rate step 0.001; 7 declaration cost on expected (static) decrements.
   P5 runs in Codex after P4.
+- 2026-12-05 P3 merged (d3b9b31, merge 4dbf574). Eight-path scenario library (public format
+  `par_scenario_paths`, `avk scenarios` PAR generator, deterministic measure in supplied
+  files with the central path recorded), asset-class conversion, maturity supportability
+  (payout ratio, cost of guarantee and smoothing, P10 counts), the scenario summary, TVOG in
+  the workbook's convention and the discounted TVOG, the calibration run and the
+  sensitivity grid. Private reconciliation (19 policies, eight workbook paths): paths and
+  supportability exact, TVOG 5.8e-11, portfolio totals 1.9e-9, the three calibrated rates
+  3.5e-17 against Excel. Codex: default 935 passed, slow 9, every check passed. Orchestrator:
+  no copied text, static checks and 201 PAR tests passed; only PAR saved files changed (the
+  aggregate, and a new 10k seriatim opening table with the supportability columns).
+  Demo finding: the invented book is not economically consistent (the generator draws the
+  sum assured as 5 to 25 times the premium regardless of term), so only 20.6% of payout
+  weight meets P10 even after P3 cut the best-estimate rate to 2%. P3b re-prices the
+  invented book and recalibrates before P4 builds its saved tables on it.
+  PF cleanup noted: P3 branches on the PAR code in `runs/valuation.py`, `runs/cases.py` and
+  `esg/supplied.py`; replace with factory hooks in the final review.
+- 2026-12-05 P3b started in Codex (`C:/avkwt/par-p3b`).
