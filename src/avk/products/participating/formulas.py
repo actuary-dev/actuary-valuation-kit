@@ -1,11 +1,16 @@
 """Participating endowment: composition and model-point contract."""
 
-from avk.model.lang import Product, curve, int_axis, keymap, param, scen, table
+from avk.model.lang import ParticipatingProduct, curve, int_axis, keymap, param, scen, table
 from avk.products.participating.asset_share import AssetShare
 from avk.products.participating.bonus import Bonus
+from avk.products.participating.capital import Capital
+from avk.products.participating.cashflows import Cashflows
 from avk.products.participating.decrements import Decrements
 from avk.products.participating.guarantee import UnitGuarantee
+from avk.products.participating.mcev import MarketConsistentValue
 from avk.products.participating.paid_up import PaidUp
+from avk.products.participating.par_fund import ParFund
+from avk.products.participating.reserves import Reserves
 from avk.products.participating.surrender import SurrenderAtClaim, SurrenderScales
 from avk.products.participating.time import PolicyClock, PolicyFlags
 
@@ -149,6 +154,8 @@ PARAMETERS = (
     "ssv_comparator_rate",
     "opening_estate_per_policy",
     "opening_estate_pct_reserve",
+    "nh_capital_flat",
+    "nh_capital_ratio",
     "historic_fund_return",
     "stress_mortality_level",
     "stress_mortality_catastrophe",
@@ -183,9 +190,14 @@ class Participating(
     UnitGuarantee,
     SurrenderAtClaim,
     AssetShare,
-    Product,
+    Cashflows,
+    Reserves,
+    ParFund,
+    Capital,
+    MarketConsistentValue,
+    ParticipatingProduct,
 ):
-    """Participating endowment through the three asset-share paths and surrender."""
+    """Participating endowment valuation on three bases."""
 
     CODE, LABEL, BASES = "PARTICIPATING", "Participating endowment", ("reserving", "be", "mc")
     FIELDS = FIELDS
@@ -218,3 +230,11 @@ class Participating(
     stress_equity = param("stress_equity")
     stress_interest_up = param("stress_interest_up")
     stress_interest_down = param("stress_interest_down")
+
+    def annualised_premium(self, t):
+        """Annualised contractual premium."""
+        return self.policy.Annualised_Premium
+
+    def sum_assured(self, t):
+        """Contractual sum assured."""
+        return self.policy.Sum_Assured

@@ -72,6 +72,15 @@ def oracle_policy(row, valuation_date, *, reference=1):
     )
 
 
+def oracle_parameters(folder):
+    return dict(
+        _csv(folder, "product_parameters")
+        .filter(pl.col("product") == "PARTICIPATING")
+        .select("parameter", "value")
+        .iter_rows()
+    )
+
+
 def oracle_basis_fields(folder, row, valuation_date):
     """Explicit Basis arguments with channel, regime and variant selected from the raw row."""
     variant_name = row["Product Variant"]
@@ -82,12 +91,7 @@ def oracle_basis_fields(folder, row, valuation_date):
         (pl.col("field") == "regime_id") & (pl.col("value") == variant["regime_id"])
     )["key"].item()
     regime = _fields(folder, "par_regulation", regime_key)
-    params = dict(
-        _csv(folder, "product_parameters")
-        .filter(pl.col("product") == "PARTICIPATING")
-        .select("parameter", "value")
-        .iter_rows()
-    )
+    params = oracle_parameters(folder)
     mortality = (
         _csv(folder, "mortality")
         .filter((pl.col("field") == "male") & pl.col("age").is_between(1, 115))

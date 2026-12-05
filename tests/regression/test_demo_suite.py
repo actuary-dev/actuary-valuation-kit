@@ -52,11 +52,20 @@ def verify(folder, product, count, mode):
         compare(actual[name], golden).assert_ok()
 
 
-@pytest.mark.parametrize("mode", MODES)
-@pytest.mark.parametrize("product", PRODUCTS)
+@pytest.mark.parametrize(
+    ("product", "mode"),
+    [
+        (product, mode)
+        for product in (*PRODUCTS, "PARTICIPATING")
+        for mode in PRODUCT_MODES[product]
+    ],
+)
 def test_public_10k(demo_runs, product, mode):
     # The run is shared with test_parquet's byte comparison (see conftest.py).
-    demo_runs.output(product, mode)
+    output = demo_runs.output(product, mode)
+    if product == "PARTICIPATING":
+        aggregate = pl.read_csv(output / "PARTICIPATING_Base_aggregate_output.csv")
+        assert aggregate["cashflows_estate_BE"].min() >= 0
     verify(demo_runs.book(product), product, 10000, mode)
 
 

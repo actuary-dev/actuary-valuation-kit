@@ -381,6 +381,9 @@ def check_tables(tables: Mapping[str, Table]) -> list[str]:
     weights = float(mix["weight"].sum())
     if abs(weights - 1) > WEIGHT_TOLERANCE:
         messages.append(f"{FUND_MIX_TABLE}: weights must sum to 1")
+    for name in ("nh_capital_flat", "nh_capital_ratio"):
+        if parameter(tables, name) < 0:
+            messages.append(f"product_parameters: {name} must be nonnegative")
     net = expected_return(mix) - parameter(tables, "investment_expense")
     curves = tables[FUND_CURVES_TABLE]
     column = curves.axes[1].keys.index("par_fund_return")

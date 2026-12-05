@@ -9,8 +9,15 @@ from avk.testing.parity import compare
 
 from .oracle import project
 from .oracle_diagnostics import reconstructed
-from .oracle_inputs import oracle_basis, oracle_options, oracle_policy, oracle_switches
-from .parity_map import MAP
+from .oracle_inputs import (
+    oracle_basis,
+    oracle_options,
+    oracle_parameters,
+    oracle_policy,
+    oracle_switches,
+)
+from .p2b_diagnostics import RISK_RATIO, valuation_candidate, valuation_comparisons
+from .parity_map import MAP, P2A_KEYS, valuation_label
 
 
 def _diagnostic_codes(column, values):
@@ -31,11 +38,27 @@ def parity_check(folder, actual, expected, classes):
     return compare(candidate, golden, classes=classes)
 
 
-def compare_book(folder, grids, rows, basis_folder, valuation_date, scenarios, path, *, stress=0):
+def compare_book(
+    folder,
+    grids,
+    rows,
+    basis_folder,
+    valuation_date,
+    scenarios,
+    path,
+    *,
+    stress=0,
+    valuation=False,
+    valuation_parameters=None,
+):
     classes = {"Policy_Number": "identifier", "Projection_Step": "identifier"}
     actual = {"Policy_Number": [], "Projection_Step": []}
     expected = {"Policy_Number": [], "Projection_Step": []}
     maxima = {}
+    skipped_risk_ratio = 0
+    parameters = oracle_parameters(basis_folder) if valuation else {}
+    if valuation_parameters is not None:
+        parameters.update(valuation_parameters)
     for index, row in enumerate(rows):
         policy = oracle_policy(row, valuation_date, reference=index + 1)
         basis = oracle_basis(basis_folder, row, valuation_date)
@@ -46,25 +69,48 @@ def compare_book(folder, grids, rows, basis_folder, valuation_date, scenarios, p
             path,
             stress=stress,
             observation_months=last + 1,
-            fixed_stress_liabilities=(0.0,) * 10,
+            fixed_stress_liabilities=None if valuation else (0.0,) * 10,
             **switches,
         )
-        result = project(policy, basis, options).monthly
+        result = project(policy, basis, options)
         steps = last + 2
         for table in (actual, expected):
             table["Policy_Number"].extend([row["Policy Number"]] * steps)
             table["Projection_Step"].extend(range(steps))
-        comparisons = {
-            key: (
-                np.asarray(_diagnostic_codes(column, result[sheet][column]), dtype=float),
-                tolerance,
-            )
-            for key, (sheet, column, tolerance) in MAP.items()
-        }
-        comparisons.update(reconstructed(result, policy, basis, options))
+        if valuation:
+            comparisons = valuation_comparisons(result, policy, basis, parameters)
+            skipped_risk_ratio += int(result.risk_capital["nonhedgeable"] <= 0)
+        else:
+            comparisons = {
+                key: (
+                    np.asarray(
+                        _diagnostic_codes(column, result.monthly[sheet][column]), dtype=float
+                    ),
+                    tolerance,
+                )
+                for key, (sheet, column, tolerance) in MAP.items()
+                if key in P2A_KEYS
+            }
+            comparisons.update(reconstructed(result.monthly, policy, basis, options))
+        if valuation:
+            for name in RISK_RATIO:
+                # Keep fundamental keys aligned even when the oracle has no requirement.
+                comparisons.setdefault((name, None), (np.full(steps, np.nan), "value"))
         for (name, basis_name), (golden, tolerance) in comparisons.items():
             label = f"{name}@{basis_name}" if basis_name else name
-            candidate = grids(name, basis_name, path=path, policy=index)[:steps].copy()
+            if valuation:
+                candidate = valuation_candidate(
+                    grids,
+                    name,
+                    basis_name,
+                    steps,
+                    path=path,
+                    policy=index,
+                    duration=policy.duration,
+                ).copy()
+                candidate[np.isnan(golden)] = np.nan
+            else:
+                candidate = grids(name, basis_name, path=path, policy=index)[:steps].copy()
             if name == "sv_pp" and basis_name == "mc" and options.surrender_basis != 0:
                 # The phase plan uses the selected switch at valuation. The workbook
                 # cell uses the asset share for MC at this one instant.
@@ -81,9 +127,11 @@ def compare_book(folder, grids, rows, basis_folder, valuation_date, scenarios, p
             previous["relative"] = max(previous["relative"], relative)
     report = parity_check(folder, actual, expected, classes)
     mismatches = {col.name: col.mismatches for col in report.columns if col.mismatches}
-    (folder / f"parity-{path}.json").write_text(
-        json.dumps({"maxima": maxima, "mismatches": mismatches}, indent=2)
-    )
+    data = {"maxima": maxima, "mismatches": mismatches, "skipped_risk_ratio": skipped_risk_ratio}
+    (folder / f"parity-{path}.json").write_text(json.dumps(data, indent=2))
+    if valuation:
+        omitted = {label for label in grids.columns if valuation_label(label)} - set(maxima)
+        assert not omitted, omitted
     if not report.ok:
         breakdown = "\n".join(
             f"{name}: {count} mismatch(es), maxima {maxima.get(name)}"

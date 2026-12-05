@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Value PARTICIPATING cashflows, floored gross premium reserves, the fund and
+  estate, capital, tax and shareholder profit. Report traditional VIF and MCEV
+  before TVOG, with monthly valuation layers and opening policy values.
+
 - Project PARTICIPATING bonus, decrements, reduced paid-up stock, guarantee costs,
   surrender values and asset shares on reserving, best-estimate and market-consistent
   bases. The engine grids are available in projection diagnostics.

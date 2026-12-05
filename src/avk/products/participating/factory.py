@@ -38,7 +38,17 @@ from avk.products.participating.bindings import (
     VARIANTS_TABLE,
 )
 from avk.products.participating.formulas import Participating
-from avk.products.participating.output_columns import FLAGS, SERIATIM_STEP
+from avk.products.participating.output_columns import (
+    BE,
+    CASHFLOWS,
+    DECREMENTS,
+    FLAGS,
+    LAYERS,
+    MCEV,
+    RATIOS,
+    RESERVING,
+    SERIATIM,
+)
 from avk.products.participating.preparation import (
     ParticipatingModelPointAdapter,
     require_run_type,
@@ -181,10 +191,25 @@ class ParticipatingFactory(ProductFactory):
         )
 
     def output_schema(self, run_type: str) -> OutputSchema:
-        """The skeleton's flags (basis-independent), keyed like Term; seriatim at step 1."""
+        """Monthly valuation layers and step-zero policy amounts."""
         require_run_type(run_type)
         return OutputSchema(
-            entries=tuple((name, column, None) for name, column in FLAGS),
+            entries=(
+                *((name, column, None) for name, column in FLAGS),
+                *(
+                    (f"decrements_{column}_{layer}", column, basis)
+                    for basis, layer in LAYERS.items()
+                    for column in DECREMENTS
+                ),
+                *(
+                    (f"cashflows_{column}_{layer}", column, basis)
+                    for basis, layer in LAYERS.items()
+                    for column in CASHFLOWS
+                ),
+                *((f"cashflows_{column}_reserving", column, "reserving") for column in RESERVING),
+                *((f"cashflows_{column}_BE", column, "be") for column in BE),
+                *((f"MCEV_{column}_MC", column, "mc") for column in MCEV),
+            ),
             keys=(
                 ("Policy_Number", POLICY, None),
                 ("Policy_Month", "policy_month", None),
@@ -192,11 +217,17 @@ class ParticipatingFactory(ProductFactory):
                 ("Projection_Step", STEP, None),
             ),
             integer_keys=frozenset({"Policy_Month"}),
-            seriatim=tuple((name, column, None, SERIATIM_STEP) for name, column in FLAGS),
+            seriatim=tuple((name, column, basis, 0) for name, column, basis in SERIATIM),
+            integer_slices=frozenset({"policy_month", "reserve_floor_code", "sv_binding"}),
+            blank_slices=(("vnb_before_tvog", "policy_month"),),
         )
 
     def aggregate_ratios(self, schema: OutputSchema) -> dict[str, tuple[str, str, str, float]]:
-        return {}
+        return {
+            name: (*RATIOS[column], basis or "be", 1.0)
+            for name, column, basis in schema.entries
+            if column in RATIOS
+        }
 
     def validator(self) -> ParticipatingPolicyValidator:
         return ParticipatingPolicyValidator(self.code)
