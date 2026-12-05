@@ -43,9 +43,9 @@ Environment facts carried over from the UL build:
 | PO workbook oracle | merged | par/po-oracle | `C:\avkwt\par-oracle` (full clone) | Codex gpt-6.2-sol high | ca50279 (merge ea4d905) | private runner `_private/reconcile.py` in the clone |
 | PL engine plans | merged | claude/par-pl-plans-9c345d | app worktree | Claude session `local_dc5aabbf-da64-4202-9c6c-0c2dc59449c8` (par-pl-plans), Opus 5.5 medium | 7f6ae9c (merge 674cc70) | four plans; design amendments 191a60a |
 | P2a engine core | merged | par/p2a-engine | `C:\avkwt\par-p2a` (full clone, cut at b344408) | Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-p2a.md` | fece648, be42b44 (merges 0e64990, 349e39c) | log `par-p2a-log.md` |
-| P2b valuation | running | par/p2b-valuation | `C:\avkwt\par-p2b` (full clone, cut at 349e39c) | Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-p2b.md` | | log `C:\avkwt\logs\par-p2b-*` |
-| P3 supportability | not started | | | Codex | | after P2b |
-| P4 IFRS 17 and stress | not started | | | Codex | | after P2b; may run beside P3 |
+| P2b valuation | merged | par/p2b-valuation | `C:\avkwt\par-p2b` (full clone, cut at 349e39c) | Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-p2b.md` | 8dc470c (merge 73911e9) | log `par-p2b-log.md` |
+| P3 supportability | running | par/p3-supportability | `C:\avkwt\par-p3` (full clone, cut at the P2b tracker commit) | Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-p3.md` | | log `C:\avkwt\logs\par-p3-*` |
+| P4 IFRS 17 and stress | not started | | | Codex | | after P3 (both regenerate the PAR saved table and share output files; memory allows one heavy run) |
 | PR private reconciliation | not started | | | orchestrator | | after P2b, again after P4 |
 | P5 feature extensions | not started | | | | | decided when reached |
 | PF final review and PR | not started | | | orchestrator | | |
@@ -150,3 +150,24 @@ blocked.
   be42b44 (merge 349e39c). They stay in this branch's history: squash-merge the final PR
   or rewrite the branch with the maintainer's agreement.
 - 2026-12-04 P2b started in Codex (`C:\avkwt\par-p2b`, cut at 349e39c).
+- 2026-12-04 P2b merged (8dc470c, merge 73911e9). Cashflows and liabilities on the three
+  bases, the GPV reserve rolled back with floors (zero, surrender value on the central path,
+  paid-up comparator) and binding codes, the par fund and estate roll-forward with the 90:10
+  transfer and the analysis of surplus, solvency margin and capital, shareholder profit with
+  the tax loss account, and MCEV before TVOG (CRNHR in the agreed ratio form). Oracle parity:
+  central and equity-down paths 1.63e-8, equity stress 2.51e-8, the 19 private workbook
+  policies 1.02e-8 (absolute, money). New saved table
+  `10000/PARTICIPATING/valuation/PARTICIPATING_Base_aggregate_output.parquet` (372 rows,
+  204 columns); every other saved file byte-identical; manifest adds one entry. Shared code:
+  output schema gains integer and blank-when columns (off for other products); the demo suite
+  covers the PAR valuation mode. Codex: default suite 918 passed, slow 9, every check passed.
+  Orchestrator: no text shared with the private material (9-gram scan), static checks and
+  187 PAR tests passed in the clone.
+  Calibration flag: P2b raised the invented `opening_estate_pct_reserve` from 0.05 to 0.25
+  because the 10k book's aggregate estate fell to -46.9 bn at 0.05 (at 0.25 it bottoms at
+  4.30 bn at step 229). At step 0 the be liability (30.70 bn) exceeds the asset share
+  (27.77 bn), so the invented bonus scales look above what the demo fund supports. P3
+  measures the payout ratios and recalibrates the invented basis if needed.
+- 2026-12-04 P3 started in Codex (`C:\avkwt\par-p3`). Its prompt adds the discounted TVOG
+  output (design amendment 3), the demo supportability check and recalibration, and a
+  private check of supportability, TVOG and the calibrated rates. P4 follows P3.
