@@ -11,6 +11,7 @@ from avk.cli import main
 from avk.demo.generate import PRODUCTS, generate
 from avk.demo.participating import PARAMETERS, TABLES
 from avk.demo.participating_book import ARCHETYPES, INVALID_RULES
+from avk.inputs.par_scenario_paths import TABLE as SCENARIO_PATHS
 from avk.products.participating import bindings, formulas
 from avk.products.participating.preparation import PREPARED_FIELDS
 from avk.products.participating.validation import (
@@ -40,7 +41,7 @@ def test_formula_contract_matches_the_bindings():
     assert formulas.Participating.FIELDS == PREPARED_FIELDS
     assert formulas.Participating.BASES == bindings.BASES
     assert formulas.Participating.LABEL == bindings.LABEL
-    assert set(TABLES) == set(bindings.TABLES)
+    assert set(TABLES) == {*bindings.TABLES, SCENARIO_PATHS}
 
 
 def test_registered_without_companions():
@@ -142,7 +143,7 @@ def test_other_run_types_rejected(tmp_path, run_type):
             config["Inputs"]["Replace"][name] = source["Inputs"]["Replace"][name]
     path = tmp_path / "other.json"
     path.write_text(json.dumps(config))
-    with pytest.raises(AvkError, match="PARTICIPATING supports the Valuation run type only"):
+    with pytest.raises(AvkError, match="PARTICIPATING supports Valuation and Sensitivities"):
         check(path)
 
 

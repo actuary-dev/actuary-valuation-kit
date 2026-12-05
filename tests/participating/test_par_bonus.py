@@ -4,17 +4,19 @@ import numpy as np
 import polars as pl
 import pytest
 
+from avk.demo.participating import BONUS_RATES
 from avk.runtime.errors import AvkError
 
 from .conftest import clock_rows, par_policy
 
 BASES = ("reserving", "be", "mc")
+DEMO_RATES = BONUS_RATES["PAR_ENDOWMENT"]
 
 
 def test_compound_bonus_and_maturity_benefit(par_projection):
     rows = clock_rows()
     grids = par_projection(rows)
-    for basis, annual_rate in zip(BASES, (0.030, 0.038, 0.033), strict=True):
+    for basis, annual_rate in ((layer, DEMO_RATES[f"rate_{layer}"]) for layer in BASES):
         vested = grids.get("rb_vested", basis)
         closed = grids.get("rb_closed_form", basis)
         np.testing.assert_allclose(vested, closed, atol=1e-5, rtol=0)
@@ -38,7 +40,7 @@ def test_interim_uses_opening_vested_bonus_and_switch(par_projection, par_case):
     report = par_case([par_policy(start="2024-07-31")])
     on = par_projection(report=report)
     off = par_projection(report=report, fields={"V_interim_bonus_on": 0})
-    for basis, rate in zip(BASES, (0.030, 0.038, 0.033), strict=True):
+    for basis, rate in ((layer, DEMO_RATES[f"rate_{layer}"]) for layer in BASES):
         assert on("policy_month")[1] == 18
         assert on("interim_bonus", basis)[1] == pytest.approx(rate * 1_450_000 * 5 / 12)
         assert np.all(off("interim_bonus", basis) == 0)
@@ -72,7 +74,7 @@ def test_derived_bonus_mode_changes_only_best_estimate(par_projection, par_case,
     )
     pl.concat([mode_one, derived_rates]).write_csv(rates)
     derived = par_projection(report=par_case(input_paths={"par_bonus_rates": rates}))
-    assert declared("rb_rate_basis", "be")[1] == 0.038
+    assert declared("rb_rate_basis", "be")[1] == DEMO_RATES["rate_be"]
     assert derived("rb_rate_basis", "be")[1] == 0.05
     for name in (
         "rb_rate_basis",

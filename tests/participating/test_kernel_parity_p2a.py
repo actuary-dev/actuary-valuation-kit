@@ -37,7 +37,7 @@ def test_kernel_agrees_with_scalar_oracle(
     par_run, par_case, par_projection, parity_rows, tmp_path, economy
 ):
     from .p2a_parity import compare_book
-    from .parity_map import valuation_label
+    from .parity_map import supportability_label, valuation_label
 
     folder = par_run.parent / "basis"
     basis = oracle_basis(folder, parity_rows[0], VALUATION)
@@ -52,4 +52,8 @@ def test_kernel_agrees_with_scalar_oracle(
         maxima = compare_book(
             tmp_path, grids, parity_rows, folder, VALUATION, report.scenarios, path, stress=stress
         )
-        assert set(maxima) == {label for label in grids.columns if not valuation_label(label)}
+        assert set(maxima) == {
+            label
+            for label in grids.columns
+            if not valuation_label(label) and not supportability_label(label)
+        }

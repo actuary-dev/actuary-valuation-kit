@@ -79,6 +79,7 @@ BUILTIN_FORMATS = {
         for name in ("par_variants", "par_bonus_rates", "par_regulation", "par_fund_mix")
     },
     **{name: "avk_ul_year_key_v1" for name in ("par_bonus_scales", "par_gsv_scales")},
+    "par_scenario_paths": "avk_par_scenario_paths_v1",
     "par_declared_rates": "avk_calendar_key_v1",
     "par_fund_curves": "avk_curves_v1",
     "par_spot_rates": "avk_curves_v1",

@@ -11,7 +11,7 @@ of what policyholders receive. An asset share records what each policy has earne
 
 **Status.** The `Valuation` product projects cashflows, reserves, the participating
 fund, shareholder profit and market-consistent embedded value before TVOG on three
-bases. Bonus supportability and the supplied scenario library are P3. IFRS 17
+bases. The supplied scenario library supports maturity cost analysis and TVOG. IFRS 17
 and stress capital are P4.
 
 Run the invented demo:
@@ -232,7 +232,7 @@ nil before `bonus_sv_first_year` and grades linearly from `bonus_sv_start_rate` 
 |---|---|---|
 | weight | >= 0, <= 1 | Weight of the asset class in the participating fund |
 | expected_return | > -1 | Expected annual return of the asset class, gross of investment expense |
-| volatility | >= 0 | Annual volatility of the asset class (documentation; P3 reads it) |
+| volatility | >= 0 | Annual volatility of the asset class for use with an external path generator |
 | is_equity | 0, 1 | 1 equity: the equity stress and the scenario conversion use its weight |
 
 ### `par_bonus_scales`
@@ -466,7 +466,7 @@ discounted movements less discounted risk-free earnings equals discounted
 terminal capital. The direct build discounts actual shareholder cashflows and
 ties to adjusted net worth plus PVFP less friction and discounted terminal
 capital. It is calculated before risk charges. Reconciliation follows the live
-valuation formulas, where TVOG enters VIF once. The after-TVOG values are P3.
+valuation formulas, where the workbook TVOG enters VIF once.
 
 ## Valuation files and checks
 
@@ -482,14 +482,122 @@ code (0 unavailable, 1 guaranteed, 2 special), asset share, both liabilities,
 required margin, capital, traditional VIF, PVFP, frictional cost, CRNHR, VIF and
 MCEV before TVOG, sum at risk, annualised premium, sum assured, first special
 surrender crossover and vested bonus. VNB before TVOG is populated for policies
-written at valuation.
+written at valuation. The final three columns
+show the best-estimate maturity payout ratio, guarantee cost and smoothing cost
+on the selected path.
 
 The structural checks reconcile timing, liabilities, reserve roll-forward,
 fund assets to asset shares plus estate, the 90:10 transfer, the surplus analysis,
 the tax loss account and the two capital identities. Reserve adequacy against
 best-estimate liability (P5) and the minimum of the estate path (P9) are product
-checks. The public demo uses a 25% opening reserve allocation in addition to the
-flat amount to keep the aggregate estate positive on its deterministic path.
+checks. The public demo uses a 5% opening reserve allocation in addition to the
+flat amount. On the seeded 10,000-policy central run, the aggregate estate
+reaches a minimum of INR 821 million in projection month 109.
+
+## Scenario library
+
+Generate the participating scenario set from a deterministic valuation file.
+
+```sh
+avk scenarios participating valuation.json par-paths.parquet
+```
+
+Register the versioned table `par_scenario_paths` (`avk_par_scenario_paths_v1`)
+in the run's input table list or `Inputs.Replace`. The demo generator registers
+it automatically. Each row needs a unique positive integer `id`, a unique
+`name` and one of the following kinds. Leave unused parameters blank.
+
+| `kind` | Parameters | Effect |
+|---|---|---|
+| `central` | None | Expected fund return net of investment expense. Supply one central path. |
+| `equity_shift` | `size` | Annual return shift applied to the equity allocation. |
+| `crash` | `size`, `recovery_years` | First-month fund loss equals the equity fall times its weight. The annual return during recovery adds that loss spread over the specified years. |
+| `flat` | `size` | Constant annual net fund return. |
+| `fixed_income_shift` | `size` | Annual return shift applied to the non-equity allocation. |
+| `inflation` | `size`, `expense_inflation_add` | Annual additions to fund return and expense inflation. |
+
+The invented paths use equity return shifts of ?3 percentage points, a 25%
+equity fall with four years of recovery, a 4.5% net flat path, non-equity return
+shifts of ?1 percentage point, and an inflation path with extra fund return of
+0.5 percentage points and extra expense inflation of 2 percentage points.
+The library converts annual effective rates to monthly units. Month zero
+has zero return and zero expense inflation addition.
+
+The Parquet file retains the central scenario ID in its metadata and gives
+each path equal weight. Reuse it by setting the run's `Inputs.Scenarios` to:
+
+```yaml
+Source: parquet
+Path: par-paths.parquet
+Settings:
+  Measure: deterministic
+```
+
+The library can also take asset-class paths using
+`avk.esg.participating.asset_class_to_fund`. Pass an array ordered by path,
+month and asset, one weight per asset in the same order, and the annual
+investment expense. The conversion annualises each monthly asset return,
+weights the annual returns, deducts investment expense, and converts the
+result back to a monthly rate.
+
+## Bonus supportability and TVOG
+
+The maturity payout adds contractual sum assured, vested bonus and terminal
+bonus. `payout_ratio` divides that payout by the positive claim-point asset share
+in the maturity month. `cost_of_guarantee` is the positive shortfall against sum
+assured plus vested bonus. `cost_of_smoothing` is the signed balance between
+the payout and asset share after allowing for that shortfall. These three
+seriatim values describe an individual maturity. When the projection ends
+before maturity the maturity values are zero. P10 counts the policies with
+positive maturity asset share whose ratio lies within 0.15 of their target.
+
+A multi-path valuation with a marked central path writes
+`PARTICIPATING_supportability.csv`. It has one row per policy and a total row.
+It reports each path's guarantee and smoothing cost, their weighted means and
+their worst cases. The total-row worst case uses the largest portfolio cost
+on a single path. P11 flags policies with zero central guarantee cost and a
+positive guarantee cost on another path.
+
+- `tvog` follows the workbook's simplification. It is the weighted mean of
+  the undiscounted maturity guarantee cost less that cost on the central
+  path, with each cost expressed per maturing policy.
+- `tvog_discounted` weights each maturity guarantee cost by the BE probability
+  of reaching maturity and discounts it using the MC risk-free factor to the
+  maturity month. It takes the path-weighted mean of those amounts and
+  subtracts the corresponding central amount. The maturity probability
+  includes active and paid-up lives.
+
+The supportability file reports `vif_after_tvog` and `mcev_after_tvog` from
+their central values. Each deducts `tvog` once. `tvog_discounted` is a
+separate output. The deterministic scenarios illustrate exposure to
+guarantee costs.
+
+## Calibration and sensitivities
+
+```sh
+avk par calibrate valuation.json --policy PAR0000001 --bonus-rates-output calibrated.csv
+avk par sensitivities valuation.json --policy PAR0000001 --output sensitivity.csv
+```
+
+Omit `--policy` to select the first new-business policy. Calibration runs the normal
+kernel on one policy per trial, using the BE payout formulas and solving for
+the declared rate within [0, 20%]. Each basis uses its own flat fund return for
+the solve. The BE path uses the expected net fund return, the reserving path
+uses the valuation rate and the MC path uses the risk-free spot for the full
+policy term. The output shows the solved rates, payout ratios and target. The
+optional updated bonus table keeps the declared BE input and stores the
+solved BE rate in `rate_be_derived`. Select bonus mode 1 to use it. The table
+also writes the selected variant's solved reserving and MC rates.
+
+Sensitivities report the held reserve, BE liability and payout ratio at
+valuation. The bonus grid moves the reserving rate and active BE rate by
+?200 to +200 basis points, in 25 bp increments. One-way cases vary terminal
+bonus, investment return, equity weight, valuation interest, mortality,
+discontinuance, maintenance expense and the reserving discontinuance margin.
+Rows outside the valid bonus-rate or scale range have blank values. The
+crossing is the lowest projected bonus step at or above the payout target.
+The prudence count is the number of projected points with reserve below the
+BE liability.
 
 ## Demo
 
@@ -504,6 +612,12 @@ quarterly modes, asset shares scaled below and above the guarantee, and a reviva
 rest are random within the eligibility limits. Opening vested bonus compounds the declared
 rate of each anniversary's calendar year; the opening asset share accumulates premiums net
 of commission and expenses at `historic_fund_return`. Every value is invented.
+
+The invented BE reversionary rate is 2% for both variants. In the seeded
+10,000-policy central run, total contractual maturity payouts are 97.1% of
+total maturity asset shares. The individual payout-weighted median ratio is
+1.148 and 1,904 policies meet P10. Initial guarantees and vested amounts,
+premium terms and asset-share histories still give a wide policy-level range.
 
 ## Not modelled
 

@@ -577,7 +577,9 @@ def check(
         return report
     products = report.products or {cfg.products_to_run[0]: report}
     if any(
-        child.scenarios is None or child.scenarios.measure != "deterministic"
+        child.scenarios is None
+        or child.scenarios.measure != "deterministic"
+        or len(child.scenarios.ids) != 1
         for child in products.values()
     ):
         raise ConfigError(

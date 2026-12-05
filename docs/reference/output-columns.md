@@ -676,6 +676,9 @@ Book ratio columns (held numerator / eligible lives; sign shown):
 | `time_premium_due` | `premium_due` | - | seriatim step 0 |
 | `time_bonus_vests` | `bonus_vests` | - | seriatim step 0 |
 | `time_maturity` | `maturity` | - | seriatim step 0 |
+| `payout_ratio` | `payout_ratio` | be | seriatim step 0 |
+| `cost_of_guarantee` | `cost_of_guarantee` | be | seriatim step 0 |
+| `cost_of_smoothing` | `cost_of_smoothing` | be | seriatim step 0 |
 
 Book ratio columns (held numerator / eligible lives; sign shown):
 

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add the PARTICIPATING scenario library, maturity supportability, scenario
+  costs and both undiscounted and discounted TVOG. Add bonus-rate calibration
+  and the payout-ratio sensitivity grid.
+
 - Value PARTICIPATING cashflows, floored gross premium reserves, the fund and
   estate, capital, tax and shareholder profit. Report traditional VIF and MCEV
   before TVOG, with monthly valuation layers and opening policy values.

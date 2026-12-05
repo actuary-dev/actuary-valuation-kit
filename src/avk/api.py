@@ -14,6 +14,9 @@ from avk.runs.compile import compile_products
 from avk.runs.config import RunConfig as RunConfig
 from avk.runs.config import load_run_config as load_run_config
 from avk.runs.context import RunResult as RunResult
+from avk.runs.par_calibration import par_calibrate as par_calibrate
+from avk.runs.par_sensitivities import par_sensitivities as par_sensitivities
+from avk.runs.par_supportability import par_supportability as par_supportability
 from avk.runs.registry import run as run_config
 from avk.runs.scenario_statistics import tvog as tvog
 from avk.runs.scenario_statistics import ul_tvog as ul_tvog

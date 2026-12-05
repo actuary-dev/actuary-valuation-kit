@@ -256,7 +256,7 @@ PARTICIPATING,ifrs17_ra_discount_rate,0.06
 PARTICIPATING,contingency_rate,0.02
 PARTICIPATING,ssv_comparator_rate,0.06
 PARTICIPATING,opening_estate_per_policy,50000.0
-PARTICIPATING,opening_estate_pct_reserve,0.25
+PARTICIPATING,opening_estate_pct_reserve,0.05
 PARTICIPATING,nh_capital_flat,0.0
 PARTICIPATING,nh_capital_ratio,0.05
 PARTICIPATING,historic_fund_return,0.075
