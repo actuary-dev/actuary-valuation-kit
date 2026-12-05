@@ -48,7 +48,7 @@ def test_field_contract_matches_the_catalogue():
         for r in features.REGULATION_FIELDS
         if r.name != "regime_id" and not r.name.startswith("death_multiple")
     )
-    assert len(FIELDS) == len(set(FIELDS)) == 33 + 25 + 8 + 12 + 2 + 2
+    assert len(FIELDS) == len(set(FIELDS)) == 33 + 25 + 16 + 12 + 2 + 2
     assert set(INTEGER_FIELDS) <= set(FIELDS)
 
 

@@ -10,7 +10,7 @@ class MarketConsistentValue(Component):
         "as_claim",
         "as_guarantee",
         "as_q_maturity",
-        "capital_if",
+        "capital_pp",
         "disc_rate",
         "discount_factor",
         "in_force_end",
@@ -63,7 +63,7 @@ class MarketConsistentValue(Component):
 
     def mcev_capital(self, t):
         """Held shareholder capital used in the certainty-equivalent valuation."""
-        return self.capital_if(t)
+        return self.capital_pp(t) * self.mc_in_force(t)
 
     def capital_movement(self, t):
         """This month's increase in held capital after valuation."""

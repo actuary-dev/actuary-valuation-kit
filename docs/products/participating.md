@@ -688,6 +688,76 @@ their central values. Each deducts `tvog` once. `tvog_discounted` is a
 separate output. The deterministic scenarios illustrate exposure to
 guarantee costs.
 
+## Management actions and dynamic policyholder behaviour
+
+Two switches in `par_bonus_rates` apply by variant on the best-estimate
+basis. Both take values 0 or 1. The standard demo sets them to 0.
+`dynamic_bonus` enables the reversionary bonus rule. `dynamic_lapses` enables
+the response to bonus changes and requires `dynamic_bonus = 1`.
+
+At each projected anniversary, the rule compares the previous month's
+closing asset share with a reference balance. Both balances start at the
+opening asset share and take the same monthly cash movements before earnings.
+The reference earns the expected net fund return after investment tax, before
+any equity shock. The difference, divided by the sum assured plus vested bonus
+before declaration, measures the investment gain or loss relative to the
+guarantee it supports.
+
+The target rate is the variant's base rate plus `rule_sensitivity` times that
+measure. The base is `rate_be`, or `rate_be_derived` when `bonus_mode = 1`.
+The rule clips the proposed change from the held rate to
+`[-rule_max_cut, rule_max_rise]`, rounds it to the nearest `rule_rate_step`
+with ties towards the higher change, then clips the resulting declaration to
+`[rule_rate_floor, rule_rate_cap]`. Both change limits must be whole
+multiples of the step, so rounding never exceeds them. The base rate must lie
+inside that band.
+The new rate applies in the anniversary month and carries through subsequent
+interim bonus calculations until the next declaration. The terminal bonus
+continues to follow the contractual scale. The demo uses a 10 basis point
+step, a 20 basis point cut limit, a 10 basis point rise limit and a 3.85% cap.
+The rounding leaves declarations unchanged on the central demo path.
+
+The lapse response uses the difference between the base rate and the rate
+held at the end of the preceding month. A cut increases the lapse multiplier
+from 1 by `dyn_lapse_cut_slope` times the cut. A rise decreases it by
+`dyn_lapse_rise_slope` times the rise. The resulting multiplier stays within
+`dyn_lapse_mult_floor` and `dyn_lapse_mult_cap`. The four response parameters
+are required in `product_parameters`. The multiplier acts on annual
+discontinuance and paid-up surrender before their probability caps and after
+the existing lapse stress factor. A month-12 declaration first affects the
+month-13 rates.
+
+Reserving and market-consistent calculations use static bonus and decrement
+sources. The best-estimate cost of a declaration also uses expected static
+decrements. Calibration solves the base rates with both switches set to 0.
+The sensitivity grid uses the configured actions and reports rate trials
+outside the enabled rule's band as `rate_out_of_range`. Investment-return
+sensitivities move the path and its reference return together.
+
+Actions flow through the best-estimate liabilities, IFRS 17 cashflows and
+coverage units, and the liabilities used by StressCapital. They affect
+market-consistent embedded value through TVOG. The kernel diagnostics include
+the held rate, investment experience, reference asset share and lapse multiplier.
+
+The generated configurations use the same seed-209, 200-policy book and the
+same eight paths for both valuations.
+
+```sh
+avk demo generate demo-par --product PARTICIPATING --count 200 --seed 209
+avk run demo-par/participating_static_paths.json
+avk run demo-par/participating_dynamic.json
+```
+
+Read the total row of `PARTICIPATING_supportability.csv` in each output folder.
+The bonus-only figures use `dynamic_lapses = 0` in the dynamic configuration's
+bonus-rate table. Values below are in INR million.
+
+| Controls | Central guarantee cost | Crash guarantee cost | TVOG | Discounted TVOG |
+|---|---:|---:|---:|---:|
+| Both off | 6.649 | 6.574 | 9.278 | 2.366 |
+| Bonus rule on | 6.649 | 6.444 | 0.242 | 0.133 |
+| Both on | 6.649 | 6.508 | 0.347 | 0.165 |
+
 ## Calibration and sensitivities
 
 ```sh

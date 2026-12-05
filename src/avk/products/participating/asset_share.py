@@ -21,10 +21,12 @@ class AssetShare(Component):
     REQUIRES = (
         "active_share",
         "death_benefit",
+        "death_benefit_static",
         "deaths_active",
         "deaths_paid_up",
         "disc_rate",
         "guaranteed_benefit",
+        "guaranteed_benefit_static",
         "in_force_end",
         "in_projection",
         "lapses_nv",
@@ -32,11 +34,13 @@ class AssetShare(Component):
         "maturities_paid_up",
         "maturity",
         "maturity_benefit",
+        "maturity_benefit_static",
         "net_fund_return_annual",
         "policy_month",
         "policy_year",
         "premium_due",
         "rb_vesting",
+        "rb_vesting_static",
         "surrenders_active",
         "surrenders_paid_up",
         "sv_pp",
@@ -99,6 +103,15 @@ class AssetShare(Component):
 
     def as_active_share(self, t):
         """Active fraction of the opening best-estimate population."""
+        return self.as_src_active(t)
+
+    def as_src_active(self, t):
+        """Active fraction of the static best-estimate population."""
+        return at_basis("mc", self.active_share)(t)
+
+    @on("be", overrides="as_src_active")
+    def as_src_active_be(self, t):
+        """Active fraction including best-estimate policyholder actions."""
         return at_basis("be", self.active_share)(t)
 
     def as_premium(self, t):
@@ -136,15 +149,67 @@ class AssetShare(Component):
 
     def as_open_lives(self, t):
         """Opening best-estimate lives available to release asset shares."""
+        return self.as_src_lives(t)
+
+    def as_src_lives(self, t):
+        """Opening lives from the static best-estimate population."""
+        return prev(at_basis("mc", self.in_force_end), 0)
+
+    @on("be", overrides="as_src_lives")
+    def as_src_lives_be(self, t):
+        """Opening lives including best-estimate policyholder actions."""
         return prev(at_basis("be", self.in_force_end), 0)
+
+    def as_src_deaths(self, t):
+        """Deaths in the static best-estimate population."""
+        return at_basis("mc", self.deaths_active)(t) + at_basis("mc", self.deaths_paid_up)(t)
+
+    @on("be", overrides="as_src_deaths")
+    def as_src_deaths_be(self, t):
+        """Deaths in the best-estimate population."""
+        return at_basis("be", self.deaths_active)(t) + at_basis("be", self.deaths_paid_up)(t)
+
+    def as_src_surrenders(self, t):
+        """Cash surrenders in the static best-estimate population."""
+        return at_basis("mc", self.surrenders_active)(t) + at_basis("mc", self.surrenders_paid_up)(
+            t
+        )
+
+    @on("be", overrides="as_src_surrenders")
+    def as_src_surrenders_be(self, t):
+        """Cash surrenders in the best-estimate population."""
+        return at_basis("be", self.surrenders_active)(t) + at_basis("be", self.surrenders_paid_up)(
+            t
+        )
+
+    def as_src_lapses(self, t):
+        """Lapses without value in the static best-estimate population."""
+        return at_basis("mc", self.lapses_nv)(t)
+
+    @on("be", overrides="as_src_lapses")
+    def as_src_lapses_be(self, t):
+        """Lapses without value in the best-estimate population."""
+        return at_basis("be", self.lapses_nv)(t)
+
+    def as_src_maturities(self, t):
+        """Maturities in the static best-estimate population."""
+        return at_basis("mc", self.maturities_active)(t) + at_basis("mc", self.maturities_paid_up)(
+            t
+        )
+
+    @on("be", overrides="as_src_maturities")
+    def as_src_maturities_be(self, t):
+        """Maturities in the best-estimate population."""
+        return at_basis("be", self.maturities_active)(t) + at_basis("be", self.maturities_paid_up)(
+            t
+        )
 
     def as_q_death(self, t):
         """Share of opening lives leaving due to death."""
         return if_(
             self.as_open_lives(t) <= 0,
             0,
-            (at_basis("be", self.deaths_active)(t) + at_basis("be", self.deaths_paid_up)(t))
-            / max(self.as_open_lives(t), 1e-300),
+            self.as_src_deaths(t) / max(self.as_open_lives(t), 1e-300),
         )
 
     def as_q_surrender(self, t):
@@ -152,8 +217,7 @@ class AssetShare(Component):
         return if_(
             self.as_open_lives(t) <= 0,
             0,
-            (at_basis("be", self.surrenders_active)(t) + at_basis("be", self.surrenders_paid_up)(t))
-            / max(self.as_open_lives(t), 1e-300),
+            self.as_src_surrenders(t) / max(self.as_open_lives(t), 1e-300),
         )
 
     def as_q_lapse(self, t):
@@ -161,7 +225,7 @@ class AssetShare(Component):
         return if_(
             self.as_open_lives(t) <= 0,
             0,
-            (at_basis("be", self.lapses_nv)(t)) / max(self.as_open_lives(t), 1e-300),
+            self.as_src_lapses(t) / max(self.as_open_lives(t), 1e-300),
         )
 
     def as_q_maturity(self, t):
@@ -169,8 +233,7 @@ class AssetShare(Component):
         return if_(
             self.as_open_lives(t) <= 0,
             0,
-            (at_basis("be", self.maturities_active)(t) + at_basis("be", self.maturities_paid_up)(t))
-            / max(self.as_open_lives(t), 1e-300),
+            self.as_src_maturities(t) / max(self.as_open_lives(t), 1e-300),
         )
 
     def as_surviving_fraction(self, t):
@@ -204,7 +267,7 @@ class AssetShare(Component):
     @on("reserving", overrides="as_death_benefit")
     def as_death_benefit_reserving(self, t):
         """Best-estimate amount used on the central path."""
-        return at_basis("be", self.death_benefit)(t)
+        return at_basis("be", self.death_benefit_static)(t)
 
     def as_guarantee(self, t):
         """Guaranteed benefit underlying the capital proxy."""
@@ -213,7 +276,7 @@ class AssetShare(Component):
     @on("reserving", overrides="as_guarantee")
     def as_guarantee_reserving(self, t):
         """Best-estimate amount used on the central path."""
-        return at_basis("be", self.guaranteed_benefit)(t)
+        return at_basis("be", self.guaranteed_benefit_static)(t)
 
     def as_maturity_benefit(self, t):
         """Benefit used in the asset-share settlement."""
@@ -222,16 +285,20 @@ class AssetShare(Component):
     @on("reserving", overrides="as_maturity_benefit")
     def as_maturity_benefit_reserving(self, t):
         """Best-estimate amount used on the central path."""
-        return at_basis("be", self.maturity_benefit)(t)
+        return at_basis("be", self.maturity_benefit_static)(t)
 
     def as_bonus_cost(self, t):
         """Declaration cost per opening policy in force."""
         return self.rb_vesting(t) * self.unit_pv(t) * self.as_active_share(t)
 
+    def as_bonus_cost_static(self, t):
+        """Declaration cost using the base rate and expected active share."""
+        return self.rb_vesting_static(t) * self.unit_pv(t) * at_basis("mc", self.active_share)(t)
+
     @on("reserving", overrides="as_bonus_cost")
     def as_bonus_cost_reserving(self, t):
         """Best-estimate declaration cost used on the central path."""
-        return at_basis("be", self.as_bonus_cost)(t)
+        return at_basis("be", self.as_bonus_cost_static)(t)
 
     def as_sh_transfer(self, t):
         """Shareholder transfer generated by the declaration."""
@@ -371,6 +438,44 @@ class AssetShare(Component):
                 self.as_after_return(t) - self.as_tax(t),
             ),
         )
+
+    def bonus_ref_return(self, t):
+        """Monthly central fund return before any equity shock."""
+        return if_(t > 0, (1 + self.net_fund_return_annual(t)) ** (1 / 12) - 1, 0)
+
+    def as_expected_before(self, t):
+        """Reference balance with this month's actual movements before returns."""
+        return prev(self.as_expected, self.policy.Opening_Asset_Share) + (
+            self.as_before_return(t) - self.as_open(t)
+        )
+
+    def as_expected_value(self, t):
+        """Reference balance rolled forward using the central investment return."""
+        return if_(
+            t == 0,
+            self.policy.Opening_Asset_Share,
+            if_(
+                self.maturity(t) or self.in_projection(t) == 0,
+                0,
+                self.as_expected_before(t)
+                + self.as_expected_before(t) * self.bonus_ref_return(t)
+                - self.tax_rate * (self.as_expected_before(t) * self.bonus_ref_return(t)),
+            ),
+        )
+
+    @on("reserving", overrides="as_expected_value")
+    def as_expected_reserving(self, t):
+        """The reserving asset share does not use a bonus-rule reference balance."""
+        return 0.0
+
+    @on("mc", overrides="as_expected_value")
+    def as_expected_mc(self, t):
+        """The market-consistent asset share does not use a bonus-rule reference balance."""
+        return 0.0
+
+    def as_expected(self, t):
+        """Closing asset share at the central reference return, carried between months."""
+        return self.as_expected_value(t)
 
     def asset_share(self, t):
         """Closing retrospective asset share per policy in force."""

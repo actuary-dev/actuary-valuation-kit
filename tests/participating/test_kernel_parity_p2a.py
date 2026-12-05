@@ -37,7 +37,7 @@ def test_kernel_agrees_with_scalar_oracle(
     par_run, par_case, par_projection, parity_rows, tmp_path, economy
 ):
     from .p2a_parity import compare_book
-    from .parity_map import ifrs17_label, supportability_label, valuation_label
+    from .parity_map import ifrs17_label, p5_label, supportability_label, valuation_label
 
     folder = par_run.parent / "basis"
     basis = oracle_basis(folder, parity_rows[0], VALUATION)
@@ -58,4 +58,5 @@ def test_kernel_agrees_with_scalar_oracle(
             if not valuation_label(label)
             and not supportability_label(label)
             and not ifrs17_label(label)
+            and not p5_label(label)
         }

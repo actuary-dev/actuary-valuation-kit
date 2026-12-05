@@ -19,6 +19,24 @@ from avk.testing.parity import compare
 SAVED = Path(__file__).resolve().parents[1] / "saved/demo"
 
 
+def test_participating_dynamic_demo_uses_the_same_book_and_paths(tmp_path):
+    base = generate(tmp_path, "PARTICIPATING", 20, 209)
+    static = check(base.with_name("participating_static_paths.json"))
+    dynamic = check(base.with_name("participating_dynamic.json"))
+    assert static.scenarios.ids == dynamic.scenarios.ids == tuple(map(str, range(1, 9)))
+    assert dynamic.scenarios.provenance["central_id"] == "1"
+    columns = ["B_dynamic_bonus", "B_dynamic_lapses"]
+    assert static.points.frame.drop(columns).equals(dynamic.points.frame.drop(columns))
+    for name in columns:
+        assert (static.points.frame[name] == 0).all()
+        assert (dynamic.points.frame[name] == 1).all()
+    result = run(dynamic.config)
+    summary = pl.read_csv(
+        next(p for p in result.files if p.name == "PARTICIPATING_supportability.csv")
+    )
+    assert summary.filter(pl.col("is_total")).height == 1
+
+
 def regression(folder, product, count, mode):
     run(folder / f"{mode}.json")
     verify(folder, product, count, mode)

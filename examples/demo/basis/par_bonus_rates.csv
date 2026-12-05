@@ -6,6 +6,14 @@ PAR_ENDOWMENT,payout_target,1.0
 PAR_ENDOWMENT,bonus_mode,0.0
 PAR_ENDOWMENT,estate_absorbs,1.0
 PAR_ENDOWMENT,coverage_unit_basis,0.0
+PAR_ENDOWMENT,dynamic_bonus,0.0
+PAR_ENDOWMENT,rule_sensitivity,0.5
+PAR_ENDOWMENT,rule_max_cut,0.002
+PAR_ENDOWMENT,rule_max_rise,0.001
+PAR_ENDOWMENT,rule_rate_floor,0.0
+PAR_ENDOWMENT,rule_rate_cap,0.0385
+PAR_ENDOWMENT,rule_rate_step,0.001
+PAR_ENDOWMENT,dynamic_lapses,0.0
 PAR_ENDOWMENT_PLUS,rate_reserving,0.023
 PAR_ENDOWMENT_PLUS,rate_be,0.0375
 PAR_ENDOWMENT_PLUS,rate_mc,0.0305
@@ -13,3 +21,11 @@ PAR_ENDOWMENT_PLUS,payout_target,1.0
 PAR_ENDOWMENT_PLUS,bonus_mode,0.0
 PAR_ENDOWMENT_PLUS,estate_absorbs,1.0
 PAR_ENDOWMENT_PLUS,coverage_unit_basis,1.0
+PAR_ENDOWMENT_PLUS,dynamic_bonus,0.0
+PAR_ENDOWMENT_PLUS,rule_sensitivity,0.5
+PAR_ENDOWMENT_PLUS,rule_max_cut,0.002
+PAR_ENDOWMENT_PLUS,rule_max_rise,0.001
+PAR_ENDOWMENT_PLUS,rule_rate_floor,0.0
+PAR_ENDOWMENT_PLUS,rule_rate_cap,0.0385
+PAR_ENDOWMENT_PLUS,rule_rate_step,0.001
+PAR_ENDOWMENT_PLUS,dynamic_lapses,0.0

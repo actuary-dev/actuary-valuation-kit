@@ -75,6 +75,9 @@ def test_demo_passes_check(demo):
         "valuation.json",
         "capital.json",
         "measurement.json",
+        "par_scenarios.parquet",
+        "participating_static_paths.json",
+        "participating_dynamic.json",
     }
     config = json.loads(demo.read_text())
     for name in (*TABLES, "mortality", "interest_rates", "product_parameters"):

@@ -107,12 +107,17 @@ def _build_cases(
             .alias("value")
         )
         values = moved.filter(rate_rows)["value"]
+        be_trial = policy[f"B_{be_field}"] + change
+        within_rule = (
+            not policy["B_dynamic_bonus"]
+            or policy["B_rule_rate_floor"] <= be_trial <= policy["B_rule_rate_cap"]
+        )
         add(
             "bonus_rate",
             change,
             step=step,
             tables={BONUS_RATES_TABLE: moved},
-            valid=bool((values >= 0).all() and (values < 1).all()),
+            valid=bool((values >= 0).all() and (values < 1).all() and within_rule),
         )
 
     for factor in (0.5, 1.5):

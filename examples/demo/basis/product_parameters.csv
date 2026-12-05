@@ -237,6 +237,10 @@ PARTICIPATING,female_setback_years,2.0
 PARTICIPATING,smoker_loading,1.25
 PARTICIPATING,reserving_margin_mortality,0.15
 PARTICIPATING,paid_up_surrender_rate,0.025
+PARTICIPATING,dyn_lapse_cut_slope,20.0
+PARTICIPATING,dyn_lapse_rise_slope,5.0
+PARTICIPATING,dyn_lapse_mult_floor,0.8
+PARTICIPATING,dyn_lapse_mult_cap,2.0
 PARTICIPATING,cash_take_up,0.4
 PARTICIPATING,reserving_margin_lapse,-0.15
 PARTICIPATING,acquisition_expense_fixed,3000.0

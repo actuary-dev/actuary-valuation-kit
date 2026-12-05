@@ -4,6 +4,26 @@ from .oracle import BASES
 
 MAP = {}
 
+STATIC_BONUS_MAP = {
+    "rb_rate_static": "annual_rate",
+    "rb_open_static": "opening_bonus",
+    "rb_vesting_static": "newly_vested",
+    "rb_vested_static": "vested",
+    "interim_bonus_static": "interim",
+    "terminal_bonus_static": "terminal_bonus",
+    "death_benefit_static": "death_benefit",
+    "guaranteed_benefit_static": "guarantee",
+    "maturity_benefit_static": "maturity_benefit",
+}
+ACTION_MAP = {
+    "rb_rate_held": ("bonus", "declared_rate", "rate"),
+    "bonus_experience": ("bonus", "experience", "value"),
+    "rb_closed_form_dynamic": ("bonus", "dynamic_vested", "value"),
+    "lapse_dyn_mult": ("decrements", "lapse_multiplier", "rate"),
+    "as_expected": ("asset_share", "expected_share", "value"),
+    "as_expected_value": ("asset_share", "expected_share", "value"),
+}
+
 
 def _register(sheet, columns, *, basis=None, prefix="", tolerance="value"):
     MAP.update(
@@ -45,35 +65,44 @@ _register(
     },
     tolerance="rate",
 )
-_register("surrender", {"gsv_pp": "guaranteed", "paid_up_benefit_pp": "paid_up_benefit"})
 _register(
     "asset_share",
     {
         "unit_pup_pv": "paid_up_unit_pv",
-        "ssv_comparator": "paid_up_comparator",
-        "as_premium": "premium",
-        "as_commission": "commission",
         "as_acquisition": "acquisition",
         "as_maintenance": "maintenance",
-        "as_claim_expense": "claim_expense",
-        "as_spread": "cost_spread",
     },
-)
-_register(
-    "asset_share",
-    {
-        "as_q_death": "death_probability",
-        "as_q_surrender": "surrender_probability",
-        "as_q_lapse": "lapse_probability",
-        "as_q_maturity": "maturity_probability",
-    },
-    tolerance="decrement",
 )
 _register("paid_up", {"pup_tb_rate": "be_terminal_rate"}, tolerance="rate")
 _register("decrements", {"q_monthly_be": "be_mortality_monthly"}, tolerance="decrement")
 
 for basis in BASES:
     population = "be" if basis == "mc" else basis
+    _register(
+        "surrender", {"gsv_pp": "guaranteed", "paid_up_benefit_pp": "paid_up_benefit"}, basis=basis
+    )
+    _register(
+        "asset_share",
+        {
+            "ssv_comparator": "paid_up_comparator",
+            "as_premium": "premium",
+            "as_commission": "commission",
+            "as_claim_expense": "claim_expense",
+            "as_spread": "cost_spread",
+        },
+        basis=basis,
+    )
+    _register(
+        "asset_share",
+        {
+            "as_q_death": "death_probability",
+            "as_q_surrender": "surrender_probability",
+            "as_q_lapse": "lapse_probability",
+            "as_q_maturity": "maturity_probability",
+        },
+        basis=basis,
+        tolerance="decrement",
+    )
     _register(
         "bonus",
         {"rb_rate": "annual_rate"},
@@ -241,7 +270,62 @@ for basis, prefix in (("reserving", "central_"), ("mc", "mc_")):
         prefix=prefix,
     )
 
+P5_HELPERS = {
+    **dict.fromkeys(
+        (
+            "rb_rate_static",
+            "rb_open_static",
+            "rb_vesting_static",
+            "rb_vested_static",
+            "interim_bonus_static",
+            "terminal_bonus_static",
+            "death_benefit_static",
+            "guaranteed_benefit_static",
+            "maturity_benefit_static",
+            "as_bonus_cost_static",
+        ),
+        "P5 tests verify the static shadow against the base-rate projection.",
+    ),
+    **dict.fromkeys(
+        (
+            "as_src_active",
+            "as_src_lives",
+            "as_src_deaths",
+            "as_src_surrenders",
+            "as_src_lapses",
+            "as_src_maturities",
+            "upv_flow_source",
+            "upv_lives_source",
+            "gsv_vested_bonus",
+        ),
+        "P5 checks the source selection through the compared benefits and probabilities.",
+    ),
+    **dict.fromkeys(
+        (
+            "bonus_experience",
+            "rb_rate_prior",
+            "rb_rate_declared",
+            "rb_rate_held_value",
+            "rb_rate_held",
+            "rb_rate_applied",
+            "rb_growth_index",
+            "rb_closed_form_dynamic",
+            "bonus_ref_return",
+            "as_expected_value",
+            "as_expected",
+            "bonus_cut",
+            "lapse_dyn_mult",
+        ),
+        "P5 compares the dynamic declarations and reference asset share.",
+    ),
+    "rb_rate_target": "Derived from the compared base rate and investment experience.",
+    "rb_rate_change": "Bounded and quantised change exercised by the anniversary hand cases.",
+    "as_expected_before": "Reference balance before earnings in the two-month hand case.",
+}
+
+
 _HELPERS = {
+    **P5_HELPERS,
     "term_months": "Static prepared term, covered in the clock tests.",
     "ppt_months": "Static prepared payment term, covered in the clock tests.",
     "paid_up_status": "Static prepared status, covered in the clock tests.",
@@ -277,6 +361,11 @@ _HELPERS = {
     "ten_pct_transfer": "Published on BE and checked independently on all bases.",
     "ten_pct_gap": "The oracle exposes this comparator on BE, with all bases checked directly.",
 }
+
+
+def p5_label(label):
+    return label.partition("@")[0] in P5_HELPERS
+
 
 _COLLAPSED = frozenset(
     {

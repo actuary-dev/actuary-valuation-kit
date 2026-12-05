@@ -1,6 +1,6 @@
 """Discounting and the conditional cost of one unit of guaranteed benefit."""
 
-from avk.model.lang import Component, curve, if_, nxt, on, param, prev, run_param
+from avk.model.lang import Component, at_basis, curve, if_, nxt, on, param, prev, run_param
 
 
 class UnitGuarantee(Component):
@@ -72,17 +72,35 @@ class UnitGuarantee(Component):
             self.policy_month(t) >= self.term_months(t),
             1,
             if_(
-                self.in_force_end(t) <= 0,
+                self.upv_lives_source(t) <= 0,
                 0,
                 (
-                    nxt(self.unit_pv_flow, 0) / max(self.in_force_end(t), 1e-300)
-                    + nxt(self.in_force_end, 0)
-                    / max(self.in_force_end(t), 1e-300)
+                    nxt(self.upv_flow_source, 0) / max(self.upv_lives_source(t), 1e-300)
+                    + nxt(self.upv_lives_source, 0)
+                    / max(self.upv_lives_source(t), 1e-300)
                     * nxt(self.unit_pv, 0)
                 )
                 / (1 + nxt(self.disc_rate, 0)),
             ),
         )
+
+    def upv_flow_source(self, t):
+        """Expected guarantee payments without path-dependent lapses."""
+        return self.unit_pv_flow(t)
+
+    @on("be", overrides="upv_flow_source")
+    def upv_flow_source_be(self, t):
+        """The MC population has the static BE decrements."""
+        return at_basis("mc", self.unit_pv_flow)(t)
+
+    def upv_lives_source(self, t):
+        """Expected closing lives without path-dependent lapses."""
+        return self.in_force_end(t)
+
+    @on("be", overrides="upv_lives_source")
+    def upv_lives_source_be(self, t):
+        """The MC population has the static BE decrements."""
+        return at_basis("mc", self.in_force_end)(t)
 
     def bonus_cost_pp(self, t):
         """Cost per active contract of this month's vested bonus."""

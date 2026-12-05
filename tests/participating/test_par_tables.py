@@ -3,10 +3,14 @@
 from dataclasses import replace
 
 import numpy as np
+import polars as pl
 import pytest
 
 from avk.model.data import Axis
 from avk.products.participating.validation import check_tables, parameter
+from avk.runtime.errors import AvkError
+
+from .test_par_catalogue import P5_BONUS_FIELDS, P5_PARAMETERS
 
 
 def set_keyed(tables, name, key, field, value):
@@ -155,3 +159,84 @@ E, P = "PAR_ENDOWMENT", "PAR_ENDOWMENT_PLUS"
 )
 def test_each_table_rule(par_tables, mutate, message):
     assert message in check_tables(mutate(par_tables))
+
+
+@pytest.mark.parametrize("field", P5_BONUS_FIELDS)
+def test_dynamic_bonus_fields_required(par_run, par_case, tmp_path, field):
+    source = par_run.parent / "basis/par_bonus_rates.csv"
+    path = tmp_path / source.name
+    pl.read_csv(source).filter((pl.col("key") != E) | (pl.col("field") != field)).write_csv(path)
+    with pytest.raises(AvkError, match="par_bonus_rates: missing key/field combination"):
+        par_case(input_paths={"par_bonus_rates": path})
+
+
+@pytest.mark.parametrize("field", P5_PARAMETERS)
+def test_dynamic_lapse_parameters_required(par_run, par_case, tmp_path, field):
+    source = par_run.parent / "basis/product_parameters.csv"
+    path = tmp_path / source.name
+    pl.read_csv(source).filter(
+        (pl.col("product") != "PARTICIPATING") | (pl.col("parameter") != field)
+    ).write_csv(path)
+    with pytest.raises(
+        AvkError,
+        match=f"product_parameters: required variable '{field}' is missing or NA for PARTICIPATING",
+    ):
+        par_case(input_paths={"product_parameters": path})
+
+
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        ({"dynamic_bonus": 0, "dynamic_lapses": 1}, "dynamic_lapses requires dynamic_bonus"),
+        ({"rule_rate_floor": 0.07}, "rule_rate_floor must not exceed rule_rate_cap"),
+        ({"rate_be": 0.07}, "rate_be must be between rule_rate_floor and rule_rate_cap"),
+        (
+            {"bonus_mode": 1, "rate_be_derived": 0.07},
+            "rate_be_derived must be between rule_rate_floor and rule_rate_cap",
+        ),
+        ({"rule_rate_step": 0}, "rule_rate_step must exceed 0"),
+        ({"rule_max_cut": 0.0025}, "rule_max_cut must be a whole multiple of rule_rate_step"),
+        ({"rule_max_rise": 0.0015}, "rule_max_rise must be a whole multiple of rule_rate_step"),
+    ],
+)
+def test_dynamic_bonus_validation(par_run, par_case, tmp_path, overrides, message):
+    source = par_run.parent / "basis/par_bonus_rates.csv"
+    path = tmp_path / source.name
+    settings = {"dynamic_bonus": 1, **overrides}
+    rates = pl.read_csv(source)
+    updates = pl.DataFrame(
+        [(E, field, float(value)) for field, value in settings.items()],
+        schema=rates.schema,
+        orient="row",
+    )
+    if "rate_be_derived" in overrides:
+        updates = updates.vstack(
+            pl.DataFrame([(P, "rate_be_derived", 0.04)], schema=rates.schema, orient="row")
+        )
+    rates.join(updates, on=["key", "field"], how="anti").vstack(updates).write_csv(path)
+    with pytest.raises(AvkError, match=message):
+        par_case(input_paths={"par_bonus_rates": path})
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("dyn_lapse_cut_slope", -0.1, "must be nonnegative"),
+        ("dyn_lapse_rise_slope", -0.1, "must be nonnegative"),
+        ("dyn_lapse_mult_floor", 0, "must be greater than 0 and at most 1"),
+        ("dyn_lapse_mult_floor", 1.1, "must be greater than 0 and at most 1"),
+        ("dyn_lapse_mult_cap", 0.9, "must be at least 1"),
+    ],
+)
+def test_dynamic_lapse_parameter_bounds(par_run, par_case, tmp_path, field, value, message):
+    source = par_run.parent / "basis/product_parameters.csv"
+    path = tmp_path / source.name
+    table = pl.read_csv(source)
+    table.with_columns(
+        pl.when((pl.col("product") == "PARTICIPATING") & (pl.col("parameter") == field))
+        .then(float(value))
+        .otherwise(pl.col("value"))
+        .alias("value")
+    ).write_csv(path)
+    with pytest.raises(AvkError, match=f"product_parameters: {field} {message}"):
+        par_case(input_paths={"product_parameters": path})
