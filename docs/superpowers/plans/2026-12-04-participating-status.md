@@ -45,8 +45,8 @@ Environment facts carried over from the UL build:
 | P2a engine core | merged | par/p2a-engine | `C:\avkwt\par-p2a` (full clone, cut at b344408) | Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-p2a.md` | fece648, be42b44 (merges 0e64990, 349e39c) | log `par-p2a-log.md` |
 | P2b valuation | merged | par/p2b-valuation | `C:\avkwt\par-p2b` (full clone, cut at 349e39c) | Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-p2b.md` | 8dc470c (merge 73911e9) | log `par-p2b-log.md` |
 | P3 supportability | merged | par/p3-supportability | `C:\avkwt\par-p3` (full clone, cut at 81a5a18) | Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-p3.md` | d3b9b31 (merge 4dbf574) | log `par-p3-log.md` |
-| P3b demo book consistency | running | par/p3b-demo-book | `C:\avkwt\par-p3b` (full clone) | Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-p3b.md` | | log `C:\avkwt\logs\par-p3b-*` |
-| P4 IFRS 17 and stress | not started | | | Codex | | after P3b (all regenerate the PAR saved tables and share output files; memory allows one heavy run) |
+| P3b demo book consistency | merged | par/p3b-demo-book | `C:\avkwt\par-p3b` (full clone, cut at f5fbeb9) | Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-p3b.md` | b39209d (merge 630748c) | log `par-p3b-log.md` |
+| P4 IFRS 17 and stress | running | par/p4-ifrs17-stress | `C:\avkwt\par-p4` (full clone, cut at the P3b tracker commit) | Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-p4.md` | | log `C:\avkwt\logs\par-p4-*` |
 | PR private reconciliation | not started | | | orchestrator | | after P2b, again after P4 |
 | P5 feature extensions | plan merged | | app worktree (plan, eb545e0) | Claude session `local_b152e939-1c5d-4f1c-bc87-67576a83eeb2` (par-p5-plan), Opus 5.5 medium; then Codex | | dynamic bonus rule and dynamic lapses (design amendment 9); other extensions decided later |
 | PF final review and PR | not started | | | orchestrator | | |
@@ -206,3 +206,16 @@ blocked.
   PF cleanup noted: P3 branches on the PAR code in `runs/valuation.py`, `runs/cases.py` and
   `esg/supplied.py`; replace with factory hooks in the final review.
 - 2026-12-05 P3b started in Codex (`C:/avkwt/par-p3b`).
+- 2026-12-06 P3b merged (b39209d, merge 630748c). The generator now solves each random
+  sum assured from premiums, commissions, expenses, demo mortality and bonus benefits at
+  5% net pricing interest (seeded +/-3% dispersion); opening asset shares carry the net
+  death cost at a 6% historical return; full terminal scales restored; the five-pay
+  archetype re-priced. Demo rates 2.55/3.75/3.40% (PAR_ENDOWMENT) and 2.30/3.75/3.05%
+  (PLUS), reserving/BE/MC. Seed-209 central: premium-paying P10 payout weight 93.77%
+  (was 23.11%), median 1.0002, minimum estate 1.778 bn at step 0 (6.96% of reserve).
+  Reduced paid-up diagnostic stays wide (median 1.69) because it uses the original sum
+  assured for workbook parity; documented. Review: 0 copy-scan hits; only the two PAR
+  saved tables changed (manifest and 184 other payloads identical); static checks and
+  204 par tests pass (Codex: 938 default, 9 slow). The new 10k regression asserts the
+  P10 share and median.
+- 2026-12-06 P4 started in Codex (`C:/avkwt/par-p4`), prompt updated to read the P3b log.
