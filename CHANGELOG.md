@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Price the invented PARTICIPATING sum assured from modal premiums, expenses,
+  mortality and bonus benefits. Align opening asset shares with the cost of
+  cover and calibrate the bonus basis. On the seeded central run, 93.77% of
+  premium-paying maturity payout weight meets P10. Refresh the two
+  PARTICIPATING saved valuation tables.
+
 - Add the PARTICIPATING scenario library, maturity supportability, scenario
   costs and both undiscounted and discounted TVOG. Add bonus-rate calibration
   and the payout-ratio sensitivity grid.

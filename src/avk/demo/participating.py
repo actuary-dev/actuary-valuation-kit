@@ -16,6 +16,15 @@ YEARS = 40  # completed-year, policy-year and curve rows written for every table
 FIRST_DECLARATION, LAST_DECLARATION = 2000, 2025
 Put = Callable[[str, list[dict[str, Any]], str], None]
 
+# Invented issue pricing assumes continuance to death or maturity. The 5% net
+# rate allows for tax and fund costs and leaves a margin against the central
+# return. Modal commissions, acquisition, inflation-linked maintenance and
+# death claim expenses reduce premium EPV. Benefits use the demo BE mortality,
+# compound reversionary bonus and the terminal rates below.
+PRICING_INTEREST = 0.05
+PRICING_REVERSIONARY = 0.0375
+PRICING_DISPERSION = 0.03
+
 VARIANTS: dict[str, dict[str, float]] = {
     "PAR_ENDOWMENT": {
         "variant_id": 0,
@@ -79,18 +88,18 @@ VARIANTS: dict[str, dict[str, float]] = {
 
 BONUS_RATES: dict[str, dict[str, float]] = {
     "PAR_ENDOWMENT": {
-        "rate_reserving": 0.0115,
-        "rate_be": 0.020,
-        "rate_mc": 0.019,
+        "rate_reserving": 0.0255,
+        "rate_be": PRICING_REVERSIONARY,
+        "rate_mc": 0.034,
         "payout_target": 1.0,
         "bonus_mode": 0,
         "estate_absorbs": 1,
         "coverage_unit_basis": 0,
     },
     "PAR_ENDOWMENT_PLUS": {
-        "rate_reserving": 0.012,
-        "rate_be": 0.020,
-        "rate_mc": 0.0195,
+        "rate_reserving": 0.023,
+        "rate_be": PRICING_REVERSIONARY,
+        "rate_mc": 0.0305,
         "payout_target": 1.0,
         "bonus_mode": 0,
         "estate_absorbs": 1,
@@ -169,7 +178,7 @@ PARAMETERS = {
     "opening_estate_pct_reserve": 0.05,
     "nh_capital_flat": 0.0,
     "nh_capital_ratio": 0.05,
-    "historic_fund_return": 0.075,
+    "historic_fund_return": 0.06,  # historical asset accumulation net of tax and fund costs
     "stress_mortality_level": 0.15,
     "stress_mortality_catastrophe": 0.0015,
     "stress_lapse_up": 0.5,
@@ -210,13 +219,13 @@ def terminal_rates(variant: str, completed: int) -> tuple[float, float]:
     """Terminal bonus on vested bonus (in force, paid-up) by completed policy years."""
     if variant == "PAR_ENDOWMENT":
         start, step, cap, paid_up = 10, 0.025, 0.6, 0.5
-        base, scale = 0.08, 0.5
+        base = 0.08
     else:
         start, step, cap, paid_up = 8, 0.03, 0.7, 0.6
-        base, scale = 0.1, 0.25
+        base = 0.1
     if completed < start:
         return 0.0, 0.0
-    rate = scale * min(cap, base + step * (completed - start))
+    rate = min(cap, base + step * (completed - start))
     return rate, rate * paid_up
 
 

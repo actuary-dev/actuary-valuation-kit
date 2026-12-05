@@ -138,7 +138,7 @@ def test_fields_and_types(points):
                 "Instalment_Premium": 134000.0 * 1.025 / 2,
                 "Distribution_Channel": 1,
                 "V_ssv_basis": 2.0,
-                "B_rate_be": 0.020,
+                "B_rate_be": 0.0375,
                 "B_coverage_unit_basis": 1.0,
             },
         ),
@@ -166,7 +166,7 @@ def test_variant_bonus_regime_and_fund_fields(points):
     first = row(points, "PAR01")
     assert first["V_terminal_bonus_first_year"] == 10.0
     assert first["V_limited_ppt_4"] == 12.0
-    assert first["B_rate_reserving"] == 0.0115
+    assert first["B_rate_reserving"] == 0.0255
     assert first["R_paid_up_years"] == 2.0
     assert first["R_shareholder_fraction"] == pytest.approx(1 / 9, rel=1e-15)
     assert first["R_gsv_prescribed_years"] == 7.0

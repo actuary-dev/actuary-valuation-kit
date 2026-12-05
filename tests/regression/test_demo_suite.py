@@ -52,6 +52,60 @@ def verify(folder, product, count, mode):
         compare(actual[name], golden).assert_ok()
 
 
+def assert_par_demo_supportability(folder, seriatim):
+    """Weight the BE P10 diagnostic by contractual maturity payouts."""
+    variant, term, ppt = "Product Variant", "Policy Term (Years)", "Premium Payment Term (Years)"
+    book = pl.read_csv(folder / "policies.csv")
+    rates = pl.read_csv(folder / "basis/par_bonus_rates.csv").filter(pl.col("field") == "rate_be")
+    variants = pl.read_csv(folder / "basis/par_variants.csv").filter(
+        pl.col("field") == "variant_id"
+    )
+    scale = (
+        pl.read_csv(folder / "basis/par_bonus_scales.csv")
+        .filter(pl.col("field") == "terminal_in_force")
+        .with_columns(
+            pl.col("key").replace_strict(
+                dict(zip(variants["value"].cast(pl.Int64), variants["key"], strict=True)),
+                return_dtype=pl.String,
+            )
+        )
+    )
+    paying = (
+        book.join(seriatim, left_on="Policy Number", right_on="Policy_Number", validate="1:1")
+        .filter((pl.col("Policy Status") != 1) & (pl.col("policy_month") < pl.col(ppt) * 12))
+        .join(
+            rates.select("key", pl.col("value").alias("rate")),
+            left_on=variant,
+            right_on="key",
+            validate="m:1",
+        )
+        .join(
+            scale.select("year", "key", pl.col("value").alias("scale")),
+            left_on=[term, variant],
+            right_on=["year", "key"],
+            validate="m:1",
+        )
+        .with_columns(
+            (
+                pl.col("sum_assured")
+                + (1 + pl.col("scale"))
+                * (
+                    (pl.col("sum_assured") + pl.col("vested_bonus"))
+                    * (1 + pl.col("rate")) ** (pl.col(term) - pl.col("policy_month") // 12)
+                    - pl.col("sum_assured")
+                )
+            ).alias("payout")
+        )
+        .sort("payout_ratio")
+    )
+    weight = paying["payout"].sum()
+    in_band = paying.filter((pl.col("payout_ratio") - 1).abs() <= 0.15)
+    share = in_band["payout"].sum() / weight
+    assert share >= 0.70, f"Premium-paying P10 payout weight is {share:.2%}"
+    median = paying.filter(pl.col("payout").cum_sum() >= weight / 2)["payout_ratio"][0]
+    assert abs(median - 1) <= 0.05, f"Premium-paying weighted median ratio is {median:.4f}"
+
+
 @pytest.mark.parametrize(
     ("product", "mode"),
     [
@@ -66,6 +120,9 @@ def test_public_10k(demo_runs, product, mode):
     if product == "PARTICIPATING":
         aggregate = pl.read_csv(output / "PARTICIPATING_Base_aggregate_output.csv")
         assert aggregate["cashflows_estate_BE"].min() > 0
+        assert_par_demo_supportability(
+            demo_runs.book(product), pl.read_csv(output / "PARTICIPATING_Base_seriatim_output.csv")
+        )
     verify(demo_runs.book(product), product, 10000, mode)
 
 

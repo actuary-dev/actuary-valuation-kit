@@ -3,9 +3,8 @@ random policies within the eligibility limits, and one invalid record per rule.
 
 History is derived, not drawn: instalments paid follow the duration and status, vested
 bonus compounds the declared rate of each anniversary's calendar year, and the opening
-asset share accumulates each instalment net of commission and expenses at the historic
-fund return (then times Asset Share Scaling). Everything is vectorised over policies; the
-loops run over anniversaries and instalments.
+asset share accumulates instalments net of costs at the historic fund return. Pricing
+and history use bounded NumPy batches, with the history rolled forward by policy month.
 """
 
 import json
@@ -16,20 +15,28 @@ from typing import Any
 import numpy as np
 import polars as pl
 
+from avk.demo.mortality import base_mortality
 from avk.demo.participating import (
+    CHANNEL_COMMISSION,
     FIRST_DECLARATION,
     LAST_DECLARATION,
     PARAMETERS,
+    PRICING_DISPERSION,
+    PRICING_INTEREST,
+    PRICING_REVERSIONARY,
+    REGIMES,
     VARIANTS,
+    YEARS,
     commission_rate,
     declared_rate,
+    terminal_rates,
 )
 from avk.products.participating.bindings import CODE, MODES, POLICY_TABLE
 
 VALUATION = date(2025, 12, 31)
 VARIANT_NAMES = tuple(VARIANTS)
-CHANNEL_COMMISSION = (1.0, 0.8)
-COST_OF_COVER = 0.002  # invented annual charge on the sum assured in the derived asset share
+DEATH_PREMIUM_FLOOR = REGIMES["IRDAI_2024"]["death_premium_floor"]
+BATCH_SIZE = 2048  # bound the working size of the month-by-policy arrays
 
 # Archetypes (design 5.18): purpose, variant index, start, age, gender, smoker, term,
 # ppt, frequency, AP, SA, status, instalments paid when paid-up, scaling, extras.
@@ -153,7 +160,7 @@ ARCHETYPES: tuple[Archetype, ...] = (
         5,
         4,
         300000,
-        2500000,
+        1290000,
         0,
         0,
         1.0,
@@ -213,6 +220,111 @@ def _months_back(months: np.ndarray) -> pl.Series:
     ).to_series()
 
 
+def _instalment(book: pl.DataFrame) -> np.ndarray:
+    frequency = book["frequency"].to_numpy()
+    variant = book["variant"].to_numpy()
+    modal = np.select(
+        [frequency == f for f in MODES],
+        [
+            np.array([VARIANTS[v][f"modal_factor_{m}"] for v in VARIANT_NAMES])[variant]
+            for m in MODES.values()
+        ],
+    )
+    return np.asarray(book["premium"].to_numpy() * modal / frequency)
+
+
+def _monthly_mortality(book: pl.DataFrame, month: np.ndarray) -> np.ndarray:
+    """Apply the demo BE mortality basis to issue ages and policy months."""
+    age = book["age"].to_numpy() + (month - 1) // 12
+    age -= int(PARAMETERS["female_setback_years"]) * (book["gender"].to_numpy() == "F")
+    scale = np.array([base_mortality(age) for age in range(116)])
+    q = scale[np.clip(age, 1, 115)] * PARAMETERS["mortality_experience_pct"]
+    q *= np.where(book["smoker"].to_numpy() == "S", PARAMETERS["smoker_loading"], 1.0)
+    q *= book["EMR"].to_numpy()
+    extra_applies = month // 12 < book["Flat Extra Term (Years)"].to_numpy()
+    q += extra_applies * book["Flat Extra"].to_numpy() / 1000
+    return np.asarray(1 - (1 - np.minimum(q, 0.999)) ** (1 / 12))
+
+
+def _minimum_death_cover(book: pl.DataFrame) -> np.ndarray:
+    regime = REGIMES["IRDAI_2024"]
+    age = book["age"].to_numpy()
+    multiple = np.select(
+        [age >= regime["death_multiple_age_3"], age >= regime["death_multiple_age_2"]],
+        [regime["death_multiple_3"], regime["death_multiple_2"]],
+        regime["death_multiple_1"],
+    )
+    return np.asarray(multiple * book["premium"].to_numpy())
+
+
+def _terminal_scales() -> np.ndarray:
+    return np.array(
+        [[terminal_rates(name, year) for name in VARIANT_NAMES] for year in range(YEARS + 1)]
+    )
+
+
+def _price_sum_assured(book: pl.DataFrame) -> np.ndarray:
+    """Solve issue EPV of benefits = issue EPV of loaded premiums for a batch."""
+    term = book["term"].to_numpy() * 12
+    month = np.arange(1, int(term.max()) + 1)[:, None]
+    elapsed = (month - 1) // 12
+    variant = book["variant"].to_numpy()
+    within_term = month <= term
+    gap = 12 // book["frequency"].to_numpy()
+    due = (month <= book["ppt"].to_numpy() * 12) & ((month - 1) % gap == 0)
+    premiums = _instalment(book) * due
+    commissions = np.array([commission_rate(y) for y in range(1, YEARS + 1)])[elapsed]
+    commissions = commissions * np.array(CHANNEL_COMMISSION)[book["Distribution Channel"]]
+
+    q = _monthly_mortality(book, month)
+    survival = np.cumprod(1 - q, axis=0)
+    opening_survival = np.vstack((np.ones(book.height), survival[:-1]))
+    opening_pv = opening_survival * (1 + PRICING_INTEREST) ** (-(month - 1) / 12)
+    closing_pv = opening_survival * (1 + PRICING_INTEREST) ** (-month / 12)
+    death_weight = closing_pv * q * within_term
+    maintenance = (
+        PARAMETERS["maintenance_expense_pa"]
+        / 12
+        * (1 + PARAMETERS["expense_inflation"]) ** (month / 12)
+    )
+    acquisition = (
+        PARAMETERS["acquisition_expense_fixed"]
+        + PARAMETERS["acquisition_expense_pct_ap"] * book["premium"].to_numpy()
+    )
+    budget = (
+        (opening_pv * premiums * (1 - commissions)).sum(axis=0)
+        - (closing_pv * within_term * (maintenance + q * PARAMETERS["claim_expense"])).sum(axis=0)
+        - acquisition
+    )
+    scales = _terminal_scales()
+    scale = scales[month // 12, variant, 0]
+    vested = (1 + PRICING_REVERSIONARY) ** elapsed - 1
+    interim_on = np.array([v["interim_bonus_on"] for v in VARIANTS.values()])[variant]
+    interim = PRICING_REVERSIONARY * interim_on * (1 + vested) * ((month - 1) % 12) / 12
+    maturity = 1 + (1 + scales[term // 12, variant, 0]) * (
+        (1 + PRICING_REVERSIONARY) ** (term / 12) - 1
+    )
+    index = (term - 1, np.arange(book.height))
+    bonus_and_maturity_pv = (death_weight * (vested * (1 + scale) + interim)).sum(
+        axis=0
+    ) + maturity * closing_pv[index] * (1 - q[index])
+    floor = np.maximum(_minimum_death_cover(book), DEATH_PREMIUM_FLOOR * premiums.cumsum(axis=0))
+    # With no floors the price is an upper bound. Each piecewise linear solve
+    # can only lower it, so retain previously binding floors at segment boundaries.
+    price = budget / (bonus_and_maturity_pv + death_weight.sum(axis=0))
+    binding = np.zeros(floor.shape, dtype=bool)
+    previous_count = np.zeros(book.height, dtype=np.int64)
+    while True:
+        binding |= (floor > price) & within_term
+        count = binding.sum(axis=0)
+        if np.array_equal(count, previous_count):
+            return np.asarray(price)
+        price = (budget - (death_weight * binding * floor).sum(axis=0)) / (
+            bonus_and_maturity_pv + (death_weight * ~binding).sum(axis=0)
+        )
+        previous_count = count
+
+
 def _random_part(count: int, seed: int) -> pl.DataFrame:
     rng = np.random.default_rng(np.random.SeedSequence([seed, 6]))
     variant = (rng.random(count) < 0.2).astype(np.int64)  # 20% the second variant
@@ -234,9 +346,7 @@ def _random_part(count: int, seed: int) -> pl.DataFrame:
         [limits[f"min_premium_{m}"] for m in MODES.values()],
     )
     premium = np.maximum(np.round(rng.uniform(20000, 400000, count), -3), minimum)
-    sum_assured = np.maximum(
-        np.round(premium * rng.uniform(5, 25, count), -4), limits["min_sum_assured"]
-    )
+    dispersion = rng.uniform(1 - PRICING_DISPERSION, 1 + PRICING_DISPERSION, count)
     available = np.minimum(term * 12 - 1, (VALUATION.year - FIRST_DECLARATION) * 12 + 11)
     duration = np.floor(rng.random(count) * (available + 1)).astype(np.int64)
     gap = 12 // frequency
@@ -250,7 +360,7 @@ def _random_part(count: int, seed: int) -> pl.DataFrame:
     scaling = np.select([draw < 0.06, draw > 0.94], [0.7, 1.25], 1.0)
     extra = rng.random(count)
     emr = np.select([extra < 0.03, extra < 0.05], [1.5, 1.25], 1.0)
-    return pl.DataFrame(
+    book = pl.DataFrame(
         {
             "variant": variant,
             "duration": duration,
@@ -261,7 +371,6 @@ def _random_part(count: int, seed: int) -> pl.DataFrame:
             "ppt": ppt,
             "frequency": frequency,
             "premium": premium.astype(np.float64),
-            "sum_assured": sum_assured.astype(np.float64),
             "status": status,
             "paid_up_after": np.where(status == 1, paid_up, 0).astype(np.int64),
             "scaling": scaling,
@@ -273,6 +382,9 @@ def _random_part(count: int, seed: int) -> pl.DataFrame:
             "Profitability Group": rng.integers(0, 3, count),
         }
     )
+    priced = np.concatenate([_price_sum_assured(batch) for batch in book.iter_slices(BATCH_SIZE)])
+    sum_assured = np.maximum(np.round(priced * dispersion, -4), limits["min_sum_assured"])
+    return book.with_columns(pl.Series("sum_assured", sum_assured))
 
 
 def _archetype_part() -> pl.DataFrame:
@@ -359,19 +471,13 @@ def _history(book: pl.DataFrame) -> pl.DataFrame:
     frequency = book["frequency"].to_numpy()
     gap = 12 // frequency
     payable = frequency * book["ppt"].to_numpy()
-    status = book["status"].to_numpy()
     premium = book["premium"].to_numpy()
     sum_assured = book["sum_assured"].to_numpy()
-    modal = np.select(
-        [frequency == f for f in MODES],
-        [
-            np.array([VARIANTS[v][f"modal_factor_{m}"] for v in VARIANT_NAMES])[variant]
-            for m in MODES.values()
-        ],
-    )
-    instalment = premium * modal / frequency
+    paid_up = book["status"].to_numpy() == 1
+    instalment = _instalment(book)
     due = np.minimum(np.ceil(duration / gap).astype(np.int64), payable)
-    paid = np.where(status == 1, book["paid_up_after"].to_numpy(), due)
+    paid = np.where(paid_up, book["paid_up_after"].to_numpy(), due)
+    paid_up_sa = np.where(paid_up, sum_assured * paid / payable, 0.0)
     start_year = book["start"].dt.year().to_numpy()
     rates = np.array(
         [
@@ -379,37 +485,63 @@ def _history(book: pl.DataFrame) -> pl.DataFrame:
             for v in VARIANT_NAMES
         ]
     )
-    guaranteed = sum_assured.copy()
-    cover_end = np.where(status == 1, paid * gap, duration)  # paid-up: no bonus after cessation
-    for j in range(1, int(duration.max()) // 12 + 1):  # over anniversaries
-        vests = (12 * j <= duration) & (12 * j <= cover_end)
-        year = np.clip(start_year + j, FIRST_DECLARATION, LAST_DECLARATION) - FIRST_DECLARATION
-        guaranteed = np.where(vests, guaranteed * (1 + rates[variant, year]), guaranteed)
-    growth = 1 + PARAMETERS["historic_fund_return"]
-    channel = book["Distribution Channel"].to_numpy()
-    asset = np.zeros(book.height)
-    for i in range(int(paid.max()) if book.height else 0):  # over instalments
-        months = i * gap
-        rate = np.array([commission_rate(int(y)) for y in range(1, 41)])[
-            np.minimum(months // 12, 39)
-        ]
-        net = instalment * (1 - rate * np.array(CHANNEL_COMMISSION)[channel])
-        asset += np.where(i < paid, net * growth ** ((duration - months) / 12), 0.0)
-    for y in range(1, int(duration.max()) // 12 + 2):  # over policy years begun
-        begun = 12 * (y - 1) < duration
-        charge = PARAMETERS["maintenance_expense_pa"] + COST_OF_COVER * sum_assured
-        asset -= np.where(begun, charge * growth ** ((duration - 12 * (y - 1)) / 12), 0.0)
+    months = int(duration.max(initial=0))
+    mortality = _monthly_mortality(book, np.arange(1, months + 1)[:, None])
+    scales = _terminal_scales()
+    channel_factor = np.array(CHANNEL_COMMISSION)[book["Distribution Channel"]]
+    interim_on = np.array([v["interim_bonus_on"] for v in VARIANTS.values()])[variant]
+    minimum_cover = _minimum_death_cover(book)
+    growth = (1 + PARAMETERS["historic_fund_return"]) ** (1 / 12)
     acquisition = (
         PARAMETERS["acquisition_expense_fixed"] + PARAMETERS["acquisition_expense_pct_ap"] * premium
     )
-    asset -= np.where(duration > 0, acquisition * growth ** (duration / 12), 0.0)
+    asset = np.where(duration > 0, -acquisition, 0.0)
+    premiums_paid = np.zeros(book.height)
+    vested = np.zeros(book.height)
+    for month in range(1, months + 1):
+        elapsed, months_into_year = divmod(month - 1, 12)
+        in_history = month <= duration
+        reduced = paid_up & (month > paid * gap)
+        payment = instalment * ((month - 1) % gap == 0) * ((month - 1) // gap < paid)
+        premiums_paid += np.where(in_history, payment, 0.0)
+        asset += np.where(
+            in_history, payment * (1 - commission_rate(elapsed + 1) * channel_factor), 0.0
+        )
+        year = (
+            np.clip(start_year + elapsed + 1, FIRST_DECLARATION, LAST_DECLARATION)
+            - FIRST_DECLARATION
+        )
+        rate = rates[variant, year]
+        interim = rate * (sum_assured + vested) * months_into_year / 12 * interim_on
+        death = (
+            np.maximum(
+                np.where(reduced, paid_up_sa, np.maximum(sum_assured, minimum_cover)),
+                DEATH_PREMIUM_FLOOR * premiums_paid,
+            )
+            + vested * (1 + scales[month // 12, variant, reduced.astype(np.int64)])
+            + np.where(reduced, 0.0, interim)
+        )
+        maintenance = (
+            PARAMETERS["maintenance_expense_pa"]
+            / 12
+            * (1 + PARAMETERS["expense_inflation"]) ** (month / 12)
+        )
+        # Allocate the death payment and expense net of the exiting lives'
+        # asset shares over the lives surviving the month.
+        q = mortality[month - 1]
+        surviving_assets = (asset - maintenance - q * (death + PARAMETERS["claim_expense"])) / (
+            1 - q
+        )
+        asset = np.where(in_history, surviving_assets * growth, asset)
+        if month % 12 == 0:
+            vested += np.where(in_history & ~reduced, rate * (sum_assured + vested), 0.0)
     asset = np.round(np.maximum(asset, 0.0) * book["scaling"].to_numpy(), 2)
     return book.with_columns(
         pl.Series("Instalments Paid", paid.astype(np.int64)),
         pl.Series("Premiums Paid To Date", paid * instalment),
-        pl.Series("Vested Reversionary Bonus", np.round(guaranteed - sum_assured, 2)),
+        pl.Series("Vested Reversionary Bonus", np.round(vested, 2)),
         pl.Series("Opening Asset Share", asset),
-        pl.Series("Paid Up Sum Assured", np.where(status == 1, sum_assured * paid / payable, 0.0)),
+        pl.Series("Paid Up Sum Assured", paid_up_sa),
         pl.Series("_cessation_months", paid * gap),
     )
 
@@ -480,7 +612,8 @@ def par_book(count: int, seed: int) -> pl.DataFrame:
     if count > fixed.height:
         parts.append(_random_part(count - fixed.height, seed))
     book = pl.concat(parts, how="diagonal_relaxed")
-    return _columns(_history(_with_start(book)), "PAR")
+    history = pl.concat([_history(batch) for batch in _with_start(book).iter_slices(BATCH_SIZE)])
+    return _columns(history, "PAR")
 
 
 # Invalid records: (rule fragment, archetype index, overrides). Each breaks one rule only.

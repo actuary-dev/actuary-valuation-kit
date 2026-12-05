@@ -550,6 +550,10 @@ the payout and asset share after allowing for that shortfall. These three
 seriatim values describe an individual maturity. When the projection ends
 before maturity the maturity values are zero. P10 counts the policies with
 positive maturity asset share whose ratio lies within 0.15 of their target.
+For a reduced paid-up contract, the workbook-parity diagnostic uses the original
+sum assured and frozen vested bonus. Paid-up ratios are therefore reported
+separately from premium-paying ratios. Actual paid-up settlements use the reduced
+sum assured.
 
 A multi-path valuation with a marked central path writes
 `PARTICIPATING_supportability.csv`. It has one row per policy and a total row.
@@ -609,15 +613,44 @@ floors, completed years either side of the terminal bonus threshold, limited pay
 its term, paid-up early and late, an 18-month duration, the special surrender value
 crossover, maximum entry age, minimum age with maximum term, monthly, half-yearly and
 quarterly modes, asset shares scaled below and above the guarantee, and a revival. The
-rest are random within the eligibility limits. Opening vested bonus compounds the declared
-rate of each anniversary's calendar year; the opening asset share accumulates premiums net
-of commission and expenses at `historic_fund_return`. Every value is invented.
+rest are drawn within the eligibility limits and priced at issue. The generator
+solves for the sum assured that equates the present value of premiums after
+commission and expenses with that of the death and maturity benefits.
 
-The invented BE reversionary rate is 2% for both variants. In the seeded
-10,000-policy central run, total contractual maturity payouts are 97.1% of
-total maturity asset shares. The individual payout-weighted median ratio is
-1.148 and 1,904 policies meet P10. Initial guarantees and vested amounts,
-premium terms and asset-share histories still give a wide policy-level range.
+- The annual effective pricing interest rate is 5%. It allows for investment tax
+  and fund costs and leaves a margin against the central return. Pricing uses
+  monthly cash flows and assumes the contract continues until death or maturity.
+- Premiums follow the modal factor and payment term. The price deducts
+  channel-specific commissions, acquisition expenses of INR 3,000 plus 12% of
+  annualised premium, maintenance starting at INR 1,000 a year and escalating
+  at 4.5%, and INR 2,000 per death claim.
+- Mortality uses the demo BE scale, including the female age setback, smoking
+  loading, individual rating and any flat extra. The death benefit includes
+  the premium multiple and premiums-paid floors. Bonuses use the 3.75% compound
+  BE rate and the variant's terminal scale.
+- A seeded uniform adjustment of up to 3% in either direction is applied to the
+  priced sum assured. The generator rounds to INR 10,000 and applies the variant
+  minimum. Opening asset shares keep the existing 0.70 and 1.25 scaling draws.
+
+Opening vested bonus compounds the declared rate of each anniversary's calendar
+year. The opening asset share accumulates instalments at a 6% net historical
+return after commission, expenses and the net cost of death cover. The cover
+reduces at paid-up conversion, and the vested bonus freezes. Every company
+value in the demo is invented.
+
+| Variant | Reserving reversionary rate | BE reversionary rate | MC reversionary rate |
+|---|---:|---:|---:|
+| `PAR_ENDOWMENT` | 2.55% | 3.75% | 3.40% |
+| `PAR_ENDOWMENT_PLUS` | 2.30% | 3.75% | 3.05% |
+
+On the seed-209 central run of 10,000 policies, 7,905 of the 8,367
+premium-paying policies meet P10. They represent 93.77% of their cohort's
+contractual maturity payout weight. The payout-weighted median is 1.0002
+against a target of 1.00. The 370 reduced paid-up contracts have a median of
+1.6943 on the original-sum-assured diagnostic, with 34 in the band.
+The aggregate estate reaches its minimum of INR 1.778 billion at step 0,
+equal to 6.96% of the opening held reserve. The opening estate includes
+5% of that reserve and INR 50,000 per policy.
 
 ## Not modelled
 
