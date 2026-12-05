@@ -47,7 +47,7 @@ Environment facts carried over from the UL build:
 | P3 supportability | running | par/p3-supportability | `C:\avkwt\par-p3` (full clone, cut at the P2b tracker commit) | Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-p3.md` | | log `C:\avkwt\logs\par-p3-*` |
 | P4 IFRS 17 and stress | not started | | | Codex | | after P3 (both regenerate the PAR saved table and share output files; memory allows one heavy run) |
 | PR private reconciliation | not started | | | orchestrator | | after P2b, again after P4 |
-| P5 feature extensions | planning | | app worktree (plan) | Claude session `local_b152e939-1c5d-4f1c-bc87-67576a83eeb2` (par-p5-plan), Opus 5.5 medium; then Codex | | dynamic bonus rule and dynamic lapses (design amendment 9); other extensions decided later |
+| P5 feature extensions | plan merged | | app worktree (plan, eb545e0) | Claude session `local_b152e939-1c5d-4f1c-bc87-67576a83eeb2` (par-p5-plan), Opus 5.5 medium; then Codex | | dynamic bonus rule and dynamic lapses (design amendment 9); other extensions decided later |
 | PF final review and PR | not started | | | orchestrator | | |
 
 Status values: not started, running, stopped (usage limit or error), in review, merged,
@@ -175,3 +175,16 @@ blocked.
   and optional dynamic lapses on the best-estimate and market-consistent bases, both off by
   default so the workbook parity and saved tables stay unchanged (design amendment 9). A
   Claude session writes the P5 plan now; implementation runs in Codex after P4.
+- 2026-12-05 P5 plan merged (eb545e0): `2026-12-05-par-p5-dynamic-actions.md` and its log.
+  No text shared with the private material (9-gram scan). The bonus rule sets each
+  anniversary's rate from the path's investment experience (closing asset share less the
+  same cash movements accumulated at the central return, over the guarantee), quantised,
+  with a cut limit, a rise limit, a floor and a cap; it is exactly inert on the central path.
+  Dynamic lapses multiply the discontinuance and paid-up surrender rates by a bounded
+  function of the cut in the declared rate. Orchestrator's answers to its seven questions
+  (all defaults): 1 best-estimate basis only (the market-consistent path is one
+  certainty-equivalent path; actions reach MCEV through TVOG); 2 no terminal-bonus rule in
+  P5; 3 the bonus-cut lapse driver (a market-yield driver can follow); 4 no new output
+  columns in P5 (diagnostics for the annual view in PF); 5 no saved table for the dynamic
+  demo; 6 declared-rate step 0.001; 7 declaration cost on expected (static) decrements.
+  P5 runs in Codex after P4.
