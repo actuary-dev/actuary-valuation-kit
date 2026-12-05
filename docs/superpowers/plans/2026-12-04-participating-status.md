@@ -48,7 +48,7 @@ Environment facts carried over from the UL build:
 | P3b demo book consistency | merged | par/p3b-demo-book | `C:\avkwt\par-p3b` (full clone, cut at f5fbeb9) | Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-p3b.md` | b39209d (merge 630748c) | log `par-p3b-log.md` |
 | P4 IFRS 17 and stress | merged | par/p4-ifrs17-stress | `C:\avkwt\par-p4` (full clone, cut at 59d381c) | Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-p4.md` | 50fd573 (merge 2ae884a) | log `par-p4-log.md` |
 | PR private reconciliation | merged | par/pr-recon (no commits) | `C:\avkwt\par-pr` (full clone at e299b1e) | Codex gpt-6.2-sol high (adversarial), prompt `C:\avkwt\prompts\par-pr.md`; orchestrator spot check | report `_private/pr/report.md` (private) | docs fix on the feature branch; findings triaged in the event log |
-| P5 feature extensions | plan merged | | app worktree (plan, eb545e0) | Claude session `local_b152e939-1c5d-4f1c-bc87-67576a83eeb2` (par-p5-plan), Opus 5.5 medium; then Codex | | dynamic bonus rule and dynamic lapses (design amendment 9); other extensions decided later |
+| P5 feature extensions | running | par/p5-dynamic-actions | `C:\avkwt\par-p5` (full clone at the PR tracker commit) | plan: Claude session `local_b152e939-1c5d-4f1c-bc87-67576a83eeb2` (par-p5-plan); build: Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-p5.md` | plan eb545e0 | dynamic bonus rule and dynamic lapses (design amendment 9); log `C:\avkwt\logs\par-p5-*` |
 | PF final review and PR | not started | | | orchestrator | | |
 
 Status values: not started, running, stopped (usage limit or error), in review, merged,
@@ -270,3 +270,4 @@ blocked.
   now has 0.0 and the P2b inputs `nh_capital_flat` 0 and `nh_capital_ratio` 0.05 (backup
   `.pre-pr.csv.bak` beside it). IFRS 17 roll-forward is not in the workbook (no prior
   snapshot); covered by P4's tests only.
+- 2026-12-06 P5 started in Codex (`C:/avkwt/par-p5`), prompt `par-p5.md` (plan answers 1-7 as recorded; stop if `mc` decrements can differ from `be` under a P4 stress; private check on a copy of the corrected recon basis).
