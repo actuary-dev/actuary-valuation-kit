@@ -1,7 +1,8 @@
 # Invented demo saved results
 
-These are aggregates and reporting tables from seeded, invented inputs. No
-policy book or seriatim output is stored. The project maintainers must approve any change to the saved results.
+These are aggregates and reporting tables from seeded, invented inputs.
+PARTICIPATING also saves its opening seriatim valuation table. The project
+maintainers must approve any change to the saved results.
 
 From the project root, regenerate only with:
 
@@ -11,6 +12,8 @@ The command runs all five products and valuation, cases, stress capital, IFRS
 measurement and roll-forward at 10k and 100k, seed 209. CSV outputs become
 lossless Zstandard Parquet files. MANIFEST.json records every column class;
 all comparisons use avk.testing.parity, with no local tolerance constants.
+To refresh only the 10k PARTICIPATING valuation tables, select
+`--counts 10000 --products PARTICIPATING --modes valuation`.
 For rate columns ending in `_change_pct`, parity accepts the larger of the
 1e-12 relative tolerance and 1e-10 percentage points. Small percentage changes
 can magnify rounding error in relative comparisons. A difference of 1e-10

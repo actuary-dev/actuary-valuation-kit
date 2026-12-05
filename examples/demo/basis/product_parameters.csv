@@ -259,7 +259,7 @@ PARTICIPATING,opening_estate_per_policy,50000.0
 PARTICIPATING,opening_estate_pct_reserve,0.05
 PARTICIPATING,nh_capital_flat,0.0
 PARTICIPATING,nh_capital_ratio,0.05
-PARTICIPATING,historic_fund_return,0.075
+PARTICIPATING,historic_fund_return,0.06
 PARTICIPATING,stress_mortality_level,0.15
 PARTICIPATING,stress_mortality_catastrophe,0.0015
 PARTICIPATING,stress_lapse_up,0.5

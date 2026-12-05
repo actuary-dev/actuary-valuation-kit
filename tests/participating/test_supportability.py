@@ -24,8 +24,8 @@ def test_maturity_and_guarantee_cost(par_projection, par_case):
     )
     grids = par_projection(report=report, scenarios=adverse)
     maturity = np.flatnonzero(grids("maturity"))[0]
-    guarantee = 1_000_000 * 1.02**20
-    terminal_rate = 0.5 * (0.08 + 10 * 0.025)
+    guarantee = 1_000_000 * 1.0375**20
+    terminal_rate = 0.08 + 10 * 0.025
     payout = guarantee + terminal_rate * (guarantee - 1_000_000)
     asset_share = grids("as_claim", "be")[maturity]
     target = float(report.points.frame["B_payout_target"][0])

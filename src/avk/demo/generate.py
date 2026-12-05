@@ -12,6 +12,7 @@ import polars as pl
 import yaml  # type: ignore[import-untyped]
 
 from avk.demo import participating, participating_book, unit_linked, unit_linked_book
+from avk.demo.mortality import base_mortality
 from avk.products.participating.bindings import CODE as PAR_CODE
 from avk.products.unit_linked.bindings import CODE as UL_CODE
 from avk.runtime.errors import ConfigError
@@ -88,7 +89,7 @@ def basis(folder: Path, *, interest_years: int = HORIZON + 1) -> dict[str, dict[
         {
             "age": age,
             "field": field,
-            "value": min(0.7, 0.00012 + 0.00035 * np.exp(0.075 * (age - 35))) * sex,
+            "value": base_mortality(age) * sex,
         }
         for age in range(121)
         for field, sex in (("male", 1.0), ("female", 0.82), ("transgender", 0.91))
