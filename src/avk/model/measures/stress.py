@@ -16,6 +16,22 @@ def combine(stack: Array, correlation: Array, floor: float) -> dict[str, Array]:
     }
 
 
+def stress_modules(
+    risks: dict[str, Array], modules: tuple[tuple[str, str, tuple[str, ...]], ...]
+) -> dict[str, Array]:
+    """Apply the declared within-module measure before correlating modules."""
+    values = {}
+    for name, rule, members in modules:
+        stack = np.stack([risks[member] for member in members], axis=-1)
+        if rule == "root_sum_square":
+            values[name] = np.sqrt(np.sum(stack * stack, axis=-1))
+        elif rule == "max":
+            values[name] = np.max(stack, axis=-1)
+        else:
+            values[name] = stack.sum(axis=-1)
+    return values
+
+
 def operational(premiums: Array, bel: Array, premium_charge: float, bel_charge: float) -> Array:
     """Operational risk: the larger of a premium charge and a technical-provision charge.
 

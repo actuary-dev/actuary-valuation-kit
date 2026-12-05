@@ -68,6 +68,15 @@ def measurement(
         locked_start = pv(claims_start, locked, start=True)
         result["bel_locked"] = result["bel_locked"] + locked_start
         result["pv_claims"] = result["pv_claims"] + locked_start
+    if "fcf_end" in grid:
+        result["fulfilment_cashflow"] = grid["fcf_end"]
+        result["bel_current"] = pv(grid["fcf_end"], current)
+        result["bel_locked"] = pv(grid["fcf_end"], locked)
+    if "risk_adjustment" in grid:
+        result["ra_current"] = grid["risk_adjustment"]
+        result["ra_locked"] = grid["risk_adjustment"]
+    if "csm_accretion_rate" in grid:
+        result["csm_accretion_rate"] = grid["csm_accretion_rate"]
     if "underlying_items" in grid:
         result["underlying_items"] = grid["underlying_items"]
         result["entity_share"] = pv(grid["charges_start"], current, start=True) + pv(

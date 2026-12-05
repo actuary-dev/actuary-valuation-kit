@@ -154,6 +154,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         runner.add_argument("--root")
         runner.add_argument("--output", help="output folder (replaces the run's Output_path)")
         runner.add_argument(
+            "--write-policy-capital",
+            action="store_true",
+            help="export the participating step-one capital input from StressCapital",
+        )
+        runner.add_argument(
             "--diagnostics", help="folder for every column of every policy-month (small books)"
         )
         checker = commands.add_parser("check", help="Validate the run and its input tables")
@@ -247,7 +252,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                     print(path)
         elif args.command == "run":
             result = run(
-                args.config, root=args.root, diagnostics=args.diagnostics, output=args.output
+                args.config,
+                root=args.root,
+                diagnostics=args.diagnostics,
+                output=args.output,
+                write_policy_capital=args.write_policy_capital,
             )
             seconds = result.timings.get("compile", 0.0)
             kernels = ", ".join(

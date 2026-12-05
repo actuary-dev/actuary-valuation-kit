@@ -140,6 +140,7 @@ def run(
     progress: Any = None,
     diagnostics: str | Path | None = None,
     output: str | Path | None = None,
+    write_policy_capital: bool = False,
 ) -> RunResult:
     try:
         cfg = config if isinstance(config, RunConfig) else load_run_config(config)
@@ -149,6 +150,8 @@ def run(
         raise
     if output is not None:
         cfg = cfg.model_copy(update={"output_path": Path(output).resolve()})
+    if write_policy_capital and cfg.run_type != "StressCapital":
+        raise ConfigError("write_policy_capital requires StressCapital")
     base_root = Path(root or cfg.root_folder or Path.cwd()).resolve()
     context = RunContext(
         cfg,
@@ -156,6 +159,7 @@ def run(
         (base_root / cfg.output_path).resolve(),
         Path(diagnostics).resolve() if diagnostics is not None else None,
         progress,
+        write_policy_capital,
     )
     audit = Audit(context.output, cfg.model_dump(mode="json", by_alias=True), progress)
     token = ACTIVE.set(audit)

@@ -137,12 +137,18 @@ class AssumptionSpec:
     cache: dict[str, TabularAssumption] = field(default_factory=dict)
     parameters: ProductParameters | None = None
     parameter_column: str | None = None
+    parameter_defaults: Mapping[str, float] = field(default_factory=dict)
 
     def load_parameters(self, inputs: ResolvedInputs) -> ProductParameters:
         if self.parameters is None:
             self.parameters = ProductParameters.load_product_config(
                 inputs, self.parameter_column or self.product
             )
+            if self.parameter_defaults:
+                self.parameters = ProductParameters(
+                    product_name=self.parameters.product_name,
+                    variables={**self.parameter_defaults, **self.parameters.variables},
+                )
         return self.parameters
 
 

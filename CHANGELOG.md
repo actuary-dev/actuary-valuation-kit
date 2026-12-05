@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Add PARTICIPATING IFRS 17 variable fee measurement and nine-stress capital
+  with mortality, discontinuance, expense, equity and interest modules.
+  StressCapital can export per-policy non-financial and non-hedgeable capital
+  to drive the risk adjustment and CRNHR in a subsequent run. Add the
+  10,000-policy measurement and capital reference tables and six opening
+  IFRS 17 fields to the participating valuation seriatim table.
+
 - Price the invented PARTICIPATING sum assured from modal premiums, expenses,
   mortality and bonus benefits. Align opening asset shares with the cost of
   cover and calibrate the bonus basis. On the seeded central run, 93.77% of

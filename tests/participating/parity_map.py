@@ -320,6 +320,8 @@ _COLLAPSED = frozenset(
 def unmapped_reason(name, basis):
     if name in _COLLAPSED and basis in ("reserving", "mc"):
         return "Reconstructed from the oracle's central and market-consistent paths."
+    if name in IFRS17_MAP or name in IFRS17_DERIVED:
+        return "Compared with the live IFRS 17 sheet or its source arithmetic in P4."
     return _HELPERS.get(name) or _VALUATION_HELPERS.get(name) or _SUPPORTABILITY_COLUMNS.get(name)
 
 
@@ -465,7 +467,7 @@ _VALUATION_HELPERS = {
     "benefit_outgo": "Sum of the three separately compared benefit cashflows.",
     "acquisition_cost": "Sum of the separately compared commission and acquisition expense.",
     "expense_outgo": "Alias of the compared maintenance expense.",
-    "coverage_units": "P2b service proxy based on the compared bonus and opening lives.",
+    "coverage_units": "Live IFRS 17 coverage on the variant's selected service basis.",
     "res_roll": "One-step reserve component checked through raw and rolled reserves.",
     "res_closed": "Maturity boundary tested in the reserve floor suite.",
     "guarantee_cost_maturity_pp": "Guarantee shortfall used by the switch and pinned by hand.",
@@ -529,3 +531,48 @@ _SUPPORTABILITY_COLUMNS = {
 
 def supportability_label(label):
     return label.partition("@")[0] in _SUPPORTABILITY_COLUMNS
+
+
+IFRS17_MAP = {
+    "i17_outgo": "outgo",
+    "i17_fcf": "fulfilment_cashflows",
+    "i17_fcf_direct": "fulfilment_sum",
+    "i17_fcf_unwind": "fulfilment_unwind",
+    "nf_requirement": "risk_requirement",
+    "ra_charge": "risk_charge",
+    "risk_adjustment": "risk_adjustment",
+    "ra_unwind": "risk_unwind",
+    "ra_release": "risk_release",
+    "benefit_measure": "benefit_measure",
+    "coverage_units": "coverage_units",
+    "remaining_units_pv": "remaining_units_pv",
+    "release_fraction": "release_fraction",
+    "opening_csm": "opening_csm",
+    "variable_fee_change": "variable_fee_change",
+    "csm_before_release": "csm_before_release",
+    "csm_release": "csm_release",
+    "csm": "csm",
+    "opening_loss": "opening_loss",
+    "loss_component": "loss",
+    "lrc": "remaining_coverage",
+    "investment_component": "investment_component",
+    "claims_and_expenses": "claims_and_expenses",
+    "claims_in_revenue": "claims_in_revenue",
+    "insurance_revenue": "revenue",
+    "service_expense": "service_expense",
+    "service_result": "service_result",
+    "finance_expense": "finance_expense",
+}
+IFRS17_DERIVED = {
+    "i17_rf",
+    "i17_pv_outgo_from",
+    "i17_reinsurance",
+    "nf_capital_t1",
+    "ra_monthly_rate",
+    "recognition_margin",
+    "profitability_code",
+}
+
+
+def ifrs17_label(label):
+    return label.partition("@")[0] in IFRS17_MAP.keys() | IFRS17_DERIVED

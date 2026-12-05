@@ -98,6 +98,7 @@ def pages():
     for product, label, modes in (
         ("TERM", "Term", ("cases", "capital", "measurement", "rollforward")),
         ("UNIT_LINKED", "UNIT_LINKED", ("capital", "measurement", "rollforward")),
+        ("PARTICIPATING", "PARTICIPATING", ("capital", "measurement")),
     ):
         for mode in modes:
             lines += [f"## {label} {mode} reporting tables", ""]

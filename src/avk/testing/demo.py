@@ -16,12 +16,16 @@ MODES = ("valuation", "cases", "capital", "measurement", "rollforward")
 PRODUCT_MODES: dict[str, tuple[str, ...]] = {
     **dict.fromkeys(PRODUCTS, MODES),
     "UNIT_LINKED": ("valuation", "capital", "measurement", "rollforward"),
-    "PARTICIPATING": ("valuation",),
+    "PARTICIPATING": ("valuation", "capital", "measurement"),
 }
 
 
 def is_reporting_table(name: str) -> bool:
-    if name == "PARTICIPATING_Base_seriatim_output.csv":
+    if name in {
+        "PARTICIPATING_Base_seriatim_output.csv",
+        "PARTICIPATING_StressCapital_seriatim_output.csv",
+        "PARTICIPATING_IFRS17_policy_output.csv",
+    }:
         return True
     return name.endswith(("_aggregate_output.csv", "_group_output.csv")) or name in {
         "cases_impact.csv",
@@ -65,7 +69,14 @@ def column_class(name: str, dtype: pl.DataType) -> str:
     if not dtype.is_numeric():
         return "text"
     lower = name.lower()
-    if lower in {"projection_step", "scenario", "cohort", "reporting_months", "month"}:
+    if lower in {
+        "projection_step",
+        "scenario",
+        "cohort",
+        "reporting_months",
+        "month",
+        "ifrs17_profitability_code",
+    }:
         return "identifier"
     if lower.startswith("decrements_") or any(
         s in lower

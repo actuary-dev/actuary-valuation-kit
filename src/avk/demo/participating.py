@@ -178,6 +178,10 @@ PARAMETERS = {
     "opening_estate_pct_reserve": 0.05,
     "nh_capital_flat": 0.0,
     "nh_capital_ratio": 0.05,
+    "nf_capital_flat": 0.0,
+    "nf_capital_ratio": 0.05,
+    "nsp_threshold": 0.01,
+    "stress_capital_source": 0.0,
     "historic_fund_return": 0.06,  # historical asset accumulation net of tax and fund costs
     "stress_mortality_level": 0.15,
     "stress_mortality_catastrophe": 0.0015,
@@ -188,6 +192,110 @@ PARAMETERS = {
     "stress_equity": 0.39,
     "stress_interest_up": 0.01,
     "stress_interest_down": 0.01,
+}
+
+
+def stress_set(parameters: dict[str, float]) -> dict[str, Any]:
+    """Nine best-estimate liability stresses and five invented capital modules."""
+
+    def case(
+        name: str, target: str, shock: dict[str, float], module: str, rule: str
+    ) -> dict[str, Any]:
+        return {
+            "Name": name,
+            "Risk": name,
+            "Method": "revaluation",
+            "Shocks": {target: shock},
+            "Module": module,
+            "Module_Rule": rule,
+        }
+
+    mortality = "root_sum_square"
+    module_names = ["mortality", "discontinuance", "expense", "equity", "interest"]
+    return {
+        "Cases": [
+            case(
+                "mortality_level",
+                "mortality",
+                {"Multiplicative": 1 + parameters["stress_mortality_level"]},
+                "mortality",
+                mortality,
+            ),
+            case(
+                "mortality_catastrophe",
+                "mortality",
+                {
+                    "Additive": parameters["stress_mortality_catastrophe"],
+                    "Start_Month": 1,
+                    "End_Month": 12,
+                },
+                "mortality",
+                mortality,
+            ),
+            case(
+                "lapse_up",
+                "lapse",
+                {"Multiplicative": 1 + parameters["stress_lapse_up"]},
+                "discontinuance",
+                "max",
+            ),
+            case(
+                "lapse_down",
+                "lapse",
+                {"Multiplicative": 1 - parameters["stress_lapse_down"]},
+                "discontinuance",
+                "max",
+            ),
+            case(
+                "expense_level",
+                "expense",
+                {"Multiplicative": 1 + parameters["stress_expense_level"]},
+                "expense",
+                "sum",
+            ),
+            case(
+                "expense_inflation",
+                "inflation",
+                {"Additive": parameters["stress_expense_inflation"]},
+                "expense",
+                "sum",
+            ),
+            case("equity", "equity", {"Additive": parameters["stress_equity"]}, "equity", "sum"),
+            case(
+                "interest_up",
+                "interest",
+                {"Additive": parameters["stress_interest_up"]},
+                "interest",
+                "max",
+            ),
+            case(
+                "interest_down",
+                "interest",
+                {"Additive": -parameters["stress_interest_down"]},
+                "interest",
+                "max",
+            ),
+        ],
+        "Settings": {
+            "Aggregation": "policy",
+            "Cost_of_Capital_Rate": parameters["ifrs17_coc_rate"],
+            "Discount_Curve": "reference_forward",
+        },
+        "Scopes": {"nonhedgeable": module_names[:4], "nonfinancial": module_names[:3]},
+        "Correlation": {
+            a: {b: 1.0 if a == b else 0.25 for b in module_names} for a in module_names
+        },
+    }
+
+
+IFRS17_SETTINGS = {
+    "Reporting_Months": 1,
+    "Current_Curve": "projected",
+    "RA_Method": "projected",
+    "RI_RA_Ratio": 0,
+    "Profitability_Field": "IFRS_Profitability",
+    "Portfolio_Field": "Portfolio",
+    "Cohort_Field": "Issue Cohort",
 }
 SCENARIO_PATHS = (
     (1, "Central", "central", None, None, None),

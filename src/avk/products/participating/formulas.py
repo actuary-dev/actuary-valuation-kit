@@ -1,12 +1,23 @@
 """Participating endowment: composition and model-point contract."""
 
-from avk.model.lang import ParticipatingProduct, curve, int_axis, keymap, param, scen, table
+from avk.model.lang import (
+    ParticipatingProduct,
+    at_basis,
+    curve,
+    int_axis,
+    keymap,
+    override,
+    param,
+    scen,
+    table,
+)
 from avk.products.participating.asset_share import AssetShare
 from avk.products.participating.bonus import Bonus
 from avk.products.participating.capital import Capital
 from avk.products.participating.cashflows import Cashflows
 from avk.products.participating.decrements import Decrements
 from avk.products.participating.guarantee import UnitGuarantee
+from avk.products.participating.ifrs17 import IfrsMeasurement
 from avk.products.participating.mcev import MarketConsistentValue
 from avk.products.participating.paid_up import PaidUp
 from avk.products.participating.par_fund import ParFund
@@ -97,6 +108,8 @@ POLICY_FIELDS = (
     "Opening_Asset_Share",
     "Asset_Share_Scaling",
     "Death_Benefit_Multiple",
+    "Nonfinancial_Capital",
+    "Nonhedgeable_Capital",
 )
 INTEGER_FIELDS = (
     "Variant_Id",
@@ -157,6 +170,10 @@ PARAMETERS = (
     "opening_estate_pct_reserve",
     "nh_capital_flat",
     "nh_capital_ratio",
+    "nf_capital_flat",
+    "nf_capital_ratio",
+    "nsp_threshold",
+    "stress_capital_source",
     "historic_fund_return",
     "stress_mortality_level",
     "stress_mortality_catastrophe",
@@ -197,6 +214,7 @@ class Participating(
     Capital,
     MarketConsistentValue,
     Supportability,
+    IfrsMeasurement,
     ParticipatingProduct,
 ):
     """Participating endowment valuation on three bases."""
@@ -219,6 +237,7 @@ class Participating(
     reserving_margin_inflation = param("reserving_margin_inflation")
     ifrs17_coc_rate = param("ifrs17_coc_rate")
     ifrs17_ra_discount_rate = param("ifrs17_ra_discount_rate")
+    stress_capital_source = param("stress_capital_source")
     contingency_rate = param("contingency_rate")
     opening_estate_per_policy = param("opening_estate_per_policy")
     opening_estate_pct_reserve = param("opening_estate_pct_reserve")
@@ -232,6 +251,11 @@ class Participating(
     stress_equity = param("stress_equity")
     stress_interest_up = param("stress_interest_up")
     stress_interest_down = param("stress_interest_down")
+
+    @override
+    def coverage_units(self, t):
+        """Quantity of service weighted by the serviced lives."""
+        return self.benefit_measure(t) * at_basis("be", self.lives_serviced)(t)
 
     def annualised_premium(self, t):
         """Annualised contractual premium."""

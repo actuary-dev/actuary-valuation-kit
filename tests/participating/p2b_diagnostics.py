@@ -16,7 +16,6 @@ def valuation_comparisons(result, policy, basis, parameters):
     grids = result.monthly
     mcev = grids["mcev"]
     clocks = grids["bonus"]
-    cash_be = grids["cashflows_be"]
     fund = grids["par_fund"]
     reserve = grids["reserve"]
     steps = len(clocks["step"])
@@ -99,11 +98,7 @@ def valuation_comparisons(result, policy, basis, parameters):
         np.r_[result.book["asset_share"], np.full(steps - 1, np.nan)],
         layer="be",
     )
-    put(
-        "coverage_units",
-        (np.asarray(clocks["be_death_sum_assured"]) + clocks["be_vested"])
-        * np.r_[0, cash_be["in_force"][:-1]],
-    )
+    put("coverage_units", grids["ifrs17"]["coverage_units"])
     put(
         "res_closed",
         np.asarray(clocks["policy_month"]) >= policy.term_years * 12,

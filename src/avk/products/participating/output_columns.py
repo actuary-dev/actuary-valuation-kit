@@ -141,6 +141,25 @@ MCEV = (
     "vnb_before_tvog",
 )
 
+IFRS17 = (
+    "i17_fcf",
+    "i17_fcf_unwind",
+    "nf_requirement",
+    "ra_charge",
+    "ra_unwind",
+    "ra_release",
+    "variable_fee_change",
+    "csm_release",
+    "csm",
+    "loss_component",
+    "lrc",
+    "investment_component",
+    "insurance_revenue",
+    "service_expense",
+    "service_result",
+    "finance_expense",
+)
+
 SERIATIM = (
     ("policy_month", "policy_month", None),
     ("reserve", "reserve_pp", None),
@@ -169,6 +188,12 @@ SERIATIM = (
     ("payout_ratio", "payout_ratio", "be"),
     ("cost_of_guarantee", "cost_of_guarantee", "be"),
     ("cost_of_smoothing", "cost_of_smoothing", "be"),
+    ("ifrs17_fcf", "i17_fcf", None),
+    ("ifrs17_risk_adjustment", "risk_adjustment", None),
+    ("ifrs17_recognition_margin", "recognition_margin", None),
+    ("ifrs17_csm", "csm", None),
+    ("ifrs17_loss_component", "loss_component", None),
+    ("ifrs17_profitability_code", "profitability_code", None),
 )
 
 # Book ratios divide held amounts by the population on the respective basis.

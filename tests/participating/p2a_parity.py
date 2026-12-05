@@ -17,6 +17,7 @@ from .oracle_inputs import (
     oracle_switches,
 )
 from .p2b_diagnostics import RISK_RATIO, valuation_candidate, valuation_comparisons
+from .p4_diagnostics import RA_COLUMNS, ifrs17_comparisons
 from .parity_map import MAP, P2A_KEYS, valuation_label
 
 
@@ -50,13 +51,15 @@ def compare_book(
     stress=0,
     valuation=False,
     valuation_parameters=None,
+    ifrs17=None,
+    reference_results=None,
 ):
     classes = {"Policy_Number": "identifier", "Projection_Step": "identifier"}
     actual = {"Policy_Number": [], "Projection_Step": []}
     expected = {"Policy_Number": [], "Projection_Step": []}
     maxima = {}
     skipped_risk_ratio = 0
-    parameters = oracle_parameters(basis_folder) if valuation else {}
+    parameters = oracle_parameters(basis_folder) if valuation or ifrs17 else {}
     if valuation_parameters is not None:
         parameters.update(valuation_parameters)
     for index, row in enumerate(rows):
@@ -72,12 +75,20 @@ def compare_book(
             fixed_stress_liabilities=None if valuation else (0.0,) * 10,
             **switches,
         )
-        result = project(policy, basis, options)
+        result = (
+            project(policy, basis, options)
+            if reference_results is None
+            else reference_results[index]
+        )
         steps = last + 2
         for table in (actual, expected):
             table["Policy_Number"].extend([row["Policy Number"]] * steps)
             table["Projection_Step"].extend(range(steps))
-        if valuation:
+        if ifrs17:
+            comparisons = ifrs17_comparisons(
+                result, policy, basis, parameters, ratio=ifrs17 == "ratio"
+            )
+        elif valuation:
             comparisons = valuation_comparisons(result, policy, basis, parameters)
             skipped_risk_ratio += int(result.risk_capital["nonhedgeable"] <= 0)
         else:
@@ -111,6 +122,11 @@ def compare_book(
                 candidate[np.isnan(golden)] = np.nan
             else:
                 candidate = grids(name, basis_name, path=path, policy=index)[:steps].copy()
+            if ifrs17 == "ratio" and name in RA_COLUMNS:
+                cap = grids("nf_capital_t1", path=path, policy=index)[0]
+                if cap > 0:
+                    candidate /= cap
+                candidate[np.isnan(golden)] = np.nan
             if name == "sv_pp" and basis_name == "mc" and options.surrender_basis != 0:
                 # The phase plan uses the selected switch at valuation. The workbook
                 # cell uses the asset share for MC at this one instant.

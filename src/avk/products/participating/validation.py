@@ -6,7 +6,7 @@ called by the model-point adapter; both return messages that the caller raises t
 A policy-level message names the rule and up to five failing Policy Numbers.
 """
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import date
 
 import numpy as np
@@ -29,6 +29,9 @@ from avk.products.participating.bindings import (
     MEASUREMENT_MODELS,
     MODES,
     OPTIONAL_VALUE_COLUMNS,
+    PARAMETER_DEFAULTS,
+    POLICY_CAPITAL_FIELDS,
+    POLICY_CAPITAL_TABLE,
     POLICY_COLUMNS,
     POLICY_TABLE,
     PREMIUM_FREQUENCIES,
@@ -137,6 +140,51 @@ class ParticipatingPolicyValidator(PolicyValidator):
         if messages:
             return [Issue("error", m) for m in messages]
         return super().validate_at(frame, valuation_date)
+
+    def validate_companions(
+        self, policies: pl.DataFrame, companions: Mapping[str, pl.DataFrame], valuation_date: date
+    ) -> list[Issue]:
+        table = companions[POLICY_CAPITAL_TABLE]
+        if set(table.columns) != {"Policy_Number", *POLICY_CAPITAL_FIELDS}:
+            return [
+                Issue(
+                    "error",
+                    f"{POLICY_CAPITAL_TABLE}: expected Policy_Number and both capital fields",
+                )
+            ]
+        numbers = table["Policy_Number"].cast(pl.String)
+        if (
+            numbers.null_count()
+            or (numbers.str.strip_chars() == "").any()
+            or numbers.n_unique() != len(numbers)
+        ):
+            return [
+                Issue(
+                    "error",
+                    f"{POLICY_CAPITAL_TABLE}: policy identifiers must be nonempty and unique",
+                )
+            ]
+        values = table.select(
+            pl.col(field).cast(pl.Float64, strict=False) for field in POLICY_CAPITAL_FIELDS
+        )
+        if values.select(
+            pl.any_horizontal(
+                (~pl.col(field).is_finite() | (pl.col(field) < 0)).fill_null(True)
+                for field in POLICY_CAPITAL_FIELDS
+            ).any()
+        ).item():
+            return [
+                Issue("error", f"{POLICY_CAPITAL_TABLE}: capital must be finite and nonnegative")
+            ]
+        return []
+
+    def companion_orphans(
+        self, known: Callable[[pl.Series], pl.Series], companions: Mapping[str, pl.DataFrame]
+    ) -> list[Issue]:
+        numbers = companions[POLICY_CAPITAL_TABLE]["Policy_Number"]
+        if (~known(numbers)).any():
+            return [Issue("error", f"{POLICY_CAPITAL_TABLE}: unknown policy identifier")]
+        return []
 
 
 def policy_messages(frame: pl.DataFrame, code: str = CODE) -> list[str]:
@@ -306,7 +354,7 @@ def parameter(tables: Mapping[str, Table], name: str) -> float:
     table = tables["product_parameters"]
     keys = table.axes[0].keys
     if name not in keys:
-        raise KeyError(name)
+        return PARAMETER_DEFAULTS[name]
     return float(np.asarray(table.values).reshape(len(keys), -1)[keys.index(name), 0])
 
 
@@ -381,9 +429,13 @@ def check_tables(tables: Mapping[str, Table]) -> list[str]:
     weights = float(mix["weight"].sum())
     if abs(weights - 1) > WEIGHT_TOLERANCE:
         messages.append(f"{FUND_MIX_TABLE}: weights must sum to 1")
-    for name in ("nh_capital_flat", "nh_capital_ratio"):
+    for name in ("nh_capital_flat", "nh_capital_ratio", "nf_capital_flat", "nf_capital_ratio"):
         if parameter(tables, name) < 0:
             messages.append(f"product_parameters: {name} must be nonnegative")
+    if not 0 <= parameter(tables, "nsp_threshold") <= 1:
+        messages.append("product_parameters: nsp_threshold must be between 0 and 1")
+    if parameter(tables, "stress_capital_source") not in (0, 1):
+        messages.append("product_parameters: stress_capital_source must be 0 or 1")
     net = expected_return(mix) - parameter(tables, "investment_expense")
     curves = tables[FUND_CURVES_TABLE]
     column = curves.axes[1].keys.index("par_fund_return")

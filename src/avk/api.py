@@ -60,8 +60,17 @@ def run(
     progress: Any = None,
     diagnostics: str | Path | None = None,
     output: str | Path | None = None,
+    write_policy_capital: bool = False,
 ) -> RunResult:
     """Validate, project and write one run. `diagnostics` names a folder for every column of
     every policy-month and the input dumps (a development aid for small books).
-    output replaces the configured output folder, including for failed settings validation."""
-    return run_config(config, root=root, progress=progress, diagnostics=diagnostics, output=output)
+    output replaces the configured output folder, including for failed settings validation.
+    write_policy_capital exports the supported product's scoped StressCapital feed."""
+    return run_config(
+        config,
+        root=root,
+        progress=progress,
+        diagnostics=diagnostics,
+        output=output,
+        write_policy_capital=write_policy_capital,
+    )

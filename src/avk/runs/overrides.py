@@ -88,6 +88,7 @@ def resolve_overrides(
         spec = factory.assumption_spec()
         policies.add(factory.policy_table)
         policies.update(factory.companion_tables)
+        policies.update(factory.optional_companion_tables)
         tables.update(binding.logical_name for binding in spec.tables.values())
         curves.update(
             binding.logical_name
