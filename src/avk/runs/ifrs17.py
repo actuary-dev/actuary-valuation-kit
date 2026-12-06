@@ -40,7 +40,7 @@ from avk.runs.overrides import resolve_overrides
 from avk.runs.registry import RunType
 from avk.runs.stress_capital import _grids, _lower_batch
 from avk.runs.stresses import load_stresses
-from avk.runs.valuation import _label
+from avk.runs.valuation import kernel_label as _label
 from avk.runtime.errors import ConfigError, OutputError
 
 GMM_PORTS = {
