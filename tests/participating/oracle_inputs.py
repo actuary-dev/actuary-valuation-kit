@@ -205,13 +205,38 @@ def oracle_switches(folder, row):
     name = row["Product Variant"]
     variant = _fields(folder, "par_variants", name)
     bonus = _fields(folder, "par_bonus_rates", name)
-    return dict(
+    switches = dict(
         bonus_mode=int(bonus["bonus_mode"]),
         surrender_basis=int(variant["ssv_basis"]),
         estate_on=bool(bonus["estate_absorbs"]),
         coverage_basis=int(bonus["coverage_unit_basis"]),
         payout_target=bonus["payout_target"],
     )
+    if bonus.get("dynamic_bonus"):
+        from .oracle import BonusRule, LapseResponse
+
+        switches["bonus_rule"] = BonusRule(
+            *(
+                bonus[f"rule_{key}"]
+                for key in (
+                    "sensitivity",
+                    "max_cut",
+                    "max_rise",
+                    "rate_floor",
+                    "rate_cap",
+                    "rate_step",
+                )
+            )
+        )
+        if bonus["dynamic_lapses"]:
+            params = oracle_parameters(folder)
+            switches["lapse_response"] = LapseResponse(
+                *(
+                    params[f"dyn_lapse_{key}"]
+                    for key in ("cut_slope", "rise_slope", "mult_floor", "mult_cap")
+                )
+            )
+    return switches
 
 
 def oracle_options(scenarios, path_index, stress=0, **switches):

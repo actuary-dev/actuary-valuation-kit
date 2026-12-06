@@ -86,6 +86,17 @@ VARIANTS: dict[str, dict[str, float]] = {
     },
 }
 
+DYNAMIC_BONUS = {
+    "dynamic_bonus": 0.0,
+    "rule_sensitivity": 0.5,
+    "rule_max_cut": 0.002,
+    "rule_max_rise": 0.001,
+    "rule_rate_floor": 0.0,
+    "rule_rate_cap": 0.0385,
+    "rule_rate_step": 0.001,
+    "dynamic_lapses": 0.0,
+}
+
 BONUS_RATES: dict[str, dict[str, float]] = {
     "PAR_ENDOWMENT": {
         "rate_reserving": 0.0255,
@@ -95,6 +106,7 @@ BONUS_RATES: dict[str, dict[str, float]] = {
         "bonus_mode": 0,
         "estate_absorbs": 1,
         "coverage_unit_basis": 0,
+        **DYNAMIC_BONUS,
     },
     "PAR_ENDOWMENT_PLUS": {
         "rate_reserving": 0.023,
@@ -104,6 +116,7 @@ BONUS_RATES: dict[str, dict[str, float]] = {
         "bonus_mode": 0,
         "estate_absorbs": 1,
         "coverage_unit_basis": 1,
+        **DYNAMIC_BONUS,
     },
 }
 
@@ -156,6 +169,10 @@ PARAMETERS = {
     "smoker_loading": 1.25,
     "reserving_margin_mortality": 0.15,
     "paid_up_surrender_rate": 0.025,
+    "dyn_lapse_cut_slope": 20.0,
+    "dyn_lapse_rise_slope": 5.0,
+    "dyn_lapse_mult_floor": 0.8,
+    "dyn_lapse_mult_cap": 2.0,
     "cash_take_up": 0.4,
     "reserving_margin_lapse": -0.15,
     "acquisition_expense_fixed": 3000.0,

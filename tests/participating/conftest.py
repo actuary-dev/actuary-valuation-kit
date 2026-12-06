@@ -309,6 +309,19 @@ def par_case(par_run):
     return load
 
 
+@pytest.fixture
+def action_paths(par_run, par_case, tmp_path):
+    from avk.runs.scenarios import generate_par_scenarios
+
+    path = generate_par_scenarios(par_run, tmp_path / "actions.parquet")
+    supplied = {"Source": "parquet", "Path": str(path), "Settings": {"Measure": "deterministic"}}
+
+    def load(rows):
+        return par_case(rows, supplied=supplied)
+
+    return load
+
+
 @pytest.fixture(scope="session")
 def par_kernel():
     from avk.products.participating.formulas import Participating

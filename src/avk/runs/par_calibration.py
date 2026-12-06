@@ -145,7 +145,11 @@ def par_calibrate(
     target = float(row["B_payout_target"])
     normalizer = max(1.0, float(row["Sum_Assured"] + row["Vested_Bonus"]))
     points = ModelPoints(
-        selected.with_columns(pl.lit(0.0).alias("B_bonus_mode")), report.points.fields
+        selected.with_columns(
+            pl.lit(0.0).alias(field)
+            for field in ("B_bonus_mode", "B_dynamic_bonus", "B_dynamic_lapses")
+        ),
+        report.points.fields,
     )
     kernel = product_kernel(Participating, device=report.config.device)
     run_params = case_parameters(None, horizon)

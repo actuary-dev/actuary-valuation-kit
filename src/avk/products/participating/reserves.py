@@ -63,7 +63,7 @@ class Reserves(Component):
 
     def res_floor_paid_up(self, t):
         """Comparator floor for a contract already paid-up at valuation."""
-        return if_(self.paid_up_status(t), self.ssv_comparator(t), 0)
+        return if_(self.paid_up_status(t), at_basis("reserving", self.ssv_comparator)(t), 0)
 
     def reserve_pp(self, t):
         """Held GPV reserve per policy at the end of the month."""

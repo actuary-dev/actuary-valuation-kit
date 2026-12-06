@@ -12,6 +12,30 @@ from avk.model.ir import DefinitionError
 from avk.products.participating import bindings, features
 from avk.products.participating.features import FieldRule, check_rules
 
+P5_BONUS_FIELDS = (
+    "dynamic_bonus",
+    "rule_sensitivity",
+    "rule_max_cut",
+    "rule_max_rise",
+    "rule_rate_floor",
+    "rule_rate_cap",
+    "rule_rate_step",
+    "dynamic_lapses",
+)
+P5_PARAMETERS = (
+    "dyn_lapse_cut_slope",
+    "dyn_lapse_rise_slope",
+    "dyn_lapse_mult_floor",
+    "dyn_lapse_mult_cap",
+)
+
+
+def test_dynamic_action_fields_are_in_the_catalogue():
+    assert set(P5_BONUS_FIELDS) <= {rule.name for rule in features.BONUS_RATE_FIELDS}
+    assert set(P5_PARAMETERS) <= set(bindings.PARAMETERS)
+    assert set(P5_PARAMETERS).isdisjoint(bindings.PARAMETER_DEFAULTS)
+
+
 PORTS = (
     "premium_income",
     "acquisition_cost",

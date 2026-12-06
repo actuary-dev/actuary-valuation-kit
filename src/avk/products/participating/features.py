@@ -11,6 +11,7 @@ from avk.products.unit_linked.features import (
     code,
     flag,
     integer,
+    multiple,
     rate,
 )
 
@@ -110,6 +111,23 @@ BONUS_RATE_FIELDS = (
         "IFRS 17 coverage units: 0 sum assured on death plus vested bonus, 1 total benefit "
         "including expected terminal bonus",
     ),
+    code("dynamic_bonus", (0, 1), "1 enables path-dependent best-estimate declarations"),
+    multiple("rule_sensitivity", "Bonus rate response to investment experience"),
+    rate("rule_max_cut", "Maximum cut in the declared rate at an anniversary"),
+    rate("rule_max_rise", "Maximum increase in the declared rate at an anniversary"),
+    rate("rule_rate_floor", "Minimum rate the dynamic bonus rule can declare"),
+    rate("rule_rate_cap", "Maximum rate the dynamic bonus rule can declare"),
+    FieldRule(
+        "rule_rate_step",
+        "rate",
+        None,
+        0.0,
+        1.0,
+        False,
+        True,
+        "Positive increment for rounding changes in the declared rate",
+    ),
+    code("dynamic_lapses", (0, 1), "1 enables best-estimate lapses responding to bonus changes"),
 )
 
 DERIVED_BONUS_RATE = rate(

@@ -7,6 +7,7 @@ from avk.model.lang import (
     if_,
     int_axis,
     keymap,
+    on,
     param,
     prev,
     run_param,
@@ -26,6 +27,8 @@ class Decrements(Component):
         "policy_year",
         "ppt_months",
         "premium_due",
+        "rb_rate_basis",
+        "rb_rate_held",
     )
 
     mortality = table(
@@ -49,6 +52,10 @@ class Decrements(Component):
     mortality_margin = by_basis(reserving=param("reserving_margin_mortality"), be=0, mc=0)
     lapse_margin = by_basis(reserving=param("reserving_margin_lapse"), be=0, mc=0)
     paid_up_surrender_rate = param("paid_up_surrender_rate")
+    dyn_lapse_cut_slope = param("dyn_lapse_cut_slope")
+    dyn_lapse_rise_slope = param("dyn_lapse_rise_slope")
+    dyn_lapse_mult_floor = param("dyn_lapse_mult_floor")
+    dyn_lapse_mult_cap = param("dyn_lapse_mult_cap")
     cash_take_up = param("cash_take_up")
     stress_on = by_basis(reserving=0, be=1, mc=1)
     mortality_mult = run_param("mortality_mult", monthly=True)
@@ -91,11 +98,41 @@ class Decrements(Component):
         """Multiplier for the reserving margin or the best-estimate stress."""
         return if_(self.stress_on, self.lapse_mult[t], 1 + self.lapse_margin)
 
+    def bonus_cut(self, t):
+        """Base rate less the declaration in force at the opening of the month."""
+        return if_(t == 0, 0, self.rb_rate_basis(t) - prev(self.rb_rate_held, 0))
+
+    def lapse_dyn_mult(self, t):
+        """Bounded policyholder response to the most recent declaration."""
+        return if_(
+            self.policy.B_dynamic_lapses == 1,
+            clip(
+                1
+                + self.dyn_lapse_cut_slope * max(0, self.bonus_cut(t))
+                - self.dyn_lapse_rise_slope * max(0, -self.bonus_cut(t)),
+                self.dyn_lapse_mult_floor,
+                self.dyn_lapse_mult_cap,
+            ),
+            1.0,
+        )
+
+    @on("reserving", overrides="lapse_dyn_mult")
+    def lapse_dyn_mult_reserving(self, t):
+        """Reserving discontinuance uses its prescribed assumptions."""
+        return 1.0
+
+    @on("mc", overrides="lapse_dyn_mult")
+    def lapse_dyn_mult_mc(self, t):
+        """Market-consistent discontinuance uses the static best-estimate assumptions."""
+        return 1.0
+
     def lapse_annual(self, t):
         """Annual discontinuance for the distribution channel and policy year."""
-        return self.discontinuance[
-            self.policy_year(t), self.policy.Distribution_Channel
-        ] * self.lapse_factor(t)
+        return (
+            self.discontinuance[self.policy_year(t), self.policy.Distribution_Channel]
+            * self.lapse_factor(t)
+            * self.lapse_dyn_mult(t)
+        )
 
     def lapse_per_instalment(self, t):
         """Discontinuance probability over one modal payment interval."""
@@ -103,7 +140,10 @@ class Decrements(Component):
 
     def pup_surrender_monthly(self, t):
         """Monthly surrender probability on lives with no further premiums."""
-        return 1 - (1 - min(self.paid_up_surrender_rate * self.lapse_factor(t), 0.99)) ** (1 / 12)
+        return 1 - (
+            1
+            - min(self.paid_up_surrender_rate * self.lapse_factor(t) * self.lapse_dyn_mult(t), 0.99)
+        ) ** (1 / 12)
 
     def before_paid_up_years(self, t):
         """Whether premiums precede the qualifying period for paid-up value."""

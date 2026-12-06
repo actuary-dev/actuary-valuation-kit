@@ -33,7 +33,8 @@ from avk.demo.participating import (
     stress_set,
     terminal_rates,
 )
-from avk.products.participating.bindings import CODE, MODES, POLICY_TABLE
+from avk.products.participating.bindings import BONUS_RATES_TABLE, CODE, MODES, POLICY_TABLE
+from avk.runs.scenarios import generate_par_scenarios
 
 VALUATION = date(2025, 12, 31)
 VARIANT_NAMES = tuple(VARIANTS)
@@ -668,6 +669,35 @@ INVALID_RULES = (
 )
 
 
+def _write_action_examples(folder: Path, config: dict[str, Any], valuation: Path) -> None:
+    sources = config["Inputs"]["Replace"]
+    library = generate_par_scenarios(valuation, folder / "par_scenarios.parquet")
+    scenarios = {
+        "Source": "parquet",
+        "Path": str(library),
+        "Settings": {"Measure": "deterministic"},
+    }
+    overlay = folder / "basis_par_dynamic"
+    overlay.mkdir(exist_ok=True)
+    bonus = overlay / f"{BONUS_RATES_TABLE}.csv"
+    pl.read_csv(sources[BONUS_RATES_TABLE]["Path"]).with_columns(
+        pl.when(pl.col("field").is_in(("dynamic_bonus", "dynamic_lapses")))
+        .then(1.0)
+        .otherwise(pl.col("value"))
+        .alias("value")
+    ).write_csv(bonus)
+    for name, replacements in (
+        ("participating_static_paths", sources),
+        ("participating_dynamic", {**sources, BONUS_RATES_TABLE: {"Path": str(bonus)}}),
+    ):
+        example = {
+            **config,
+            "Output_path": str(folder / "output" / name),
+            "Inputs": {"Replace": replacements, "Scenarios": scenarios},
+        }
+        (folder / f"{name}.json").write_text(json.dumps(example, indent=2) + "\n")
+
+
 def generate_par(
     folder: Path, count: int, seed: int, locations: dict[str, dict[str, str]], horizon: int
 ) -> Path:
@@ -687,6 +717,7 @@ def generate_par(
     }
     result = folder / "valuation.json"
     result.write_text(json.dumps(config, indent=2) + "\n")
+    _write_action_examples(folder, config, result)
     stress = stress_set(PARAMETERS)
     stress_path = folder / "basis/PARTICIPATING"
     stress_path.mkdir(exist_ok=True)

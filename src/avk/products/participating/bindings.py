@@ -101,12 +101,19 @@ POLICY_COLUMNS = (
 OPTIONAL_VALUE_COLUMNS = ("Revival Date",)
 
 # Product parameters (column PARTICIPATING of `product_parameters`).
+DYNAMIC_LAPSE_PARAMETERS = (
+    "dyn_lapse_cut_slope",
+    "dyn_lapse_rise_slope",
+    "dyn_lapse_mult_floor",
+    "dyn_lapse_mult_cap",
+)
 PARAMETERS = (
     "mortality_experience_pct",
     "female_setback_years",
     "smoker_loading",
     "reserving_margin_mortality",
     "paid_up_surrender_rate",
+    *DYNAMIC_LAPSE_PARAMETERS,
     "cash_take_up",
     "reserving_margin_lapse",
     "acquisition_expense_fixed",

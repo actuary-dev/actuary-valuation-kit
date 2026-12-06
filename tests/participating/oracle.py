@@ -18,7 +18,7 @@ from __future__ import annotations
 from bisect import bisect_right
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
-from math import hypot, sqrt
+from math import floor, hypot, sqrt
 
 BASES = ("reserving", "be", "mc")
 Scalar = float | int | str | bool | None
@@ -144,6 +144,24 @@ class Basis:
 
 
 @dataclass(frozen=True)
+class BonusRule:
+    sensitivity: float
+    max_cut: float
+    max_rise: float
+    floor: float
+    cap: float
+    step: float
+
+
+@dataclass(frozen=True)
+class LapseResponse:
+    cut_slope: float
+    rise_slope: float
+    floor: float
+    cap: float
+
+
+@dataclass(frozen=True)
 class RunOptions:
     """Stress 0 is central, 1–9 follow the order of Basis.stress_sizes."""
 
@@ -159,6 +177,8 @@ class RunOptions:
     observation_months: int | None = None
     fixed_stress_liabilities: Sequence[float] | None = None
     fixed_tvog: float | None = None
+    bonus_rule: BonusRule | None = None
+    lapse_response: LapseResponse | None = None
 
 
 DEFAULT_OPTIONS = RunOptions()
@@ -250,7 +270,7 @@ def _clocks(policy, basis, horizon):
     return rows, gap, instalment, payable
 
 
-def _bonuses(policy, basis, options, clocks):
+def _bonuses(policy, basis, options, clocks, declarations=None):
     declared = (
         basis.declared_rate
         if options.declared_rate_override is None
@@ -276,7 +296,10 @@ def _bonuses(policy, basis, options, clocks):
             basis.death_paid_fraction * row["cumulative_premiums"],
         )
         for name, annual_rate in zip(BASES, rates, strict=True):
-            rate = annual_rate if step and row["covered"] and policy.status != "paid_up" else 0
+            current = (
+                declarations[step] if declarations is not None and name == "be" else annual_rate
+            )
+            rate = current if step and row["covered"] and policy.status != "paid_up" else 0
             opening = clocks[step - 1][f"{name}_vested"] if step else policy.opening_bonus
             vesting = row["declaration"] * rate * (policy.sum_assured + opening)
             vested = opening + vesting
@@ -306,7 +329,7 @@ def _bonuses(policy, basis, options, clocks):
     return declared
 
 
-def _decrements(policy, basis, clocks, gap, instalment, payable, shocks):
+def _decrements(policy, basis, clocks, gap, instalment, payable, shocks, multipliers=None):
     mortality_up, catastrophe, lapse_up, lapse_down, *_ = shocks
     rows = []
     for step, clock in enumerate(clocks):
@@ -334,8 +357,12 @@ def _decrements(policy, basis, clocks, gap, instalment, payable, shocks):
             )
             death_monthly = 1 - (1 - death_annual) ** (1 / 12)
             lapse_annual = lapse * lapse_factor
+            paid_up_annual = basis.paid_up_lapse * lapse_factor
+            if not reserving and multipliers is not None:
+                lapse_annual *= multipliers[step]
+                paid_up_annual *= multipliers[step]
             lapse_instalment = 1 - (1 - min(lapse_annual, 0.99)) ** (gap / 12)
-            paid_up_monthly = 1 - (1 - min(basis.paid_up_lapse * lapse_factor, 0.99)) ** (1 / 12)
+            paid_up_monthly = 1 - (1 - min(paid_up_annual, 0.99)) ** (1 / 12)
             if step:
                 previous = rows[-1]
                 active_open, paid_up_open = previous[f"{name}_active"], previous[f"{name}_paid_up"]
@@ -561,8 +588,25 @@ def scenario_options(basis, months, scenario, options: RunOptions = DEFAULT_OPTI
     )
 
 
-def _asset_shares(policy, basis, options, clocks, decrements, rates, scales, instalment, shocks):
-    comparator, units = _unit_values(policy, basis, clocks, decrements, rates, scales)
+def _asset_shares(
+    policy,
+    basis,
+    options,
+    clocks,
+    decrements,
+    rates,
+    scales,
+    instalment,
+    shocks,
+    *,
+    unit_values=None,
+    static_assets=None,
+):
+    comparator, units = (
+        _unit_values(policy, basis, clocks, decrements, rates, scales)
+        if unit_values is None
+        else unit_values
+    )
     expense_level, inflation_shock, equity_shock = shocks[4:7]
     central_return = monthly_rate(basis.expected_return)
     rows = []
@@ -760,6 +804,11 @@ def _asset_shares(policy, basis, options, clocks, decrements, rates, scales, ins
                 mc_closing=(0 if closed else mc_close) if step else mc_open,
             )
         )
+        if static_assets is not None:
+            static = static_assets[step]
+            rows[-1].update(
+                (key, value) for key, value in static.items() if key.startswith(("central_", "mc_"))
+            )
     return rows
 
 
@@ -1561,6 +1610,106 @@ def _bonus_position(policy, basis, options, maturity_clock, share):
     )
 
 
+def _reference_balances(policy, basis, clocks, assets):
+    """Replay the observed cash movements with a constant after-tax accumulation."""
+    growth = 1 + monthly_rate(basis.expected_return) * (1 - basis.tax_rate)
+    balance = policy.opening_asset_share
+    balances = [balance]
+    for clock, asset in zip(clocks[1:], assets[1:], strict=True):
+        movement = asset["before_return"] - asset["opening"]
+        balance = (balance + movement) * growth if clock["covered"] and not clock["maturity"] else 0
+        balances.append(balance)
+    return balances
+
+
+def _scheduled_actions(policy, basis, options, static, rate, project_schedule):
+    """Anniversary re-projections over successively longer observed prefixes."""
+    n = len(static)
+    declarations = [rate] * n
+    multipliers = [1.0] * n
+    rule = options.bonus_rule
+    response = options.lapse_response
+    for month, clock in enumerate(static):
+        if not clock["declaration"]:
+            continue
+        # Future values and exits cannot influence these schedules. The replay
+        # uses full-term unit prices already computed on the static population.
+        clocks, _, assets = project_schedule(month, declarations, multipliers)
+        expected = _reference_balances(policy, basis, clocks, assets)[-1]
+        opening_guarantee = policy.sum_assured + clocks[-1]["be_vested"]
+        experience = (assets[-1]["closing"] - expected) / opening_guarantee
+        target = rate + rule.sensitivity * experience
+        last = declarations[month - 1]
+        adjustment = sorted((-rule.max_cut, target - last, rule.max_rise))[1]
+        rounded = floor(adjustment / rule.step + 0.5) * rule.step
+        new_rate = min(rule.cap, max(rule.floor, last + rounded))
+        declarations[month:] = [new_rate] * (n - month)
+        if response is not None:
+            change = rate - new_rate
+            strength = response.cut_slope if change >= 0 else response.rise_slope
+            multiplier = min(response.cap, max(response.floor, 1 + strength * change))
+            multipliers[month + 1 :] = [multiplier] * (n - month - 1)
+    return declarations, multipliers
+
+
+def _with_actions(
+    policy, basis, options, clocks, decrements, assets, rates, scales, premium, shocks
+):
+    gap, instalment, payable = premium
+    unit_values = _unit_values(policy, basis, clocks, decrements, rates, scales)
+    base = (
+        basis.be_bonus
+        if options.bonus_mode
+        else (
+            basis.declared_rate
+            if options.declared_rate_override is None
+            else options.declared_rate_override
+        )
+    )
+
+    def replay(length, declarations, multipliers):
+        replay_clocks = [row.copy() for row in clocks[:length]]
+        _bonuses(policy, basis, options, replay_clocks, declarations)
+        exits = _decrements(
+            policy, basis, replay_clocks, gap, instalment, payable, shocks, multipliers
+        )
+        shares = _asset_shares(
+            policy,
+            basis,
+            options,
+            replay_clocks,
+            exits,
+            rates,
+            scales,
+            instalment,
+            shocks,
+            unit_values=unit_values,
+            static_assets=assets,
+        )
+        return replay_clocks, exits, shares
+
+    declarations, multipliers = _scheduled_actions(policy, basis, options, clocks, base, replay)
+    dynamic_clocks, dynamic_exits, dynamic_assets = replay(len(clocks), declarations, multipliers)
+    reference = _reference_balances(policy, basis, dynamic_clocks, dynamic_assets)
+    growth = 1.0
+    for month, (clock, asset, dec) in enumerate(
+        zip(dynamic_clocks, dynamic_assets, dynamic_exits, strict=True)
+    ):
+        held = declarations[month]
+        if clock["declaration"]:
+            growth *= 1 + held
+        difference = dynamic_assets[month - 1]["closing"] - reference[month - 1] if month else 0
+        clock.update(
+            declared_rate=held,
+            experience=difference / (policy.sum_assured + clock["be_opening_bonus"]),
+            dynamic_vested=(policy.sum_assured + policy.opening_bonus) * growth
+            - policy.sum_assured,
+        )
+        dec["lapse_multiplier"] = multipliers[month]
+        asset["expected_share"] = reference[month]
+    return dynamic_clocks, dynamic_exits, dynamic_assets
+
+
 def _core(policy, basis, options, horizon):
     shocks = _stress(basis, options.stress)
     factors, rates = _curves(basis, horizon, shocks[7] - shocks[8])
@@ -1571,6 +1720,25 @@ def _core(policy, basis, options, horizon):
     assets = _asset_shares(
         policy, basis, options, clocks, decrements, rates, scales, instalment, shocks
     )
+    static = {}
+    if options.bonus_rule is not None:
+        static = dict(bonus_static=clocks, decrements_static=decrements, asset_share_static=assets)
+        static["paid_up_static"] = _paid_up(
+            policy, basis, clocks, decrements, assets, instalment, payable, scales
+        )
+        static["surrender_static"] = _surrender(options, clocks, assets, scales)
+        clocks, decrements, assets = _with_actions(
+            policy,
+            basis,
+            options,
+            clocks,
+            decrements,
+            assets,
+            rates,
+            scales,
+            (gap, instalment, payable),
+            shocks,
+        )
     paid_up = _paid_up(policy, basis, clocks, decrements, assets, instalment, payable, scales)
     surrender = _surrender(options, clocks, assets, scales)
     cash = {
@@ -1580,9 +1748,9 @@ def _core(policy, basis, options, horizon):
             options,
             name,
             clocks,
-            decrements,
+            static.get("decrements_static", decrements) if name == "mc" else decrements,
             assets,
-            paid_up,
+            static.get("paid_up_static", paid_up) if name == "mc" else paid_up,
             surrender,
             instalment,
             factors[name],
@@ -1597,6 +1765,7 @@ def _core(policy, basis, options, horizon):
         asset_share=assets,
         paid_up=paid_up,
         surrender=surrender,
+        **static,
     )
     return sheets, cash, factors, rates, declared
 
@@ -1748,15 +1917,29 @@ def project(policy: Policy, basis: Basis, options: RunOptions = DEFAULT_OPTIONS)
         raise ValueError("fixed stress liabilities require the base plus nine stresses")
     if options.stress not in range(10):
         raise ValueError("stress must be in 0..9")
+    if options.lapse_response is not None and options.bonus_rule is None:
+        raise ValueError("a lapse response requires dynamic bonus declarations")
     for path in (options.fund_returns, options.inflation_additions):
         if path is not None and len(path) <= horizon:
             raise ValueError("monthly paths must cover the observation grid including month zero")
     core, cash, factors, rates, declared = _core(policy, basis, options, horizon)
     clocks, decrements, assets = (core[name] for name in ("bonus", "decrements", "asset_share"))
-    reserve = _reserve(policy, basis, clocks, assets, cash["reserving"])
+    reserve = _reserve(
+        policy, basis, clocks, core.get("asset_share_static", assets), cash["reserving"]
+    )
     fund = _fund(basis, clocks, decrements, assets, reserve, cash["be"], cash["reserving"], horizon)
     solvency = _solvency(basis, clocks, reserve, cash["be"], assets)
     driver = [(row["reserve"] + row["sum_at_risk"]) * row["in_force"] for row in solvency]
+    mc_solvency = solvency
+    if options.bonus_rule is not None:
+        mc_solvency = [
+            {**row, "held_in_force": row["held"] * flow["in_force"]}
+            for row, flow in zip(solvency, cash["mc"], strict=True)
+        ]
+        driver = [
+            (row["reserve"] + row["sum_at_risk"]) * flow["in_force"]
+            for row, flow in zip(solvency, cash["mc"], strict=True)
+        ]
     capital = _risk_capital(policy, basis, options, horizon, cash["be"][0]["liability_per_policy"])
     bonus = _bonus_position(policy, basis, options, clocks[maturity], assets[maturity])
     scenarios = _scenario_results(policy, basis, options, horizon, maturity)
@@ -1771,7 +1954,7 @@ def project(policy: Policy, basis: Basis, options: RunOptions = DEFAULT_OPTIONS)
         policy,
         basis,
         cash["mc"],
-        solvency,
+        mc_solvency,
         factors["mc"],
         rates["mc"],
         driver,

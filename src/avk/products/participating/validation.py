@@ -21,6 +21,7 @@ from avk.products.participating.bindings import (
     BONUS_SCALES_TABLE,
     CODE,
     DECLARED_RATES_TABLE,
+    DYNAMIC_LAPSE_PARAMETERS,
     FUND_CURVES_TABLE,
     FUND_MIX_TABLE,
     GENDER_CODES,
@@ -46,6 +47,7 @@ from avk.products.participating.bindings import (
 WEIGHT_TOLERANCE = 1e-12
 RETURN_TOLERANCE = 1e-12
 FRACTION_TOLERANCE = 1e-12
+STEP_TOLERANCE = 1e-9
 # Amounts derived from other inputs (premiums paid, paid-up sum assured).
 AMOUNT_RELATIVE, AMOUNT_ABSOLUTE = 1e-9, 0.01
 NAMED = 5  # failing Policy Numbers listed in a message
@@ -426,6 +428,8 @@ def check_tables(tables: Mapping[str, Table]) -> list[str]:
         return messages
     messages.extend(_variant_messages(tables, variants))
     messages.extend(_regulation_messages(tables, regulation))
+    messages.extend(_bonus_rule_messages(rates))
+    messages.extend(_lapse_response_messages(tables))
     weights = float(mix["weight"].sum())
     if abs(weights - 1) > WEIGHT_TOLERANCE:
         messages.append(f"{FUND_MIX_TABLE}: weights must sum to 1")
@@ -446,6 +450,58 @@ def check_tables(tables: Mapping[str, Table]) -> list[str]:
             "in every year"
         )
     return messages
+
+
+def _bonus_rule_messages(rates: pl.DataFrame) -> list[str]:
+    messages = []
+    for row in rates.iter_rows(named=True):
+        prefix = f"{BONUS_RATES_TABLE}: variant {row['key']}"
+        if row["dynamic_bonus"] == 0:
+            if row["dynamic_lapses"] == 1:
+                messages.append(f"{prefix}: dynamic_lapses requires dynamic_bonus")
+            continue
+        floor, cap = row["rule_rate_floor"], row["rule_rate_cap"]
+        if floor > cap:
+            messages.append(f"{prefix}: rule_rate_floor must not exceed rule_rate_cap")
+            continue
+        step = row["rule_rate_step"]
+        for field in ("rule_max_cut", "rule_max_rise"):
+            # Rounding to the step must not carry a change past its limit.
+            steps = row[field] / step if step > 0 else 0.0
+            if abs(steps - round(steps)) > STEP_TOLERANCE * max(1.0, abs(steps)):
+                messages.append(f"{prefix}: {field} must be a whole multiple of rule_rate_step")
+        fields = ("rate_be", "rate_be_derived") if row["bonus_mode"] == 1 else ("rate_be",)
+        for field in fields:
+            if not floor <= row[field] <= cap:
+                messages.append(
+                    f"{prefix}: {field} must be between rule_rate_floor and rule_rate_cap"
+                )
+    return messages
+
+
+def _lapse_response_messages(tables: Mapping[str, Table]) -> list[str]:
+    keys = tables["product_parameters"].axes[0].keys
+    missing = [name for name in DYNAMIC_LAPSE_PARAMETERS if name not in keys]
+    if missing:
+        return [
+            f"product_parameters: required variable {name!r} is missing or NA for {CODE}"
+            for name in missing
+        ]
+    cut, rise, floor, cap = (parameter(tables, name) for name in DYNAMIC_LAPSE_PARAMETERS)
+    return [
+        f"product_parameters: {name} {message}"
+        for name, (valid, message) in zip(
+            DYNAMIC_LAPSE_PARAMETERS,
+            (
+                (cut >= 0, "must be nonnegative"),
+                (rise >= 0, "must be nonnegative"),
+                (0 < floor <= 1, "must be greater than 0 and at most 1"),
+                (cap >= 1, "must be at least 1"),
+            ),
+            strict=True,
+        )
+        if not valid
+    ]
 
 
 def _variant_messages(tables: Mapping[str, Table], variants: pl.DataFrame) -> list[str]:

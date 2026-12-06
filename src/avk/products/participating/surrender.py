@@ -1,6 +1,6 @@
 """Guaranteed and special surrender values for participating contracts."""
 
-from avk.model.lang import Component, at_basis, if_, int_axis, keymap, nxt, param, table
+from avk.model.lang import Component, at_basis, if_, int_axis, keymap, nxt, on, param, table
 
 
 class SurrenderScales(Component):
@@ -14,6 +14,7 @@ class SurrenderScales(Component):
         "premiums_paid",
         "q_monthly",
         "rb_vested",
+        "rb_vested_static",
         "term_months",
     )
 
@@ -73,11 +74,20 @@ class SurrenderScales(Component):
             ),
         )
 
+    def gsv_vested_bonus(self, t):
+        """Best-estimate vested bonus before management actions."""
+        return at_basis("be", self.rb_vested_static)(t)
+
+    @on("be", overrides="gsv_vested_bonus")
+    def gsv_vested_bonus_be(self, t):
+        """Best-estimate vested bonus after management actions."""
+        return self.rb_vested(t)
+
     def gsv_pp(self, t):
         """Guaranteed cash surrender value using best-estimate vested bonus."""
         return self.gsv_premium_scale(t) * self.premiums_paid(t) + self.gsv_bonus_scale(
             t
-        ) * at_basis("be", self.rb_vested)(t)
+        ) * self.gsv_vested_bonus(t)
 
     def q_monthly_be(self, t):
         """Monthly mortality used in the paid-up benefit comparator."""
@@ -94,7 +104,7 @@ class SurrenderScales(Component):
 
     def paid_up_benefit_pp(self, t):
         """Undiscounted reduced sum assured and vested bonus."""
-        return self.paid_up_sum_assured(t) + at_basis("be", self.rb_vested)(t)
+        return self.paid_up_sum_assured(t) + self.gsv_vested_bonus(t)
 
     def ssv_comparator(self, t):
         """Present value of the paid-up benefit at the comparator rate."""

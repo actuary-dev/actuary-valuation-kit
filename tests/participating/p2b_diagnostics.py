@@ -63,7 +63,11 @@ def valuation_comparisons(result, policy, basis, parameters):
         cash = grids[f"cashflows_{layer}"]
         lives = np.asarray(cash["in_force"])
         pop = "be" if layer == "mc" else layer
-        dec = grids["decrements"]
+        dec = (
+            grids.get("decrements_static", grids["decrements"])
+            if layer == "mc"
+            else grids["decrements"]
+        )
         opening = np.r_[1, lives[:-1]]
         active = np.asarray(dec[f"{pop}_active"])
         cost = grids["bonus_cost"]

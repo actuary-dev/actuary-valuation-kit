@@ -18,6 +18,7 @@ from .oracle_inputs import (
 )
 from .p2b_diagnostics import RISK_RATIO, valuation_candidate, valuation_comparisons
 from .p4_diagnostics import RA_COLUMNS, ifrs17_comparisons
+from .p5_diagnostics import action_comparisons
 from .parity_map import MAP, P2A_KEYS, valuation_label
 
 
@@ -39,6 +40,16 @@ def parity_check(folder, actual, expected, classes):
     return compare(candidate, golden, classes=classes)
 
 
+def _engine_comparisons(monthly, policy, basis, options):
+    comparisons = {
+        key: (np.asarray(_diagnostic_codes(column, monthly[sheet][column]), dtype=float), tolerance)
+        for key, (sheet, column, tolerance) in MAP.items()
+        if key in P2A_KEYS
+    }
+    comparisons.update(reconstructed(monthly, policy, basis, options))
+    return comparisons
+
+
 def compare_book(
     folder,
     grids,
@@ -53,6 +64,7 @@ def compare_book(
     valuation_parameters=None,
     ifrs17=None,
     reference_results=None,
+    dynamic=False,
 ):
     classes = {"Policy_Number": "identifier", "Projection_Step": "identifier"}
     actual = {"Policy_Number": [], "Projection_Step": []}
@@ -92,17 +104,31 @@ def compare_book(
             comparisons = valuation_comparisons(result, policy, basis, parameters)
             skipped_risk_ratio += int(result.risk_capital["nonhedgeable"] <= 0)
         else:
-            comparisons = {
-                key: (
-                    np.asarray(
-                        _diagnostic_codes(column, result.monthly[sheet][column]), dtype=float
-                    ),
-                    tolerance,
+            comparisons = _engine_comparisons(result.monthly, policy, basis, options)
+            static = comparisons
+            if dynamic:
+                static_sheets = {
+                    name: result.monthly.get(f"{name}_static", values)
+                    for name, values in result.monthly.items()
+                }
+                static = _engine_comparisons(static_sheets, policy, basis, options)
+                comparisons.update(
+                    {key: value for key, value in static.items() if key[1] in ("reserving", "mc")}
                 )
-                for key, (sheet, column, tolerance) in MAP.items()
-                if key in P2A_KEYS
-            }
-            comparisons.update(reconstructed(result.monthly, policy, basis, options))
+                comparisons.update(action_comparisons(result, policy, basis, options))
+            for key in list(comparisons):
+                name, layer = key
+                if layer is None and name not in grids.columns:
+                    static_column = static[key]
+                    expected_column = comparisons.pop(key)
+                    comparisons.update(
+                        {
+                            (name, basis_name): expected_column
+                            if basis_name == "be"
+                            else static_column
+                            for basis_name in ("reserving", "be", "mc")
+                        }
+                    )
         if valuation:
             for name in RISK_RATIO:
                 # Keep fundamental keys aligned even when the oracle has no requirement.
@@ -122,6 +148,8 @@ def compare_book(
                 candidate[np.isnan(golden)] = np.nan
             else:
                 candidate = grids(name, basis_name, path=path, policy=index)[:steps].copy()
+                if dynamic:
+                    candidate[np.isnan(golden)] = np.nan
             if ifrs17 == "ratio" and name in RA_COLUMNS:
                 cap = grids("nf_capital_t1", path=path, policy=index)[0]
                 if cap > 0:

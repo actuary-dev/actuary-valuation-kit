@@ -17,6 +17,7 @@ class PaidUp(Component):
         "pup_surrender_monthly",
         "q_monthly",
         "rb_vested",
+        "rb_vested_static",
     )
 
     terminal_paid_up = table(
@@ -34,7 +35,7 @@ class PaidUp(Component):
     @on("mc", overrides="pup_entry_bonus")
     def pup_entry_bonus_mc(self, t):
         """Best-estimate bonus carried into market-consistent paid-up cashflows."""
-        return at_basis("be", self.rb_vested)(t)
+        return at_basis("be", self.rb_vested_static)(t)
 
     def pup_retention(self, t):
         """Proportion of opening paid-up lives surviving death and surrender."""

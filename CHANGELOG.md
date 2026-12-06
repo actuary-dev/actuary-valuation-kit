@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add optional PARTICIPATING best-estimate bonus declarations and dynamic
+  lapses. The actions feed scenario guarantee costs and TVOG, IFRS 17 and
+  stress capital. Both switches default to 0 in the standard demo. An
+  eight-path example compares the original and dynamic projections.
+
 - Add PARTICIPATING IFRS 17 variable fee measurement and nine-stress capital
   with mortality, discontinuance, expense, equity and interest modules.
   StressCapital can export per-policy non-financial and non-hedgeable capital

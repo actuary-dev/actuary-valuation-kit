@@ -39,8 +39,8 @@ def test_surrender_switch_and_first_special_step(par_projection, par_case):
     for mode in (0, 1, 2):
         grid = par_projection(report=report, fields={"V_ssv_basis": mode})
         for basis in ("reserving", "be", "mc"):
-            claim, pv = grid("as_claim", basis), grid("ssv_comparator")
-            gsv = grid("gsv_pp")
+            claim, pv = grid("as_claim", basis), grid("ssv_comparator", basis)
+            gsv = grid("gsv_pp", basis)
             ssv = (claim, pv, np.maximum(claim, pv))[mode]
             np.testing.assert_array_equal(grid("ssv_pp", basis), ssv)
             np.testing.assert_array_equal(grid("sv_pp", basis), np.maximum(gsv, ssv))
