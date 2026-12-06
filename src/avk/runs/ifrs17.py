@@ -426,6 +426,24 @@ def _assess(
         for out, column, basis in (*schema.entries, *schema.keys):
             if column not in (POLICY, STEP, CALENDAR):
                 names[f"output:{out}"] = _label(kernel, column, basis)
+    # Per-policy aggregate columns are book ratios, as in ordinary valuation: each block also
+    # totals every ratio's numerator and denominator, and the written column divides them.
+    ratios = factory.aggregate_ratios(schema) if schema else {}
+    totals = (
+        replace(
+            schema,
+            entries=(
+                *schema.entries,
+                *(
+                    (f"{ratio}:{part}", column, basis)
+                    for ratio, (numerator, denominator, basis, _) in ratios.items()
+                    for part, column in (("numerator", numerator), ("denominator", denominator))
+                ),
+            ),
+        )
+        if schema
+        else None
+    )
     policies: list[pl.DataFrame] = []
     files: list[Path] = []
     aggregate: dict[str, Array] = {}
@@ -443,7 +461,7 @@ def _assess(
             diagnostic_stream = stack.enter_context(CsvSink(diagnostics).open_stream("ifrs17"))
         for lo in range(0, count, BLOCK):
             hi = min(lo + BLOCK, count)
-            grid, projected = _project_block(report, kernel, names, lo, hi, parameters, schema)
+            grid, projected = _project_block(report, kernel, names, lo, hi, parameters, totals)
             current, locked = _rates(report, settings, grid, lo, hi)
             measured = measurement(grid, current, locked, settings.ra_ratio, settings.ri_ratio)
             risks = {}
@@ -526,8 +544,8 @@ def _assess(
                     )
                 )
             policies.append(pl.DataFrame({"Policy_Number": ids, **policy}))
-            if schema:
-                for i, (out, _, _) in enumerate(schema.entries):
+            if schema and totals:
+                for i, (out, _, _) in enumerate(totals.entries):
                     aggregate[out] = (
                         aggregate.get(out, np.zeros(months)) + projected.aggregate[0, i]
                     )
@@ -570,6 +588,11 @@ def _assess(
                     )
                 )
     if sink and schema:
+        for ratio, (_, _, _, sign) in ratios.items():
+            numerator = aggregate.pop(f"{ratio}:numerator")
+            denominator = aggregate.pop(f"{ratio}:denominator")
+            with np.errstate(divide="ignore", invalid="ignore"):
+                aggregate[ratio] = sign * numerator / denominator
         extended = replace(schema, entries=(*schema.entries, *((n, n, None) for n in extra_names)))
         files.append(
             write_aggregate(

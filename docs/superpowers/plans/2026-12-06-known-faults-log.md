@@ -14,8 +14,8 @@ A fix that moves saved results has a second commit holding only the regenerated 
 | 4 | Supplied scenario values are not type- or range-checked | done | 2efc549 |
 | 5 | Fractional premium payment terms are truncated | done | 8eece80 |
 | 6 | Unit-linked benefit illustration ignores three variants | done | e3d4c4d |
-| 7 | Credit-life outstanding loan stops replaying at the horizon | done | (this commit) |
-| 8 | IFRS 17 aggregate per-policy columns are sums | pending | |
+| 7 | Credit-life outstanding loan stops replaying at the horizon | done | 95ffd2f |
+| 8 | IFRS 17 aggregate per-policy columns are sums | fix committed; tables next | (this commit) |
 
 ## 1. Comparator
 

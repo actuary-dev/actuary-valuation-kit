@@ -89,6 +89,13 @@
   projection horizon. A loan 25 months into repayment opened at 89,000 instead of
   75,000 in a one-year projection. Saved results do not move: no demo loan is older
   than its run's horizon.
+- IFRS 17 measurement and roll-forward aggregate tables, including the opening and
+  prior-assumption snapshots, report the per-policy reserve and BEL columns
+  (`cashflows_gross_reserve_pp_reserving`, `cashflows_net_reserve_pp_reserving`,
+  `MCEV_bel_pp_BE`, `MCEV_ifrs_bel_pp_BE`) as book ratios, as ordinary valuation does.
+  They were sums of the policies' own ratios, so duplicating a book doubled them.
+  This moves those four columns in the saved measurement and roll-forward tables of
+  TERM, CREDIT_LIFE and the three riders.
 
 ## 0.1.0
 
