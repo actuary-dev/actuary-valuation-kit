@@ -30,7 +30,7 @@ from avk.model.emit.common import BLOCK
 from avk.model.executor import Batch, OutputRequest, Projection, project
 from avk.model.kernel import Kernel
 from avk.outputs.names import file_name
-from avk.outputs.schema import CALENDAR, POLICY, SCENARIO, STEP, OutputSchema
+from avk.outputs.schema import CALENDAR, POLICY, STEP, OutputSchema
 from avk.outputs.sinks import CsvSink, CsvStream
 from avk.outputs.writers import (
     write_aggregate,
@@ -38,19 +38,25 @@ from avk.outputs.writers import (
     write_scenario_summary,
     write_seriatim,
 )
-from avk.products.participating.bindings import CODE as PAR_CODE
 from avk.runs.batching import batch_size
 from avk.runs.cases import case_parameters, impact_rows
 from avk.runs.check import CheckReport, check, run_factory
 from avk.runs.compile import product_kernel
 from avk.runs.context import RunContext, RunResult
-from avk.runs.par_supportability import SLICES as PAR_SLICES
-from avk.runs.par_supportability import par_supportability
 from avk.runs.registry import RunType
 from avk.runs.scenario_statistics import summarize
 from avk.runtime.errors import ConfigError, OutputError
 
 BASE = "Base"
+# Most memory one batch of a supplemental grid report may hold.
+REPORT_GRID_BYTES = 256 * 2**20
+
+
+def report_batch_size(configured: int, paths: int, columns: int, months: int) -> int:
+    """Policies per batch when only a grid report needs grids: at most one logical block,
+    and few enough that its float64 path-by-policy-by-month grids fit the budget."""
+    per_policy = max(1, paths * columns * months * 8)
+    return max(1, min(configured, BLOCK, REPORT_GRID_BYTES // per_policy))
 
 
 def _label(kernel: Kernel, column: str, basis: str | None) -> str:
@@ -111,8 +117,9 @@ class Valuation(RunType):
         products = report.products or {ctx.config.products_to_run[0]: report}
         # check has resolved and validated every case before compiling or writing outputs.
         cases = report.cases
+        factories = {code: run_factory(child.config) for code, child in products.items()}
         kernels = {
-            code: product_kernel(run_factory(child.config).definition(), device=child.config.device)
+            code: product_kernel(factories[code].definition(), device=child.config.device)
             for code, child in products.items()
         }
         files: list[Path] = []
@@ -150,7 +157,7 @@ class Valuation(RunType):
                     for path in result.files
                     if path.name.startswith(f"{code}_{name}_aggregate_output")
                 )
-                added, values = impact_rows(aggregate, code, name, baselines.get(code))
+                added, values = impact_rows(aggregate, factories[code], name, baselines.get(code))
                 rows.extend(added)
                 if case is None:
                     baselines[code] = values
@@ -223,8 +230,6 @@ class Valuation(RunType):
             or report.scenarios.measure != "deterministic"
             else None
         )
-        central = report.scenarios.provenance.get("central_id")
-        par_summary = factory.code == PAR_CODE and inputs.paths > 1 and central is not None
         month = cfg.valuation_date.month
         calendar = (month - 1 + np.arange(inputs.months)) % 12 + 1
 
@@ -241,16 +246,27 @@ class Valuation(RunType):
             output: (_label(kernel, column, basis), step)
             for output, column, basis, step in schema.seriatim
         }
-        extra_slices = {}
-        if factory.code == PAR_CODE:
-            extra_slices["payout_within_target"] = (_label(kernel, "payout_within_target", "be"), 0)
-        if par_summary:
-            extra_slices["discounted_guarantee_cost"] = (
-                _label(kernel, "discounted_guarantee_cost", None),
-                0,
-            )
+        extra_slices = {
+            output: (_label(kernel, column, basis), step)
+            for output, (column, basis, step) in factory.valuation_extra_slices(
+                report.scenarios
+            ).items()
+        }
         detail = cfg.output_seriatim_cf_flag == 1
         rows = tuple(dict.fromkeys((*keyed.values(), *entries.values()))) if detail else ()
+        grid_report = factory.valuation_grid_report(
+            cfg.run_type, report.scenarios, report.tables, inputs.months
+        )
+        report_labels = (
+            {name: _label(kernel, name, basis) for name, basis in grid_report.columns.items()}
+            if grid_report is not None
+            else {}
+        )
+        output_batch_size = batch_size(cfg)
+        if report_labels and not detail and ctx.diagnostics is None:
+            output_batch_size = report_batch_size(
+                output_batch_size, inputs.paths, len(report_labels), inputs.months
+            )
         ratios = factory.aggregate_ratios(schema)
         ratio_labels = {
             output: (_label(kernel, num, basis), _label(kernel, den, basis), sign)
@@ -264,12 +280,13 @@ class Valuation(RunType):
                 )
             )
         )
+        diagnostics = ctx.diagnostics is not None
         request = OutputRequest(
             aggregate=aggregate_labels,
             slices=(*sliced.values(), *extra_slices.values()),
-            grids=rows,
-            diagnostics=ctx.diagnostics is not None,
-            batch_size=batch_size(cfg),
+            grids=rows if diagnostics else tuple(dict.fromkeys((*rows, *report_labels.values()))),
+            diagnostics=diagnostics,
+            batch_size=output_batch_size,
         )
         sink = CsvSink(ctx.output)
         numbers = report.points.frame["Policy_Number"]
@@ -291,6 +308,13 @@ class Valuation(RunType):
             first = scenarios is None  # the deterministic path has index 0
 
             def on_batch(batch: Batch) -> None:
+                if grid_report is not None:
+                    grid_report.add(
+                        {
+                            name: batch.grids[:, batch.columns.index(label)]
+                            for name, label in report_labels.items()
+                        }
+                    )
                 if stream is not None:
                     grid = {
                         label: batch.grids[0, g] if first else batch.grids[:, g]
@@ -343,12 +367,12 @@ class Valuation(RunType):
                             start = offset + batch.start + cursor
                             take = min(
                                 batch.stop - batch.start - cursor,
-                                cfg.batch_size - start % cfg.batch_size,
+                                output_batch_size - start % output_batch_size,
                             )
                             pending.append(batch.grids[:, :, cursor : cursor + take])
                             cursor += take
                             stop = start + take
-                            if stop == policies or stop % cfg.batch_size == 0:
+                            if stop == policies or stop % output_batch_size == 0:
                                 on_batch(
                                     Batch(
                                         pending_start,
@@ -424,32 +448,19 @@ class Valuation(RunType):
                         batch_size=cfg.batch_size if report.streamed_policies else None,
                     )
                 )
-            notes = list(report.notes)
-            if extra_slices:
-                support = {
-                    output: projection.slices[:, len(sliced) + k]
-                    for k, output in enumerate(extra_slices)
-                }
-                counts = support["payout_within_target"].sum(axis=1).astype(np.int64)
-                notes.extend(
-                    f"P10: {count}/{len(numbers)} within the payout target band on path {label}"
-                    for label, count in zip(report.scenarios.ids, counts, strict=True)
+            supplements, notes = factory.valuation_supplements(
+                report.scenarios,
+                numbers,
+                {
+                    output: projection.slices[:, k]
+                    for k, output in enumerate((*sliced, *extra_slices))
+                },
+            )
+            files.extend(sink.write_table(name, frame) for name, frame in supplements.items())
+            if grid_report is not None:
+                files.extend(
+                    sink.write_table(name, frame) for name, frame in grid_report.tables().items()
                 )
-                if par_summary:
-                    source = pl.DataFrame(
-                        {
-                            SCENARIO: np.repeat(report.scenarios.ids, len(numbers)),
-                            "Policy_Number": np.tile(numbers.to_numpy(), inputs.paths),
-                            **{
-                                label: (
-                                    support[label] if label in support else values[label]
-                                ).ravel()
-                                for label in PAR_SLICES
-                            },
-                        }
-                    )
-                    summary_table = par_supportability(report.scenarios, source)
-                    files.append(sink.write_table("PARTICIPATING_supportability", summary_table))
             if ctx.diagnostics is not None and recorder is not None:
                 _write_dumps(ctx.diagnostics, recorder.dumps())
             return RunResult(
@@ -457,7 +468,7 @@ class Valuation(RunType):
                 tuple(files),
                 {factory.code: kernel.identity},
                 timings,
-                tuple(notes),
+                (*report.notes, *notes),
                 ctx.diagnostics,
                 cache_hits={factory.code: kernel.cache_hit},
             )

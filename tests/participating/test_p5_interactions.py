@@ -102,6 +102,7 @@ def test_demo_supportability_and_tvog_follow_actions(demo_actions, par_kernel, t
     for label, rates in (("off", None), ("rule", rule), ("both", both)):
         config = _config(valuation, label, rates=rates, scenarios=library)
         result = run(config, output=tmp_path / label)
+        assert any(p.name == "PARTICIPATING_actions.csv" for p in result.files) == (label != "off")
         tables[label] = pl.read_csv(
             next(p for p in result.files if p.name == "PARTICIPATING_supportability.csv")
         )

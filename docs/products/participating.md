@@ -25,7 +25,7 @@ uv run avk run "$HOME\avk-work\demo-par\valuation.json"
 ```
 
 The demo folder also holds `measurement.json` (`IFRS17`) and `capital.json`
-(`StressCapital`); run them the same way. The bases are `reserving`, `be` (best
+(`StressCapital`); run them the same way with a single path. The bases are `reserving`, `be` (best
 estimate) and `mc` (market consistent).
 
 ## Policy table `policies_par`
@@ -281,8 +281,8 @@ it.
 ## Rates, parameters and scenario variables
 
 Bonus rates are inputs, one per basis (`par_bonus_rates`): `rate_reserving` (the valuation
-bonus rate), `rate_be` (the declared rate) and `rate_mc` (the market-consistent rate). A
-separate calibration run will solve for them; the projection never iterates on the rate.
+bonus rate), `rate_be` (the declared rate) and `rate_mc` (the market-consistent rate).
+`avk par calibrate` solves for the rates outside the projection.
 The switches `bonus_mode`, `payout_target`, `estate_absorbs` and `coverage_unit_basis`
 sit with them, and `ssv_basis` with the variant.
 
@@ -318,6 +318,11 @@ stresses (`stress_mortality_level`, `stress_mortality_catastrophe`, `stress_laps
 `stress_lapse_down`, `stress_expense_level`, `stress_expense_inflation`, `stress_equity`,
 `stress_interest_up`, `stress_interest_down`).
 
+The demo generator uses `historic_fund_return` to prepare opening asset shares
+and the stress parameters to write `stress-source.json`. A run reads opening
+asset shares from the policies and stress factors from its `Stress_Set`.
+`pricing_expense_uplift` is retained in the parameter schema for compatibility.
+
 Mortality reads the `Male` column of the shared `mortality` table; females are set back by
 `female_setback_years` (the prepared field `Mortality_Column` is 0 for every policy).
 
@@ -348,7 +353,9 @@ paid-up) and maturity (`m` = term months).
 
 The valuation files include `time_in_projection`, `time_premium_due`, `time_bonus_vests`
 and `time_maturity`. The aggregate file gives monthly counts and the seriatim
-file records each policy's flags at valuation.
+file records each policy's flags at valuation. Multi-path valuations can also
+write [supportability](#bonus-supportability-and-tvog) and
+[annual management actions](#management-actions-and-dynamic-policyholder-behaviour).
 
 ## Projection engine
 
@@ -369,8 +376,9 @@ declaration cost per active policy. The shareholder transfer is one-ninth of the
 policyholder cost and the total fund cost is the policyholder cost divided by 0.9
 under the demo regime.
 
-Guaranteed surrender value combines the premium and bonus scales and uses
-best-estimate vested bonus on all bases. Special surrender value uses the
+Guaranteed surrender value combines the premium and bonus scales. The BE
+basis uses its projected vested bonus, and the reserving and MC bases use
+the static BE vested bonus. Special surrender value uses the
 claim-point asset share, the discounted paid-up benefit or the greater of those
 amounts, according to the variant. The higher of the guaranteed and special
 amounts is payable.
@@ -757,6 +765,27 @@ bonus-rate table. Values below are in INR million.
 | Both off | 6.649 | 6.574 | 9.278 | 2.366 |
 | Bonus rule on | 6.649 | 6.444 | 0.242 | 0.133 |
 | Both on | 6.649 | 6.508 | 0.347 | 0.165 |
+
+A `Valuation` with multiple paths writes `PARTICIPATING_actions.csv` when
+any variant in the bonus-rate table enables `dynamic_bonus`. It reports the
+whole book, including variants that keep the base rate. The static
+configuration produces no actions file. With many paths the run projects
+fewer policies per batch, so the report's working grids stay within 256 MiB;
+the file's bytes do not depend on the batch size or thread count.
+
+| Column | Meaning |
+|---|---|
+| `Scenario` | Path ID, in scenario order. |
+| `Projection_Year` | Year 1 covers steps 1 to 12, year 2 covers steps 13 to 24, and so on. The last year uses the available months if the horizon ends before its twelfth step. |
+| `be_lives_in_force` | Expected active and reduced paid-up lives at the end of the year. |
+| `base_bonus_rate`, `held_bonus_rate` | Closing rates for surviving active contracts still within the premium term, including its final month. The weight is closing active lives times (sum assured + closing vested bonus). |
+| `contracts_below_base`, `contracts_above_base` | Integer counts of those contracts whose held rate is strictly below or above their own base rate. |
+| `investment_experience` | Average investment experience at policy anniversaries with opening active lives, weighted by sum assured plus vested bonus before the anniversary declaration. Includes active contracts beyond their premium term. |
+| `lapse_multiplier` | Average across all months of the year, weighted by opening active and reduced paid-up lives in each month. |
+| `be_vested_bonus` | Total closing vested bonus on active and reduced paid-up lives. |
+
+Rates, experience and multipliers are fractions. A weighted average is blank
+when its exposure is zero.
 
 ## Calibration and sensitivities
 

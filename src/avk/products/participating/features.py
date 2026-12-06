@@ -108,8 +108,7 @@ BONUS_RATE_FIELDS = (
     code(
         "coverage_unit_basis",
         (0, 1),
-        "IFRS 17 coverage units: 0 sum assured on death plus vested bonus, 1 total benefit "
-        "including expected terminal bonus",
+        "IFRS 17 coverage units: 0 sum assured on death plus vested bonus, 1 maturity benefit",
     ),
     code("dynamic_bonus", (0, 1), "1 enables path-dependent best-estimate declarations"),
     multiple("rule_sensitivity", "Bonus rate response to investment experience"),

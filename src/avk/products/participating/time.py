@@ -44,7 +44,7 @@ class PolicyFlags(Component):
     """0/1 flags: in the term, premium due, bonus vests and maturity.
 
     "Not paid-up" reads the status at the valuation date; policies that convert to paid-up
-    in the projection leave the premium-paying population instead (phase P2a)."""
+    in the projection leave the active population through the decrement formulas."""
 
     REQUIRES = ("policy_month", "term_months", "ppt_months", "paid_up_status")
 

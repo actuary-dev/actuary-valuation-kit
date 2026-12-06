@@ -17,10 +17,12 @@ from avk.assumptions.models import (
     TabularAssumption,
 )
 from avk.inputs.policies import ModelPointAdapter
-from avk.model.data import Table
+from avk.model.data import ScenarioSet, Table
 from avk.model.manifest import table_bindings
-from avk.outputs.schema import CALENDAR, POLICY, STEP, OutputSchema
+from avk.outputs.grid_report import GridReport
+from avk.outputs.schema import CALENDAR, POLICY, SCENARIO, STEP, OutputSchema
 from avk.products.participating import features
+from avk.products.participating.actions_report import ActionsReport
 from avk.products.participating.bindings import (
     BONUS_RATES_TABLE,
     BONUS_SCALES_TABLE,
@@ -57,7 +59,12 @@ from avk.products.participating.preparation import (
     ParticipatingModelPointAdapter,
     require_run_type,
 )
-from avk.products.participating.validation import ParticipatingPolicyValidator, parameter
+from avk.products.participating.scenario_report import SLICES, par_supportability
+from avk.products.participating.validation import (
+    ParticipatingPolicyValidator,
+    keyed_frame,
+    parameter,
+)
 from avk.products.registry import ProductFactory
 from avk.products.term.bindings import SEX
 from avk.runtime.errors import ConfigError
@@ -95,6 +102,10 @@ def _names(rules: tuple[features.FieldRule, ...]) -> tuple[str, ...]:
     return tuple(rule.name for rule in rules)
 
 
+def _has_path_summary(scenarios: ScenarioSet) -> bool:
+    return len(scenarios.ids) > 1 and scenarios.provenance.get("central_id") is not None
+
+
 class ParticipatingFactory(ProductFactory):
     code = CODE
     policy_table = POLICY_TABLE
@@ -108,6 +119,55 @@ class ParticipatingFactory(ProductFactory):
     capital_bel_sign = -1.0
     policy_capital_output = POLICY_CAPITAL_TABLE
     optional_companion_tables = (POLICY_CAPITAL_TABLE,)
+    case_impact_step = 0
+    case_impact_metrics = (
+        "cashflows_reserve_pp_reserving",
+        "cashflows_liability_pp_BE",
+        "cashflows_rsm_pp_BE",
+        "MCEV_vif_before_tvog_MC",
+    )
+
+    def valuation_extra_slices(
+        self, scenarios: ScenarioSet
+    ) -> dict[str, tuple[str, str | None, int]]:
+        slices: dict[str, tuple[str, str | None, int]] = {
+            "payout_within_target": ("payout_within_target", "be", 0),
+        }
+        if _has_path_summary(scenarios):
+            slices["discounted_guarantee_cost"] = ("discounted_guarantee_cost", None, 0)
+        return slices
+
+    def valuation_supplements(
+        self,
+        scenarios: ScenarioSet,
+        policy_numbers: pl.Series,
+        slices: Mapping[str, npt.NDArray[np.float64]],
+    ) -> tuple[dict[str, pl.DataFrame], tuple[str, ...]]:
+        counts = slices["payout_within_target"].sum(axis=1).astype(np.int64)
+        notes = tuple(
+            f"P10: {count}/{len(policy_numbers)} within the payout target band on path {label}"
+            for label, count in zip(scenarios.ids, counts, strict=True)
+        )
+        if not _has_path_summary(scenarios):
+            return {}, notes
+        source = pl.DataFrame(
+            {
+                SCENARIO: np.repeat(scenarios.ids, len(policy_numbers)),
+                "Policy_Number": np.tile(policy_numbers.to_numpy(), len(scenarios.ids)),
+                **{label: slices[label].ravel() for label in SLICES},
+            }
+        )
+        return {f"{self.code}_supportability": par_supportability(scenarios, source)}, notes
+
+    def valuation_grid_report(
+        self, run_type: str, scenarios: ScenarioSet, tables: Mapping[str, Table], months: int
+    ) -> GridReport | None:
+        if run_type != "Valuation" or len(scenarios.ids) <= 1:
+            return None
+        rates = keyed_frame(tables[BONUS_RATES_TABLE])
+        if (rates["dynamic_bonus"] == 1).any():
+            return ActionsReport(scenarios.ids, months)
+        return None
 
     def capital_sources(self) -> dict[str, tuple[str, str | None]]:
         return {

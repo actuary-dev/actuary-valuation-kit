@@ -125,6 +125,13 @@ forbidden_modules = ["avk.api","avk.cli","avk.ui","avk.testing"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
+name = "Shared valuation, cases and scenario I/O use product-neutral interfaces"
+type = "forbidden"
+source_modules = ["avk.runs.valuation", "avk.runs.cases", "avk.runs.scenarios", "avk.esg.supplied"]
+forbidden_modules = ["avk.products.participating", "avk.products.unit_linked"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
 name = "runtime dependency boundary"
 type = "forbidden"
 source_modules = ["avk.runtime"]

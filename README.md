@@ -2,10 +2,10 @@
 Actuary Valuation Kit is a regime-neutral life-insurance valuation engine. Python products built
 from formula components compile into Numba kernels. It values Term, accidental-death,
 critical-illness, disability and credit-life books, with cases, stress capital and
-IFRS 17 GMM measurement and roll-forward. A [unit-linked product](docs/products/unit-linked.md)
-(UNIT_LINKED) is in development: its inputs, validation and model points are in place,
-its projection is not yet. A [participating endowment](docs/products/participating.md)
-(PARTICIPATING) is in development: its inputs, validation and model points are in place.
+IFRS 17 GMM measurement and roll-forward. The [unit-linked product](docs/products/unit-linked.md)
+(`UNIT_LINKED`) and [participating endowment](docs/products/participating.md)
+(`PARTICIPATING`) support valuation, stress capital and IFRS 17 VFA. Participating
+valuations can compare multiple scenarios and report dynamic bonus and lapse actions.
 The public demo basis and books are invented.
 
 Requires Python 3.13 or 3.14, Git and uv 0.12.19 or newer. Keep the clone,
@@ -68,7 +68,7 @@ uv run lint-imports
 uv build
 ```
 
-The default suite runs all five seeded 10k product books, clear-error guards and
+The default suite runs seeded 10k product books, clear-error guards and
 headless tutorials/notebooks. `uv run pytest -m slow` runs 100k regressions and
 batch/thread equality checks. Changes to saved reporting tables require review.
 The optional `perf` group is for the idle reference laptop on mains only.
@@ -77,5 +77,5 @@ oracle on Linux. In PowerShell, set `$env:NUMBA_DISABLE_JIT = '1'`, run
 `uv run pytest -m purepython`, then `Remove-Item Env:NUMBA_DISABLE_JIT`.
 
 The optional `ui` extra supplies Plotly for the notebooks; `sql`, `mssql` and
-`gpu` extras are not required for these examples. UI, GPU, SQL, stochastic runs
-and a docs website remain outside the current release scope.
+`gpu` extras are not required for these examples. See the
+[economic scenario guide](docs/scenarios.md) for generated and supplied paths.
