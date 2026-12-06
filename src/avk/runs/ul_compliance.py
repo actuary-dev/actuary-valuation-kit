@@ -368,10 +368,13 @@ def ul_illustration(
     highest_nav = row["V_highest_nav_start_month"] > 0 and any(
         row[f"Fund_{k}_Guarantee_Type"] == 1 for k in range(1, MAX_FUND_SLOTS + 1)
     )
-    if row["V_topup_on"] or row["Strategy_Id"] or highest_nav:
+    # The illustration projects one survivor's fund and lump sums. It has no premium funding
+    # after death, no settlement instalments and no pension vesting or surrender rules.
+    unmodelled = row["V_pfb_on"] or row["V_settlement_on"] or row["V_pension_on"]
+    if row["V_topup_on"] or row["Strategy_Id"] or highest_nav or unmodelled:
         raise InputError(
-            "UNIT_LINKED benefit illustration does not support top-ups, fund strategies "
-            "or highest-NAV guarantees."
+            "UNIT_LINKED benefit illustration does not support top-ups, fund strategies, "
+            "highest-NAV guarantees, premium funding, maturity settlement or pension vesting."
         )
     case = _eligible_case(row, report.tables)
     rows: list[dict[str, Any]] = []

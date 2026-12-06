@@ -12,8 +12,8 @@ A fix that moves saved results has a second commit holding only the regenerated 
 | 2 | Rejected run-file values leak into the exception and audit files | done | 65b46be |
 | 3 | CSV policy numbers lose leading zeros | done | 345f864 |
 | 4 | Supplied scenario values are not type- or range-checked | done | 2efc549 |
-| 5 | Fractional premium payment terms are truncated | done | (this commit) |
-| 6 | Unit-linked benefit illustration ignores three variants | pending | |
+| 5 | Fractional premium payment terms are truncated | done | 8eece80 |
+| 6 | Unit-linked benefit illustration ignores three variants | done | (this commit) |
 | 7 | Credit-life outstanding loan stops replaying at the horizon | pending | |
 | 8 | IFRS 17 aggregate per-policy columns are sums | pending | |
 
@@ -90,3 +90,23 @@ A fix that moves saved results has a second commit holding only the regenerated 
 - Other products: UNIT_LINKED already requires whole-year terms. CREDIT_LIFE has no
   premium payment term and floors `Policy Term (Years) * 12` to whole months by design.
 - Saved results: none moved (every demo term is a whole number of years).
+
+## 6. Unit-linked benefit illustration
+
+- Today (before the fix), on the seeded 24-policy feature demo: `ul_illustration` accepts
+  policy UL0000001 (ULIP_CHILD_PFB), UL0000002 (ULIP_SETTLEMENT) and UL0000003
+  (ULIP_PENSION). The case it projects is identical with the variant's switch off: the
+  illustration input has no `pfb_on`, `settlement_on` or `pension_on`. So it shows a
+  plain policy: no funded premiums after death, a lump-sum maturity value instead of
+  settlement instalments, no vesting split, and for the pension policy a year-10
+  surrender value of 1,394,647.73 at 4% although the pension variant allows no
+  surrender after its 60-month lock-in.
+- Fix (the default): the illustration rejects these three variants with the same
+  message as top-ups, strategies and highest-NAV guarantees, now listing all six.
+- `ul_compliance` and `ul_residual_additions`: not affected, and they still cover the
+  three variants. Their RIY basis excludes risk charges; the premium funding cost is
+  carried in the mortality charge (its sum at risk includes the funded premiums), so it
+  is outside the basis. The basis ends at maturity, before settlement instalments or the
+  pension vesting split begin. Charges before maturity are the same as for a plain
+  policy of the variant. A test confirms both reports still include the variants.
+- Saved results: none moved.

@@ -80,6 +80,11 @@
 - TERM and rider books reject a premium payment term or policy term that is not a whole
   number of years. A 2.75-year premium payment term was silently charged as 2 years,
   and a 2.7-year policy term never matured.
+- `avk ul illustration` rejects UNIT_LINKED policies with premium funding, maturity
+  settlement or the pension variant, as it already rejected top-ups, strategies and
+  highest-NAV guarantees. It illustrated them as plain policies, for example showing a
+  surrender value for a pension policy after lock-in. Compliance and residual additions
+  are unaffected: their RIY basis excludes risk charges and ends at maturity.
 
 ## 0.1.0
 
