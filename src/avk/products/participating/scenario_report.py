@@ -6,11 +6,11 @@ import polars as pl
 
 from avk.model.data import ScenarioSet
 from avk.model.emit.common import BLOCK
-from avk.runs.scenario_statistics import summarize
+from avk.outputs.scenario_statistics import summarize
+from avk.outputs.schema import SCENARIO
 from avk.runtime.errors import InputError
 
 POLICY = "Policy_Number"
-SCENARIO = "Scenario"
 COSTS = ("cost_of_guarantee", "cost_of_smoothing")
 SLICES = (
     *COSTS,

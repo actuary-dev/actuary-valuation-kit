@@ -1,8 +1,9 @@
 import numpy as np
+import polars as pl
 import pytest
 
 from avk.assumptions.context import ScenarioVariable
-from avk.esg.supplied import SuppliedScenarios
+from avk.esg.supplied import CENTRAL_ID_METADATA, SuppliedScenarios
 from avk.model.data import ScenarioSet
 from avk.runtime.errors import InputError
 
@@ -115,6 +116,22 @@ def test_scenario_parquet_round_trips_unequal_weights(tmp_path):
     np.testing.assert_array_equal(loaded.weights, paths.weights)
 
 
+@pytest.mark.parametrize("central", ["2", "9"])
+def test_supplied_central_metadata_applies_to_any_scenario_variable(tmp_path, central):
+    path = tmp_path / "paths.parquet"
+    pl.DataFrame(
+        {"Scenario": [1, 2], "Seed": [1, 2], "Month": [0, 0], "roi": [0.0, 0.1]}
+    ).write_parquet(path, metadata={CENTRAL_ID_METADATA: central})
+    reader = SuppliedScenarios(
+        path, [ScenarioVariable("roi", "curve", "roi", "lag")], {"Measure": "real_world"}
+    )
+    if central == "2":
+        assert reader.generate({}, 1).provenance["central_id"] == "2"
+    else:
+        with pytest.raises(InputError, match="central scenario '9' is missing"):
+            reader.generate({}, 1)
+
+
 @pytest.mark.parametrize(
     "weights",
     [
@@ -127,8 +144,6 @@ def test_scenario_parquet_round_trips_unequal_weights(tmp_path):
     ],
 )
 def test_supplied_scenarios_reject_invalid_weights(tmp_path, weights):
-    import polars as pl
-
     path = tmp_path / "weighted.parquet"
     pl.DataFrame(
         {

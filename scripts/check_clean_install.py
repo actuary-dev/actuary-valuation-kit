@@ -58,17 +58,18 @@ def main() -> None:
         if f"{metadata_root}/licenses/LICENSE" not in names:
             raise SystemExit("Wheel is missing the Apache 2.0 licence")
 
-        demo = work / "demo"
-        config = str(demo / "valuation.json")
-        run(avk, "demo", "generate", str(demo), "--product", "TERM", "--count", "8", cwd=work)
-        run(avk, "check", config, cwd=work)
-        run(avk, "run", config, cwd=work)
-        output = demo / "output" / "valuation"
-        record = json.loads((output / "run_record.json").read_text(encoding="utf-8"))
-        if record["status"] != "completed" or record["engine_version"] != version:
-            raise SystemExit("Valuation did not record successful completion and the wheel version")
-        if not (output / "TERM_Base_aggregate_output.csv").stat().st_size:
-            raise SystemExit("Valuation did not write a populated aggregate CSV")
+        for product in ("TERM", "PARTICIPATING"):
+            demo = work / product.lower()
+            config = str(demo / "valuation.json")
+            run(avk, "demo", "generate", str(demo), "--product", product, "--count", "8", cwd=work)
+            run(avk, "check", config, cwd=work)
+            run(avk, "run", config, cwd=work)
+            output = demo / "output" / "valuation"
+            record = json.loads((output / "run_record.json").read_text(encoding="utf-8"))
+            if record["status"] != "completed" or record["engine_version"] != version:
+                raise SystemExit(f"{product} Valuation did not record completion and wheel version")
+            if not (output / f"{product}_Base_aggregate_output.csv").stat().st_size:
+                raise SystemExit(f"{product} Valuation did not write a populated aggregate CSV")
 
 
 if __name__ == "__main__":

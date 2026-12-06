@@ -34,7 +34,7 @@ from avk.demo.participating import (
     terminal_rates,
 )
 from avk.products.participating.bindings import BONUS_RATES_TABLE, CODE, MODES, POLICY_TABLE
-from avk.runs.scenarios import generate_par_scenarios
+from avk.runs.par_scenarios import generate_par_scenarios
 
 VALUATION = date(2025, 12, 31)
 VARIANT_NAMES = tuple(VARIANTS)

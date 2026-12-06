@@ -542,11 +542,16 @@ def check(
     report = _check_base(cfg, root=base_root, dump_inputs=dump_inputs)
     report.cases = cases
     report.stresses = stresses
+    products = report.products or {cfg.products_to_run[0]: report}
+    if cfg.run_type in {"IFRS17", "StressCapital"} and any(
+        child.scenarios is not None and len(child.scenarios.ids) > 1 for child in products.values()
+    ):
+        raise ConfigError(f"{cfg.run_type} requires a single scenario path")
     if cfg.run_type == "IFRS17":
         from avk.runs.ifrs17 import _capital_report
         from avk.runs.ifrs17_settings import measurement_settings
 
-        for child in (report.products or {cfg.products_to_run[0]: report}).values():
+        for child in products.values():
             child.measurement = measurement_settings(child)
             _capital_report(child, base_root, scope=cfg.products_to_run)
     elif cfg.ifrs17 is not None:
@@ -562,7 +567,7 @@ def check(
         )
         if report.capital_settings is not None:
             shared_rates = None
-            for child in (report.products or {cfg.products_to_run[0]: report}).values():
+            for child in products.values():
                 assert child.scenarios is not None
                 curve = report.capital_settings.curve
                 rates = discount_curve(child, curve)
@@ -576,7 +581,6 @@ def check(
     if cfg.cases is None:
         checked(report)
         return report
-    products = report.products or {cfg.products_to_run[0]: report}
     if any(
         child.scenarios is None
         or child.scenarios.measure != "deterministic"

@@ -5,7 +5,10 @@
 - Add optional PARTICIPATING best-estimate bonus declarations and dynamic
   lapses. The actions feed scenario guarantee costs and TVOG, IFRS 17 and
   stress capital. Both switches default to 0 in the standard demo. An
-  eight-path example compares the original and dynamic projections.
+  eight-path example compares the original and dynamic projections. Dynamic
+  multi-path valuations export year-end declarations and bonus stocks,
+  anniversary experience and annual lapse multipliers in
+  `PARTICIPATING_actions.csv`.
 
 - Add PARTICIPATING IFRS 17 variable fee measurement and nine-stress capital
   with mortality, discontinuance, expense, equity and interest modules.
@@ -36,9 +39,8 @@
   regulation, fund-mix, bonus-scale, GSV-scale and declared-rate tables (new format
   `avk_calendar_key_v1`), fund and spot curves, the scenario variables `par_fund_return`
   and `expense_inflation_add`, validation of every eligibility and status rule before
-  projection, model points, the `ParticipatingProduct` family ports, a skeleton
-  Valuation product reporting the projection clocks and flags, and an invented demo
-  basis and book.
+  projection, model points, the `ParticipatingProduct` family ports and an
+  invented demo basis and book.
 - Speed up StressCapital without changing a number. Unless diagnostics are requested,
   each run compiles a kernel restricted to the capital sources and the columns they
   read, and projects several 1,024-policy blocks per call so every thread works. The

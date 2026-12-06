@@ -18,7 +18,8 @@ from avk.api import (
     version,
 )
 from avk.demo.generate import add_generate_arguments, generate
-from avk.runs.scenarios import generate_par_scenarios, generate_scenarios, scenario_library
+from avk.runs.par_scenarios import generate_par_scenarios
+from avk.runs.scenarios import generate_scenarios, scenario_library
 from avk.runtime.errors import AvkError
 
 
@@ -156,7 +157,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         runner.add_argument(
             "--write-policy-capital",
             action="store_true",
-            help="export the participating step-one capital input from StressCapital",
+            help="export participating valuation-date policy capital from StressCapital",
         )
         runner.add_argument(
             "--diagnostics", help="folder for every column of every policy-month (small books)"

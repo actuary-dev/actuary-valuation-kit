@@ -6,7 +6,6 @@ from avk.model.lang import (
     curve,
     int_axis,
     keymap,
-    override,
     param,
     scen,
     table,
@@ -264,7 +263,6 @@ class Participating(
     stress_interest_up = param("stress_interest_up")
     stress_interest_down = param("stress_interest_down")
 
-    @override
     def coverage_units(self, t):
         """Quantity of service weighted by the serviced lives."""
         return self.benefit_measure(t) * at_basis("be", self.lives_serviced)(t)

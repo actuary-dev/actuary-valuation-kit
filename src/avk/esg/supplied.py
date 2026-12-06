@@ -7,6 +7,7 @@ per scenario variable the product declares, exactly those. `Settings: {Measure: 
 the measure (`real_world`, `risk_neutral` or `deterministic`); there is no default.
 An optional numeric `Weight` column gives each scenario's probability in every month.
 Without it, scenarios are equally weighted. Paths are processed in scenario-number order.
+The optional `avk.central_id` Parquet metadata identifies one of those paths.
 """
 
 import hashlib
@@ -62,11 +63,7 @@ class SuppliedScenarios(EconomicScenarioGenerator):
         try:
             fingerprint(self.path)
             frame = pl.read_parquet(self.path)
-            central_id = (
-                pl.read_parquet_metadata(self.path).get(CENTRAL_ID_METADATA)
-                if "par_fund_return" in self.names
-                else None
-            )
+            central_id = pl.read_parquet_metadata(self.path).get(CENTRAL_ID_METADATA)
         except (OSError, pl.exceptions.PolarsError) as exc:
             raise InputError(f"Cannot read the scenario file {self.path}: {exc}") from exc
         where = f"Scenario file {self.path}"

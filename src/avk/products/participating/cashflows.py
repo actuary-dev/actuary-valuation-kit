@@ -1,6 +1,6 @@
 """Participating benefits, expense timing and prospective liabilities."""
 
-from avk.model.lang import Component, at_basis, if_, nxt, on, prev
+from avk.model.lang import Component, if_, nxt, on, prev
 
 
 class Cashflows(Component):
@@ -32,7 +32,6 @@ class Cashflows(Component):
         "pup_sv_payable",
         "rb_vested",
         "rb_vesting",
-        "sa_on_death",
         "surrenders_active",
         "surrenders_paid_up",
         "sv_pp",
@@ -238,9 +237,3 @@ class Cashflows(Component):
     def expense_outgo(self, t):
         """Ongoing servicing expenses."""
         return self.maintenance_expense(t)
-
-    def coverage_units(self, t):
-        """Service proxy on opening best-estimate lives for the valuation kernel."""
-        return (self.sa_on_death(t) + at_basis("be", self.rb_vested)(t)) * at_basis(
-            "be", self.lives_serviced
-        )(t)

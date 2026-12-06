@@ -223,9 +223,11 @@ def par_sensitivities(
         )
         result = run(case_run, output=scratch / "results")
         values = {
-            path.name.removeprefix("PARTICIPATING_").removesuffix(
-                "_seriatim_output.csv"
-            ): pl.read_csv(path).select("reserve", "bel", "payout_ratio").row(0, named=True)
+            path.name.removeprefix(f"{CODE}_").removesuffix("_seriatim_output.csv"): pl.read_csv(
+                path
+            )
+            .select("reserve", "bel", "payout_ratio")
+            .row(0, named=True)
             for path in result.files
             if path.name.endswith("_seriatim_output.csv")
         }
