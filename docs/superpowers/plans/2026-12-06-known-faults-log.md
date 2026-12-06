@@ -10,8 +10,8 @@ A fix that moves saved results has a second commit holding only the regenerated 
 |---|---|---|---|
 | 1 | Comparator reads CSV identifiers as numbers; prefixed coverage units use the money floor | done | 15b5fc2 |
 | 2 | Rejected run-file values leak into the exception and audit files | done | 65b46be |
-| 3 | CSV policy numbers lose leading zeros | done | (this commit) |
-| 4 | Supplied scenario values are not type- or range-checked | pending | |
+| 3 | CSV policy numbers lose leading zeros | done | 23d6218 |
+| 4 | Supplied scenario values are not type- or range-checked | done | (this commit) |
 | 5 | Fractional premium payment terms are truncated | pending | |
 | 6 | Unit-linked benefit illustration ignores three variants | pending | |
 | 7 | Credit-life outstanding loan stops replaying at the horizon | pending | |
@@ -58,3 +58,15 @@ A fix that moves saved results has a second commit holding only the regenerated 
   numbers) and byte-identical CSV and Parquet outputs.
 - Saved results: none moved. The demo books use text numbers such as `DEMO17`; the
   CSV-versus-Parquet byte comparisons for all products and modes pass.
+
+## 4. Supplied scenario values
+
+- Each scenario variable declares an exclusive lower bound, default -1: every built-in
+  variable (`roi`, `vroi`, `reference_forward`, the IFRS 17 rates and the unit-linked
+  asset returns) is a monthly rate or return that formulas apply as `1 + value`.
+- The supplied-file reader rejects a non-numeric column (Boolean, text) and any missing,
+  non-finite or out-of-range value. The message names the file, variable, scenario and
+  month of the first failing row. Preflight and run call the same reader, so they agree.
+- Checks: -1, -1.5, a single bad month, a missing value, Booleans and text are rejected
+  by both preflight and run; 0, -0.01 and -0.999 are valued with a finite BEL.
+- Saved results: none moved (no saved run reads a supplied file).

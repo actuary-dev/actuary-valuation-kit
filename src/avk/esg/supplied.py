@@ -42,6 +42,26 @@ def validate_weights(weights: npt.NDArray[np.float64], where: str) -> None:
         )
 
 
+def validate_values(frame: pl.DataFrame, variables: Sequence[ScenarioVariable], where: str) -> None:
+    """Each variable holds a finite number above its lower bound in every scenario and month.
+
+    `frame` is sorted by scenario and month; the error names the first row that fails.
+    """
+    for variable in variables:
+        column = frame[variable.name]
+        if not column.dtype.is_numeric():
+            raise InputError(f"{where}: {variable.name} must hold numbers, not {column.dtype}")
+        values = column.cast(pl.Float64).fill_null(np.nan).to_numpy()
+        valid = np.isfinite(values) & (values > variable.lower_bound)
+        if not valid.all():
+            row = int(np.argmin(valid))
+            raise InputError(
+                f"{where}: {variable.name} must be a finite number greater than "
+                f"{variable.lower_bound:g} in every row; scenario {frame['Scenario'][row]}, "
+                f"month {frame['Month'][row]} is not"
+            )
+
+
 class SuppliedScenarios(EconomicScenarioGenerator):
     """Reads a supplied scenario file; the interest curves are not used."""
 
@@ -54,6 +74,7 @@ class SuppliedScenarios(EconomicScenarioGenerator):
         if settings.get("Measure") not in MEASURES:
             raise InputError(f"Supplied scenarios need Settings: Measure: one of {MEASURES}")
         self.path = path
+        self.variables = tuple(variables)
         self.names = tuple(variable.name for variable in variables)
         self.measure = str(settings["Measure"])
 
@@ -93,6 +114,7 @@ class SuppliedScenarios(EconomicScenarioGenerator):
             validate_weights(weights, where)
             if not (by_month == weights[:, None]).all():
                 raise InputError(f"{where}: a scenario's Weight must be the same in every month")
+        validate_values(frame, self.variables, where)
         variables = {}
         for name in self.names:
             values = frame[name].cast(pl.Float64).to_numpy()

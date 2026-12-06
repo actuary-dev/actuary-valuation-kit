@@ -73,6 +73,10 @@
 - CSV policy books keep policy numbers exactly as written, as Parquet books do. `0001`
   and `1` are two policies, and `000123` is reported as `000123` in every output.
   Companion and roll-forward tables are joined on the same text.
+- Supplied scenario files must hold a finite number greater than -1 for every rate,
+  scenario and month. A rate of -1 previously passed preflight and gave an infinite
+  BEL; Booleans were read as 1. Check and run now both reject such a file and name
+  the file, variable, scenario and month.
 
 ## 0.1.0
 
