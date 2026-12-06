@@ -4,9 +4,10 @@ The file has one row per scenario and month,
 with the columns `Scenario` (an integer scenario number), `Seed` (the integer seed that
 generated it, constant within a scenario), `Month` (0 to the horizon less one) and one column
 per scenario variable the product declares, exactly those. `Settings: {Measure: ...}` names
-the measure (`real_world` or `risk_neutral`); there is no default. An optional numeric
-`Weight` column gives each scenario's probability in every month. Without it, scenarios
-are equally weighted. Paths are processed in scenario-number order.
+the measure (`real_world`, `risk_neutral` or `deterministic`); there is no default.
+An optional numeric `Weight` column gives each scenario's probability in every month.
+Without it, scenarios are equally weighted. Paths are processed in scenario-number order.
+The optional `avk.central_id` Parquet metadata identifies one of those paths.
 """
 
 import hashlib
@@ -28,7 +29,8 @@ from avk.runtime.progress import fingerprint
 
 KEYS = ("Scenario", "Seed", "Month")
 WEIGHT = "Weight"
-MEASURES = ("real_world", "risk_neutral")
+MEASURES = ("real_world", "risk_neutral", "deterministic")
+CENTRAL_ID_METADATA = "avk.central_id"
 
 
 def validate_weights(weights: npt.NDArray[np.float64], where: str) -> None:
@@ -61,6 +63,7 @@ class SuppliedScenarios(EconomicScenarioGenerator):
         try:
             fingerprint(self.path)
             frame = pl.read_parquet(self.path)
+            central_id = pl.read_parquet_metadata(self.path).get(CENTRAL_ID_METADATA)
         except (OSError, pl.exceptions.PolarsError) as exc:
             raise InputError(f"Cannot read the scenario file {self.path}: {exc}") from exc
         where = f"Scenario file {self.path}"
@@ -99,12 +102,18 @@ class SuppliedScenarios(EconomicScenarioGenerator):
             if not np.isfinite(values).all():
                 raise InputError(f"{where}: {name} must be finite in every row")
             variables[name] = values.reshape(len(numbers), horizon)
+        ids = tuple(str(number) for number in numbers.to_list())
+        central = {}
+        if central_id is not None:
+            if central_id not in ids:
+                raise InputError(f"{where}: central scenario {central_id!r} is missing")
+            central = {"central_id": central_id}
         digest = hashlib.sha256(self.path.read_bytes()).hexdigest()
         return ScenarioSet(
             variables,
-            tuple(str(number) for number in numbers.to_list()),
+            ids,
             weights,
             self.measure,
-            {"source": "parquet", "path": str(self.path), "sha256": digest},
+            {"source": "parquet", "path": str(self.path), "sha256": digest, **central},
             tuple(int(seed[0]) for seed in seeds["Seed"].to_list()),
         )

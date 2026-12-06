@@ -19,6 +19,24 @@ from avk.testing.parity import compare
 SAVED = Path(__file__).resolve().parents[1] / "saved/demo"
 
 
+def test_participating_dynamic_demo_uses_the_same_book_and_paths(tmp_path):
+    base = generate(tmp_path, "PARTICIPATING", 20, 209)
+    static = check(base.with_name("participating_static_paths.json"))
+    dynamic = check(base.with_name("participating_dynamic.json"))
+    assert static.scenarios.ids == dynamic.scenarios.ids == tuple(map(str, range(1, 9)))
+    assert dynamic.scenarios.provenance["central_id"] == "1"
+    columns = ["B_dynamic_bonus", "B_dynamic_lapses"]
+    assert static.points.frame.drop(columns).equals(dynamic.points.frame.drop(columns))
+    for name in columns:
+        assert (static.points.frame[name] == 0).all()
+        assert (dynamic.points.frame[name] == 1).all()
+    result = run(dynamic.config)
+    summary = pl.read_csv(
+        next(p for p in result.files if p.name == "PARTICIPATING_supportability.csv")
+    )
+    assert summary.filter(pl.col("is_total")).height == 1
+
+
 def regression(folder, product, count, mode):
     run(folder / f"{mode}.json")
     verify(folder, product, count, mode)
@@ -52,11 +70,77 @@ def verify(folder, product, count, mode):
         compare(actual[name], golden).assert_ok()
 
 
-@pytest.mark.parametrize("mode", MODES)
-@pytest.mark.parametrize("product", PRODUCTS)
+def assert_par_demo_supportability(folder, seriatim):
+    """Weight the BE P10 diagnostic by contractual maturity payouts."""
+    variant, term, ppt = "Product Variant", "Policy Term (Years)", "Premium Payment Term (Years)"
+    book = pl.read_csv(folder / "policies.csv")
+    rates = pl.read_csv(folder / "basis/par_bonus_rates.csv").filter(pl.col("field") == "rate_be")
+    variants = pl.read_csv(folder / "basis/par_variants.csv").filter(
+        pl.col("field") == "variant_id"
+    )
+    scale = (
+        pl.read_csv(folder / "basis/par_bonus_scales.csv")
+        .filter(pl.col("field") == "terminal_in_force")
+        .with_columns(
+            pl.col("key").replace_strict(
+                dict(zip(variants["value"].cast(pl.Int64), variants["key"], strict=True)),
+                return_dtype=pl.String,
+            )
+        )
+    )
+    paying = (
+        book.join(seriatim, left_on="Policy Number", right_on="Policy_Number", validate="1:1")
+        .filter((pl.col("Policy Status") != 1) & (pl.col("policy_month") < pl.col(ppt) * 12))
+        .join(
+            rates.select("key", pl.col("value").alias("rate")),
+            left_on=variant,
+            right_on="key",
+            validate="m:1",
+        )
+        .join(
+            scale.select("year", "key", pl.col("value").alias("scale")),
+            left_on=[term, variant],
+            right_on=["year", "key"],
+            validate="m:1",
+        )
+        .with_columns(
+            (
+                pl.col("sum_assured")
+                + (1 + pl.col("scale"))
+                * (
+                    (pl.col("sum_assured") + pl.col("vested_bonus"))
+                    * (1 + pl.col("rate")) ** (pl.col(term) - pl.col("policy_month") // 12)
+                    - pl.col("sum_assured")
+                )
+            ).alias("payout")
+        )
+        .sort("payout_ratio")
+    )
+    weight = paying["payout"].sum()
+    in_band = paying.filter((pl.col("payout_ratio") - 1).abs() <= 0.15)
+    share = in_band["payout"].sum() / weight
+    assert share >= 0.70, f"Premium-paying P10 payout weight is {share:.2%}"
+    median = paying.filter(pl.col("payout").cum_sum() >= weight / 2)["payout_ratio"][0]
+    assert abs(median - 1) <= 0.05, f"Premium-paying weighted median ratio is {median:.4f}"
+
+
+@pytest.mark.parametrize(
+    ("product", "mode"),
+    [
+        (product, mode)
+        for product in (*PRODUCTS, "PARTICIPATING")
+        for mode in PRODUCT_MODES[product]
+    ],
+)
 def test_public_10k(demo_runs, product, mode):
     # The run is shared with test_parquet's byte comparison (see conftest.py).
-    demo_runs.output(product, mode)
+    output = demo_runs.output(product, mode)
+    if product == "PARTICIPATING" and mode == "valuation":
+        aggregate = pl.read_csv(output / "PARTICIPATING_Base_aggregate_output.csv")
+        assert aggregate["cashflows_estate_BE"].min() > 0
+        assert_par_demo_supportability(
+            demo_runs.book(product), pl.read_csv(output / "PARTICIPATING_Base_seriatim_output.csv")
+        )
     verify(demo_runs.book(product), product, 10000, mode)
 
 

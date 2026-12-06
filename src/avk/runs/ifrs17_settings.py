@@ -61,6 +61,8 @@ def measurement_settings(report: "CheckReport") -> MeasurementSettings:
     factory = run_factory(cfg)
     vfa = factory.measurement_model == "VFA"
     unit_linked = factory.code == "UNIT_LINKED"
+    sources = factory.measurement_keys()
+    projected = "fcf_rate" in sources and "risk_adjustment" in sources
     if report.scenarios is None or report.scenarios.measure != "deterministic":
         raise ConfigError("IFRS17 currently requires deterministic curves")
     raw = cfg.ifrs17
@@ -80,7 +82,7 @@ def measurement_settings(report: "CheckReport") -> MeasurementSettings:
         raise ConfigError(f"IFRS17 requires {sorted(required)} and only declared settings")
     regime = VariableFeeApproach() if vfa else GeneralMeasurementModel()
     applicability = regime.applicability(frozenset(dir(factory.definition())))
-    if not applicability.supported:
+    if not sources and not applicability.supported:
         raise ConfigError(
             f"{applicability.method} unsupported capabilities: {applicability.unsupported}"
         )
@@ -103,11 +105,23 @@ def measurement_settings(report: "CheckReport") -> MeasurementSettings:
         )
         if note not in report.notes:
             report.notes.append(note)
+    if projected:
+        note = (
+            f"{factory.code} IFRS17 transition simplification: each in-force contract is "
+            "first recognised at the valuation date, with no transition balance."
+        )
+        if note not in report.notes:
+            report.notes.append(note)
     months = raw["Reporting_Months"]
     if type(months) is not int or not 1 <= months <= 120:
         raise ConfigError("IFRS17.Reporting_Months must be an integer from 1 to 120")
     method = raw["RA_Method"]
-    if method not in ("ratio", "cost_of_capital"):
+    if projected:
+        if method != "projected" or raw["Current_Curve"] != "projected":
+            raise ConfigError("IFRS17: product requires projected cost-of-capital RA and curve")
+        if {"RA_Ratio", "Stress_Set"} & raw.keys():
+            raise ConfigError("IFRS17: projected RA uses the product's capital inputs")
+    elif method not in ("ratio", "cost_of_capital"):
         raise ConfigError("IFRS17.RA_Method must be ratio or cost_of_capital")
     if (method == "ratio" and ("RA_Ratio" not in raw or "Stress_Set" in raw)) or (
         method == "cost_of_capital" and ("Stress_Set" not in raw or "RA_Ratio" in raw)
@@ -121,7 +135,7 @@ def measurement_settings(report: "CheckReport") -> MeasurementSettings:
     name = raw["Current_Curve"]
     if not isinstance(name, str) or not name:
         raise ConfigError("IFRS17.Current_Curve must name a curve")
-    if name != "onerous":
+    if name not in ("onerous", "projected") or (name == "projected" and not projected):
         try:
             rates = discount_curve(report, name)
             if not np.isfinite(rates).all() or (rates <= -1).any():
@@ -160,6 +174,12 @@ def measurement_settings(report: "CheckReport") -> MeasurementSettings:
         ),
         (pl.col("start") <= cfg.valuation_date).alias("recognised"),
     )
+    if projected:
+        groups = groups.with_columns(
+            ((frame["Duration_in_Months"] == 0) & pl.col("recognised")).alias(
+                "recognised_new_business"
+            )
+        )
     for key in ("portfolio", "cohort"):
         if groups[key].null_count() or (groups[key].str.strip_chars() == "").any():
             raise ConfigError(f"IFRS17: missing {key} group key")

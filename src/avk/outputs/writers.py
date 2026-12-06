@@ -153,6 +153,7 @@ def write_seriatim(
     )
     paths = 1 if scenarios is None else len(scenarios)
     size = batch_size or max(len(numbers), 1)
+    blank_slices = dict(schema.blank_slices)
     with sink.open_stream(name) as stream:
         for scenario in range(paths):
             for lo in range(0, len(numbers), size):
@@ -165,6 +166,17 @@ def write_seriatim(
                     values = np.asarray(columns[output], dtype=np.float64).reshape(
                         paths, len(numbers)
                     )
-                    data[output] = pl.Series(values[scenario, lo:hi])
+                    selected = values[scenario, lo:hi]
+                    if output in schema.integer_slices:
+                        if not np.array_equal(selected, np.floor(selected)):
+                            raise ValueError(f"{output}: an integer slice holds a fractional value")
+                        selected = selected.astype(np.int64)
+                    series = pl.Series(selected)
+                    if output in blank_slices:
+                        condition = np.asarray(columns[blank_slices[output]]).reshape(
+                            paths, len(numbers)
+                        )[scenario, lo:hi]
+                        series = series.set(pl.Series(condition != 0), None)
+                    data[output] = series
                 stream.append(pl.DataFrame(data))
     return sink.path(name)

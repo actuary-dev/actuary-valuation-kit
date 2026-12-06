@@ -103,6 +103,6 @@ uv run lint-imports
 ```
 
 A nonzero exit code or FAILED line means a check failed; keep the output for
-review. The default suite covers all five public 10k products, errors and
+review. The default suite covers the seeded 10k product books, errors and
 Guard 2. Never edit a saved result or tolerance to hide a difference.
 The README documents the slow 100k suite, ordinary-Python oracle and build.

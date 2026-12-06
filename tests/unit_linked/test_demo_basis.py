@@ -178,9 +178,10 @@ def test_shared_files_unchanged_for_existing_products(folder):
     assert generated - committed <= UL_FILES
     for name in sorted(committed - UL_FILES - {"product_parameters.csv"}):
         assert_same_file(folder / name, COMMITTED / name)
+    appended = {"UNIT_LINKED", "PARTICIPATING"}  # products added after the original five
     old = pl.read_csv(COMMITTED / "product_parameters.csv").filter(
-        pl.col("product") != "UNIT_LINKED"
+        ~pl.col("product").is_in(appended)
     )
     new = pl.read_csv(folder / "product_parameters.csv")
     assert new.head(old.height).equals(old)
-    assert set(new.tail(new.height - old.height)["product"]) == {"UNIT_LINKED"}
+    assert set(new.tail(new.height - old.height)["product"]) == appended

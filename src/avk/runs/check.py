@@ -172,10 +172,11 @@ def _companions(
     factory: ProductFactory, inputs: ResolvedInputs, report: CheckReport
 ) -> dict[str, pl.DataFrame]:
     """The factory's companion policy tables, each read once per run."""
-    for name in factory.companion_tables:
+    required = factory.required_companions(report.tables)
+    for name in required:
         if name not in report.companions:
             report.companions[name] = inputs.read(name)
-    return {name: report.companions[name] for name in factory.companion_tables}
+    return {name: report.companions[name] for name in required}
 
 
 def _raise_errors(issues: list[Issue], report: CheckReport) -> None:
@@ -541,11 +542,16 @@ def check(
     report = _check_base(cfg, root=base_root, dump_inputs=dump_inputs)
     report.cases = cases
     report.stresses = stresses
+    products = report.products or {cfg.products_to_run[0]: report}
+    if cfg.run_type in {"IFRS17", "StressCapital"} and any(
+        child.scenarios is not None and len(child.scenarios.ids) > 1 for child in products.values()
+    ):
+        raise ConfigError(f"{cfg.run_type} requires a single scenario path")
     if cfg.run_type == "IFRS17":
         from avk.runs.ifrs17 import _capital_report
         from avk.runs.ifrs17_settings import measurement_settings
 
-        for child in (report.products or {cfg.products_to_run[0]: report}).values():
+        for child in products.values():
             child.measurement = measurement_settings(child)
             _capital_report(child, base_root, scope=cfg.products_to_run)
     elif cfg.ifrs17 is not None:
@@ -561,7 +567,7 @@ def check(
         )
         if report.capital_settings is not None:
             shared_rates = None
-            for child in (report.products or {cfg.products_to_run[0]: report}).values():
+            for child in products.values():
                 assert child.scenarios is not None
                 curve = report.capital_settings.curve
                 rates = discount_curve(child, curve)
@@ -575,9 +581,10 @@ def check(
     if cfg.cases is None:
         checked(report)
         return report
-    products = report.products or {cfg.products_to_run[0]: report}
     if any(
-        child.scenarios is None or child.scenarios.measure != "deterministic"
+        child.scenarios is None
+        or child.scenarios.measure != "deterministic"
+        or len(child.scenarios.ids) != 1
         for child in products.values()
     ):
         raise ConfigError(

@@ -2,6 +2,45 @@
 
 ## Unreleased
 
+- Add optional PARTICIPATING best-estimate bonus declarations and dynamic
+  lapses. The actions feed scenario guarantee costs and TVOG, IFRS 17 and
+  stress capital. Both switches default to 0 in the standard demo. An
+  eight-path example compares the original and dynamic projections. Dynamic
+  multi-path valuations export year-end declarations and bonus stocks,
+  anniversary experience and annual lapse multipliers in
+  `PARTICIPATING_actions.csv`.
+
+- Add PARTICIPATING IFRS 17 variable fee measurement and nine-stress capital
+  with mortality, discontinuance, expense, equity and interest modules.
+  StressCapital can export per-policy non-financial and non-hedgeable capital
+  to drive the risk adjustment and CRNHR in a subsequent run. Add the
+  10,000-policy measurement and capital reference tables and six opening
+  IFRS 17 fields to the participating valuation seriatim table.
+
+- Price the invented PARTICIPATING sum assured from modal premiums, expenses,
+  mortality and bonus benefits. Align opening asset shares with the cost of
+  cover and calibrate the bonus basis. On the seeded central run, 93.77% of
+  premium-paying maturity payout weight meets P10. Refresh the two
+  PARTICIPATING saved valuation tables.
+
+- Add the PARTICIPATING scenario library, maturity supportability, scenario
+  costs and both undiscounted and discounted TVOG. Add bonus-rate calibration
+  and the payout-ratio sensitivity grid.
+
+- Value PARTICIPATING cashflows, floored gross premium reserves, the fund and
+  estate, capital, tax and shareholder profit. Report traditional VIF and MCEV
+  before TVOG, with monthly valuation layers and opening policy values.
+
+- Project PARTICIPATING bonus, decrements, reduced paid-up stock, guarantee costs,
+  surrender values and asset shares on reserving, best-estimate and market-consistent
+  bases. The engine grids are available in projection diagnostics.
+
+- Add the PARTICIPATING input contract: policy table `policies_par`, variant, bonus-rate,
+  regulation, fund-mix, bonus-scale, GSV-scale and declared-rate tables (new format
+  `avk_calendar_key_v1`), fund and spot curves, the scenario variables `par_fund_return`
+  and `expense_inflation_add`, validation of every eligibility and status rule before
+  projection, model points, the `ParticipatingProduct` family ports and an
+  invented demo basis and book.
 - Speed up StressCapital without changing a number. Unless diagnostics are requested,
   each run compiles a kernel restricted to the capital sources and the columns they
   read, and projects several 1,024-policy blocks per call so every thread works. The

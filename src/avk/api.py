@@ -5,6 +5,7 @@ from importlib.metadata import version as distribution_version
 from pathlib import Path
 from typing import Any
 
+from avk.products.participating.scenario_report import par_supportability as par_supportability
 from avk.runs.check import Check as Check
 from avk.runs.check import CheckReport as CheckReport
 from avk.runs.check import check as check
@@ -14,6 +15,8 @@ from avk.runs.compile import compile_products
 from avk.runs.config import RunConfig as RunConfig
 from avk.runs.config import load_run_config as load_run_config
 from avk.runs.context import RunResult as RunResult
+from avk.runs.par_calibration import par_calibrate as par_calibrate
+from avk.runs.par_sensitivities import par_sensitivities as par_sensitivities
 from avk.runs.registry import run as run_config
 from avk.runs.scenario_statistics import tvog as tvog
 from avk.runs.scenario_statistics import ul_tvog as ul_tvog
@@ -57,8 +60,17 @@ def run(
     progress: Any = None,
     diagnostics: str | Path | None = None,
     output: str | Path | None = None,
+    write_policy_capital: bool = False,
 ) -> RunResult:
     """Validate, project and write one run. `diagnostics` names a folder for every column of
     every policy-month and the input dumps (a development aid for small books).
-    output replaces the configured output folder, including for failed settings validation."""
-    return run_config(config, root=root, progress=progress, diagnostics=diagnostics, output=output)
+    output replaces the configured output folder, including for failed settings validation.
+    write_policy_capital exports the supported product's scoped StressCapital feed."""
+    return run_config(
+        config,
+        root=root,
+        progress=progress,
+        diagnostics=diagnostics,
+        output=output,
+        write_policy_capital=write_policy_capital,
+    )

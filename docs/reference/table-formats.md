@@ -8,6 +8,7 @@ The format is selected by `Inputs.Replace.<logical table>.Format`.
 | Format | Reader |
 |---|---|
 | `avk_bands_v1` | `avk.inputs.public_formats.bands` |
+| `avk_calendar_key_v1` | `avk.inputs.public_formats.calendar_key` |
 | `avk_commission_v1` | `avk.inputs.public_formats.year_channel` |
 | `avk_correlations_v1` | `avk.inputs.public_formats.correlations` |
 | `avk_curves_v1` | `avk.inputs.public_formats.curves` |

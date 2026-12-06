@@ -313,16 +313,18 @@ def opening_balances(frame: pl.DataFrame, spec: FormatSpec) -> Table:
 
 
 def keyed(frame: pl.DataFrame, spec: FormatSpec) -> Table:
-    """Unit-linked tables keyed by a code: one value per key and declared field.
+    """Tables keyed by a code, with one value per key and field.
 
-    Keys are exact strings (no stripping or case folding), sorted; the file holds exactly
-    the declared fields."""
+    Keys are exact strings and are sorted. A declared optional field, when present, must
+    cover every key."""
     exact(frame, ("key", "field", "value"), spec)
     frame = frame.with_columns(pl.col("key").cast(pl.String), pl.col("field").cast(pl.String))
     unique(frame, ["key", "field"], spec)
     numbers(frame, ("value",), spec)
-    fields = tuple(field_name(c) for c in spec.columns)
     present = set(frame["field"])
+    optional = tuple(c for c in spec.optional_columns if field_name(c) in present)
+    columns = (*spec.columns, *optional)
+    fields = tuple(field_name(c) for c in columns)
     if present != set(fields):
         unknown = sorted(present - set(fields))
         if unknown:
@@ -333,7 +335,7 @@ def keyed(frame: pl.DataFrame, spec: FormatSpec) -> Table:
         raise InputError(f"{spec.name}: missing key/field combination")
     pivoted = frame.pivot(on="field", index="key", values="value").sort("key")
     values = numbers(pivoted, fields, spec)
-    return table(spec, values, (key_axis("key", keys), key_axis("field", spec.columns)))
+    return table(spec, values, (key_axis("key", keys), key_axis("field", columns)))
 
 
 def year_key(frame: pl.DataFrame, spec: FormatSpec) -> Table:
@@ -365,9 +367,43 @@ def year_key(frame: pl.DataFrame, spec: FormatSpec) -> Table:
     )
 
 
+def calendar_key(frame: pl.DataFrame, spec: FormatSpec) -> Table:
+    """Tables by calendar year and integer key (participating declared bonus history): the
+    one declared field over consecutive calendar years from the first year in the file."""
+    if len(spec.columns) != 1:
+        raise InputError(f"{spec.name}: a calendar-key binding must select exactly one field")
+    exact(frame, ("year", "key", "field", "value"), spec)
+    numbers(frame, ("year", "key"), spec)
+    frame = frame.with_columns(
+        pl.col("year", "key").cast(pl.Float64), pl.col("field").cast(pl.String)
+    )
+    unique(frame, ["year", "key", "field"], spec)
+    numbers(frame, ("value",), spec)
+    keys = np.unique(numbers(frame, ("key",), spec))
+    if (keys < 0).any() or not np.equal(keys, np.floor(keys)).all():
+        raise InputError(f"{spec.name}: key must be a nonnegative integer")
+    years = np.unique(numbers(frame, ("year",), spec))
+    first = years[0]
+    if first != np.floor(first) or not np.array_equal(years, np.arange(first, years[-1] + 1)):
+        raise InputError(f"{spec.name}: year must be consecutive integers")
+    selected = frame.filter(pl.col("field") == field_name(spec.columns[0]))
+    if selected.height != len(years) * len(keys):
+        raise InputError(f"{spec.name}: missing year/key combination")
+    values = numbers(selected.sort("year", "key"), ("value",), spec)
+    return table(
+        spec,
+        values.reshape(len(years), len(keys)),
+        (
+            integer_axis("calendar_year", int(first), len(years), spec.axes[0]),
+            key_axis("key", tuple(int(k) for k in keys)),
+        ),
+    )
+
+
 PUBLIC_READERS = {
     "avk_ul_keyed_v1": keyed,
     "avk_ul_year_key_v1": year_key,
+    "avk_calendar_key_v1": calendar_key,
     "avk_mortality_v1": age_rates,
     "avk_morbidity_v1": age_rates,
     "avk_lapse_v1": year_channel,

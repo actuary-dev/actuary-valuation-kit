@@ -1,0 +1,6 @@
+risk,mortality,discontinuance,expense,equity,interest
+mortality,1.0,0.25,0.25,0.25,0.25
+discontinuance,0.25,1.0,0.25,0.25,0.25
+expense,0.25,0.25,1.0,0.25,0.25
+equity,0.25,0.25,0.25,1.0,0.25
+interest,0.25,0.25,0.25,0.25,1.0

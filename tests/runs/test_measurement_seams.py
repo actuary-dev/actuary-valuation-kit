@@ -129,6 +129,34 @@ def test_optional_measurement_grid(extension):
         assert actual["variable_fee"][0, 0] == pytest.approx(65.0)
 
 
+def test_projected_fulfilment_and_risk_adjustment():
+    zeros = np.zeros((1, 3))
+    grid = dict.fromkeys(
+        (
+            "premiums",
+            "acquisition",
+            "maintenance",
+            "ri_premiums",
+            "ri_recoveries",
+            "claim_expense",
+            "coverage",
+        ),
+        zeros,
+    )
+    grid.update(
+        claims=np.array([[0.0, 55.0, 0.0]]),
+        fcf_end=np.array([[0.0, 110.0, -12.1]]),
+        risk_adjustment=np.array([[8.0, 5.0, 0.0]]),
+        csm_accretion_rate=np.array([[0.0, 0.2, 0.1]]),
+    )
+    rates = np.array([0.0, 0.1, 0.1])
+    actual = measurement(grid, rates, rates, 0.2, 0.0)
+    assert actual["bel_current"][0, 0] == pytest.approx(90.0)
+    np.testing.assert_array_equal(actual["ra_current"], grid["risk_adjustment"])
+    np.testing.assert_array_equal(actual["ra_locked"], grid["risk_adjustment"])
+    np.testing.assert_array_equal(actual["csm_accretion_rate"], grid["csm_accretion_rate"])
+
+
 def test_vfa_ports():
     result = VariableFeeApproach().applicability(frozenset({"premium_income"}))
     assert result.unsupported == (

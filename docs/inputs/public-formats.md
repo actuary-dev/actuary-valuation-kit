@@ -27,6 +27,7 @@ reader maps these public names to the binding's declared value columns.
 | Opening IFRS 17 balances | avk_opening_v1 | product,portfolio,cohort,profitability,csm,loss_component,ri_csm,loss_recovery_component | Unique group; all amounts explicit; only ri_csm may be negative |
 | Unit-linked keyed tables | avk_ul_keyed_v1 | key,field,value | Exact string keys (no trimming or case folding); the file holds exactly the declared fields; one value per key and field |
 | Unit-linked year tables | avk_ul_year_key_v1 | year,key,field,value | Integer years from 1; nonnegative integer keys; complete year/key rectangle for each field a binding selects |
+| Calendar-year tables | avk_calendar_key_v1 | year,key,field,value | Consecutive integer calendar years from the first in the file; nonnegative integer keys; complete year/key rectangle for each field a binding selects |
 
 Mortality fields: male, female, transgender (the third field is required by the
 engine's current three-column mortality contract). Morbidity fields:
@@ -87,3 +88,12 @@ serves ul_charge_scales (key variant_id), ul_disc_charge_caps and ul_riy_caps (k
 regime_id) and ul_strategies (numeric Fund Strategy key); each binding reads one
 field, so one file holds several fields. The
 fields of every table are listed in [the unit-linked product page](../products/unit-linked.md).
+
+Participating tables. avk_ul_keyed_v1 also serves par_variants and par_bonus_rates
+(key Product Variant), par_regulation (key regime code) and par_fund_mix (key asset
+class); avk_ul_year_key_v1 serves par_bonus_scales (completed policy years, key
+variant_id) and par_gsv_scales (policy years, key regime_id); avk_calendar_key_v1
+serves par_declared_rates (declaration year, key variant_id). par_fund_curves and
+par_spot_rates use avk_curves_v1, lapse_rates_par avk_lapse_v1 and commissions_par
+avk_commission_v1. The fields are listed in
+[the participating product page](../products/participating.md).

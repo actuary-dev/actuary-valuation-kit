@@ -87,11 +87,12 @@ GROUP_KEYS = ["portfolio", "cohort", "profitability"]
 def _rates(
     report: CheckReport, settings: MeasurementSettings, grid: dict[str, Array], lo: int, hi: int
 ) -> tuple[Array, Array]:
-    current = (
-        grid["onerous_rate"]
-        if settings.current_curve == "onerous"
-        else discount_curve(report, settings.current_curve)
-    )
+    if "fcf_rate" in grid:
+        current = grid["fcf_rate"]
+    elif settings.current_curve == "onerous":
+        current = grid["onerous_rate"]
+    else:
+        current = discount_curve(report, settings.current_curve)
     if settings.measurement_model == "VFA":
         return current, np.broadcast_to(current, grid["premiums"].shape)
     cohorts = settings.groups["cohort"][lo:hi].to_list()
@@ -136,6 +137,8 @@ def _capital_report(
     )
     if combined is None:
         raise ConfigError("IFRS17 cost-of-capital RA requires a correlation matrix and Settings")
+    if combined.modules:
+        raise ConfigError("IFRS17: stress modules are supported through projected policy capital")
     if combined.curve != settings.current_curve:
         raise ConfigError("IFRS17 stress Discount_Curve must equal IFRS17.Current_Curve")
     if settings.current_curve == "onerous" and combined.aggregation == "portfolio":
@@ -308,6 +311,9 @@ def _project_block(
 
 
 def _measurement_names(kernel: Kernel, factory: ProductFactory) -> dict[str, str]:
+    custom = factory.measurement_keys()
+    if custom:
+        return {name: _label(kernel, column, basis) for name, (column, basis) in custom.items()}
     ports = dict(PORTS[factory.measurement_model])
     if ("ifrs_onerous_rate", None) in kernel.layout.keys:
         ports["onerous_rate"] = ("ifrs_onerous_rate", None)
@@ -422,7 +428,7 @@ def _assess(
             portfolio = _portfolio_ra([(report, kernel, parameters, capital)])
     schema = factory.output_schema(cfg.run_type) if output is not None else None
     extra_names: list[str] = []
-    if schema:
+    if schema and cfg.output_seriatim_cf_flag:
         for out, column, basis in (*schema.entries, *schema.keys):
             if column not in (POLICY, STEP, CALENDAR):
                 names[f"output:{out}"] = _label(kernel, column, basis)
@@ -505,6 +511,13 @@ def _assess(
             policy = {name: value[:, 0] for name, value in measured.items()}
             policy["coverage_units_total"] = np.nansum(measured["coverage_units"], axis=1)
             if period_months is not None:
+                if "csm_accretion_rate" in measured:
+                    policy["csm_accretion_growth"] = (
+                        np.prod(
+                            1 + measured["csm_accretion_rate"][:, 1 : period_months + 1], axis=1
+                        )
+                        - 1
+                    )
                 for name in ("bel_locked", "ra_locked", "ri_bel_locked", "ri_ra_locked"):
                     policy[f"expected_{name}"] = measured[name][:, period_months]
                 if "underlying_items" in measured:
@@ -537,16 +550,16 @@ def _assess(
                 extended = replace(
                     schema, entries=(*schema.entries, *((name, name, None) for name in extra_names))
                 )
-                columns = {
-                    out: grid[f"output:{out}"]
-                    for out, c, _ in (*schema.keys, *schema.entries)
-                    if c not in (POLICY, STEP, CALENDAR)
-                }
-                columns.update({f"IFRS17_{name}": value for name, value in measured.items()})
                 for name, value in measured.items():
                     key = f"IFRS17_{name}"
                     aggregate[key] = aggregate.get(key, np.zeros(months)) + np.nansum(value, axis=0)
                 if stream is not None:
+                    columns = {
+                        out: grid[f"output:{out}"]
+                        for out, c, _ in (*schema.keys, *schema.entries)
+                        if c not in (POLICY, STEP, CALENDAR)
+                    }
+                    columns.update({f"IFRS17_{name}": value for name, value in measured.items()})
                     write_per_policy_month(
                         stream,
                         extended,
@@ -616,6 +629,9 @@ def _prepare(
         recognitions: list[tuple[date, CheckReport | None, CheckReport | None]] = []
         issue_only = run_factory(child.config).recognition_issue_month_only
         for issue in dates:
+            if settings.ra_method == "projected":
+                recognitions.append((issue, None, None))
+                continue
             groups = settings.groups
             if issue_only:
                 groups = groups.filter(groups["start"].dt.truncate("1mo") == issue)
@@ -781,6 +797,8 @@ class IFRS17(RunType):
     ) -> pl.DataFrame | None:
         """Per-policy new-business balances at each issue month's recognition snapshot."""
         assert child.measurement is not None
+        if child.measurement.ra_method == "projected":
+            return None
         keys = child.measurement.groups
         issue_only = run_factory(child.config).recognition_issue_month_only
         frames = []
@@ -882,7 +900,19 @@ class IFRS17(RunType):
             assert child.measurement is not None
             keys = child.measurement.groups
             frame = recognise(name)
-            if frame is not None:
+            projected = child.measurement.ra_method == "projected"
+            if projected:
+                balances = recognition(
+                    values["bel_current"].to_numpy(),
+                    values["ra_current"].to_numpy(),
+                    values["ri_bel_current"].to_numpy(),
+                    values["ri_ra_current"].to_numpy(),
+                    values["pv_claims"].to_numpy(),
+                    values["pv_recoveries"].to_numpy(),
+                    np.ones(values.height),
+                )
+                values = values.with_columns(pl.Series(n, v) for n, v in balances.items())
+            elif frame is not None:
                 values = values.join(frame, on="Policy_Number", how="left")
             else:
                 zero = np.zeros(1)
@@ -900,6 +930,16 @@ class IFRS17(RunType):
                     .then(pl.col("profitability"))
                     .otherwise(profitable)
                 )
+            threshold = run_factory(child.config).nsp_threshold(child.contexts["be"].params)
+            if threshold is not None:
+                assert child.points is not None
+                field, fraction = threshold
+                keys = keys.with_columns((child.points.frame[field] * fraction).alias("_nsp_limit"))
+                profitable = (
+                    pl.when(-pl.col("recognition_fcf") >= pl.col("_nsp_limit"))
+                    .then(pl.lit("no_significant_possibility"))
+                    .otherwise(pl.lit("other"))
+                )
             values = keys.join(values, on="Policy_Number", how="left").with_columns(
                 pl.col(numeric).fill_null(0.0),
                 pl.when(
@@ -913,6 +953,8 @@ class IFRS17(RunType):
                 .otherwise(pl.col("profitability"))
                 .alias("profitability"),
             )
+            if threshold is not None:
+                values = values.drop("_nsp_limit")
             # Logical grouping across the whole policy result (one row/policy), independent
             # of physical batches. Month grids remain bounded within _assess.
             recognised = values.filter(pl.col("recognised"))
@@ -921,6 +963,11 @@ class IFRS17(RunType):
             group = recognised.group_by(GROUP_KEYS, maintain_order=True).agg(
                 pl.col(numeric).sum(), pl.len().alias("policies")
             )
+            if projected:
+                group = group.with_columns(
+                    (-pl.col("recognition_fcf")).clip(lower_bound=0).alias("csm_at_recognition"),
+                    pl.col("recognition_fcf").clip(lower_bound=0).alias("loss_component"),
+                )
             sink = CsvSink(folder)
             files.append(sink.write_table(file_name(code, self.name, "policy_output"), values))
             files.append(sink.write_table(file_name(code, self.name, "group_output"), group))
