@@ -15,7 +15,7 @@ A fix that moves saved results has a second commit holding only the regenerated 
 | 5 | Fractional premium payment terms are truncated | done | 8eece80 |
 | 6 | Unit-linked benefit illustration ignores three variants | done | e3d4c4d |
 | 7 | Credit-life outstanding loan stops replaying at the horizon | done | 95ffd2f |
-| 8 | IFRS 17 aggregate per-policy columns are sums | fix committed; tables next | (this commit) |
+| 8 | IFRS 17 aggregate per-policy columns are sums | done; saved tables moved, awaiting approval | 6d5381c, tables in the next commit |
 
 ## 1. Comparator
 
@@ -140,3 +140,121 @@ A fix that moves saved results has a second commit holding only the regenerated 
   oldest loan has 40 elapsed months. Regenerating the 10,000- and 100,000-policy
   CREDIT_LIFE tables for all five modes left every saved file byte-identical
   (`git status` clean after `python -m avk.testing.demo ... --products CREDIT_LIFE`).
+
+## 8. IFRS 17 aggregate per-policy columns
+
+- Cause: `runs/ifrs17.py::_assess` summed every aggregate column over policies, including
+  the per-policy reserve and BEL columns. Ordinary valuation divides the summed held
+  amount by the summed eligible lives (`aggregate_ratios`).
+- Fix: each projection block also totals each ratio's numerator and denominator as
+  declared by the run factory's `aggregate_ratios`; the written column is
+  `sign x total numerator / total denominator`, the same expression as valuation. The
+  IFRS 17 measurement table and the roll-forward closing, `Opening` and
+  `Prior assumptions` tables all pass through this code.
+- Columns: `cashflows_gross_reserve_pp_reserving`, `cashflows_net_reserve_pp_reserving`,
+  `MCEV_bel_pp_BE` (numerator `-bel`) and `MCEV_ifrs_bel_pp_BE`. UNIT_LINKED: its IFRS 17
+  output schema has no aggregate entries, so it has no such column and nothing moves.
+- Checks: on an 8-policy book the measurement ratios equal ordinary valuation's for every
+  step from 1 (TERM, ACCIDENTAL_DEATH_RIDER, CREDIT_LIFE); duplicating every policy leaves
+  the ratios unchanged and doubles `MCEV_bel_BE` in measurement (TERM, CREDIT_LIFE) and in
+  all three roll-forward tables (TERM, DISABILITY_RIDER). Where no life is eligible the
+  ratio is undefined and written blank, as in valuation (previously 0).
+
+### Worked examples (two-policy demo books, measurement, step 1)
+
+Gross reserve per policy, reserving basis. Held amounts and eligible lives per policy come
+from the ordinary valuation's diagnostic dump of the same book and date
+(`gross_reserve_amount` and `eligible_reserve_lives`, reserving basis). The hand ratio is
+the sum of the amounts over the sum of the lives.
+
+| Product | Policy | Held amount | Eligible lives | Own ratio |
+|---|---|---:|---:|---:|
+| TERM | DEMO0 | 0.000000 | 0.9414374412 | 0.000000 |
+| TERM | DEMO1 | 1,786.566783 | 0.9999444346 | 1,786.666060 |
+| ACCIDENTAL_DEATH_RIDER | DEMO0 | 4.707293 | 0.9414586896 | 5.000000 |
+| ACCIDENTAL_DEATH_RIDER | DEMO1 | 1,376.932298 | 0.9999508335 | 1,377.000000 |
+| CRITICAL_ILLNESS_RIDER | DEMO0 | 40.000000 | 1.0000000000 | 40.000000 |
+| CRITICAL_ILLNESS_RIDER | DEMO1 | 1,679.939557 | 0.9999640222 | 1,680.000000 |
+| DISABILITY_RIDER | DEMO0 | 149.996417 | 0.9999761120 | 150.000000 |
+| DISABILITY_RIDER | DEMO1 | 125.993135 | 0.9999455179 | 126.000000 |
+| CREDIT_LIFE | DEMO0 | 4,408.749110 | 0.9944177884 | 4,433.497833 |
+| CREDIT_LIFE | DEMO1 | 1,193.510412 | 0.9945920097 | 1,200.000000 |
+
+| Product | Hand calculation | After fix | Before (sum of own ratios) |
+|---|---|---:|---:|
+| TERM | 1,786.566783 / 1.9413818758 = 920.255209 | 920.255209 | 1,786.666060 |
+| ACCIDENTAL_DEATH_RIDER | 1,381.639591 / 1.9414095230 = 711.668288 | 711.668288 | 1,382.000000 |
+| CRITICAL_ILLNESS_RIDER | 1,719.939557 / 1.9999640222 = 859.985249 | 859.985249 | 1,720.000000 |
+| DISABILITY_RIDER | 275.989552 / 1.9999216299 = 138.000184 | 138.000184 | 276.000000 |
+| CREDIT_LIFE | 5,602.259521 / 1.9890097981 = 2,816.607302 | 2,816.607302 | 5,633.497833 |
+
+The rider eligible lives include claimants (critical illness and disability claim stock),
+which is why their lives are not just the closing and maturing lives.
+
+### Saved results moved by fault 8 (needs maintainer approval)
+
+Regenerated with `python -m avk.testing.demo tests/saved/demo SCRATCH --counts 10000`
+and `--counts 100000`, all products and modes. `MANIFEST.json` and the file inventory
+are unchanged.
+
+- Changed: 40 of 185 saved files. For each of TERM, ACCIDENTAL_DEATH_RIDER,
+  CRITICAL_ILLNESS_RIDER, DISABILITY_RIDER and CREDIT_LIFE, in both the 10,000- and
+  100,000-policy books: `measurement/<P>_Base_aggregate_output.parquet` and
+  `rollforward/<P>_Base_aggregate_output.parquet`, plus the same file under
+  `rollforward/Opening` and `rollforward/Prior assumptions`.
+- Columns: only the four per-policy ratios named above. Every other column of these 40
+  files is bit-identical, and the other 145 files are byte-identical.
+- UNIT_LINKED: nothing moved (no ratio column in its IFRS 17 table).
+- Blank cells: where no life is eligible (after every policy has matured or exited), the
+  ratio is now blank instead of 0, as in valuation. That is 224 cells per product and
+  book across the four files, 2,144 for CREDIT_LIFE (more months after the last loan
+  ends).
+- A relative change slightly above 1 in a few rows means the sign changed. This is
+  expected where policies' own ratios have mixed signs: the old sum of own ratios and
+  the book ratio need not share a sign.
+- Independent check: from step 1 on, the regenerated measurement ratios equal the saved
+  ordinary valuation ratios exactly (relative difference 0) for all five products and
+  both books.
+
+Largest change per product (measurement table; the roll-forward tables move the same way):
+
+| Book | Product | Column | Step | Before | After |
+|---|---|---|---:|---:|---:|
+| 10,000 | TERM | `MCEV_ifrs_bel_pp_BE` | 1 | -56,799,258.25 | -5,669.72 |
+| 10,000 | ACCIDENTAL_DEATH_RIDER | `MCEV_ifrs_bel_pp_BE` | 1 | -14,628,040.50 | -1,459.94 |
+| 10,000 | CRITICAL_ILLNESS_RIDER | `cashflows_gross_reserve_pp_reserving` | 99 | 28,269,135.52 | 2,912.60 |
+| 10,000 | DISABILITY_RIDER | `MCEV_ifrs_bel_pp_BE` | 1 | -22,317,009.36 | -2,226.58 |
+| 10,000 | CREDIT_LIFE | `cashflows_gross_reserve_pp_reserving` | 1 | 20,546,791.19 | 2,054.43 |
+| 100,000 | TERM | `MCEV_ifrs_bel_pp_BE` | 1 | -561,131,780.23 | -5,601.33 |
+| 100,000 | ACCIDENTAL_DEATH_RIDER | `MCEV_ifrs_bel_pp_BE` | 1 | -146,213,315.33 | -1,459.58 |
+| 100,000 | CRITICAL_ILLNESS_RIDER | `cashflows_gross_reserve_pp_reserving` | 99 | 280,255,364.69 | 2,891.86 |
+| 100,000 | DISABILITY_RIDER | `MCEV_ifrs_bel_pp_BE` | 1 | -223,186,034.70 | -2,226.71 |
+| 100,000 | CREDIT_LIFE | `cashflows_gross_reserve_pp_reserving` | 1 | 207,647,119.39 | 2,076.22 |
+
+The old figures are roughly the policy count times the new ones, which is the sum of
+own ratios the fault produced. For example, the 10,000-policy TERM gross reserve per
+policy at step 1 was 3,971,770.68 and is now 397.6966537, the same as the saved
+valuation table.
+
+Proof that nothing else moved:
+
+```sh
+git archive 6d5381c tests/saved/demo | tar -x -C BEFORE
+uv run python scripts/compare_known_faults_saved.py BEFORE/tests/saved/demo tests/saved/demo
+```
+
+It stops with an error if the inventory or manifest changes, if any file outside the
+IFRS 17 aggregate tables changes, or if any column other than the four ratios changes
+by even one bit. Output: `145 files byte-identical; 40 files changed`, then the largest
+change per file and column (160 lines).
+
+Not committed, and not caused by this branch:
+
+- Regenerating on this machine also changed 8 StressCapital tables by about 1 ulp
+  (1e-16 relative). Regenerating them from `origin/main` code gives the same
+  difference, so it is this machine's floating-point environment, not the fix.
+- The UNIT_LINKED `IFRS17_rollforward.parquet` differs between two regenerations of the
+  same code. That nondeterminism is already recorded in the unit-linked performance
+  review handover note.
+
+Those 9 files were restored to their saved bytes before committing.
