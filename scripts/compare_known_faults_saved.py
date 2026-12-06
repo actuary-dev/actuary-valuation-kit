@@ -20,6 +20,14 @@ RATIOS = (
     "cashflows_net_reserve_pp_reserving",
     "MCEV_bel_pp_BE",
     "MCEV_ifrs_bel_pp_BE",
+    # PARTICIPATING
+    "cashflows_liability_pp_reserving",
+    "cashflows_res_raw_pp_reserving",
+    "cashflows_reserve_pp_reserving",
+    "cashflows_capital_pp_BE",
+    "cashflows_liability_pp_BE",
+    "cashflows_liability_pp_MC",
+    "cashflows_rsm_pp_BE",
 )
 MODES = ("measurement", "rollforward")
 
