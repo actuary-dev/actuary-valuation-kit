@@ -35,6 +35,7 @@ from avk.model.emit.excel import ExcelEmitter, Part, Row, TableRef, table_grid
 from avk.model.ir import Col, Quantity, walk
 from avk.outputs.schema import CALENDAR, POLICY, STEP
 from avk.replication.capture import Capture, Key, policy_number_column
+from avk.runtime.errors import OutputError
 
 GROUP_SHARED = "shared"
 HEAD = 8  # header rows above the first month on projection, AVK and Ref sheets
@@ -51,7 +52,7 @@ FONT = "Aptos"
 Reference = Literal["auto", "all", "outputs", "none"]
 
 
-class WorkbookError(ValueError):
+class WorkbookError(OutputError):
     """A replica that cannot be written (a name clash, a size limit)."""
 
 
@@ -295,8 +296,8 @@ def plan_workbook(
             sizes=tuple(axis.size for axis in table.axes),
             schedule=name in schedules,
         )
-    for table, axis in layout.keymaps:
-        plan.keys[(table, axis)] = names.make("key", table, axis)
+    for table_name, axis in layout.keymaps:
+        plan.keys[(table_name, axis)] = names.make("key", table_name, axis)
     plan.referenced = _referenced(capture, reference, budget)
     plan.reference_mode = (
         "all"

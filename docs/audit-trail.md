@@ -19,3 +19,7 @@ a failed record for unreadable or malformed configurations; unreadable files hav
 null fingerprint and an explicit error. Without a resolvable output path, or when the
 output is unwritable, the original configuration error is reported.
 Output folders should be unique per run; files in an existing folder are replaced.
+
+To audit a run's calculations rather than its record, write an
+[Excel replica workbook](excel-replica.md) from the same run file: its provenance repeats
+these fingerprints and the kernel identities.

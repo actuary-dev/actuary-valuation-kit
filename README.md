@@ -51,6 +51,8 @@ No timing measurement is required for installation.
 - [Three Plotly notebooks](notebooks/README.md).
 - [Run-file keys](docs/reference/run-file.md), [input locations](docs/reference/inputs.md),
   [table formats](docs/reference/table-formats.md), [output columns](docs/reference/output-columns.md).
+- [Excel replica workbooks](docs/excel-replica.md): recalculate a policy testbed's projection
+  in Excel formulas generated from AVK's own, for audit and validation.
 - [Developer reference](docs/developer/README.md), [audit trail](docs/audit-trail.md),
   [demo basis](src/avk/demo/README.md).
 

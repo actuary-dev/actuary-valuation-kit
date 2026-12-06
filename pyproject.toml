@@ -48,7 +48,7 @@ source-exclude = ["CLAUDE.md", "tests/saved/demo/README.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = '-m "not slow and not perf and not gpu and not sql"'
+addopts = '-m "not slow and not perf and not gpu and not sql and not excel"'
 markers = [
     "slow: public 100k product regressions",
     "perf: complete-run performance budgets",
@@ -56,6 +56,7 @@ markers = [
     "sql: SQL integration regressions",
     "ui: Streamlit user flows",
     "purepython: complete runs with NUMBA_DISABLE_JIT=1",
+    "excel: Microsoft Excel recalculation of replica workbooks (Windows, AVK_EXCEL_TESTS=1)",
 ]
 
 [tool.ruff]
@@ -71,6 +72,10 @@ python_version = "3.13"
 strict = true
 
 [[tool.mypy.overrides]]
+module = ["xlsxwriter", "xlsxwriter.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
 module = ["avk.products.*.formulas", "avk.products.unit_linked.fund_slots", "avk.products.unit_linked.decrements", "avk.products.unit_linked.lives", "avk.products.unit_linked.premiums", "avk.products.unit_linked.premium_funding", "avk.products.unit_linked.settlement", "avk.products.unit_linked.pension", "avk.products.unit_linked.dpf", "avk.products.unit_linked.paid_up", "avk.products.unit_linked.benefits", "avk.products.unit_linked.gf_interest", "avk.products.unit_linked.expenses", "avk.products.unit_linked.general_fund", "avk.products.unit_linked.reserves", "avk.products.unit_linked.profit", "avk.products.unit_linked.capital", "avk.products.unit_linked.mcev", "avk.products.unit_linked.stress_sources", "avk.products.unit_linked.ifrs17", "avk.products.rider.critical_illness", "avk.products.rider.disability", "avk.products.participating.time", "avk.products.participating.asset_share", "avk.products.participating.guarantee", "avk.products.participating.surrender", "avk.products.participating.decrements", "avk.products.participating.paid_up", "avk.products.participating.bonus", "avk.products.participating.mcev", "avk.products.participating.capital", "avk.products.participating.par_fund", "avk.products.participating.reserves", "avk.products.participating.cashflows", "avk.products.participating.ifrs17", "avk.products.participating.supportability", "avk.products.common.*", "avk.generated.*"]
 ignore_errors = true
 
@@ -82,7 +87,7 @@ include_external_packages = true
 name = "Numerical core is independent"
 type = "forbidden"
 source_modules = ["avk.model"]
-forbidden_modules = ["avk.products","avk.inputs","avk.assumptions","avk.esg","avk.outputs","avk.runs","avk.runtime","avk.api","avk.cli","avk.ui","avk.testing","polars","pandas","pydantic","sqlalchemy","streamlit","plotly","yaml"]
+forbidden_modules = ["avk.products","avk.inputs","avk.assumptions","avk.esg","avk.outputs","avk.runs","avk.runtime","avk.api","avk.cli","avk.ui","avk.testing","avk.replication","polars","pandas","pydantic","sqlalchemy","streamlit","plotly","yaml","xlsxwriter"]
 
 [[tool.importlinter.contracts]]
 name = "products dependency boundary"
@@ -131,6 +136,13 @@ name = "Shared valuation, cases and scenario I/O use product-neutral interfaces"
 type = "forbidden"
 source_modules = ["avk.runs.valuation", "avk.runs.cases", "avk.runs.scenarios", "avk.esg.supplied"]
 forbidden_modules = ["avk.products.participating", "avk.products.unit_linked"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "replication dependency boundary"
+type = "forbidden"
+source_modules = ["avk.replication"]
+forbidden_modules = ["avk.api","avk.cli","avk.ui","avk.testing"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]

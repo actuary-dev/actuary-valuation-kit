@@ -24,6 +24,7 @@ arithmetic leaves the finite numbers:
 
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from functools import partial
 from typing import Protocol
 
 from avk.model.ir import (
@@ -413,7 +414,7 @@ class _Writer:
                 key = self.addresses.key(node.name, axis)
                 if rule.above == "zero":
                     inside.append((key, ">=0"))
-                    positions.append(self.nested(lambda key=key: self.call("MAX", (key,), ("0",))))
+                    positions.append(self.nested(partial(self.call, "MAX", (key,), ("0",))))
                 else:
                     positions.append((key,))
                 continue
