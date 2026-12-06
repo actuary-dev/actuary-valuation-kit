@@ -10,6 +10,8 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
+from pydantic import ValidationError
+
 ACTIVE: ContextVar["Audit | None"] = ContextVar("avk_audit", default=None)
 
 
@@ -51,6 +53,21 @@ def checked(report: Any) -> None:
         audit.record["product_summaries"] = list(report.product_summaries)
         audit.record["stresses"] = [s.risk for s in report.stresses]
         audit.status("projecting")
+
+
+def error_text(error: BaseException) -> str:
+    """The recorded error. A validation error names fields and reasons, never the input.
+
+    Built-in settings models already hide their input; a plug-in's own model may not.
+    """
+    if isinstance(error, ValidationError):
+        reasons = "; ".join(
+            f"{'.'.join(map(str, item['loc']))}: {item['msg']} [type={item['type']}]"
+            for item in error.errors(include_url=False, include_context=False, include_input=False)
+        )
+        count = error.error_count()
+        return f"ValidationError: {count} validation error(s) for {error.title}: {reasons}"
+    return f"{type(error).__name__}: {error}"
 
 
 class Audit(logging.Handler):
@@ -100,7 +117,7 @@ class Audit(logging.Handler):
             self.record.update(result.manifest)
             self.record["timings"] = dict(result.timings)
         if error is not None:
-            message = f"{type(error).__name__}: {error}"
+            message = error_text(error)
             self.record["error"] = message
             (self.output / "error.log").write_text(message + "\n", encoding="utf-8")
         self.record["timings"]["wall"] = time.perf_counter() - self.begun

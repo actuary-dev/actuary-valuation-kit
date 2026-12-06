@@ -8,8 +8,8 @@ A fix that moves saved results has a second commit holding only the regenerated 
 
 | # | Fault | State | Commit |
 |---|---|---|---|
-| 1 | Comparator reads CSV identifiers as numbers; prefixed coverage units use the money floor | done | (this commit) |
-| 2 | Rejected run-file values leak into the exception and audit files | pending | |
+| 1 | Comparator reads CSV identifiers as numbers; prefixed coverage units use the money floor | done | 15b5fc2 |
+| 2 | Rejected run-file values leak into the exception and audit files | done | (this commit) |
 | 3 | CSV policy numbers lose leading zeros | pending | |
 | 4 | Supplied scenario values are not type- or range-checked | pending | |
 | 5 | Fractional premium payment terms are truncated | pending | |
@@ -30,3 +30,16 @@ A fix that moves saved results has a second commit holding only the regenerated 
   large enough that the 1e-5 floor never exceeded the ordinary allowance on any row, so
   the stricter rule cannot reject a result the old rule accepted. All twelve 10,000-policy
   measurement and roll-forward regressions pass.
+
+## 2. Rejected run-file values
+
+- Every settings model now hides its input in validation errors (`hide_input_in_errors`
+  on the shared base model). The error still names the field, for example
+  `Inputs.Connections.warehouse.Password`, and the reason.
+- The failure audit no longer copies the raw run file into `run_record.json`. It
+  records an empty settings map and the run file's SHA-256 fingerprint.
+- The audit writer renders any validation error without its input, so a plug-in model
+  that does not hide its input still cannot leak through `error.log` or `run_record.json`.
+- The earlier test that expected the rejected `Batch_Size` value in the record now
+  expects an empty settings map.
+- Saved results: none moved.

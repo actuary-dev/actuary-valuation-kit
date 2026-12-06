@@ -66,6 +66,10 @@
 - Parity checks compare identifier and text columns as written, so CSV policy numbers
   `001` and `1` differ. Coverage-unit columns under any prefix, such as
   `IFRS17_pv_coverage_units`, are counts and never use the monetary floor.
+- A rejected run-file value, such as a password in a connection, no longer appears in
+  the raised error, the command-line message, `error.log` or `run_record.json`. Errors
+  name the field and the reason. A failed record keeps the run file's fingerprint and
+  no settings.
 
 ## 0.1.0
 
