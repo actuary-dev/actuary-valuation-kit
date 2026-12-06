@@ -20,17 +20,21 @@ IDENTIFIER = {
     "TERM": "Policy Number",
     "ACCIDENTAL_DEATH_RIDER": "Policy Number",
     "CREDIT_LIFE": "Policy ID",
+    "PARTICIPATING": "Policy Number",
     "UNIT_LINKED": "Policy Number",
 }
 
 
 def _renumber(folder: Path, column: str) -> dict[str, str]:
-    """Give every book in the folder the same new numbers, keeping all other text as written."""
+    """Give every book in the folder the same new numbers, keeping all other text as written.
+
+    A table sharing no number with the policy table, such as a demo's invalid book, keeps its own.
+    """
     old = pl.read_csv(folder / "policies.csv", infer_schema_length=0)[column].to_list()
     mapping = dict(zip(old, NUMBERS[: len(old)], strict=True))
     for path in folder.glob("*.csv"):
         frame = pl.read_csv(path, infer_schema_length=0)
-        if column in frame.columns:
+        if column in frame.columns and frame[column].is_in(old).any():
             frame.with_columns(pl.col(column).replace_strict(mapping)).write_csv(path)
     return mapping
 
