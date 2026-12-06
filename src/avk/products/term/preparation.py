@@ -67,7 +67,7 @@ class TermModelPointAdapter(ModelPointAdapter):
             .cast(pl.Int64)
             .alias("Smoking_Status_Code"),
             duration.cast(pl.Int64).alias("Duration_in_Months"),
-            pl.col("Policy Number").alias("Policy_Number"),
+            pl.col("Policy Number").cast(pl.String).alias("Policy_Number"),
             codes,
         )
         if "Policy_Status" not in prepared.columns:

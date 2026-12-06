@@ -9,8 +9,8 @@ A fix that moves saved results has a second commit holding only the regenerated 
 | # | Fault | State | Commit |
 |---|---|---|---|
 | 1 | Comparator reads CSV identifiers as numbers; prefixed coverage units use the money floor | done | 15b5fc2 |
-| 2 | Rejected run-file values leak into the exception and audit files | done | (this commit) |
-| 3 | CSV policy numbers lose leading zeros | pending | |
+| 2 | Rejected run-file values leak into the exception and audit files | done | 65b46be |
+| 3 | CSV policy numbers lose leading zeros | done | (this commit) |
 | 4 | Supplied scenario values are not type- or range-checked | pending | |
 | 5 | Fractional premium payment terms are truncated | pending | |
 | 6 | Unit-linked benefit illustration ignores three variants | pending | |
@@ -43,3 +43,18 @@ A fix that moves saved results has a second commit holding only the regenerated 
 - The earlier test that expected the rejected `Batch_Size` value in the record now
   expects an empty settings map.
 - Saved results: none moved.
+
+## 3. Policy numbers in CSV books
+
+- The input layer names the policy identifier columns (`Policy Number`, and `Policy ID`
+  for credit life). Every CSV table read for a run keeps those columns as written text,
+  so type inference can no longer turn `000123` into 123 or merge `0001` and `1`. This
+  covers policy, companion and roll-forward books without touching the product registry
+  or the run check, which the participating build also edits.
+- Preparation casts the identifier to text for every source, so a Parquet book with
+  integer numbers and a CSV book give the same prepared identifiers and outputs.
+- Checks cover TERM, ACCIDENTAL_DEATH_RIDER, CREDIT_LIFE and UNIT_LINKED (policy and
+  fund-holding tables), a TERM roll-forward (opening and closing books joined on the
+  numbers) and byte-identical CSV and Parquet outputs.
+- Saved results: none moved. The demo books use text numbers such as `DEMO17`; the
+  CSV-versus-Parquet byte comparisons for all products and modes pass.

@@ -93,7 +93,9 @@ formula, kernel or output error. Preserve the logs when reporting a failure.
 Generate with `--product ACCIDENTAL_DEATH_RIDER`, `CRITICAL_ILLNESS_RIDER`,
 `DISABILITY_RIDER` or `CREDIT_LIFE` for another public book.
 CSV and Parquet policy files use the same field contract;
-see [Parquet policies](inputs/parquet-policies.md).
+see [Parquet policies](inputs/parquet-policies.md). Policy numbers (`Policy Number`,
+or `Policy ID` for credit life) are identifiers: a CSV book keeps them exactly as
+written, so `0001` and `1` are two policies and outputs report `0001`.
 Use [public formats](inputs/public-formats.md) for table columns and units.
 Do not replace absent assumptions with zeros. Use the demo generator for a
 complete invented starting point and replace only reviewed inputs.

@@ -10,6 +10,8 @@ The same location contract works for all five products, case policy overrides an
 opening/closing books. Arrow decodes policy files in bounded batches; single-product
 preparation uses Batch_Size. Source fingerprints use streaming SHA-256. Validation and preparation run on every batch before projection.
 Identifier checks also reject duplicates across batch boundaries.
+Policy numbers are compared and reported as text in both formats. A CSV book keeps
+them as written; store them as strings in Parquet to keep leading zeros.
 
 Single-product preparation spills to temporary, memory-mapped Arrow files. Its valuation lowers one
 1024-policy logical block at a time through the existing compiled kernel, preserving

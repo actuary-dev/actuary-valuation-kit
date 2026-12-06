@@ -135,7 +135,7 @@ class CreditLifeModelPointAdapter(ModelPointAdapter):
         prepared = frame.with_columns(
             *(numeric(name).alias(name.replace(" ", "_")) for name in NUMERIC),
             start.alias("Policy_start_date"),
-            pl.col("Policy ID").alias("Policy_Number"),
+            pl.col("Policy ID").cast(pl.String).alias("Policy_Number"),
             self.dispatched_codes(frame, config),
             pl.col("Gender")
             .cast(pl.String)
