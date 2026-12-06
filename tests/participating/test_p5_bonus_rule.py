@@ -10,7 +10,6 @@ from avk.runs.cases import Case, Shock
 
 from .conftest import clock_rows, par_policy
 from .p5_fingerprint import FIXTURE, hashes, single_path
-from .test_p5_off_state import off_state_differences
 from .test_reserve import changed_parameter
 
 RULE_ON = {"B_dynamic_bonus": 1}
@@ -87,10 +86,15 @@ def test_rule_inert_on_central_and_when_sensitivity_is_zero(
     action_paths, par_projection, parity_rows
 ):
     report = action_paths(parity_rows)
+    # The fixture supplies only the P4 column labels. Both projections run here,
+    # so the bitwise comparison holds on every platform.
     baseline = json.loads(FIXTURE.read_text(encoding="utf-8"))["central"]
+    old_columns = {label.partition("@")[0] for label in baseline}
     central = single_path(report.scenarios, "1")
+    off = hashes(par_projection(report=report, scenarios=central))
     on = hashes(par_projection(report=report, scenarios=central, fields=RULE_ON))
-    assert not off_state_differences(baseline, on)
+    changed = {key for key, value in off.items() if on[key] != value}
+    assert {key for key in changed if key.partition("@")[0] in old_columns} == set()
     for scenario in report.scenarios.ids:
         path = single_path(report.scenarios, scenario)
         off = hashes(par_projection(report=report, scenarios=path))
@@ -104,7 +108,6 @@ def test_rule_inert_on_central_and_when_sensitivity_is_zero(
                     report=report, scenarios=path, fields={**RULE_ON, "B_rule_sensitivity": 0}
                 )
             )
-            old_columns = {label.partition("@")[0] for label in baseline}
             assert all(
                 zero[key] == value
                 for key, value in off.items()

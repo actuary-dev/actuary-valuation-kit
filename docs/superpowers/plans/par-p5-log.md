@@ -279,3 +279,17 @@ The private copy uses the original plan bounds. The tuned bounds apply to
 the invented public demo. The shared private basis remains with the
 orchestrator. All implementation files, the generator, its fingerprint
 and this log are uncommitted on `par/p5-dynamic-actions`.
+
+## Orchestrator review
+
+- Rounding to the step could carry a change past its limit when a limit was
+  not a whole number of steps (a 15 bp rise limit with a 10 bp step allowed
+  a 20 bp rise). Validation now requires `rule_max_cut` and `rule_max_rise`
+  to be whole multiples of `rule_rate_step` when the rule is enabled. Two
+  validation cases cover it, and the product page states the requirement.
+- Linux CI matched every test except the two that compared stored Windows
+  hashes. The Linux math library rounds some transcendental functions, such
+  as the annual mortality conversion, differently in the last bit. The
+  off-state fingerprint test now runs on Windows only, where the hashes were
+  recorded and CI still enforces them. The central-path inertness test
+  compares two projections from the same run, so it holds on every platform.

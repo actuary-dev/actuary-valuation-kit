@@ -2,6 +2,7 @@
 
 Run on the P4 source tree with `python -m tests.participating.p5_fingerprint FOLDER JSON`.
 The working folder holds only generated demo inputs and a supplied scenario library.
+The hashes are exact bytes, so they hold only on the platform that recorded them (Windows).
 """
 
 import hashlib
