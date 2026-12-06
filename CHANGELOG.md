@@ -63,6 +63,9 @@
   validates and gives to the model-point adapter; existing products declare none.
 - Allow a 1e-10 percentage-point floor in parity checks for percentage-change rate columns.
 - Document Windows long paths and check that repository file paths stay within 140 characters.
+- Parity checks compare identifier and text columns as written, so CSV policy numbers
+  `001` and `1` differ. Coverage-unit columns under any prefix, such as
+  `IFRS17_pv_coverage_units`, are counts and never use the monetary floor.
 
 ## 0.1.0
 

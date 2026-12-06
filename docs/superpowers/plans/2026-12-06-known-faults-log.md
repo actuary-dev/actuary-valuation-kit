@@ -1,0 +1,32 @@
+# Known faults: fixes, moved results and progress log
+
+Branch `fix/known-faults`, cut from `origin/main` at 3c94882. Eight faults are fixed in
+order, one commit each. Each fix has a check that fails before it and passes after it.
+A fix that moves saved results has a second commit holding only the regenerated tables.
+
+## Progress
+
+| # | Fault | State | Commit |
+|---|---|---|---|
+| 1 | Comparator reads CSV identifiers as numbers; prefixed coverage units use the money floor | done | (this commit) |
+| 2 | Rejected run-file values leak into the exception and audit files | pending | |
+| 3 | CSV policy numbers lose leading zeros | pending | |
+| 4 | Supplied scenario values are not type- or range-checked | pending | |
+| 5 | Fractional premium payment terms are truncated | pending | |
+| 6 | Unit-linked benefit illustration ignores three variants | pending | |
+| 7 | Credit-life outstanding loan stops replaying at the horizon | pending | |
+| 8 | IFRS 17 aggregate per-policy columns are sums | pending | |
+
+## 1. Comparator
+
+- `avk.testing.parity` reads identifier and text columns of a CSV as text and compares
+  every exact column by its written spelling. A typed Parquet reference still matches,
+  because its integers are compared in their CSV spelling.
+- A "value" column named after a non-monetary column with any prefix, for example
+  `IFRS17_coverage_units`, `IFRS17_pv_coverage_units`, `nb_coverage_units`,
+  `leaver_coverage_units` and `survivor_coverage_units`, no longer gets the 1e-5 money
+  floor. No tolerance was relaxed.
+- Saved results: none moved. In every saved table the five newly strict columns are
+  large enough that the 1e-5 floor never exceeded the ordinary allowance on any row, so
+  the stricter rule cannot reject a result the old rule accepted. All twelve 10,000-policy
+  measurement and roll-forward regressions pass.
