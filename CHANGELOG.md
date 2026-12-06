@@ -77,6 +77,9 @@
   scenario and month. A rate of -1 previously passed preflight and gave an infinite
   BEL; Booleans were read as 1. Check and run now both reject such a file and name
   the file, variable, scenario and month.
+- TERM and rider books reject a premium payment term or policy term that is not a whole
+  number of years. A 2.75-year premium payment term was silently charged as 2 years,
+  and a 2.7-year policy term never matured.
 
 ## 0.1.0
 

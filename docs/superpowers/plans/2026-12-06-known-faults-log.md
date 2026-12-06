@@ -10,9 +10,9 @@ A fix that moves saved results has a second commit holding only the regenerated 
 |---|---|---|---|
 | 1 | Comparator reads CSV identifiers as numbers; prefixed coverage units use the money floor | done | 15b5fc2 |
 | 2 | Rejected run-file values leak into the exception and audit files | done | 65b46be |
-| 3 | CSV policy numbers lose leading zeros | done | 23d6218 |
-| 4 | Supplied scenario values are not type- or range-checked | done | (this commit) |
-| 5 | Fractional premium payment terms are truncated | pending | |
+| 3 | CSV policy numbers lose leading zeros | done | 345f864 |
+| 4 | Supplied scenario values are not type- or range-checked | done | 2efc549 |
+| 5 | Fractional premium payment terms are truncated | done | (this commit) |
 | 6 | Unit-linked benefit illustration ignores three variants | pending | |
 | 7 | Credit-life outstanding loan stops replaying at the horizon | pending | |
 | 8 | IFRS 17 aggregate per-policy columns are sums | pending | |
@@ -70,3 +70,23 @@ A fix that moves saved results has a second commit holding only the regenerated 
 - Checks: -1, -1.5, a single bad month, a missing value, Booleans and text are rejected
   by both preflight and run; 0, -0.01 and -0.999 are valued with a finite BEL.
 - Saved results: none moved (no saved run reads a supplied file).
+
+## 5. Fractional terms
+
+- Probe on a one-policy TERM book starting 2025-12-01, monthly premiums, five-year
+  horizon. Premium payment term 2.75 gives exactly the projection of term 2: premiums
+  stop after projection step 23. Term 3 pays to step 34.
+- Policy term has a related fault. TERM and rider formulas mature a policy in the month
+  equal to `Policy_Term * 12`. A 2.7-year term (32.4 months) never reaches that month,
+  so the policy stays in force to the end of the projection (lives 0.8957 at step 40,
+  where a 3-year term has none after step 35). A term that is a whole number of months,
+  such as 2.75, happened to mature correctly.
+- Fix (the default, no numbers move): the shared TERM and rider validator rejects a
+  `Premium Payment Term` or `Policy Term (Years)` that is not a whole number of years,
+  naming the column, the row count and the first data row. `3.0` is accepted.
+- Decision for the user: the policy-term rejection goes one step beyond the request.
+  It also rejects terms such as 2.5 years, which previously valued correctly. The
+  alternative is month-accurate terms for both columns.
+- Other products: UNIT_LINKED already requires whole-year terms. CREDIT_LIFE has no
+  premium payment term and floors `Policy Term (Years) * 12` to whole months by design.
+- Saved results: none moved (every demo term is a whole number of years).
