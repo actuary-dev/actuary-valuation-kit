@@ -49,7 +49,7 @@ Environment facts carried over from the UL build:
 | P4 IFRS 17 and stress | merged | par/p4-ifrs17-stress | `C:\avkwt\par-p4` (full clone, cut at 59d381c) | Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-p4.md` | 50fd573 (merge 2ae884a) | log `par-p4-log.md` |
 | PR private reconciliation | merged | par/pr-recon (no commits) | `C:\avkwt\par-pr` (full clone at e299b1e) | Codex gpt-6.2-sol high (adversarial), prompt `C:\avkwt\prompts\par-pr.md`; orchestrator spot check | report `_private/pr/report.md` (private) | docs fix on the feature branch; findings triaged in the event log |
 | P5 feature extensions | merged | par/p5-dynamic-actions | `C:\avkwt\par-p5` (full clone at the PR tracker commit) | plan: Claude session `local_b152e939-1c5d-4f1c-bc87-67576a83eeb2` (par-p5-plan); build: Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-p5.md` | plan eb545e0; 2ca620e, c11ed83 (merge 6d751b0) | dynamic bonus rule and dynamic lapses (design amendment 9); log `par-p5-log.md` |
-| PF final review and PR | running | par/pf-final | `C:\avkwt\par-pf` (full clone at the P5 tracker commit) | Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-pf.md`; orchestrator opens the PR | | product hooks, annual actions view, integration review, performance; log `par-pf-log.md` |
+| PF final review and PR | merged | par/pf-final | `C:\avkwt\par-pf` (full clone at the P5 tracker commit) | Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-pf.md` (stopped at its usage limit during the slow suite); orchestrator finished the checks and opens the PR | 16f8a37 (merge 0d4b7c5) | product hooks, annual actions view, integration review, performance; log `par-pf-log.md` |
 
 Status values: not started, running, stopped (usage limit or error), in review, merged,
 blocked.
@@ -296,3 +296,21 @@ blocked.
   replacing the PAR-code branches, the annual actions file (written only when a variant
   enables the bonus rule), integration review with a PAR clean-install check, performance
   figures, full and slow suites. The orchestrator opens the pull request to `main`.
+- 2026-12-06 PF merged (16f8a37; merge 0d4b7c5). Shared valuation, cases and scenario I/O
+  now use factory hooks (case-impact metrics and step, extra valuation slices,
+  supplemental tables and notes, an optional grid report) and an import-linter contract
+  forbids them from importing either product family; the supplied-scenario loader reads
+  the central-path metadata for any product. Multi-path valuations with the bonus rule on
+  write `PARTICIPATING_actions.csv` (path, year, lives, base and held rate, contracts below
+  and above base, anniversary experience, lapse multiplier, vested bonus). IFRS 17 and
+  StressCapital reject several scenario paths with a clear message. Docs, changelog and
+  the clean-install check cover the product. Codex stopped at its usage limit during the
+  slow suite. Orchestrator review: the actions report buffered 1,024 policies per path and
+  year and the grid batch ignored the number of paths (about 46 GB per batch at 1,000
+  paths); it now adds policies sequentially within each block and caps the grid batch at
+  256 MiB, with batch-split and budget tests. Checks: static all passed; default 1,021
+  (Codex, before the fix); `tests/participating` 287; slow 9; clean install and build
+  passed; CI green on Linux and Windows (run 47601855023). Performance (warm cache,
+  4 threads): 10k central 3.7 s, eight paths on 1k 2.7 s, StressCapital 1k 2.9 s,
+  IFRS 17 1k 1.9 s, 10k UNIT_LINKED 16.1 s; cold compile 30 s. Open points for the PR are
+  in `par-pf-log.md`. The CI branch `par/pf-final` remains on GitHub.
