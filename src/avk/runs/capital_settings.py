@@ -55,17 +55,73 @@ class CapitalSettings:
     premium_charge: float
     bel_charge: float
     loading: float
+    modules: tuple[tuple[str, str, tuple[str, ...]], ...] = ()
+    scopes: tuple[tuple[str, tuple[int, ...]], ...] = ()
+
+
+def _modules(raw: dict[str, Any]) -> tuple[tuple[str, str, tuple[str, ...]], ...]:
+    cases = raw.get("Cases", ())
+    if not any("Module" in case or "Module_Rule" in case for case in cases):
+        return ()
+    modules: dict[str, tuple[str, list[str]]] = {}
+    assigned: set[str] = set()
+    for case in cases:
+        name, rule = case.get("Module"), case.get("Module_Rule")
+        risk = case["Risk"]
+        if (
+            not isinstance(name, str)
+            or not name.strip()
+            or rule not in ("root_sum_square", "max", "sum")
+        ):
+            raise ConfigError("Stress_Set: every risk needs a named Module and valid Module_Rule")
+        prior_rule, members = modules.setdefault(name, (rule, []))
+        if prior_rule != rule or risk in assigned:
+            raise ConfigError(
+                "Stress_Set: each risk needs one module and each module needs one rule"
+            )
+        members.append(risk)
+        assigned.add(risk)
+    return tuple((name, rule, tuple(members)) for name, (rule, members) in modules.items())
+
+
+def _scopes(
+    raw: dict[str, Any], labels: tuple[str, ...]
+) -> tuple[tuple[str, tuple[int, ...]], ...]:
+    if not isinstance(raw, dict) or "full" in raw:
+        raise ConfigError("Stress_Set Scopes: expected named subsets of modules; full is implicit")
+    scopes = [("full", tuple(range(len(labels))))]
+    for name, members in raw.items():
+        if (
+            not isinstance(name, str)
+            or not name.strip()
+            or not isinstance(members, list)
+            or not members
+            or any(not isinstance(member, str) or member not in labels for member in members)
+            or len(set(members)) != len(members)
+        ):
+            raise ConfigError("Stress_Set Scopes: each scope needs unique, known modules")
+        selected = tuple(i for i, label in enumerate(labels) if label in members)
+        scopes.append((name, selected))
+    return tuple(scopes)
 
 
 def capital_settings(
     raw: dict[str, Any], risks: tuple[str, ...], folder: Path
 ) -> CapitalSettings | None:
     settings = raw.get("Settings", {})
+    modules = _modules(raw)
     if "Correlation" not in raw:
-        if set(settings) & KEYS:
+        if (set(settings) & KEYS) or modules or "Scopes" in raw:
             raise ConfigError("Combined capital Settings require Correlation")
         return None
-    labels = tuple(dict.fromkeys("lapse" if r.casefold() in LAPSE else r for r in risks))
+    labels = (
+        tuple(name for name, _, _ in modules)
+        if modules
+        else tuple(dict.fromkeys("lapse" if r.casefold() in LAPSE else r for r in risks))
+    )
+    if "Scopes" in raw and not modules:
+        raise ConfigError("Stress_Set Scopes require declared modules")
+    scopes = _scopes(raw.get("Scopes", {}), labels) if modules else ()
     matrix = raw["Correlation"]
     if isinstance(matrix, dict) and set(matrix) == {"CSV", "Format"}:
         fingerprint(folder / matrix["CSV"])
@@ -105,6 +161,8 @@ def capital_settings(
     aggregation = settings.get("Aggregation", "portfolio")
     if aggregation not in ("policy", "portfolio"):
         raise ConfigError("Settings.Aggregation must be policy or portfolio")
+    if modules and aggregation != "policy":
+        raise ConfigError("Stress_Set modules require policy aggregation")
     rate = finite_number(settings.get("Cost_of_Capital_Rate"), "Settings.Cost_of_Capital_Rate")
     curve = settings.get("Discount_Curve")
     if rate < 0 or not isinstance(curve, str) or not curve:
@@ -123,4 +181,6 @@ def capital_settings(
     if min(premium, bel) < 0:
         raise ConfigError("Operational risk charges must be nonnegative")
     values.flags.writeable = False
-    return CapitalSettings(labels, values, aggregation, rate, curve, floor, premium, bel, loading)
+    return CapitalSettings(
+        labels, values, aggregation, rate, curve, floor, premium, bel, loading, modules, scopes
+    )

@@ -14,6 +14,7 @@ from avk.esg.registry import generator_for
 from avk.model.data import ScenarioSet
 from avk.runs.check import _resolve_inputs, _scenario_curves, _scenario_variables, run_factory
 from avk.runs.config import load_run_config
+from avk.runs.par_scenarios import generate_par_scenarios as generate_par_scenarios
 from avk.runtime.errors import InputError, reader_failure
 
 

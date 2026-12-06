@@ -5,13 +5,16 @@ from collections.abc import Mapping
 from datetime import date
 from importlib.metadata import entry_points
 
+import numpy as np
+import numpy.typing as npt
 import polars as pl
 
 from avk.assumptions.context import AssumptionSpec
 from avk.inputs.policies import ModelPointAdapter
 from avk.inputs.validation import PolicyValidator
-from avk.model.data import Table
+from avk.model.data import ScenarioSet, Table
 from avk.model.lang import Product
+from avk.outputs.grid_report import GridReport
 from avk.outputs.schema import OutputSchema
 from avk.products.diagnostics import ProductDiagnostics
 from avk.runtime.errors import ConfigError
@@ -29,9 +32,37 @@ class ProductFactory(ABC):
     # each once, validates it with `validator().validate_companions` and builds the adapter
     # with `companion_adapter` instead of `model_point_adapter`.
     companion_tables: tuple[str, ...] = ()
+    optional_companion_tables: tuple[str, ...] = ()
+    case_impact_step = 1
+    case_impact_metrics: tuple[str, ...] = (
+        "cashflows_gross_reserve_pp_reserving",
+        "cashflows_net_reserve_pp_reserving",
+        "cashflows_be_reserves_BE",
+        "MCEV_bel_BE",
+        "MCEV_pvfp_BE",
+        "MCEV_pv_premium_BE",
+        "MCEV_fcc_BE",
+        "MCEV_ifrs_bel_BE",
+        "cashflows_required_solvency_capital_BE",
+    )
     measurement_model = "GMM"
     recognition_issue_month_only = False
     supported_shocks = STANDARD_SHOCKS
+    capital_step = 1
+    capital_bel_sign = 1.0
+    policy_capital_output: str | None = None
+
+    def required_companions(self, tables: Mapping[str, Table]) -> tuple[str, ...]:
+        """Companion input names after the run's assumptions have been loaded."""
+        return self.companion_tables
+
+    def measurement_keys(self) -> dict[str, tuple[str, str | None]]:
+        """Optional product-specific measurement grid sources."""
+        return {}
+
+    def nsp_threshold(self, parameters: Mapping[str, float]) -> tuple[str, float] | None:
+        """Model-point field and fraction for the recognition profitability threshold."""
+        return None
 
     def capital_sources(self) -> dict[str, tuple[str, str | None]]:
         """Kernel columns and bases for the standard stress measures."""
@@ -86,6 +117,27 @@ class ProductFactory(ABC):
     def valuation_output_schema(self, run_type: str, points: pl.DataFrame) -> OutputSchema:
         """Resolve optional valuation entries from the prepared book."""
         return self.output_schema(run_type)
+
+    def valuation_extra_slices(
+        self, scenarios: ScenarioSet
+    ) -> dict[str, tuple[str, str | None, int]]:
+        """Additional kernel slices by name, basis and step for supplemental reports."""
+        return {}
+
+    def valuation_supplements(
+        self,
+        scenarios: ScenarioSet,
+        policy_numbers: pl.Series,
+        slices: Mapping[str, npt.NDArray[np.float64]],
+    ) -> tuple[dict[str, pl.DataFrame], tuple[str, ...]]:
+        """Supplemental tables by file stem and run notes from path-by-policy slices."""
+        return {}, ()
+
+    def valuation_grid_report(
+        self, run_type: str, scenarios: ScenarioSet, tables: Mapping[str, Table], months: int
+    ) -> GridReport | None:
+        """Optional supplemental report from consecutive grid batches."""
+        return None
 
     @abstractmethod
     def validator(self) -> PolicyValidator: ...
@@ -142,6 +194,7 @@ class ProductRegistry:
     @classmethod
     def default(cls) -> "ProductRegistry":
         from avk.products.credit_life.factory import CreditLifeFactory
+        from avk.products.participating.factory import ParticipatingFactory
         from avk.products.rider.factory import (
             AccidentalDeathFactory,
             CriticalIllnessFactory,
@@ -157,6 +210,7 @@ class ProductRegistry:
         registry.register(DisabilityFactory())
         registry.register(CreditLifeFactory())
         registry.register(UnitLinkedFactory())
+        registry.register(ParticipatingFactory())
         for entry in entry_points(group="avk.products"):
             try:
                 loaded = entry.load()

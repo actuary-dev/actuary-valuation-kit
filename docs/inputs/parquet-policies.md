@@ -6,7 +6,7 @@ Use the same policy columns as CSV and declare the storage format explicitly:
       "Source": "parquet", "Path": "/books/term.parquet"
     }}}}
 
-The same location contract works for all five products, case policy overrides and
+The same location contract works for every built-in product, case policy overrides and
 opening/closing books. Arrow decodes policy files in bounded batches; single-product
 preparation uses Batch_Size. Source fingerprints use streaming SHA-256. Validation and preparation run on every batch before projection.
 Identifier checks also reject duplicates across batch boundaries.

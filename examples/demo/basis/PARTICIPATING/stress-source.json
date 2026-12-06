@@ -1,0 +1,133 @@
+{
+  "Cases": [
+    {
+      "Name": "mortality_level",
+      "Risk": "mortality_level",
+      "Method": "revaluation",
+      "Shocks": {
+        "mortality": {
+          "Multiplicative": 1.15
+        }
+      },
+      "Module": "mortality",
+      "Module_Rule": "root_sum_square"
+    },
+    {
+      "Name": "mortality_catastrophe",
+      "Risk": "mortality_catastrophe",
+      "Method": "revaluation",
+      "Shocks": {
+        "mortality": {
+          "Additive": 0.0015,
+          "Start_Month": 1,
+          "End_Month": 12
+        }
+      },
+      "Module": "mortality",
+      "Module_Rule": "root_sum_square"
+    },
+    {
+      "Name": "lapse_up",
+      "Risk": "lapse_up",
+      "Method": "revaluation",
+      "Shocks": {
+        "lapse": {
+          "Multiplicative": 1.5
+        }
+      },
+      "Module": "discontinuance",
+      "Module_Rule": "max"
+    },
+    {
+      "Name": "lapse_down",
+      "Risk": "lapse_down",
+      "Method": "revaluation",
+      "Shocks": {
+        "lapse": {
+          "Multiplicative": 0.5
+        }
+      },
+      "Module": "discontinuance",
+      "Module_Rule": "max"
+    },
+    {
+      "Name": "expense_level",
+      "Risk": "expense_level",
+      "Method": "revaluation",
+      "Shocks": {
+        "expense": {
+          "Multiplicative": 1.1
+        }
+      },
+      "Module": "expense",
+      "Module_Rule": "sum"
+    },
+    {
+      "Name": "expense_inflation",
+      "Risk": "expense_inflation",
+      "Method": "revaluation",
+      "Shocks": {
+        "inflation": {
+          "Additive": 0.01
+        }
+      },
+      "Module": "expense",
+      "Module_Rule": "sum"
+    },
+    {
+      "Name": "equity",
+      "Risk": "equity",
+      "Method": "revaluation",
+      "Shocks": {
+        "equity": {
+          "Additive": 0.39
+        }
+      },
+      "Module": "equity",
+      "Module_Rule": "sum"
+    },
+    {
+      "Name": "interest_up",
+      "Risk": "interest_up",
+      "Method": "revaluation",
+      "Shocks": {
+        "interest": {
+          "Additive": 0.01
+        }
+      },
+      "Module": "interest",
+      "Module_Rule": "max"
+    },
+    {
+      "Name": "interest_down",
+      "Risk": "interest_down",
+      "Method": "revaluation",
+      "Shocks": {
+        "interest": {
+          "Additive": -0.01
+        }
+      },
+      "Module": "interest",
+      "Module_Rule": "max"
+    }
+  ],
+  "Settings": {
+    "Aggregation": "policy",
+    "Cost_of_Capital_Rate": 0.06,
+    "Discount_Curve": "reference_forward"
+  },
+  "Scopes": {
+    "nonhedgeable": [
+      "mortality",
+      "discontinuance",
+      "expense",
+      "equity"
+    ],
+    "nonfinancial": [
+      "mortality",
+      "discontinuance",
+      "expense"
+    ]
+  },
+  "Correlation": "basis/PARTICIPATING/par_correlations.csv"
+}

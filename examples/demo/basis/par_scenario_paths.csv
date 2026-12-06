@@ -1,0 +1,9 @@
+id,name,kind,size,recovery_years,expense_inflation_add
+1,Central,central,,,
+2,Stronger equity,equity_shift,0.03,,
+3,Weaker equity,equity_shift,-0.03,,
+4,Equity fall,crash,0.25,4,
+5,Persistent low return,flat,0.045,,
+6,Higher bond returns,fixed_income_shift,0.01,,
+7,Lower bond returns,fixed_income_shift,-0.01,,
+8,Higher inflation,inflation,0.005,,0.02

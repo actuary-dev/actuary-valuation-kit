@@ -16,6 +16,7 @@ class RunContext:
     output: Path  # resolved output folder
     diagnostics: Path | None = None  # native columns of every policy-month, for debugging
     progress: Any = None  # optional progress observer
+    write_policy_capital: bool = False
 
 
 @dataclass(frozen=True)

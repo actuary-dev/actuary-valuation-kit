@@ -438,6 +438,266 @@ Book ratio columns (held numerator / eligible lives; sign shown):
 | `MCEV_bel_pp_BE` | `bel` | `eligible_reserve_lives` | be | -1 |
 | `MCEV_ifrs_bel_pp_BE` | `ifrs_bel` | `eligible_reserve_lives` | be | 1 |
 
+## PARTICIPATING
+
+| Output | Source | Basis | Role / step |
+|---|---|---|---|
+| `Policy_Number` | `<policy number>` | - | key |
+| `Policy_Month` | `policy_month` | - | key |
+| `Calendar_Month` | `<calendar month>` | - | key |
+| `Projection_Step` | `<projection step>` | - | key |
+| `decrements_active_begin_reserving` | `active_begin` | reserving | aggregate / policy-month |
+| `decrements_active_end_reserving` | `active_end` | reserving | aggregate / policy-month |
+| `decrements_conversions_reserving` | `conversions` | reserving | aggregate / policy-month |
+| `decrements_deaths_active_reserving` | `deaths_active` | reserving | aggregate / policy-month |
+| `decrements_deaths_paid_up_reserving` | `deaths_paid_up` | reserving | aggregate / policy-month |
+| `decrements_in_force_begin_reserving` | `in_force_begin` | reserving | aggregate / policy-month |
+| `decrements_in_force_end_reserving` | `in_force_end` | reserving | aggregate / policy-month |
+| `decrements_lapses_nv_reserving` | `lapses_nv` | reserving | aggregate / policy-month |
+| `decrements_maturities_active_reserving` | `maturities_active` | reserving | aggregate / policy-month |
+| `decrements_maturities_paid_up_reserving` | `maturities_paid_up` | reserving | aggregate / policy-month |
+| `decrements_paid_up_begin_reserving` | `paid_up_begin` | reserving | aggregate / policy-month |
+| `decrements_paid_up_end_reserving` | `paid_up_end` | reserving | aggregate / policy-month |
+| `decrements_surrenders_active_reserving` | `surrenders_active` | reserving | aggregate / policy-month |
+| `decrements_surrenders_paid_up_reserving` | `surrenders_paid_up` | reserving | aggregate / policy-month |
+| `cashflows_acquisition_cost_reserving` | `acquisition_cost` | reserving | aggregate / policy-month |
+| `cashflows_acquisition_expense_reserving` | `acquisition_expense` | reserving | aggregate / policy-month |
+| `cashflows_asset_share_if_reserving` | `asset_share_if` | reserving | aggregate / policy-month |
+| `cashflows_benefit_outgo_reserving` | `benefit_outgo` | reserving | aggregate / policy-month |
+| `cashflows_bonus_cost_if_reserving` | `bonus_cost_if` | reserving | aggregate / policy-month |
+| `cashflows_bonus_fund_cost_if_reserving` | `bonus_fund_cost_if` | reserving | aggregate / policy-month |
+| `cashflows_bonus_vesting_if_reserving` | `bonus_vesting_if` | reserving | aggregate / policy-month |
+| `cashflows_claim_expense_outgo_reserving` | `claim_expense_outgo` | reserving | aggregate / policy-month |
+| `cashflows_commission_reserving` | `commission` | reserving | aggregate / policy-month |
+| `cashflows_death_outgo_reserving` | `death_outgo` | reserving | aggregate / policy-month |
+| `cashflows_end_net_reserving` | `end_net` | reserving | aggregate / policy-month |
+| `cashflows_expense_outgo_reserving` | `expense_outgo` | reserving | aggregate / policy-month |
+| `cashflows_liability_if_reserving` | `liability_if` | reserving | aggregate / policy-month |
+| `cashflows_liability_pp_reserving` | `liability_pp` | reserving | aggregate / policy-month |
+| `cashflows_liability_summed_reserving` | `liability_summed` | reserving | aggregate / policy-month |
+| `cashflows_lives_serviced_reserving` | `lives_serviced` | reserving | aggregate / policy-month |
+| `cashflows_maintenance_expense_reserving` | `maintenance_expense` | reserving | aggregate / policy-month |
+| `cashflows_maturity_outgo_reserving` | `maturity_outgo` | reserving | aggregate / policy-month |
+| `cashflows_net_outgo_reserving` | `net_outgo` | reserving | aggregate / policy-month |
+| `cashflows_premium_income_reserving` | `premium_income` | reserving | aggregate / policy-month |
+| `cashflows_pup_rb_stock_reserving` | `pup_rb_stock` | reserving | aggregate / policy-month |
+| `cashflows_pup_sa_stock_reserving` | `pup_sa_stock` | reserving | aggregate / policy-month |
+| `cashflows_res_floor_adjustment_reserving` | `res_floor_adjustment` | reserving | aggregate / policy-month |
+| `cashflows_res_held_if_reserving` | `res_held_if` | reserving | aggregate / policy-month |
+| `cashflows_res_raw_if_reserving` | `res_raw_if` | reserving | aggregate / policy-month |
+| `cashflows_res_raw_pp_reserving` | `res_raw_pp` | reserving | aggregate / policy-month |
+| `cashflows_res_unfloored_if_reserving` | `res_unfloored_if` | reserving | aggregate / policy-month |
+| `cashflows_reserve_pp_reserving` | `reserve_pp` | reserving | aggregate / policy-month |
+| `cashflows_sar_if_reserving` | `sar_if` | reserving | aggregate / policy-month |
+| `cashflows_sh_transfer_if_reserving` | `sh_transfer_if` | reserving | aggregate / policy-month |
+| `cashflows_start_interest_reserving` | `start_interest` | reserving | aggregate / policy-month |
+| `cashflows_start_net_reserving` | `start_net` | reserving | aggregate / policy-month |
+| `cashflows_surrender_outgo_reserving` | `surrender_outgo` | reserving | aggregate / policy-month |
+| `cashflows_vested_bonus_if_reserving` | `vested_bonus_if` | reserving | aggregate / policy-month |
+| `decrements_active_begin_BE` | `active_begin` | be | aggregate / policy-month |
+| `decrements_active_begin_MC` | `active_begin` | mc | aggregate / policy-month |
+| `decrements_active_end_BE` | `active_end` | be | aggregate / policy-month |
+| `decrements_active_end_MC` | `active_end` | mc | aggregate / policy-month |
+| `decrements_conversions_BE` | `conversions` | be | aggregate / policy-month |
+| `decrements_conversions_MC` | `conversions` | mc | aggregate / policy-month |
+| `decrements_deaths_active_BE` | `deaths_active` | be | aggregate / policy-month |
+| `decrements_deaths_active_MC` | `deaths_active` | mc | aggregate / policy-month |
+| `decrements_deaths_paid_up_BE` | `deaths_paid_up` | be | aggregate / policy-month |
+| `decrements_deaths_paid_up_MC` | `deaths_paid_up` | mc | aggregate / policy-month |
+| `decrements_in_force_begin_BE` | `in_force_begin` | be | aggregate / policy-month |
+| `decrements_in_force_begin_MC` | `in_force_begin` | mc | aggregate / policy-month |
+| `decrements_in_force_end_BE` | `in_force_end` | be | aggregate / policy-month |
+| `decrements_in_force_end_MC` | `in_force_end` | mc | aggregate / policy-month |
+| `decrements_lapses_nv_BE` | `lapses_nv` | be | aggregate / policy-month |
+| `decrements_lapses_nv_MC` | `lapses_nv` | mc | aggregate / policy-month |
+| `decrements_maturities_active_BE` | `maturities_active` | be | aggregate / policy-month |
+| `decrements_maturities_active_MC` | `maturities_active` | mc | aggregate / policy-month |
+| `decrements_maturities_paid_up_BE` | `maturities_paid_up` | be | aggregate / policy-month |
+| `decrements_maturities_paid_up_MC` | `maturities_paid_up` | mc | aggregate / policy-month |
+| `decrements_paid_up_begin_BE` | `paid_up_begin` | be | aggregate / policy-month |
+| `decrements_paid_up_begin_MC` | `paid_up_begin` | mc | aggregate / policy-month |
+| `decrements_paid_up_end_BE` | `paid_up_end` | be | aggregate / policy-month |
+| `decrements_paid_up_end_MC` | `paid_up_end` | mc | aggregate / policy-month |
+| `decrements_surrenders_active_BE` | `surrenders_active` | be | aggregate / policy-month |
+| `decrements_surrenders_active_MC` | `surrenders_active` | mc | aggregate / policy-month |
+| `decrements_surrenders_paid_up_BE` | `surrenders_paid_up` | be | aggregate / policy-month |
+| `decrements_surrenders_paid_up_MC` | `surrenders_paid_up` | mc | aggregate / policy-month |
+| `cashflows_acquisition_cost_BE` | `acquisition_cost` | be | aggregate / policy-month |
+| `cashflows_acquisition_cost_MC` | `acquisition_cost` | mc | aggregate / policy-month |
+| `cashflows_acquisition_expense_BE` | `acquisition_expense` | be | aggregate / policy-month |
+| `cashflows_acquisition_expense_MC` | `acquisition_expense` | mc | aggregate / policy-month |
+| `cashflows_asset_share_if_BE` | `asset_share_if` | be | aggregate / policy-month |
+| `cashflows_asset_share_if_MC` | `asset_share_if` | mc | aggregate / policy-month |
+| `cashflows_asset_shares_if_BE` | `asset_shares_if` | be | aggregate / policy-month |
+| `cashflows_benefit_outgo_BE` | `benefit_outgo` | be | aggregate / policy-month |
+| `cashflows_benefit_outgo_MC` | `benefit_outgo` | mc | aggregate / policy-month |
+| `cashflows_bonus_cost_if_BE` | `bonus_cost_if` | be | aggregate / policy-month |
+| `cashflows_bonus_cost_if_MC` | `bonus_cost_if` | mc | aggregate / policy-month |
+| `cashflows_bonus_fund_cost_if_BE` | `bonus_fund_cost_if` | be | aggregate / policy-month |
+| `cashflows_bonus_fund_cost_if_MC` | `bonus_fund_cost_if` | mc | aggregate / policy-month |
+| `cashflows_bonus_vesting_if_BE` | `bonus_vesting_if` | be | aggregate / policy-month |
+| `cashflows_bonus_vesting_if_MC` | `bonus_vesting_if` | mc | aggregate / policy-month |
+| `cashflows_capital_if_BE` | `capital_if` | be | aggregate / policy-month |
+| `cashflows_capital_increase_BE` | `capital_increase` | be | aggregate / policy-month |
+| `cashflows_capital_interest_BE` | `capital_interest` | be | aggregate / policy-month |
+| `cashflows_capital_pp_BE` | `capital_pp` | be | aggregate / policy-month |
+| `cashflows_claim_expense_outgo_BE` | `claim_expense_outgo` | be | aggregate / policy-month |
+| `cashflows_claim_expense_outgo_MC` | `claim_expense_outgo` | mc | aggregate / policy-month |
+| `cashflows_commission_BE` | `commission` | be | aggregate / policy-month |
+| `cashflows_commission_MC` | `commission` | mc | aggregate / policy-month |
+| `cashflows_contingency_appropriation_BE` | `contingency_appropriation` | be | aggregate / policy-month |
+| `cashflows_death_outgo_BE` | `death_outgo` | be | aggregate / policy-month |
+| `cashflows_death_outgo_MC` | `death_outgo` | mc | aggregate / policy-month |
+| `cashflows_distributable_discounted_BE` | `distributable_discounted` | be | aggregate / policy-month |
+| `cashflows_distributable_profit_BE` | `distributable_profit` | be | aggregate / policy-month |
+| `cashflows_end_net_BE` | `end_net` | be | aggregate / policy-month |
+| `cashflows_end_net_MC` | `end_net` | mc | aggregate / policy-month |
+| `cashflows_estate_BE` | `estate` | be | aggregate / policy-month |
+| `cashflows_expense_outgo_BE` | `expense_outgo` | be | aggregate / policy-month |
+| `cashflows_expense_outgo_MC` | `expense_outgo` | mc | aggregate / policy-month |
+| `cashflows_fund_assets_BE` | `fund_assets` | be | aggregate / policy-month |
+| `cashflows_fund_cost_total_BE` | `fund_cost_total` | be | aggregate / policy-month |
+| `cashflows_fund_identity_BE` | `fund_identity` | be | aggregate / policy-month |
+| `cashflows_liability_if_BE` | `liability_if` | be | aggregate / policy-month |
+| `cashflows_liability_if_MC` | `liability_if` | mc | aggregate / policy-month |
+| `cashflows_liability_pp_BE` | `liability_pp` | be | aggregate / policy-month |
+| `cashflows_liability_pp_MC` | `liability_pp` | mc | aggregate / policy-month |
+| `cashflows_liability_summed_BE` | `liability_summed` | be | aggregate / policy-month |
+| `cashflows_liability_summed_MC` | `liability_summed` | mc | aggregate / policy-month |
+| `cashflows_lives_serviced_BE` | `lives_serviced` | be | aggregate / policy-month |
+| `cashflows_lives_serviced_MC` | `lives_serviced` | mc | aggregate / policy-month |
+| `cashflows_maintenance_expense_BE` | `maintenance_expense` | be | aggregate / policy-month |
+| `cashflows_maintenance_expense_MC` | `maintenance_expense` | mc | aggregate / policy-month |
+| `cashflows_maturity_outgo_BE` | `maturity_outgo` | be | aggregate / policy-month |
+| `cashflows_maturity_outgo_MC` | `maturity_outgo` | mc | aggregate / policy-month |
+| `cashflows_net_outgo_BE` | `net_outgo` | be | aggregate / policy-month |
+| `cashflows_net_outgo_MC` | `net_outgo` | mc | aggregate / policy-month |
+| `cashflows_ph_distribution_BE` | `ph_distribution` | be | aggregate / policy-month |
+| `cashflows_premium_income_BE` | `premium_income` | be | aggregate / policy-month |
+| `cashflows_premium_income_MC` | `premium_income` | mc | aggregate / policy-month |
+| `cashflows_profit_after_appropriation_BE` | `profit_after_appropriation` | be | aggregate / policy-month |
+| `cashflows_profit_after_tax_BE` | `profit_after_tax` | be | aggregate / policy-month |
+| `cashflows_profit_before_tax_BE` | `profit_before_tax` | be | aggregate / policy-month |
+| `cashflows_profit_transfer_BE` | `profit_transfer` | be | aggregate / policy-month |
+| `cashflows_pup_rb_stock_BE` | `pup_rb_stock` | be | aggregate / policy-month |
+| `cashflows_pup_rb_stock_MC` | `pup_rb_stock` | mc | aggregate / policy-month |
+| `cashflows_pup_sa_stock_BE` | `pup_sa_stock` | be | aggregate / policy-month |
+| `cashflows_pup_sa_stock_MC` | `pup_sa_stock` | mc | aggregate / policy-month |
+| `cashflows_res_close_held_BE` | `res_close_held` | be | aggregate / policy-month |
+| `cashflows_res_interest_BE` | `res_interest` | be | aggregate / policy-month |
+| `cashflows_res_open_held_BE` | `res_open_held` | be | aggregate / policy-month |
+| `cashflows_rsm_if_BE` | `rsm_if` | be | aggregate / policy-month |
+| `cashflows_rsm_pp_BE` | `rsm_pp` | be | aggregate / policy-month |
+| `cashflows_sh_transfer_fund_BE` | `sh_transfer_fund` | be | aggregate / policy-month |
+| `cashflows_sh_transfer_if_BE` | `sh_transfer_if` | be | aggregate / policy-month |
+| `cashflows_sh_transfer_if_MC` | `sh_transfer_if` | mc | aggregate / policy-month |
+| `cashflows_shareholder_guarantee_cost_BE` | `shareholder_guarantee_cost` | be | aggregate / policy-month |
+| `cashflows_shareholder_tax_BE` | `shareholder_tax` | be | aggregate / policy-month |
+| `cashflows_start_interest_BE` | `start_interest` | be | aggregate / policy-month |
+| `cashflows_start_interest_MC` | `start_interest` | mc | aggregate / policy-month |
+| `cashflows_start_net_BE` | `start_net` | be | aggregate / policy-month |
+| `cashflows_start_net_MC` | `start_net` | mc | aggregate / policy-month |
+| `cashflows_surplus_arising_BE` | `surplus_arising` | be | aggregate / policy-month |
+| `cashflows_surplus_expense_BE` | `surplus_expense` | be | aggregate / policy-month |
+| `cashflows_surplus_flooring_BE` | `surplus_flooring` | be | aggregate / policy-month |
+| `cashflows_surplus_investment_BE` | `surplus_investment` | be | aggregate / policy-month |
+| `cashflows_surplus_maturity_BE` | `surplus_maturity` | be | aggregate / policy-month |
+| `cashflows_surplus_mortality_BE` | `surplus_mortality` | be | aggregate / policy-month |
+| `cashflows_surplus_residual_BE` | `surplus_residual` | be | aggregate / policy-month |
+| `cashflows_surplus_surrender_BE` | `surplus_surrender` | be | aggregate / policy-month |
+| `cashflows_surplus_transfer_BE` | `surplus_transfer` | be | aggregate / policy-month |
+| `cashflows_surrender_outgo_BE` | `surrender_outgo` | be | aggregate / policy-month |
+| `cashflows_surrender_outgo_MC` | `surrender_outgo` | mc | aggregate / policy-month |
+| `cashflows_tax_loss_bf_BE` | `tax_loss_bf` | be | aggregate / policy-month |
+| `cashflows_tax_loss_cf_BE` | `tax_loss_cf` | be | aggregate / policy-month |
+| `cashflows_tax_relief_used_BE` | `tax_relief_used` | be | aggregate / policy-month |
+| `cashflows_taxable_profit_BE` | `taxable_profit` | be | aggregate / policy-month |
+| `cashflows_vested_bonus_if_BE` | `vested_bonus_if` | be | aggregate / policy-month |
+| `cashflows_vested_bonus_if_MC` | `vested_bonus_if` | mc | aggregate / policy-month |
+| `cashflows_vif_traditional_BE` | `vif_traditional` | be | aggregate / policy-month |
+| `MCEV_anw_MC` | `anw` | mc | aggregate / policy-month |
+| `MCEV_capital_expense_MC` | `capital_expense` | mc | aggregate / policy-month |
+| `MCEV_capital_movement_MC` | `capital_movement` | mc | aggregate / policy-month |
+| `MCEV_capital_movement_disc_MC` | `capital_movement_disc` | mc | aggregate / policy-month |
+| `MCEV_capital_rf_return_MC` | `capital_rf_return` | mc | aggregate / policy-month |
+| `MCEV_capital_rf_return_disc_MC` | `capital_rf_return_disc` | mc | aggregate / policy-month |
+| `MCEV_capital_rf_tax_MC` | `capital_rf_tax` | mc | aggregate / policy-month |
+| `MCEV_crnhr_MC` | `crnhr` | mc | aggregate / policy-month |
+| `MCEV_crnhr_disc_MC` | `crnhr_disc` | mc | aggregate / policy-month |
+| `MCEV_crnhr_flow_MC` | `crnhr_flow` | mc | aggregate / policy-month |
+| `MCEV_direct_disc_MC` | `direct_disc` | mc | aggregate / policy-month |
+| `MCEV_direct_flow_MC` | `direct_flow` | mc | aggregate / policy-month |
+| `MCEV_direct_value_MC` | `direct_value` | mc | aggregate / policy-month |
+| `MCEV_frictional_cost_MC` | `frictional_cost` | mc | aggregate / policy-month |
+| `MCEV_frictional_disc_MC` | `frictional_disc` | mc | aggregate / policy-month |
+| `MCEV_frictional_flow_MC` | `frictional_flow` | mc | aggregate / policy-month |
+| `MCEV_mc_guarantee_cost_MC` | `mc_guarantee_cost` | mc | aggregate / policy-month |
+| `MCEV_mcev_before_tvog_MC` | `mcev_before_tvog` | mc | aggregate / policy-month |
+| `MCEV_mcev_capital_MC` | `mcev_capital` | mc | aggregate / policy-month |
+| `MCEV_mcev_transfer_MC` | `mcev_transfer` | mc | aggregate / policy-month |
+| `MCEV_mcev_transfer_after_tax_MC` | `mcev_transfer_after_tax` | mc | aggregate / policy-month |
+| `MCEV_mcev_transfer_tax_MC` | `mcev_transfer_tax` | mc | aggregate / policy-month |
+| `MCEV_nh_driver_MC` | `nh_driver` | mc | aggregate / policy-month |
+| `MCEV_nh_requirement_MC` | `nh_requirement` | mc | aggregate / policy-month |
+| `MCEV_pv_capital_movements_MC` | `pv_capital_movements` | mc | aggregate / policy-month |
+| `MCEV_pv_capital_rf_return_MC` | `pv_capital_rf_return` | mc | aggregate / policy-month |
+| `MCEV_pvfp_MC` | `pvfp` | mc | aggregate / policy-month |
+| `MCEV_pvfp_flow_MC` | `pvfp_flow` | mc | aggregate / policy-month |
+| `MCEV_vif_before_tvog_MC` | `vif_before_tvog` | mc | aggregate / policy-month |
+| `MCEV_vnb_before_tvog_MC` | `vnb_before_tvog` | mc | aggregate / policy-month |
+| `time_bonus_vests` | `bonus_vests` | - | aggregate / policy-month |
+| `time_in_projection` | `in_projection` | - | aggregate / policy-month |
+| `time_maturity` | `maturity` | - | aggregate / policy-month |
+| `time_premium_due` | `premium_due` | - | aggregate / policy-month |
+| `policy_month` | `policy_month` | - | seriatim step 0 |
+| `reserve` | `reserve_pp` | - | seriatim step 0 |
+| `raw_gpv` | `res_raw_pp` | - | seriatim step 0 |
+| `reserve_floor_code` | `reserve_floor_code` | - | seriatim step 0 |
+| `surrender_value` | `sv_pp` | be | seriatim step 0 |
+| `sv_binding` | `sv_binding` | be | seriatim step 0 |
+| `asset_share` | `as_close` | be | seriatim step 0 |
+| `bel` | `liability_pp` | be | seriatim step 0 |
+| `mc_liability` | `liability_pp` | mc | seriatim step 0 |
+| `required_margin` | `rsm_pp` | - | seriatim step 0 |
+| `capital_held` | `capital_pp` | - | seriatim step 0 |
+| `traditional_vif` | `vif_traditional` | - | seriatim step 0 |
+| `pvfp` | `pvfp` | - | seriatim step 0 |
+| `frictional_cost` | `frictional_cost` | - | seriatim step 0 |
+| `crnhr` | `crnhr` | - | seriatim step 0 |
+| `vif_before_tvog` | `vif_before_tvog` | - | seriatim step 0 |
+| `mcev_before_tvog` | `mcev_before_tvog` | - | seriatim step 0 |
+| `vnb_before_tvog` | `vnb_before_tvog` | - | seriatim step 0 |
+| `sum_at_risk` | `sar_pp` | - | seriatim step 0 |
+| `annualised_premium` | `annualised_premium` | - | seriatim step 0 |
+| `sum_assured` | `sum_assured` | - | seriatim step 0 |
+| `ssv_first_special_step` | `ssv_first_special_step` | be | seriatim step 0 |
+| `vested_bonus` | `rb_vested` | be | seriatim step 0 |
+| `time_in_projection` | `in_projection` | - | seriatim step 0 |
+| `time_premium_due` | `premium_due` | - | seriatim step 0 |
+| `time_bonus_vests` | `bonus_vests` | - | seriatim step 0 |
+| `time_maturity` | `maturity` | - | seriatim step 0 |
+| `payout_ratio` | `payout_ratio` | be | seriatim step 0 |
+| `cost_of_guarantee` | `cost_of_guarantee` | be | seriatim step 0 |
+| `cost_of_smoothing` | `cost_of_smoothing` | be | seriatim step 0 |
+| `ifrs17_fcf` | `i17_fcf` | - | seriatim step 0 |
+| `ifrs17_risk_adjustment` | `risk_adjustment` | - | seriatim step 0 |
+| `ifrs17_recognition_margin` | `recognition_margin` | - | seriatim step 0 |
+| `ifrs17_csm` | `csm` | - | seriatim step 0 |
+| `ifrs17_loss_component` | `loss_component` | - | seriatim step 0 |
+| `ifrs17_profitability_code` | `profitability_code` | - | seriatim step 0 |
+
+Book ratio columns (held numerator / eligible lives; sign shown):
+
+| Output | Numerator | Denominator | Basis | Sign |
+|---|---|---|---|---|
+| `cashflows_liability_pp_reserving` | `liability_if` | `in_force_end` | reserving | 1 |
+| `cashflows_res_raw_pp_reserving` | `res_raw_if` | `res_in_force` | reserving | 1 |
+| `cashflows_reserve_pp_reserving` | `res_held_if` | `res_in_force` | reserving | 1 |
+| `cashflows_capital_pp_BE` | `capital_if` | `pf_in_force` | be | 1 |
+| `cashflows_liability_pp_BE` | `liability_if` | `in_force_end` | be | 1 |
+| `cashflows_liability_pp_MC` | `liability_if` | `in_force_end` | mc | 1 |
+| `cashflows_rsm_pp_BE` | `rsm_if` | `pf_in_force` | be | 1 |
+
 ## TERM
 
 | Output | Source | Basis | Role / step |
@@ -924,6 +1184,42 @@ Book ratio columns (held numerator / eligible lives; sign shown):
 ### IFRS17_rollforward.parquet
 
 `Product`, `portfolio`, `cohort`, `profitability`, `csm_opening`, `loss_component_opening`, `ri_csm_opening`, `loss_recovery_component_opening`, `csm_new_business`, `loss_component_new_business`, `ri_csm_new_business`, `loss_recovery_component_new_business`, `csm_interest`, `loss_component_interest`, `ri_csm_interest`, `loss_recovery_component_interest`, `csm_experience`, `loss_component_experience`, `ri_csm_experience`, `loss_recovery_component_experience`, `csm_assumptions`, `loss_component_assumptions`, `ri_csm_assumptions`, `loss_recovery_component_assumptions`, `csm_release`, `loss_component_release`, `ri_csm_release`, `loss_recovery_component_release`, `csm_closing`, `loss_component_closing`, `ri_csm_closing`, `loss_recovery_component_closing`, `bel_current`, `ra_current`, `ri_bel_current`, `ri_ra_current`, `provided_coverage_units`, `future_coverage_units`, `release_fraction`, `released_outflows`, `future_outflows`, `loss_release_fraction`
+
+## PARTICIPATING capital reporting tables
+
+### PARTICIPATING_StressCapital_aggregate_output.parquet
+
+`Projection_Step`, `capital_mortality_level`, `capital_mortality_catastrophe`, `capital_lapse_up`, `capital_lapse_down`, `capital_expense_level`, `capital_expense_inflation`, `capital_equity`, `capital_interest_up`, `capital_interest_down`, `capital_module_mortality`, `capital_module_discontinuance`, `capital_module_expense`, `capital_module_equity`, `capital_module_interest`, `capital_undiversified_full`, `capital_diversified_full`, `capital_diversification_benefit_full`, `capital_undiversified_nonhedgeable`, `capital_diversified_nonhedgeable`, `capital_diversification_benefit_nonhedgeable`, `capital_undiversified_nonfinancial`, `capital_diversified_nonfinancial`, `capital_diversification_benefit_nonfinancial`, `diversified_capital`, `combined_capital`, `operational_risk`, `total_capital`, `cost_of_capital`, `pv_cost_of_capital`
+
+### PARTICIPATING_StressCapital_seriatim_output.parquet
+
+`Policy_Number`, `capital_mortality_level`, `capital_mortality_catastrophe`, `capital_lapse_up`, `capital_lapse_down`, `capital_expense_level`, `capital_expense_inflation`, `capital_equity`, `capital_interest_up`, `capital_interest_down`, `capital_module_mortality`, `capital_module_discontinuance`, `capital_module_expense`, `capital_module_equity`, `capital_module_interest`, `capital_undiversified_full`, `capital_diversified_full`, `capital_diversification_benefit_full`, `capital_undiversified_nonhedgeable`, `capital_diversified_nonhedgeable`, `capital_diversification_benefit_nonhedgeable`, `capital_undiversified_nonfinancial`, `capital_diversified_nonfinancial`, `capital_diversification_benefit_nonfinancial`, `diversified_capital`, `combined_capital`, `operational_risk`, `total_capital`, `cost_of_capital`, `pv_cost_of_capital`, `liability_Base`, `liability_mortality_level`, `liability_mortality_catastrophe`, `liability_lapse_up`, `liability_lapse_down`, `liability_expense_level`, `liability_expense_inflation`, `liability_equity`, `liability_interest_up`, `liability_interest_down`
+
+### cases_impact.parquet
+
+`Product`, `Case`, `combined_capital`, `operational_risk`, `total_capital`, `cost_of_capital`, `pv_cost_of_capital`, `combined_capital_change`, `operational_risk_change`, `total_capital_change`, `cost_of_capital_change`, `pv_cost_of_capital_change`, `combined_capital_change_pct`, `operational_risk_change_pct`, `total_capital_change_pct`, `cost_of_capital_change_pct`, `pv_cost_of_capital_change_pct`
+
+## PARTICIPATING measurement reporting tables
+
+### PARTICIPATING_Base_aggregate_output.parquet
+
+`IFRS17_acquisition`, `IFRS17_bel_current`, `IFRS17_bel_locked`, `IFRS17_claim_expense`, `IFRS17_claims`, `IFRS17_coverage_units`, `IFRS17_csm`, `IFRS17_csm_accretion_rate`, `IFRS17_csm_release`, `IFRS17_entity_share`, `IFRS17_finance_expense`, `IFRS17_fulfilment_cashflow`, `IFRS17_i17_fcf`, `IFRS17_i17_fcf_unwind`, `IFRS17_insurance_revenue`, `IFRS17_investment_component`, `IFRS17_loss_component`, `IFRS17_lrc`, `IFRS17_maintenance`, `IFRS17_nf_requirement`, `IFRS17_premiums`, `IFRS17_pv_acquisition`, `IFRS17_pv_claims`, `IFRS17_pv_coverage_units`, `IFRS17_pv_maintenance`, `IFRS17_pv_premiums`, `IFRS17_pv_recoveries`, `IFRS17_ra_charge`, `IFRS17_ra_current`, `IFRS17_ra_locked`, `IFRS17_ra_release`, `IFRS17_ra_unwind`, `IFRS17_ri_bel_current`, `IFRS17_ri_bel_locked`, `IFRS17_ri_cashflow`, `IFRS17_ri_premiums`, `IFRS17_ri_ra_current`, `IFRS17_ri_ra_locked`, `IFRS17_ri_recoveries`, `IFRS17_service_expense`, `IFRS17_service_result`, `IFRS17_underlying_items`, `IFRS17_variable_fee`, `IFRS17_variable_fee_change`
+
+### PARTICIPATING_Base_seriatim_output.parquet
+
+`Policy_Number`, `policy_month`, `reserve`, `raw_gpv`, `reserve_floor_code`, `surrender_value`, `sv_binding`, `asset_share`, `bel`, `mc_liability`, `required_margin`, `capital_held`, `traditional_vif`, `pvfp`, `frictional_cost`, `crnhr`, `vif_before_tvog`, `mcev_before_tvog`, `vnb_before_tvog`, `sum_at_risk`, `annualised_premium`, `sum_assured`, `ssv_first_special_step`, `vested_bonus`, `time_in_projection`, `time_premium_due`, `time_bonus_vests`, `time_maturity`, `payout_ratio`, `cost_of_guarantee`, `cost_of_smoothing`, `ifrs17_fcf`, `ifrs17_risk_adjustment`, `ifrs17_recognition_margin`, `ifrs17_csm`, `ifrs17_loss_component`, `ifrs17_profitability_code`
+
+### PARTICIPATING_IFRS17_group_output.parquet
+
+`portfolio`, `cohort`, `profitability`, `premiums`, `claims`, `acquisition`, `maintenance`, `claim_expense`, `coverage_units`, `ri_premiums`, `ri_recoveries`, `fulfilment_cashflow`, `ri_cashflow`, `bel_current`, `ra_current`, `ri_bel_current`, `ri_ra_current`, `bel_locked`, `ra_locked`, `ri_bel_locked`, `ri_ra_locked`, `pv_claims`, `pv_premiums`, `pv_acquisition`, `pv_maintenance`, `pv_recoveries`, `pv_coverage_units`, `csm_accretion_rate`, `underlying_items`, `entity_share`, `variable_fee`, `coverage_units_total`, `recognition_bel`, `recognition_ra`, `recognition_fcf`, `csm_at_recognition`, `loss_component`, `csm_interest`, `ri_csm_at_recognition`, `loss_recovery_component`, `ri_csm_interest`, `policies`
+
+### PARTICIPATING_IFRS17_policy_output.parquet
+
+`Policy_Number`, `start`, `portfolio`, `cohort`, `profitability`, `recognised_new_business`, `recognised`, `premiums`, `claims`, `acquisition`, `maintenance`, `claim_expense`, `coverage_units`, `ri_premiums`, `ri_recoveries`, `fulfilment_cashflow`, `ri_cashflow`, `bel_current`, `ra_current`, `ri_bel_current`, `ri_ra_current`, `bel_locked`, `ra_locked`, `ri_bel_locked`, `ri_ra_locked`, `pv_claims`, `pv_premiums`, `pv_acquisition`, `pv_maintenance`, `pv_recoveries`, `pv_coverage_units`, `csm_accretion_rate`, `underlying_items`, `entity_share`, `variable_fee`, `coverage_units_total`, `recognition_bel`, `recognition_ra`, `recognition_fcf`, `csm_at_recognition`, `loss_component`, `csm_interest`, `ri_csm_at_recognition`, `loss_recovery_component`, `ri_csm_interest`
+
+### cases_impact.parquet
+
+`Product`, `Case`, `bel_current`, `ra_current`, `csm_at_recognition`, `loss_component`, `ri_bel_current`, `ri_ra_current`, `ri_csm_at_recognition`, `loss_recovery_component`, `bel_current_change`, `ra_current_change`, `csm_at_recognition_change`, `loss_component_change`, `ri_bel_current_change`, `ri_ra_current_change`, `ri_csm_at_recognition_change`, `loss_recovery_component_change`, `bel_current_change_pct`, `ra_current_change_pct`, `csm_at_recognition_change_pct`, `loss_component_change_pct`, `ri_bel_current_change_pct`, `ri_ra_current_change_pct`, `ri_csm_at_recognition_change_pct`, `loss_recovery_component_change_pct`
 
 Capital risk labels come from the selected stress set and can include morbidity
 for riders. The tables above show the public Term and UNIT_LINKED demos.

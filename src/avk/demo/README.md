@@ -136,6 +136,13 @@ subset is not a claim of full or current regulatory compliance.
 
 ## Output conventions
 
+The participating endowment demo prices the random contracts from their
+modal premium and benefit schedules. Its invented pricing and retrospective
+asset-share assumptions are described in [Participating endowment](../../../docs/products/participating.md#demo).
+The generated static and dynamic path configurations both write
+`PARTICIPATING_supportability.csv`. The dynamic configuration also writes
+`PARTICIPATING_actions.csv`.
+
 Positive IFRS BEL means a liability; the valuation MCEV BEL has the opposite
 cashflow sign. Capital, RA, CSM and direct loss are nonnegative. Reinsurance RA
 may be negative. Blank aggregate per-policy ratios after all eligible lives

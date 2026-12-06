@@ -1,23 +1,29 @@
 # Invented demo saved results
 
-These are aggregates and reporting tables from seeded, invented inputs. No
-policy book or seriatim output is stored. The project maintainers must approve any change to the saved results.
+These are aggregates and reporting tables from seeded, invented inputs.
+PARTICIPATING also saves policy-level results for valuation, stress capital and
+IFRS 17 measurement at 10k. The project
+maintainers must approve any change to the saved results.
 
 From the project root, regenerate only with:
 
     uv run python -m avk.testing.demo tests/saved/demo /tmp/avk-demo-results
 
-The command runs all five products and valuation, cases, stress capital, IFRS
-measurement and roll-forward at 10k and 100k, seed 209. CSV outputs become
+With no filters the command runs Term, the three riders and Credit Life for
+valuation, cases, stress capital, IFRS measurement and roll-forward at 10k and
+100k, seed 209. Select `--products UNIT_LINKED` or `--products PARTICIPATING`
+to capture those products in their supported regression modes. CSV outputs become
 lossless Zstandard Parquet files. MANIFEST.json records every column class;
 all comparisons use avk.testing.parity, with no local tolerance constants.
+To refresh only the 10k PARTICIPATING valuation tables, select
+`--counts 10000 --products PARTICIPATING --modes valuation`.
 For rate columns ending in `_change_pct`, parity accepts the larger of the
 1e-12 relative tolerance and 1e-10 percentage points. Small percentage changes
 can magnify rounding error in relative comparisons. A difference of 1e-10
 percentage points corresponds to a 1e-12 relative movement in the underlying amounts.
 
-The default suite runs 25 10k regressions; the slow group adds all 25 100k paths
-and a 100k byte comparison across batch sizes 1024/8192 and threads 1/4.
+The default suite runs the supported 10k regression modes. The slow group adds
+100k regressions and compares bytes across batch sizes 1024/8192 and threads 1/4.
 The byte check covers every CSV, including seriatim, without storing seriatim.
 
     uv run pytest tests/regression/test_demo_suite.py tests/regression/test_demo_guards.py

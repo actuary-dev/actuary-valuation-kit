@@ -22,19 +22,20 @@ from avk.model.measures.stress import (
     immediate,
     operational,
     revaluation,
+    stress_modules,
 )
 from avk.outputs.names import file_name
 from avk.outputs.sinks import CsvSink
 from avk.products.diagnostics import ProjectionRecorder
 from avk.products.registry import ProductFactory
-from avk.runs.capital_settings import discount_curve
+from avk.runs.capital_settings import CapitalSettings, discount_curve
 from avk.runs.cases import case_parameters
 from avk.runs.check import CheckReport, check, run_factory
 from avk.runs.compile import product_ir, product_kernel
 from avk.runs.context import RunContext, RunResult
 from avk.runs.registry import RunType
 from avk.runs.valuation import _label, _write_dumps
-from avk.runtime.errors import OutputError
+from avk.runtime.errors import ConfigError, OutputError
 
 # Policy grids held at once by a capital run (base sources plus each revaluation's BEL).
 CHUNK_BYTES = 512 * 1024 * 1024
@@ -46,6 +47,25 @@ METRICS = {
     "cost_of_capital": "cost_of_capital",
     "pv_cost_of_capital": "pv_cost_of_capital",
 }
+SCOPE_METRICS = ("undiversified", "diversified", "diversification_benefit")
+
+
+def _scope_measures(
+    settings: CapitalSettings, modules: dict[str, Array], full: Array
+) -> dict[str, Array]:
+    output = {}
+    for scope, indices in settings.scopes:
+        stack = np.stack([modules[settings.labels[i]] for i in indices], axis=-1)
+        undiversified = stack.sum(axis=-1)
+        diversified = (
+            full
+            if scope == "full"
+            else combine(stack, settings.correlation[np.ix_(indices, indices)], 0)["diversified"]
+        )
+        output[f"undiversified_{scope}"] = undiversified
+        output[f"diversified_{scope}"] = diversified
+        output[f"diversification_benefit_{scope}"] = undiversified - diversified
+    return output
 
 
 @dataclass
@@ -169,6 +189,16 @@ class StressCapital(RunType):
         begun = time.perf_counter()
         report = check(ctx.config, root=ctx.root, dump_inputs=ctx.diagnostics)
         products = report.products or {ctx.config.products_to_run[0]: report}
+        if ctx.write_policy_capital and (
+            len(products) != 1
+            or run_factory(next(iter(products.values())).config).policy_capital_output is None
+            or report.capital_settings is None
+            or not {"nonfinancial", "nonhedgeable"} <= dict(report.capital_settings.scopes).keys()
+        ):
+            raise ConfigError(
+                "Policy capital export requires a single supported product and nonfinancial "
+                "and nonhedgeable scopes"
+            )
         kernels = {
             code: _capital_kernel(
                 run_factory(child.config), child.config.device, ctx.diagnostics is None
@@ -193,7 +223,8 @@ class StressCapital(RunType):
                     portfolio.premiums = portfolio.premiums + totals.premiums
                     portfolio.bel = portfolio.bel + totals.bel
                     portfolio.rates = totals.rates
-                    rows.append(self._impact(code, totals.measures))
+                    step = run_factory(child.config).capital_step
+                    rows.append(self._impact(code, totals.measures, step))
             settings = report.capital_settings
             if settings is not None:
                 if len(products) > 1:
@@ -263,9 +294,9 @@ class StressCapital(RunType):
         )
 
     @staticmethod
-    def _impact(code: str, totals: dict[str, Array]) -> dict[str, str | float]:
+    def _impact(code: str, totals: dict[str, Array], step: int = 1) -> dict[str, str | float]:
         metrics = {
-            METRICS[r]: float(totals[r][1])
+            METRICS[r]: float(totals[r][step])
             for r in ("combined", "operational", "total", "cost_of_capital", "pv_cost_of_capital")
         }
         return {"Product": code, "Case": "StressCapital", **metrics}
@@ -282,6 +313,7 @@ class StressCapital(RunType):
         months, policies = base.config.projection_term * 12, base.points.frame.height
         settings = report.capital_settings
         factory = run_factory(base.config)
+        step = factory.capital_step
         names = _columns(kernel, factory, settings is not None)
         rates = None
         if settings is not None:
@@ -322,11 +354,29 @@ class StressCapital(RunType):
                         },
                     )
         risks = list(dict.fromkeys(stress.risk for stress in report.stresses))
-        lapse_risks = [r for r in risks if r.casefold() in ("lapse up", "lapse down", "mass lapse")]
+        modules = settings.modules if settings else ()
+        lapse_risks = (
+            []
+            if modules
+            else [r for r in risks if r.casefold() in ("lapse up", "lapse down", "mass lapse")]
+        )
         if lapse_risks:
             risks.append("lapse")
+        risks.extend(f"module_{name}" for name, _, _ in modules)
+        if settings is not None:
+            risks.extend(
+                f"{metric}_{scope}" for scope, _ in settings.scopes for metric in SCOPE_METRICS
+            )
         totals = {risk: np.zeros(months) for risk in risks}
         slices: dict[str, list[Array]] = {risk: [] for risk in risks}
+        revaluations = [
+            case.name
+            for stress, case in zip(report.stresses, report.cases, strict=True)
+            if stress.method == "revaluation"
+        ]
+        liabilities: dict[str, list[Array]] = (
+            {name: [] for name in ("Base", *revaluations)} if modules else {}
+        )
         measures: dict[str, Array] = {}
         measure_slices: dict[str, list[Array]] = {}
         if settings is not None:
@@ -348,11 +398,6 @@ class StressCapital(RunType):
             folder = ctx.diagnostics / code
             folder.mkdir(parents=True, exist_ok=True)
             diagnostic = folder / "stress_capital.csv"
-        revaluations = [
-            case.name
-            for stress, case in zip(report.stresses, report.cases, strict=True)
-            if stress.method not in ("mass_lapse", "catastrophe")
-        ]
         # Diagnostic batches carry every kernel column, so they keep one block per call.
         chunk = BLOCK * (
             1 if recorders else _blocks_per_call(len(names) + len(revaluations), months)
@@ -416,19 +461,24 @@ class StressCapital(RunType):
                 )
             if lapse_risks:
                 capital["lapse"] = np.maximum.reduce([capital[r] for r in lapse_risks])
+            by_module = stress_modules(capital, modules)
+            capital.update({f"module_{name}": value for name, value in by_module.items()})
             measured: dict[str, Array] = {}
             if settings is not None:
+                bel = -grid["bel"] if factory.capital_bel_sign == -1 else grid["bel"]
                 if settings.aggregation == "policy":
+                    combined = by_module if modules else capital
                     measured.update(
                         combine(
-                            np.stack([capital[r] for r in settings.labels], axis=-1),
+                            np.stack([combined[r] for r in settings.labels], axis=-1),
                             settings.correlation,
                             settings.floor,
                         )
                     )
+                    capital.update(_scope_measures(settings, by_module, measured["diversified"]))
                     measured["operational"] = operational(
                         grid["premium_income"],
-                        grid["bel"],
+                        bel,
                         settings.premium_charge,
                         settings.bel_charge,
                     )
@@ -441,17 +491,21 @@ class StressCapital(RunType):
                     portfolio_premiums = portfolio_premiums + np.nansum(
                         grid["premium_income"], axis=0
                     )
-                    portfolio_bel = portfolio_bel + np.nansum(grid["bel"], axis=0)
+                    portfolio_bel = portfolio_bel + np.nansum(bel, axis=0)
             ids = base.points.frame["Policy_Number"][lo:hi].cast(pl.String).to_numpy()
             # Undefined (0/0) expired-policy tails stay NaN in the policy grids, as in the old
             # model, and every reduction skips them. Those months carry no in-force, so the
             # skipped cells hold no capital under either aggregation method.
             for risk, values in capital.items():
                 totals[risk] = totals[risk] + np.nansum(values, axis=0)
-                slices[risk].append(values[:, 1].copy())
+                slices[risk].append(values[:, step].copy())
             for metric, values in measured.items():
                 measures[metric] = measures[metric] + np.nansum(values, axis=0)
-                measure_slices[metric].append(values[:, 1].copy())
+                measure_slices[metric].append(values[:, step].copy())
+            if liabilities:
+                liabilities["Base"].append(grid["bel_pp"][:, step].copy())
+                for name in revaluations:
+                    liabilities[name].append(chunk_shocked[name][rows, step].copy())
             if diagnostic is not None:
                 _diagnostic(
                     diagnostic, {f"capital_{r}": v for r, v in capital.items()}, ids, months, lo > 0
@@ -482,19 +536,29 @@ class StressCapital(RunType):
             file_name(code, "StressCapital", "aggregate_output"),
             _capital_frame(totals, measures),
         )
-        seriatim = sink.write_table(
-            file_name(code, "StressCapital", "seriatim_output"),
-            pl.DataFrame(
-                {
-                    "Policy_Number": base.points.frame["Policy_Number"],
-                    **{f"capital_{r}": np.concatenate(v) for r, v in slices.items()},
-                    **{METRICS[m]: np.concatenate(v) for m, v in measure_slices.items()},
-                }
-            ),
+        policy = pl.DataFrame(
+            {
+                "Policy_Number": base.points.frame["Policy_Number"],
+                **{f"capital_{r}": np.concatenate(v) for r, v in slices.items()},
+                **{METRICS[m]: np.concatenate(v) for m, v in measure_slices.items()},
+                **{f"liability_{name}": np.concatenate(v) for name, v in liabilities.items()},
+            }
         )
+        seriatim = sink.write_table(file_name(code, "StressCapital", "seriatim_output"), policy)
+        files = [aggregate, seriatim]
+        if ctx.write_policy_capital:
+            assert factory.policy_capital_output is not None
+            files.append(
+                sink.write_table(
+                    factory.policy_capital_output,
+                    policy.select(
+                        "Policy_Number",
+                        pl.col("capital_diversified_nonfinancial").alias("Nonfinancial_Capital"),
+                        pl.col("capital_diversified_nonhedgeable").alias("Nonhedgeable_Capital"),
+                    ),
+                )
+            )
         if ctx.diagnostics is not None:
             for name, recorder in recorders.items():
                 _write_dumps(ctx.diagnostics / name / code, recorder.dumps())
-        return [aggregate, seriatim], _CapitalTotals(
-            totals, measures, portfolio_premiums, portfolio_bel, rates
-        )
+        return files, _CapitalTotals(totals, measures, portfolio_premiums, portfolio_bel, rates)

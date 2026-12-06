@@ -45,7 +45,13 @@ def configure_rollforward(cfg: RunConfig) -> tuple[RunConfig, str | None]:
     registry = ProductRegistry.default()
     factories = [registry.for_code(code) for code in cfg.products_to_run]
     policy_names = {name for f in factories for name in (f.policy_table, *f.companion_tables)}
-    if set(opening["Policy_Data"]) != policy_names or set(opening.get("Tables", {})) & policy_names:
+    allowed_policy_names = policy_names | {
+        name for f in factories for name in f.optional_companion_tables
+    }
+    if (
+        not policy_names <= set(opening["Policy_Data"]) <= allowed_policy_names
+        or set(opening.get("Tables", {})) & allowed_policy_names
+    ):
         raise ConfigError(
             "IFRS17 roll-forward: declare each opening policy source in Policy_Data only"
         )

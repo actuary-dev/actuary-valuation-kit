@@ -23,6 +23,7 @@ from avk.runtime.errors import ConfigError, reader_failure
 from avk.runtime.progress import fingerprint, generated_file
 
 if TYPE_CHECKING:
+    from avk.products.registry import ProductFactory
     from avk.runs.check import CheckReport
     from avk.runs.config import DynamicLapse, RunConfig
 
@@ -85,6 +86,8 @@ def case_parameters(
     }
     equity = shocks.get("equity")
     parameters["equity_fall"] = equity.additive if equity is not None else 0.0
+    interest = shocks.get("interest")
+    parameters["interest_shift"] = interest.additive if interest is not None else 0.0
     for name in RATE_SHOCKS:
         addition, multiplier = np.zeros(months), np.ones(months)
         shock = shocks.get(name)
@@ -354,25 +357,15 @@ def case_report(base: "CheckReport", case: Case) -> "CheckReport":
 
 
 def impact_rows(
-    path: Path, product: str, case: str, baseline: dict[str, float] | None
+    path: Path, factory: "ProductFactory", case: str, baseline: dict[str, float] | None
 ) -> tuple[list[dict[str, object]], dict[str, float]]:
+    product = factory.code
     generated_file(f"{product}/{case}/aggregate", path)
     frame = pl.read_csv(path, infer_schema_length=None)
-    metrics = (
-        "cashflows_gross_reserve_pp_reserving",
-        "cashflows_net_reserve_pp_reserving",
-        "cashflows_be_reserves_BE",
-        "MCEV_bel_BE",
-        "MCEV_pvfp_BE",
-        "MCEV_pv_premium_BE",
-        "MCEV_fcc_BE",
-        "MCEV_ifrs_bel_BE",
-        "cashflows_required_solvency_capital_BE",
-    )
-    values = frame.row(1, named=True)
+    values = frame.row(factory.case_impact_step, named=True)
     current: dict[str, float] = {}
     row: dict[str, object] = {"Product": product, "Case": case}
-    for metric in metrics:
+    for metric in factory.case_impact_metrics:
         actual = next(
             (column for column in frame.columns if column.casefold() == metric.casefold()), None
         )

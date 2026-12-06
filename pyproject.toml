@@ -69,7 +69,7 @@ python_version = "3.13"
 strict = true
 
 [[tool.mypy.overrides]]
-module = ["avk.products.*.formulas", "avk.products.unit_linked.fund_slots", "avk.products.unit_linked.decrements", "avk.products.unit_linked.lives", "avk.products.unit_linked.premiums", "avk.products.unit_linked.premium_funding", "avk.products.unit_linked.settlement", "avk.products.unit_linked.pension", "avk.products.unit_linked.dpf", "avk.products.unit_linked.paid_up", "avk.products.unit_linked.benefits", "avk.products.unit_linked.gf_interest", "avk.products.unit_linked.expenses", "avk.products.unit_linked.general_fund", "avk.products.unit_linked.reserves", "avk.products.unit_linked.profit", "avk.products.unit_linked.capital", "avk.products.unit_linked.mcev", "avk.products.unit_linked.stress_sources", "avk.products.unit_linked.ifrs17", "avk.products.rider.critical_illness", "avk.products.rider.disability", "avk.products.common.*", "avk.generated.*"]
+module = ["avk.products.*.formulas", "avk.products.unit_linked.fund_slots", "avk.products.unit_linked.decrements", "avk.products.unit_linked.lives", "avk.products.unit_linked.premiums", "avk.products.unit_linked.premium_funding", "avk.products.unit_linked.settlement", "avk.products.unit_linked.pension", "avk.products.unit_linked.dpf", "avk.products.unit_linked.paid_up", "avk.products.unit_linked.benefits", "avk.products.unit_linked.gf_interest", "avk.products.unit_linked.expenses", "avk.products.unit_linked.general_fund", "avk.products.unit_linked.reserves", "avk.products.unit_linked.profit", "avk.products.unit_linked.capital", "avk.products.unit_linked.mcev", "avk.products.unit_linked.stress_sources", "avk.products.unit_linked.ifrs17", "avk.products.rider.critical_illness", "avk.products.rider.disability", "avk.products.participating.time", "avk.products.participating.asset_share", "avk.products.participating.guarantee", "avk.products.participating.surrender", "avk.products.participating.decrements", "avk.products.participating.paid_up", "avk.products.participating.bonus", "avk.products.participating.mcev", "avk.products.participating.capital", "avk.products.participating.par_fund", "avk.products.participating.reserves", "avk.products.participating.cashflows", "avk.products.participating.ifrs17", "avk.products.participating.supportability", "avk.products.common.*", "avk.generated.*"]
 ignore_errors = true
 
 [tool.importlinter]
@@ -125,6 +125,13 @@ forbidden_modules = ["avk.api","avk.cli","avk.ui","avk.testing"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
+name = "Shared valuation, cases and scenario I/O use product-neutral interfaces"
+type = "forbidden"
+source_modules = ["avk.runs.valuation", "avk.runs.cases", "avk.runs.scenarios", "avk.esg.supplied"]
+forbidden_modules = ["avk.products.participating", "avk.products.unit_linked"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
 name = "runtime dependency boundary"
 type = "forbidden"
 source_modules = ["avk.runtime"]
@@ -148,7 +155,7 @@ allow_indirect_imports = true
 [[tool.importlinter.contracts]]
 name = "Formulas only use the authoring API and other formulas"
 type = "forbidden"
-source_modules = ["avk.products.*.formulas", "avk.products.unit_linked.fund_slots", "avk.products.unit_linked.decrements", "avk.products.unit_linked.lives", "avk.products.unit_linked.premiums", "avk.products.unit_linked.premium_funding", "avk.products.unit_linked.settlement", "avk.products.unit_linked.pension", "avk.products.unit_linked.dpf", "avk.products.unit_linked.paid_up", "avk.products.unit_linked.benefits", "avk.products.unit_linked.gf_interest", "avk.products.unit_linked.expenses", "avk.products.unit_linked.general_fund", "avk.products.unit_linked.reserves", "avk.products.unit_linked.profit", "avk.products.unit_linked.capital", "avk.products.unit_linked.mcev", "avk.products.unit_linked.stress_sources", "avk.products.unit_linked.ifrs17", "avk.products.rider.critical_illness", "avk.products.rider.disability", "avk.products.common", "avk.products.common.**"]
+source_modules = ["avk.products.*.formulas", "avk.products.unit_linked.fund_slots", "avk.products.unit_linked.decrements", "avk.products.unit_linked.lives", "avk.products.unit_linked.premiums", "avk.products.unit_linked.premium_funding", "avk.products.unit_linked.settlement", "avk.products.unit_linked.pension", "avk.products.unit_linked.dpf", "avk.products.unit_linked.paid_up", "avk.products.unit_linked.benefits", "avk.products.unit_linked.gf_interest", "avk.products.unit_linked.expenses", "avk.products.unit_linked.general_fund", "avk.products.unit_linked.reserves", "avk.products.unit_linked.profit", "avk.products.unit_linked.capital", "avk.products.unit_linked.mcev", "avk.products.unit_linked.stress_sources", "avk.products.unit_linked.ifrs17", "avk.products.rider.critical_illness", "avk.products.rider.disability", "avk.products.participating.time", "avk.products.participating.asset_share", "avk.products.participating.guarantee", "avk.products.participating.surrender", "avk.products.participating.decrements", "avk.products.participating.paid_up", "avk.products.participating.bonus", "avk.products.participating.mcev", "avk.products.participating.capital", "avk.products.participating.par_fund", "avk.products.participating.reserves", "avk.products.participating.cashflows", "avk.products.participating.ifrs17", "avk.products.participating.supportability", "avk.products.common", "avk.products.common.**"]
 forbidden_modules = [
     "avk", "avk.**",
     "polars", "pandas", "pydantic", "sqlalchemy", "streamlit", "plotly",
@@ -163,6 +170,34 @@ ignore_imports = [
     "avk.products.rider.critical_illness -> avk.model.lang",
     "avk.products.rider.critical_illness -> avk.products.common.**",
     "avk.products.rider.critical_illness -> avk.products.rider.formulas",
+    "avk.products.participating.time -> avk.model.lang",
+    "avk.products.participating.formulas -> avk.products.participating.time",
+    "avk.products.participating.asset_share -> avk.model.lang",
+    "avk.products.participating.formulas -> avk.products.participating.asset_share",
+    "avk.products.participating.guarantee -> avk.model.lang",
+    "avk.products.participating.formulas -> avk.products.participating.guarantee",
+    "avk.products.participating.surrender -> avk.model.lang",
+    "avk.products.participating.formulas -> avk.products.participating.surrender",
+    "avk.products.participating.decrements -> avk.model.lang",
+    "avk.products.participating.formulas -> avk.products.participating.decrements",
+    "avk.products.participating.paid_up -> avk.model.lang",
+    "avk.products.participating.formulas -> avk.products.participating.paid_up",
+    "avk.products.participating.bonus -> avk.model.lang",
+    "avk.products.participating.mcev -> avk.model.lang",
+    "avk.products.participating.formulas -> avk.products.participating.mcev",
+    "avk.products.participating.capital -> avk.model.lang",
+    "avk.products.participating.formulas -> avk.products.participating.capital",
+    "avk.products.participating.par_fund -> avk.model.lang",
+    "avk.products.participating.formulas -> avk.products.participating.par_fund",
+    "avk.products.participating.reserves -> avk.model.lang",
+    "avk.products.participating.formulas -> avk.products.participating.reserves",
+    "avk.products.participating.cashflows -> avk.model.lang",
+    "avk.products.participating.formulas -> avk.products.participating.cashflows",
+    "avk.products.participating.ifrs17 -> avk.model.lang",
+    "avk.products.participating.formulas -> avk.products.participating.ifrs17",
+    "avk.products.participating.supportability -> avk.model.lang",
+    "avk.products.participating.formulas -> avk.products.participating.supportability",
+    "avk.products.participating.formulas -> avk.products.participating.bonus",
     "avk.products.unit_linked.decrements -> avk.model.lang",
     "avk.products.unit_linked.lives -> avk.model.lang",
     "avk.products.unit_linked.dpf -> avk.model.lang",

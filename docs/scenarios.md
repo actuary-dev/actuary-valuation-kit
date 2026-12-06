@@ -122,6 +122,8 @@ it for every month in the path, use finite values between zero and one, and
 make the per-scenario weights sum to one. AVK assumes equal weights if the
 column is omitted. It reads rows in scenario-number and month order. Set
 `Measure` in the receiving run file to match the measure used to build the paths.
+Optional Parquet metadata `avk.central_id` names a central scenario by its ID
+as text. Set it to an ID present in the file.
 
 `avk scenarios generate RUN_FILE OUTPUT.parquet` uses the run's generator,
 defaulting to the deterministic curves. A deterministic export has scenario

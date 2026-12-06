@@ -3,7 +3,7 @@
 ## Layout
 
 - `src/avk/model` defines, compiles and executes formula components.
-- `src/avk/products` composes the five built-in product families.
+- `src/avk/products` composes the built-in products.
 - `src/avk/inputs`, `assumptions`, `runs` and `outputs` implement the run
   contracts. Start with the public API in `src/avk/api.py` or with `avk --help`.
 - `tests/regression` exercises complete products. `tests/saved/demo` holds

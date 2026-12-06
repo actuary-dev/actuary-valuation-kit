@@ -19,6 +19,7 @@ PRODUCT_ORDER = (
     "DISABILITY_RIDER",
     "CRITICAL_ILLNESS_RIDER",
     "UNIT_LINKED",
+    "PARTICIPATING",
 )
 
 
@@ -144,7 +145,12 @@ def build_rollforward(
         # only new business may have no curve before its first issue month.
         held = arrays["opening_policies"] > 0
         growth = np.zeros(facts.height)
-        if held.any() and vfa:
+        if held.any() and "csm_accretion_growth" in opening.columns:
+            accretion = opening["csm_accretion_growth"]
+            if accretion.n_unique() != 1:
+                raise ConfigError("IFRS17 roll-forward: projected VFA needs a common fund return")
+            growth[held] = accretion[0]
+        elif held.any() and vfa:
             opening_parent = report.case_reports[OPENING]
             opening_report = opening_parent.products.get(code, opening_parent)
             rates = discount_curve(opening_report, settings.current_curve)

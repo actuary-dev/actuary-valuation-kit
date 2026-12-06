@@ -8,6 +8,7 @@ The [column reference](reference/output-columns.md) names each source and basis.
 Projection step 0 is the internal valuation instant. Step **1** is the reported
 valuation-date row. A projection-step number is not a policy duration: policies
 start on different dates. Select step 1 when reading a valuation-date total.
+Participating opening seriatim values and case impact rows use step 0.
 Valuation and stress-capital runs retain the net reserve at the internal instant;
 IFRS 17 masks that opening reserve. Product-specific reserve floors still apply.
 
@@ -37,6 +38,15 @@ denominator can give an undefined ratio, exported blank/NaN. Do not fill that
 with zero and then average ratios. Read amount totals and valid denominators.
 A seriatim file selects particular steps per column; it is not a duplicate
 of every aggregate step.
+
+## Participating scenario files
+
+A multi-path participating valuation with a marked central path writes
+`PARTICIPATING_supportability.csv` with guarantee costs, smoothing costs and
+TVOG. A multi-path valuation with the dynamic bonus rule enabled writes
+`PARTICIPATING_actions.csv` with one row per scenario and projection year.
+See the [participating product page](products/participating.md#management-actions-and-dynamic-policyholder-behaviour)
+for the annual report fields and weights.
 
 ## Expense schedules
 IFRS initial expenses multiply the best-estimate initial expense by the specified
