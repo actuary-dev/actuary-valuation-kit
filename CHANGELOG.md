@@ -85,6 +85,10 @@
   highest-NAV guarantees. It illustrated them as plain policies, for example showing a
   surrender value for a pension policy after lock-in. Compliance and residual additions
   are unaffected: their RIY basis excludes risk charges and ends at maturity.
+- CREDIT_LIFE opens each loan at its balance after every elapsed repayment, whatever the
+  projection horizon. A loan 25 months into repayment opened at 89,000 instead of
+  75,000 in a one-year projection. Saved results do not move: no demo loan is older
+  than its run's horizon.
 
 ## 0.1.0
 

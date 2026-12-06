@@ -13,8 +13,8 @@ A fix that moves saved results has a second commit holding only the regenerated 
 | 3 | CSV policy numbers lose leading zeros | done | 345f864 |
 | 4 | Supplied scenario values are not type- or range-checked | done | 2efc549 |
 | 5 | Fractional premium payment terms are truncated | done | 8eece80 |
-| 6 | Unit-linked benefit illustration ignores three variants | done | (this commit) |
-| 7 | Credit-life outstanding loan stops replaying at the horizon | pending | |
+| 6 | Unit-linked benefit illustration ignores three variants | done | e3d4c4d |
+| 7 | Credit-life outstanding loan stops replaying at the horizon | done | (this commit) |
 | 8 | IFRS 17 aggregate per-policy columns are sums | pending | |
 
 ## 1. Comparator
@@ -110,3 +110,33 @@ A fix that moves saved results has a second commit holding only the regenerated 
   pension vesting split begin. Charges before maturity are the same as for a plain
   policy of the variant. A test confirms both reports still include the variants.
 - Saved results: none moved.
+
+## 7. Credit-life outstanding loan
+
+- Cause: preparation built the loan schedule only for the projection's months and read
+  the valuation-date balance at `min(elapsed months, horizon months - 1)`. A loan older
+  than the horizon stopped repaying early, so the opening cover was too high.
+- Fix: the recursion now runs to the largest elapsed month, keeping each policy's
+  balance at its own elapsed month. Every step is the same fused multiply-subtract as
+  before, so a policy younger than the horizon gets bit-for-bit the same balance. The
+  exported `Loan_Schedule` still covers the horizon's months.
+- Worked example (one policy, start 2023-12-01, valuation 2025-12-31, so 25 elapsed
+  months; loan 100,000; EMI 1,000; no interest; no holiday; ten-year term):
+
+  | Horizon | Opening cover before | After | Hand calculation |
+  |---|---:|---:|---:|
+  | 1 year | 89,000 | 75,000 | 100,000 - 25 x 1,000 = 75,000 |
+  | 2 years | 77,000 | 75,000 | 75,000 |
+  | 3 years | 75,000 | 75,000 | 75,000 |
+
+  Before, only the three-year run (36 months > 25) replayed all 25 payments; the
+  one-year run stopped after 11 (100,000 - 11,000 = 89,000).
+- Second example, 9% a year accruing monthly (0.75% a month), EMI 1,500, six-month
+  holiday (no payment in months 1 to 5): 100,000 x 1.0075^5 = 103,806.673459; then
+  20 payments: 103,806.673459 x 1.0075^20 - 1,500 x 21.4912189738 = 88,301.834626.
+  The model gives 88,301.83462566712 at every horizon (before: 99,395.99 at one year,
+  89,958.64 at two). A loan of 20,000 paid off after 20 months opens at 0 (before: 9,000).
+- Saved results: none moved. Every saved CREDIT_LIFE run projects 372 months and its
+  oldest loan has 40 elapsed months. Regenerating the 10,000- and 100,000-policy
+  CREDIT_LIFE tables for all five modes left every saved file byte-identical
+  (`git status` clean after `python -m avk.testing.demo ... --products CREDIT_LIFE`).
