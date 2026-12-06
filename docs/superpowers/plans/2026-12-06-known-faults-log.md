@@ -271,3 +271,20 @@ Those 9 files were restored to their saved bytes before committing.
 - Whichever branch merges second must regenerate that one table, and check it with the
   same comparison: only those seven columns may move. No other PARTICIPATING saved file
   is an IFRS 17 aggregate table.
+
+## Checks (2026-12-06, at af70118)
+
+| Check | Result |
+|---|---|
+| `uv sync --locked --extra ui --extra sql --dev` | pass |
+| `uv run ruff check .` | pass |
+| `uv run ruff format --check .` | pass |
+| `uv run mypy` | pass (153 source files) |
+| `uv run lint-imports` | pass (14 contracts kept) |
+| `uv run python scripts/generate_reference.py --check` | pass |
+| `uv run python scripts/check_clean_install.py` | pass |
+| `uv build` | pass |
+| New and changed tests (9 files) | 88 passed |
+| `uv run pytest` | pending: 2.6-2.8 GB free memory, below the 6 GB needed |
+| `uv run pytest -m slow` | pending: same reason |
+| `git merge-tree` with `feature/participating` | clean |
