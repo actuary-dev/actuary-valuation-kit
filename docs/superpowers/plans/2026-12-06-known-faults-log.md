@@ -258,3 +258,16 @@ Not committed, and not caused by this branch:
   review handover note.
 
 Those 9 files were restored to their saved bytes before committing.
+
+### Interaction with the participating build (PR #4)
+
+- `git merge-tree` of this branch with `feature/participating` (11321a0) is clean.
+- PARTICIPATING declares `aggregate_ratios` for seven per-policy columns, so this fix
+  applies to it too. Its saved
+  `10000/PARTICIPATING/measurement/PARTICIPATING_Base_aggregate_output.parquet` has the
+  fault: at step 1 each of those columns is about 9,950 times the saved valuation
+  figure (for example `cashflows_reserve_pp_reserving` 25,607,738,526.23 against
+  2,573,732.13).
+- Whichever branch merges second must regenerate that one table, and check it with the
+  same comparison: only those seven columns may move. No other PARTICIPATING saved file
+  is an IFRS 17 aggregate table.
