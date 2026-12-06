@@ -16,6 +16,7 @@ from avk.api import InputError, check, preflight, run
 from avk.demo.generate import generate
 
 SCENARIO = 3
+SEED = 77
 
 
 @pytest.fixture(scope="module")
@@ -26,18 +27,18 @@ def book(tmp_path_factory):
     settings = json.loads(config.read_text())
     settings["Projection_Term"] = 1
     config.write_text(json.dumps(settings))
-    rates = check(config).scenarios.variables
-    paths = pl.DataFrame({name: value[0] for name, value in rates.items()}).with_columns(
-        pl.int_range(pl.len()).alias("Month"),
-        pl.lit(SCENARIO).alias("Scenario"),
-        pl.lit(77).alias("Seed"),
+    # One supplied path: the first deterministic path of every scenario variable.
+    deterministic = check(config).scenarios.variables
+    first = {variable: np.asarray(path[0]) for variable, path in deterministic.items()}
+    months = len(next(iter(first.values())))
+    paths = pl.DataFrame(
+        {"Scenario": [SCENARIO] * months, "Month": list(range(months)), "Seed": [SEED] * months}
+        | first
     )
     source = folder / "supplied.parquet"
-    settings["Inputs"]["Scenarios"] = {
-        "Source": "parquet",
-        "Path": str(source),
-        "Settings": {"Measure": "risk_neutral"},
-    }
+    scenarios = {"Source": "parquet", "Path": str(source)}
+    scenarios["Settings"] = {"Measure": "risk_neutral"}
+    settings["Inputs"]["Scenarios"] = scenarios
     config.write_text(json.dumps(settings))
     return config, source, paths, Path(settings["Output_path"])
 

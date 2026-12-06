@@ -33,9 +33,9 @@ def opening_cover(tmp_path, years, **loan):
     path.write_text(json.dumps(cfg))
     book = tmp_path / "policies.csv"
     values = {
+        "Loan Amount": loan["amount"],
         "Policy start date": loan.get("start", "2023-12-01"),
         "Policy Term (Years)": 10,
-        "Loan Amount": loan["amount"],
         "EMI amount": loan["emi"],
         "Interest Rate": loan["rate"],
         "Interest Accrue": loan["accrue"],
@@ -45,8 +45,8 @@ def opening_cover(tmp_path, years, **loan):
     pl.read_csv(book).with_columns(pl.lit(v).alias(k) for k, v in values.items()).write_csv(book)
     run(path)
     frame = pl.read_csv(tmp_path / "output/valuation/CREDIT_LIFE_Base_aggregate_output.csv")
-    row = frame.filter(pl.col("Projection_Step") == 1).row(0, named=True)
-    return row["cashflows_be_death_benefits_BE"] / row["decrements_deaths_BE"]
+    first = frame.row(by_predicate=pl.col("Projection_Step") == 1, named=True)
+    return first["cashflows_be_death_benefits_BE"] / first["decrements_deaths_BE"]
 
 
 LOANS = {
