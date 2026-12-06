@@ -48,8 +48,8 @@ Environment facts carried over from the UL build:
 | P3b demo book consistency | merged | par/p3b-demo-book | `C:\avkwt\par-p3b` (full clone, cut at f5fbeb9) | Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-p3b.md` | b39209d (merge 630748c) | log `par-p3b-log.md` |
 | P4 IFRS 17 and stress | merged | par/p4-ifrs17-stress | `C:\avkwt\par-p4` (full clone, cut at 59d381c) | Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-p4.md` | 50fd573 (merge 2ae884a) | log `par-p4-log.md` |
 | PR private reconciliation | merged | par/pr-recon (no commits) | `C:\avkwt\par-pr` (full clone at e299b1e) | Codex gpt-6.2-sol high (adversarial), prompt `C:\avkwt\prompts\par-pr.md`; orchestrator spot check | report `_private/pr/report.md` (private) | docs fix on the feature branch; findings triaged in the event log |
-| P5 feature extensions | running | par/p5-dynamic-actions | `C:\avkwt\par-p5` (full clone at the PR tracker commit) | plan: Claude session `local_b152e939-1c5d-4f1c-bc87-67576a83eeb2` (par-p5-plan); build: Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-p5.md` | plan eb545e0 | dynamic bonus rule and dynamic lapses (design amendment 9); log `C:\avkwt\logs\par-p5-*` |
-| PF final review and PR | not started | | | orchestrator | | |
+| P5 feature extensions | merged | par/p5-dynamic-actions | `C:\avkwt\par-p5` (full clone at the PR tracker commit) | plan: Claude session `local_b152e939-1c5d-4f1c-bc87-67576a83eeb2` (par-p5-plan); build: Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-p5.md` | plan eb545e0; 2ca620e, c11ed83 (merge 6d751b0) | dynamic bonus rule and dynamic lapses (design amendment 9); log `par-p5-log.md` |
+| PF final review and PR | running | par/pf-final | `C:\avkwt\par-pf` (full clone at the P5 tracker commit) | Codex gpt-6.2-sol high, prompt `C:\avkwt\prompts\par-pf.md`; orchestrator opens the PR | | product hooks, annual actions view, integration review, performance; log `par-pf-log.md` |
 
 Status values: not started, running, stopped (usage limit or error), in review, merged,
 blocked.
@@ -271,3 +271,28 @@ blocked.
   `.pre-pr.csv.bak` beside it). IFRS 17 roll-forward is not in the workbook (no prior
   snapshot); covered by P4's tests only.
 - 2026-12-06 P5 started in Codex (`C:/avkwt/par-p5`), prompt `par-p5.md` (plan answers 1-7 as recorded; stop if `mc` decrements can differ from `be` under a P4 stress; private check on a copy of the corrected recon basis).
+- 2026-12-06 P5 merged (2ca620e, c11ed83; merge 6d751b0). Best-estimate dynamic bonus
+  rule and dynamic lapses, both off by default. Reserving and MC keep static bonus and
+  decrement sources (MC decrements equal the static BE decrements by construction; the
+  preflight found no basis-specific decrement input under any P4 stress); declaration cost
+  and unit guarantee prices use expected static decrements, so no future path information
+  enters a declaration. Off state: all 7,524 P4 kernel column hashes on 12 economies
+  unchanged; 195 saved files SHA-identical; private 19-policy CLI outputs byte-identical to
+  the P4 merge. On state against the extended oracle (re-projects each observed prefix):
+  held rates and lapse multipliers exact, valuation 3.4e-8, IFRS 17 2.1e-9 absolute; the
+  private central and crash paths within tolerance. Demo controls tuned (20 bp cut, 10 bp
+  rise, 3.85% cap, 10 bp step) after the plan's wider bounds raised the crash guarantee
+  cost; TVOG 9.278m off, 0.242m bonus only, 0.347m both. Interest stresses move discount
+  rates, not the path return, so the rule takes no action under them. Codex: default 1,012
+  passed plus 2 stale expectations fixed (8 passed on retry), slow 9, JIT-off 15, every
+  check passed. Orchestrator review: rounding could exceed a limit that is not a whole
+  number of steps, so validation now requires whole multiples (two cases, docs line);
+  Linux CI failed the two tests that compared stored Windows hashes (last-bit libm
+  differences), so the fingerprint test runs on Windows only and the central-inertness
+  test compares two in-run projections; CI green on both systems (run 47588256069).
+  Private recon basis: the 12 P5 fields added with both switches 0 (backups
+  `.pre-p5.csv.bak`). The CI branch `par/p5-dynamic-actions` remains on GitHub.
+- 2026-12-06 PF started in Codex (`C:/avkwt/par-pf`), prompt `par-pf.md`: product hooks
+  replacing the PAR-code branches, the annual actions file (written only when a variant
+  enables the bonus rule), integration review with a PAR clean-install check, performance
+  figures, full and slow suites. The orchestrator opens the pull request to `main`.
