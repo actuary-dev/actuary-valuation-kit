@@ -136,6 +136,11 @@ def readme_lines(capture: "Capture", plan: "Plan", command: str | None) -> list[
         ("pair", "Ref <basis>", f"AVK's values for the testbed: {reference}."),
         (
             "pair",
+            "AVK scales",
+            "Each column's largest |AVK value| per testbed policy: the scales Checks uses.",
+        ),
+        (
+            "pair",
             "Definitions",
             "Every column: definition, formulas, source and the outputs it feeds.",
         ),

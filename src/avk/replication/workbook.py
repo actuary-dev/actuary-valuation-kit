@@ -41,6 +41,8 @@ GROUP_SHARED = "shared"
 HEAD = 8  # header rows above the first month on projection, AVK and Ref sheets
 TESTBED_HEAD = 5
 RESULTS_HEAD = 4
+SCALES = "AVK scales"
+SCALES_HEAD = 5  # first policy row (0-based) of AVK scales
 MONTHLY_HEAD = 5
 # Reference values (AVK's grids for every testbed policy) the workbook stores by default.
 REFERENCE_BUDGET = 6_000_000
@@ -509,10 +511,12 @@ def write_workbook(
         *(plan.proj[g] for g in plan.groups),
         *(plan.mirror[g] for g in plan.groups),
         *(plan.ref[g] for g in plan.groups),
+        SCALES,
         "Definitions",
         "Constants",
     ]
-    sheets = {name: _Ordered(book.add_worksheet(name)) for name in order}
+    exact = _exact_worksheet()
+    sheets = {name: _Ordered(book.add_worksheet(name, exact)) for name in order}
     writer = _Writer(capture, plan, book, sheets, styles, templates, command)
     writer.write()
     book.close()
@@ -526,6 +530,28 @@ def write_workbook(
         reference_columns=len(plan.referenced),
         plan=plan,
     )
+
+
+def _exact_worksheet() -> type:
+    """A worksheet whose number cells read back as exactly the doubles written.
+    XlsxWriter writes 16 significant digits, which can move a double by a unit in the
+    last place (311.03999999999996 becomes 311.04); 17 digits are written where 16 do
+    not read back exactly, as Excel itself does."""
+    from xlsxwriter.worksheet import Worksheet
+
+    class ExactWorksheet(Worksheet):  # type: ignore[misc]
+        def _xml_number_element(
+            self, number: float, attributes: Sequence[tuple[str, Any]] = ()
+        ) -> None:
+            text = f"{number:.16G}"
+            if float(text) != number:
+                text = f"{number:.17G}"
+            attr = "".join(
+                f' {key}="{self._escape_attributes(value)}"' for key, value in attributes
+            )
+            self.fh.write(f"<c{attr}><v>{text}</v></c>")
+
+    return ExactWorksheet
 
 
 class _Writer:
@@ -555,6 +581,8 @@ class _Writer:
         self.check_rows: list[int] = []
         self.status_cells: list[str] = []
         self.key_columns: dict[tuple[str, int], tuple[int, int]] = {}
+        # Largest |AVK value| of every column, per testbed policy (filled by reference).
+        self.scales = np.zeros((len(capture.columns), self.n))
 
     # The sheets are written in an order that lets each formula name its cells; each
     # sheet's rows are written top to bottom (XlsxWriter's constant-memory mode).
@@ -571,6 +599,7 @@ class _Writer:
             self.projection(group)
             self.reference(group)
             self.mirror(group)
+        self.scale_sheet()
         self.checks()
         self.definitions()
         self.constants()
@@ -1151,29 +1180,63 @@ class _Writer:
         self.column_header(sheet, keys, group)
         sheet.write_string(HEAD - 1, 0, "Policy_Number", self.styles.month)
         columns = [self.plan.location[key][1] for key in referenced]
+        stored = [keys.index(key) for key in referenced]
+        rows = [self.capture.columns.index(key) for key in keys]
 
         def consume(start: int, stop: int, values: npt.NDArray[np.float64]) -> None:
-            # Batches arrive in testbed order, so rows are written top to bottom.
+            # Every column of the group is projected, for its scale; only the referenced
+            # ones are stored. Batches arrive in testbed order, so rows go top to bottom.
+            finite = np.where(np.isfinite(values), np.abs(values), 0.0)
+            self.scales[rows, start:stop] = finite.max(axis=2, initial=0.0)
+            kept = values[stored]
             for p in range(start, stop):
                 number = self.capture.policies[p]
                 for t in range(self.m):
                     row = HEAD + p * self.m + t
                     sheet.write_string(row, 0, number, self.styles.month)
-                    for c, value in zip(columns, values[:, p - start, t], strict=True):
+                    for c, value in zip(columns, kept[:, p - start, t], strict=True):
                         if math.isfinite(value):
                             sheet.write_number(row, c, value)
                         else:
                             sheet.write_string(row, c, _special(float(value)))
 
-        if referenced:
-            self.capture.each_batch(referenced, consume)
-        else:
-            for p, number in enumerate(self.capture.policies):
-                for t in range(self.m):
-                    sheet.write_string(HEAD + p * self.m + t, 0, number, self.styles.month)
+        self.capture.each_batch(keys, consume)
         sheet.set_column(0, 0, 14)
         sheet.set_column(1, max(1, len(keys)), 15)
         sheet.freeze_panes(HEAD, 1)
+
+    def scale_sheet(self) -> None:
+        """Every column's largest |AVK value| over the projection, per testbed policy:
+        the scale a check measures rounding against, kept whether or not the column's
+        values are stored on a reference sheet."""
+        sheet = self.sheets[SCALES]
+        sheet.set_tab_color("#868D9A")
+        self.header(
+            sheet,
+            "AVK column scales",
+            "The largest |AVK value| of each column over every month, per testbed policy "
+            "(values that are not finite numbers are left out). Read only by Checks.",
+        )
+        sheet.write_string(SCALES_HEAD - 2, 0, "Basis", self.styles.label)
+        for j, (_, basis) in enumerate(self.capture.columns, 1):
+            sheet.write_string(SCALES_HEAD - 2, j, group_label(basis), self.styles.label)
+        sheet.write_string(SCALES_HEAD - 1, 0, "Policy_Number", self.styles.label)
+        for j, (name, _) in enumerate(self.capture.columns, 1):
+            sheet.write_string(SCALES_HEAD - 1, j, name, self.styles.label)
+        for p, number in enumerate(self.capture.policies):
+            row = SCALES_HEAD + p
+            sheet.write_string(row, 0, number, self.styles.month)
+            for j in range(len(self.capture.columns)):
+                sheet.write_number(row, j + 1, float(self.scales[j, p]), self.styles.avk)
+        sheet.set_column(0, 0, 14)
+        sheet.set_column(1, max(1, len(self.capture.columns)), 15)
+        sheet.freeze_panes(SCALES_HEAD, 1)
+
+    def scale_of(self, key: Key) -> str:
+        """The selected policy's stored scale for `key`."""
+        j = self.capture.columns.index(key) + 1
+        values = area(SCALES, SCALES_HEAD, j, SCALES_HEAD + self.n - 1, j)
+        return f"INDEX({values},Sel_Row)"
 
     def mirror(self, group: str | None) -> None:
         name = self.plan.mirror[group]
@@ -1229,8 +1292,9 @@ class _Writer:
             0,
             "Each check is error ÷ tolerance (at most 1 passes): |Excel - AVK| <= RelTol x "
             "|AVK| + ScaleTol x scale. A column's scale is the largest |AVK value| of the "
-            "column and of the columns its formula reads, for this policy: rounding in a "
-            "difference is relative to what was subtracted. A cell Excel cannot evaluate "
+            "column and of the columns its formula reads, for this policy (AVK scales "
+            "keeps it for every column): rounding in a difference is relative to what was "
+            "subtracted. A cell Excel cannot evaluate "
             "(#DIV/0!, #NUM!) matches only an AVK value that is not a finite number.",
             self.styles.note,
         )
@@ -1345,26 +1409,15 @@ class _Writer:
                 f"{proj} · {col_name(c)}",
             )
             sheet.write_string(row, 2, group_label(group), self.styles.text)
+            sheet.write_formula(row, 3, "=" + self.scale_of(key), self.styles.scale, 0)
+            operands = [cell(None, self.check_row_of(dep), 3) for dep in self.operands[key]]
+            sheet.write_formula(
+                row, 4, f"=MAX({','.join([f'D{r}', *operands])})", self.styles.scale, 0
+            )
+            self.formulas += 2
             if key in referenced:
                 excel = area(proj, HEAD, c, HEAD + self.m - 1, c)
                 avk = area(mirror, HEAD, c, HEAD + self.m - 1, c)
-                sheet.write_array_formula(
-                    row,
-                    3,
-                    row,
-                    3,
-                    f"{{=MAX(IF(ISNUMBER({avk}),ABS({avk}),0))}}",
-                    self.styles.scale,
-                    0,
-                )
-                operands = [
-                    cell(None, self.check_row_of(dep), 3)
-                    for dep in self.operands[key]
-                    if dep in referenced
-                ]
-                sheet.write_formula(
-                    row, 4, f"=MAX({','.join([f'D{r}', *operands])})", self.styles.scale, 0
-                )
                 elementwise = self.error(excel, avk, f"E{r}")
                 sheet.write_array_formula(
                     row, 5, row, 5, f"{{=MAX({elementwise})}}", self.styles.error, 0
@@ -1379,7 +1432,7 @@ class _Writer:
                     self.styles.text,
                     "",
                 )
-                self.formulas += 5
+                self.formulas += 3
             else:
                 sheet.write_string(row, STATUS_COL, "NO REF", self.styles.status)
             row += 1

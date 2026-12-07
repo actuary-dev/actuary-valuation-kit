@@ -15,7 +15,7 @@ from avk.cli import main
 from avk.demo.generate import generate
 from avk.replication import capture, replicate, verify_excel, write_workbook
 from avk.replication.capture import MAX_POLICIES, Capture
-from avk.replication.workbook import WorkbookError, plan_workbook
+from avk.replication.workbook import SCALES, SCALES_HEAD, WorkbookError, plan_workbook
 from avk.runtime.errors import ConfigError
 
 FIXED = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
@@ -126,6 +126,26 @@ def test_reference_budget(term: Capture, tmp_path: Path) -> None:
         write_workbook(term, tmp_path / "x.xlsx", budget=10)
     none = write_workbook(term, tmp_path / "n.xlsx", reference="none")
     assert none.reference_mode == "none" and none.reference_columns == 0
+
+
+def _row_numbers(path: Path, sheet: str, row: int) -> list[float]:
+    """The numbers in one 1-based row of a sheet, from column B on."""
+    found = re.search(rf'<row r="{row}"[^>]*>(.*?)</row>', _sheet_xml(path, sheet), re.S)
+    assert found is not None
+    cells = re.findall(r'<c r="([A-Z]+)\d+"[^>]*?(?:/>|>(?:<v>([^<]*)</v>)?</c>)', found[1])
+    return [float(v) for col, v in cells if col != "A" and v]
+
+
+def test_scales_cover_unstored_columns(term: Capture, tmp_path: Path) -> None:
+    """A check's scale reads every operand's scale, stored values or not."""
+    every = term.months * len(term.policies) * len(term.columns)
+    done = write_workbook(term, tmp_path / "s.xlsx", budget=every - 1)
+    stored = set(done.plan.referenced)
+    assert any(key not in stored for key in term.columns)
+    grid = term.policy_grid(term.columns, 1)
+    expected = np.where(np.isfinite(grid), np.abs(grid), 0.0).max(axis=1)
+    assert _row_numbers(done.path, SCALES, SCALES_HEAD + 2) == expected.tolist()
+    assert f"INDEX('{SCALES}'!" in _sheet_xml(done.path, "Checks")
 
 
 def test_one_basis_keeps_what_it_reads(term_book: Path) -> None:

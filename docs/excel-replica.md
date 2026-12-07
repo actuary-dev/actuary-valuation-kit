@@ -54,6 +54,7 @@ can only be written from inputs that a run accepts.
 | Proj &lt;basis&gt; | The projection: one column per AVK column, one row per month, every cell a formula. |
 | AVK &lt;basis&gt; | AVK's values for the selected policy, in the same cells as the projection. |
 | Ref &lt;basis&gt; | AVK's values for the whole testbed (read by the AVK sheets). |
+| AVK scales | Each column's largest absolute AVK value for every testbed policy (read by Checks). |
 | Definitions, Constants | Every column's definition, AVK formula, Excel formula, source line and the outputs it feeds. |
 
 Only one policy is projected at a time: switching the selector recalculates everything for
@@ -92,7 +93,9 @@ RelTol is 1e-9 and ScaleTol 1e-12 by default (editable on Checks). A column's sc
 largest absolute AVK value of the column and of the columns its formula reads, for the
 selected policy: the rounding left in a difference is relative to what was subtracted, so a
 reconciliation column that AVK computes as 1e-10 is judged against the amounts it
-reconciles. Where AVK's value is an infinity or NaN, Excel shows an error such as `#DIV/0!`;
+reconciles. AVK scales keeps every column's scale for every testbed policy, so a column
+is judged against the amounts it reconciles even when the reference budget leaves those
+amounts' values unstored. Where AVK's value is an infinity or NaN, Excel shows an error such as `#DIV/0!`;
 the check accepts that pairing only.
 
 Excel and AVK both compute in IEEE double precision and in the same order of evaluation;
