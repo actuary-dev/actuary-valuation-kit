@@ -35,6 +35,7 @@ from avk.model.emit.excel import ExcelEmitter, Part, Row, TableRef, table_grid
 from avk.model.ir import Col, Quantity, walk
 from avk.outputs.schema import CALENDAR, POLICY, STEP
 from avk.replication.capture import Capture, Key, policy_number_column
+from avk.runtime.errors import OutputError
 
 GROUP_SHARED = "shared"
 HEAD = 8  # header rows above the first month on projection, AVK and Ref sheets
@@ -51,7 +52,7 @@ FONT = "Aptos"
 Reference = Literal["auto", "all", "outputs", "none"]
 
 
-class WorkbookError(ValueError):
+class WorkbookError(OutputError):
     """A replica that cannot be written (a name clash, a size limit)."""
 
 
@@ -295,8 +296,8 @@ def plan_workbook(
             sizes=tuple(axis.size for axis in table.axes),
             schedule=name in schedules,
         )
-    for table, axis in layout.keymaps:
-        plan.keys[(table, axis)] = names.make("key", table, axis)
+    for table_name, axis in layout.keymaps:
+        plan.keys[(table_name, axis)] = names.make("key", table_name, axis)
     plan.referenced = _referenced(capture, reference, budget)
     plan.reference_mode = (
         "all"
@@ -325,6 +326,47 @@ def _referenced(capture: Capture, reference: Reference, budget: int) -> tuple[Ke
 
 
 # ---------------------------------------------------------------------------- writing
+
+
+class _Ordered:
+    """A worksheet that refuses a write above its current row.
+
+    In constant-memory mode XlsxWriter flushes a row once a later row is written and then
+    silently ignores anything written to it; this turns that loss into an error.
+    """
+
+    ROW_METHODS = frozenset(
+        {
+            "write",
+            "write_string",
+            "write_number",
+            "write_formula",
+            "write_blank",
+            "write_boolean",
+            "write_url",
+            "write_row",
+            "write_array_formula",
+            "set_row",
+        }
+    )
+
+    def __init__(self, sheet: Any) -> None:
+        self._sheet = sheet
+        self._row = 0
+        self.name = sheet.name
+
+    def __getattr__(self, name: str) -> Any:
+        method = getattr(self._sheet, name)
+        if name not in self.ROW_METHODS:
+            return method
+
+        def ordered(row: int, *args: Any, **kwargs: Any) -> Any:
+            if row < self._row:
+                raise WorkbookError(f"{self.name}: row {row + 1} written after row {self._row + 1}")
+            self._row = row
+            return method(row, *args, **kwargs)
+
+        return ordered
 
 
 class _Styles:
@@ -469,7 +511,7 @@ def write_workbook(
         "Definitions",
         "Constants",
     ]
-    sheets = {name: book.add_worksheet(name) for name in order}
+    sheets = {name: _Ordered(book.add_worksheet(name)) for name in order}
     writer = _Writer(capture, plan, book, sheets, styles, templates, command)
     writer.write()
     book.close()
@@ -537,8 +579,8 @@ class _Writer:
         self.book.define_name(name, "=" + target)
 
     def header(self, sheet: Any, title: str, note: str) -> None:
-        sheet.write_string(0, 0, title, self.styles.title)
         sheet.set_row(0, 26)
+        sheet.write_string(0, 0, title, self.styles.title)
         sheet.write_string(1, 0, note, self.styles.note)
 
     # -- inputs ---------------------------------------------------------------------
@@ -606,13 +648,17 @@ class _Writer:
                 columns.append(("Run parameter", name, self.plan.monthly[name], values))
             else:
                 columns.append(("Curve", name, self.plan.curves[name], values))
-        sheet.write_string(MONTHLY_HEAD - 3, 0, "", self.styles.banner)
-        sheet.write_string(MONTHLY_HEAD - 2, 0, "Month t", self.styles.label)
-        sheet.write_string(MONTHLY_HEAD - 1, 0, "", self.styles.label)
-        for j, (group, name, defined, values) in enumerate(columns, 1):
-            sheet.write_string(MONTHLY_HEAD - 3, j, group, self.styles.banner)
-            sheet.write_string(MONTHLY_HEAD - 2, j, name, self.styles.label)
-            sheet.write_string(MONTHLY_HEAD - 1, j, defined, self.styles.code)
+        heads = (
+            ("", self.styles.banner, 0),
+            ("Month t", self.styles.label, 1),
+            ("Defined name", self.styles.code, 2),
+        )
+        for offset, (title, style, field_index) in enumerate(heads):
+            row = MONTHLY_HEAD - 3 + offset
+            sheet.write_string(row, 0, title, style)
+            for j, column in enumerate(columns, 1):
+                sheet.write_string(row, j, str(column[field_index]), style)
+        for j, (_, _, defined, values) in enumerate(columns, 1):
             self.define(
                 defined,
                 area("Monthly", MONTHLY_HEAD, j, MONTHLY_HEAD + len(values) - 1, j),
@@ -728,8 +774,6 @@ class _Writer:
         )
         prepared = capture.prepared
         groups: list[tuple[str, str, str]] = []  # (banner, header, description)
-        sheet.write_string(TESTBED_HEAD - 2, 0, "Policy_Number", self.styles.label)
-        sheet.write_string(TESTBED_HEAD - 1, 0, "selector key", self.styles.code)
         col = 1
         field_cols: dict[str, int] = {}
         for name in layout.fields:
@@ -766,11 +810,15 @@ class _Writer:
             groups.append(("Policy record as read", name, "input value"))
             col += 1
         banner = None
-        for j, (group, name, description) in enumerate(groups, 1):
+        for j, (group, _, _) in enumerate(groups, 1):
             if group != banner:
                 sheet.write_string(TESTBED_HEAD - 3, j, group, self.styles.banner)
                 banner = group
+        sheet.write_string(TESTBED_HEAD - 2, 0, "Policy_Number", self.styles.label)
+        for j, (_, name, _) in enumerate(groups, 1):
             sheet.write_string(TESTBED_HEAD - 2, j, name, self.styles.label)
+        sheet.write_string(TESTBED_HEAD - 1, 0, "selector key", self.styles.code)
+        for j, (_, _, description) in enumerate(groups, 1):
             sheet.write_string(TESTBED_HEAD - 1, j, description, self.styles.code)
         keys_by_table = {t.name: t for t in self.plan.tables.values()}
         number_column = policy_number_column(capture.raw)
@@ -897,7 +945,7 @@ class _Writer:
         sheet.write_string(5, 0, "Projection months", self.styles.text)
         sheet.write_number(5, 1, self.m, self.styles.input)
         self.define("Months", cell("Control", 5, 1))
-        sheet.write_string(6, 0, "First reference row of the policy", self.styles.text)
+        sheet.write_string(6, 0, "Rows before the policy on Ref sheets", self.styles.text)
         sheet.write_formula(6, 1, "=(Sel_Row-1)*Months", self.styles.calc, 0)
         self.define("Sel_Offset", cell("Control", 6, 1))
         self.formulas += 2
@@ -953,8 +1001,9 @@ class _Writer:
         entries = seriatim_entries(self.capture)
         self.result_entries = entries
         sheet.write_string(RESULTS_HEAD - 2, 0, "Policy_Number", self.styles.label)
-        for j, (output, key, step) in enumerate(entries, 1):
+        for j, (output, _, _) in enumerate(entries, 1):
             sheet.write_string(RESULTS_HEAD - 2, j, output, self.styles.label)
+        for j, (_, key, step) in enumerate(entries, 1):
             label = key[0] if key[1] is None else f"{key[0]}@{key[1]}"
             sheet.write_string(RESULTS_HEAD - 1, j, f"{label}, step {step}", self.styles.code)
         values = np.zeros((len(entries), self.n))
@@ -978,24 +1027,28 @@ class _Writer:
     # -- projection -----------------------------------------------------------------
 
     def column_header(self, sheet: Any, keys: Sequence[Key], group: str | None) -> None:
+        """Rows 3 to 7: component, column, definition, AVK formula and source, written row
+        by row (XlsxWriter's constant-memory mode drops a cell above the current row)."""
+        quantities = [(self.plan.location[key][1], self.quantities[key]) for key in keys]
+        sheet.write_string(2, 0, f"{group_label(group)} basis", self.styles.banner)
         owner = None
-        for key in keys:
-            quantity = self.quantities[key]
-            _, c = self.plan.location[key]
+        for c, quantity in quantities:
             if quantity.owner != owner:
                 sheet.write_string(2, c, quantity.owner, self.styles.banner)
                 owner = quantity.owner
-            sheet.write_string(3, c, quantity.name, self.styles.label)
-            sheet.write_string(4, c, _doc(quantity), self.styles.doc)
-            sheet.write_string(5, c, "= " + render(quantity.expr), self.styles.code)
-            sheet.write_string(6, c, str(quantity.source), self.styles.code)
-        sheet.write_string(2, 0, f"{group_label(group)} basis", self.styles.banner)
-        sheet.write_string(3, 0, "Column", self.styles.label)
-        sheet.write_string(4, 0, "Definition", self.styles.doc)
-        sheet.write_string(5, 0, "AVK formula", self.styles.code)
-        sheet.write_string(6, 0, "Source", self.styles.code)
-        sheet.set_row(4, 60)
-        sheet.set_row(5, 30)
+        rows = (
+            ("Column", self.styles.label, lambda q: q.name, self.styles.label),
+            ("Definition", self.styles.doc, _doc, self.styles.doc),
+            ("AVK formula", self.styles.code, lambda q: "= " + render(q.expr), self.styles.code),
+            ("Source", self.styles.code, lambda q: str(q.source), self.styles.code),
+        )
+        heights = {4: 72, 5: 30}
+        for row, (title, style, text, cell_style) in enumerate(rows, 3):
+            if row in heights:
+                sheet.set_row(row, heights[row])
+            sheet.write_string(row, 0, title, style)
+            for c, quantity in quantities:
+                sheet.write_string(row, c, text(quantity), cell_style)
 
     def group_keys(self, group: str | None) -> list[Key]:
         return [key for key in self.capture.columns if key[1] == group]
@@ -1004,6 +1057,7 @@ class _Writer:
         name = self.plan.proj[group]
         sheet = self.sheets[name]
         sheet.set_tab_color("#0B8F80")
+        sheet.set_row(0, 26)
         keys = self.group_keys(group)
         sheet.write_formula(
             0,
@@ -1012,7 +1066,6 @@ class _Writer:
             self.styles.title,
             f"Projection, {group_label(group)} basis",
         )
-        sheet.set_row(0, 26)
         sheet.write_string(
             1,
             0,
@@ -1096,6 +1149,7 @@ class _Writer:
         name = self.plan.mirror[group]
         sheet = self.sheets[name]
         sheet.set_tab_color("#868D9A")
+        sheet.set_row(0, 26)
         keys = self.group_keys(group)
         referenced = set(self.plan.referenced)
         ref = self.plan.ref[group]
@@ -1106,7 +1160,6 @@ class _Writer:
             self.styles.title,
             f"AVK values, {group_label(group)} basis",
         )
-        sheet.set_row(0, 26)
         sheet.write_string(
             1,
             0,
@@ -1139,8 +1192,8 @@ class _Writer:
     def checks(self) -> None:
         sheet = self.sheets["Checks"]
         capture = self.capture
-        sheet.write_formula(0, 0, '="Checks: policy "&Selected_Policy', self.styles.title, "Checks")
         sheet.set_row(0, 26)
+        sheet.write_formula(0, 0, '="Checks: policy "&Selected_Policy', self.styles.title, "Checks")
         sheet.write_string(
             1,
             0,
@@ -1398,8 +1451,8 @@ class _Writer:
         row = 0
         for kind, *content in lines:
             if kind == "title":
-                sheet.write_string(row, 0, content[0], self.styles.title)
                 sheet.set_row(row, 30)
+                sheet.write_string(row, 0, content[0], self.styles.title)
             elif kind == "heading":
                 row += 1
                 sheet.write_string(row, 0, content[0], self.styles.heading)
