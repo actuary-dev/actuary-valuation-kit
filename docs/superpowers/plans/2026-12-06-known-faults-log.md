@@ -15,7 +15,9 @@ A fix that moves saved results has a second commit holding only the regenerated 
 | 5 | Fractional premium payment terms are truncated | done | 8eece80 |
 | 6 | Unit-linked benefit illustration ignores three variants | done | e3d4c4d |
 | 7 | Credit-life outstanding loan stops replaying at the horizon | done | 95ffd2f |
-| 8 | IFRS 17 aggregate per-policy columns are sums | done; saved tables moved, awaiting approval | 6d5381c, tables in the next commit |
+| 8 | IFRS 17 aggregate per-policy columns are sums | done; saved tables moved, approved by the maintainer on 2026-12-07 | 6d5381c, f2e7ab0 |
+| - | Main merged (PARTICIPATING); fixes 3 and 8 carried to it | done | 7630f4f, adfe830, 6a9055e |
+| - | Exact comparison of typed numeric identifiers restored (follow-up to fix 1) | done | 20575ff |
 
 ## 1. Comparator
 
@@ -191,7 +193,7 @@ the sum of the amounts over the sum of the lives.
 The rider eligible lives include claimants (critical illness and disability claim stock),
 which is why their lives are not just the closing and maturing lives.
 
-### Saved results moved by fault 8 (needs maintainer approval)
+### Saved results moved by fault 8 (approved by the maintainer on 2026-12-07)
 
 Regenerated with `python -m avk.testing.demo tests/saved/demo SCRATCH --counts 10000`
 and `--counts 100000`, all products and modes. `MANIFEST.json` and the file inventory
@@ -272,6 +274,30 @@ Those 9 files were restored to their saved bytes before committing.
   same comparison: only those seven columns may move. No other PARTICIPATING saved file
   is an IFRS 17 aggregate table.
 
+### After merging main (PARTICIPATING merged first)
+
+- Merge 7630f4f had no conflicts.
+- Fix 3: PARTICIPATING preparation now keeps `Policy Number` as text for every source
+  (adfe830), and the CSV policy-number test covers it. The other fixes needed no
+  PARTICIPATING change. Its validator already rejects fractional terms. Its scenario
+  variables are monthly rates and returns, so the -1 bound applies. The rejected-value
+  and comparator fixes are shared code.
+- Fix 8: regenerated `10000/PARTICIPATING` (all modes) into a copy of the saved results
+  (6a9055e). `scripts/compare_known_faults_saved.py` against the merged saved results
+  gave `194 files byte-identical; 1 files changed`. Only the seven ratio columns of the
+  measurement aggregate table moved, and `MANIFEST.json` is unchanged. From step 1 on,
+  the regenerated ratios equal the saved PARTICIPATING valuation ratios exactly. At
+  step 1, `cashflows_reserve_pp_reserving` moved from 25,607,738,526.23 to
+  2,573,732.13, and `cashflows_liability_pp_BE` from 20,441,617,192.28 to 2,055,161.35.
+  The ratios are blank in the 12 months where no life is in force.
+- Fix 1 follow-up (20575ff): comparing every exact-class column as text made an
+  integer code `1` differ from a float `1.0`. Five PARTICIPATING oracle tests compare
+  float kernel grids with integer reference codes (`profitability_code`) and failed.
+  Two typed numeric columns now compare by value again. CSV identifiers are read as
+  text, so `001` and `1` still differ.
+- To check every saved move against main, compare a snapshot of `origin/main`'s
+  `tests/saved/demo` with this branch's: 41 files change, only in the ratio columns.
+
 ## Checks (2026-12-06, at af70118)
 
 | Check | Result |
@@ -285,6 +311,21 @@ Those 9 files were restored to their saved bytes before committing.
 | `uv run python scripts/check_clean_install.py` | pass |
 | `uv build` | pass |
 | New and changed tests (9 files) | 88 passed |
-| `uv run pytest` | pending: 2.6-2.8 GB free memory, below the 6 GB needed |
-| `uv run pytest -m slow` | pending: same reason |
+| `uv run pytest` | 809 passed (at 089d228, run 2026-12-07) |
+| `uv run pytest -m slow` | 9 passed (at 089d228, run 2026-12-07) |
 | `git merge-tree` with `feature/participating` | clean |
+
+## Checks after merging main (2026-12-07, at 20575ff)
+
+| Check | Result |
+|---|---|
+| `uv sync --locked --extra ui --extra sql --dev` | pass |
+| `uv run ruff check .` | pass |
+| `uv run ruff format --check .` | pass |
+| `uv run mypy` | pass (187 source files) |
+| `uv run lint-imports` | pass |
+| `uv run python scripts/generate_reference.py --check` | pass |
+| `uv run python scripts/check_clean_install.py` | pass |
+| `uv build` | pass |
+| `uv run pytest` | 1,105 passed (one earlier run timed out a 10-second subprocess test under load from other sessions; it passes alone and in this rerun) |
+| `uv run pytest -m slow` | 9 passed |
