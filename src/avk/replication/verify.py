@@ -79,7 +79,7 @@ class VerifyReport:
             f"{self.path}",
             f"{len(self.results)} policies in {self.seconds:.1f} s",
             "",
-            "| Policy | Status | Checks | Workbook says | Largest error ÷ tolerance | In |",
+            "| Policy | Status | Checks | Workbook says | Largest error / tolerance | In |",
             "|---|---|---:|---|---:|---|",
         ]
         lines += [
@@ -91,7 +91,7 @@ class VerifyReport:
         if failures:
             lines += [
                 "",
-                "| Policy | Check | Basis | Error ÷ tolerance | First failing |",
+                "| Policy | Check | Basis | Error / tolerance | First failing |",
                 "|---|---|---|---:|---|",
             ]
             lines += [

@@ -35,8 +35,9 @@ from avk.runtime.errors import ConfigError
 # shows one policy's projection at a time.
 MAX_POLICIES = 50
 SUPPORTED_RUN_TYPES = ("Valuation", "Sensitivities")
-# Policies projected per call when reference values are streamed.
-GRID_BATCH = 64
+# Policies per batch when reference values are streamed: bounds the grids held at once
+# (a 1,750-column product over 100 years holds about 17 MB per policy).
+GRID_BATCH = 8
 
 type Key = tuple[str, str | None]
 

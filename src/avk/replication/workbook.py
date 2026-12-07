@@ -393,6 +393,7 @@ class _Styles:
         self.text = make()
         self.wrap = make(text_wrap=True, valign="top")
         self.input = make(font_color="#1D55C0", bg_color="#FBF3E2")
+        self.input_sci = make(font_color="#1D55C0", bg_color="#FBF3E2", num_format="0.0E+00")
         self.input_text = make(font_color="#1D55C0", bg_color="#FBF3E2", num_format="@")
         self.selector = make(
             bold=True,
@@ -1205,10 +1206,10 @@ class _Writer:
             self.styles.note,
         )
         sheet.write_string(2, 0, "RelTol", self.styles.text)
-        sheet.write_number(2, 1, REL_TOL, self.styles.input)
+        sheet.write_number(2, 1, REL_TOL, self.styles.input_sci)
         self.define("RelTol", cell("Checks", 2, 1))
         sheet.write_string(3, 0, "ScaleTol", self.styles.text)
-        sheet.write_number(3, 1, SCALE_TOL, self.styles.input)
+        sheet.write_number(3, 1, SCALE_TOL, self.styles.input_sci)
         self.define("ScaleTol", cell("Checks", 3, 1))
         entries = seriatim_entries(capture)
         first_result = CHECK_HEAD
