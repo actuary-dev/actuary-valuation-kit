@@ -1,0 +1,147 @@
+"""Reproduce the saved demo (tests/saved/demo/<count>) through the agent layer.
+
+Phase `run` regenerates each invented demo book with the engine's CLI and runs every mode that
+has saved tables, through `avk.api.run`. Phase `verify` ingests each output folder into a run
+store (copying run_record.json, hashing every file, CSV to Parquet with identifier and text
+columns as text) and compares every ingested reporting table with its saved table under
+`avk.testing.parity`. Results go to a JSON report.
+
+Set AVK_CACHE_DIR to a persistent kernel cache: a cold UNIT_LINKED or PARTICIPATING kernel takes
+minutes to compile.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+REPOSITORY = Path(__file__).resolve().parents[2]
+SAVED = REPOSITORY / "tests" / "saved" / "demo"
+SEED = 209
+
+
+def saved_modes(count: int, product: str) -> list[str]:
+    return sorted(p.name for p in (SAVED / str(count) / product).iterdir() if p.is_dir())
+
+
+def products(count: int) -> list[str]:
+    return sorted(p.name for p in (SAVED / str(count)).iterdir() if p.is_dir())
+
+
+def avk_cli() -> str:
+    return str(Path(sys.executable).with_name("avk"))
+
+
+def run_phase(work: Path, count: int, selected: list[str], log: Path) -> None:
+    from avk.api import run
+
+    for product in selected:
+        book = work / str(count) / product
+        if not (book / "valuation.json").is_file():
+            command = [avk_cli(), "demo", "generate", str(book), "--product", product]
+            command += ["--count", str(count), "--seed", str(SEED)]
+            subprocess.run(command, check=True)
+        for mode in saved_modes(count, product):
+            record = book / "output" / mode / "run_record.json"
+            if record.is_file() and json.loads(record.read_text())["status"] == "completed":
+                continue
+            started = time.perf_counter()
+            result = run(book / f"{mode}.json")
+            entry = {
+                "product": product,
+                "mode": mode,
+                "seconds": round(time.perf_counter() - started, 1),
+                "kernels": {code: identity[:16] for code, identity in result.kernels.items()},
+                "cache_hits": dict(result.cache_hits),
+                "timings": dict(result.timings),
+            }
+            with log.open("a", encoding="utf-8") as handle:
+                handle.write(json.dumps(entry, default=str) + "\n")
+            print(json.dumps(entry, default=str), flush=True)
+
+
+def verify_phase(work: Path, count: int, selected: list[str], store_root: Path, out: Path) -> int:
+    from avk_agents.analytics.parity_bridge import reproduces
+    from avk_agents.catalog.engine_build import EngineBuild
+    from avk_agents.catalog.ingest import ingest_run
+    from avk_agents.catalog.run_store import RunStore
+
+    engine = EngineBuild.from_checkout(REPOSITORY, work / "wheel")
+    store = RunStore(store_root)
+    report: dict[str, object] = {
+        "engine_build": engine.model_dump(),
+        "count": count,
+        "seed": SEED,
+        "runs": [],
+    }
+    failures = 0
+    for product in selected:
+        book = work / str(count) / product
+        for mode in saved_modes(count, product):
+            ref = ingest_run(
+                store,
+                book / "output" / mode,
+                engine,
+                purpose=f"M0 reproduction of saved demo {count}/{product}/{mode}",
+            )
+            saved = SAVED / str(count) / product / mode
+            tables = []
+            for golden in sorted(saved.rglob("*.parquet")):
+                relative = golden.relative_to(saved).as_posix()
+                result = reproduces(store.table_path(ref.run_id, relative), golden)
+                tables.append(
+                    {
+                        "table": relative,
+                        "verdict": result.verdict,
+                        "errors": list(result.errors),
+                        "columns_using_tolerance": {
+                            c.name: {"max_relative": c.max_relative, "max_scaled": c.max_scaled}
+                            for c in result.columns
+                            if c.max_relative or c.max_scaled or c.mismatches
+                        },
+                    }
+                )
+                failures += result.verdict == "different"
+            report["runs"].append(  # type: ignore[attr-defined]
+                {
+                    "product": product,
+                    "mode": mode,
+                    "run_id": ref.run_id,
+                    "kernel_identities": ref.kernel_identities,
+                    "inputs": len(ref.inputs),
+                    "tables": tables,
+                }
+            )
+            print(product, mode, ref.run_id, [t["verdict"] for t in tables], flush=True)
+    out.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return failures
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("phase", choices=["run", "verify"])
+    parser.add_argument("work", type=Path, help="scratch folder for books and outputs")
+    parser.add_argument("--count", type=int, default=10000)
+    parser.add_argument("--products", nargs="+")
+    parser.add_argument("--store", type=Path, help="run store root (verify)")
+    parser.add_argument("--report", type=Path, help="JSON report path (verify)")
+    args = parser.parse_args()
+    if not os.environ.get("AVK_CACHE_DIR"):
+        print("warning: AVK_CACHE_DIR is unset; kernels compile into the user cache", flush=True)
+    selected = args.products or products(args.count)
+    if args.phase == "run":
+        run_phase(args.work, args.count, selected, args.work / "timings.jsonl")
+    else:
+        store = args.store or args.work / "runstore"
+        report = args.report or args.work / "reproduction.json"
+        failures = verify_phase(args.work, args.count, selected, store, report)
+        raise SystemExit(1 if failures else 0)
+
+
+if __name__ == "__main__":
+    main()
