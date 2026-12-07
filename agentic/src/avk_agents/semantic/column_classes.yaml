@@ -1,0 +1,24 @@
+# Output columns compared exactly (avk.testing.parity classes "identifier" and "text").
+#
+# The ingester reads these as written text, never by type inference, so "000123" stays
+# "000123" (PR #5 fix 3) and "001" never equals "1" (PR #5 fix 1). Every other column is
+# numeric; a non-numeric value in any other column fails ingestion until it is listed here.
+#
+# Identifier names are matched case-insensitively, as in the engine's capture policy
+# (avk.testing.demo.column_class). Text names are matched exactly.
+identifier:
+  - projection_step
+  - scenario
+  - cohort
+  - reporting_months
+  - month
+  - ifrs17_profitability_code
+text:
+  - Policy_Number
+  - Product
+  - Case
+  - portfolio
+  - profitability
+  - recognised
+  - recognised_new_business
+  - start

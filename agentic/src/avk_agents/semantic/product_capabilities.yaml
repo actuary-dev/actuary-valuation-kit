@@ -1,0 +1,73 @@
+# What each product can run (plan section 6.1, describe_capabilities). Curated from the
+# engine's product factories at the M0 baseline (PR #5 head) and checked against the engine,
+# through avk.api only, by tests/test_capabilities_contract.py. It becomes a live engine API
+# with enabler E2.
+#
+# native_cases: whether Valuation runs may carry Cases and Sensitivities runs are accepted.
+#   UNIT_LINKED cannot (gap G2): the engine rejects Sensitivities ("UNIT_LINKED supports the
+#   Valuation run type only"), and `avk check` passes a Valuation run with Cases that `avk run`
+#   then fails after writing the Base outputs, because UNIT_LINKED inherits case-impact
+#   metrics its output lacks. Shocks and AoC steps for UNIT_LINKED are separate Valuation runs
+#   with replaced inputs.
+# supported_shocks: risks a case may shock; the engine refuses the others ("equity shock is not
+#   supported by TERM", "shock morbidity is not used by this run"). For UNIT_LINKED they are
+#   the risks a derived-input Valuation run may shock.
+# capital_step: the StressCapital aggregate row reported (case-impact step for capital).
+# seriatim_step: the step at which seriatim reserves and present values are written (the
+#   annualised premium is written at step 1). Headline totals use step 1 (gap G8).
+# case_impact_metrics: columns of cases_impact.csv; empty when Cases cannot complete.
+products:
+  TERM:
+    run_types: [Valuation, Sensitivities, StressCapital, IFRS17]
+    native_cases: true
+    supported_shocks: [mortality, lapse, expense, inflation, interest]
+    bases: [reserving, be]
+    ifrs17_model: GMM
+    capital_step: 1
+    seriatim_step: 0
+    case_impact_metrics: &standard_metrics
+      - cashflows_gross_reserve_pp_reserving
+      - cashflows_net_reserve_pp_reserving
+      - cashflows_be_reserves_BE
+      - MCEV_bel_BE
+      - MCEV_pvfp_BE
+      - MCEV_pv_premium_BE
+      - MCEV_fcc_BE
+      - MCEV_ifrs_bel_BE
+      - cashflows_required_solvency_capital_BE
+  ACCIDENTAL_DEATH_RIDER: &rider
+    run_types: [Valuation, Sensitivities, StressCapital, IFRS17]
+    native_cases: true
+    supported_shocks: [mortality, morbidity, lapse, expense, inflation, interest]
+    bases: [reserving, be]
+    ifrs17_model: GMM
+    capital_step: 1
+    seriatim_step: 0
+    case_impact_metrics: *standard_metrics
+  CRITICAL_ILLNESS_RIDER: *rider
+  DISABILITY_RIDER: *rider
+  CREDIT_LIFE:
+    <<: *rider
+    supported_shocks: [mortality, lapse, expense, inflation, interest]
+  UNIT_LINKED:
+    run_types: [Valuation, StressCapital, IFRS17]
+    native_cases: false
+    supported_shocks: [mortality, lapse, expense, inflation, interest, equity]
+    bases: [reserving, be, mc]
+    ifrs17_model: VFA
+    capital_step: 1
+    seriatim_step: 0
+    case_impact_metrics: []
+  PARTICIPATING:
+    run_types: [Valuation, Sensitivities, StressCapital, IFRS17]
+    native_cases: true
+    supported_shocks: [mortality, lapse, expense, inflation, interest, equity]
+    bases: [reserving, be, mc]
+    ifrs17_model: VFA
+    capital_step: 0
+    seriatim_step: 0
+    case_impact_metrics:
+      - cashflows_reserve_pp_reserving
+      - cashflows_liability_pp_BE
+      - cashflows_rsm_pp_BE
+      - MCEV_vif_before_tvog_MC

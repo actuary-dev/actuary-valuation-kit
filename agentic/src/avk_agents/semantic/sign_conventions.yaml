@@ -1,0 +1,116 @@
+# Sign and aggregation registry (plan section 6.2, gap G7).
+#
+# Every semantic measure names one entry. `explanation` is quoted back to the user verbatim.
+# `expected` is checked against data where the convention constrains the sign:
+#   nonnegative / nonpositive / any.
+# `additive` says whether values may be summed across groups (book ratios may not).
+liability_positive:
+  explanation: >-
+    A held liability balance, positive when the insurer owes more. An increase is an
+    increase in the liability.
+  expected: any
+  additive: true
+unfloored_reserve:
+  explanation: >-
+    A reserve before floors: the net cashflows discounted on the reserving basis. It is
+    negative when future charges exceed future outgo; the held reserve floors it per policy.
+  expected: any
+  additive: true
+floor_bite:
+  explanation: >-
+    The amount a floor adds to a reserve: held reserve less the unfloored reserve. It is
+    zero or positive when the floors hold, and it is summed policy by policy, so offsets
+    between policies are not recognised.
+  expected: nonnegative
+  additive: true
+mcev_bel:
+  explanation: >-
+    A present-value cashflow measure on the market-consistent basis. Its sign need not
+    match a positive liability balance (docs/output-conventions.md).
+  expected: any
+  additive: true
+mcev_value:
+  explanation: >-
+    Shareholder value on the market-consistent basis (PVFP, VIF): positive when the
+    business is expected to add value.
+  expected: any
+  additive: true
+ifrs_bel:
+  explanation: >-
+    IFRS 17 best-estimate liability under the measurement convention: claims and expenses
+    less premiums. Negative when premiums exceed outgo.
+  expected: any
+  additive: true
+held_ri_bel:
+  explanation: >-
+    Held-reinsurance BEL: premiums paid less recoveries received.
+  expected: any
+  additive: true
+risk_adjustment:
+  explanation: >-
+    IFRS 17 risk adjustment for non-financial risk; for held reinsurance it is the risk
+    transferred and carries the reinsurance sign.
+  expected: any
+  additive: true
+csm_balance:
+  explanation: >-
+    A contractual service margin, loss component or loss recovery balance: positive amounts
+    of unearned profit (or loss) carried in the balance.
+  expected: nonnegative
+  additive: true
+ri_csm_balance:
+  explanation: >-
+    The CSM of reinsurance held. It can be positive (a net gain deferred) or negative (a
+    net cost deferred).
+  expected: any
+  additive: true
+release_toward_zero:
+  explanation: >-
+    The release of the CSM of reinsurance held, stored as a movement toward zero: negative
+    for a positive balance and positive for a negative one (verified on the saved demo).
+  expected: any
+  additive: true
+signed_movement:
+  explanation: >-
+    A roll-forward movement stored with the sign of its effect on the balance: positive
+    increases the balance, negative decreases it.
+  expected: any
+  additive: true
+negative_movement:
+  explanation: >-
+    A release stored as a negative movement, so opening plus every movement equals closing.
+    docs/output-conventions.md describes releases as positive amounts that are subtracted;
+    the stored values are already negative (verified on the saved demo), so they are added,
+    never subtracted again.
+  expected: nonpositive
+  additive: true
+capital_requirement:
+  explanation: >-
+    A capital requirement or capital charge, zero or positive. Stress capital floors each
+    policy's loss at zero and takes the larger of stresses that share a risk label, so
+    directional effects are not visible in it.
+  expected: nonnegative
+  additive: false
+cost_of_capital_pv:
+  explanation: >-
+    Present value of future cost-of-capital charges on the run's discount curve. A
+    risk-margin-like proxy, not a regulatory risk margin.
+  expected: nonnegative
+  additive: true
+outgo_positive:
+  explanation: >-
+    A cash outflow from the insurer, positive when paid.
+  expected: nonnegative
+  additive: true
+book_ratio:
+  explanation: >-
+    A per-policy book ratio: the sum of a held amount divided by the sum of its eligible
+    lives. It is never summed or averaged across groups; combining groups recomputes it from
+    numerators and denominators.
+  expected: any
+  additive: false
+count:
+  explanation: >-
+    A count of policies, lives or coverage units.
+  expected: nonnegative
+  additive: true

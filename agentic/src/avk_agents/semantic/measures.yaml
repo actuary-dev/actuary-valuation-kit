@@ -1,0 +1,457 @@
+# Semantic measures (plan section 6.2): business vocabulary -> exact output columns, steps,
+# units, signs and aggregation rules, so no agent ever guesses a column.
+#
+# kind:        column  one output column (a scalar at `step`, or a vector when step is null)
+#              derived computed by an analytics function from other measures
+#              ratio   a book ratio: read as written for one run, recomputed when combined
+#              bridge  an IFRS 17 roll-forward balance with its ordered steps
+# table:       file name template; {product} and {case} are filled at resolution, and a case
+#              other than Base is looked up in its case sub-folder.
+# step:        an integer step, "capital_step" (from product_capabilities.yaml) or null.
+#              Step 1 is the reported valuation-date row (docs/output-conventions.md).
+# sign:        a key of sign_conventions.yaml.
+# aggregation: sum (additive across groups) | none (one row per step; never summed across
+#              products) | book_ratio (never summed) | bridge.
+# identity:    measure keys whose sum equals this measure (analytics.identities.check_sum).
+
+# Unit-linked valuation (plan section 9.1 and 9.3) ---------------------------------------
+ul.total_reserve:
+  kind: column
+  label: UL total reserve, reserving basis
+  products: [UNIT_LINKED]
+  run_types: [Valuation]
+  table: "{product}_{case}_aggregate_output"
+  column: cashflows_total_reserve_reserving
+  step: 1
+  basis: reserving
+  unit: currency
+  sign: liability_positive
+  aggregation: sum
+  identity: [ul.unit_reserve, ul.non_unit_reserve]
+  doc: docs/products/unit-linked.md#reserves-and-floors
+ul.unit_reserve:
+  kind: column
+  label: UL unit reserve, reserving basis
+  products: [UNIT_LINKED]
+  run_types: [Valuation]
+  table: "{product}_{case}_aggregate_output"
+  column: cashflows_unit_reserve_reserving
+  step: 1
+  basis: reserving
+  unit: currency
+  sign: liability_positive
+  aggregation: sum
+  doc: docs/products/unit-linked.md#reserves-and-floors
+ul.non_unit_reserve:
+  kind: column
+  label: UL non-unit reserve, reserving basis
+  products: [UNIT_LINKED]
+  run_types: [Valuation]
+  table: "{product}_{case}_aggregate_output"
+  column: cashflows_non_unit_reserve_reserving
+  step: 1
+  basis: reserving
+  unit: currency
+  sign: liability_positive
+  aggregation: sum
+  identity: [ul.gf_reserve_held, ul.revival_provision]
+  doc: docs/products/unit-linked.md#reserves-and-floors
+ul.gf_reserve_held:
+  kind: column
+  label: UL general-fund reserve held, reserving basis
+  products: [UNIT_LINKED]
+  run_types: [Valuation]
+  table: "{product}_{case}_aggregate_output"
+  column: cashflows_gf_reserve_held_reserving
+  step: 1
+  basis: reserving
+  unit: currency
+  sign: liability_positive
+  aggregation: sum
+  doc: docs/products/unit-linked.md#reserves-and-floors
+  note: "Per policy max(gf_reserve_dcf, 0, gf_reserve_floor)."
+ul.gf_reserve_dcf:
+  kind: column
+  label: UL general-fund reserve before floors (DCF), reserving basis
+  products: [UNIT_LINKED]
+  run_types: [Valuation]
+  table: "{product}_{case}_aggregate_output"
+  column: cashflows_gf_reserve_dcf_reserving
+  step: 1
+  basis: reserving
+  unit: currency
+  sign: unfloored_reserve
+  aggregation: sum
+  doc: docs/products/unit-linked.md#reserves-and-floors
+ul.gf_reserve_floor:
+  kind: column
+  label: UL days-based general-fund reserve floor, reserving basis
+  products: [UNIT_LINKED]
+  run_types: [Valuation]
+  table: "{product}_{case}_aggregate_output"
+  column: cashflows_gf_reserve_floor_reserving
+  step: 1
+  basis: reserving
+  unit: currency
+  sign: liability_positive
+  aggregation: sum
+  doc: docs/products/unit-linked.md#reserves-and-floors
+  note: "reserve_floor_days / 365 x annual mortality charge, per policy."
+ul.revival_provision:
+  kind: column
+  label: UL revival provision, reserving basis
+  products: [UNIT_LINKED]
+  run_types: [Valuation]
+  table: "{product}_{case}_aggregate_output"
+  column: cashflows_revival_provision_reserving
+  step: 1
+  basis: reserving
+  unit: currency
+  sign: liability_positive
+  aggregation: sum
+  doc: docs/products/unit-linked.md#reserves-and-floors
+ul.gf_reserve_floor_bite:
+  kind: derived
+  label: Reserve held back by the UL general-fund floors, reserving basis
+  products: [UNIT_LINKED]
+  run_types: [Valuation]
+  function: floors.bite
+  inputs: [ul.gf_reserve_held, ul.gf_reserve_dcf]
+  step: 1
+  basis: reserving
+  unit: currency
+  sign: floor_bite
+  aggregation: sum
+  doc: docs/products/unit-linked.md#reserves-and-floors
+ul.total_reserve_pp:
+  kind: ratio
+  label: UL total reserve per policy (book ratio), reserving basis
+  products: [UNIT_LINKED]
+  run_types: [Valuation]
+  table: "{product}_{case}_aggregate_output"
+  column: cashflows_total_reserve_pp_reserving
+  numerator: cashflows_total_reserve_reserving
+  denominator: null
+  step: 1
+  basis: reserving
+  unit: currency
+  sign: book_ratio
+  aggregation: book_ratio
+  doc: docs/output-conventions.md#book-ratios-and-missing-values
+  note: >-
+    UNIT_LINKED does not export its eligible lives (lives in force plus those exiting at
+    maturity or the last instalment), so the ratio is read as written for one run and cannot
+    be recomputed from the aggregate output; never sum or average it.
+ul.be_reserve:
+  kind: column
+  label: UL held reserve, best-estimate basis
+  products: [UNIT_LINKED]
+  run_types: [Valuation]
+  table: "{product}_{case}_aggregate_output"
+  column: cashflows_be_reserves_BE
+  step: 1
+  basis: be
+  unit: currency
+  sign: liability_positive
+  aggregation: sum
+  doc: docs/output-conventions.md#dates-and-opening-reserves
+ul.mc_bel:
+  kind: column
+  label: UL MCEV best-estimate liability, market-consistent basis
+  products: [UNIT_LINKED]
+  run_types: [Valuation]
+  table: "{product}_{case}_aggregate_output"
+  column: MCEV_bel_MC
+  step: 1
+  basis: mc
+  unit: currency
+  sign: mcev_bel
+  aggregation: sum
+  doc: docs/products/unit-linked.md#market-consistent-embedded-value
+  note: "BEL = mc unit reserve + gf_bel."
+ul.mc_gf_bel:
+  kind: column
+  label: UL general-fund BEL, market-consistent basis
+  products: [UNIT_LINKED]
+  run_types: [Valuation]
+  table: "{product}_{case}_aggregate_output"
+  column: MCEV_gf_bel_MC
+  step: 1
+  basis: mc
+  unit: currency
+  sign: mcev_bel
+  aggregation: sum
+  doc: docs/products/unit-linked.md#market-consistent-embedded-value
+ul.vif:
+  kind: column
+  label: UL value of in-force business, market-consistent basis
+  products: [UNIT_LINKED]
+  run_types: [Valuation]
+  table: "{product}_{case}_aggregate_output"
+  column: MCEV_vif_MC
+  step: 1
+  basis: mc
+  unit: currency
+  sign: mcev_value
+  aggregation: sum
+  doc: docs/products/unit-linked.md#market-consistent-embedded-value
+ul.pvfp:
+  kind: column
+  label: UL present value of future profits, market-consistent basis
+  products: [UNIT_LINKED]
+  run_types: [Valuation]
+  table: "{product}_{case}_aggregate_output"
+  column: MCEV_pvfp_MC
+  step: 1
+  basis: mc
+  unit: currency
+  sign: mcev_value
+  aggregation: sum
+  doc: docs/products/unit-linked.md#market-consistent-embedded-value
+ul.sum_at_risk:
+  kind: column
+  label: UL sum at risk, best-estimate basis
+  products: [UNIT_LINKED]
+  run_types: [Valuation]
+  table: "{product}_{case}_aggregate_output"
+  column: cashflows_sum_at_risk_BE
+  step: 1
+  basis: be
+  unit: currency
+  sign: liability_positive
+  aggregation: sum
+  doc: docs/products/unit-linked.md#reserves-and-floors
+ul.maturity_top_up_outgo_active:
+  kind: column
+  label: UL maturity top-up outgo, active policies, best-estimate basis (by step)
+  products: [UNIT_LINKED]
+  run_types: [Valuation]
+  table: "{product}_{case}_aggregate_output"
+  column: cashflows_benefits_non_unit_active_maturity_top_up_BE
+  step: null
+  basis: be
+  unit: currency
+  sign: outgo_positive
+  aggregation: sum
+  doc: docs/products/unit-linked.md#general-fund-cashflows
+ul.dpf_guarantee_outgo:
+  kind: column
+  label: UL DPF minimum-rate guarantee outgo, best-estimate basis (by step)
+  products: [UNIT_LINKED]
+  run_types: [Valuation]
+  table: "{product}_{case}_aggregate_output"
+  column: cashflows_benefits_non_unit_dpf_guarantee_BE
+  step: null
+  basis: be
+  unit: currency
+  sign: outgo_positive
+  aggregation: sum
+  doc: docs/products/unit-linked.md#general-fund-cashflows
+
+# Stress capital (section 9.2 and 9.3); every product, at the product's capital step --------
+capital.total:
+  kind: column
+  label: Total capital
+  products: any
+  run_types: [StressCapital]
+  table: "{product}_StressCapital_aggregate_output"
+  column: total_capital
+  step: capital_step
+  basis: none
+  unit: currency
+  sign: capital_requirement
+  aggregation: none
+  doc: docs/output-conventions.md#capital-and-ifrs-group-tables
+capital.diversified:
+  kind: column
+  label: Diversified capital
+  products: any
+  run_types: [StressCapital]
+  table: "{product}_StressCapital_aggregate_output"
+  column: diversified_capital
+  step: capital_step
+  basis: none
+  unit: currency
+  sign: capital_requirement
+  aggregation: none
+  doc: docs/output-conventions.md#capital-and-ifrs-group-tables
+capital.operational_risk:
+  kind: column
+  label: Operational risk capital
+  products: any
+  run_types: [StressCapital]
+  table: "{product}_StressCapital_aggregate_output"
+  column: operational_risk
+  step: capital_step
+  basis: none
+  unit: currency
+  sign: capital_requirement
+  aggregation: none
+  doc: docs/output-conventions.md#capital-and-ifrs-group-tables
+capital.interest:
+  kind: column
+  label: Interest-rate capital (per-policy maximum of the up and down stresses, floored at zero)
+  products: [UNIT_LINKED]
+  run_types: [StressCapital]
+  table: "{product}_StressCapital_aggregate_output"
+  column: capital_interest
+  step: capital_step
+  basis: none
+  unit: currency
+  sign: capital_requirement
+  aggregation: none
+  doc: docs/output-conventions.md#capital-and-ifrs-group-tables
+capital.interest_up:
+  kind: column
+  label: PARTICIPATING interest-rate up stress capital
+  products: [PARTICIPATING]
+  run_types: [StressCapital]
+  table: "{product}_StressCapital_aggregate_output"
+  column: capital_interest_up
+  step: capital_step
+  basis: none
+  unit: currency
+  sign: capital_requirement
+  aggregation: none
+  doc: docs/products/participating.md#stress-capital
+capital.interest_down:
+  kind: column
+  label: PARTICIPATING interest-rate down stress capital
+  products: [PARTICIPATING]
+  run_types: [StressCapital]
+  table: "{product}_StressCapital_aggregate_output"
+  column: capital_interest_down
+  step: capital_step
+  basis: none
+  unit: currency
+  sign: capital_requirement
+  aggregation: none
+  doc: docs/products/participating.md#stress-capital
+capital.equity:
+  kind: column
+  label: Equity capital
+  products: [UNIT_LINKED, PARTICIPATING]
+  run_types: [StressCapital]
+  table: "{product}_StressCapital_aggregate_output"
+  column: capital_equity
+  step: capital_step
+  basis: none
+  unit: currency
+  sign: capital_requirement
+  aggregation: none
+  doc: docs/output-conventions.md#capital-and-ifrs-group-tables
+capital.risk_margin_proxy:
+  kind: column
+  label: Present value of the cost of capital (risk-margin proxy)
+  products: any
+  run_types: [StressCapital]
+  table: "{product}_StressCapital_aggregate_output"
+  column: pv_cost_of_capital
+  step: capital_step
+  basis: none
+  unit: currency
+  sign: cost_of_capital_pv
+  aggregation: none
+  doc: docs/output-conventions.md#capital-and-ifrs-group-tables
+  note: "CoC present value on the run's Discount_Curve; not a regulatory risk margin."
+
+# IFRS 17 roll-forward (section 9.2); one bridge per balance, every product ------------------
+ifrs.csm_bridge:
+  kind: bridge
+  label: IFRS 17 CSM roll-forward
+  products: any
+  run_types: [IFRS17]
+  table: IFRS17_rollforward
+  balance: csm
+  steps: [opening, new_business, interest, experience, assumptions, release, closing]
+  group_keys: [Product, portfolio, cohort, profitability]
+  unit: currency
+  sign: csm_balance
+  movement_sign: signed_movement
+  release_sign: negative_movement
+  aggregation: bridge
+  doc: docs/output-conventions.md#capital-and-ifrs-group-tables
+ifrs.loss_component_bridge:
+  kind: bridge
+  label: IFRS 17 loss component roll-forward
+  products: any
+  run_types: [IFRS17]
+  table: IFRS17_rollforward
+  balance: loss_component
+  steps: [opening, new_business, interest, experience, assumptions, release, closing]
+  group_keys: [Product, portfolio, cohort, profitability]
+  unit: currency
+  sign: csm_balance
+  movement_sign: signed_movement
+  release_sign: negative_movement
+  aggregation: bridge
+  doc: docs/output-conventions.md#capital-and-ifrs-group-tables
+ifrs.ri_csm_bridge:
+  kind: bridge
+  label: IFRS 17 reinsurance-held CSM roll-forward
+  products: any
+  run_types: [IFRS17]
+  table: IFRS17_rollforward
+  balance: ri_csm
+  steps: [opening, new_business, interest, experience, assumptions, release, closing]
+  group_keys: [Product, portfolio, cohort, profitability]
+  unit: currency
+  sign: ri_csm_balance
+  movement_sign: signed_movement
+  release_sign: release_toward_zero
+  aggregation: bridge
+  doc: docs/output-conventions.md#capital-and-ifrs-group-tables
+ifrs.loss_recovery_component_bridge:
+  kind: bridge
+  label: IFRS 17 loss recovery component roll-forward
+  products: any
+  run_types: [IFRS17]
+  table: IFRS17_rollforward
+  balance: loss_recovery_component
+  steps: [opening, new_business, interest, experience, assumptions, release, closing]
+  group_keys: [Product, portfolio, cohort, profitability]
+  unit: currency
+  sign: csm_balance
+  movement_sign: signed_movement
+  release_sign: negative_movement
+  aggregation: bridge
+  doc: docs/output-conventions.md#capital-and-ifrs-group-tables
+ifrs.bel_current:
+  kind: column
+  label: IFRS 17 BEL on the current curve, closing
+  products: any
+  run_types: [IFRS17]
+  table: IFRS17_rollforward
+  column: bel_current
+  step: null
+  basis: ifrs_current
+  unit: currency
+  sign: ifrs_bel
+  aggregation: sum
+  doc: docs/output-conventions.md#dates-and-opening-reserves
+ifrs.ra_current:
+  kind: column
+  label: IFRS 17 risk adjustment on the current curve, closing
+  products: any
+  run_types: [IFRS17]
+  table: IFRS17_rollforward
+  column: ra_current
+  step: null
+  basis: ifrs_current
+  unit: currency
+  sign: risk_adjustment
+  aggregation: sum
+  doc: docs/output-conventions.md#capital-and-ifrs-group-tables
+ifrs.csm_at_recognition:
+  kind: column
+  label: IFRS 17 CSM at recognition, by group
+  products: any
+  run_types: [IFRS17]
+  table: "{product}_IFRS17_group_output"
+  column: csm_at_recognition
+  step: null
+  basis: ifrs_current
+  unit: currency
+  sign: csm_balance
+  aggregation: sum
+  doc: docs/output-conventions.md#capital-and-ifrs-group-tables
