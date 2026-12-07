@@ -9,7 +9,7 @@ saved table. Every engine change it would benefit from is listed as a separate, 
 ## Contents
 
 1. [Executive summary](#1-executive-summary)
-2. [Phase 1: codebase audit](#2-phase-1-codebase-audit)
+2. [Phase 1: codebase audit](#2-phase-1-codebase-audit), including [unmerged work](#26-unmerged-work-open-pr-5-fixknown-faults)
 3. [Design principles](#3-design-principles)
 4. [Target architecture](#4-target-architecture)
 5. [Shared schemas and the provenance model](#5-shared-schemas-and-the-provenance-model)
@@ -41,6 +41,8 @@ properties an auditable agent system needs:
 
 It has no job queue, no cross-run catalogue, no generic reserve analysis of change (AoC) and no full
 Solvency II balance sheet. Section 2.5 lists these gaps; they decide what the agents can answer today.
+Section 2.6 covers the one unmerged branch, open PR #5 (`fix/known-faults`). Its fixes to result
+comparison, policy-number typing, error redaction and IFRS 17 book ratios are prerequisites for M0.
 
 The proposed system has five parts:
 
@@ -253,6 +255,35 @@ threads. These measurements have five consequences for the agent layer:
 | G8 | Seriatim and aggregate steps differ by product: UL seriatim holds step-0 values, while reported totals use step 1. PAR seriatim and case-impact rows use step 0. | Drill-down tools reconcile `Σ seriatim` with the aggregate at the **same** step before attributing anything. |
 | G9 | `CLAUDE.md` keeps real policy and assumption data out of the repository and issue reports. | Policy-level data never reaches a language model. Tools return aggregates above a minimum cell size, and policy IDs are pseudonymised. Traces are redacted (R9). |
 | G10 | There is no run catalogue, no job queue and no cancellation in the engine. | The agent layer adds a run store, a catalogue and job workers around `avk.api.run`, which needs no engine change. |
+| G11 | **`engine_version` does not identify the engine build.** `run_record.json` takes it from package metadata (`src/avk/runtime/progress.py`). The tag `v0.1.0` (2026-11-23), `main` (157 commits later) and the open PR #5 all report `0.1.0`. PR #5 changes IFRS 17 aggregate output and credit-life results, while `run_record.json` reads the same. | `RunRef` also records an `engine_build`: the SHA-256 of the installed wheel, plus the source commit where known. Comparability (A8) uses the build, not the version string. Engine enabler E10 records a build identifier in the engine itself. |
+| G12 | **Some sums are not order-stable.** The UL demo opening-balance generator joins without a fixed order, so regenerating gives CSM inputs that differ by up to 1.5e-8 on 4.9e7, about 2 ulp (`docs/superpowers/plans/2026-11-30-performance-review.md`). Parallel floating-point aggregation in a query engine such as DuckDB has the same property. AVK's own projection reductions are fixed (1024-policy blocks). | Evidence is identified by the hash of the stored result, and re-checks compare under the parity class, not by hash. Catalogue queries that produce evidence run single-threaded with an explicit `ORDER BY`. Library sums use `math.fsum`. Generated books used for evaluation are stored once with digests, not regenerated. |
+
+### 2.6 Unmerged work: open PR #5 (`fix/known-faults`)
+
+Every other remote branch (`feature/participating`, `feature/unit-linked`, `par/p5-dynamic-actions`,
+`par/pf-final`) is merged into `main`. PR #5 is open, with 17 commits not yet on `main`. Its description
+says the maintainer approved its one change to saved results on 2026-12-07. It fixes eight faults,
+each with a test that fails before the fix. When this plan was written, the PR's Ubuntu checks had
+passed and its Windows check was still running. The agent layer depends on several of the fixes:
+
+| PR #5 fix | Change | Effect on the agent layer |
+|---|---|---|
+| 1. Result comparison | `avk.testing.parity` reads CSV identifier and text columns as written text (`001` ≠ `1`), and coverage units under any prefix are counts without the money floor. No tolerance is relaxed. | `parity_bridge` and audit checks A4 and A6 rely on this. The ingester reads identifier and text columns as text, following the tolerance classes, never by inference. |
+| 2. Rejected run-file values | Errors, `error.log` and `run_record.json` name the field and reason, never the rejected value. A failed run's record keeps the file fingerprint and an empty settings map. | Supports R9, because engine errors pass to the model unchanged (§6.0). For a failed run, `RunRef` is built from the agent's own `RunSpec`, not from the record. |
+| 3. Policy numbers | CSV books keep policy identifiers as written text in every product (`000123` is no longer `123`). | `attribute_movement` joins seriatim outputs on `Policy_Number`. On `main`, leading zeros are lost and `0001` and `1` collide, so a join can mismatch policies. The catalogue types `Policy_Number` as text, and pseudonymisation hashes the text form. |
+| 4. Supplied scenarios | Every scenario variable must be a finite number above −1. | Registered scenario artefacts (`ScenarioSpec.source = "registered_parquet"`) are rejected by the engine gate instead of giving an infinite BEL. |
+| 5. Fractional terms | TERM and rider books with fractional terms are rejected. | Cohort re-runs of affected books fail at the gate; `validate_run_spec` reports the engine message. |
+| 6. UL benefit illustration | Refuses premium funding, settlement and pension variants. | No effect: `ul_illustration` is not an agent tool. The capability matrix records the refusal. |
+| 7. Credit-life opening loan | Replays every elapsed repayment month. | Changes CREDIT_LIFE results for loans older than the horizon, with the same `engine_version` (G11). A comparison across this change is a model-change step. |
+| 8. IFRS 17 per-policy columns | IFRS 17 measurement and roll-forward aggregate `*_pp` columns become book ratios. Before the fix they were sums of policy ratios, about the policy count times too large. 41 saved files move, in ratio columns only; UNIT_LINKED does not move. | The semantic layer already recomputes ratios from numerators and denominators. It must never read an IFRS 17 aggregate `*_pp` column from a pre-fix build. |
+
+A re-test on the PR #5 head showed that PR #5 does not change gap G2. `avk check` still passes a UL
+`Cases` run, and `avk run` still fails with `ConfigError: UNIT_LINKED: impact measure
+cashflows_gross_reserve_pp_reserving is absent`, recording `engine_version` `0.1.0`. PR #5 also does
+not touch the stress, interest-shock or roll-forward code behind G3, G4 and G7.
+
+**Consequence for the plan.** The M0 engine baseline is the first `main` commit that contains PR #5.
+Until it merges, contract tests run against the PR head and record its commit (§11, D10).
 
 ---
 
@@ -339,7 +370,9 @@ class RunRef(Frozen):
     products: tuple[str, ...]
     valuation_date: date
     status: Literal["completed", "failed"]
-    engine_version: str  # run_record.json "engine_version"
+    engine_version: str  # run_record.json "engine_version"; not unique per build (G11)
+    engine_build: Sha256  # SHA-256 of the installed avk wheel, recorded by the worker
+    engine_commit: str | None  # source commit when built from a checkout
     kernel_identities: dict[str, str]  # product code -> 64-hex identity
     spec_sha256: Sha256  # canonical RunSpec (section 6.1)
     config_sha256: Sha256  # materialised run file bytes
@@ -726,9 +759,11 @@ subprocess, then the ingester:
 
 1. copies `run_record.json`;
 2. hashes every output file;
-3. converts CSV to Parquet (float64 round-trips exactly, because AVK writes shortest round-trip floats);
+3. converts CSV to Parquet. Float64 round-trips exactly, because AVK writes shortest round-trip floats.
+   Identifier and text columns (`Policy_Number`, portfolio, cohort and variant keys) are read as written
+   text from the tolerance classes, never by type inference, as `avk.testing.parity` does after PR #5;
 4. registers views in the DuckDB catalogue;
-5. writes the `RunRef`.
+5. writes the `RunRef`, including the worker's `engine_build` (G11).
 
 ### 6.2 `actuarial-data-mcp` (read-only)
 
@@ -795,6 +830,9 @@ user.
 - The connection is opened `read_only=True`. `enable_external_access=false` and `lock_configuration=true`
   are set once the views exist.
 - Limits: 10 s statement timeout, 200 rows to the model, 1 M rows materialised.
+- Connections that produce evidence use `threads = 1`, and the guard appends an `ORDER BY` on the
+  grouping keys. Parallel floating-point sums are not order-stable (G12), and the evidence hash must not
+  depend on scheduling.
 - Every executed query lands in the provenance with its hash. Agents prefer `get_measure`,
   `compare_runs` and `run_analytic`; `query_sql` is for questions the semantic layer does not cover, and
   its use is visible in the audit report.
@@ -835,7 +873,8 @@ Re-indexing is triggered per commit and per governance-store version.
 Every derived number comes from `avk_agents.analytics`. It is a small, pure, typed NumPy and Polars
 library. Each function has hand-calculated unit tests and declares its tolerance class from
 `avk.testing.parity`. Functions take evidence items and return a new evidence item whose provenance
-records the function, its version and a hash of its arguments.
+records the function, its version and a hash of its arguments. Totals use `math.fsum`, which is exactly
+rounded and independent of order (G12), and grouped results are sorted by their keys before hashing.
 
 | Module | Function | Definition |
 |---|---|---|
@@ -1050,12 +1089,12 @@ fails closed:
 |---|---|---|
 | A1 | **Placeholder completeness.** Every numeral in the draft lies inside a `{{E:…}}` placeholder. Exceptions: whitelisted entity tokens (IFRS 17, article numbers, dates, product variant names, step names). | A free-standing digit, written number word or percentage appears outside a placeholder |
 | A2 | **Evidence existence.** Every placeholder resolves to a ledger item for this thread. | Unknown or out-of-scope evidence ID |
-| A3 | **Provenance integrity.** Each item's run IDs exist with `status = completed`. Source-file digests still match the run store, and `query_sql` re-executes to the same `result_sha256`. | Digest mismatch or a changed result |
+| A3 | **Provenance integrity.** Each item's run IDs exist with `status = completed`. Source-file digests still match the run store. `query_sql` re-executes to the same values under the item's parity class; the stored `result_sha256` identifies the result but is not the re-check (G12). | Digest mismatch or a changed result |
 | A4 | **Recomputation.** Each derived item (from `run_analytic`) is recomputed from its parents. | Not identical under its parity class |
 | A5 | **Semantic consistency.** Units and sign conventions match the claim. Directional words ("increase", "decrease", "less sensitive") agree with the sign of the referenced delta, under the sign registry. A "primary driver" claim references the top item of `rank_drivers`. | A sign or rank contradiction |
 | A6 | **Reproduction (P7).** Agent-built chains include a reproduction step: S0 against the official opening and Sn against the official closing. | Different beyond parity, so attribution would explain the wrong numbers |
 | A7 | **Closure.** Waterfalls and identities used in the answer close: `check_rollforward`, `check_sum`, `sequential`. | Residual beyond tolerance and not disclosed as "unexplained" |
-| A8 | **Comparability.** Runs compared in one claim share engine version, kernel identity and template lineage, or the difference is an explicit "model change" step. | Undisclosed mismatch |
+| A8 | **Comparability.** Runs compared in one claim share engine build (`engine_build`, not the version string, G11), kernel identity and template lineage, or the difference is an explicit "model change" step. A pre-PR #5 build's IFRS 17 aggregate `*_pp` columns are never used (§2.6). | Undisclosed mismatch |
 | A9 | **Scope and privacy.** No policy-level identifiers, no PII fields, and no cell below the minimum size. | Any breach |
 | A10 | **Citations.** Every methodological statement cites a passage, and every `[[C:…]]` resolves to a passage at the run's commit. | Missing or unresolved citation |
 
@@ -1381,7 +1420,7 @@ Durations are indicative, for two or three engineers with one actuarial reviewer
 
 | Milestone | Scope | Exit criteria |
 |---|---|---|
-| **M0. Foundations** (2–3 weeks) | Run store and ingester; DuckDB catalogue; semantic layer and sign registry; analytics library with hand-calculated tests; `parity_bridge`; capability matrix and its contract test; kernel warm-up. | The saved demo runs (`tests/saved/demo/10000/*`) are ingested and reproduce under `avk.testing.parity`. Every analytics function has tests. The roll-forward closes through `get_rollforward` (7.5e-9 on the UL demo). |
+| **M0. Foundations** (2–3 weeks) | Run store and ingester; DuckDB catalogue; semantic layer and sign registry; analytics library with hand-calculated tests; `parity_bridge`; capability matrix and its contract test; kernel warm-up. The engine baseline is the first `main` commit containing PR #5 (§2.6); until it merges, the PR head, with its commit recorded. | The saved demo runs (`tests/saved/demo/10000/*`) are ingested and reproduce under `avk.testing.parity`. Every analytics function has tests. The roll-forward closes through `get_rollforward` (7.5e-9 on the UL demo). |
 | **M1. Read-only AoC copilot** (4–6 weeks) | `actuarial-data-mcp`, `methodology-docs-mcp`; the graph with intake, scope, planner, AoC, data-analyst and methodology agents, synthesiser, audit gate (A1–A5, A7–A10) and renderer; `SqliteSaver` locally and `PostgresSaver` in staging; `clarify_scope` and `release_answer` interrupts. Covers Q1 tasks t1, t2 and t4, Q2 option 1 on existing runs, and Q3 steps 1 and 2. | Numeric fidelity 100% and traceability 100% on the evaluation set. The gate blocks every planted error. Read-only answers take under 60 s at the median. An actuarial reviewer signs off 30 answers. |
 | **M2. On-demand runs** (6–8 weeks) | `valuation-engine-mcp`; job queue and workers; signed approvals; deterministic transforms; `submit_aoc`, `submit_shock_ladder`, `submit_cohort_rerun`; directional stress-set variants; the sandbox; audit check A6. Covers Q1 t3 and all of Q3. | A chained AoC reproduces the official opening and closing runs (A6) on demo books. The derived-curve equivalence test passes. Cancel and timeout are tested. No compute runs without approval, tested adversarially. No cold compile happens in business hours. |
 | **M3. Cross-basis, tracing and evaluation** (5–6 weeks) | Cross-basis agent, `crossbasis_map.yaml` and the regulatory corpus; LangSmith or OpenTelemetry tracing with redaction; the evaluation suite gating CI; online evaluators; pairwise experiments for prompt and model changes. Covers all of Q2. | Evaluation thresholds (§14) are met for two consecutive releases. Trace redaction is verified by a test. Model governance approves the agent layer as a model in the model inventory. |
@@ -1437,6 +1476,8 @@ tables byte-identical, or carry maintainer approval and a documented explanation
 | E7 | Align `docs/output-conventions.md` and `notebooks/rollforward.ipynb` with the stored sign of `*_release` (negative movement) | G7 | Documentation and notebook | None |
 | E8 | A run parameter that switches off the general-fund zero floor for counterfactual analysis only, defaulting to the current formula | Q3 mechanism N1 | `src/avk/products/unit_linked/reserves.py` | Must be byte-identical with the default; the kernel identity changes, so the saved demo is re-run as evidence |
 | E9 | Write UL seriatim reserves at step 1 as well as step 0 | G8: drill-downs then reconcile to the headline step directly | `src/avk/products/unit_linked/output_columns.py` | Adds columns to seriatim output; saved aggregate tables unchanged |
+| E10 | Record a build identifier (source commit, or a version bump per result-changing merge) in `run_record.json` | G11: `0.1.0` currently covers builds with different results | `src/avk/runtime/progress.py`, release process | None; `run_record.json` is not a saved table |
+| E11 | Give the UL demo opening-balance generator a fixed summation order (already recorded by maintainers) | G12: regenerated roll-forward inputs differ by about 2 ulp | `src/avk/demo/unit_linked_book.py` | The saved UL roll-forward table may move in the last bits; maintainer approval needed |
 
 ---
 
@@ -1450,7 +1491,8 @@ tables byte-identical, or carry maintainer approval and a documented explanation
 2. **Planted-driver books.** Pairs of invented demo books (`avk demo generate` with fixed seeds) with
    one controlled change between opening and closing: a lapse table ×1.3, a curve shift of −50 bp, a
    doubled new-business volume, `reserve_floor_days` changed, or a fund-mix change. The true driver is
-   known by construction, which tests attribution, not prose.
+   known by construction, which tests attribution, not prose. Each book is generated once and stored
+   with its digests, because UL opening balances are not reproducible bit for bit on regeneration (G12).
 3. **Asymmetry books.** Books with a guarantee switched on or off, and with or without dynamic lapse, so
    the expected Q3 mechanism is known.
 4. **Adversarial cases.** False premises (capital did not increase), prompt injection inside methodology
@@ -1493,7 +1535,7 @@ tables byte-identical, or carry maintainer approval and a documented explanation
 | R3 | **Misreading the question** ("reserves", "capital", "downward") | Stated interpretation; `clarify_scope` when defaults would change the answer; false-premise detection |
 | R4 | **Over-claiming causality** (AoC order dependence, one-at-a-time counterfactuals) | AoC order is a recorded methodology choice; interaction residuals shown; the critic can only downgrade; "primary driver" requires a unique top item or a disclosed tie |
 | R5 | **Timeouts, cold compiles and resource exhaustion** | Cost estimator; warm workers (G-10); soft and hard time limits (G-8); per-user concurrency (G-9); checkpointed waiting without resubmission |
-| R6 | **Assumption-set, engine or kernel drift between compared runs** | Content-addressed run IDs; A8 comparability; registered and approved assumption sets; a model change becomes an explicit AoC step |
+| R6 | **Assumption-set, engine or kernel drift between compared runs** | Content-addressed run IDs; `engine_build` in every `RunRef`, because `engine_version` stays `0.1.0` across result-changing merges such as PR #5 (G11); A8 comparability; registered and approved assumption sets; a model change becomes an explicit AoC step |
 | R7 | **Prompt injection** through documents, tool results or run notes | Retrieved text wrapped as data; tool-result guard; no tool can widen entitlements; approval tokens checked server-side |
 | R8 | **Unauthorised or runaway compute** | Signed approval tokens bound to the spec hash and user; guardrails G-1 to G-11; reviewer approval for heavy jobs |
 | R9 | **Privacy and data leakage** | Policy-level data never reaches a model; minimum cell size; pseudonymised policy numbers in errors; redaction before tracing; zero-retention model terms; self-hosted tracing for production; real data never enters the repository or issue reports (`CLAUDE.md`) |
@@ -1516,7 +1558,9 @@ tables byte-identical, or carry maintainer approval and a documented explanation
 | D6 | Model provider, data residency and tracing host | Decided with information security before M1 leaves the demo data |
 | D7 | Minimum cell size and pseudonymisation rules | 10 policies per cell; keyed hashing of policy numbers per deployment |
 | D8 | Approval roles and guardrail limits | As in §6.1, owned by the valuation lead |
-| D9 | The check and run gate mismatch for UL cases (G2) | Treat as a bug; open an issue using invented demo data only |
+| D9 | The check and run gate mismatch for UL cases (G2) | Treat as a bug; open an issue using invented demo data only. It still reproduces on the PR #5 head. |
+| D10 | Engine baseline for M0 | Merge PR #5 first; the agent layer depends on fixes 1, 2, 3 and 8 (§2.6) |
+| D11 | Versioning of result-changing merges | Bump the version, or record the commit (E10), whenever saved results or product results change |
 
 ---
 
