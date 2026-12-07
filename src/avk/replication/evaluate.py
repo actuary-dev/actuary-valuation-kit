@@ -495,7 +495,7 @@ class _Parser:
         while pos < len(text):
             m = _TOKEN.match(text, pos)
             if m is None:
-                raise FormulaError(f"cannot read the formula at {text[pos:pos + 20]!r}")
+                raise FormulaError(f"cannot read the formula at {text[pos : pos + 20]!r}")
             pos = m.end()
             kind = m.lastgroup
             if kind == "ws":
@@ -672,9 +672,7 @@ class Workbook:
             strings: list[str] = []
             for target in rels.values():
                 if target.endswith("sharedStrings.xml") and target in names:
-                    strings = [
-                        _inline_text(si) for si in _read_xml(z, target).iter(f"{_MAIN}si")
-                    ]
+                    strings = [_inline_text(si) for si in _read_xml(z, target).iter(f"{_MAIN}si")]
             parts = []
             for sheet in root.iter(f"{_MAIN}sheet"):
                 name = sheet.get("name", "")
@@ -769,9 +767,7 @@ class Workbook:
             formulas[r << SHIFT | c] = (shape, r, c, False, 0, 0)
 
     @staticmethod
-    def _cell_value(
-        elem: ET.Element, v_tag: str, is_tag: str, strings: Sequence[str]
-    ) -> Value:
+    def _cell_value(elem: ET.Element, v_tag: str, is_tag: str, strings: Sequence[str]) -> Value:
         kind = elem.get("t", "n")
         if kind == "inlineStr":
             inline = elem.find(is_tag)
@@ -848,9 +844,7 @@ class Workbook:
     def formula_cells(self, sheet: str) -> list[str]:
         """A1 references of the sheet's formula cells, in row order."""
         si = self._sheet(sheet)
-        return [
-            f"{_column_letters(k & MASK)}{k >> SHIFT}" for k in sorted(self._formulas[si])
-        ]
+        return [f"{_column_letters(k & MASK)}{k >> SHIFT}" for k in sorted(self._formulas[si])]
 
     def calculate(self) -> int:
         """Evaluate every formula of the workbook; returns how many were evaluated."""
@@ -906,8 +900,11 @@ class Workbook:
                 queued = False
                 for hs, rabs, rv, cabs, cv in shape.hints:
                     hk = (rv if rabs else ar + rv) << SHIFT | (cv if cabs else ac + cv)
-                    if hk in cells_by_sheet[hs] or hk not in formulas_by_sheet[hs]:
+                    if hk in cells_by_sheet[hs]:
                         continue
+                    hinted = formulas_by_sheet[hs].get(hk)
+                    if hinted is None or hinted[0].fn is None:
+                        continue  # a formula outside the subset is evaluated only if read
                     dep = (hs, hk)
                     if dep in active:
                         raise self._cycle(dep, item)
@@ -1073,9 +1070,7 @@ class Workbook:
             target_node = self._name_node(si, node[1], node[2])
             if target_node is None:
                 return lambda r, c: NAME
-            return self._compile(
-                target_node, si, hints, as_ref=as_ref, names=(*names, folded)
-            )
+            return self._compile(target_node, si, hints, as_ref=as_ref, names=(*names, folded))
         if kind == "neg":
             return self._unary_fn(self._compile(node[1], si, hints, as_ref=False, names=names))
         if kind == "pct":
@@ -1142,8 +1137,7 @@ class Workbook:
             bottom = r2 if r2abs else r + r2
             left = c1 if c1abs else c + c1
             right = c2 if c2abs else c + c2
-            return Area(si, min(top, bottom), min(left, right), max(top, bottom),
-                        max(left, right))
+            return Area(si, min(top, bottom), min(left, right), max(top, bottom), max(left, right))
 
         return area
 
@@ -1176,7 +1170,7 @@ class Workbook:
         def negate(r: int, c: int) -> _Any:
             v = operand(r, c)
             if type(v) is float:
-                return -v  # type: ignore[operator]
+                return -v
             if type(v) is Area or type(v) is Arr:
                 return _lift(_negate, array(v))
             return _negate(v)
@@ -1204,7 +1198,7 @@ class Workbook:
                 a = left(r, c)
                 b = right(r, c)
                 if type(a) is float and type(b) is float:
-                    x = a + b  # type: ignore[operator]
+                    x = a + b
                     return x if x - x == 0 else NUM
                 return general(a, b)
 
@@ -1215,7 +1209,7 @@ class Workbook:
                 a = left(r, c)
                 b = right(r, c)
                 if type(a) is float and type(b) is float:
-                    x = a - b  # type: ignore[operator]
+                    x = a - b
                     return x if x - x == 0 else NUM
                 return general(a, b)
 
@@ -1226,7 +1220,7 @@ class Workbook:
                 a = left(r, c)
                 b = right(r, c)
                 if type(a) is float and type(b) is float:
-                    x = a * b  # type: ignore[operator]
+                    x = a * b
                     return x if x - x == 0 else NUM
                 return general(a, b)
 
@@ -1238,7 +1232,7 @@ class Workbook:
                 a = left(r, c)
                 b = right(r, c)
                 if type(a) is float and type(b) is float:
-                    return kernel(a, b)  # type: ignore[arg-type]
+                    return kernel(a, b)
                 return general(a, b)
 
             return arithmetic
@@ -1249,7 +1243,7 @@ class Workbook:
                 a = left(r, c)
                 b = right(r, c)
                 if type(a) is float and type(b) is float:
-                    return test(a, b)  # type: ignore[arg-type]
+                    return test(a, b)
                 return general(a, b)
 
             return compare
@@ -1286,14 +1280,17 @@ class Workbook:
             return self._lifted(SCALAR2[name], [arg(0), arg(1)])
         if name == "IF":
             arity(1, 3)
-            return self._if(arg(0), arg(1) if count > 1 else (lambda r, c: True),
-                            arg(2) if count > 2 else (lambda r, c: False))
+            return self._if(
+                arg(0),
+                arg(1) if count > 1 else (lambda r, c: True),
+                arg(2) if count > 2 else (lambda r, c: False),
+            )
         if name == "IFERROR":
             arity(2, 2)
             return self._iferror(arg(0), arg(1))
         if name == "INDEX":
             arity(2, 3)
-            return self._index(arg(0, as_ref=True), arg(1), arg(2) if count > 2 else None)
+            return self._index_fn(arg(0, as_ref=True), arg(1), arg(2) if count > 2 else None)
         if name == "MATCH":
             arity(2, 3)
             return self._match(arg(0), arg(1, as_ref=True), arg(2) if count > 2 else None)
@@ -1371,7 +1368,7 @@ class Workbook:
             return VALUE
         return int(x)  # type: ignore[arg-type]
 
-    def _index(self, source: _Fn, row_fn: _Fn, col_fn: _Fn | None) -> _Fn:
+    def _index_fn(self, source: _Fn, row_fn: _Fn, col_fn: _Fn | None) -> _Fn:
         def index(r: int, c: int) -> _Any:
             s = source(r, c)
             i = self._position(row_fn(r, c))
@@ -1484,7 +1481,9 @@ class Workbook:
             if type(source) is not Area and type(source) is not Arr:
                 return VALUE if type(source) is not ExcelError else source
             test = _criterion(self._final_scalar(criteria_fn(r, c)))
-            return float(sum(1 for x in _flat(self._array(source)) if test(x)))
+            values = self._materialize(source) if type(source) is Area else source
+            assert type(values) is Arr
+            return float(sum(1 for x in _flat(values) if test(x)))
 
         return countif
 
@@ -1503,7 +1502,7 @@ class Workbook:
             numbers: list[float] = []
             for v, referenced in self._items(args, r, c):
                 if type(v) is float:
-                    numbers.append(v)  # type: ignore[arg-type]
+                    numbers.append(v)
                 elif type(v) is ExcelError:
                     return v
                 elif not referenced:
@@ -1558,7 +1557,7 @@ class Workbook:
                 for x in values:
                     if type(x) is ExcelError:
                         return x
-                    product *= x if type(x) is float else 0.0  # type: ignore[operator]
+                    product *= x if type(x) is float else 0.0
                 total += product
             return _finite(total)
 
@@ -1601,7 +1600,7 @@ def _criterion(criteria: _Any) -> Callable[[Value], bool]:
         if criteria is None:
             criteria = 0.0
         return lambda x: type(x) is type(criteria) and x == criteria
-    text: str = criteria  # type: ignore[assignment]
+    text: str = criteria
     op = "="
     for candidate in ("<>", "<=", ">=", "=", "<", ">"):
         if text.startswith(candidate):
