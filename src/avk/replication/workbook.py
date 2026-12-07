@@ -20,7 +20,7 @@ number is a formula. AVK's values are read only by the AVK sheets and the checks
 
 import math
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
@@ -1064,7 +1064,7 @@ class _Writer:
             if quantity.owner != owner:
                 sheet.write_string(2, c, quantity.owner, self.styles.banner)
                 owner = quantity.owner
-        rows = (
+        rows: tuple[tuple[str, Any, Callable[[Quantity], str], Any], ...] = (
             ("Column", self.styles.label, lambda q: q.name, self.styles.label),
             ("Definition", self.styles.doc, _doc, self.styles.doc),
             ("AVK formula", self.styles.code, lambda q: "= " + render(q.expr), self.styles.code),
