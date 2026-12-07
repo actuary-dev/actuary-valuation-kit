@@ -84,9 +84,12 @@ def replicate(
     reference: Reference = "auto",
     budget: int = REFERENCE_BUDGET,
     verify: Verify = "none",
+    run_output: str | Path | None = None,
 ) -> Replica:
     """Capture the testbed (named `policies`, or the book's `first` N, at most
-    `MAX_POLICIES`) on one scenario, write its replica workbook and optionally verify it."""
+    `MAX_POLICIES`) on one scenario, write its replica workbook and optionally verify it.
+    `run_output` (a completed run's output folder or seriatim file) adds a reconciliation of
+    AVK's results with that run's file to the workbook."""
     captured = capture(
         config,
         policies,
@@ -96,6 +99,7 @@ def replicate(
         basis=basis,
         case=case,
         root=root,
+        run_output=run_output,
     )
     path = Path(output) if output is not None else Path.cwd() / f"{captured.code}_replica.xlsx"
     command = _command(
@@ -108,6 +112,7 @@ def replicate(
             "basis": basis,
             "case": case,
             "reference": None if reference == "auto" else reference,
+            "run-output": run_output,
             "output": path,
         },
     )

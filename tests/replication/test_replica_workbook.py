@@ -140,6 +140,38 @@ def test_one_basis_keeps_what_it_reads(term_book: Path) -> None:
         capture(term_book / "valuation.json", ["DEMO4"], basis="nope")
 
 
+@pytest.fixture(scope="module")
+def term_run(term_book: Path) -> Path:
+    from avk.api import run
+
+    run(term_book / "valuation.json")
+    return term_book / "output" / "valuation"
+
+
+def test_run_output_is_reconciled(term_book: Path, term_run: Path, tmp_path: Path) -> None:
+    done = replicate(
+        term_book / "valuation.json",
+        policies=["DEMO8", "DEMO3"],
+        run_output=term_run,
+        output=tmp_path / "recon.xlsx",
+    )
+    run_rows = done.capture.run_seriatim
+    assert run_rows is not None and run_rows["Policy_Number"].to_list() == ["DEMO8", "DEMO3"]
+    assert done.capture.run_file == term_run / "TERM_Base_seriatim_output.csv"
+    results = _sheet_xml(done.path, "AVK results")
+    assert "The run&apos;s seriatim file" in results or "The run's seriatim file" in results
+    assert "equal the run" in _sheet_xml(done.path, "Checks")
+    assert str(done.capture.run_file.name) in _sheet_xml(done.path, "ReadMe")
+    with pytest.raises(ConfigError, match="not a .csv"):
+        capture(term_book / "valuation.json", ["DEMO8"], run_output=tmp_path / "recon.xlsx")
+    partial = tmp_path / "partial.csv"
+    lines = done.capture.run_file.read_text(encoding="utf-8").splitlines()
+    kept = [line for line in lines if not line.startswith("DEMO8,")]
+    partial.write_text("\n".join(kept), encoding="utf-8")
+    with pytest.raises(ConfigError, match="no rows for policies"):
+        capture(term_book / "valuation.json", ["DEMO8"], run_output=partial)
+
+
 def test_cli_writes_a_replica(
     term_book: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -171,8 +203,15 @@ def _excel() -> bool:
 @pytest.mark.excel
 @pytest.mark.skipif(not _excel(), reason="needs Windows, Microsoft Excel and AVK_EXCEL_TESTS=1")
 def test_real_excel_reproduces_every_column(term_book: Path, tmp_path: Path) -> None:
+    from avk.api import run
+
+    run(term_book / "valuation.json")
     done = replicate(
-        term_book / "valuation.json", first=3, output=tmp_path / "excel.xlsx", verify="excel"
+        term_book / "valuation.json",
+        first=3,
+        output=tmp_path / "excel.xlsx",
+        verify="excel",
+        run_output=term_book / "output" / "valuation",
     )
     assert done.verification is not None
     assert done.verification.ok, done.verification.to_markdown()

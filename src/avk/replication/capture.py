@@ -72,6 +72,8 @@ class Capture:
     table_sources: Mapping[str, Mapping[str, str]]
     fingerprints: Mapping[str, str]
     notes: tuple[str, ...] = ()
+    run_file: Path | None = None  # a completed run's seriatim file, to reconcile with
+    run_seriatim: pl.DataFrame | None = None  # its rows for the testbed, in testbed order
     generated: datetime = field(default_factory=lambda: datetime.now(UTC))
 
     @property
@@ -190,6 +192,57 @@ def _scenario(scenarios: ScenarioSet, scenario: str | None) -> tuple[int, Scenar
     )
 
 
+def run_seriatim(
+    location: str | Path,
+    code: str,
+    case: str | None,
+    schema: OutputSchema,
+    policies: Sequence[str],
+    scenario: str,
+) -> tuple[Path, pl.DataFrame]:
+    """A completed run's seriatim results for the testbed: `location` is the file or the
+    run's output folder (holding `<CODE>_<case>_seriatim_output.csv` or `.parquet`)."""
+    path = Path(location)
+    if path.is_dir():
+        stem = f"{code}_{case or 'Base'}_seriatim_output"
+        found = [
+            folder / f"{stem}{suffix}"
+            for folder in (path, path / (case or "Base"))
+            for suffix in (".csv", ".parquet")
+            if (folder / f"{stem}{suffix}").is_file()
+        ]
+        if not found:
+            raise ConfigError(f"{path} holds no {stem}.csv or .parquet")
+        path = found[0]
+    if not path.is_file():
+        raise ConfigError(f"No run output file at {path}")
+    if path.suffix not in (".csv", ".parquet"):
+        raise ConfigError(f"{path.name} is not a .csv or .parquet seriatim output")
+    try:
+        frame = (
+            pl.read_parquet(path)
+            if path.suffix == ".parquet"
+            else pl.read_csv(path, infer_schema_length=None)
+        )
+    except (OSError, pl.exceptions.PolarsError) as exc:
+        name = type(exc).__name__
+        raise ConfigError(f"Cannot read the run output {path.name}: {name}") from exc
+    policy = schema.policy or "Policy_Number"
+    if policy not in frame.columns:
+        raise ConfigError(f"{path.name} has no {policy} column: is it a seriatim output?")
+    if "Scenario" in frame.columns:
+        frame = frame.filter(pl.col("Scenario").cast(pl.String) == scenario)
+    numbers = frame[policy].cast(pl.String)
+    missing = [number for number in policies if number not in set(numbers.to_list())]
+    if missing:
+        raise ConfigError(f"{path.name} has no rows for policies {missing[:10]}")
+    order = {number: i for i, number in enumerate(policies)}
+    picked = frame.filter(numbers.is_in(list(policies)))
+    rank = picked[policy].cast(pl.String).replace_strict(order, return_dtype=pl.Int64)
+    picked = picked.with_columns(rank.alias("__order")).sort("__order").drop("__order")
+    return path, picked
+
+
 def replicated_columns(ir: ProductIR, basis: str | None) -> tuple[Key, ...]:
     """The columns a replica shows, grouped by basis (shared first, then the product's
     bases in order) and in evaluation order within a basis. With `basis`, only that basis's
@@ -216,9 +269,11 @@ def capture(
     case: str | None = None,
     root: str | Path | None = None,
     max_policies: int = MAX_POLICIES,
+    run_output: str | Path | None = None,
 ) -> Capture:
     """Check the run, then lower the testbed (`policies`, or the book's `first` policies)
-    on one scenario path for the product's kernel."""
+    on one scenario path for the product's kernel. `run_output` names a completed run's
+    seriatim file (or its output folder) to reconcile AVK's results with."""
     if policies is not None:
         policies = [str(number) for number in policies]
         if not policies:
@@ -263,6 +318,12 @@ def capture(
     )
     raw = _rows(child.inputs.read(factory.policy_table), chosen_numbers)
     companions = {name: _rows(table, chosen_numbers) for name, table in child.companions.items()}
+    schema = factory.valuation_output_schema(child.config.run_type, child.points.frame)
+    run_file, run_rows = (
+        run_seriatim(run_output, code, case, schema, chosen_numbers, chosen.ids[0])
+        if run_output is not None
+        else (None, None)
+    )
     sources = {
         name: dict(ctx.tables[name].table.source)
         for ctx in child.contexts.values()
@@ -291,8 +352,10 @@ def capture(
         case=case,
         basis=basis,
         run_parameters=run_parameters,
-        schema=factory.valuation_output_schema(child.config.run_type, child.points.frame),
+        schema=schema,
         table_sources=sources,
         fingerprints=dict(child.inputs.fingerprints),
         notes=tuple(dict.fromkeys(child.notes)),
+        run_file=run_file,
+        run_seriatim=run_rows,
     )

@@ -241,6 +241,9 @@ def readme_lines(capture: "Capture", plan: "Plan", command: str | None) -> list[
         ),
         ("pair", "Reference values", reference),
     ]
+    if capture.run_file is not None:
+        digest = hashlib.sha256(capture.run_file.read_bytes()).hexdigest()
+        lines.append(("pair", "Run reconciled", f"{capture.run_file} (sha256 {digest})"))
     for name, digest in sorted(capture.fingerprints.items()):
         lines.append(("pair", f"Input {name}", f"sha256 {digest}"))
     for note in capture.notes:

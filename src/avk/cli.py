@@ -239,6 +239,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         replica.add_argument("--root")
         replica.add_argument("--output", type=Path, help="the .xlsx file to write")
         replica.add_argument(
+            "--run-output",
+            type=Path,
+            help="a completed run's output folder (or seriatim file) to reconcile with",
+        )
+        replica.add_argument(
             "--reference",
             choices=("auto", "all", "outputs", "none"),
             default="auto",
@@ -264,6 +269,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 output=args.output,
                 reference=args.reference,
                 verify=args.verify,
+                run_output=args.run_output,
             )
             book = done.workbook
             print(f"Replica written: {book.path}")

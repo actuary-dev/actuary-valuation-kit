@@ -34,6 +34,7 @@ recalculates for that policy, and **Checks** compares each column with AVK's own
 | `--basis NAME` | Only one basis (`reserving`, `be`, `mc`), plus the shared columns and whatever it reads on another basis. |
 | `--reference auto\|all\|outputs\|none` | Which AVK values are stored for the checks (see below). |
 | `--verify offline\|excel` | Recalculate the written workbook for every testbed policy and compare with AVK. |
+| `--run-output FOLDER` | A completed run's output folder (or its seriatim file): the workbook reconciles AVK's results with that file for every testbed policy. |
 
 The run file is the one used for the run being audited; the run type must be Valuation or
 Sensitivities. The workbook passes through the same input gate as `avk run`, so a replica
@@ -70,7 +71,10 @@ tables, `crv_` curves and `scn_` scenario variables, so a formula reads like its
    month. A failing column names its first failing month.
 3. Follow any number with Formulas > Trace Precedents back to the inputs.
 4. Compare a projection sheet with its AVK sheet, cell for cell.
-5. For a post-run audit, compare the ReadMe's provenance (configuration SHA-256, input
+5. For a post-run audit, write the replica with `--run-output` pointing at the run's output
+   folder: Checks then confirms that the seriatim results the run wrote equal AVK's results
+   for every testbed policy, and the ReadMe records the file's SHA-256. Compare the ReadMe's
+   provenance (configuration SHA-256, input
    fingerprints, kernel identity) with the run's `run_record.json`
    ([audit trail](audit-trail.md)): equal hashes mean the same inputs and the same compiled
    formulas.

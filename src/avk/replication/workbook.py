@@ -993,20 +993,44 @@ class _Writer:
 
     def results(self) -> None:
         sheet = self.sheets["AVK results"]
+        run = self.capture.run_seriatim
         self.header(
             sheet,
             "AVK results",
             "AVK's seriatim results for every testbed policy: the kernel's columns at the "
-            "steps the seriatim output reports. Checks compares the selected policy's row.",
+            "steps the seriatim output reports. Checks compares the selected policy's row"
+            + (
+                ", and every row with the completed run's seriatim file on the right."
+                if run is not None
+                else "."
+            ),
         )
         entries = seriatim_entries(self.capture)
-        self.result_entries = entries
+        outputs = [output for output, _, _ in entries]
+        shown = [output for output in outputs if run is not None and output in run.columns]
+        first_run = len(entries) + 2
+        # AVK column and run-file column of each reconciled output.
+        self.run_columns = {
+            output: (outputs.index(output) + 1, first_run + i) for i, output in enumerate(shown)
+        }
+        if shown:
+            sheet.write_string(
+                RESULTS_HEAD - 3, first_run, "The run's seriatim file", self.styles.banner
+            )
         sheet.write_string(RESULTS_HEAD - 2, 0, "Policy_Number", self.styles.label)
-        for j, (output, _, _) in enumerate(entries, 1):
+        for j, output in enumerate(outputs, 1):
             sheet.write_string(RESULTS_HEAD - 2, j, output, self.styles.label)
+        for i, output in enumerate(shown):
+            sheet.write_string(RESULTS_HEAD - 2, first_run + i, output, self.styles.label)
         for j, (_, key, step) in enumerate(entries, 1):
             label = key[0] if key[1] is None else f"{key[0]}@{key[1]}"
             sheet.write_string(RESULTS_HEAD - 1, j, f"{label}, step {step}", self.styles.code)
+        if shown:
+            assert self.capture.run_file is not None
+            for i in range(len(shown)):
+                sheet.write_string(
+                    RESULTS_HEAD - 1, first_run + i, self.capture.run_file.name, self.styles.code
+                )
         values = np.zeros((len(entries), self.n))
         if entries:
             keys = tuple(dict.fromkeys(key for _, key, _ in entries))
@@ -1021,8 +1045,11 @@ class _Writer:
             sheet.write_string(row, 0, number, self.styles.input_text)
             for i in range(len(entries)):
                 _write_value(sheet, row, i + 1, values[i, p], self.styles.avk)
+            for output, (_, c) in self.run_columns.items():
+                assert run is not None
+                _write_value(sheet, row, c, run[output][p], self.styles.avk)
         sheet.set_column(0, 0, 16)
-        sheet.set_column(1, max(1, len(entries)), 18)
+        sheet.set_column(1, max(1, first_run + len(shown)), 18)
         sheet.freeze_panes(RESULTS_HEAD, 1)
 
     # -- projection -----------------------------------------------------------------
@@ -1104,8 +1131,10 @@ class _Writer:
 
     @property
     def check_first(self) -> int:
-        # Checks rows: tolerances and totals, then results, key indices and columns.
-        return CHECK_HEAD + len(seriatim_entries(self.capture)) + 1 + 2
+        # Checks rows: tolerances and totals; results; a blank row; key indices (and the
+        # run reconciliation); a blank row; then every column.
+        summary = 1 + (self.capture.run_seriatim is not None)
+        return CHECK_HEAD + len(seriatim_entries(self.capture)) + 1 + summary + 1
 
     def reference(self, group: str | None) -> None:
         name = self.plan.ref[group]
@@ -1274,13 +1303,32 @@ class _Writer:
             )
             or "0"
         )
-        sheet.write_string(row, 0, "Key indices, every testbed policy", self.styles.text)
-        sheet.write_string(row, 1, "Testbed · key indices", self.styles.text)
-        sheet.write_formula(row, 5, f"=IFERROR({mismatches},{BIG_ERROR})", self.styles.error, 0)
-        sheet.write_formula(row, STATUS_COL, self.status(row), self.styles.status, "")
-        sheet.write_string(row, 7, "mismatched policies", self.styles.text)
-        self.formulas += 2
-        row += 2
+        self.count_check(
+            sheet,
+            row,
+            "Key indices, every testbed policy",
+            "Testbed · key indices",
+            mismatches,
+            "mismatched keys",
+        )
+        row += 1
+        if self.capture.run_seriatim is not None:
+            last = RESULTS_HEAD + self.n - 1
+            terms = []
+            for avk_col, run_col in self.run_columns.values():
+                avk = area("AVK results", RESULTS_HEAD, avk_col, last, avk_col)
+                run = area("AVK results", RESULTS_HEAD, run_col, last, run_col)
+                terms.append(f"SUMPRODUCT(ISNUMBER({run})*(ABS({avk}-{run})>RelTol*ABS({run})))")
+            self.count_check(
+                sheet,
+                row,
+                "AVK results equal the run's seriatim file, every policy",
+                "AVK results · run file",
+                "+".join(terms) or "0",
+                "mismatched values",
+            )
+            row += 1
+        row += 1
         assert row == self.check_first, (row, self.check_first)
         referenced = set(self.plan.referenced)
         for key in capture.columns:
@@ -1355,6 +1403,19 @@ class _Writer:
                 for key in self.capture.columns
             }
         return self._operands
+
+    def count_check(
+        self, sheet: Any, row: int, title: str, where: str, count: str, unit: str
+    ) -> None:
+        """A check that passes only when `count` (a formula) is zero; column H shows it."""
+        sheet.write_string(row, 0, title, self.styles.text)
+        sheet.write_string(row, 1, where, self.styles.text)
+        sheet.write_formula(
+            row, 5, f"=IF(IFERROR({count},1)=0,0,{BIG_ERROR})", self.styles.error, 0
+        )
+        sheet.write_formula(row, STATUS_COL, self.status(row), self.styles.status, "")
+        sheet.write_formula(row, 7, f'=IFERROR({count},"error")&" {unit}"', self.styles.text, "")
+        self.formulas += 3
 
     @staticmethod
     def status(row: int) -> str:
