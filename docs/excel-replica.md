@@ -115,8 +115,12 @@ From Python:
 ```python
 from avk.api import replicate
 
-done = replicate("demo/valuation.json", policies=["DEMO3", "DEMO17"],
-                 output="term-replica.xlsx", verify="offline")
+done = replicate(
+    "demo/valuation.json",
+    policies=["DEMO3", "DEMO17"],
+    output="term-replica.xlsx",
+    verify="offline",
+)
 print(done.verification.to_markdown())
 ```
 
