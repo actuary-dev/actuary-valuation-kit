@@ -77,6 +77,18 @@ class TermPolicyValidator(PolicyValidator):
                     issues.append(
                         Issue("error", f"{prefix}: column '{column}' has non-positive value(s)")
                     )
+                elif (series != series.floor()).any():
+                    # Terms count whole policy years. Preparation must not shorten 2.75 to 2,
+                    # and a fractional policy term would never reach its maturity month.
+                    fractional = series != series.floor()
+                    issues.append(
+                        Issue(
+                            "error",
+                            f"{prefix}: column '{column}' must be a whole number of years; "
+                            f"{fractional.sum()} row(s) are not, first at data row "
+                            f"{int(fractional.arg_max() or 0) + 1}",
+                        )
+                    )
             elif column not in ("Premium Frequency", "Distribution Channel") and (series < 0).any():
                 issues.append(Issue("error", f"{prefix}: column '{column}' has negative value(s)"))
         if (

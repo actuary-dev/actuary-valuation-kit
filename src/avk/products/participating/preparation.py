@@ -140,7 +140,7 @@ class ParticipatingModelPointAdapter(ModelPointAdapter):
         payable = frequency * numeric("Premium Payment Term (Years)")
         return frame.with_columns(
             *(numeric(column).alias(name) for name, column in RAW_FIELDS),
-            pl.col("Policy Number").alias("Policy_Number"),
+            pl.col("Policy Number").cast(pl.String).alias("Policy_Number"),
             numeric("Profitability Group")
             .cast(pl.Int64)
             .replace_strict({0: "onerous", 1: "no_significant_possibility", 2: "other"})

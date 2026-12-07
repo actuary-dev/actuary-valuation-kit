@@ -245,7 +245,7 @@ class UnitLinkedModelPointAdapter(ModelPointAdapter):
             (numeric(STRATEGY_COLUMN) if STRATEGY_COLUMN in frame.columns else pl.lit(0))
             .cast(pl.Int64)
             .alias("Strategy_Id"),
-            pl.col("Policy Number").alias("Policy_Number"),
+            pl.col("Policy Number").cast(pl.String).alias("Policy_Number"),
             codes,
             months_elapsed(start, config.valuation_date).alias("Duration_in_Months"),
             pl.col("Gender")

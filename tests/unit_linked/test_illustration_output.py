@@ -120,8 +120,8 @@ def test_illustration_rejects_unsupported_contract_features(
     with pytest.raises(InputError) as error:
         api.ul_illustration(run_file, "UL1")
     assert str(error.value) == (
-        "UNIT_LINKED benefit illustration does not support top-ups, fund strategies "
-        "or highest-NAV guarantees."
+        "UNIT_LINKED benefit illustration does not support top-ups, fund strategies, "
+        "highest-NAV guarantees, premium funding, maturity settlement or pension vesting."
     )
 
 
