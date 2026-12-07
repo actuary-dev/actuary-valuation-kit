@@ -124,6 +124,17 @@ def _text(series: pl.Series) -> list[str | None]:
     return series.cast(pl.String).to_list()
 
 
+def _exact(candidate: pl.Series, golden: pl.Series) -> tuple[Sequence[object], Sequence[object]]:
+    """Values for an exact comparison.
+
+    Two typed numeric columns compare by value, so an integer code 1 matches 1.0. Anything
+    else, including every CSV identifier, compares as written text: "001" is not "1".
+    """
+    if candidate.dtype.is_numeric() and golden.dtype.is_numeric():
+        return candidate.to_list(), golden.to_list()
+    return _text(candidate), _text(golden)
+
+
 def _manifest_classes(golden: Path) -> Mapping[str, ToleranceClass]:
     for home in golden.resolve().parents:
         manifest = home / "MANIFEST.json"
@@ -210,7 +221,7 @@ def _compare(
             raise ValueError(f"Missing or unknown tolerance class for {name}: {cls!r}")
         cs, gs = c[name], g[name]
         if cls in EXACT_CLASSES:
-            mismatch = sum(x != y for x, y in zip(_text(cs), _text(gs), strict=True))
+            mismatch = sum(x != y for x, y in zip(*_exact(cs, gs), strict=True))
             report.columns.append(ColumnResult(name, cls, mismatch))
         elif cls == "list":
             mismatch = sum(

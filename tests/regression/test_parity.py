@@ -111,3 +111,17 @@ def test_csv_identifier_matches_typed_parquet_reference(tmp_path):
     assert compare(candidate, golden, classes={**CLASSES, "bel": "value"}).ok
     _policy_table(candidate, ["1"])
     assert not compare(candidate, golden, classes={**CLASSES, "bel": "value"}).ok
+
+
+def test_typed_numeric_identifiers_compare_by_value(tmp_path):
+    """A float grid and an integer reference hold the same codes; text spellings still differ."""
+    golden, candidate = tmp_path / "golden.parquet", tmp_path / "candidate.parquet"
+    classes = {"code": "identifier", "label": "text"}
+    pl.DataFrame({"code": [0, 1, 2], "label": ["a", "b", "c"]}).write_parquet(golden)
+    pl.DataFrame({"code": [0.0, 1.0, 2.0], "label": ["a", "b", "c"]}).write_parquet(candidate)
+    assert compare(candidate, golden, classes=classes).ok
+    pl.DataFrame({"code": [0.0, 1.0, 3.0], "label": ["a", "b", "c"]}).write_parquet(candidate)
+    assert not compare(candidate, golden, classes=classes).ok
+    pl.DataFrame({"code": ["0", "1", "2"], "label": ["a", "b", "c"]}).write_parquet(golden)
+    pl.DataFrame({"code": ["00", "1", "2"], "label": ["a", "b", "c"]}).write_parquet(candidate)
+    assert not compare(candidate, golden, classes=classes).ok

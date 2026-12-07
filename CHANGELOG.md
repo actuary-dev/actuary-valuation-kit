@@ -103,7 +103,8 @@
 - Allow a 1e-10 percentage-point floor in parity checks for percentage-change rate columns.
 - Document Windows long paths and check that repository file paths stay within 140 characters.
 - Parity checks compare identifier and text columns as written, so CSV policy numbers
-  `001` and `1` differ. Coverage-unit columns under any prefix, such as
+  `001` and `1` differ. Two typed numeric columns still compare by value, so an integer
+  code `1` matches `1.0`. Coverage-unit columns under any prefix, such as
   `IFRS17_pv_coverage_units`, are counts and never use the monetary floor.
 - A rejected run-file value, such as a password in a connection, no longer appears in
   the raised error, the command-line message, `error.log` or `run_record.json`. Errors
