@@ -179,6 +179,9 @@ function Progress({ detail }: { detail: RunDetail }) {
 function Overview({ detail }: { detail: RunDetail }) {
   const catalog = useCatalog();
   const impact = detail.files.find((f) => f.kind === "impact");
+  const ifrs17 =
+    detail.files.find((f) => f.kind === "rollforward" && !f.path.includes("/")) ??
+    detail.files.find((f) => f.kind === "ifrs17_group" && !f.path.includes("/"));
   const byProduct = new Map<string, typeof detail.headline>();
   detail.headline.forEach((h) => byProduct.set(h.product, [...(byProduct.get(h.product) ?? []), h]));
   return (
@@ -206,6 +209,7 @@ function Overview({ detail }: { detail: RunDetail }) {
         );
       })}
       {impact && <ImpactCard run={detail.run.id} file={impact} />}
+      {ifrs17 && <Ifrs17Card run={detail.run.id} file={ifrs17} />}
       {!detail.headline.length && !impact && <Notice>No headline figures for this run type; see Tables.</Notice>}
       {detail.changes.length > 0 && <ChangesCard detail={detail} />}
     </div>
@@ -251,6 +255,64 @@ function ImpactCard({ run, file }: { run: string; file: OutputFile }) {
           </tbody>
         </table>
         <Bars items={rows.filter((r) => r[ci] !== "Base").map((r) => ({ label: `${r[pi]} Â· ${r[ci]}`, value: change >= 0 ? (r[change] as number) : null }))} format={(v) => fmtCompact(v)} />
+      </div>
+    </Card>
+  );
+}
+
+const IFRS17_COLUMNS: Record<string, string[]> = {
+  rollforward: ["csm_opening", "csm_new_business", "csm_interest", "csm_experience", "csm_assumptions", "csm_release", "csm_closing", "loss_component_closing", "bel_current", "ra_current"],
+  ifrs17_group: ["policies", "bel_current", "ra_current", "fulfilment_cashflow", "csm_at_recognition", "loss_component", "csm_interest", "bel_locked", "ra_locked"],
+};
+
+function Ifrs17Card({ run, file }: { run: string; file: OutputFile }) {
+  const table = useOutput(run, file.path, { limit: 500 });
+  if (!table.data) return <Spinner />;
+  const cols = table.data.columns;
+  const keys = ["Product", "portfolio", "cohort", "profitability"].filter((c) => cols.includes(c));
+  const values = (IFRS17_COLUMNS[file.kind] ?? []).filter((c) => cols.includes(c));
+  const rows = table.data.rows;
+  const totals = values.map((c) => rows.reduce((sum, r) => sum + (Number(r[cols.indexOf(c)]) || 0), 0));
+  const title = file.kind === "rollforward" ? "IFRS 17: CSM and loss component roll-forward" : "IFRS 17: measurement by group of contracts";
+  return (
+    <Card title={title} subtitle={`${file.path} · ${rows.length} groups; every column is in Tables`} padded={false}>
+      <div className="scroll-thin overflow-x-auto">
+        <table className="grid-table w-full">
+          <thead>
+            <tr>
+              {keys.map((c) => (
+                <th key={c}>{columnLabel(c)}</th>
+              ))}
+              {values.map((c) => (
+                <th key={c} className="num">
+                  {columnLabel(c)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={i}>
+                {keys.map((c) => (
+                  <td key={c}>{String(r[cols.indexOf(c)] ?? "")}</td>
+                ))}
+                {values.map((c) => (
+                  <td key={c} className="num">
+                    {fmtNumber(r[cols.indexOf(c)])}
+                  </td>
+                ))}
+              </tr>
+            ))}
+            <tr className="font-semibold">
+              <td colSpan={keys.length}>Total</td>
+              {totals.map((t, i) => (
+                <td key={values[i]} className="num">
+                  {fmtNumber(t)}
+                </td>
+              ))}
+            </tr>
+          </tbody>
+        </table>
       </div>
     </Card>
   );

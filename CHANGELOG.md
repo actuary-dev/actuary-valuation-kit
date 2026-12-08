@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Add Valuation Studio (`avk-studio`, `ui` extra): a local web front end for
+  every run type. It edits run settings, valuation date, cases, stresses and
+  IFRS 17 options, product parameters and feature tables, assumption tables,
+  factors and model points; runs Valuation, Sensitivities, StressCapital and
+  IFRS 17; shows headlines, case impacts, IFRS 17 groups and roll-forwards,
+  charts and every output table; compares runs; and writes Excel replica
+  workbooks for selected model points, reconciled with the run's seriatim
+  results. Each run is composed as an ordinary run file in its own folder, so
+  it repeats with `avk run`. `avk.api` adds `catalog`, `describe_run` and
+  `read_input` to describe products, run files and their input tables.
+
 - Add `avk replicate`: an Excel workbook that recalculates a product's valuation
   projection for a testbed of up to 50 policies, one selected policy at a time,
   on one scenario path. Every projection cell is a formula translated from the

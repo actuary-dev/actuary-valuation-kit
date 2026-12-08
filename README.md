@@ -53,6 +53,8 @@ No timing measurement is required for installation.
   [table formats](docs/reference/table-formats.md), [output columns](docs/reference/output-columns.md).
 - [Excel replica workbooks](docs/excel-replica.md): recalculate a policy testbed's projection
   in Excel formulas generated from AVK's own, for audit and validation.
+- [Valuation Studio](docs/studio.md): a local web front end to set up, run, compare and audit
+  runs, with editable parameters, product features, tables and model points (`avk-studio`).
 - [Developer reference](docs/developer/README.md), [audit trail](docs/audit-trail.md),
   [demo basis](src/avk/demo/README.md).
 

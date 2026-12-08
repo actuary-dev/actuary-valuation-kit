@@ -161,6 +161,16 @@ def column_values(path: Path, columns: Sequence[str]) -> dict[str, Any]:
     return {name: [_clean(value) for value in frame[name].to_list()] for name in wanted}
 
 
+CAPITAL_METRICS = (
+    "total_capital",
+    "diversified_capital",
+    "operational_risk",
+    "cost_of_capital",
+    "pv_cost_of_capital",
+)
+"""Headline measures of a stress-capital aggregate, which has no product reporting columns."""
+
+
 def headline(
     folder: Path, files: Sequence[dict[str, Any]], products: dict[str, dict[str, Any]]
 ) -> list[dict[str, Any]]:
@@ -176,6 +186,7 @@ def headline(
             names = lazy.collect_schema().names()
             step = info.get("headline_step", 1)
             metrics = [m for m in info.get("headline_metrics", ()) if m in names]
+            metrics = metrics or [m for m in CAPITAL_METRICS if m in names]
             if not metrics or "Projection_Step" not in names:
                 continue
             keys = [name for name in ("Scenario",) if name in names]

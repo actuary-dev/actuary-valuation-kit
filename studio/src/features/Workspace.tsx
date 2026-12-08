@@ -227,7 +227,7 @@ function DemoDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { setWorkspace } = useStudio();
   const progress = useJob(job);
   const start = useMutation({
-    mutationFn: () => post<Job>("/api/workspaces/demo", { product, count: count ?? 200, seed: seed ?? 209, features, name }),
+    mutationFn: () => post<Job>("/api/workspaces/demo", { product, count: count ?? 200, seed: seed ?? 209, features: product === "UNIT_LINKED" && features, name }),
     onSuccess: (data) => setJob(data.id),
   });
   useEffect(() => {
