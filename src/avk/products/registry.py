@@ -4,6 +4,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from datetime import date
 from importlib.metadata import entry_points
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
@@ -163,6 +164,11 @@ class ProductFactory(ABC):
             for output, column, basis in schema.entries
             if column in sources
         }
+
+    def table_rules(self) -> Mapping[str, tuple[Any, ...]]:
+        """Field rules (kind, allowed values, bounds, meaning) of keyed product tables, by
+        logical name, for editors; validation applies them independently."""
+        return {}
 
     def diagnostics(self) -> ProductDiagnostics:
         """Parity dumps; the default writes none."""
