@@ -1,0 +1,278 @@
+// The studio server's JSON shapes (src/avk/ui/app.py and avk.runs.workbench).
+
+export type Cell = string | number | boolean | null;
+
+export interface FieldInfo {
+  name: string;
+  kind: string;
+  meaning: string;
+  allowed: number[] | null;
+  minimum: number | null;
+  maximum: number | null;
+  minimum_open: boolean;
+  maximum_open: boolean;
+}
+
+export interface TableInfo {
+  name: string;
+  category: string;
+  kinds: string[];
+  units: string[];
+  columns: string[];
+  format: string | null;
+  fields: FieldInfo[];
+}
+
+export interface OutputColumn {
+  name: string;
+  source: string;
+  basis: string | null;
+  component: string;
+  definition: string;
+  location: string;
+}
+
+export interface ProductInfo {
+  code: string;
+  label: string;
+  family: "protection" | "rider" | "savings";
+  measurement_model: string;
+  bases: string[];
+  policy_table: string;
+  companion_tables: string[];
+  optional_companion_tables: string[];
+  parameter_column: string;
+  parameters: string[];
+  parameter_defaults: Record<string, number>;
+  supported_shocks: string[];
+  tables: TableInfo[];
+  outputs: OutputColumn[];
+  seriatim: string[];
+  headline_metrics: string[];
+  headline_step: number;
+  run_types: string[];
+}
+
+export interface Health {
+  version: string;
+  home: string;
+  demo_products: string[];
+  time: string;
+}
+
+export interface Workspace {
+  id: string;
+  name: string;
+  folder: string;
+  created: string;
+  origin: string;
+  note: string;
+}
+
+export interface RunFileInfo {
+  file: string;
+  run_type: string;
+  products: string[];
+  valuation_date: string;
+  cases: boolean;
+  roll_forward: boolean;
+}
+
+export interface InputInfo {
+  name: string;
+  source: string;
+  path: string | null;
+  format: string | null;
+  exists: boolean;
+  category: string;
+  products: string[];
+}
+
+export interface Description {
+  path: string;
+  settings: Record<string, unknown>;
+  raw: Record<string, unknown>;
+  inputs: InputInfo[];
+  scenarios: InputInfo | null;
+  products: string[];
+}
+
+export interface TablePage {
+  columns: string[];
+  all_columns: string[];
+  dtypes: Record<string, "int" | "float" | "bool" | "text">;
+  total: number;
+  offset: number;
+  rows: Cell[][];
+  editable?: boolean;
+  path?: string;
+}
+
+export interface ColumnSummary {
+  name: string;
+  dtype: string;
+  nulls: number;
+  distinct: number;
+  minimum?: number | null;
+  maximum?: number | null;
+  total?: number | null;
+  values?: [string | null, number][];
+}
+
+export interface TableEdit {
+  columns: string[];
+  rows: Cell[][];
+}
+
+export interface Setup {
+  workspace: string;
+  run_file: string;
+  label: string;
+  settings: Record<string, unknown>;
+  parameters: Record<string, Record<string, number>>;
+  tables: Record<string, TableEdit>;
+  files: Record<string, TableEdit>;
+  policies: string[] | null;
+}
+
+export type JobStatus = "queued" | "running" | "completed" | "failed" | "stopped" | "interrupted";
+
+export interface Job {
+  id: string;
+  kind: string;
+  label: string;
+  status: JobStatus;
+  stage: string;
+  created: string;
+  started: string;
+  finished: string;
+  seconds: number;
+  run_id: string;
+  error: string;
+  message: string;
+  result?: Record<string, unknown> & { ok: boolean };
+  log?: string;
+}
+
+export interface RunMeta {
+  id: string;
+  label: string;
+  workspace: string;
+  run_file: string;
+  created: string;
+  run_type: string;
+  products: string[];
+  valuation_date: string;
+  status: JobStatus;
+  stage: string;
+  job: string;
+  started: string;
+  finished: string;
+  error: string;
+  seconds: number;
+  files: string[];
+  notes: string[];
+  kernels: Record<string, string>;
+  changes: number;
+  policies: number | null;
+}
+
+export interface Change {
+  kind: "setting" | "parameter" | "table" | "file" | "policies";
+  name: string;
+  detail: string;
+}
+
+export interface OutputFile {
+  path: string;
+  size: number;
+  kind:
+    | "impact"
+    | "aggregate"
+    | "seriatim"
+    | "policy_month"
+    | "ifrs17_group"
+    | "ifrs17_policy"
+    | "rollforward"
+    | "table"
+    | "record";
+  product: string | null;
+  case: string | null;
+  section?: string;
+}
+
+export interface Headline {
+  file: string;
+  product: string;
+  case: string;
+  step: number;
+  scenarios: number;
+  values: Record<string, number | null>;
+}
+
+export interface VerificationRow {
+  policy: string;
+  status: string;
+  checks: number;
+  largest: number | null;
+  largest_check: string;
+  workbook_status: string | null;
+  failures: { check: string; basis: string; error: number | null; first: string }[];
+}
+
+export interface AuditRecord {
+  id: string;
+  file: string;
+  created: string;
+  product: string;
+  note: string;
+  status: JobStatus;
+  stage?: string;
+  seconds?: number;
+  error?: string;
+  request: {
+    policies: string[];
+    first: number | null;
+    product: string | null;
+    scenario: string | null;
+    basis: string | null;
+    case: string | null;
+    reference: string;
+    verify: string;
+  };
+  result?: {
+    path: string;
+    code: string;
+    scenario: string;
+    scenario_count: number;
+    case: string | null;
+    basis: string | null;
+    reconciled_with: string | null;
+    tested: string[];
+    policies: number;
+    columns: number;
+    months: number;
+    formulas: number;
+    reference_mode: string;
+    reference_columns: number;
+    verification: {
+      engine: string;
+      ok: boolean;
+      seconds: number;
+      notes: string[];
+      markdown: string;
+      results: VerificationRow[];
+    } | null;
+  } | null;
+}
+
+export interface RunDetail {
+  run: RunMeta;
+  changes: Change[];
+  setup: Setup;
+  run_file: Record<string, unknown>;
+  record: Record<string, unknown> | null;
+  files: OutputFile[];
+  headline: Headline[];
+  audits: AuditRecord[];
+}

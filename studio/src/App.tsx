@@ -1,0 +1,40 @@
+import * as Tooltip from "@radix-ui/react-tooltip";
+import { AssumptionsScreen } from "@/features/Assumptions";
+import { AuditScreen } from "@/features/Audit";
+import { CompareScreen } from "@/features/Compare";
+import { PoliciesScreen } from "@/features/Policies";
+import { ProductScreen } from "@/features/Product";
+import { ResultsScreen } from "@/features/Results";
+import { SetupScreen } from "@/features/Setup";
+import { WorkspaceScreen } from "@/features/Workspace";
+import { useScreen } from "@/shell/router";
+import { Sidebar, TopBar } from "@/shell/Shell";
+
+const SCREENS = {
+  workspace: WorkspaceScreen,
+  setup: SetupScreen,
+  product: ProductScreen,
+  assumptions: AssumptionsScreen,
+  policies: PoliciesScreen,
+  results: ResultsScreen,
+  compare: CompareScreen,
+  audit: AuditScreen,
+};
+
+export function App() {
+  const screen = useScreen();
+  const Screen = SCREENS[screen];
+  return (
+    <Tooltip.Provider>
+      <div className="flex h-full">
+        <Sidebar />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <TopBar />
+          <main className="scroll-thin min-h-0 flex-1 overflow-auto p-6">
+            <Screen />
+          </main>
+        </div>
+      </div>
+    </Tooltip.Provider>
+  );
+}
