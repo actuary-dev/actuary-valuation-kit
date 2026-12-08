@@ -93,7 +93,7 @@ def run(
 
 def demo_products() -> tuple[str, ...]:
     """Product codes the invented demonstration books cover."""
-    return tuple(DEMO_PRODUCTS)
+    return (*DEMO_PRODUCTS, "UNIT_LINKED", "PARTICIPATING")
 
 
 def generate_demo(

@@ -297,7 +297,7 @@ def _config(config: str | Path | RunConfig) -> RunConfig:
 
 def _resolved(cfg: RunConfig) -> ResolvedInputs:
     base = cfg._path.parent if cfg._path else Path.cwd()
-    return Sources.resolve(cfg.inputs or InputSpec(), base=base)
+    return Sources.resolve(cfg.inputs or InputSpec.model_validate({}), base=base)
 
 
 def describe_run(config: str | Path | RunConfig) -> RunDescription:
@@ -333,7 +333,7 @@ def describe_run(config: str | Path | RunConfig) -> RunDescription:
                 source=location.source,
                 path=path,
                 format=location.format or BUILTIN_FORMATS.get(name),
-                exists=bool(path) and Path(path).is_file(),
+                exists=path is not None and Path(path).is_file(),
                 category=table_category(name),
                 products=tuple(readers.get(name, ())),
             )
@@ -352,7 +352,7 @@ def describe_run(config: str | Path | RunConfig) -> RunDescription:
             source=location.source,
             path=path,
             format=location.format,
-            exists=bool(path) and Path(path).is_file(),
+            exists=path is not None and Path(path).is_file(),
             category="Interest and economic",
             products=tuple(cfg.products_to_run),
         )

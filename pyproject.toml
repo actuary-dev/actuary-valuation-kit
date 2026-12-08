@@ -24,10 +24,11 @@ Repository = "https://github.com/actuary-dev/actuary-valuation-kit"
 
 [project.scripts]
 avk = "avk.cli:main"
+avk-studio = "avk.ui.app:main"
 
 [project.optional-dependencies]
 gpu = ["numba-cuda-mlir[cu13]==0.5.3"]
-ui = ["streamlit>=1.64,<2", "plotly>=7,<8", "psutil>=7,<8"]
+ui = ["fastapi>=0.115,<1", "uvicorn>=0.30,<1", "XlsxWriter>=3.2,<4"]
 sql = ["SQLAlchemy>=2.1,<2.2", "mysql-connector-python>=26.7,<27"]
 mssql = ["pyodbc>=5,<6"]
 excel = ["XlsxWriter>=3.2,<4"]
@@ -40,6 +41,7 @@ dev = [
     "import-linter==2.15",
     "nbmake>=1.5,<2",
     "XlsxWriter>=3.2,<4",
+    "httpx>=0.27,<1",
 ]
 
 [tool.uv.build-backend]
@@ -54,7 +56,7 @@ markers = [
     "perf: complete-run performance budgets",
     "gpu: manual NVIDIA GPU regressions",
     "sql: SQL integration regressions",
-    "ui: Streamlit user flows",
+    "ui: Valuation Studio server flows",
     "purepython: complete runs with NUMBA_DISABLE_JIT=1",
     "excel: Microsoft Excel recalculation of replica workbooks (Windows, AVK_EXCEL_TESTS=1)",
 ]
