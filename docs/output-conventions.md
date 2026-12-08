@@ -23,7 +23,9 @@ when interpreting impacts and adding held reinsurance.
 ## Book ratios and missing values
 The aggregate reserve/BEL columns ending in *_pp* are **book ratios**: the sum
 of the relevant held numerator divided by the sum of its eligible lives.
-They are not sums or unweighted averages of policy ratios.
+They are not sums or unweighted averages of policy ratios. This holds in every
+run type, including the IFRS 17 measurement and roll-forward tables and their
+opening and prior-assumption snapshots.
 The generated reference lists each numerator, denominator, basis and sign.
 For example, amounts 200 and 600 with eligible lives 1 and 3 give 800 / 4 = 200,
 not 200 + 200 = 400. Gross/net reserve numerators include the product reserve floors.

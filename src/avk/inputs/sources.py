@@ -8,7 +8,7 @@ import mmap
 import tempfile
 import warnings
 from collections import deque
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -19,11 +19,27 @@ from avk.inputs.registry import BUILTIN_FORMATS, InputSpec, Location
 from avk.runtime.errors import InputError, reader_failure
 from avk.runtime.progress import ACTIVE, fingerprint
 
+# Policy identifier columns of policy and companion tables. A CSV table keeps them as
+# written text, as a Parquet book with text identifiers does: "0001" is not policy 1.
+IDENTIFIER_COLUMNS = frozenset({"Policy Number", "Policy ID"})
+
 
 class CsvSource:
     @staticmethod
-    def read(source: Path | io.BytesIO) -> pl.DataFrame:
-        return pl.read_csv(source, infer_schema_length=None, null_values=["NA", "N/A"])
+    def read(source: Path | io.BytesIO, text: Collection[str] = ()) -> pl.DataFrame:
+        """Columns named in `text` keep their written text: "0001" is not read as 1."""
+        overrides: dict[str, pl.DataType] = {}
+        if text:
+            header = pl.read_csv(source, n_rows=0).columns
+            if isinstance(source, io.BytesIO):
+                source.seek(0)
+            overrides = {name: pl.String() for name in header if name.strip() in text}
+        return pl.read_csv(
+            source,
+            infer_schema_length=None,
+            null_values=["NA", "N/A"],
+            schema_overrides=overrides,
+        )
 
 
 class ParquetSource:
@@ -152,6 +168,7 @@ class ResolvedInputs:
         return result
 
     def read(self, name: str) -> pl.DataFrame:
+        """A table; CSV identifier columns (`IDENTIFIER_COLUMNS`) are read as written text."""
         if name in self._frames:
             return self._frames[name].clone()
         location = self.location(name)
@@ -186,9 +203,10 @@ class ResolvedInputs:
             content = path.read_bytes()
             digest = hashlib.sha256(content).hexdigest()
             fingerprint(path, digest)
-            frame = (CsvSource if location.source == "csv" else ParquetSource).read(
-                io.BytesIO(content)
-            )
+            if location.source == "csv":
+                frame = CsvSource.read(io.BytesIO(content), IDENTIFIER_COLUMNS)
+            else:
+                frame = ParquetSource.read(io.BytesIO(content))
             self.fingerprints[name] = digest
         except (OSError, pl.exceptions.PolarsError) as exc:
             line = None

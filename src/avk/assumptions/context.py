@@ -107,6 +107,9 @@ class ScenarioVariable:
       fiscal-year start at the valuation date;
     - `fiscal_lead`: `raw[t - 1 + elapsed]` from month 1, ending one month early.
       This aligns locked-in rates to the elapsed months of the reporting year.
+
+    Every value must exceed `lower_bound`. The variables are monthly rates and returns
+    that formulas apply as `1 + value`, so the default excludes -1 and below.
     """
 
     name: str
@@ -115,6 +118,7 @@ class ScenarioVariable:
     timing: Literal["lag", "fiscal_lag", "fiscal_lead"]
     months: int = 0
     fiscal_start_month: int | Literal["fiscal_start_month"] | None = None
+    lower_bound: float = -1.0
 
     def __post_init__(self) -> None:
         if self.months < 0:

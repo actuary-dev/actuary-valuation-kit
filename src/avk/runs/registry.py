@@ -110,7 +110,9 @@ def _record_config_failure(
         else:
             assert base is not None
             folder = (base / requested).resolve()
-        audit = Audit(folder, json.loads(json.dumps(data, default=str)), None)
+        # Any value in a file that failed validation may be the rejected one, for example a
+        # password in the wrong field. Record the file's fingerprint, never its settings.
+        audit = Audit(folder, {}, None)
         try:
             audit.record.update(
                 resolved_root=str(base) if base is not None else None,

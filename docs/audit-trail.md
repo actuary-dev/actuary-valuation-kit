@@ -18,6 +18,9 @@ honoured even when settings fail validation. An explicit output override also pe
 a failed record for unreadable or malformed configurations; unreadable files have a
 null fingerprint and an explicit error. Without a resolvable output path, or when the
 output is unwritable, the original configuration error is reported.
+When settings fail validation, the record keeps the file's fingerprint and an empty
+settings map. Errors, logs and records name each rejected field and the reason, never
+the rejected value, which may be a secret placed in the wrong field.
 Output folders should be unique per run; files in an existing folder are replaced.
 
 To audit a run's calculations rather than its record, write an

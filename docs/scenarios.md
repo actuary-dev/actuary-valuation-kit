@@ -113,6 +113,10 @@ To run again using the file, replace the `Scenarios` entry and rerun the valuati
 Each row holds integer `Scenario`, integer `Seed`, integer `Month` and one
 monthly-effective rate column per declared variable. Include every month from
 zero to `Projection_Term * 12 - 1`, once per scenario, with a constant seed.
+Each rate is a finite number greater than -1, because the model applies it as
+`1 + rate`; negative rates above -1 are valid. Booleans, text and missing values
+are rejected. Check and run both reject an invalid value before projection and
+name the file, variable, scenario and month.
 An optional numeric `Weight` column supplies the scenario probability. Repeat
 it for every month in the path, use finite values between zero and one, and
 make the per-scenario weights sum to one. AVK assumes equal weights if the

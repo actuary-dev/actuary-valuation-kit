@@ -110,6 +110,40 @@
   validates and gives to the model-point adapter; existing products declare none.
 - Allow a 1e-10 percentage-point floor in parity checks for percentage-change rate columns.
 - Document Windows long paths and check that repository file paths stay within 140 characters.
+- Parity checks compare identifier and text columns as written, so CSV policy numbers
+  `001` and `1` differ. Two typed numeric columns still compare by value, so an integer
+  code `1` matches `1.0`. Coverage-unit columns under any prefix, such as
+  `IFRS17_pv_coverage_units`, are counts and never use the monetary floor.
+- A rejected run-file value, such as a password in a connection, no longer appears in
+  the raised error, the command-line message, `error.log` or `run_record.json`. Errors
+  name the field and the reason. A failed record keeps the run file's fingerprint and
+  no settings.
+- CSV policy books keep policy numbers exactly as written, as Parquet books do. `0001`
+  and `1` are two policies, and `000123` is reported as `000123` in every output.
+  Companion and roll-forward tables are joined on the same text.
+- Supplied scenario files must hold a finite number greater than -1 for every rate,
+  scenario and month. A rate of -1 previously passed preflight and gave an infinite
+  BEL; Booleans were read as 1. Check and run now both reject such a file and name
+  the file, variable, scenario and month.
+- TERM and rider books reject a premium payment term or policy term that is not a whole
+  number of years. A 2.75-year premium payment term was silently charged as 2 years,
+  and a 2.7-year policy term never matured.
+- `avk ul illustration` rejects UNIT_LINKED policies with premium funding, maturity
+  settlement or the pension variant, as it already rejected top-ups, strategies and
+  highest-NAV guarantees. It illustrated them as plain policies, for example showing a
+  surrender value for a pension policy after lock-in. Compliance and residual additions
+  are unaffected: their RIY basis excludes risk charges and ends at maturity.
+- CREDIT_LIFE opens each loan at its balance after every elapsed repayment, whatever the
+  projection horizon. A loan 25 months into repayment opened at 89,000 instead of
+  75,000 in a one-year projection. Saved results do not move: no demo loan is older
+  than its run's horizon.
+- IFRS 17 measurement and roll-forward aggregate tables, including the opening and
+  prior-assumption snapshots, report the per-policy reserve and BEL columns
+  (`cashflows_gross_reserve_pp_reserving`, `cashflows_net_reserve_pp_reserving`,
+  `MCEV_bel_pp_BE`, `MCEV_ifrs_bel_pp_BE`) as book ratios, as ordinary valuation does.
+  They were sums of the policies' own ratios, so duplicating a book doubled them.
+  This moves those four columns in the saved measurement and roll-forward tables of
+  TERM, CREDIT_LIFE and the three riders.
 
 ## 0.1.0
 

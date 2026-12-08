@@ -336,7 +336,8 @@ def test_invalid_settings_leave_audit(tmp_path, entry, format_name):
             run(path)
     record = json.loads((output / "run_record.json").read_text())
     assert record["status"] == "failed"
-    assert record["settings"]["Batch_Size"] == 0
+    # The rejected value is not recorded; the error names the field.
+    assert record["settings"] == {}
     assert record["output_path"] == str(output)
     assert record["inputs"][str(path)]["sha256"] == hashlib.sha256(path.read_bytes()).hexdigest()
     assert "Batch_Size" in record["error"]

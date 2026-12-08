@@ -153,10 +153,17 @@ deducted and the residual additions that the RIY test needs are credited. The fi
 
 Rows are CSV only: the repository has no spreadsheet writer. Amounts are not rounded.
 
-The illustration rejects a policy whose variant enables top-ups, whose fund
-strategy is nonzero, or whose type-1 holding has an enabled highest-NAV
-window. The error is
-`UNIT_LINKED benefit illustration does not support top-ups, fund strategies or highest-NAV guarantees.`
+The illustration rejects a policy whose variant enables top-ups, premium funding
+(`pfb_on`), maturity settlement (`settlement_on`) or the pension variant (`pension_on`),
+whose fund strategy is nonzero, or whose type-1 holding has an enabled highest-NAV
+window. The illustration does not model funded premiums after a death, settlement
+instalments, the pension vesting split or the pension rule against surrender after
+lock-in, so it would show such a policy as a plain one. The error is
+`UNIT_LINKED benefit illustration does not support top-ups, fund strategies, highest-NAV guarantees, premium funding, maturity settlement or pension vesting.`
+
+The compliance test and the residual additions still cover these three variants. Their
+RIY basis leaves out the mortality charge, which carries the premium funding cost, and
+ends at maturity, before settlement instalments or the vesting split begin.
 
 ## Limits
 

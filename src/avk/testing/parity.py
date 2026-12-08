@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import ast
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
@@ -36,8 +36,9 @@ VALUE_ABSOLUTE_FLOOR = 1e-5
 CHANGE_PCT_ABSOLUTE_FLOOR = 1e-10
 # "value" is the manifest default for every computed number, so these captured columns hold lives,
 # counts, coverage units, factors, rates, flags and policy attributes rather than money. They keep
-# the plain value rule. A new golden that captures another non-monetary "value" column adds it
-# here until capture assigns a dedicated class.
+# the plain value rule, under these names and under any prefix (see `is_non_monetary`). A new
+# golden that captures another non-monetary "value" column adds it here until capture assigns a
+# dedicated class.
 NON_MONETARY_VALUES = frozenset(
     {
         "policies",
@@ -50,6 +51,17 @@ NON_MONETARY_VALUES = frozenset(
         "release_fraction",
     }
 )
+# These classes match exactly, so they are compared as written text, never as inferred numbers.
+EXACT_CLASSES: frozenset[ToleranceClass] = frozenset({"identifier", "text"})
+
+
+def is_non_monetary(name: str) -> bool:
+    """Whether a "value" column holds counts or factors, also under a prefix such as `IFRS17_`.
+
+    `IFRS17_pv_coverage_units` and `nb_coverage_units` are coverage units like
+    `coverage_units`, so the monetary floor must not apply to them either.
+    """
+    return any(name == base or name.endswith("_" + base) for base in NON_MONETARY_VALUES)
 
 
 @dataclass(frozen=True)
@@ -94,10 +106,33 @@ class Report:
         return "\n".join(lines)
 
 
-def _read(path: Path) -> pl.DataFrame:
+def _read(path: Path, exact: Collection[str]) -> pl.DataFrame:
+    """Read a table; CSV columns compared exactly stay text, so "001" and "1" remain distinct."""
     if path.suffix == ".parquet":
         return pl.read_parquet(path)
-    return pl.read_csv(path, infer_schema_length=None, null_values=["", "NaN", "nan"])
+    header = pl.read_csv(path, n_rows=0).columns
+    return pl.read_csv(
+        path,
+        infer_schema_length=None,
+        null_values=["", "NaN", "nan"],
+        schema_overrides={name: pl.String for name in header if name in exact},
+    )
+
+
+def _text(series: pl.Series) -> list[str | None]:
+    """Values as written text; a typed Parquet identifier reads as its CSV spelling."""
+    return series.cast(pl.String).to_list()
+
+
+def _exact(candidate: pl.Series, golden: pl.Series) -> tuple[Sequence[object], Sequence[object]]:
+    """Values for an exact comparison.
+
+    Two typed numeric columns compare by value, so an integer code 1 matches 1.0. Anything
+    else, including every CSV identifier, compares as written text: "001" is not "1".
+    """
+    if candidate.dtype.is_numeric() and golden.dtype.is_numeric():
+        return candidate.to_list(), golden.to_list()
+    return _text(candidate), _text(golden)
 
 
 def _manifest_classes(golden: Path) -> Mapping[str, ToleranceClass]:
@@ -165,7 +200,8 @@ def _compare(
     columns: Sequence[str] | None,
 ) -> Report:
     report = Report()
-    c, g = _read(candidate), _read(golden)
+    exact = {name for name, cls in classes.items() if cls in EXACT_CLASSES}
+    c, g = _read(candidate, exact), _read(golden, exact)
     if c.columns != g.columns:
         report.errors.append("Column names/order differ")
         return report
@@ -184,8 +220,8 @@ def _compare(
         if cls is None or cls not in CLASS_RULES:
             raise ValueError(f"Missing or unknown tolerance class for {name}: {cls!r}")
         cs, gs = c[name], g[name]
-        if cls in ("identifier", "text"):
-            mismatch = sum(x != y for x, y in zip(cs.to_list(), gs.to_list(), strict=True))
+        if cls in EXACT_CLASSES:
+            mismatch = sum(x != y for x, y in zip(*_exact(cs, gs), strict=True))
             report.columns.append(ColumnResult(name, cls, mismatch))
         elif cls == "list":
             mismatch = sum(
@@ -213,7 +249,7 @@ def _compare(
             else:
                 scales = np.full(g.height, np.max(finite_abs, initial=0))
             absolute_floor = 0.0
-            if cls == "value" and name not in NON_MONETARY_VALUES:
+            if cls == "value" and not is_non_monetary(name):
                 absolute_floor = VALUE_ABSOLUTE_FLOOR
             elif cls == "rate" and name.endswith("_change_pct"):
                 absolute_floor = CHANGE_PCT_ABSOLUTE_FLOOR

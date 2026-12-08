@@ -135,7 +135,7 @@ class CreditLifeModelPointAdapter(ModelPointAdapter):
         prepared = frame.with_columns(
             *(numeric(name).alias(name.replace(" ", "_")) for name in NUMERIC),
             start.alias("Policy_start_date"),
-            pl.col("Policy ID").alias("Policy_Number"),
+            pl.col("Policy ID").cast(pl.String).alias("Policy_Number"),
             self.dispatched_codes(frame, config),
             pl.col("Gender")
             .cast(pl.String)
@@ -182,18 +182,22 @@ class CreditLifeModelPointAdapter(ModelPointAdapter):
         emi = prepared["EMI_amount"].to_numpy()
         holiday = prepared["Moratorium_Period_(months)"].to_numpy()
         reducing = prepared["Reducing_SA"].to_numpy() == 1
+        # The outstanding loan replays every elapsed contractual month, however short the
+        # horizon; the exported schedule still covers the horizon's months only.
+        elapsed = np.maximum(prepared["Duration_in_Months"].to_numpy().astype(np.int64), 0)
         schedule = np.empty((prepared.height, months), dtype=np.float64)
         schedule[:, 0] = loan
-        for month in range(1, months):
-            schedule[:, month] = np.where(
+        balance = loan
+        outstanding = loan.copy()
+        for month in range(1, max(months, int(elapsed.max(initial=0)) + 1)):
+            balance = np.where(
                 reducing,
-                np.maximum(
-                    _loan_ufunc()(schedule[:, month - 1], 1 + rate, emi * (month >= holiday)), 0.0
-                ),
+                np.maximum(_loan_ufunc()(balance, 1 + rate, emi * (month >= holiday)), 0.0),
                 loan,
             )
-        indices = np.clip(prepared["Duration_in_Months"].to_numpy().astype(np.int64), 0, months - 1)
-        outstanding = schedule[np.arange(prepared.height), indices]
+            if month < months:
+                schedule[:, month] = balance
+            outstanding = np.where(elapsed == month, balance, outstanding)
         additions: list[pl.Series | pl.Expr] = [
             # Use the validated single-pay Mode as the premium frequency for IFRS validation.
             pl.col("Mode").alias("Premium_Frequency"),
