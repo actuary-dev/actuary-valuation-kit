@@ -35,14 +35,12 @@ class Job:
     finished: str = ""
     seconds: float = 0.0
     run_id: str = ""
-    stage_file: str = ""  # a run's own run_status.json, read for its stage
     error: str = ""
     message: str = ""
 
     def public(self) -> dict[str, Any]:
         data = asdict(self)
         data.pop("folder")
-        data.pop("stage_file")
         return data
 
 
@@ -65,7 +63,6 @@ class JobManager:
         label: str,
         folder: Path | None = None,
         run_id: str = "",
-        stage_file: Path | None = None,
         on_finish: Finish | None = None,
     ) -> Job:
         job_id = new_id()
@@ -80,7 +77,6 @@ class JobManager:
             str(folder),
             label,
             run_id=run_id,
-            stage_file=str(stage_file or ""),
         )
         with self.lock:
             self.jobs[job_id] = job
@@ -127,15 +123,10 @@ class JobManager:
         return job
 
     def _stage(self, job: Job) -> str:
-        for path in (
-            Path(job.stage_file) if job.stage_file else None,
-            Path(job.folder) / "stage.json",
-        ):
-            if path is not None and path.is_file():
-                state = read_json(path, {}) or {}
-                if state.get("stage"):
-                    return str(state["stage"])
-        return ""
+        """The stage the worker last reported. The server never opens a run's own output
+        files while it runs: on Windows a reader can block AVK from replacing them."""
+        state = read_json(Path(job.folder) / "stage.json", {}) or {}
+        return str(state.get("stage") or "")
 
     def _loop(self, lane: str) -> None:
         while True:

@@ -20,6 +20,8 @@ from typing import Any
 
 import yaml  # type: ignore[import-untyped]
 
+from avk.runtime.progress import replace_file
+
 RUN_KEYS = ("Valuation_Date", "Run_Type", "Products_to_run")
 
 
@@ -46,7 +48,7 @@ def write_json(path: Path, data: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(path.suffix + ".tmp")
     temporary.write_text(json.dumps(data, indent=2, default=str) + "\n", encoding="utf-8")
-    temporary.replace(path)
+    replace_file(temporary, path)
 
 
 def read_run_file(path: Path) -> dict[str, Any]:

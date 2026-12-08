@@ -160,7 +160,7 @@ def test_unchanged_run_matches_the_engine(client: TestClient, book: Path, tmp_pa
     assert started.status_code == 200, started.text
     run_id = started.json()["run"]["id"]
     job = _wait(client, started.json()["job"]["id"])
-    assert job["status"] == "completed", job
+    assert job["status"] == "completed", job.get("result")
     detail = client.get(f"/api/runs/{run_id}").json()
     assert detail["run"]["status"] == "completed"
     assert detail["changes"] == []
@@ -200,7 +200,7 @@ def test_edited_run_and_audit_workbook(client: TestClient) -> None:
     queued = client.post(f"/api/runs/{run_id}/audit", json={"policies": ["DEMO2", "DEMO4"]})
     assert queued.status_code == 200, queued.text
     job = _wait(client, queued.json()["job"]["id"])
-    assert job["status"] == "completed", job
+    assert job["status"] == "completed", job.get("result")
     result = job["result"]
     assert result["ok"]
     assert result["tested"] == ["DEMO2", "DEMO4"]
@@ -232,7 +232,7 @@ def test_stress_capital_audit_uses_the_valuation_basis(client: TestClient) -> No
     assert "total_capital" in detail["headline"][0]["values"]
     queued = client.post(f"/api/runs/{run_id}/audit", json={"first": 1})
     job = _wait(client, queued.json()["job"]["id"])
-    assert job["status"] == "completed", job
+    assert job["status"] == "completed", job.get("result")
     assert job["result"]["reconciled_with"] is None
     assert job["result"]["verification"]["ok"]
     assert "valuation basis" in client.get(f"/api/runs/{run_id}").json()["audits"][0]["note"]

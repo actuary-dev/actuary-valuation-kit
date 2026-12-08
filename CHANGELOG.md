@@ -13,6 +13,10 @@
   it repeats with `avk run`. `avk.api` adds `catalog`, `describe_run` and
   `read_input` to describe products, run files and their input tables.
 
+- On Windows, a program reading `run_status.json` or `run_record.json` while
+  a run updates them no longer fails the run: AVK retries the replacement for
+  about a second.
+
 - Add `avk replicate`: an Excel workbook that recalculates a product's valuation
   projection for a testbed of up to 50 policies, one selected policy at a time,
   on one scenario path. Every projection cell is a formula translated from the

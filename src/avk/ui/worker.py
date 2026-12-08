@@ -13,12 +13,13 @@ from pathlib import Path
 from typing import Any
 
 from avk import api
+from avk.runtime.progress import replace_file
 
 
 def _write(path: Path, data: Any) -> None:
     temporary = path.with_suffix(".tmp")
     temporary.write_text(json.dumps(data, indent=2, default=str) + "\n", encoding="utf-8")
-    temporary.replace(path)
+    replace_file(temporary, path)
 
 
 def _check(args: dict[str, Any]) -> dict[str, Any]:
@@ -32,7 +33,10 @@ def _check(args: dict[str, Any]) -> dict[str, Any]:
 
 def _run(args: dict[str, Any], stage: Path) -> dict[str, Any]:
     def progress(state: dict[str, Any]) -> None:
-        _write(stage, state)
+        try:  # the stage is advisory: a busy file never stops the run
+            _write(stage, state)
+        except OSError:
+            pass
 
     result = api.run(args["config"], progress=progress)
     return {

@@ -322,7 +322,6 @@ def create_app(home: Path) -> FastAPI:
             label=meta.label,
             folder=run_dir / "job",
             run_id=run_id,
-            stage_file=run_dir / "output" / "run_status.json",
             on_finish=finished,
         )
         meta.job = job.id
@@ -351,13 +350,16 @@ def create_app(home: Path) -> FastAPI:
         meta = store.meta(run_id)
         run_dir = store.run_dir(run_id)
         output = run_dir / "output"
-        files = results.list_outputs(output, products())
+        state = live(meta)
+        # Leave the output folder alone while the run writes it (see JobManager._stage).
+        busy = state["status"] in ("queued", "running")
+        files = [] if busy else results.list_outputs(output, products())
         return {
-            "run": live(meta),
+            "run": state,
             "changes": read_json(run_dir / "changes.json", []),
             "setup": read_json(run_dir / "setup.json", {}),
             "run_file": read_json(run_dir / "run.json", {}),
-            "record": read_json(output / "run_record.json", None),
+            "record": None if busy else read_json(output / "run_record.json", None),
             "files": files,
             "headline": results.headline(output, files, products()),
             "audits": audits(run_dir),
