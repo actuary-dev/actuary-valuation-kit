@@ -42,6 +42,7 @@ from avk.runs.batching import batch_size
 from avk.runs.cases import case_parameters, impact_rows
 from avk.runs.check import CheckReport, check, run_factory
 from avk.runs.compile import product_kernel
+from avk.runs.config import RunConfig
 from avk.runs.context import RunContext, RunResult
 from avk.runs.registry import RunType
 from avk.runs.scenario_statistics import summarize
@@ -59,12 +60,25 @@ def report_batch_size(configured: int, paths: int, columns: int, months: int) ->
     return max(1, min(configured, BLOCK, REPORT_GRID_BYTES // per_policy))
 
 
-def _label(kernel: Kernel, column: str, basis: str | None) -> str:
+def kernel_label(kernel: Kernel, column: str, basis: str | None) -> str:
     """The kernel column an output entry reads: its basis's own, else the shared one."""
     for key in ((column, basis), (column, None)):
         if key in kernel.layout.keys:
             return kernel.columns[kernel.layout.keys.index(key)]
     raise ConfigError(f"Output column {column} on basis {basis} is not computed by the kernel")
+
+
+def valuation_run_parameters(
+    cfg: RunConfig,
+    parameters: Mapping[str, float | npt.NDArray[np.float64]] | None = None,
+) -> dict[str, float | npt.NDArray[np.float64]]:
+    """The run parameters a Valuation projects with: the run type's own, then the case's
+    (`parameters`; None for the base, whose case parameters are neutral)."""
+    months = cfg.projection_term * 12
+    return {
+        **Valuation.parameters,
+        **(parameters or case_parameters(None, months, dynamic_lapse=cfg.dynamic_lapse)),
+    }
 
 
 def _write_dumps(folder: Path, dumps: Mapping[str, pl.DataFrame]) -> None:
@@ -191,10 +205,7 @@ class Valuation(RunType):
         assert report.points is not None and report.scenarios is not None
         months = cfg.projection_term * 12
         # The run type's own parameters, then the case's (the base's are neutral).
-        run_parameters = {
-            **self.parameters,
-            **(parameters or case_parameters(None, months, dynamic_lapse=cfg.dynamic_lapse)),
-        }
+        run_parameters = valuation_run_parameters(cfg, parameters)
         if ctx.diagnostics is not None and case_name != BASE:
             # A case shares the base's input dumps; it adds what it changes.
             _write_dumps(
@@ -235,19 +246,19 @@ class Valuation(RunType):
 
         schema: OutputSchema = factory.valuation_output_schema(cfg.run_type, report.points.frame)
         entries = {
-            output: _label(kernel, column, basis) for output, column, basis in schema.entries
+            output: kernel_label(kernel, column, basis) for output, column, basis in schema.entries
         }
         keyed = {
-            output: _label(kernel, column, basis)
+            output: kernel_label(kernel, column, basis)
             for output, column, basis in schema.keys
             if column not in (POLICY, STEP, CALENDAR)
         }
         sliced = {
-            output: (_label(kernel, column, basis), step)
+            output: (kernel_label(kernel, column, basis), step)
             for output, column, basis, step in schema.seriatim
         }
         extra_slices = {
-            output: (_label(kernel, column, basis), step)
+            output: (kernel_label(kernel, column, basis), step)
             for output, (column, basis, step) in factory.valuation_extra_slices(
                 report.scenarios
             ).items()
@@ -258,7 +269,7 @@ class Valuation(RunType):
             cfg.run_type, report.scenarios, report.tables, inputs.months
         )
         report_labels = (
-            {name: _label(kernel, name, basis) for name, basis in grid_report.columns.items()}
+            {name: kernel_label(kernel, name, basis) for name, basis in grid_report.columns.items()}
             if grid_report is not None
             else {}
         )
@@ -269,7 +280,7 @@ class Valuation(RunType):
             )
         ratios = factory.aggregate_ratios(schema)
         ratio_labels = {
-            output: (_label(kernel, num, basis), _label(kernel, den, basis), sign)
+            output: (kernel_label(kernel, num, basis), kernel_label(kernel, den, basis), sign)
             for output, (num, den, basis, sign) in ratios.items()
         }
         aggregate_labels = tuple(

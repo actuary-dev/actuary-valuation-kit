@@ -34,7 +34,8 @@ from avk.runs.check import CheckReport, check, run_factory
 from avk.runs.compile import product_ir, product_kernel
 from avk.runs.context import RunContext, RunResult
 from avk.runs.registry import RunType
-from avk.runs.valuation import _label, _write_dumps
+from avk.runs.valuation import _write_dumps
+from avk.runs.valuation import kernel_label as _label
 from avk.runtime.errors import ConfigError, OutputError
 
 # Policy grids held at once by a capital run (base sources plus each revaluation's BEL).

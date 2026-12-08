@@ -11,6 +11,7 @@ from avk.api import (
     compile,
     par_calibrate,
     par_sensitivities,
+    replicate,
     run,
     ul_compliance,
     ul_illustration,
@@ -219,7 +220,67 @@ def main(argv: Sequence[str] | None = None) -> int:
         library.add_argument("run_file", type=Path)
         library.add_argument("library_file", type=Path)
         library.add_argument("folder", type=Path)
+        replica = commands.add_parser(
+            "replicate",
+            help="Write an Excel workbook that recalculates the projection of a policy testbed",
+        )
+        replica.add_argument("config")
+        chosen = replica.add_mutually_exclusive_group()
+        chosen.add_argument(
+            "--policies", nargs="+", metavar="POLICY", help="testbed Policy Numbers (at most 50)"
+        )
+        chosen.add_argument(
+            "--first", type=int, metavar="N", help="the book's first N policies (default 50)"
+        )
+        replica.add_argument("--scenario", help="scenario id (default: the run's first)")
+        replica.add_argument("--product", help="product code, when the run has several")
+        replica.add_argument("--basis", help="limit the workbook to one basis")
+        replica.add_argument("--case", help="a Sensitivities case (default: the base)")
+        replica.add_argument("--root")
+        replica.add_argument("--output", type=Path, help="the .xlsx file to write")
+        replica.add_argument(
+            "--run-output",
+            type=Path,
+            help="a completed run's output folder (or seriatim file) to reconcile with",
+        )
+        replica.add_argument(
+            "--reference",
+            choices=("auto", "all", "outputs", "none"),
+            default="auto",
+            help="AVK values stored for the checks (auto: every column when it fits)",
+        )
+        replica.add_argument(
+            "--verify",
+            choices=("none", "offline", "excel"),
+            default="none",
+            help="recalculate the workbook for every testbed policy and compare with AVK",
+        )
         args = parser.parse_args(argv)
+        if args.command == "replicate":
+            done = replicate(
+                args.config,
+                policies=args.policies,
+                first=args.first,
+                scenario=args.scenario,
+                product=args.product,
+                basis=args.basis,
+                case=args.case,
+                root=args.root,
+                output=args.output,
+                reference=args.reference,
+                verify=args.verify,
+                run_output=args.run_output,
+            )
+            book = done.workbook
+            print(f"Replica written: {book.path}")
+            print(
+                f"  {book.policies} policies, {book.columns} columns x {book.months} months, "
+                f"{book.formulas:,} formulas; AVK reference values: {book.reference_mode}"
+            )
+            if done.verification is not None:
+                print(done.verification.to_markdown())
+                return 0 if done.verification.ok else 1
+            return 0
         if args.command == "ul":
             return _ul_command(args)
         if args.command == "demo":

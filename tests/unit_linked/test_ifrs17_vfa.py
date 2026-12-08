@@ -13,7 +13,7 @@ from avk.runs.cases import case_parameters
 from avk.runs.check import run_factory
 from avk.runs.compile import product_kernel
 from avk.runs.ifrs17 import _measurement_names, _project_block, _rates
-from avk.runs.valuation import _label
+from avk.runs.valuation import kernel_label as _label
 
 
 @pytest.fixture(scope="module")

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Add `avk replicate`: an Excel workbook that recalculates a product's valuation
+  projection for a testbed of up to 50 policies, one selected policy at a time,
+  on one scenario path. Every projection cell is a formula translated from the
+  product's compiled formulas (`avk.model.emit.excel`), so the workbook follows
+  any change to AVK. A Checks sheet compares every column and month with AVK's
+  own values; `--verify excel` recalculates in Microsoft Excel and
+  `--verify offline` without it. Writing workbooks needs the `excel` extra.
+
 - Add optional PARTICIPATING best-estimate bonus declarations and dynamic
   lapses. The actions feed scenario guarantee costs and TVOG, IFRS 17 and
   stress capital. Both switches default to 0 in the standard demo. An

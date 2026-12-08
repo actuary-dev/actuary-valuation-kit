@@ -6,6 +6,10 @@ from pathlib import Path
 from typing import Any
 
 from avk.products.participating.scenario_report import par_supportability as par_supportability
+from avk.replication import Replica as Replica
+from avk.replication import VerifyReport as VerifyReport
+from avk.replication import replicate as replicate
+from avk.replication import verify_excel as verify_excel
 from avk.runs.check import Check as Check
 from avk.runs.check import CheckReport as CheckReport
 from avk.runs.check import check as check
