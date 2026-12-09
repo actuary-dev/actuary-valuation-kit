@@ -32,7 +32,7 @@ function AssumptionsBody() {
   return (
     <div className="flex h-full flex-col">
       <PageHeader title="Assumptions" subtitle="Every table the run reads: mortality, morbidity, lapses, expenses, commission, curves, scales, loadings and factors. Edited tables are written into the run's own folder." />
-      <div className="grid min-h-0 flex-1 grid-cols-[var(--list-width)_minmax(0,1fr)] gap-4">
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[var(--list-width)_minmax(0,1fr)]">
         <div className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-surface">
           <div className="flex flex-col gap-2 border-b border-border p-3">
             <div className="relative">

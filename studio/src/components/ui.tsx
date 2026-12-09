@@ -3,6 +3,7 @@ import * as Tooltip from "@radix-ui/react-tooltip";
 import { Info, Loader2, X } from "lucide-react";
 import { forwardRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
 import { cn } from "@/lib/format";
+import { SCREENS, useScreen } from "@/shell/router";
 
 type Variant = "primary" | "secondary" | "ghost" | "danger";
 
@@ -17,7 +18,7 @@ export const Button = forwardRef<
       className={cn(
         "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors disabled:opacity-50",
         size === "sm" ? "h-7 px-2.5 text-[13px]" : "h-9 px-3.5",
-        variant === "primary" && "bg-accent text-on-accent hover:brightness-110",
+        variant === "primary" && "bg-gradient-to-b from-accent-2 to-accent text-on-accent shadow-[inset_0_1px_0_rgba(255,255,255,0.18),var(--shadow-1)] hover:brightness-110",
         variant === "secondary" && "border border-border bg-surface text-text hover:bg-surface-2",
         variant === "ghost" && "text-text-2 hover:bg-surface-2 hover:text-text",
         variant === "danger" && "border border-neg/40 bg-surface text-neg hover:bg-neg-soft",
@@ -31,11 +32,12 @@ export const Button = forwardRef<
   );
 });
 
-export function Card({ title, actions, children, className, subtitle, padded = true }: { title?: ReactNode; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; padded?: boolean }) {
+export function Card({ title, actions, children, className, subtitle, padded = true, icon }: { title?: ReactNode; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; padded?: boolean; icon?: ReactNode }) {
   return (
     <section className={cn("rounded-xl border border-border bg-surface shadow-[var(--shadow-1)]", className)}>
       {(title || actions) && (
-        <header className="flex min-h-12 items-center gap-3 border-b border-border px-4 py-2">
+        <header className="flex min-h-12 flex-wrap items-center gap-3 border-b border-border px-4 py-2.5">
+          {icon && <div className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent">{icon}</div>}
           <div className="min-w-0 flex-1">
             {title && <h2 className="type-subhead truncate">{title}</h2>}
             {subtitle && <div className="type-caption font-normal text-text-2">{subtitle}</div>}
@@ -50,8 +52,9 @@ export function Card({ title, actions, children, className, subtitle, padded = t
 
 const STATUS: Record<string, string> = {
   completed: "bg-pos-soft text-pos",
+  succeeded: "bg-pos-soft text-pos",
   PASS: "bg-pos-soft text-pos",
-  running: "bg-accent-soft text-accent-text",
+  running: "bg-signal-soft text-warn",
   queued: "bg-surface-2 text-text-2",
   failed: "bg-neg-soft text-neg",
   FAIL: "bg-neg-soft text-neg",
@@ -62,8 +65,8 @@ const STATUS: Record<string, string> = {
 
 export function Chip({ status, children, className }: { status?: string; children: ReactNode; className?: string }) {
   return (
-    <span className={cn("type-caption inline-flex h-6 items-center gap-1 rounded-full px-2.5 whitespace-nowrap", STATUS[status ?? ""] ?? "bg-surface-2 text-text-2", className)}>
-      {status === "running" && <Loader2 size={12} className="animate-spin" />}
+    <span className={cn("type-caption inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 whitespace-nowrap", STATUS[status ?? ""] ?? "bg-surface-2 text-text-2", className)}>
+      {status === "running" ? <Loader2 size={12} className="animate-spin" /> : status && STATUS[status] && <span className="size-1.5 rounded-full bg-current" />}
       {children}
     </span>
   );
@@ -126,7 +129,7 @@ export function Select({ value, onChange, options, className, edited, disabled }
 
 export function Segmented<T extends string>({ value, onChange, options, className }: { value: T; onChange: (value: T) => void; options: [T, ReactNode][]; className?: string }) {
   return (
-    <div className={cn("inline-flex rounded-lg bg-surface-2 p-0.5", className)} role="radiogroup">
+    <div className={cn("inline-flex flex-wrap rounded-lg border border-border bg-surface-2 p-0.5", className)} role="radiogroup">
       {options.map(([key, label]) => (
         <button
           key={key}
@@ -134,7 +137,7 @@ export function Segmented<T extends string>({ value, onChange, options, classNam
           role="radio"
           aria-checked={value === key}
           onClick={() => onChange(key)}
-          className={cn("type-small h-8 rounded-md px-3 font-medium text-text-2", value === key && "bg-surface text-text shadow-[var(--shadow-1)]")}
+          className={cn("type-small h-8 rounded-md px-3 font-medium text-text-2 transition-colors hover:text-text", value === key && "bg-surface text-accent-text shadow-[var(--shadow-1)]")}
         >
           {label}
         </button>
@@ -217,7 +220,12 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
 export function Empty({ icon, title, children, action }: { icon?: ReactNode; title: ReactNode; children?: ReactNode; action?: ReactNode }) {
   return (
     <div className="flex flex-col items-center justify-center gap-2 px-6 py-14 text-center">
-      {icon && <div className="text-text-3">{icon}</div>}
+      <div className="relative mb-1 grid size-20 place-items-center rounded-full bg-accent-soft text-accent">
+        <svg viewBox="0 0 80 80" className="absolute inset-0 size-20 text-accent/30" aria-hidden="true">
+          <path d="M14 26c14 1 22 6 30 16s14 16 24 17" stroke="currentColor" strokeWidth="2" fill="none" strokeDasharray="3 4" />
+        </svg>
+        <div className="relative">{icon ?? <Sparkle />}</div>
+      </div>
       <div className="type-subhead">{title}</div>
       {children && <div className="type-small max-w-md text-text-2">{children}</div>}
       {action && <div className="mt-2">{action}</div>}
@@ -252,22 +260,61 @@ export function Spinner({ label }: { label?: string }) {
 
 export function Stat({ label, value, sub, tone }: { label: ReactNode; value: ReactNode; sub?: ReactNode; tone?: "pos" | "neg" }) {
   return (
-    <div className="min-w-0 rounded-lg border border-border bg-surface px-3.5 py-3">
+    <div className="relative min-w-0 overflow-hidden rounded-xl border border-border bg-surface px-4 py-3 shadow-[var(--shadow-1)]">
+      <span className={cn("absolute inset-x-0 top-0 h-[3px]", tone === "pos" ? "bg-pos" : tone === "neg" ? "bg-neg" : "bg-accent/70")} />
       <div className="type-caption truncate text-text-2">{label}</div>
-      <div className={cn("mt-1 truncate text-[20px] leading-7 font-semibold tracking-tight", tone === "pos" && "text-pos", tone === "neg" && "text-neg")}>{value}</div>
+      <div className={cn("type-figure mt-1 truncate text-[24px] leading-8", tone === "pos" && "text-pos", tone === "neg" && "text-neg")}>{value}</div>
       {sub && <div className="type-caption truncate font-normal text-text-3">{sub}</div>}
     </div>
   );
 }
 
 export function PageHeader({ title, subtitle, actions }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode }) {
+  const id = useScreen();
+  const screen = SCREENS.find((s) => s.id === id);
+  const Icon = screen?.icon;
+  const eyebrow = screen ? (screen.step ? `${screen.group} · step ${screen.step} of 5` : screen.group) : null;
   return (
-    <div className="flex flex-wrap items-end gap-3 pb-4">
-      <div className="min-w-[min(100%,30rem)] flex-1">
-        <h1 className="type-display">{title}</h1>
-        {subtitle && <p className="type-small mt-1 text-text-2">{subtitle}</p>}
+    <div className="relative mb-5 overflow-hidden rounded-2xl border border-border bg-surface px-5 py-5 shadow-[var(--shadow-1)] lg:px-6">
+      <RunOff className="pointer-events-none absolute top-0 right-0 hidden h-full w-[440px] text-accent xl:block" />
+      <div className="relative flex flex-wrap items-end gap-4">
+        <div className="flex min-w-[min(100%,30rem)] flex-1 items-start gap-4">
+          {Icon && (
+            <div className="grid size-12 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-accent-2 to-accent text-on-accent shadow-[var(--shadow-2)]">
+              <Icon size={22} />
+            </div>
+          )}
+          <div className="min-w-0">
+            {eyebrow && <div className="type-overline text-signal">{eyebrow}</div>}
+            <h1 className="type-display">{title}</h1>
+            {subtitle && <p className="type-small mt-1 max-w-3xl text-text-2">{subtitle}</p>}
+          </div>
+        </div>
+        {actions && <div className="flex flex-wrap items-center justify-end gap-2">{actions}</div>}
       </div>
-      {actions && <div className="flex flex-wrap items-center justify-end gap-2">{actions}</div>}
     </div>
+  );
+}
+
+/** Decreasing lives in force: three run-off curves over projection steps, drawn faintly. */
+function RunOff({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 460 140" preserveAspectRatio="xMaxYMid slice" className={className} aria-hidden="true">
+      <g fill="none" stroke="currentColor" strokeLinecap="round">
+        <path d="M40 22 C150 24 210 44 270 74 S390 128 460 132" strokeWidth="2" opacity="0.22" />
+        <path d="M40 44 C140 46 220 66 280 92 S400 132 460 136" strokeWidth="1.5" opacity="0.14" />
+        <path d="M80 30 h40 v8 h40 v10 h40 v12 h40 v14 h40 v12 h40 v10 h40 v8 h40" strokeWidth="1.2" strokeDasharray="2 5" opacity="0.28" />
+      </g>
+      <circle cx="40" cy="22" r="4.5" fill="var(--signal)" opacity="0.8" />
+    </svg>
+  );
+}
+
+function Sparkle() {
+  return (
+    <svg viewBox="0 0 24 24" className="size-7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 6h3v3h3v3h3v3h3v2h4" />
+      <circle cx="4" cy="6" r="1.6" fill="var(--signal)" stroke="none" />
+    </svg>
   );
 }

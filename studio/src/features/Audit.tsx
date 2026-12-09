@@ -32,7 +32,7 @@ export function AuditScreen() {
       <PageHeader
         title="Audit workbook"
         subtitle="A formula-driven Excel workbook that recalculates AVK's projection for up to 50 model points, generated from the same compiled formulas as the kernel, checked cell by cell against AVK and reconciled with the run's own results."
-        actions={<Select className="w-[28rem]" value={id ?? ""} onChange={(v) => setAuditRun(v || null)} options={[["", done.length ? "Choose a completed run…" : "No completed run yet"], ...done.map((r): [string, string] => [r.id, `${r.label} · ${r.run_type} · ${fmtTime(r.created)}`])]} />}
+        actions={<Select className="w-full max-w-[28rem]" value={id ?? ""} onChange={(v) => setAuditRun(v || null)} options={[["", done.length ? "Choose a completed run…" : "No completed run yet"], ...done.map((r): [string, string] => [r.id, `${r.label} · ${r.run_type} · ${fmtTime(r.created)}`])]} />}
       />
       {!id ? (
         <Card>

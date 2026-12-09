@@ -20,10 +20,10 @@ export function CompareScreen() {
       <PageHeader title="Compare" subtitle="Two completed runs: what differs in their setup, their headline figures, each output by projection step and the policies that moved most." />
       <div className="flex flex-wrap items-center gap-2">
         <span className="type-small font-semibold">A</span>
-        <Select className="w-[26rem]" value={a ?? ""} onChange={(v) => setCompare([v || null, b])} options={options} />
+        <Select className="w-full max-w-[26rem]" value={a ?? ""} onChange={(v) => setCompare([v || null, b])} options={options} />
         <Button variant="ghost" icon={<ArrowLeftRight size={14} />} onClick={() => setCompare([b, a])} aria-label="Swap" />
         <span className="type-small font-semibold">B</span>
-        <Select className="w-[26rem]" value={b ?? ""} onChange={(v) => setCompare([a, v || null])} options={options} />
+        <Select className="w-full max-w-[26rem]" value={b ?? ""} onChange={(v) => setCompare([a, v || null])} options={options} />
       </div>
       {!a || !b ? (
         <Card>

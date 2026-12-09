@@ -191,7 +191,7 @@ function Features({ product }: { product: ProductInfo }) {
     );
   const active = tables.find((t) => t.name === name) ?? tables[0];
   return (
-    <div className="grid grid-cols-[260px_minmax(0,1fr)] gap-4">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
       <div className="flex flex-col gap-1">
         {tables.map((t) => (
           <button key={t.name} onClick={() => setName(t.name)} className={cn("rounded-md px-3 py-2 text-left hover:bg-surface-2", t.name === active.name && "bg-accent-soft text-accent-text")}>

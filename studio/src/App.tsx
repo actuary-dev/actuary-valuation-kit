@@ -32,8 +32,10 @@ export function App() {
         <Sidebar />
         <div className="flex min-w-0 flex-1 flex-col">
           <TopBar />
-          <main className="scroll-thin min-h-0 flex-1 overflow-auto p-6">
-            <Screen />
+          <main className="paper scroll-thin min-h-0 flex-1 overflow-auto p-4 lg:p-6">
+            <div key={screen} className="rise mx-auto max-w-[1680px]">
+              <Screen />
+            </div>
           </main>
         </div>
       </div>

@@ -17,7 +17,7 @@ export function ResultsScreen() {
   const list = (runs.data?.runs ?? []).filter((r) => all || !workspace || r.workspace === workspace);
   const active = openRun && runs.data?.runs.some((r) => r.id === openRun) ? openRun : list[0]?.id ?? null;
   return (
-    <div className="grid h-full grid-cols-[var(--list-width)_minmax(0,1fr)] gap-4">
+    <div className="grid h-full grid-cols-1 gap-4 xl:grid-cols-[var(--list-width)_minmax(0,1fr)]">
       <div className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-surface">
         <div className="flex items-center gap-2 border-b border-border px-3 py-2.5">
           <span className="type-subhead flex-1">Runs</span>
@@ -275,7 +275,7 @@ function Ifrs17Card({ run, file }: { run: string; file: OutputFile }) {
   const totals = values.map((c) => rows.reduce((sum, r) => sum + (Number(r[cols.indexOf(c)]) || 0), 0));
   const title = file.kind === "rollforward" ? "IFRS 17: CSM and loss component roll-forward" : "IFRS 17: measurement by group of contracts";
   return (
-    <Card title={title} subtitle={`${file.path} � ${rows.length} groups; every column is in Tables`} padded={false}>
+    <Card title={title} subtitle={`${file.path} · ${rows.length} groups; every column is in Tables`} padded={false}>
       <div className="scroll-thin overflow-x-auto">
         <table className="grid-table w-full">
           <thead>
@@ -375,7 +375,7 @@ function Charts({ detail }: { detail: RunDetail }) {
   const outputs = new Map((product?.outputs ?? []).map((o) => [o.name, o]));
   const toggle = (c: string) => setColumns(chosen.includes(c) ? chosen.filter((x) => x !== c) : [...chosen, c].slice(-8));
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_320px] gap-4">
+    <div className="grid grid-cols-1 gap-4 2xl:grid-cols-[minmax(0,1fr)_320px]">
       <Card title="By projection step" subtitle={`Step 1 is the reported valuation-date row.${data?.firstScenario !== null && data?.firstScenario !== undefined ? ` Scenario ${data.firstScenario}.` : ""}`} actions={aggregates.length > 1 ? <Select className="h-8 w-72" value={file.path} onChange={setPath} options={aggregates.map((f): [string, string] => [f.path, `${titleCase(f.product ?? "")} · ${f.case ?? "Base"}`])} /> : undefined}>
         {data ? <LineChart x={data.x} series={data.series} height={340} /> : <Spinner />}
       </Card>
@@ -411,7 +411,7 @@ function Tables({ detail }: { detail: RunDetail }) {
   const outputs = new Map((file?.product ? catalog.data?.[file.product]?.outputs ?? [] : []).map((o) => [o.name, o]));
   if (!file) return <Notice>No output files.</Notice>;
   return (
-    <div className="grid grid-cols-[280px_minmax(0,1fr)] gap-4">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
       <div className="flex flex-col gap-1">
         {files.map((f) => (
           <button key={f.path} onClick={() => { setPath(f.path); setGrid(initialGrid(200)); }} className={cn("rounded-md px-3 py-2 text-left hover:bg-surface-2", f.path === file.path && "bg-accent-soft text-accent-text")}>

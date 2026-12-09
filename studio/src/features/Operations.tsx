@@ -1,8 +1,8 @@
 import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ban, Download, Play, RotateCw, ShieldCheck, ShieldX } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ArrowRight, Ban, CheckCircle2, Download, FlaskConical, GitCompare, ListChecks, Loader2, Play, RotateCw, Scale, ShieldCheck, ShieldX, Sigma, Stamp } from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
 import { post, qs, request, useWorkspaces } from "@/api/client";
-import { Button, Card, Chip, Empty, Field, Input, Notice, NumberInput, PageHeader, Segmented, Select, Spinner, Stat, Toggle } from "@/components/ui";
+import { Button, Card, Chip, Empty, Field, Input, Notice, NumberInput, PageHeader, Segmented, Select, Spinner, Toggle } from "@/components/ui";
 import { cn, fmtNumber } from "@/lib/format";
 import { useStudio } from "@/store/studio";
 
@@ -101,11 +101,11 @@ export function OperationsScreen() {
         value={tab}
         onChange={setTab}
         options={[
-          ["run", "Validate and run"],
-          ["jobs", "Jobs"],
-          ["compare", "Compare"],
-          ["trace", "Trace"],
-          ["approvals", "Approvals"],
+          ["run", <Tab icon={<Play size={14} />} label="Validate and run" />],
+          ["jobs", <Tab icon={<ListChecks size={14} />} label="Jobs" />],
+          ["compare", <Tab icon={<GitCompare size={14} />} label="Compare" />],
+          ["trace", <Tab icon={<Sigma size={14} />} label="Trace" />],
+          ["approvals", <Tab icon={<Stamp size={14} />} label="Approvals" />],
         ]}
       />
       {tab === "run" && <RunTab places={places} onLaunched={chooseJob} />}
@@ -148,20 +148,35 @@ function RunTab({ places, onLaunched }: { places: Places; onLaunched: (id: strin
         <Field label="Root folder (optional)">
           <Input value={root} onChange={(e) => setRoot(e.target.value)} />
         </Field>
-        <Field label="Run as">
-          <Segmented
-            value={mode}
-            onChange={setMode}
-            options={[
-              ["governed", "Governed"],
-              ["research", "Research"],
-              ["plain", "Plain"],
-            ]}
-          />
-        </Field>
         <Field label="Basis" hint="For governed and research runs">
           <Input value={basis} onChange={(e) => setBasis(e.target.value)} disabled={mode === "plain"} />
         </Field>
+      </div>
+      <div className="mt-4">
+        <div className="type-caption mb-1.5 text-text-2">Run as</div>
+        <div className="grid grid-cols-1 gap-2 md:grid-cols-3" role="radiogroup">
+          {MODES.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              role="radio"
+              aria-checked={mode === m.id}
+              onClick={() => setMode(m.id)}
+              className={cn(
+                "flex items-start gap-3 rounded-xl border p-3 text-left transition",
+                mode === m.id ? "border-accent bg-accent-soft/60 ring-1 ring-accent" : "border-border bg-surface hover:bg-surface-2",
+              )}
+            >
+              <span className={cn("grid size-9 shrink-0 place-items-center rounded-lg", m.tone)}>
+                <m.icon size={17} />
+              </span>
+              <span>
+                <span className="block font-semibold">{m.label}</span>
+                <span className="type-caption block font-normal text-text-2">{m.text}</span>
+              </span>
+            </button>
+          ))}
+        </div>
       </div>
       <div className="mt-4 flex flex-wrap gap-2">
         <Button icon={<ShieldCheck size={15} />} disabled={!file} busy={validate.isPending} onClick={() => validate.mutate()}>
@@ -202,16 +217,20 @@ function JobsTab({ places, jobs, chosen, setJobId }: { places: Places; jobs: Use
   const info = job.data;
   return (
     <div className="flex flex-col gap-4">
-      <Card title="Job" actions={<Select className="w-[22rem]" value={chosen ?? ""} onChange={setJobId} options={ids} />}>
+      <Card title="Job" icon={<ListChecks size={16} />} actions={<Select className="w-[22rem]" value={chosen ?? ""} onChange={setJobId} options={ids} />}>
         {job.error && <Notice tone="error">{message(job.error)}</Notice>}
         {info && (
           <div className="flex flex-col gap-3">
-            <div className="flex items-center gap-3">
+            <Stages info={info} />
+            <div className="h-2.5 overflow-hidden rounded-full bg-surface-2">
+              <div
+                className={cn("h-full rounded-full transition-[width] duration-500", info.state === "failed" ? "bg-neg" : info.done ? "bg-pos" : "progress-live bg-accent")}
+                style={{ width: `${Math.max(4, Math.round(info.fraction * 100))}%` }}
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
               <Chip status={info.state}>{info.state}</Chip>
               <span className="type-small text-text-2">{info.text}</span>
-            </div>
-            <div className="h-2 overflow-hidden rounded-full bg-surface-2">
-              <div className={cn("h-full rounded-full", info.state === "failed" ? "bg-neg" : "bg-accent")} style={{ width: `${Math.round(info.fraction * 100)}%` }} />
             </div>
             <div className="flex flex-col gap-1">
               {info.governance.map((line, i) => (
@@ -240,6 +259,36 @@ function useJob(id: string | null, places: Places) {
     enabled: !!id,
     refetchInterval: (query) => (query.state.data?.done ? false : 2000),
   });
+}
+
+/** The first measure, base to shock, with the change in money and per cent. */
+function Delta({ head }: { head: NonNullable<Comparison["headline"]> }) {
+  const pct = head.base ? ((head.change ?? 0) / Math.abs(head.base)) * 100 : null;
+  const up = (head.change ?? 0) >= 0;
+  return (
+    <div className="relative overflow-hidden rounded-2xl border border-border bg-surface p-5 shadow-[var(--shadow-1)]">
+      <div className="type-caption font-mono font-normal text-text-3">{head.measure}</div>
+      <div className="mt-2 flex flex-wrap items-end gap-x-6 gap-y-3">
+        <div>
+          <div className="type-caption text-text-2">Base</div>
+          <div className="type-figure text-[30px] leading-9">{fmtNumber(head.base, 2)}</div>
+        </div>
+        <ArrowRight size={22} className="mb-2 text-text-3" />
+        <div>
+          <div className="type-caption text-text-2">Shock</div>
+          <div className="type-figure text-[30px] leading-9">{fmtNumber(head.shock, 2)}</div>
+        </div>
+        <div className={cn("mb-1 ml-auto rounded-xl px-4 py-2", up ? "bg-signal-soft text-warn" : "bg-pos-soft text-pos")}>
+          <div className="type-caption">Change</div>
+          <div className="type-figure text-[22px] leading-7">
+            {up ? "+" : ""}
+            {fmtNumber(head.change, 2)}
+            {pct !== null && <span className="ml-2 text-[15px]">({up ? "+" : ""}{pct.toFixed(1)}%)</span>}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function NeedJob({ jobId, info }: { jobId: string | null; info: JobInfo | undefined }) {
@@ -297,13 +346,7 @@ function CompareTab({ places, jobId }: { places: Places; jobId: string | null })
               <Notice key={i} tone={line.startsWith("STALE") || line.startsWith("Warning") ? "warn" : "info"}>{line}</Notice>
             ))}
           </div>
-          {head && (
-            <div className="grid gap-3 md:grid-cols-3">
-              <Stat label={`${head.measure} · base`} value={fmtNumber(head.base, 2)} />
-              <Stat label={`${head.measure} · shock`} value={fmtNumber(head.shock, 2)} />
-              <Stat label="Change" value={fmtNumber(head.change, 2)} tone={head.change && head.change < 0 ? "neg" : "pos"} />
-            </div>
-          )}
+          {head && <Delta head={head} />}
           <Card title="Every measure" padded={false}>
             <SimpleTable data={compare.data.table} />
           </Card>
@@ -386,11 +429,32 @@ function TraceTab({ places, jobId, firstMeasure }: { places: Places; jobId: stri
       </Card>
       {trace.error && <Notice tone="error">{message(trace.error)}</Notice>}
       {trace.data && (
-        <Card title="Trace">
-          <div className="flex flex-col gap-1">
-            {trace.data.lines.map((line, i) => (
-              <div key={i} className="type-small font-mono break-words">{line}</div>
-            ))}
+        <Card title="Trace" icon={<Sigma size={16} />}>
+          <div className="flex flex-col gap-3">
+            <div className="type-figure text-[20px] leading-7">{trace.data.lines[0]}</div>
+            {trace.data.lines
+              .filter((line) => line.startsWith("Formula "))
+              .map((line) => (
+                <pre key={line} className="overflow-x-auto rounded-xl bg-rail px-4 py-3 font-mono text-[12.5px] leading-6 whitespace-pre-wrap text-rail-text">
+                  <span className="text-signal">{line.slice(8, line.indexOf(":") + 1)}</span>
+                  {line.slice(line.indexOf(":") + 1)}
+                </pre>
+              ))}
+            <div className="flex flex-wrap gap-1.5">
+              {trace.data.lines
+                .filter((line) => line.startsWith("Looks up table "))
+                .map((line) => (
+                  <span key={line} className="type-caption inline-flex items-center gap-1 rounded-full border border-border bg-surface-2 px-2.5 py-1 font-mono font-normal" title={line}>
+                    <Scale size={12} className="text-accent" />
+                    {line.slice(15).replace(/ \(sha256 ([0-9a-f]+)\)/, " · $1")}
+                  </span>
+                ))}
+            </div>
+            <ul className="type-small flex flex-col gap-1 text-text-2">
+              {trace.data.lines.slice(1).filter((line) => !line.startsWith("Formula ") && !line.startsWith("Looks up table ")).map((line, i) => (
+                <li key={i}>{line}</li>
+              ))}
+            </ul>
           </div>
         </Card>
       )}
@@ -491,6 +555,60 @@ function ApprovalsTab({ places }: { places: Places }) {
         {history.error ? <Notice tone="error">{message(history.error)}</Notice> : history.data ? <SimpleTable data={history.data} /> : <Spinner />}
       </Card>
     </div>
+  );
+}
+
+const MODES = [
+  { id: "governed" as const, label: "Governed", icon: ShieldCheck, tone: "bg-pos-soft text-pos", text: "Refused unless the assumption set is approved for the products, basis and date" },
+  { id: "research" as const, label: "Research", icon: FlaskConical, tone: "bg-signal-soft text-warn", text: "Any assumption set; labelled not for reporting everywhere it appears" },
+  { id: "plain" as const, label: "Plain", icon: Play, tone: "bg-surface-2 text-text-2", text: "No assumption-set check, as avk job submit runs it" },
+];
+
+function Tab({ icon, label }: { icon: ReactNode; label: string }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      {icon}
+      {label}
+    </span>
+  );
+}
+
+const STAGES = [
+  { id: "queued", label: "Queued" },
+  { id: "validating", label: "Validating" },
+  { id: "projecting", label: "Projecting" },
+  { id: "completed", label: "Written" },
+];
+
+/** Where a job is: queued, validating its inputs, projecting, and its tables written. */
+function Stages({ info }: { info: JobInfo }) {
+  const finished = info.state === "succeeded";
+  const failed = ["failed", "cancelled", "interrupted"].includes(info.state);
+  const at = finished ? STAGES.length : Math.max(0, STAGES.findIndex((s) => s.id === (info.stage ?? info.state)));
+  return (
+    <ol className="flex flex-wrap items-center gap-2">
+      {STAGES.map((stage, i) => {
+        const done = i < at || finished;
+        const current = !finished && i === at;
+        return (
+          <li key={stage.id} className="flex items-center gap-2">
+            <span
+              className={cn(
+                "type-caption inline-flex h-7 items-center gap-1.5 rounded-full px-3",
+                done && "bg-pos-soft text-pos",
+                current && !failed && "bg-signal-soft text-warn",
+                current && failed && "bg-neg-soft text-neg",
+                !done && !current && "bg-surface-2 text-text-3",
+              )}
+            >
+              {done ? <CheckCircle2 size={13} /> : current && !failed ? <Loader2 size={13} className="animate-spin" /> : <span className="size-1.5 rounded-full bg-current" />}
+              {stage.label}
+            </span>
+            {i < STAGES.length - 1 && <span className={cn("h-px w-5", done ? "bg-pos" : "bg-border")} />}
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 
