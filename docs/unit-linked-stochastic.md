@@ -130,7 +130,7 @@ The file follows the aggregate schema order, then ascending step. Its columns
 are the step, `Output_Column`, `Mean`, and the requested `P_<level>` and
 `CTE_<level>` in configuration order. AVK uses supplied scenario weights or
 equal weights when the file has no `Weight` column. A percentile is the smallest
-value whose cumulative weight reaches its level. Level zero gives the minimum
+value whose cumulative weight reaches its level, within 1e-12. Level zero gives the minimum
 and level one gives the maximum. An empty list omits that statistic. Use
 `Tail: lower` to average the lowest `1 - level` probability mass. An undefined
 positive-weight path result leaves the statistics blank for that column and step.

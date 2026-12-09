@@ -3,7 +3,7 @@ This page maps the interfaces available to extension authors.
 
 | Boundary | Contract |
 |---|---|
-| `avk.api` | `check`, `preflight`, `compile`, `run`, `RunConfig`, errors and `version` |
+| `avk.api` | `check`, `preflight`, `compile`, `run`, `capabilities`, `RunConfig`, errors and `version` |
 | `avk.model.lang` | `Component`, `Product`, family ports, bindings, `prev`/`nxt`, `if_`, `at_basis`, `override` |
 | `avk.products.registry.ProductFactory` | definition, assumption spec, adapter, validator, output schema, aggregate ratios |
 | `avk.inputs` | source locations, policy loading/preparation and format hooks |
@@ -18,6 +18,8 @@ This page maps the interfaces available to extension authors.
 `compile(codes=(), *, device="cpu", explain=False, listing=False)` accepts registered
 codes or a source file for compilation. Running a new code requires an installed
 `avk.products` factory entry point. See [the Term tutorial](../tutorials/term.md).
+[Adding a product](adding-a-product.md) lists the files, shared components,
+authoring helpers (`avk.products.authoring`) and capability declaration of a new family.
 
 Formula modules import the authoring language and other formulas only. A formula
 has a docstring and one return expression. Use `if_` rather than Python conditional

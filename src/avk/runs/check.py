@@ -30,6 +30,7 @@ from avk.inputs.validation import Issue
 from avk.model.compiler import bound
 from avk.model.data import ModelPoints, ScenarioSet, Table
 from avk.model.manifest import Manifest
+from avk.products.capabilities import require_supported
 from avk.products.registry import ProductFactory, ProductRegistry
 from avk.runs.batching import group_by_code
 from avk.runs.compile import product_ir
@@ -101,7 +102,8 @@ class CheckReport:
 def run_factory(cfg: RunConfig) -> ProductFactory:
     if len(cfg.products_to_run) != 1:
         raise ConfigError("Preparation currently supports one product per run")
-    if cfg.run_type == "IFRS17":
+    # Technical provisions value the IFRS 17 measurement cashflows of the same products.
+    if cfg.run_type in ("IFRS17", "TechnicalProvisions"):
         from avk.products.credit_life.factory import IfrsCreditLifeFactory
         from avk.products.rider.factory import (
             IfrsAccidentalDeathFactory,
@@ -416,7 +418,7 @@ def _check_single(
         and cfg.valuation_date == shared.config.valuation_date
         and cfg.fiscal_start_month == shared.config.fiscal_start_month
         and all(shared.assumptions[name] is curve for name, curve in curves.items())
-        else generator.generate(curves, months)
+        else generator.generate_deferred(curves, months)
     )
     if cfg.scenario_summary is not None and len(report.scenarios.ids) < 2:
         raise ConfigError("Scenario_Summary requires multiple scenario paths")
@@ -535,6 +537,11 @@ def check(
     from avk.runs.stresses import load_stresses
 
     cfg = config if isinstance(config, RunConfig) else load_run_config(config)
+    # The capability matrix rejects an unsupported run mode before any input is read.
+    registry = ProductRegistry.default()
+    for code in cfg.products_to_run:
+        factory = registry.for_code(code)
+        require_supported(code, factory.capabilities, cfg)
     cfg, rollforward_logical = configure_rollforward(cfg)
     base_root = Path(root or cfg.root_folder or Path.cwd()).resolve()
     cfg, stresses = load_stresses(cfg, base_root)
@@ -543,7 +550,7 @@ def check(
     report.cases = cases
     report.stresses = stresses
     products = report.products or {cfg.products_to_run[0]: report}
-    if cfg.run_type in {"IFRS17", "StressCapital"} and any(
+    if cfg.run_type in {"IFRS17", "StressCapital", "TechnicalProvisions"} and any(
         child.scenarios is not None and len(child.scenarios.ids) > 1 for child in products.values()
     ):
         raise ConfigError(f"{cfg.run_type} requires a single scenario path")

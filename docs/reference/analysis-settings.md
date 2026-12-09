@@ -60,6 +60,15 @@ Correlation is required when combined-capital settings are supplied.
 The generated public capital JSON and cited stress presets are complete examples.
 These run-setting defaults do not supply missing assumption values.
 
+## Technical_Provisions
+For an illustrative best estimate and cost-of-capital risk margin, use Run_Type
+TechnicalProvisions with a Stress_Set (Correlation and Settings required, no modules).
+Required settings are Basis_Version, Currency and Current_Curve (scenario/curve name,
+equal to the stress set's Settings.Discount_Curve). Optional Group_Field names a policy
+column that splits each product into groups. Optional Capital_Pooling is group (default)
+or pooled. Eligible products are TERM, CREDIT_LIFE and the three riders.
+See [technical provisions](../technical-provisions.md).
+
 ## IFRS17
 For GMM runs, use Run_Type IFRS17. Required settings are Reporting_Months (integer 1..120),
 Locked_In_Curves (logical table), Current_Curve (scenario/curve name),

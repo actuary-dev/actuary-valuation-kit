@@ -1,0 +1,301 @@
+"""The `avk job` command group: submit, follow, cancel and read local jobs, and split one
+run into shards computed by local worker processes and combined."""
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+from avk.api import (
+    JobShards,
+    JobStatus,
+    cancel_job,
+    combine_job,
+    job_governance,
+    job_manifest,
+    job_result,
+    job_shards,
+    job_status,
+    list_jobs,
+    replay_governed_job,
+    replay_job,
+    resume_job,
+    split_job,
+    submit_governed_job,
+    submit_job,
+    verify_job,
+    wait_job,
+    work_job,
+)
+
+STORE_HELP = "job store folder (default: AVK_JOB_STORE, else ./avk-jobs)"
+REGISTER_HELP = "approval register folder (default: AVK_APPROVALS, else ./avk-approvals)"
+
+
+def add_job_arguments(commands: Any) -> None:
+    job = commands.add_parser("job", help="Submit and follow local jobs with typed results")
+    actions = job.add_subparsers(dest="action", required=True)
+
+    def action(name: str, help: str) -> argparse.ArgumentParser:
+        parser: argparse.ArgumentParser = actions.add_parser(name, help=help)
+        parser.add_argument("--store", help=STORE_HELP)
+        return parser
+
+    submit = action("submit", help="Submit a run file as a job and run it")
+    submit.add_argument("config")
+    submit.add_argument("--root")
+    submit.add_argument(
+        "--snapshot", help="custodian folder for a private, relocatable copy of the inputs"
+    )
+    submit.add_argument(
+        "--detach", action="store_true", help="run in a background process and return"
+    )
+    governance = submit.add_mutually_exclusive_group()
+    governance.add_argument(
+        "--governed",
+        action="store_true",
+        help="refuse the run unless its assumption set is approved for --basis",
+    )
+    governance.add_argument(
+        "--research",
+        action="store_true",
+        help="run any assumption set and label the job as research",
+    )
+    submit.add_argument("--basis", help="the basis a governed run is valued for")
+    submit.add_argument("--register", help=REGISTER_HELP)
+    submit.add_argument(
+        "--stale-after",
+        type=float,
+        help="seconds without a heartbeat before an attempt counts as abandoned (default 300)",
+    )
+    action("resume", help="Run the next attempt of an interrupted job").add_argument("job_id")
+    status = action("status", help="Show a job's state and attempts (every job if none named)")
+    status.add_argument("job_id", nargs="?")
+    status.add_argument("--json", action="store_true")
+    status.add_argument(
+        "--wait",
+        type=float,
+        nargs="?",
+        const=-1.0,
+        metavar="SECONDS",
+        help="wait for a terminal state (optionally at most SECONDS)",
+    )
+    cancel = action("cancel", help="Request cancellation of a job")
+    cancel.add_argument("job_id")
+    cancel.add_argument("--wait", type=float, default=0.0, metavar="SECONDS")
+    action("result", help="Show a succeeded job's published results").add_argument("job_id")
+    manifest = action("manifest", help="Print or export a finished job's shareable manifest")
+    manifest.add_argument("job_id")
+    manifest.add_argument("--output", type=Path, help="write the manifest to this file")
+    action("verify", help="Check published results and the inputs read").add_argument("job_id")
+    replay = action("replay", help="Run a custodian snapshot again and compare")
+    replay.add_argument("snapshot")
+    replay.add_argument(
+        "--register", help="also show the original approval and the set's approval now"
+    )
+    split = action("split", help="Create a job split into shards (projects nothing)")
+    split.add_argument("config")
+    split.add_argument("--root")
+    split.add_argument(
+        "--blocks-per-shard",
+        type=int,
+        default=8,
+        help="logical blocks of 1,024 policies per shard (default 8)",
+    )
+    split.add_argument(
+        "--paths-per-shard", type=int, help="paths per shard (default: every path at once)"
+    )
+    split.add_argument(
+        "--stale-after",
+        type=float,
+        help="seconds without a heartbeat before a shard attempt counts as abandoned",
+    )
+    work = action("work", help="Compute the shards of a split job that nobody is computing")
+    work.add_argument("job_id")
+    work.add_argument(
+        "--processes", type=int, default=1, help="start this many local worker processes"
+    )
+    work.add_argument("--max-shards", type=int, help="stop each worker after this many shards")
+    shards = action("shards", help="Show the state of a split job's shards")
+    shards.add_argument("job_id")
+    shards.add_argument("--json", action="store_true")
+    combine = action("combine", help="Combine a split job's shards into its results")
+    combine.add_argument("job_id")
+    combine.add_argument(
+        "--qualification", help="record accepting mixed worker environments for this combine"
+    )
+
+
+def _print_status(status: JobStatus) -> None:
+    finished = next((a for a in status.attempts if a.state == status.state), None)
+    by = f" (attempt {finished.attempt_id})" if finished and status.terminal else ""
+    cancel = "; cancel requested" if status.cancel_requested and not status.terminal else ""
+    print(f"job {status.job_id} {status.state}{by}{cancel}")
+    for attempt in status.attempts:
+        detail = f": {attempt.detail}" if attempt.detail else ""
+        pid = f" (process {attempt.pid})" if attempt.pid is not None else ""
+        print(f"  {attempt.attempt_id} {attempt.state}{pid}{detail}")
+    if status.result is not None:
+        print(f"  result: {status.result}")
+
+
+def _print_shards(shards: JobShards) -> None:
+    counts = ", ".join(f"{count} {state}" for state, count in shards.counts().items())
+    print(f"job {shards.job_id} {shards.state}; {len(shards.shards)} shard(s): {counts}")
+    for shard in shards.shards:
+        (p0, p1), (b0, b1) = shard.paths, shard.blocks
+        detail = f": {shard.detail}" if shard.detail else ""
+        print(
+            f"  {shard.shard_id} {shard.product} paths {p0}-{p1 - 1} blocks {b0}-{b1 - 1} "
+            f"{shard.state}{detail}"
+        )
+
+
+def _ended(status: JobStatus) -> int:
+    _print_status(status)
+    if status.state == "succeeded":
+        return 0
+    if status.error:
+        print(f"avk: job {status.job_id} {status.state}: {status.error}", file=sys.stderr)
+    return 1
+
+
+def job_command(args: argparse.Namespace) -> int:
+    from avk.cli_operator import print_governance
+
+    store = args.store
+    if args.action == "submit" and (args.governed or args.research):
+        governed = submit_governed_job(
+            args.config,
+            basis=args.basis,
+            mode="governed" if args.governed else "research",
+            register=args.register,
+            store=store,
+            root=args.root,
+            snapshot=args.snapshot,
+            detach=args.detach,
+            stale_after=args.stale_after,
+        )
+        job_id = governed.status.job_id
+        print_governance(job_governance(job_id, store=store, register=args.register))
+        for problem in governed.problems:
+            print(f"avk: job {governed.status.job_id}: {problem}", file=sys.stderr)
+        if args.detach:
+            print(f"job {governed.status.job_id} submitted; follow it with: avk job status --wait")
+            return 0
+        return _ended(governed.status) or (1 if governed.problems else 0)
+    if args.action == "submit":
+        status = submit_job(
+            args.config,
+            store=store,
+            root=args.root,
+            snapshot=args.snapshot,
+            detach=args.detach,
+            stale_after=args.stale_after,
+        )
+        if args.detach:
+            print(f"job {status.job_id} submitted; follow it with: avk job status --wait")
+            return 0
+        return _ended(status)
+    if args.action == "resume":
+        return _ended(resume_job(args.job_id, store=store))
+    if args.action == "status":
+        if args.job_id is None:
+            jobs = list_jobs(store=store)
+            if args.json:
+                print(json.dumps([job.as_dict() for job in jobs], indent=2))
+            else:
+                for job in jobs:
+                    print(f"{job.job_id} {job.state}")
+            return 0
+        if args.wait is not None:
+            status = wait_job(
+                args.job_id, store=store, timeout=None if args.wait < 0 else args.wait
+            )
+        else:
+            status = job_status(args.job_id, store=store)
+        if args.json:
+            print(json.dumps(status.as_dict(), indent=2))
+            return 0
+        _print_status(status)
+        return 0
+    if args.action == "cancel":
+        status = cancel_job(args.job_id, store=store, wait=args.wait)
+        _print_status(status)
+        return 0
+    if args.action == "result":
+        result = job_result(args.job_id, store=store)
+        print(f"job {result.job_id} results in {result.folder}")
+        for entry in result.manifest.results:
+            print(f"  {entry.name}: {entry.rows} rows ({entry.csv.file}, {entry.parquet.file})")
+        return 0
+    if args.action == "manifest":
+        text = json.dumps(job_manifest(args.job_id, store=store), indent=2, sort_keys=True)
+        if args.output is None:
+            print(text)
+        else:
+            args.output.write_text(text + "\n", encoding="utf-8")
+            print(args.output)
+        return 0
+    if args.action == "verify":
+        verification = verify_job(args.job_id, store=store)
+        if verification.ok:
+            print(f"job {verification.job_id}: results and inputs verified")
+            return 0
+        print(f"job {verification.job_id}: {len(verification.problems)} problem(s)")
+        for problem in verification.problems:
+            print(f"  {problem}")
+        return 1
+    if args.action == "split":
+        split = split_job(
+            args.config,
+            store=store,
+            root=args.root,
+            blocks_per_shard=args.blocks_per_shard,
+            paths_per_shard=args.paths_per_shard,
+            stale_after=args.stale_after,
+        )
+        _print_shards(split)
+        print(f"compute them with: avk job work {split.job_id}; then: avk job combine")
+        return 0
+    if args.action == "work":
+        worked = work_job(
+            args.job_id, store=store, processes=args.processes, max_shards=args.max_shards
+        )
+        _print_shards(worked)
+        failed = any(shard.state in ("failed", "conflict") for shard in worked.shards)
+        return 1 if failed or worked.state in ("failed", "cancelled") else 0
+    if args.action == "shards":
+        current = job_shards(args.job_id, store=store)
+        if args.json:
+            print(json.dumps(current.as_dict(), indent=2))
+        else:
+            _print_shards(current)
+        return 0
+    if args.action == "combine":
+        return _ended(combine_job(args.job_id, store=store, qualification=args.qualification))
+    if args.register is not None:
+        traced = replay_governed_job(args.snapshot, store=store, register=args.register)
+        replay = traced.replay
+        original = traced.original
+        if original is not None:
+            then = (
+                f"approval {original.decision} by {original.approver} on "
+                f"{original.decided_at:%Y-%m-%d}"
+                if original.decision and original.decided_at
+                else original.status
+            )
+            print(f"original job: {original.mode} run on {original.version}; then {then}")
+        if traced.current is not None:
+            print(f"now: {traced.current.state}: {traced.current.reason}")
+    else:
+        replay = replay_job(args.snapshot, store=store)
+    _print_status(replay.status)
+    if replay.identical:
+        print(f"replay of job {replay.original_job_id}: inputs and results identical")
+        return 0
+    print(f"replay of job {replay.original_job_id}: {len(replay.differences)} difference(s)")
+    for difference in replay.differences:
+        print(f"  {difference}")
+    return 1

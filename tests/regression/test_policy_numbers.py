@@ -22,6 +22,8 @@ IDENTIFIER = {
     "CREDIT_LIFE": "Policy ID",
     "PARTICIPATING": "Policy Number",
     "UNIT_LINKED": "Policy Number",
+    "NONPAR_SAVINGS": "Policy Number",
+    "UNIVERSAL_LIFE": "Policy Number",
 }
 
 
@@ -45,9 +47,14 @@ def _seriatim_numbers(output: Path, product: str) -> list[str]:
         return [row["Policy_Number"] for row in csv.DictReader(handle)]
 
 
-def _short(path: Path) -> dict:
+# Products that refuse a projection ending before maturity keep their demo horizon.
+FULL_HORIZON = {"UNIVERSAL_LIFE"}
+
+
+def _short(path: Path, product: str = "TERM") -> dict:
     cfg = json.loads(path.read_text())
-    cfg["Projection_Term"] = 2
+    if product not in FULL_HORIZON:
+        cfg["Projection_Term"] = 2
     path.write_text(json.dumps(cfg))
     return cfg
 
@@ -55,7 +62,7 @@ def _short(path: Path) -> dict:
 @pytest.mark.parametrize("product", sorted(IDENTIFIER))
 def test_csv_book_keeps_policy_numbers_as_written(tmp_path, product):
     path = generate(tmp_path, product, 8, 209)
-    cfg = _short(path)
+    cfg = _short(path, product)
     mapping = _renumber(tmp_path, IDENTIFIER[product])
 
     check(path)  # "0001" and "1" are distinct policies, so the book is not a duplicate

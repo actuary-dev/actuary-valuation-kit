@@ -86,6 +86,28 @@ class LoanLinkedProduct(Product):
         """Outstanding insured loan cover in force."""
 
 
+class SavingsProduct(Product):
+    """Savings family (non-participating endowment, deferred annuity): premiums build a
+    guaranteed benefit or a policy account, paid out on death, surrender and maturity or
+    vesting. The shared net cashflow reads these ports."""
+
+    @abstractmethod
+    def premium_income(self, t: float) -> float:
+        """Premiums received in the month, for the lives in force."""
+
+    @abstractmethod
+    def acquisition_cost(self, t: float) -> float:
+        """Commissions and initial expenses."""
+
+    @abstractmethod
+    def expense_outgo(self, t: float) -> float:
+        """Maintenance expenses paid at the start of the month (claim expenses are separate)."""
+
+    @abstractmethod
+    def benefit_outgo(self, t: float) -> float:
+        """Death, surrender and maturity or vesting benefits paid in the month."""
+
+
 class UnitLinkedProduct(Product):
     """Unit-linked family: cashflow and reserve ports of the unit segment."""
 
@@ -148,6 +170,21 @@ class ParticipatingProduct(Product):
     @abstractmethod
     def coverage_units(self, t: float) -> float:
         """Quantity of service provided, for IFRS 17."""
+
+
+class PayoutProduct(Product):
+    """Payout (annuity in payment) family: income paid for life or for a guaranteed period.
+
+    The shared payout components (`products/common/payout.py`) read these ports to project
+    the annuitant and guarantee states, the payments and their present value."""
+
+    @abstractmethod
+    def payment_outgo(self, t: float) -> float:
+        """Annuity payments made in the month, for the contracts in payment."""
+
+    @abstractmethod
+    def expense_outgo(self, t: float) -> float:
+        """Maintenance expenses paid with the month's payments."""
 
 
 class RiderProduct(Product):

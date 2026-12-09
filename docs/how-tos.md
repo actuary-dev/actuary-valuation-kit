@@ -58,6 +58,13 @@ UNIT_LINKED uses the VFA under the same `IFRS17` run type. Set
 The generated six-month roll-forward supplies both the opening policy and
 fund holdings tables. See the [VFA settings](products/unit-linked.md#ifrs-17-measurement-and-recognition).
 
+## Run-file versions
+
+A file without `Version` is a version 1 (0.1) run file and runs unchanged.
+`avk config migrate FILE --out NEW --dry-run` shows the version 2 spellings;
+without `--dry-run` it writes them to `NEW` and verifies the settings. See
+[run files](run-files.md) for the key table and how relative paths resolve.
+
 ## Economic scenarios
 
 Generate seeded paths, export them to Parquet, or build deterministic

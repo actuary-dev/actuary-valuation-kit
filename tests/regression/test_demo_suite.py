@@ -128,7 +128,14 @@ def assert_par_demo_supportability(folder, seriatim):
     ("product", "mode"),
     [
         (product, mode)
-        for product in (*PRODUCTS, "PARTICIPATING")
+        for product in (
+            *PRODUCTS,
+            "PARTICIPATING",
+            "IMMEDIATE_ANNUITY",
+            "NONPAR_SAVINGS",
+            "DEFERRED_ANNUITY",
+            "UNIVERSAL_LIFE",
+        )
         for mode in PRODUCT_MODES[product]
     ],
 )

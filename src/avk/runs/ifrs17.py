@@ -1,6 +1,8 @@
 """IFRS17 GMM: bounded family projections, independent cases and declared groups."""
 
+import shutil
 import time
+from collections.abc import Collection
 from contextlib import ExitStack
 from dataclasses import dataclass, replace
 from datetime import date
@@ -16,14 +18,7 @@ from avk.model.executor import Batch, OutputRequest, Projection, project
 from avk.model.kernel import Kernel
 from avk.model.measures.ifrs17 import measurement, recognition
 from avk.model.measures.ifrs17_rollforward import period_service
-from avk.model.measures.stress import (
-    Array,
-    combine,
-    cost_and_pv,
-    immediate,
-    operational,
-    revaluation,
-)
+from avk.model.measures.stress import Array, combine, cost_and_pv, operational
 from avk.outputs.names import file_name
 from avk.outputs.schema import CALENDAR, POLICY, STEP, OutputSchema
 from avk.outputs.sinks import CsvSink
@@ -32,12 +27,22 @@ from avk.products.registry import ProductFactory
 from avk.runs.capital_settings import CapitalSettings, capital_settings, discount_curve
 from avk.runs.cases import Case, case_parameters, case_report, load_cases
 from avk.runs.check import CheckReport, _check_single, check, run_factory
-from avk.runs.compile import product_kernel
+from avk.runs.compile import product_ir, product_kernel
 from avk.runs.context import RunContext, RunResult
 from avk.runs.ifrs17_rollforward_settings import NB_PERIOD, OPENING, PRIOR
 from avk.runs.ifrs17_settings import MeasurementSettings, month_date, serial
+from avk.runs.measurement import (
+    Snapshot,
+    curves,
+    declare_run,
+    group_sum,
+    risk_capital,
+    snapshot_fingerprint,
+)
 from avk.runs.overrides import resolve_overrides
 from avk.runs.registry import RunType
+from avk.runs.stages import clocked, reused, stage
+from avk.runs.stages import projected as counted
 from avk.runs.stress_capital import _grids, _lower_batch
 from avk.runs.stresses import load_stresses
 from avk.runs.valuation import kernel_label as _label
@@ -82,24 +87,11 @@ PORTS = {
     },
 }
 GROUP_KEYS = ["portfolio", "cohort", "profitability"]
-
-
-def _rates(
-    report: CheckReport, settings: MeasurementSettings, grid: dict[str, Array], lo: int, hi: int
-) -> tuple[Array, Array]:
-    if "fcf_rate" in grid:
-        current = grid["fcf_rate"]
-    elif settings.current_curve == "onerous":
-        current = grid["onerous_rate"]
-    else:
-        current = discount_curve(report, settings.current_curve)
-    if settings.measurement_model == "VFA":
-        return current, np.broadcast_to(current, grid["premiums"].shape)
-    cohorts = settings.groups["cohort"][lo:hi].to_list()
-    locked = settings.locked_rates(
-        cohorts, report.config.valuation_date, report.config.projection_term * 12
-    )
-    return current, locked
+# Reuse the results of a snapshot identical to an earlier one in the same run (see
+# `snapshot_fingerprint`), and value ratio-adjusted recognition snapshots on the issue month's
+# policies only. Tests switch both off to compare every case with a full recompute.
+REUSE_SNAPSHOTS = True
+ISSUE_MONTH_SNAPSHOTS = True
 
 
 def _capital_report(
@@ -230,7 +222,6 @@ def _risk_grids(
     hi: int,
     parameters: dict[str, Any],
 ) -> dict[str, Array]:
-    risks: dict[str, Array] = {}
     covered = grid["inforce"] + grid.get("claim_stock", 0.0)
     if report.config.products_to_run[0].endswith("_RIDER"):
         covered = covered + grid["maturities"]
@@ -239,46 +230,35 @@ def _risk_grids(
     else:
         with np.errstate(divide="ignore", invalid="ignore"):
             pp = current_bel / (grid["inforce"] + grid["maturities"] + grid.get("claim_stock", 0.0))
+    stressed: dict[str, Array] = {}
     for stress, case in zip(capital.stresses, capital.cases, strict=True):
-        if stress.method == "mass_lapse":
-            assert stress.factor is not None
-            values = immediate(grid.get("sv", np.zeros_like(pp)), pp, covered, stress.factor)
-        elif stress.method == "catastrophe":
-            assert stress.factor is not None
-            values = immediate(
-                grid["sum_assured"] - grid["reins_sum_assured"], pp, covered, stress.factor
-            )
-        else:
-            child = capital.case_reports[case.name]
-            shocked = _grids(
+        if stress.method in ("mass_lapse", "catastrophe"):
+            continue
+        child = capital.case_reports[case.name]
+        shocked = _grids(
+            kernel,
+            _lower_batch(
+                child,
                 kernel,
-                _lower_batch(
-                    child,
-                    kernel,
-                    _stress_parameters(parameters, case, report.config.projection_term * 12),
-                    lo,
-                    hi,
-                ),
-                names,
-                batch_size=report.config.batch_size,
-            )
-            if "bel_pp" in shocked:
-                stressed_pp = shocked["bel_pp"]
-            else:
-                current, locked = _rates(child, settings, shocked, lo, hi)
+                _stress_parameters(parameters, case, report.config.projection_term * 12),
+                lo,
+                hi,
+            ),
+            names,
+            batch_size=report.config.batch_size,
+        )
+        if "bel_pp" in shocked:
+            stressed[case.name] = shocked["bel_pp"]
+        else:
+            with stage("measurement"):
+                current, locked = curves(child, settings, shocked, lo, hi)
                 value = measurement(shocked, current, locked, 0.0, 0.0)["bel_current"]
                 with np.errstate(divide="ignore", invalid="ignore"):
-                    stressed_pp = value / (
+                    stressed[case.name] = value / (
                         shocked["inforce"] + shocked["maturities"] + shocked.get("claim_stock", 0.0)
                     )
-            values = revaluation(pp, stressed_pp, covered)
-        risks[stress.risk] = (
-            np.maximum(risks[stress.risk], values) if stress.risk in risks else values
-        )
-    lapse = [r for r in risks if r.casefold() in ("lapse up", "lapse down", "mass lapse")]
-    if lapse:
-        risks["lapse"] = np.maximum.reduce([risks[r] for r in lapse])
-    return risks
+    with stage("measurement"):
+        return risk_capital(capital.stresses, capital.cases, grid, pp, covered, stressed)
 
 
 def _project_block(
@@ -299,23 +279,32 @@ def _project_block(
 
     aggregate = tuple(_label(kernel, c, b) for _, c, b in schema.entries) if schema else ()
     sliced = tuple((_label(kernel, c, b), t) for _, c, b, t in schema.seriatim) if schema else ()
-    result = project(
-        kernel,
-        _lower_batch(report, kernel, parameters, lo, hi),
-        OutputRequest(
-            aggregate=aggregate, slices=sliced, grids=labels, batch_size=report.config.batch_size
-        ),
-        on_batch=receive,
-    )
+    inputs = _lower_batch(report, kernel, parameters, lo, hi)
+    with stage("projection"):
+        counted(kernel.identity, inputs.policies)
+        result = project(
+            kernel,
+            inputs,
+            OutputRequest(
+                aggregate=aggregate,
+                slices=sliced,
+                grids=labels,
+                batch_size=report.config.batch_size,
+            ),
+            on_batch=receive,
+        )
     return {key: grids[label] for key, label in names.items()}, result
 
 
-def _measurement_names(kernel: Kernel, factory: ProductFactory) -> dict[str, str]:
+def _measurement_sources(
+    factory: ProductFactory, keys: Collection[tuple[str, str | None]]
+) -> dict[str, tuple[str, str | None]]:
+    """The measurement grid sources by port, given the column keys a kernel computes."""
     custom = factory.measurement_keys()
     if custom:
-        return {name: _label(kernel, column, basis) for name, (column, basis) in custom.items()}
+        return dict(custom)
     ports = dict(PORTS[factory.measurement_model])
-    if ("ifrs_onerous_rate", None) in kernel.layout.keys:
+    if ("ifrs_onerous_rate", None) in keys:
         ports["onerous_rate"] = ("ifrs_onerous_rate", None)
     sources = factory.capital_sources()
     for name in ("sum_assured", "reins_sum_assured"):
@@ -323,14 +312,53 @@ def _measurement_names(kernel: Kernel, factory: ProductFactory) -> dict[str, str
     for name in ("claim_stock", "sv"):
         if name in sources:
             column, basis = sources[name]
-            if (column, basis) in kernel.layout.keys or (
-                name == "sv" and (column, None) in kernel.layout.keys
-            ):
+            if (column, basis) in keys or (name == "sv" and (column, None) in keys):
                 ports[name] = sources[name]
     if factory.measurement_model == "VFA":
         for name in ("bel_pp", "bel"):
             ports[name] = sources[name]
-    return {name: _label(kernel, column, basis) for name, (column, basis) in ports.items()}
+    return ports
+
+
+def _measurement_names(kernel: Kernel, factory: ProductFactory) -> dict[str, str]:
+    return {
+        name: _label(kernel, column, basis)
+        for name, (column, basis) in _measurement_sources(factory, kernel.layout.keys).items()
+    }
+
+
+def _measurement_kernel(factory: ProductFactory, device: str, restricted: bool) -> Kernel:
+    """One product's kernel for an IFRS 17 run.
+
+    Without monthly detail or diagnostics the run reads only the measurement grids, the
+    aggregate output columns (with each book ratio's numerator and denominator) and the
+    seriatim slices, so the kernel computes just those and what they read; those columns
+    agree bit for bit with the whole kernel's. Monthly detail writes every output column for
+    every policy and month, and diagnostics may need any column: both use the whole kernel.
+    """
+    definition = factory.definition()
+    if not restricted:
+        return product_kernel(definition, device=device)
+    computed = {q.key for q in product_ir(definition).quantities if q.kind != "binding"}
+    schema = factory.output_schema("IFRS17")
+    wanted = [
+        *_measurement_sources(factory, computed).values(),
+        *((column, basis) for _, column, basis in schema.entries),
+        *((column, basis) for _, column, basis, _ in schema.seriatim),
+        *(
+            (column, basis)
+            for numerator, denominator, basis, _ in factory.aggregate_ratios(schema).values()
+            for column in (numerator, denominator)
+        ),
+    ]
+    roots = set()
+    for column, basis in wanted:
+        # The source's own basis, else the shared column, as `_label` resolves it.
+        for key in ((column, basis), (column, None)):
+            if key in computed:
+                roots.add(key)
+                break
+    return product_kernel(definition, device=device, outputs=roots)
 
 
 @dataclass(frozen=True)
@@ -357,7 +385,7 @@ def _portfolio_ra(
         for lo in range(0, points.frame.height, BLOCK):
             hi = min(points.frame.height, lo + BLOCK)
             grid, _ = _project_block(report, kernel, names, lo, hi, parameters)
-            current, locked = _rates(report, settings, grid, lo, hi)
+            current, locked = curves(report, settings, grid, lo, hi)
             common = current[0] if current.ndim == 2 else current
             if (
                 current.ndim == 2
@@ -468,162 +496,174 @@ def _assess(
         for lo in range(0, count, BLOCK):
             hi = min(lo + BLOCK, count)
             grid, projected = _project_block(report, kernel, names, lo, hi, parameters, totals)
-            current, locked = _rates(report, settings, grid, lo, hi)
-            measured = measurement(grid, current, locked, settings.ra_ratio, settings.ri_ratio)
-            risks = {}
-            if combined_settings is not None:
-                assert capital is not None
-                risks = _risk_grids(
-                    report,
-                    settings,
-                    capital,
-                    kernel,
-                    grid,
-                    measured["bel_current"],
-                    risk_names,
-                    lo,
-                    hi,
-                    parameters,
-                )
-                risk_stack = np.stack([risks[r] for r in combined_settings.labels], axis=-1)
-                measured["undiversified_capital"] = np.nansum(risk_stack, axis=-1)
-                if combined_settings.aggregation == "policy":
-                    total = combine(
-                        risk_stack, combined_settings.correlation, combined_settings.floor
-                    )["combined"]
-                    total = total + operational(
-                        grid["premiums"],
-                        grid["bel"] if "bel" in grid else -measured["bel_current"],
-                        combined_settings.premium_charge,
-                        combined_settings.bel_charge,
+            with stage("measurement"):
+                current, locked = curves(report, settings, grid, lo, hi)
+                measured = measurement(grid, current, locked, settings.ra_ratio, settings.ri_ratio)
+                risks = {}
+                if combined_settings is not None:
+                    assert capital is not None
+                    risks = _risk_grids(
+                        report,
+                        settings,
+                        capital,
+                        kernel,
+                        grid,
+                        measured["bel_current"],
+                        risk_names,
+                        lo,
+                        hi,
+                        parameters,
                     )
-                    for basis, rates in (("current", current), ("locked", locked)):
-                        measured[f"ra_{basis}"] = cost_and_pv(
-                            total, rates, combined_settings.rate, combined_settings.loading
-                        )["pv_cost_of_capital"]
-                else:
-                    assert portfolio is not None
-                    weights = np.divide(
-                        measured["undiversified_capital"],
-                        portfolio.undiversified,
-                        out=np.zeros_like(measured["undiversified_capital"]),
-                        where=portfolio.undiversified > 0,
-                    )
-                    weights = weights * settings.groups["recognised"][lo:hi].to_numpy()[:, None]
-                    measured["ra_current"] = weights * portfolio.current_pv
-                    locked_total = cost_and_pv(
-                        np.broadcast_to(portfolio.capital, locked.shape),
-                        locked,
-                        combined_settings.rate,
-                        combined_settings.loading,
-                    )["pv_cost_of_capital"]
-                    measured["ra_locked"] = weights * locked_total
-                if "variable_fee" in measured:
-                    measured["variable_fee"] = (
-                        measured["underlying_items"]
-                        - measured["bel_current"]
-                        - measured["ra_current"]
-                    )
-            # Policy diagnostics retain every month; policy output retains the feed's time-0 slice.
-            ids = points.frame["Policy_Number"][lo:hi].cast(pl.String)
-            policy = {name: value[:, 0] for name, value in measured.items()}
-            policy["coverage_units_total"] = np.nansum(measured["coverage_units"], axis=1)
-            if period_months is not None:
-                if "csm_accretion_rate" in measured:
-                    policy["csm_accretion_growth"] = (
-                        np.prod(
-                            1 + measured["csm_accretion_rate"][:, 1 : period_months + 1], axis=1
+                    risk_stack = np.stack([risks[r] for r in combined_settings.labels], axis=-1)
+                    measured["undiversified_capital"] = np.nansum(risk_stack, axis=-1)
+                    if combined_settings.aggregation == "policy":
+                        total = combine(
+                            risk_stack, combined_settings.correlation, combined_settings.floor
+                        )["combined"]
+                        total = total + operational(
+                            grid["premiums"],
+                            grid["bel"] if "bel" in grid else -measured["bel_current"],
+                            combined_settings.premium_charge,
+                            combined_settings.bel_charge,
                         )
-                        - 1
+                        for basis, rates in (("current", current), ("locked", locked)):
+                            measured[f"ra_{basis}"] = cost_and_pv(
+                                total, rates, combined_settings.rate, combined_settings.loading
+                            )["pv_cost_of_capital"]
+                    else:
+                        assert portfolio is not None
+                        weights = np.divide(
+                            measured["undiversified_capital"],
+                            portfolio.undiversified,
+                            out=np.zeros_like(measured["undiversified_capital"]),
+                            where=portfolio.undiversified > 0,
+                        )
+                        weights = weights * settings.groups["recognised"][lo:hi].to_numpy()[:, None]
+                        measured["ra_current"] = weights * portfolio.current_pv
+                        locked_total = cost_and_pv(
+                            np.broadcast_to(portfolio.capital, locked.shape),
+                            locked,
+                            combined_settings.rate,
+                            combined_settings.loading,
+                        )["pv_cost_of_capital"]
+                        measured["ra_locked"] = weights * locked_total
+                    if "variable_fee" in measured:
+                        measured["variable_fee"] = (
+                            measured["underlying_items"]
+                            - measured["bel_current"]
+                            - measured["ra_current"]
+                        )
+                # Policy diagnostics retain every month; policy output keeps the time-0 slice.
+                ids = points.frame["Policy_Number"][lo:hi].cast(pl.String)
+                policy = {name: value[:, 0] for name, value in measured.items()}
+                policy["coverage_units_total"] = np.nansum(measured["coverage_units"], axis=1)
+                if period_months is not None:
+                    if "csm_accretion_rate" in measured:
+                        policy["csm_accretion_growth"] = (
+                            np.prod(
+                                1 + measured["csm_accretion_rate"][:, 1 : period_months + 1], axis=1
+                            )
+                            - 1
+                        )
+                    for name in ("bel_locked", "ra_locked", "ri_bel_locked", "ri_ra_locked"):
+                        policy[f"expected_{name}"] = measured[name][:, period_months]
+                    if "underlying_items" in measured:
+                        policy["expected_underlying_items"] = measured["underlying_items"][
+                            :, period_months
+                        ]
+                    released_start = measured["maintenance"]
+                    if "claims_start" in measured:
+                        released_start = released_start + measured["claims_start"]
+                    policy.update(
+                        period_service(
+                            measured["coverage_units"],
+                            grid["inforce"],
+                            measured["claims"] + measured["claim_expense"],
+                            released_start,
+                            measured["ra_locked"],
+                            locked,
+                            period_months,
+                        )
                     )
-                for name in ("bel_locked", "ra_locked", "ri_bel_locked", "ri_ra_locked"):
-                    policy[f"expected_{name}"] = measured[name][:, period_months]
-                if "underlying_items" in measured:
-                    policy["expected_underlying_items"] = measured["underlying_items"][
-                        :, period_months
-                    ]
-                released_start = measured["maintenance"]
-                if "claims_start" in measured:
-                    released_start = released_start + measured["claims_start"]
-                policy.update(
-                    period_service(
-                        measured["coverage_units"],
-                        grid["inforce"],
-                        measured["claims"] + measured["claim_expense"],
-                        released_start,
-                        measured["ra_locked"],
-                        locked,
-                        period_months,
+                policies.append(pl.DataFrame({"Policy_Number": ids, **policy}))
+            with stage("writing"):
+                if schema and totals:
+                    for i, (out, _, _) in enumerate(totals.entries):
+                        aggregate[out] = (
+                            aggregate.get(out, np.zeros(months)) + projected.aggregate[0, i]
+                        )
+                    for i, (out, _, _, _) in enumerate(schema.seriatim):
+                        ordinary_slices.setdefault(out, []).append(projected.slices[0, i])
+                    extra_names = [f"IFRS17_{name}" for name in measured]
+                    extended = replace(
+                        schema,
+                        entries=(*schema.entries, *((name, name, None) for name in extra_names)),
                     )
-                )
-            policies.append(pl.DataFrame({"Policy_Number": ids, **policy}))
-            if schema and totals:
-                for i, (out, _, _) in enumerate(totals.entries):
-                    aggregate[out] = (
-                        aggregate.get(out, np.zeros(months)) + projected.aggregate[0, i]
-                    )
-                for i, (out, _, _, _) in enumerate(schema.seriatim):
-                    ordinary_slices.setdefault(out, []).append(projected.slices[0, i])
-                extra_names = [f"IFRS17_{name}" for name in measured]
-                extended = replace(
-                    schema, entries=(*schema.entries, *((name, name, None) for name in extra_names))
-                )
-                for name, value in measured.items():
-                    key = f"IFRS17_{name}"
-                    aggregate[key] = aggregate.get(key, np.zeros(months)) + np.nansum(value, axis=0)
-                if stream is not None:
-                    columns = {
-                        out: grid[f"output:{out}"]
-                        for out, c, _ in (*schema.keys, *schema.entries)
-                        if c not in (POLICY, STEP, CALENDAR)
-                    }
-                    columns.update({f"IFRS17_{name}": value for name, value in measured.items()})
-                    write_per_policy_month(
-                        stream,
-                        extended,
-                        ids,
-                        columns,
-                        calendar=(cfg.valuation_date.month - 1 + np.arange(months)) % 12 + 1,
-                    )
-            if diagnostic_stream is not None:
-                diagnostic_stream.append(
-                    pl.DataFrame(
-                        {
-                            "Policy_Number": np.repeat(ids.to_numpy(), months),
-                            "Projection_Step": np.tile(np.arange(months), hi - lo),
-                            **{n: v.reshape(-1) for n, v in measured.items()},
-                            **{f"capital_{n}": v.reshape(-1) for n, v in risks.items()},
-                            "current_rate": np.broadcast_to(current, (hi - lo, months)).reshape(-1),
-                            "locked_rate": locked.reshape(-1),
-                            "commissions": grid["commissions"].reshape(-1),
-                            "inforce": grid["inforce"].reshape(-1),
+                    for name, value in measured.items():
+                        key = f"IFRS17_{name}"
+                        aggregate[key] = aggregate.get(key, np.zeros(months)) + np.nansum(
+                            value, axis=0
+                        )
+                    if stream is not None:
+                        columns = {
+                            out: grid[f"output:{out}"]
+                            for out, c, _ in (*schema.keys, *schema.entries)
+                            if c not in (POLICY, STEP, CALENDAR)
                         }
+                        columns.update(
+                            {f"IFRS17_{name}": value for name, value in measured.items()}
+                        )
+                        write_per_policy_month(
+                            stream,
+                            extended,
+                            ids,
+                            columns,
+                            calendar=(cfg.valuation_date.month - 1 + np.arange(months)) % 12 + 1,
+                        )
+                if diagnostic_stream is not None:
+                    diagnostic_stream.append(
+                        pl.DataFrame(
+                            {
+                                "Policy_Number": np.repeat(ids.to_numpy(), months),
+                                "Projection_Step": np.tile(np.arange(months), hi - lo),
+                                **{n: v.reshape(-1) for n, v in measured.items()},
+                                **{f"capital_{n}": v.reshape(-1) for n, v in risks.items()},
+                                "current_rate": np.broadcast_to(current, (hi - lo, months)).reshape(
+                                    -1
+                                ),
+                                "locked_rate": locked.reshape(-1),
+                                "commissions": grid["commissions"].reshape(-1),
+                                "inforce": grid["inforce"].reshape(-1),
+                            }
+                        )
                     )
+    with stage("writing"):
+        if sink and schema:
+            for ratio, (_, _, _, sign) in ratios.items():
+                numerator = aggregate.pop(f"{ratio}:numerator")
+                denominator = aggregate.pop(f"{ratio}:denominator")
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    aggregate[ratio] = sign * numerator / denominator
+            extended = replace(
+                schema, entries=(*schema.entries, *((n, n, None) for n in extra_names))
+            )
+            files.append(
+                write_aggregate(
+                    sink,
+                    file_name(factory.code, "Base", "aggregate_output"),
+                    extended,
+                    aggregate,
                 )
-    if sink and schema:
-        for ratio, (_, _, _, sign) in ratios.items():
-            numerator = aggregate.pop(f"{ratio}:numerator")
-            denominator = aggregate.pop(f"{ratio}:denominator")
-            with np.errstate(divide="ignore", invalid="ignore"):
-                aggregate[ratio] = sign * numerator / denominator
-        extended = replace(schema, entries=(*schema.entries, *((n, n, None) for n in extra_names)))
-        files.append(
-            write_aggregate(
-                sink,
-                file_name(factory.code, "Base", "aggregate_output"),
-                extended,
-                aggregate,
             )
-        )
-        files.append(
-            write_seriatim(
-                sink,
-                file_name(factory.code, "Base", "seriatim_output"),
-                schema,
-                points.frame["Policy_Number"].cast(pl.String),
-                {name: np.concatenate(values) for name, values in ordinary_slices.items()},
+            files.append(
+                write_seriatim(
+                    sink,
+                    file_name(factory.code, "Base", "seriatim_output"),
+                    schema,
+                    points.frame["Policy_Number"].cast(pl.String),
+                    {name: np.concatenate(values) for name, values in ordinary_slices.items()},
+                )
             )
-        )
     return pl.concat(policies), files
 
 
@@ -632,8 +672,18 @@ def _prepare(
     root: Path,
     scope: tuple[str, ...] | None = None,
     issues: dict[str, list[Any]] | None = None,
+    *,
+    rolling: bool = False,
 ) -> list[Any]:
-    """Prove every case and issue-date input before any product writes output."""
+    """Prove every case and issue-date input before any product writes output.
+
+    A recognition snapshot values each issue month's new business at the month end before
+    it. With a ratio risk adjustment every policy's value is its own, so the snapshot holds
+    only the policies issued that month. A cost-of-capital risk adjustment may diversify over
+    the whole book, so its snapshot keeps every policy. In a roll-forward the closing case
+    reuses the prior-assumptions case's recognition (same date and policy data), so the
+    closing case prepares no snapshot of its own.
+    """
     prepared = []
     for case in (None, *report.cases):
         child = report if case is None else report.case_reports[case.name]
@@ -651,28 +701,34 @@ def _prepare(
             dates = issues[case.name if case else "Base"]
         recognitions: list[tuple[date, CheckReport | None, CheckReport | None]] = []
         issue_only = run_factory(child.config).recognition_issue_month_only
+        subset = ISSUE_MONTH_SNAPSHOTS and not issue_only and settings.ra_method == "ratio"
         for issue in dates:
-            if settings.ra_method == "projected":
+            if settings.ra_method == "projected" or (rolling and case is None):
                 recognitions.append((issue, None, None))
                 continue
             groups = settings.groups
-            if issue_only:
-                groups = groups.filter(groups["start"].dt.truncate("1mo") == issue)
+            raw = child.points.frame
+            if issue_only or subset:
+                issued = groups["start"].dt.truncate("1mo") == issue
+                groups = groups.filter(issued)
                 if groups.is_empty():
                     recognitions.append((issue, None, None))
                     continue
+                if subset:
+                    raw = raw.filter(issued)
             when = month_date(serial(issue) - 1, end=True)
             cfg = child.config.model_copy(update={"valuation_date": when, "cases": None})
-            earlier = _check_single(
-                cfg, root=root, inputs=child.inputs, raw=child.points.frame, recognition=True
-            )
+            with stage("validation"):
+                earlier = _check_single(
+                    cfg, root=root, inputs=child.inputs, raw=raw, recognition=True
+                )
             earlier.measurement = replace(
                 settings,
                 groups=groups.with_columns(
                     (pl.col("start") <= month_date(serial(issue), end=True)).alias("recognised")
                 ),
             )
-            if issue_only:
+            if issue_only or subset:
                 assert earlier.points is not None
                 if not earlier.points.frame["Policy_Number"].equals(groups["Policy_Number"]):
                     raise ConfigError("IFRS17: recognition snapshot must preserve issue policy IDs")
@@ -689,13 +745,17 @@ class IFRS17(RunType):
 
     def execute(self, ctx: RunContext) -> RunResult:
         try:
-            return self._execute(ctx)
+            with clocked() as clock:
+                result = self._execute(ctx)
+            return replace(result, timings={**result.timings, **clock.timings()})
         except OSError as exc:
             raise OutputError(f"Cannot write IFRS17 output: {exc}") from exc
 
     def _execute(self, ctx: RunContext) -> RunResult:
         begun = time.perf_counter()
-        report = check(ctx.config, root=ctx.root, dump_inputs=ctx.diagnostics)
+        with stage("validation"):
+            report = check(ctx.config, root=ctx.root, dump_inputs=ctx.diagnostics)
+        declare_run("IFRS 17", report, GROUP_KEYS)
         products = report.products or {ctx.config.products_to_run[0]: report}
         if report.products:
             products = {
@@ -723,12 +783,16 @@ class IFRS17(RunType):
                     .to_list()
                 )
             issues[name] = sorted(dates)
-        prepared = {
-            code: _prepare(child, ctx.root, ctx.config.products_to_run, issues)
-            for code, child in products.items()
-        }
+        rolling = report.rollforward_balances is not None
+        with stage("case_setup"):
+            prepared = {
+                code: _prepare(child, ctx.root, ctx.config.products_to_run, issues, rolling=rolling)
+                for code, child in products.items()
+            }
+        # Monthly detail and diagnostics read the whole kernel; otherwise only what is written.
+        restricted = not ctx.config.output_seriatim_cf_flag and ctx.diagnostics is None
         kernels = {
-            code: product_kernel(run_factory(child.config).definition(), device=child.config.device)
+            code: _measurement_kernel(run_factory(child.config), child.config.device, restricted)
             for code, child in products.items()
         }
         portfolios: dict[tuple[str, date | None], _PortfolioRa] = {}
@@ -781,16 +845,18 @@ class IFRS17(RunType):
             )
             results.append(result)
             impacts.extend(rows)
-        impact_file = CsvSink(ctx.output).write_table("cases_impact", pl.DataFrame(impacts))
+        with stage("writing"):
+            impact_file = CsvSink(ctx.output).write_table("cases_impact", pl.DataFrame(impacts))
         rollforward_files: tuple[Path, ...] = ()
         if report.rollforward_balances is not None:
             from avk.runs.ifrs17_rollforward import build_rollforward
 
-            rollforward_files = (
-                CsvSink(ctx.output).write_table(
-                    "IFRS17_rollforward", build_rollforward(report, captured)
-                ),
-            )
+            with stage("grouping"):
+                movements = build_rollforward(report, captured)
+            with stage("writing"):
+                rollforward_files = (
+                    CsvSink(ctx.output).write_table("IFRS17_rollforward", movements),
+                )
         return RunResult(
             self.name,
             (
@@ -838,8 +904,8 @@ class IFRS17(RunType):
                 portfolio=portfolios.get((name, issue)),
                 period_months=duration if period else None,
             )
-            if not issue_only:
-                old = old.filter(mask)
+            if not issue_only and old.height == keys.height:
+                old = old.filter(mask)  # a whole-book snapshot (cost-of-capital adjustment)
             selected_keys = keys.filter(mask)
             if child.measurement.measurement_model == "VFA":
                 curve = discount_curve(earlier, child.measurement.current_curve)
@@ -904,25 +970,49 @@ class IFRS17(RunType):
                 )
             return recognised_frames[source]
 
+        assessed: dict[str, tuple[pl.DataFrame, list[Path]]] = {}
         for case, child, capital, _ in prepared:
             name = case.name if case else "Base"
             folder = ctx.output / name if case else ctx.output
             diagnostic = ctx.diagnostics / name if ctx.diagnostics is not None else None
             params = {**self.parameters, **case_parameters(case, child.config.projection_term * 12)}
-            values, output = _assess(
-                child,
-                kernel,
-                params,
-                capital,
-                output=folder,
-                diagnostics=diagnostic,
-                portfolio=portfolios.get((name, None)),
-                period_months=period_months if rolling and name == OPENING else None,
+            period = period_months if rolling and name == OPENING else None
+            # A snapshot whose dates, data, assumptions, basis, product, parameters and output
+            # request all match an earlier one gives the same results: reuse them (a
+            # roll-forward's prior-assumptions case often equals its closing case). Capital-based
+            # risk adjustments and diagnostics are always recomputed.
+            identity = (
+                snapshot_fingerprint(Snapshot(name, child, params), period)
+                if REUSE_SNAPSHOTS and capital is None and diagnostic is None
+                else None
             )
+            if identity is not None and identity in assessed:
+                values, earlier_files = assessed[identity]
+                with stage("writing"):
+                    folder.mkdir(parents=True, exist_ok=True)
+                    output = [
+                        Path(shutil.copyfile(path, folder / path.name)) for path in earlier_files
+                    ]
+                reused()
+            else:
+                values, output = _assess(
+                    child,
+                    kernel,
+                    params,
+                    capital,
+                    output=folder,
+                    diagnostics=diagnostic,
+                    portfolio=portfolios.get((name, None)),
+                    period_months=period,
+                )
+                if identity is not None:
+                    assessed[identity] = (values, output)
             files.extend(output)
             assert child.measurement is not None
             keys = child.measurement.groups
             frame = recognise(name)
+            grouping = stage("grouping")
+            grouping.__enter__()
             projected = child.measurement.ra_method == "projected"
             if projected:
                 balances = recognition(
@@ -983,17 +1073,17 @@ class IFRS17(RunType):
             recognised = values.filter(pl.col("recognised"))
             if captured is not None:
                 captured[(code, name)] = values
-            group = recognised.group_by(GROUP_KEYS, maintain_order=True).agg(
-                pl.col(numeric).sum(), pl.len().alias("policies")
-            )
+            group = group_sum(recognised, GROUP_KEYS, numeric, count="policies")
             if projected:
                 group = group.with_columns(
                     (-pl.col("recognition_fcf")).clip(lower_bound=0).alias("csm_at_recognition"),
                     pl.col("recognition_fcf").clip(lower_bound=0).alias("loss_component"),
                 )
-            sink = CsvSink(folder)
-            files.append(sink.write_table(file_name(code, self.name, "policy_output"), values))
-            files.append(sink.write_table(file_name(code, self.name, "group_output"), group))
+            grouping.__exit__(None, None, None)
+            with stage("writing"):
+                sink = CsvSink(folder)
+                files.append(sink.write_table(file_name(code, self.name, "policy_output"), values))
+                files.append(sink.write_table(file_name(code, self.name, "group_output"), group))
             metrics = {
                 n: float(group[n].sum())
                 for n in (
