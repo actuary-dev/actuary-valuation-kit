@@ -1,0 +1,606 @@
+"""The studio's HTTP server: a JSON API under /api and the built front end at /.
+
+Start it with `avk-studio` (or `python -m avk.ui.studio`). It listens on 127.0.0.1 only: the studio
+reads and writes local files and is meant for one person on their own machine.
+"""
+
+import argparse
+import copy
+import shutil
+import threading
+import time
+import webbrowser
+from dataclasses import asdict
+from pathlib import Path
+from typing import Annotated, Any
+
+import polars as pl
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, ConfigDict, Field
+
+from avk import api
+from avk.ui.studio import results
+from avk.ui.studio.compose import ComposeError, Setup, base_path, compose
+from avk.ui.studio.jobs import Job, JobManager
+from avk.ui.studio.store import RunMeta, Store, now, read_json, read_run_file, write_json
+
+STATIC = Path(__file__).parent / "static"
+EDITABLE_ROWS = 20_000
+
+
+class LinkWorkspace(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = ""
+    folder: str
+
+
+class DemoBook(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    product: str
+    count: int = Field(200, gt=0, le=200_000)
+    seed: int = 209
+    features: bool = False
+    name: str = ""
+
+
+class RunRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    setup: Setup
+
+
+class AuditRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    policies: list[str] = Field(default_factory=list, max_length=50)
+    first: int | None = Field(None, gt=0, le=50)
+    product: str | None = None
+    scenario: str | None = None
+    basis: str | None = None
+    case: str | None = None
+    reference: str = "auto"
+    verify: str = "offline"
+
+
+class TableCache:
+    """Recently read input tables by (file, name, modification time)."""
+
+    def __init__(self, size: int = 24) -> None:
+        self.size = size
+        self.items: dict[tuple[str, str, float], pl.DataFrame] = {}
+        self.lock = threading.Lock()
+
+    def get(self, config: Path, name: str) -> pl.DataFrame:
+        description = api.describe_run(config)
+        info = next((item for item in description.inputs if item.name == name), None)
+        if info is None:
+            raise HTTPException(404, f"{name} is not an input of {config.name}")
+        stamp = Path(info.path).stat().st_mtime if info.path and info.exists else 0.0
+        key = (str(config), name, stamp)
+        with self.lock:
+            if key in self.items:
+                return self.items[key]
+        frame = api.read_input(config, name)
+        with self.lock:
+            self.items[key] = frame
+            while len(self.items) > self.size:
+                self.items.pop(next(iter(self.items)))
+        return frame
+
+
+def create_app(home: Path) -> FastAPI:
+    store = Store(home)
+    jobs = JobManager(store.home / "jobs")
+    cache = TableCache()
+    catalogue: dict[str, Any] = {}
+    catalogue_lock = threading.Lock()
+    app = FastAPI(title="AVK Valuation Studio", version=api.version())
+
+    @app.exception_handler(api.AvkError)
+    async def avk_error(_: Request, error: api.AvkError) -> JSONResponse:
+        return JSONResponse({"detail": f"{type(error).__name__}: {error}"}, status_code=422)
+
+    @app.exception_handler(ComposeError)
+    async def compose_error(_: Request, error: ComposeError) -> JSONResponse:
+        return JSONResponse({"detail": str(error)}, status_code=422)
+
+    @app.exception_handler(KeyError)
+    async def missing(_: Request, error: KeyError) -> JSONResponse:
+        return JSONResponse({"detail": str(error).strip("'\"")}, status_code=404)
+
+    def products() -> dict[str, Any]:
+        with catalogue_lock:
+            if not catalogue:
+                for info in api.catalog():
+                    catalogue[info.code] = asdict(info)
+            return catalogue
+
+    # Engine and catalogue ---------------------------------------------------------------
+
+    @app.get("/api/health")
+    def health() -> dict[str, Any]:
+        return {
+            "version": api.version(),
+            "home": str(store.home),
+            "demo_products": list(api.demo_products()),
+            "time": now(),
+        }
+
+    @app.get("/api/catalog")
+    def catalog() -> dict[str, Any]:
+        return {"products": list(products().values())}
+
+    # Workspaces -------------------------------------------------------------------------
+
+    @app.get("/api/workspaces")
+    def workspaces() -> dict[str, Any]:
+        return {"workspaces": [asdict(item) for item in store.workspaces()]}
+
+    @app.post("/api/workspaces")
+    def link(body: LinkWorkspace) -> dict[str, Any]:
+        folder = Path(body.folder).expanduser()
+        try:
+            workspace = store.add_workspace(body.name or folder.name, folder)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
+        return asdict(workspace)
+
+    @app.delete("/api/workspaces/{workspace_id}")
+    def unlink(workspace_id: str) -> dict[str, Any]:
+        store.remove_workspace(workspace_id)
+        return {"ok": True}
+
+    @app.post("/api/workspaces/demo")
+    def demo(body: DemoBook) -> dict[str, Any]:
+        if body.product not in api.demo_products():
+            raise HTTPException(422, f"No demonstration book for {body.product}")
+        name = body.name or f"Demo {body.product.replace('_', ' ').title()}"
+        folder = store.book_folder(name)
+
+        def finished(job: Job, result: dict[str, Any]) -> None:
+            if result.get("ok"):
+                store.add_workspace(name, folder, origin=f"demo:{body.product}")
+
+        job = jobs.submit(
+            "demo",
+            {
+                "folder": str(folder),
+                "product": body.product,
+                "count": body.count,
+                "seed": body.seed,
+                "features": body.features,
+            },
+            label=f"Generate {name} ({body.count} policies)",
+            on_finish=finished,
+        )
+        return job.public()
+
+    @app.get("/api/workspaces/{workspace_id}/runfiles")
+    def runfiles(workspace_id: str) -> dict[str, Any]:
+        workspace = store.workspace(workspace_id)
+        return {"workspace": asdict(workspace), "run_files": store.run_files(workspace)}
+
+    def config_path(workspace_id: str, file: str) -> Path:
+        return base_path(store, Setup(workspace=workspace_id, run_file=file))
+
+    @app.get("/api/workspaces/{workspace_id}/describe")
+    def describe(workspace_id: str, file: str) -> dict[str, Any]:
+        path = config_path(workspace_id, file)
+        description = api.describe_run(path)
+        return {
+            "path": str(description.path),
+            "settings": description.settings,
+            "raw": description.raw,
+            "inputs": [asdict(item) for item in description.inputs],
+            "scenarios": asdict(description.scenarios) if description.scenarios else None,
+            "products": list(description.products),
+        }
+
+    @app.get("/api/workspaces/{workspace_id}/table")
+    def table(
+        workspace_id: str,
+        file: str,
+        name: str,
+        offset: int = 0,
+        limit: int = Query(EDITABLE_ROWS, le=EDITABLE_ROWS),
+        q: str = "",
+        sort: str | None = None,
+        desc: bool = False,
+        column: Annotated[list[str] | None, Query()] = None,
+        value: Annotated[list[str] | None, Query()] = None,
+    ) -> dict[str, Any]:
+        frame = cache.get(config_path(workspace_id, file), name)
+        data = results.page(
+            frame,
+            offset=offset,
+            limit=limit,
+            search=q,
+            sort=sort,
+            descending=desc,
+            filters=list(zip(column or [], value or [], strict=False)),
+        )
+        data["editable"] = frame.height <= EDITABLE_ROWS
+        return data
+
+    @app.get("/api/workspaces/{workspace_id}/policy-summary")
+    def policy_summary(workspace_id: str, file: str, name: str) -> dict[str, Any]:
+        """Counts and ranges of a model-point table, for the overview and filters."""
+        frame = cache.get(config_path(workspace_id, file), name)
+        columns = []
+        for column in frame.columns:
+            series = frame[column]
+            entry: dict[str, Any] = {
+                "name": column,
+                "dtype": results.dtype_name(series.dtype),
+                "nulls": series.null_count(),
+            }
+            if series.dtype.is_numeric():
+                entry.update(
+                    minimum=results._clean(series.min()),
+                    maximum=results._clean(series.max()),
+                    total=results._clean(float(series.sum())),
+                )
+            distinct = series.n_unique()
+            entry["distinct"] = distinct
+            if distinct <= 25:
+                counts = series.cast(pl.String).value_counts(sort=True)
+                entry["values"] = [[row[0], row[1]] for row in counts.iter_rows()]
+            columns.append(entry)
+        return {"rows": frame.height, "columns": columns}
+
+    @app.get("/api/workspaces/{workspace_id}/file")
+    def analysis_file(workspace_id: str, path: str) -> dict[str, Any]:
+        """A CSV file a run file names directly (stress cases, correlations, case lists)."""
+        workspace = store.workspace(workspace_id)
+        target = Path(path)
+        if not target.is_absolute():
+            target = workspace.path() / target
+        if target.suffix.lower() != ".csv" or not target.is_file():
+            raise HTTPException(404, f"{path} is not a CSV file")
+        frame = pl.read_csv(target, infer_schema_length=None)
+        return results.page(frame, limit=EDITABLE_ROWS) | {"path": str(target.resolve())}
+
+    # Checks and runs --------------------------------------------------------------------
+
+    @app.post("/api/check")
+    def check(body: RunRequest) -> dict[str, Any]:
+        job_id_folder = store.home / "jobs" / f"check-{time.time_ns()}"
+        folder = job_id_folder / "composed"
+        folder.mkdir(parents=True)
+        compose(store, body.setup, folder)
+        job = jobs.submit(
+            "check",
+            {"config": str(folder / "run.json")},
+            label=f"Check {body.setup.run_file}",
+            folder=job_id_folder / "job",
+        )
+        return job.public()
+
+    @app.post("/api/runs")
+    def start_run(body: RunRequest) -> dict[str, Any]:
+        run_id, run_dir = store.new_run_dir()
+        try:
+            data, changes = compose(store, body.setup, run_dir)
+        except Exception:
+            shutil.rmtree(run_dir, ignore_errors=True)
+            raise
+        products_run = list(data.get("Products_to_run") or [])
+        meta = RunMeta(
+            id=run_id,
+            label=body.setup.label or f"{data.get('Run_Type')} {', '.join(products_run)}",
+            workspace=body.setup.workspace,
+            run_file=body.setup.run_file,
+            created=now(),
+            run_type=str(data.get("Run_Type")),
+            products=products_run,
+            valuation_date=str(data.get("Valuation_Date")),
+            changes=len(changes),
+            policies=len(body.setup.policies) if body.setup.policies is not None else None,
+        )
+
+        def finished(job: Job, result: dict[str, Any]) -> None:
+            fields: dict[str, Any] = {
+                "status": job.status,
+                "finished": job.finished,
+                "seconds": job.seconds,
+                "stage": job.status,
+            }
+            if result.get("ok"):
+                fields.update(
+                    files=result.get("files", []),
+                    notes=result.get("notes", []),
+                    kernels=result.get("kernels", {}),
+                    error="",
+                )
+            else:
+                fields["error"] = f"{result.get('error', '')}: {result.get('message', '')}"
+            store.update_meta(run_id, **fields)
+
+        job = jobs.submit(
+            "run",
+            {"config": str(run_dir / "run.json")},
+            label=meta.label,
+            folder=run_dir / "job",
+            run_id=run_id,
+            on_finish=finished,
+        )
+        meta.job = job.id
+        store.save_meta(meta)
+        return {"run": asdict(meta), "job": job.public()}
+
+    def live(meta: RunMeta) -> dict[str, Any]:
+        data = asdict(meta)
+        if meta.job and meta.job in jobs.jobs:
+            job = jobs.get(meta.job)
+            if job.status in ("queued", "running"):
+                data.update(status=job.status, stage=job.stage, seconds=job.seconds)
+        elif meta.status in ("queued", "running"):
+            data["status"] = "interrupted"
+        return data
+
+    @app.get("/api/runs")
+    def runs(workspace: str | None = None) -> dict[str, Any]:
+        items = [
+            live(meta) for meta in store.runs() if not workspace or meta.workspace == workspace
+        ]
+        return {"runs": items}
+
+    @app.get("/api/runs/{run_id}")
+    def run_detail(run_id: str) -> dict[str, Any]:
+        meta = store.meta(run_id)
+        run_dir = store.run_dir(run_id)
+        output = run_dir / "output"
+        state = live(meta)
+        # Leave the output folder alone while the run writes it (see JobManager._stage).
+        busy = state["status"] in ("queued", "running")
+        files = [] if busy else results.list_outputs(output, products())
+        return {
+            "run": state,
+            "changes": read_json(run_dir / "changes.json", []),
+            "setup": read_json(run_dir / "setup.json", {}),
+            "run_file": read_json(run_dir / "run.json", {}),
+            "record": None if busy else read_json(output / "run_record.json", None),
+            "files": files,
+            "headline": results.headline(output, files, products()),
+            "audits": audits(run_dir),
+        }
+
+    @app.post("/api/runs/{run_id}/stop")
+    def stop(run_id: str) -> dict[str, Any]:
+        meta = store.meta(run_id)
+        if meta.job and meta.job in jobs.jobs:
+            jobs.stop(meta.job)
+        return live(store.update_meta(run_id, status="stopped", stage="stopped"))
+
+    @app.patch("/api/runs/{run_id}")
+    def rename(run_id: str, body: dict[str, str]) -> dict[str, Any]:
+        label = str(body.get("label", "")).strip()
+        if not label:
+            raise HTTPException(422, "A run needs a label")
+        return live(store.update_meta(run_id, label=label))
+
+    @app.delete("/api/runs/{run_id}")
+    def delete_run(run_id: str) -> dict[str, Any]:
+        meta = store.meta(run_id)
+        if meta.job in jobs.jobs and jobs.get(meta.job).status in ("queued", "running"):
+            raise HTTPException(409, "Stop the run before deleting it")
+        shutil.rmtree(store.run_dir(run_id))
+        return {"ok": True}
+
+    @app.get("/api/runs/{run_id}/output")
+    def output_table(
+        run_id: str,
+        path: str,
+        offset: int = 0,
+        limit: int = Query(500, le=20_000),
+        q: str = "",
+        sort: str | None = None,
+        desc: bool = False,
+        columns: Annotated[list[str] | None, Query()] = None,
+        column: Annotated[list[str] | None, Query()] = None,
+        value: Annotated[list[str] | None, Query()] = None,
+    ) -> dict[str, Any]:
+        target = _output_file(store, run_id, path)
+        if target.suffix not in (".csv", ".parquet"):
+            text = target.read_text(encoding="utf-8", errors="replace")
+            return {"text": text[-200_000:]}
+        return results.read_output(
+            target,
+            offset=offset,
+            limit=limit,
+            search=q,
+            sort=sort,
+            descending=desc,
+            columns=columns or None,
+            filters=list(zip(column or [], value or [], strict=False)),
+        )
+
+    @app.get("/api/runs/{run_id}/series")
+    def series(
+        run_id: str, path: str, columns: Annotated[list[str] | None, Query()] = None
+    ) -> dict[str, Any]:
+        target = _output_file(store, run_id, path)
+        return results.column_values(target, columns or [])
+
+    @app.get("/api/runs/{run_id}/download")
+    def download(run_id: str, path: str) -> FileResponse:
+        run_dir = store.run_dir(run_id)
+        try:
+            target = results.safe_file(run_dir, path)
+        except FileNotFoundError as error:
+            raise HTTPException(404, f"No file {path}") from error
+        return FileResponse(target, filename=target.name)
+
+    @app.get("/api/runs/{run_id}/log")
+    def run_log(run_id: str) -> dict[str, Any]:
+        run_dir = store.run_dir(run_id)
+        parts = []
+        for name in ("output/main.log", "output/error.log", "job/log.txt"):
+            path = run_dir / name
+            if path.is_file():
+                text = path.read_text(encoding="utf-8", errors="replace").strip()
+                if text:
+                    parts.append({"name": name, "text": text[-50_000:]})
+        result = read_json(run_dir / "job" / "result.json", None)
+        return {"logs": parts, "result": result}
+
+    # Audit workbooks --------------------------------------------------------------------
+
+    def audits(run_dir: Path) -> list[dict[str, Any]]:
+        found = []
+        for path in sorted((run_dir / "audit").glob("*/audit.json"), reverse=True):
+            data = read_json(path, {}) or {}
+            job_id = data.get("job", "")
+            if job_id in jobs.jobs:
+                job = jobs.get(job_id)
+                data["status"], data["stage"] = job.status, job.stage
+                data["seconds"] = job.seconds
+                if job.status in ("failed", "stopped"):
+                    data["error"] = f"{job.error}: {job.message}"
+            elif data.get("status") in ("queued", "running"):
+                data["status"] = "interrupted"
+            found.append(data)
+        return found
+
+    @app.post("/api/runs/{run_id}/audit")
+    def audit(run_id: str, body: AuditRequest) -> dict[str, Any]:
+        meta = store.meta(run_id)
+        run_dir = store.run_dir(run_id)
+        if meta.status != "completed":
+            raise HTTPException(409, "Audit workbooks are written from completed runs")
+        if body.reference not in ("auto", "all", "outputs", "none"):
+            raise HTTPException(422, "reference must be auto, all, outputs or none")
+        if body.verify not in ("none", "offline", "excel"):
+            raise HTTPException(422, "verify must be none, offline or excel")
+        if not body.policies and body.first is None:
+            raise HTTPException(422, "Choose up to 50 model points")
+        stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
+        folder = run_dir / "audit" / stamp
+        folder.mkdir(parents=True, exist_ok=True)
+        config = run_dir / "run.json"
+        run_output: str | None = str(run_dir / "output")
+        note = "Reconciled with this run's seriatim results"
+        if meta.run_type not in ("Valuation", "Sensitivities"):
+            data = copy.deepcopy(read_run_file(config))
+            data["Run_Type"] = "Valuation"
+            for key in ("IFRS17", "Stress_Set", "Cases", "Scenario_Summary"):
+                data.pop(key, None)
+            data["Output_path"] = str(folder / "unused-output")
+            config = folder / "valuation-basis.json"
+            write_json(config, data)
+            run_output = None
+            note = (
+                f"The projection of this {meta.run_type} run's inputs on the valuation basis; "
+                "its run-type aggregation is outside the workbook"
+            )
+        product = body.product or (meta.products[0] if len(meta.products) == 1 else None)
+        if product is None:
+            raise HTTPException(422, "Choose the product: the run has several")
+        name = f"{product}_audit_{stamp}.xlsx"
+        args = {
+            "config": str(config),
+            "policies": body.policies,
+            "first": body.first,
+            "product": product,
+            "scenario": body.scenario,
+            "basis": body.basis,
+            "case": body.case,
+            "reference": body.reference,
+            "verify": body.verify,
+            "output": str(folder / name),
+            "run_output": run_output,
+        }
+        record: dict[str, Any] = {
+            "id": stamp,
+            "file": f"audit/{stamp}/{name}",
+            "created": now(),
+            "request": body.model_dump(),
+            "product": product,
+            "note": note,
+            "status": "queued",
+        }
+
+        def finished(job: Job, result: dict[str, Any]) -> None:
+            record.update(
+                status=job.status,
+                seconds=job.seconds,
+                result=result if result.get("ok") else None,
+                error="" if result.get("ok") else f"{result.get('error')}: {result.get('message')}",
+            )
+            write_json(folder / "audit.json", record)
+
+        job = jobs.submit(
+            "replicate",
+            args,
+            label=f"Audit workbook for {meta.label}",
+            folder=folder / "job",
+            run_id=run_id,
+            on_finish=finished,
+        )
+        record["job"] = job.id
+        write_json(folder / "audit.json", record)
+        return record | {"job": job.public()}
+
+    # Jobs -------------------------------------------------------------------------------
+
+    @app.get("/api/jobs")
+    def all_jobs() -> dict[str, Any]:
+        return {"jobs": [job.public() for job in jobs.all()][-50:]}
+
+    @app.get("/api/jobs/{job_id}")
+    def job_detail(job_id: str) -> dict[str, Any]:
+        job = jobs.get(job_id)
+        data = job.public()
+        if job.status in ("completed", "failed"):
+            data["result"] = read_json(Path(job.folder) / "result.json", None)
+        data["log"] = jobs.log(job_id, 40)
+        return data
+
+    @app.post("/api/jobs/{job_id}/stop")
+    def stop_job(job_id: str) -> dict[str, Any]:
+        return jobs.stop(job_id).public()
+
+    # Front end --------------------------------------------------------------------------
+
+    if (STATIC / "index.html").is_file():
+        app.mount("/assets", StaticFiles(directory=STATIC / "assets"), name="assets")
+
+        @app.get("/{rest:path}", include_in_schema=False)
+        def spa(rest: str) -> Response:
+            if rest.startswith("api/"):
+                raise HTTPException(404, "Not found")
+            candidate = (STATIC / rest).resolve()
+            if rest and STATIC.resolve() in candidate.parents and candidate.is_file():
+                return FileResponse(candidate)
+            return FileResponse(STATIC / "index.html")
+
+    return app
+
+
+def _output_file(store: Store, run_id: str, path: str) -> Path:
+    try:
+        return results.safe_file(store.run_dir(run_id) / "output", path)
+    except FileNotFoundError as error:
+        raise HTTPException(404, f"No output file {path}") from error
+
+
+def main(argv: list[str] | None = None) -> int:
+    import uvicorn
+
+    parser = argparse.ArgumentParser(prog="avk-studio", description="AVK Valuation Studio")
+    parser.add_argument(
+        "--home",
+        type=Path,
+        default=Path.home() / "avk-studio",
+        help="folder for workspaces, runs and audit workbooks (default ~/avk-studio)",
+    )
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--no-browser", action="store_true", help="do not open a browser")
+    args = parser.parse_args(argv)
+    app = create_app(args.home)
+    url = f"http://127.0.0.1:{args.port}/"
+    print(f"AVK Valuation Studio {api.version()} at {url} (home {args.home.resolve()})")
+    if not args.no_browser:
+        threading.Timer(1.5, lambda: webbrowser.open(url)).start()
+    uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
+    return 0

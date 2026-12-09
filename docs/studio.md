@@ -93,14 +93,14 @@ aggregation; the History card says so, and there is no seriatim reconciliation.
 ## Front-end development
 
 The front end source is in `studio/` (React, TypeScript, Vite and Tailwind). The build is
-written into `src/avk/ui/static`, which the Python package serves and ships.
+written into `src/avk/ui/studio/static`, which the Python package serves and ships.
 
 ```sh
 cd studio
 npm ci
 npm run dev     # http://localhost:5173, with /api sent to a running avk-studio
 npm test
-npm run build   # rebuilds src/avk/ui/static
+npm run build   # rebuilds src/avk/ui/studio/static
 ```
 
-Commit the rebuilt `src/avk/ui/static` with any front-end change.
+Commit the rebuilt `src/avk/ui/studio/static` with any front-end change.

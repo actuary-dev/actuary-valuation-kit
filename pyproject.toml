@@ -24,11 +24,11 @@ Repository = "https://github.com/actuary-dev/actuary-valuation-kit"
 
 [project.scripts]
 avk = "avk.cli:main"
-avk-studio = "avk.ui.app:main"
+avk-studio = "avk.ui.studio.server:main"
 
 [project.optional-dependencies]
 gpu = ["numba-cuda-mlir[cu13]==0.5.3"]
-ui = ["fastapi>=0.115,<1", "uvicorn>=0.30,<1", "XlsxWriter>=3.2,<4", "plotly>=7,<8"]
+ui = ["streamlit>=1.64,<2", "plotly>=7,<8", "psutil>=7,<8", "fastapi>=0.115,<1", "uvicorn>=0.30,<1", "XlsxWriter>=3.2,<4"]
 sql = ["SQLAlchemy>=2.1,<2.2", "mysql-connector-python>=26.7,<27"]
 mssql = ["pyodbc>=5,<6"]
 excel = ["XlsxWriter>=3.2,<4"]
@@ -56,7 +56,7 @@ markers = [
     "perf: complete-run performance budgets",
     "gpu: manual NVIDIA GPU regressions",
     "sql: SQL integration regressions",
-    "ui: Valuation Studio server flows",
+    "ui: operator app and Valuation Studio flows",
     "purepython: complete runs with NUMBA_DISABLE_JIT=1",
     "excel: Microsoft Excel recalculation of replica workbooks (Windows, AVK_EXCEL_TESTS=1)",
 ]
@@ -78,7 +78,7 @@ module = ["xlsxwriter", "xlsxwriter.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
-module = ["avk.products.*.formulas", "avk.products.unit_linked.fund_slots", "avk.products.unit_linked.decrements", "avk.products.unit_linked.lives", "avk.products.unit_linked.premiums", "avk.products.unit_linked.premium_funding", "avk.products.unit_linked.settlement", "avk.products.unit_linked.pension", "avk.products.unit_linked.dpf", "avk.products.unit_linked.paid_up", "avk.products.unit_linked.benefits", "avk.products.unit_linked.gf_interest", "avk.products.unit_linked.expenses", "avk.products.unit_linked.general_fund", "avk.products.unit_linked.reserves", "avk.products.unit_linked.profit", "avk.products.unit_linked.capital", "avk.products.unit_linked.mcev", "avk.products.unit_linked.stress_sources", "avk.products.unit_linked.ifrs17", "avk.products.rider.critical_illness", "avk.products.rider.disability", "avk.products.participating.time", "avk.products.participating.asset_share", "avk.products.participating.guarantee", "avk.products.participating.surrender", "avk.products.participating.decrements", "avk.products.participating.paid_up", "avk.products.participating.bonus", "avk.products.participating.mcev", "avk.products.participating.capital", "avk.products.participating.par_fund", "avk.products.participating.reserves", "avk.products.participating.cashflows", "avk.products.participating.ifrs17", "avk.products.participating.supportability", "avk.products.common.*", "avk.generated.*"]
+module = ["avk.products.*.formulas", "avk.products.unit_linked.fund_slots", "avk.products.unit_linked.decrements", "avk.products.unit_linked.lives", "avk.products.unit_linked.premiums", "avk.products.unit_linked.premium_funding", "avk.products.unit_linked.settlement", "avk.products.unit_linked.pension", "avk.products.unit_linked.dpf", "avk.products.unit_linked.paid_up", "avk.products.unit_linked.benefits", "avk.products.unit_linked.gf_interest", "avk.products.unit_linked.expenses", "avk.products.unit_linked.general_fund", "avk.products.unit_linked.reserves", "avk.products.unit_linked.profit", "avk.products.unit_linked.capital", "avk.products.unit_linked.mcev", "avk.products.unit_linked.stress_sources", "avk.products.unit_linked.ifrs17", "avk.products.rider.critical_illness", "avk.products.rider.disability", "avk.products.participating.time", "avk.products.participating.asset_share", "avk.products.participating.guarantee", "avk.products.participating.surrender", "avk.products.participating.decrements", "avk.products.participating.paid_up", "avk.products.participating.bonus", "avk.products.participating.mcev", "avk.products.participating.capital", "avk.products.participating.par_fund", "avk.products.participating.reserves", "avk.products.participating.cashflows", "avk.products.participating.ifrs17", "avk.products.participating.supportability", "avk.products.savings.deferred", "avk.products.common.*", "avk.generated.*"]
 ignore_errors = true
 
 [tool.importlinter]
@@ -164,14 +164,14 @@ allow_indirect_imports = true
 [[tool.importlinter.contracts]]
 name = "cli dependency boundary"
 type = "forbidden"
-source_modules = ["avk.cli"]
+source_modules = ["avk.cli", "avk.cli_job", "avk.cli_operator"]
 forbidden_modules = ["avk.outputs","avk.ui","avk.testing"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
 name = "Formulas only use the authoring API and other formulas"
 type = "forbidden"
-source_modules = ["avk.products.*.formulas", "avk.products.unit_linked.fund_slots", "avk.products.unit_linked.decrements", "avk.products.unit_linked.lives", "avk.products.unit_linked.premiums", "avk.products.unit_linked.premium_funding", "avk.products.unit_linked.settlement", "avk.products.unit_linked.pension", "avk.products.unit_linked.dpf", "avk.products.unit_linked.paid_up", "avk.products.unit_linked.benefits", "avk.products.unit_linked.gf_interest", "avk.products.unit_linked.expenses", "avk.products.unit_linked.general_fund", "avk.products.unit_linked.reserves", "avk.products.unit_linked.profit", "avk.products.unit_linked.capital", "avk.products.unit_linked.mcev", "avk.products.unit_linked.stress_sources", "avk.products.unit_linked.ifrs17", "avk.products.rider.critical_illness", "avk.products.rider.disability", "avk.products.participating.time", "avk.products.participating.asset_share", "avk.products.participating.guarantee", "avk.products.participating.surrender", "avk.products.participating.decrements", "avk.products.participating.paid_up", "avk.products.participating.bonus", "avk.products.participating.mcev", "avk.products.participating.capital", "avk.products.participating.par_fund", "avk.products.participating.reserves", "avk.products.participating.cashflows", "avk.products.participating.ifrs17", "avk.products.participating.supportability", "avk.products.common", "avk.products.common.**"]
+source_modules = ["avk.products.*.formulas", "avk.products.unit_linked.fund_slots", "avk.products.unit_linked.decrements", "avk.products.unit_linked.lives", "avk.products.unit_linked.premiums", "avk.products.unit_linked.premium_funding", "avk.products.unit_linked.settlement", "avk.products.unit_linked.pension", "avk.products.unit_linked.dpf", "avk.products.unit_linked.paid_up", "avk.products.unit_linked.benefits", "avk.products.unit_linked.gf_interest", "avk.products.unit_linked.expenses", "avk.products.unit_linked.general_fund", "avk.products.unit_linked.reserves", "avk.products.unit_linked.profit", "avk.products.unit_linked.capital", "avk.products.unit_linked.mcev", "avk.products.unit_linked.stress_sources", "avk.products.unit_linked.ifrs17", "avk.products.rider.critical_illness", "avk.products.rider.disability", "avk.products.participating.time", "avk.products.participating.asset_share", "avk.products.participating.guarantee", "avk.products.participating.surrender", "avk.products.participating.decrements", "avk.products.participating.paid_up", "avk.products.participating.bonus", "avk.products.participating.mcev", "avk.products.participating.capital", "avk.products.participating.par_fund", "avk.products.participating.reserves", "avk.products.participating.cashflows", "avk.products.participating.ifrs17", "avk.products.participating.supportability", "avk.products.savings.deferred", "avk.products.common", "avk.products.common.**"]
 forbidden_modules = [
     "avk", "avk.**",
     "polars", "pandas", "pydantic", "sqlalchemy", "streamlit", "plotly",
@@ -259,6 +259,9 @@ ignore_imports = [
     "avk.products.unit_linked.capital -> avk.products.unit_linked.gf_interest",
     "avk.products.unit_linked.mcev -> avk.products.unit_linked.profit",
     "avk.products.unit_linked.formulas -> avk.products.unit_linked.fund_slots",
+    "avk.products.savings.deferred -> avk.model.lang",
+    "avk.products.savings.deferred -> avk.products.common.**",
+    "avk.products.savings.deferred -> avk.products.immediate_annuity.formulas",
     "avk.products.*.formulas -> avk.model.lang",
     "avk.products.*.formulas -> avk.products.*.formulas",
     "avk.products.*.formulas -> avk.products.common",

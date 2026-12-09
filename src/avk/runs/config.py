@@ -1,17 +1,17 @@
 """Strict run configuration and product parameter loading."""
 
-import json
+from collections.abc import Mapping
 from datetime import date, datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal, Self
 
-import yaml  # type: ignore[import-untyped]
 from pydantic import Field, PrivateAttr, ValidationError, field_validator, model_validator
 
 from avk.assumptions.models import ProductParameters
 from avk.inputs.registry import FrozenSpec, InputSpec
+from avk.runs.run_file import describe_errors, normalize, read_run_file
 from avk.runs.scenario_statistics import Tail
-from avk.runtime.errors import ConfigError, reader_failure
+from avk.runtime.errors import ConfigError
 
 ProductConfig = ProductParameters
 
@@ -20,6 +20,7 @@ RUN_TYPES = (
     "Sensitivities",
     "StressCapital",
     "IFRS17",
+    "TechnicalProvisions",
 )
 
 
@@ -38,6 +39,20 @@ class ScenarioSummary(FrozenSpec):
             if len(set(levels)) != len(levels):
                 raise ValueError(f"{name} must not contain duplicate levels")
         return self
+
+
+class OutputRequestSpec(FrozenSpec):
+    """What a Valuation materialises and the resources it may use.
+
+    `Aggregate_Only` writes the aggregate file (and any scenario summary) without per-policy
+    files, so no policy slice or temporary file is allocated. A budget, when declared, is
+    checked against the run's estimate before projecting; the run fails instead of starting
+    when the estimate exceeds it. A memory budget also sizes the path tiles.
+    """
+
+    aggregate_only: bool = Field(False, alias="Aggregate_Only", strict=True)
+    memory_budget_mib: int | None = Field(None, alias="Memory_Budget_MiB", gt=0, strict=True)
+    disk_budget_mib: int | None = Field(None, alias="Disk_Budget_MiB", ge=0, strict=True)
 
 
 class DynamicLapseBasis(FrozenSpec):
@@ -69,28 +84,22 @@ class RunConfig(FrozenSpec):
     output_seriatim_cf_flag: Literal[0, 1] = Field(alias="Output_seriatim_cf_flag")
     batch_size: int = Field(alias="Batch_Size", gt=0, strict=True)
     root_folder: Path | None = None
-    stream_parquet_path: Path | None = Field(None, alias="Stream_Parquet_Path")
     inputs: InputSpec | None = Field(None, alias="Inputs")
     cases: list[dict[str, Any]] | dict[str, str] | None = Field(None, alias="Cases")
     stress_set: str | dict[str, Any] | None = Field(None, alias="Stress_Set")
     ifrs17: dict[str, Any] | None = Field(None, alias="IFRS17")
+    technical_provisions: dict[str, Any] | None = Field(None, alias="Technical_Provisions")
     scenario_summary: ScenarioSummary | None = Field(None, alias="Scenario_Summary")
+    output_request: OutputRequestSpec | None = Field(None, alias="Output_Request")
     dynamic_lapse: DynamicLapse | None = Field(None, alias="Dynamic_Lapse")
     device: Literal["cpu", "gpu"] = Field("cpu", alias="Device")
     _path: Path | None = PrivateAttr(default=None)
 
     @model_validator(mode="before")
     @classmethod
-    def reject_unknown_run_keys(cls, data: Any) -> Any:
-        if isinstance(data, dict):
-            for key, guidance in (
-                ("Sensitivities_Flag", "use Cases for sensitivity runs"),
-                ("sensitivities_flag", "use Cases for sensitivity runs"),
-                ("data_source", "declare sources under Inputs"),
-            ):
-                if key in data:
-                    raise ValueError(f"Unknown run-file key {key}. Delete it and {guidance}.")
-        return data
+    def dispatch_version(cls, data: Any) -> Any:
+        """Accept a mapping of either run-file version (see `avk.runs.run_file`)."""
+        return normalize(data, cls)[0] if isinstance(data, Mapping) else data
 
     @field_validator("valuation_date", mode="before")
     @classmethod
@@ -114,8 +123,18 @@ class RunConfig(FrozenSpec):
     def valid_products(self) -> Self:
         if len(set(self.products_to_run)) != len(self.products_to_run):
             raise ValueError("Products_to_run must not contain duplicates")
+        if (self.technical_provisions is not None) != (self.run_type == "TechnicalProvisions"):
+            raise ValueError("Run_Type TechnicalProvisions requires Technical_Provisions settings")
         if self.scenario_summary is not None and self.run_type != "Valuation":
             raise ValueError("Scenario_Summary requires Run_Type Valuation")
+        if self.output_request is not None:
+            if self.run_type not in ("Valuation", "Sensitivities"):
+                raise ValueError("Output_Request requires Run_Type Valuation or Sensitivities")
+            if self.output_request.aggregate_only and self.output_seriatim_cf_flag == 1:
+                raise ValueError(
+                    "Output_Request Aggregate_Only writes no per-policy file; "
+                    "set Output_seriatim_cf_flag to 0"
+                )
         if self.dynamic_lapse is not None and (
             self.run_type != "Valuation" or "UNIT_LINKED" not in self.products_to_run
         ):
@@ -124,15 +143,18 @@ class RunConfig(FrozenSpec):
 
 
 def load_run_config(path: str | Path) -> RunConfig:
+    """Read, version-dispatch and validate a run file (JSON for `.json`, otherwise YAML)."""
     path = Path(path).resolve()
+    data, _ = read_run_file(path)
     try:
-        content = path.read_text(encoding="utf-8-sig")
-        data = json.loads(content) if path.suffix.lower() == ".json" else yaml.safe_load(content)
-    except (OSError, ValueError, yaml.YAMLError) as exc:
-        raise ConfigError(reader_failure("invalid run configuration", path, exc)) from exc
+        canonical, version = normalize(data, RunConfig)
+    except ValueError as exc:
+        raise ConfigError(f"{path}: invalid run configuration: {exc}") from exc
     try:
-        config = RunConfig.model_validate(data)
+        config = RunConfig.model_validate(canonical)
         config._path = path
     except ValidationError as exc:
-        raise ConfigError(f"{path}: invalid run configuration: {exc}") from exc
+        raise ConfigError(
+            f"{path}: invalid run configuration: {describe_errors(exc, version)}"
+        ) from exc
     return config

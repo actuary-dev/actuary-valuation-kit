@@ -24,6 +24,7 @@ from avk.model.kernel import Kernel, KernelBuildError, compile_product, emit_pro
 from avk.model.lang import Product
 from avk.model.manifest import Manifest
 from avk.products.registry import ProductRegistry
+from avk.runs.stages import stage
 from avk.runtime.errors import ConfigError, FormulaError, KernelError
 from avk.runtime.progress import kernel_built
 
@@ -67,9 +68,10 @@ def product_kernel(
     if device == "gpu":
         raise ConfigError("GPU execution is not available in this release")
     try:
-        kernel = compile_product(
-            definition, bases=tuple(getattr(definition, "BASES", ())), outputs=outputs
-        )
+        with stage("compile"):
+            kernel = compile_product(
+                definition, bases=tuple(getattr(definition, "BASES", ())), outputs=outputs
+            )
         kernel_built(definition.CODE, kernel.identity)
         return kernel
     except DefinitionError as exc:

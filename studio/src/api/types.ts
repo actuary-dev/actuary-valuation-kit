@@ -1,4 +1,4 @@
-// The studio server's JSON shapes (src/avk/ui/app.py and avk.runs.workbench).
+// The studio server's JSON shapes (src/avk/ui/studio/server.py and avk.runs.workbench).
 
 export type Cell = string | number | boolean | null;
 

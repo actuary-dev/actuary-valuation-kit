@@ -57,7 +57,7 @@ def main() -> None:
             raise SystemExit("Wheel includes files outside the runtime package")
         if f"{metadata_root}/licenses/LICENSE" not in names:
             raise SystemExit("Wheel is missing the Apache 2.0 licence")
-        if "avk/ui/static/index.html" not in names:
+        if "avk/ui/studio/static/index.html" not in names:
             raise SystemExit("Wheel is missing the Valuation Studio front end")
 
         for product in ("TERM", "PARTICIPATING"):

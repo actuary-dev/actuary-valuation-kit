@@ -1,4 +1,4 @@
-"""One studio job in its own process: `python -m avk.ui.worker <job folder>`.
+"""One studio job in its own process: `python -m avk.ui.studio.worker <job folder>`.
 
 The job folder holds `job.json` ({"kind": ..., "args": {...}}); the worker writes
 `result.json` ({"ok": true, ...} or {"ok": false, "error": ..., "message": ...}) and its

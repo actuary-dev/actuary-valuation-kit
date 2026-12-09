@@ -10,7 +10,13 @@ import numpy as np
 import numpy.typing as npt
 import polars as pl
 
-from avk.esg.supplied import CENTRAL_ID_METADATA, KEYS, WEIGHT, validate_weights
+from avk.esg.supplied import (
+    CENTRAL_ID_METADATA,
+    KEYS,
+    MEASURE_METADATA,
+    WEIGHT,
+    validate_weights,
+)
 from avk.inputs.formats import FormatSpec
 from avk.inputs.public_formats import numbers
 from avk.model.data import ScenarioSet
@@ -154,7 +160,7 @@ def _integer_column(values: tuple[int, ...], name: str) -> npt.NDArray[np.intege
 
 
 def write_parquet(scenarios: ScenarioSet, path: Path) -> Path:
-    """Write a rectangular scenario set for SuppliedScenarios."""
+    """Write a rectangular scenario set for SuppliedScenarios, labelled with its measure."""
     count, horizon = next(iter(scenarios.variables.values())).shape
     validate_weights(scenarios.weights, "Scenario Parquet")
     reserved = (*KEYS, WEIGHT)
@@ -194,10 +200,11 @@ def write_parquet(scenarios: ScenarioSet, path: Path) -> Path:
         with NamedTemporaryFile(dir=path.parent, prefix=".avk-", delete=False) as stream:
             temporary = Path(stream.name)
         try:
+            metadata = {MEASURE_METADATA: scenarios.measure}
             central = scenarios.provenance.get("central_id")
-            frame.write_parquet(
-                temporary, metadata={CENTRAL_ID_METADATA: central} if central is not None else None
-            )
+            if central is not None:
+                metadata[CENTRAL_ID_METADATA] = central
+            frame.write_parquet(temporary, metadata=metadata)
             temporary.replace(path)
         finally:
             temporary.unlink(missing_ok=True)

@@ -4,6 +4,18 @@ import numpy as np
 
 from avk.model.measures.stress import Array
 
+# The ordered movement steps of every rolled balance: the opening balance, the movements in
+# the order they are applied, and the closing balance.
+MOVEMENT_STEPS = (
+    "opening",
+    "new_business",
+    "interest",
+    "experience",
+    "assumptions",
+    "release",
+    "closing",
+)
+
 
 def period_service(
     coverage: Array,

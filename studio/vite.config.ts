@@ -8,7 +8,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   build: {
-    outDir: "../src/avk/ui/static",
+    outDir: "../src/avk/ui/studio/static",
     emptyOutDir: true,
     chunkSizeWarningLimit: 900,
   },

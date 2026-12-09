@@ -17,9 +17,9 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from avk import api  # noqa: E402
 from avk.runs.workbench import table_category  # noqa: E402
-from avk.ui.app import create_app  # noqa: E402
-from avk.ui.compose import ComposeError, Setup, TableEdit, compose  # noqa: E402
-from avk.ui.store import Store  # noqa: E402
+from avk.ui.studio.compose import ComposeError, Setup, TableEdit, compose  # noqa: E402
+from avk.ui.studio.server import create_app  # noqa: E402
+from avk.ui.studio.store import Store  # noqa: E402
 
 pytestmark = pytest.mark.ui
 

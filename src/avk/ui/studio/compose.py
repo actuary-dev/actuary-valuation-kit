@@ -16,7 +16,7 @@ import polars as pl
 from pydantic import BaseModel, ConfigDict, Field
 
 from avk.api import InputError, describe_run, read_input
-from avk.ui.store import Store, read_run_file, write_json
+from avk.ui.studio.store import Store, read_run_file, write_json
 
 MANAGED = frozenset({"Output_path", "Inputs", "root_folder", "Stream_Parquet_Path"})
 PATH_SUFFIXES = (".csv", ".parquet", ".yaml", ".yml", ".json", ".txt")

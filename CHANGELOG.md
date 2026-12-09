@@ -17,6 +17,204 @@
   a run updates them no longer fails the run: AVK retries the replacement for
   about a second.
 
+- Add an experimental float64 CUDA benchmark for stochastic valuation, with
+  deterministic policy-block reduction and a CPU parity check. See the
+  [local GPU evaluation](docs/gpu.md).
+
+- Add sharded jobs: `avk job split` validates a Valuation run file, records the
+  digest of every input and cuts each product into shards of whole 1,024-policy
+  blocks and ranges of paths; `avk job work` (optionally `--processes N`)
+  computes shards in local worker processes that claim them through the job
+  store; `avk job combine` adds every path's stored block partials in ascending
+  global block order and publishes the same CSV and Parquet bytes as the job run
+  in one process. A worker that dies loses only its shard, which is computed
+  again; a recomputed shard is kept only if its bytes are identical. The combine
+  refuses missing, changed, misplaced, overlapping or conflicting shards, inputs
+  changed since the split, and workers in different environments unless a
+  qualification record accepts them. `avk job shards` shows each shard's state,
+  and the combined manifest records the bytes stored and read and the time
+  taken. Also `avk.api.split_job`, `work_job`, `job_shards` and `combine_job`.
+  Run files with `Cases`, the per-policy-month file and product grid reports
+  cannot be split. See [sharded jobs](docs/sharded-jobs.md) and the
+  [tutorial](docs/tutorials/sharded_job.md).
+- Fix `Annualised_premium` overstating non-annual premiums by the payment frequency for
+  TERM, ACCIDENTAL_DEATH_RIDER, CRITICAL_ILLNESS_RIDER, DISABILITY_RIDER and NONPAR_SAVINGS.
+  Annual payers and saved tables are unchanged.
+- Generate `HullWhiteRatesESG` paths one path tile at a time in a multi-path
+  Valuation. The run checks every path before projecting and keeps none, so
+  scenario memory follows the tile rather than the path count, and the files
+  are byte-identical for any tile size. Generators gain `generate_paths` for a
+  range of paths (the default slices the full set). `docs/scenarios.md` adds a
+  seeded 1,000-path aggregate-only run with the mean, 99.5% value at risk and
+  expected shortfall of the best-estimate liability.
+- Add operator tools ([operator guide](docs/operator.md)). `avk outputs dictionary` and
+  `avk.api.output_dictionary` describe every output column: table, kind (flow, opening or
+  closing stock, present value, book ratio, per-policy value), units, sign, basis, step,
+  how to combine it, a ratio's numerator and denominator and the owning formula, with the
+  evidence for each kind; the [output dictionary](docs/reference/output-dictionary.md) is
+  generated. `avk compare` (`compare_jobs`) compares a base with a case or another job at
+  one step (default 1), flags zero baselines, missing measures, sign changes and undefined
+  values, splits a book ratio's change between its numerator and denominator, refuses
+  incomplete jobs and changed results, and marks a comparison stale when inputs changed.
+  `avk trace` (`trace_amount`) follows one amount to its formula, the tables it looks up
+  and, where policy rows may be viewed, its largest policy/month contributions and their
+  sum. `avk report` (`run_record`) writes a redacted run record without local paths or
+  policy rows.
+- Add assumption-set approvals (`avk approvals`, `approve_assumption_set`,
+  `revoke_approval`, `approval_status`). An approval is a decision, written once, over the
+  digest of a run file's assumption tables for products, bases and valuation dates; a
+  revocation or a superseding approval ends it from a recorded time, and a byte change
+  makes a new version. `avk job submit --governed --basis B` (`submit_governed_job`)
+  refuses an unapproved, revoked or superseded set before any job exists; `--research`
+  runs any set and labels the job. The job manifest gains an optional `governance` label,
+  and `avk job replay --register` shows the original decision beside the set's approval
+  now. `resume_job` accepts `detach`.
+- Add an optional Streamlit operator app (`python -m avk.ui`, the `ui` extra): validate a
+  book, launch and watch a job, compare base and shock, trace an amount, manage approvals
+  and download the run record. `AVK_OPERATOR_VISIBILITY=aggregate` hides policy rows.
+
+- Add UNIVERSAL_LIFE, universal life with a minimum crediting guarantee, on the shared
+  account ledger. Flexible premiums (a planned premium times a premium pattern by policy
+  year) are deposited monthly; the account pays a premium load, a policy fee and a cost of
+  insurance on the net amount at risk (level or increasing death benefit), and is credited
+  at the declared rate (the annualised `roi` less a spread, negative included) raised to the
+  policy's minimum credited rate when the floor applies. A charge the account cannot pay
+  starts a grace period; when it runs out the policy lapses with no value. Surrender pays
+  the account less a surrender charge; maturity pays the account. The opening account and
+  grace state are policy inputs, validated before projection with the premium patterns,
+  floor switch, grace period, ages and projection horizon. Valuation (deterministic or
+  stochastic) and Cases are supported on reserving and best-estimate bases; other run modes
+  fail in preflight. Add the invented demo (`avk demo generate --product UNIVERSAL_LIFE`),
+  saved 10,000-policy valuation and cases tables, and
+  [the product page](docs/products/universal-life.md).
+- Add `avk guarantee-cost` (`avk.api.guarantee_cost`): the run projected with the crediting
+  floor on and off on identical scenario paths, reporting the paired cost on the
+  best-estimate liability, its standard error, each leg's mean and standard error, and the
+  paths driving the cost with their returns and floor-binding months. Real-world paths are
+  labelled as expectations, not market prices.
+- Speed up multi-path projections without changing any number. Each work item now adds
+  its policies into a buffer laid out like its scenario scratch, scenario-independent
+  output columns are added once per policy for every path, and the default scenario tile
+  is sized so that scratch and buffer stay in a core's cache. The earlier driver is still
+  generated on request (`driver="reference"`) and the tests compare every bit against it.
+  Kernels are compiled again once, because their source changed.
+- Valuation and Sensitivities record stage timings in `run_record.json`
+  (`stage_validation`, `stage_compile`, `stage_lowering`, `stage_projection`,
+  `stage_measurement`, `stage_writing`, and `count_*` work counts); kernel compilation is
+  its own stage in every run type.
+- Add `scripts/measure_release.py`, which measures multi-path valuations end to end by
+  stage, and [the supported envelope](docs/performance.md): the largest stochastic
+  valuations measured on the reference laptop, their memory, disk and time, and how to
+  reproduce them.
+
+- Add `HullWhiteRatesESG`, a seeded one-factor Hull-White interest-rate
+  generator fitted exactly to the product's reference curve. It drives `roi`,
+  `vroi`, `reference_forward` and `ifrs_current` with one factor, keeps each
+  spread and timing rule, and leaves the two locked-in IFRS 17 bases fixed. It
+  samples monthly steps exactly, so the risk-neutral mean discount factor
+  carries no discretisation bias. A separately labelled `real_world` mode adds
+  a market price of risk. Each path depends only on the seed and its number, so
+  subsets reproduce exactly.
+- Label exported scenario files with their measure (`avk.measure` metadata). A
+  file labelled `risk_neutral` or `real_world` is rejected under a different
+  `Measure`.
+- Correct the weighted scenario statistics. They now reject empty input,
+  negative or non-finite weights, totals other than one (within 1e-12) and
+  levels outside their range, which were previously dropped, renormalised or
+  accepted. A quantile reaches a level within 1e-12, so weights 0.7 and 0.1
+  reach 0.8. Quantiles and tail expectations no longer depend on path order.
+- Add run-file versions. A file without `Version` is version 1 and reads as
+  before; `Version: 2` uses consistent spellings for five top-level keys
+  (`Fiscal_Start_Month`, `Products_To_Run`, `Output_Path`,
+  `Output_Seriatim_Cashflows`, `Root_Folder`). Both versions give the same
+  settings and outputs. `avk config migrate` (and `avk.api.migrate_run_file`)
+  writes a separate, verified file in either version, keeps JSON or YAML,
+  rewrites relative paths for another folder, supports `--dry-run`, and
+  refuses an existing destination without `--force`. `avk.api.run_file_settings`
+  compares two run files. See [run files](docs/run-files.md), which also
+  documents how every relative path resolves.
+- Reject ambiguous run files before running: one setting given under two
+  spellings, a key repeated in one mapping, or keys of the other version.
+- Retire `Stream_Parquet_Path`, which no run read: version 1 files ignore it
+  with a `FutureWarning`; version 2 files reject it.
+- Add the immediate annuity product `IMMEDIATE_ANNUITY`: level monthly income for life,
+  in advance or in arrears, with an optional guaranteed period paid to a beneficiary
+  after death and payments ending at a terminal age. Valuation and cases report contract
+  states, payments, per-payment expenses and reserves on reserving and best-estimate
+  bases. Add the policy table `policies_immediate_annuity`, the `annuitant_mortality`
+  table, validation before projection (including a projection horizon that reaches every
+  last payment), an invented demo basis and book (`avk demo generate --product
+  IMMEDIATE_ANNUITY`) and new 10,000-policy saved valuation and cases tables. See
+  `docs/products/immediate-annuity.md`.
+- Add the product capability matrix: `avk capabilities` and `avk.api.capabilities()` list
+  each product's run modes and bases. A product that declares its capabilities is
+  rejected during `check`, before any input is read, for a run mode it does not support.
+  Products without a declaration keep their own checks.
+- Add the `PayoutProduct` family and the shared payout components
+  (`products/common/payout.py`) for products that pay income for life or a guaranteed
+  period, and definition-layer helpers for adding a product (`avk.products.authoring`).
+  `CaseShocks` is now composed of `RateShocks` and `ExpenseInflation`, which a product
+  without premiums or lapses can reuse; no existing result changes.
+- Add local jobs: `avk job submit|status|cancel|resume|result|manifest|verify|replay`
+  and matching `avk.api` functions. Each submission gets a job ID and each attempt an ID
+  and its own staging folder. Attempts are claimed atomically, abandoned attempts are
+  found by process ID and heartbeat, and one terminal outcome holds even when
+  cancellation races completion. Only a verified result inventory is published, with a
+  typed, labelled Parquet file beside every CSV (CSV bytes are unchanged). The shareable
+  manifest names inputs logically with digests, and errors carry no local paths or
+  credentials. An optional custodian snapshot supports replay from another folder. See
+  `docs/jobs.md` and the replay tutorial.
+- Bound the memory of multi-path valuations. Paths are projected in tiles and
+  written tile by tile; block totals are added in a fixed order of 1,024-policy
+  blocks with only a bounded window held, so files are unchanged by tiles,
+  threads and batch sizes. The new `Output_Request` run-file block adds
+  `Aggregate_Only` (no per-policy files, slices or temporary files) and
+  optional memory and disk budgets checked before projecting. Supplied
+  scenario files are read in path ranges. Fix: a multi-path per-policy-month
+  file is now path-major at every `Batch_Size`; batches smaller than the book
+  used to interleave the paths batch by batch.
+- Add DEFERRED_ANNUITY, a deferred annuity. Premiums build a policy account in the shared
+  account ledger, with a guaranteed crediting rate, a management charge and a policy fee.
+  In deferral a death pays the larger of the account and premiums paid and a surrender pays
+  the account less a surrender charge. At the end of the vesting month the account buys a
+  level monthly income, with an optional guaranteed period, at a guaranteed annuity factor
+  by age at vesting and guarantee. The contract is then projected by the shared payout
+  components, extended rather than copied. Policies may be in deferral, in payment or
+  paying only their guarantee at the valuation date. Valuation and Cases run on the
+  reserving and best-estimate bases; StressCapital and IFRS17 are rejected by `avk check`
+  and preflight. Add the policy table `policies_deferred_annuity`, its surrender rate,
+  surrender charge, commission and annuity factor tables, the invented demo
+  (`avk demo generate --product DEFERRED_ANNUITY`), saved 10,000-policy valuation and
+  cases tables, and an independent calculator test.
+- Write the NONPAR_SAVINGS demo tables only into the savings demo folders; other products'
+  demo folders are unchanged.
+- Add NONPAR_SAVINGS, a non-participating endowment with declared level
+  premiums, guaranteed maturity and death benefits, a surrender value scale on
+  premiums paid, expenses and a documented order of same-month events (death,
+  then surrender, then maturity; no surrender in the maturity month). The opening
+  premiums paid come from the policy table and open a reusable per-policy account
+  ledger whose policy and in-force roll-forwards reconcile every month. Valuation,
+  Cases and Sensitivities run on the reserving and best-estimate bases;
+  StressCapital and IFRS17 are rejected before projection. Add the invented demo
+  basis and book (`avk demo generate --product NONPAR_SAVINGS`), saved
+  10,000-policy valuation and cases tables, and an independent calculator test.
+- Add the illustrative `TechnicalProvisions` run type. It reports gross best
+  estimate, reinsurance recoverables and a cost-of-capital risk margin by
+  declared group, on the IFRS 17 measurement cashflows of TERM, CREDIT_LIFE
+  and the riders. Every future capital amount is projected from the stress
+  set. A diversification table compares margins combined per group with
+  capital pooled across groups. See `docs/technical-provisions.md`. This is
+  not a regulatory basis.
+
+- IFRS 17, the roll-forward and stress capital share measurement components:
+  curves, grouping, ordered movement steps, assumption snapshots and
+  per-policy risk capital. Without monthly detail or diagnostics, IFRS 17
+  compiles only the columns it writes. Recognition snapshots with a ratio risk
+  adjustment project only the policies issued that month. A roll-forward
+  reuses a prior-assumptions case identical to its closing case. Every saved
+  table is unchanged. Run records add stage timings (`stage_*`) and work counts
+  (`count_*`), and list each measurement's declared scope under `measurements`.
+
 - Add `avk replicate`: an Excel workbook that recalculates a product's valuation
   projection for a testbed of up to 50 policies, one selected policy at a time,
   on one scenario path. Every projection cell is a formula translated from the

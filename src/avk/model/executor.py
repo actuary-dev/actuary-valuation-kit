@@ -1,14 +1,23 @@
 """The explicit-input executor: arrays in, projections out.
 
 `project(kernel, inputs, request)` reads only its arguments. It packs the named inputs in the
-kernel's layout order, runs the drivers over work items (scenario, logical block of `BLOCK`
-policies in input order) batch by batch, and adds the blocks in block order. Every month of
-every policy is computed. Threads, batch sizes and tiles never change a bit.
+kernel's layout order and runs the driver over work items: a scenario tile and a logical
+block of `BLOCK` policies in input order. Every logical block has a fixed identity, its
+global block number (`LogicalBlock`), and consecutive paths projected together form a
+`PathTile`. The driver adds each block's policies, in input order, into one partial per path
+and block; `OrderedReduction` then adds each path's partials in ascending block order. Only
+a bounded window of blocks is held at once, so the partials never scale with the book. Every
+month of every policy is computed. Threads, batch sizes, windows and tiles never change a
+bit.
+
+`reference_project` is the earlier route, which holds the partials of every block of the
+book at once. It stays as the test oracle for `project`.
 """
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from types import MappingProxyType
+from typing import cast
 
 import numpy as np
 import numpy.typing as npt
@@ -18,8 +27,101 @@ from avk.model.emit.common import BLOCK
 from avk.model.kernel import Kernel
 
 Array = npt.NDArray[np.float64]
-# Scratch per thread for scenario-dependent columns that sizes the default scenario tile.
-TILE_BYTES = 4 * 1024 * 1024
+# Scratch per thread that sizes the default scenario tile: the scenario-dependent columns
+# and the work item's aggregate buffer of one tile, small enough to stay in a core's cache.
+TILE_BYTES = 2 * 1024 * 1024
+# The earlier default (scenario-dependent columns only), kept by `reference_project`.
+REFERENCE_TILE_BYTES = 4 * 1024 * 1024
+# Most bytes of block partials `project` holds by default (always at least one block).
+PARTIAL_BYTES = 64 * 2**20
+
+
+@dataclass(frozen=True)
+class LogicalBlock:
+    """Policies `[start, stop)` of a book: its `index`-th logical block of `BLOCK` policies."""
+
+    index: int
+    start: int
+    stop: int
+
+
+def logical_blocks(policies: int, *, offset: int = 0) -> tuple[LogicalBlock, ...]:
+    """The logical blocks of the policies `[offset, offset + policies)`; `offset` lies on a
+    block boundary, so a chunk of a larger book keeps the book's block identities."""
+    if policies < 0 or offset < 0 or offset % BLOCK:
+        raise ValueError("logical blocks need policies >= 0 and an offset on a block boundary")
+    stop = offset + policies
+    return tuple(
+        LogicalBlock(start // BLOCK, start, min(stop, start + BLOCK))
+        for start in range(offset, stop, BLOCK)
+    )
+
+
+@dataclass(frozen=True)
+class PathTile:
+    """Paths `[start, stop)` in scenario order, projected together: the `index`-th tile."""
+
+    index: int
+    start: int
+    stop: int
+
+    @property
+    def size(self) -> int:
+        return self.stop - self.start
+
+
+def path_tiles(paths: int, size: int | None = None) -> tuple[PathTile, ...]:
+    """Consecutive tiles of `size` paths (default: one tile); only the last may be smaller."""
+    if paths < 1 or (size is not None and size < 1):
+        raise ValueError("path tiles need paths >= 1 and a positive size")
+    step = size or paths
+    return tuple(
+        PathTile(index, start, min(paths, start + step))
+        for index, start in enumerate(range(0, paths, step))
+    )
+
+
+class OrderedReduction:
+    """Adds per-block partials `(paths, outputs, months)` into `total` in ascending block order,
+    whatever order the blocks complete in.
+
+    `total` is updated in place, starting with block `first`. A block that completes before
+    an earlier one waits, copied, until the gap is filled; every waiting block lies within
+    `window` blocks of the next one to add, so the memory held is bounded. Adding each path's
+    blocks in this one order keeps a total bitwise equal however the work was scheduled.
+    """
+
+    def __init__(self, total: Array, *, first: int = 0, window: int = 1) -> None:
+        if window < 1:
+            raise ValueError("the reduction window holds at least one block")
+        self.total = total
+        self.next = first
+        self.window = window
+        self._waiting: dict[int, Array] = {}
+
+    @property
+    def waiting(self) -> tuple[int, ...]:
+        """The completed blocks held until an earlier block arrives."""
+        return tuple(sorted(self._waiting))
+
+    def add(self, block: int, partial: Array) -> None:
+        if block < self.next or block in self._waiting:
+            raise ValueError(f"block {block} was already added")
+        if block >= self.next + self.window:
+            raise ValueError(
+                f"block {block} completed outside the window of {self.window} blocks "
+                f"starting at block {self.next}"
+            )
+        if partial.shape != self.total.shape:
+            raise ValueError(f"a block partial has shape {partial.shape}, not {self.total.shape}")
+        if block != self.next:
+            self._waiting[block] = partial.copy()
+            return
+        self.total += partial
+        self.next += 1
+        while self.next in self._waiting:
+            self.total += self._waiting.pop(self.next)
+            self.next += 1
 
 
 def _floats(value: npt.ArrayLike) -> Array:
@@ -100,12 +202,14 @@ class OutputRequest:
 
 @dataclass(frozen=True)
 class Batch:
-    """One batch's per-policy-month grids `(S, len(columns), stop - start, M)`."""
+    """One batch's per-policy-month grids `(S, len(columns), stop - start, M)`; `S` counts the
+    paths of `tile` when the projection was restricted to one."""
 
     start: int
     stop: int
     columns: tuple[str, ...]
     grids: Array
+    tile: PathTile | None = None
 
 
 @dataclass(frozen=True)
@@ -114,6 +218,7 @@ class Projection:
     slices: Array  # (S, len(request.slices), P)
     grid_columns: tuple[str, ...] = ()
     grids: Array | None = field(default=None)  # (S, ngrid, P, M) when no on_batch is given
+    tile: PathTile | None = None  # the paths projected, when restricted to a tile
 
 
 def _grid_columns(kernel: Kernel, request: OutputRequest) -> tuple[str, ...]:
@@ -168,6 +273,28 @@ def _pack(kernel: Kernel, inputs: KernelInputs) -> tuple[object, ...]:
     return (fld, key, ist, prm, scn, *tables, *curves, inputs.months)
 
 
+def default_scenario_tile(kernel: Kernel, paths: int, outputs: int, months: int) -> int:
+    """Scenarios per tile when `project` is given none: as many as `TILE_BYTES` of
+    scenario-dependent scratch and aggregate buffer hold, at least one, at most `paths`.
+
+    Every scenario of a tile shares one computation of the scenario-independent columns,
+    so a larger tile repeats less work, but past the cache it waits on memory: on the
+    reference laptop a 10,000-policy, 100-path Term projection took 26 s with tiles of 18
+    scenarios (4 MiB of dependent scratch alone) and 12 s with tiles of 4. The tile never
+    changes a number.
+    """
+    dependent = len(kernel.columns) - kernel.layout.independent
+    per_scenario = max(1, (dependent + outputs) * months * 8)
+    return min(paths, max(1, TILE_BYTES // per_scenario))
+
+
+def _check_aggregate(aggregate: Array | None, shape: tuple[int, int, int]) -> None:
+    if aggregate is not None and (
+        aggregate.shape != shape or aggregate.dtype != np.float64 or not aggregate.flags.writeable
+    ):
+        raise ValueError("aggregate must be writable float64 with shape (S, outputs, M)")
+
+
 def project(
     kernel: Kernel,
     inputs: KernelInputs,
@@ -177,17 +304,145 @@ def project(
     on_batch: Callable[[Batch], None] | None = None,
     scenario_tile: int | None = None,
     aggregate: Array | None = None,
+    paths: PathTile | None = None,
+    window: int | None = None,
+    completion: Callable[[tuple[int, ...]], Sequence[int]] | None = None,
+    on_block: Callable[[int, Array], None] | None = None,
 ) -> Projection:
-    """Project every policy and scenario; aggregates are summed in logical blocks.
+    """Project every policy of the paths of `paths` (default: every path); aggregates are
+    summed in logical blocks, each path's blocks added in ascending block order.
 
     On the CPU one physical tile is one policy per thread; `tile` is reserved for the GPU
     driver and must be None or positive. Scenario-dependent columns are computed for
-    `scenario_tile` scenarios at a time (default: as many as `TILE_BYTES` of scratch per
-    thread holds); neither tile changes a number. `on_batch` receives each batch's grids as
-    new arrays; without it the grids of the whole book are returned.
-    An optional writable float64 aggregate is continued in place, adding each logical
-    block in order. Callers must pass consecutive input chunks starting on BLOCK
-    boundaries (only the last chunk may end in a partial block).
+    `scenario_tile` scenarios at a time (default: `default_scenario_tile`). The driver
+    runs over at most `window` logical blocks at a time (default: as many as
+    `PARTIAL_BYTES` of partials hold, at least one), so the partials held never
+    scale with the book. `completion`, given the block numbers each driver call completes,
+    returns the order in which they reach the reduction (a permutation; default ascending).
+    No tile, window or completion order changes a number. `on_batch` receives each batch's
+    grids as new arrays; without it the grids of the whole book are returned.
+    An optional writable float64 aggregate `(paths, outputs, M)` is continued in place,
+    adding each logical block in order. Callers must pass consecutive input chunks starting
+    on BLOCK boundaries (only the last chunk may end in a partial block).
+    `on_block`, when given, receives every completed block's number (counted from the
+    chunk's first block) and its partial `(paths, outputs, M)` in ascending block order, as
+    a view valid only during the call: a sharded run stores block contributions with it.
+    """
+    if tile is not None and tile < 1:
+        raise ValueError("tile must be None or a positive number of policies")
+    if scenario_tile is not None and scenario_tile < 1:
+        raise ValueError("scenario_tile must be None or a positive number of scenarios")
+    if window is not None and window < 1:
+        raise ValueError("window must be None or a positive number of logical blocks")
+    if request.batch_size is not None and request.batch_size < 1:
+        raise ValueError("batch_size must be None or positive")
+    if paths is not None and not 0 <= paths.start < paths.stop <= inputs.paths:
+        raise ValueError(f"paths {paths.start} to {paths.stop} lie outside the scenario set")
+    out_idx = _rows(kernel, request.aggregate, "aggregate")
+    grid_columns = _grid_columns(kernel, request)
+    grid_idx = _rows(kernel, grid_columns, "grids")
+    sel_idx = _rows(kernel, tuple(label for label, _ in request.slices), "slices")
+    sel_step = np.array([step for _, step in request.slices], dtype=np.int64)
+    M, P = inputs.months, inputs.policies
+    S = paths.size if paths is not None else inputs.paths
+    if ((sel_step < 0) | (sel_step >= M)).any():
+        raise ValueError("slice steps must lie inside the projection")
+    nout, ngrid, nsel = len(out_idx), len(grid_idx), len(sel_idx)
+    _check_aggregate(aggregate, (S, nout, M))
+    packed = _pack(kernel, inputs)
+    fld, key, scn = (
+        cast(Array, packed[0]),
+        cast(npt.NDArray[np.int64], packed[1]),
+        cast(Array, packed[4]),
+    )
+    ist, prm, rest = packed[2], packed[3], packed[5:]
+    if paths is not None and S != inputs.paths:
+        scn = np.ascontiguousarray(scn[:, paths.start : paths.stop])
+    st = min(S, scenario_tile or default_scenario_tile(kernel, S, nout, M))
+    nblocks = -(-P // BLOCK)
+    blocks = max(1, min(nblocks, window or PARTIAL_BYTES // max(1, S * nout * M * 8)))
+    total = aggregate if aggregate is not None else np.zeros((S, nout, M))
+    reduction = OrderedReduction(total, window=blocks)
+    # One flat buffer: each driver call views a C-contiguous prefix as (S, count, nout, M).
+    buffer = np.zeros(S * blocks * nout * M)
+    carry: Array | None = None  # the partial of a block a batch boundary splits
+    sel_out = np.full((S, nsel, P), np.nan)
+    size = request.batch_size or max(P, 1)
+    whole = None if on_batch is not None or not ngrid else np.empty((S, ngrid, P, M))
+    for lo in range(0, P, size):
+        hi = min(P, lo + size)
+        # Aggregate-only requests pass no grid or slice rows (empty arrays) to the one driver.
+        grid_out = np.empty((S, ngrid, hi - lo, M))
+        start = lo
+        while start < hi:
+            first = start // BLOCK
+            stop = min(hi, (first + blocks) * BLOCK)
+            count = (stop - 1) // BLOCK - first + 1
+            base = first * BLOCK
+            part = buffer[: S * count * nout * M].reshape(S, count, nout, M)
+            part.fill(0.0)
+            if carry is not None:
+                part[:, 0] = carry
+                carry = None
+            whole_batch = start == lo and stop == hi
+            grids = grid_out if whole_batch else np.empty((S, ngrid, stop - start, M))
+            sel = np.full((S, nsel, stop - base), np.nan)
+            kernel.run_rows(
+                start - base,
+                stop - base,
+                np.ascontiguousarray(fld[:, base:stop]),
+                np.ascontiguousarray(key[:, base:stop]),
+                ist,
+                prm,
+                scn,
+                *rest,
+                st,
+                out_idx,
+                part,
+                grid_idx,
+                grids,
+                sel_idx,
+                sel_step,
+                sel,
+            )
+            sel_out[:, :, start:stop] = sel[:, :, start - base :]
+            if not whole_batch:
+                grid_out[:, :, start - lo : stop - lo] = grids
+            done = tuple(b for b in range(first, first + count) if min(P, (b + 1) * BLOCK) <= stop)
+            if len(done) < count:
+                carry = part[:, count - 1].copy()
+            order = tuple(completion(done)) if completion is not None else done
+            if sorted(order) != list(done):
+                raise ValueError("completion must return a permutation of the completed blocks")
+            for b in order:
+                reduction.add(b, part[:, b - first])
+            if on_block is not None:
+                for b in done:
+                    on_block(b, part[:, b - first])
+            start = stop
+        if whole is not None:
+            whole[:, :, lo:hi] = grid_out
+        if on_batch is not None and ngrid:
+            on_batch(Batch(lo, hi, grid_columns, grid_out, paths))
+    if reduction.next != nblocks or carry is not None:
+        raise AssertionError("every logical block is reduced exactly once")
+    return Projection(total, sel_out, grid_columns, whole, paths)
+
+
+def reference_project(
+    kernel: Kernel,
+    inputs: KernelInputs,
+    request: OutputRequest,
+    *,
+    tile: int | None = None,
+    on_batch: Callable[[Batch], None] | None = None,
+    scenario_tile: int | None = None,
+    aggregate: Array | None = None,
+) -> Projection:
+    """The earlier route, kept as the test oracle for `project`: every path at once, with the
+    partials of every logical block of the book held until the end.
+
+    Arguments as for `project`.
     """
     if tile is not None and tile < 1:
         raise ValueError("tile must be None or a positive number of policies")
@@ -211,7 +466,7 @@ def project(
         raise ValueError("aggregate must be writable float64 with shape (S, outputs, M)")
     args = _pack(kernel, inputs)
     dependent = len(kernel.columns) - kernel.layout.independent
-    st = min(S, scenario_tile or max(1, TILE_BYTES // max(1, dependent * M * 8)))
+    st = min(S, scenario_tile or max(1, REFERENCE_TILE_BYTES // max(1, dependent * M * 8)))
     part = np.zeros((S, -(-P // BLOCK), len(out_idx), M))
     sel_out = np.full((S, len(sel_idx), P), np.nan)
     size = request.batch_size or max(P, 1)

@@ -1,4 +1,4 @@
-"""Background jobs: each runs `avk.ui.worker` in its own process, one heavy job at a time.
+"""Background jobs: each runs `avk.ui.studio.worker` in its own process, one heavy job at a time.
 
 Two lanes keep a quick input check or demo book from waiting behind a long run: `heavy`
 (runs and audit workbooks) and `light` (checks and demo books). A job can be stopped while
@@ -16,7 +16,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from avk.ui.store import new_id, now, read_json, write_json
+from avk.ui.studio.store import new_id, now, read_json, write_json
 
 Finish = Callable[["Job", dict[str, Any]], None]
 HEAVY = frozenset({"run", "replicate"})
@@ -141,7 +141,7 @@ class JobManager:
             env.setdefault("PYTHONIOENCODING", "utf-8")
             with (folder / "log.txt").open("wb") as log:
                 process = subprocess.Popen(
-                    [sys.executable, "-m", "avk.ui.worker", str(folder)],
+                    [sys.executable, "-m", "avk.ui.studio.worker", str(folder)],
                     stdout=log,
                     stderr=subprocess.STDOUT,
                     env=env,

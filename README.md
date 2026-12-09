@@ -6,6 +6,18 @@ IFRS 17 GMM measurement and roll-forward. The [unit-linked product](docs/product
 (`UNIT_LINKED`) and [participating endowment](docs/products/participating.md)
 (`PARTICIPATING`) support valuation, stress capital and IFRS 17 VFA. Participating
 valuations can compare multiple scenarios and report dynamic bonus and lapse actions.
+The [immediate annuity](docs/products/immediate-annuity.md) (`IMMEDIATE_ANNUITY`) values
+level monthly income in payment, with an optional guaranteed period, on reserving and
+best-estimate bases; `avk capabilities` lists the run types each product supports.
+
+The [non-participating savings endowment](docs/products/savings.md) (`NONPAR_SAVINGS`)
+supports valuation and cases, with a per-policy account ledger that reconciles every month.
+The [deferred annuity](docs/products/savings.md#deferred-annuity-deferred_annuity)
+(`DEFERRED_ANNUITY`) accumulates premiums in that ledger and converts the account at vesting
+into an income in payment, valued by the immediate annuity's payout components.
+[Universal life](docs/products/universal-life.md) (`UNIVERSAL_LIFE`) credits a flexible-premium
+account at a declared rate with a contractual minimum, and `avk guarantee-cost` values that
+floor on paired stochastic paths with its standard error and driving scenarios.
 The public demo basis and books are invented.
 
 Requires Python 3.13 or 3.14, Git and uv 0.12.19 or newer. Keep the clone,
@@ -45,17 +57,26 @@ No timing measurement is required for installation.
 ## Learn and use
 - [Concepts](docs/concepts.md): components, bases, runs and measures.
 - [How-tos](docs/how-tos.md): cases, capital, IFRS 17 and Python API.
+- [Technical provisions](docs/technical-provisions.md): an illustrative best estimate and
+  cost-of-capital risk margin on the IFRS 17 cashflows.
 - [Output conventions](docs/output-conventions.md): signs, ratios and timing.
 - [Build your own Term](docs/tutorials/term.md), [add a premium refund](docs/tutorials/return_of_premium.md),
   [add a table format](docs/tutorials/table_format.md).
 - [Three Plotly notebooks](notebooks/README.md).
+- [Run files](docs/run-files.md): versions, path resolution and `avk config migrate`.
+- [Performance](docs/performance.md): the largest stochastic valuations measured, their
+  time, memory and disk, and how to measure your own.
 - [Run-file keys](docs/reference/run-file.md), [input locations](docs/reference/inputs.md),
-  [table formats](docs/reference/table-formats.md), [output columns](docs/reference/output-columns.md).
+  [table formats](docs/reference/table-formats.md), [output columns](docs/reference/output-columns.md),
+  [product capabilities](docs/reference/capabilities.md).
+- [Operator guide](docs/operator.md): compare base and shock, trace an amount, approve
+  assumption sets and run the operator app; the [output dictionary](docs/reference/output-dictionary.md).
 - [Excel replica workbooks](docs/excel-replica.md): recalculate a policy testbed's projection
   in Excel formulas generated from AVK's own, for audit and validation.
 - [Valuation Studio](docs/studio.md): a local web front end to set up, run, compare and audit
   runs, with editable parameters, product features, tables and model points (`avk-studio`).
 - [Developer reference](docs/developer/README.md), [audit trail](docs/audit-trail.md),
+  [local jobs](docs/jobs.md), [sharded jobs](docs/sharded-jobs.md),
   [demo basis](src/avk/demo/README.md).
 
 ## Local checks
@@ -83,3 +104,4 @@ oracle on Linux. In PowerShell, set `$env:NUMBA_DISABLE_JIT = '1'`, run
 The optional `ui` extra supplies Plotly for the notebooks; `sql`, `mssql` and
 `gpu` extras are not required for these examples. See the
 [economic scenario guide](docs/scenarios.md) for generated and supplied paths.
+The experimental [GPU benchmark](docs/gpu.md) uses the `gpu` extra.
