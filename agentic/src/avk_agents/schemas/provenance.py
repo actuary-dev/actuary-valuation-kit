@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 Sha256 = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 RunId = Annotated[str, Field(pattern=r"^run_[0-9a-f]{16}$")]  # first 16 hex of the spec hash
 EvidenceId = Annotated[str, Field(pattern=r"^ev_[0-9a-f]{12}$")]
-RunType = Literal["Valuation", "Sensitivities", "StressCapital", "IFRS17"]
+RunType = Literal["Valuation", "Sensitivities", "StressCapital", "IFRS17", "TechnicalProvisions"]
 Unit = Literal[
     "currency", "fraction", "percent_points", "basis_points", "lives", "count", "months", "ratio"
 ]
@@ -86,6 +86,11 @@ class Provenance(Frozen):
     function: str | None = None  # e.g. "avk_agents.analytics.sensitivity.convexity"
     function_version: str | None = None  # package version plus git sha
     arguments_sha256: Sha256 | None = None  # canonical JSON of arguments
+    # Derived items (run_analytic): parent evidence ids and the exact arguments, so the audit gate
+    # (A4) can recompute the item. Both are left out of the id hash while empty, which keeps the
+    # ids of non-derived items unchanged.
+    parents: tuple[str, ...] = ()
+    arguments: dict[str, Any] | None = None
     tool: str  # "actuarial-data-mcp/get_measure@1.0.0"
     computed_at: datetime
     result_sha256: Sha256  # canonical JSON of the returned values
@@ -145,7 +150,12 @@ def seal(item: EvidenceItem) -> EvidenceItem:
     two different measures that both equal 0.0 the same id.
     """
     body = item.model_dump(mode="json", exclude={"evidence_id"})
-    del body["provenance"]["computed_at"]
+    provenance = body["provenance"]
+    del provenance["computed_at"]
+    if not provenance["parents"]:
+        del provenance["parents"]
+    if provenance["arguments"] is None:
+        del provenance["arguments"]
     return item.model_copy(update={"evidence_id": "ev_" + sha256_hex(canonical_json(body))[:12]})
 
 

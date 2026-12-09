@@ -17,7 +17,26 @@ dependencies = [
     "polars==1.44.2",
     "pyyaml>=6,<7",
     "duckdb>=2,<3",
+    "fastmcp>=3,<4",
+    "mcp>=1.20,<2",
+    "langgraph>=1,<2",
+    "langchain>=1,<2",
+    "langchain-core>=1,<2",
+    "langchain-mcp-adapters>=0.3.2",
+    "langchain-anthropic>=1,<2",
+    "langgraph-checkpoint-sqlite>=3,<4",
+    "sqlglot>=30.39.0",
+    "fastapi>=0.166.0",
+    "uvicorn>=0.56.0",
+    "opentelemetry-api>=1.46.1",
+    "opentelemetry-sdk>=1.46.1",
 ]
+
+[project.scripts]
+avk-agents = "avk_agents.service.cli:main"
+avk-data-mcp = "avk_agents.mcp_servers.actuarial_data.server:main"
+avk-engine-mcp = "avk_agents.mcp_servers.valuation_engine.server:main"
+avk-docs-mcp = "avk_agents.mcp_servers.methodology_docs.server:main"
 
 [dependency-groups]
 dev = [
@@ -26,6 +45,7 @@ dev = [
     "mypy>=2.3,<2.4",
     "import-linter==2.15",
     "types-pyyaml>=6,<7",
+    "httpx>=0.29.0",
 ]
 
 [tool.uv.sources]
@@ -37,9 +57,11 @@ module-name = "avk_agents"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = '-m "not engine"'
+addopts = '-m "not engine and not live_model"'
 markers = [
     "engine: runs the engine through avk.api (needs a warm AVK_CACHE_DIR to be quick)",
+    "integration: spawns MCP servers over stdio or runs the whole graph",
+    "live_model: calls a real model API (needs ANTHROPIC_API_KEY); never run in CI",
 ]
 
 [tool.ruff]
@@ -75,7 +97,54 @@ ignore_imports = [
 name = "Agents reach data and compute only through MCP"
 type = "forbidden"
 source_modules = ["avk_agents.agents"]
-forbidden_modules = ["avk", "avk_agents.catalog", "duckdb"]
+forbidden_modules = [
+    "avk",
+    "avk_agents.catalog",
+    "avk_agents.jobs",
+    "avk_agents.transforms",
+    "avk_agents.mcp_servers",
+    "avk_agents.service",
+    "avk_agents.evals",
+    "avk_agents.governance.ledger_store",
+    "duckdb",
+    "sqlglot",
+]
+
+[[tool.importlinter.contracts]]
+name = "Servers, jobs and the catalogue never import the graph or the service"
+type = "forbidden"
+source_modules = [
+    "avk_agents.mcp_servers",
+    "avk_agents.jobs",
+    "avk_agents.transforms",
+    "avk_agents.catalog",
+    "avk_agents.governance",
+    "avk_agents.observability",
+]
+forbidden_modules = ["avk_agents.agents", "avk_agents.service", "avk_agents.evals"]
+
+[[tool.importlinter.contracts]]
+name = "MCP servers are independent of each other"
+type = "independence"
+modules = [
+    "avk_agents.mcp_servers.actuarial_data",
+    "avk_agents.mcp_servers.valuation_engine",
+    "avk_agents.mcp_servers.methodology_docs",
+    "avk_agents.mcp_servers.sandbox",
+]
+
+[[tool.importlinter.contracts]]
+name = "Governance checks used by the graph stay free of storage and the engine"
+type = "forbidden"
+source_modules = [
+    "avk_agents.governance.audit",
+    "avk_agents.governance.render",
+    "avk_agents.governance.answer_record",
+    "avk_agents.governance.redaction",
+    "avk_agents.governance.pseudonymise",
+    "avk_agents.governance.ledger",
+]
+forbidden_modules = ["avk", "duckdb", "avk_agents.catalog", "avk_agents.governance.ledger_store"]
 
 [[tool.importlinter.contracts]]
 name = "Catalogue above analytics above semantic layer above schemas"

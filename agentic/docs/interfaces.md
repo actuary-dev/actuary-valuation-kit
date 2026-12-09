@@ -1,0 +1,211 @@
+# Agent layer: interfaces and ownership
+
+This is the integration contract for the agent layer (milestones M1 to M3 of
+`AGENTIC_ECOSYSTEM_PLAN.md`). The plan says *what* and *why*; this file fixes the names, signatures and
+boundaries that independently built parts must agree on. If you need to change something here, change
+it in one place, say so in your report, and keep the change additive.
+
+## 1. Rules for every contributor
+
+- Follow `../CLAUDE.md`. **Never change engine code (`src/`), engine tests (`tests/`), saved tables
+  (`tests/saved`), the root `uv.lock` or the root `pyproject.toml`.** Work only under `agentic/`.
+- Import only `avk.api` and `avk.testing.parity` from the engine (import-linter enforces this). The
+  public API is large: jobs (`submit_job`, `wait_job`, `cancel_job`, `job_progress`, `job_result`,
+  `verify_job`), governance (`assumption_set`, `approve_assumption_set`, `approval_status`,
+  `approval_history`, `submit_governed_job`), `capabilities()`, `output_dictionary()`, `trace_amount()`,
+  `compare_jobs()`, `catalog()`, `describe_run()`, `read_input()`, `preflight()`, `compile(explain=True)`,
+  `generate_demo()`. **Prefer these to re-implementing engine behaviour.** Read `src/avk/api.py`.
+- Compare numbers with `avk.testing.parity` tolerance classes (`analytics.tolerance`). Never relax
+  decrement tolerances. A language model never computes a number (P1).
+- No real policy or assumption data anywhere. Demo books from `avk.api.generate_demo` are invented.
+- **Engine runs are serialised machine-wide.** Wrap any command that calls `avk.api.run`,
+  `avk.api.compile` (without `listing=True`), `submit_job`/`work_job`, or `pytest -m engine` in
+  `flock $HOME/avk-work/engine.lock …`. Always export
+  `AVK_CACHE_DIR=$HOME/avk-work/kernel-cache NUMBA_CACHE_DIR=$HOME/avk-work/kernel-cache/numba`.
+  Every product's Valuation kernel is warm. StressCapital, IFRS 17 and TechnicalProvisions kernels are
+  separate identities (G-10) and may be cold (UNIT_LINKED cold ≈ 3 min, others ≈ 10–30 s): prefer
+  Valuation and Sensitivities runs on small demo books (≤ 1,000 policies) in tests.
+- Do not run the root engine test suite. Run the agentic checks from `agentic/`:
+  `uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run lint-imports && uv run pytest -q`.
+  All must pass before you report. Tests must not call a model API or need network access.
+- DuckDB extensions cannot be downloaded here (no `INSTALL fts`); use only built-in DuckDB features.
+- Python 3.13+, `mypy --strict`, Pydantic v2 frozen models (`schemas.provenance.Frozen`), ruff line 100.
+- Commit in logical steps with messages ending in the two trailer lines you were given. Do not push.
+
+## 2. Ownership
+
+| Package / folder | Owner (work package) |
+|---|---|
+| `schemas/`, `config.py`, this file, `pyproject.toml` deps | Foundation (orchestrator). Additive changes allowed; report them. |
+| `catalog/` (existing), `semantic/` measures for new products, `scripts/reproduce_demo.py`, `docs/m0-evidence.md`, `tests/test_project.py`, capability matrix | WP1 Rebaseline |
+| `catalog/assumption_registry.py`, `mcp_servers/actuarial_data/`, `analytics/crossbasis.py`, `semantic/crossbasis_map.yaml` | WP2 Data server |
+| `jobs/`, `transforms/`, `catalog/artefacts.py`, `catalog/templates.py`, `semantic/aoc_groups.yaml`, `mcp_servers/valuation_engine/`, `mcp_servers/sandbox/` | WP3 Engine server |
+| `mcp_servers/methodology_docs/`, `governance` corpus loaders | WP4 Docs server |
+| `governance/`, `observability/` | WP5 Governance |
+| `agents/` (graph, state, nodes, specialists, prompts, gateway, models), `langgraph.json` | WP6 Graph |
+| `agentic/web/` (frontend), `service/static/` (its build) | WP7 Frontend |
+| `service/` (wiring, FastAPI app, CLI), `evals/`, `docker/` | Integration (phase B) |
+
+## 3. Workspace
+
+`config.Settings.from_env()` gives every location; never hard-code paths. Home is `AVK_AGENTS_HOME`
+(default `./.avk-agents`, git-ignored). Inside it: `runstore/` (RunStore + catalogue), `artefacts/`,
+`templates/`, `engine-jobs/` (the `avk.api` job store), `approvals/` (the `avk.api` approval register),
+`jobs.sqlite`, `ledger.duckdb`, `checkpoints.sqlite`, `docs-index.duckdb`, `keys/` (approval signing key),
+`governance/`. Tests use `tmp_path` homes. `Settings.principal` is the caller (`schemas.tools.Principal`).
+
+## 4. MCP servers
+
+Each server package has:
+
+- `service.py`: a plain class whose public methods are the tools. Constructor
+  `(settings: Settings, principal: Principal)` plus injected collaborators. Methods are synchronous or
+  `async`, take and return the schema models below, and **return `ToolError` instead of raising** for
+  expected failures.
+- `server.py`: `build_server(settings: Settings, principal: Principal | None = None) -> FastMCP` wrapping
+  every method as a tool with `ToolAnnotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`,
+  `openWorldHint=False`), and `main()` running stdio (`avk-data-mcp`, `avk-engine-mcp`, `avk-docs-mcp`).
+  Server names: `actuarial-data`, `valuation-engine`, `methodology-docs`. Tool versions are recorded in
+  provenance as `"<server>/<tool>@<semver>"`, starting at `1.0.0`.
+- Pydantic return models give clients `structuredContent`. Lists are returned as
+  `{"items": [...]}`-free plain lists of models.
+
+### 4.1 `actuarial-data` (read-only; WP2)
+
+| Tool | Arguments | Returns |
+|---|---|---|
+| `list_runs` | `product: str \| None, run_type: str \| None, valuation_date_from: date \| None, valuation_date_to: date \| None, template_id: str \| None, kind: "engine_run"\|"saved_reference"\|None, limit: int = 50` | `list[RunRef \| SavedRunRef]` |
+| `describe_run` | `run_id` | `RunDescription` |
+| `list_measures` | `product: str \| None` | `list[dict]` (key, product, table, column, unit, sign, step, doc, description) |
+| `get_measure` | `run_id, measure, group_by: list[str] = [], filters: dict[str,str] = {}, case: str = "Base", scenario: str \| None = None, step: int \| None = None` | `list[EvidenceItem]` |
+| `compare_runs` | `run_a, run_b, measures: list[str], group_by: list[str] = []` | `ComparisonResult` |
+| `get_rollforward` | `run_id, balance, group_by: list[str] = ["Product"]` | `Waterfall` |
+| `check_identity` | `run_id, measure` | `IdentityResult` |
+| `attribute_movement` | `run_a, run_b, measure, dimension, top_n: int = 10, min_cell: int = 10` | `AttributionResult` |
+| `list_assumption_sets` | `product: str \| None` | `list[AssumptionSetRef]` |
+| `diff_assumptions` | `set_a, set_b, logical_names: list[str] \| None = None` | `AssumptionDiff` |
+| `get_assumption_table` | `assumption_set_id, logical_name, filters: dict = {}, max_rows: int = 200` | `AssumptionTable` |
+| `run_analytic` | `function: str, evidence_ids: list[str], params: dict = {}` | `AnalyticResult` |
+| `get_evidence` | `evidence_id` | `EvidenceItem` (from the server's evidence cache) |
+| `query_sql` | `sql, run_ids: list[str], purpose: str, max_rows: int = 200` | `QueryResult` |
+
+`run_analytic` resolves `evidence_ids` from the server's evidence cache (every item it has returned,
+keyed by id, persisted under `<home>/evidence-cache.duckdb`) so the graph never sends numbers to a tool.
+Derived items set `provenance.function`, `provenance.parents` and `provenance.arguments`.
+
+### 4.2 `valuation-engine` (WP3)
+
+`describe_capabilities() -> CapabilityMatrix`, `list_templates(product) -> list[TemplateRef]`,
+`validate_run_spec(spec: RunSpec) -> ValidationReport`, `estimate_cost(spec) -> CostEstimate`,
+`submit_run(spec, purpose, approval_token=None) -> JobTicket`,
+`submit_shock_ladder(request: ShockLadderRequest, purpose, approval_token=None) -> JobTicket`,
+`submit_aoc(request: AocRequest, purpose, approval_token=None) -> JobTicket`,
+`submit_cohort_rerun(spec, purpose, approval_token=None) -> JobTicket`,
+`get_job(job_id) -> JobStatus`, `wait_job(job_id, timeout_s: int = 20) -> JobStatus` (≤ 25 s),
+`cancel_job(job_id) -> JobStatus`, `list_jobs(limit=50) -> list[JobStatus]`, `get_run(run_id) -> RunRef`,
+`get_cashflow_vectors(run_id, columns, steps: tuple[int,int] | None, scenario=None, case="Base") -> list[EvidenceItem]`,
+`issue_approval(spec_sha256, decision, note) -> ApprovalRecord` (reviewer/requester per compute class;
+the token is HMAC-SHA256 over `spec_sha256|user_id|role|expiry` with the key in `<home>/keys`),
+`run_sandboxed_script(script, evidence_ids, purpose) -> AnalyticResult` (M2 sandbox).
+Completed runs are ingested into the shared RunStore and catalogue, so `actuarial-data` sees them.
+`JobTicket.state == "awaiting_approval"` when a required token is missing or does not match.
+
+### 4.3 `methodology-docs` (read-only; WP4)
+
+`search_methodology(query, scope=["engine","product"], product=None, commit=None, k=8) -> list[Passage]`,
+`get_section(doc_id, anchor, commit=None) -> Passage`, `get_passage(passage_id) -> Passage`,
+`explain_formula(product, column, basis=None, depth=2) -> FormulaLineage`,
+`get_output_column(column) -> ColumnReference`, `get_run_settings_explained(run_id) -> list[SettingExplanation]`,
+`get_regulatory_reference(regime, citation) -> Passage` (ToolError `not_found` unless the licensed
+corpus at `Settings.regulatory_corpus` has it), `get_governance_record(subject, as_of) -> list[GovernanceRecord]`.
+`get_run_settings_explained` reads the run's `run_record.json` from the RunStore (read-only).
+
+## 5. Graph runtime (WP6)
+
+The graph never imports servers. It receives an `AgentRuntime` (defined in `agents/runtime.py`) through
+LangGraph's runtime context:
+
+```python
+class ToolGateway(Protocol):  # agents/gateway.py
+    async def call(self, server: str, tool: str, arguments: dict[str, Any]) -> Any: ...
+    def list_tools(self, server: str) -> list[str]: ...
+
+
+# Raises ToolCallFailed(ToolError) for a ToolError result. Implementations: FastMCPGateway (fastmcp
+# Client per server; in-memory transport for a FastMCP instance handed over by the service wiring, or a
+# stdio command) and test fakes. Every call passes through the tool-result guard (truncation, data
+# fencing of passages, evidence stamping into the ledger, call budget, event emission).
+
+
+@dataclass
+class AgentRuntime:
+    gateway: ToolGateway
+    ledger: EvidenceLedger  # governance.ledger protocol
+    models: ModelFactory  # agents/models.py: tier -> chat model, or offline
+    events: EventSink  # callable(ThreadEvent-like dict); the service streams these
+    verifier: Verifier  # governance.audit protocol, implemented over the gateway
+    settings: Settings
+```
+
+`ModelFactory` maps tiers (`strong`, `mid`, `small`) to `langchain_anthropic.ChatAnthropic` when
+`Settings.model_provider == "anthropic"`, and to the **offline deterministic mode** otherwise: rule-based
+intake, template planner and template synthesiser that cover the three walkthrough questions (§9) and
+their variants. The offline mode is a first-class path (tests, evals, demos without a key), not a stub.
+
+Interrupts use `interrupt()` with payloads shaped as `schemas.service.PendingInterrupt.payload`, and
+resume with `Command(resume={"decision": ..., "value": ..., "note": ...})`. Checkpointer: `SqliteSaver`
+(`AsyncSqliteSaver`) at `Settings.checkpoints_db`. Entry point: `agents.graph:build_graph(checkpointer=None)`.
+
+## 6. Governance (WP5)
+
+- `governance/ledger.py`: `EvidenceLedger` protocol (`record(thread_id, items)`, `get(thread_id, id)`,
+  `items(thread_id)`, `record_passages(thread_id, passages)`, `passages(thread_id)`,
+  `record_answer(AnswerRecord)`, `answers(thread_id=None)`, `record_event(thread_id, event)`,
+  `events(thread_id, after_seq=0)`), plus `InMemoryLedger`. `governance/ledger_store.py`:
+  `DuckDBLedger(path)`, append-only (no UPDATE/DELETE paths; hash chain over rows; `verify_chain()`).
+- `governance/audit.py`: checks A1–A10 as pure functions plus `async def audit(draft, findings,
+  evidence, passages, verifier, scope, attempt) -> AuditReport`. `Verifier` protocol:
+  `refetch(item) -> EvidenceItem | ToolError` (A3), `recompute(item, parents) -> EvidenceItem | ToolError`
+  (A4), `run_ref(run_id) -> RunRef | SavedRunRef | None` (A3, A8), `passage(passage_id) -> Passage | None`
+  (A10). Placeholder grammar: `{{E:ev_<12 hex>|<fmt>}}` with fmt in `money`, `money_k`, `money_m`,
+  `pct`, `bp`, `ratio`, `count`, `raw`; citations `[[C:ps_<12 hex>]]`.
+- `governance/render.py`: one formatter per unit, `render(draft, evidence, passages) -> (markdown,
+  appendix rows)`. `governance/answer_record.py`: builds `AnswerRecord`. `redaction.py`,
+  `pseudonymise.py` (HMAC pseudonyms for policy numbers in messages), `observability/tracing.py`
+  (OpenTelemetry, off unless `AVK_AGENTS_TRACING=otlp|console`, with a redacting span processor).
+
+## 7. Service API (integration; consumed by WP7)
+
+FastAPI app `service.app:create_app(settings)`, run with `avk-agents serve` on `127.0.0.1:8770`.
+Development identity comes from headers `X-AVK-User` and `X-AVK-Role` (default `Settings.principal`).
+Models are in `schemas/service.py`.
+
+| Method and path | Body / query | Returns |
+|---|---|---|
+| `GET /api/info` | | `ServiceInfo` |
+| `GET /api/threads` | | `list[ThreadSummary]` |
+| `POST /api/threads` | `AskRequest` | `ThreadSummary` (graph runs in the background) |
+| `GET /api/threads/{id}` | | `ThreadView` |
+| `GET /api/threads/{id}/events` | `after: int = 0`; `Accept: text/event-stream` streams, else JSON list | `ThreadEvent`s |
+| `POST /api/threads/{id}/resume` | `ResumeRequest` | `ThreadSummary` |
+| `GET /api/interrupts` | | `list[PendingInterrupt]` (approvals inbox) |
+| `GET /api/answers`, `GET /api/answers/{answer_id}` | | `AnswerRecord`s |
+| `GET /api/evidence/{evidence_id}` | `thread_id` | `{item: EvidenceItem, appendix: EvidenceAppendixRow}` |
+| `GET /api/runs`, `GET /api/runs/{run_id}` | `list_runs` filters | `RunRef \| SavedRunRef` list, `RunDescription` |
+| `GET /api/runs/{run_id}/measures/{measure}` | `group_by`, `case` | `list[EvidenceItem]` |
+| `GET /api/runs/{run_id}/rollforward` | `balance=csm` | `Waterfall` |
+| `POST /api/compare` | `{run_a, run_b, measures, group_by}` | `ComparisonResult` |
+| `GET /api/measures` | `product` | measure catalogue |
+| `GET /api/capabilities` | | `CapabilityMatrix` |
+| `GET /api/jobs` | | `list[JobView]` |
+| `GET /api/docs/search` | `q, scope, product` | `list[Passage]` |
+| `GET /` | | the built frontend (`service/static/index.html`) |
+
+## 8. Frontend (WP7)
+
+`agentic/web/`: Vite + React 18 + TypeScript + Tailwind 4, pinned to the same versions as `studio/`.
+The build goes to `src/avk_agents/service/static/` and is committed, as the studio's is. The dev server
+proxies `/api` to `127.0.0.1:8770`. TypeScript types mirror `schemas/service.py`, `schemas/plan.py`,
+`schemas/provenance.py` and `schemas/tools.py`. A mock API (fixtures recorded from the offline graph on
+the demo book) lets the app run with no backend (`VITE_MOCK=1`), which is also how the static
+showcase artefact is built.
