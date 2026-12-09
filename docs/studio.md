@@ -47,6 +47,7 @@ local files and is meant for one person on their own machine.
 | **Results** | Each run's status, headline measures at the reporting step, case impacts, IFRS 17 groups or roll-forward, charts by projection step, every output table and the run record with the SHA-256 of every input. **Edit and rerun** reloads a run's changes into the setup. |
 | **Compare** | Two runs side by side: headline and column differences, and the policies that moved most. |
 | **Audit workbook** | Writes and lists the formula-driven Excel workbooks of a completed run. |
+| **Operations** | The [operator guide](operator.md) on screen: validate a book, run it as a governed, research or plain job in the job store, watch, resume or cancel it, compare base and shock, trace an amount to its formula and policies, download the redacted run record and keep the approval register. |
 
 The number of changes to the base run file shows in the top bar, with **Discard** to drop
 them. Every run stores the list in `changes.json`.

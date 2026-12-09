@@ -1,7 +1,7 @@
-"""What the operator app shows, as plain functions over `avk.api` (tested without a browser).
-
-The Streamlit script (`avk.ui.app`) only lays these out. Nothing here reads the job store or
-the approval register directly; everything goes through the public API.
+"""What the operator screens show, as plain functions over `avk.api` (tested without a
+browser). The studio's Operations screen (`avk.ui.studio.operations`) serves these. Nothing
+here reads the job store or the approval register directly; everything goes through the
+public API.
 """
 
 import json

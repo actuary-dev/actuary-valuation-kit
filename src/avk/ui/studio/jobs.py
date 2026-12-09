@@ -168,12 +168,13 @@ class JobManager:
                     job.status = "failed"
                     job.error = str(result.get("error", ""))
                     job.message = str(result.get("message", ""))
+                # Bookkeeping runs under the lock, so no reader sees a finished job whose run
+                # or audit record is not yet updated.
                 callback = self.callbacks.pop(job_id, None)
-            if callback is not None:
-                try:
-                    callback(job, result)
-                except Exception as exc:  # a callback failure must not stop the lane
-                    with self.lock:
+                if callback is not None:
+                    try:
+                        callback(job, result)
+                    except Exception as exc:  # a callback failure must not stop the lane
                         job.message = f"{job.message} (bookkeeping failed: {exc})".strip()
 
 

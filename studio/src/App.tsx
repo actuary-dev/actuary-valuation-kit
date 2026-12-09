@@ -2,6 +2,7 @@ import * as Tooltip from "@radix-ui/react-tooltip";
 import { AssumptionsScreen } from "@/features/Assumptions";
 import { AuditScreen } from "@/features/Audit";
 import { CompareScreen } from "@/features/Compare";
+import { OperationsScreen } from "@/features/Operations";
 import { PoliciesScreen } from "@/features/Policies";
 import { ProductScreen } from "@/features/Product";
 import { ResultsScreen } from "@/features/Results";
@@ -19,6 +20,7 @@ const SCREENS = {
   results: ResultsScreen,
   compare: CompareScreen,
   audit: AuditScreen,
+  operations: OperationsScreen,
 };
 
 export function App() {

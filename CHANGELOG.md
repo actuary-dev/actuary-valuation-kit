@@ -69,7 +69,7 @@
   runs any set and labels the job. The job manifest gains an optional `governance` label,
   and `avk job replay --register` shows the original decision beside the set's approval
   now. `resume_job` accepts `detach`.
-- Add an optional Streamlit operator app (`python -m avk.ui`, the `ui` extra): validate a
+- Add operator screens to Valuation Studio (**Operations**, the `ui` extra): validate a
   book, launch and watch a job, compare base and shock, trace an amount, manage approvals
   and download the run record. `AVK_OPERATOR_VISIBILITY=aggregate` hides policy rows.
 

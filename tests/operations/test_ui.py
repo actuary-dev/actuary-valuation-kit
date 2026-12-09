@@ -1,7 +1,6 @@
 """The operator app's logic without a browser, and one headless run of the app itself."""
 
 import json
-from pathlib import Path
 
 import polars as pl
 import pytest
@@ -11,8 +10,6 @@ from avk.runs.operator.report import private_text
 from avk.ui import logic
 
 from .conftest import cases_book
-
-APP = Path(logic.__file__).with_name("app.py")
 
 
 @pytest.fixture
@@ -86,16 +83,48 @@ def test_comparison_views(cases_job):
     assert logic.history_table(store + "-r").height == 0
 
 
-def test_the_app_runs_headless(cases_job, monkeypatch):
-    testing = pytest.importorskip("streamlit.testing.v1")
+def test_the_studio_serves_the_operator_screens(cases_job, tmp_path, monkeypatch):
+    pytest.importorskip("fastapi")
+    pytest.importorskip("httpx")
+    from fastapi.testclient import TestClient
+
+    from avk.ui.studio.server import create_app
+
     job_id, store = cases_job
     monkeypatch.setenv("AVK_JOB_STORE", store)
+    monkeypatch.setenv("AVK_APPROVALS", store + "-r")
     monkeypatch.setenv("AVK_OPERATOR_VISIBILITY", "aggregate")
-    app = testing.AppTest.from_file(str(APP), default_timeout=120)
-    app.session_state["job_id"] = job_id
-    app.run()
-    assert not app.exception, [e.value for e in app.exception]
-    shown = " ".join(str(m.value) for m in app.markdown)
-    assert f"Base: job {job_id}" in shown
-    assert "aggregate visibility: policy rows are not shown" in shown
-    assert app.metric[0].label == logic.FIRST_MEASURE
+    client = TestClient(create_app(tmp_path / "home"))
+
+    settings = client.get("/api/operator/settings").json()
+    assert settings["store"] == store and settings["visibility"] == "aggregate"
+    jobs = client.get("/api/operator/jobs").json()
+    assert jobs["columns"] == ["Job", "State", "Submitted"] and jobs["rows"][0][:2] == [
+        job_id,
+        "succeeded",
+    ]
+    job = client.get(f"/api/operator/jobs/{job_id}").json()
+    assert job["done"] and job["fraction"] == 1.0 and job["products"] == ["TERM"]
+    assert job["governance"] == ["Submitted without an assumption-set check"]
+
+    compared = client.post("/api/operator/compare", json={"job_id": job_id}).json()
+    assert compared["lines"][0].startswith(f"Base: job {job_id}")
+    assert compared["headline"]["measure"] == logic.FIRST_MEASURE
+    assert "both zero" not in [row[-2] for row in compared["table"]["rows"]]
+
+    measures = client.get("/api/operator/measures", params={"product": "TERM"}).json()
+    assert measures["default"] == logic.FIRST_MEASURE
+    trace = {"job_id": job_id, "product": "TERM", "measure": logic.FIRST_MEASURE}
+    traced = client.post("/api/operator/trace", json=trace).json()
+    assert any(line.startswith("Formula ProfitSignature:") for line in traced["lines"])
+    assert traced["policies"] is None  # aggregate visibility, whatever the request asks
+    assert "aggregate visibility: policy rows are not shown" in " ".join(traced["lines"])
+
+    record = client.post("/api/operator/record", json={"job_id": job_id, "trace": trace})
+    assert record.status_code == 200 and private_text(record.text) == []
+    assert record.json()["job"]["job_id"] == job_id
+    assert client.get("/api/operator/approvals").json()["rows"] == []
+    refused = client.post(
+        "/api/operator/approvals/revoke", json={"decision_id": "D-1", "by": "a", "reason": "b"}
+    )
+    assert refused.status_code == 422

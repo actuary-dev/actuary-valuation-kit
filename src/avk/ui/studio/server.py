@@ -21,7 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from avk import api
-from avk.ui.studio import results
+from avk.ui.studio import operations, results
 from avk.ui.studio.compose import ComposeError, Setup, base_path, compose
 from avk.ui.studio.jobs import Job, JobManager
 from avk.ui.studio.store import RunMeta, Store, now, read_json, read_run_file, write_json
@@ -316,16 +316,17 @@ def create_app(home: Path) -> FastAPI:
                 fields["error"] = f"{result.get('error', '')}: {result.get('message', '')}"
             store.update_meta(run_id, **fields)
 
-        job = jobs.submit(
-            "run",
-            {"config": str(run_dir / "run.json")},
-            label=meta.label,
-            folder=run_dir / "job",
-            run_id=run_id,
-            on_finish=finished,
-        )
-        meta.job = job.id
-        store.save_meta(meta)
+        with jobs.lock:  # `finished` waits until the run's record names its job
+            job = jobs.submit(
+                "run",
+                {"config": str(run_dir / "run.json")},
+                label=meta.label,
+                folder=run_dir / "job",
+                run_id=run_id,
+                on_finish=finished,
+            )
+            meta.job = job.id
+            store.save_meta(meta)
         return {"run": asdict(meta), "job": job.public()}
 
     def live(meta: RunMeta) -> dict[str, Any]:
@@ -529,16 +530,17 @@ def create_app(home: Path) -> FastAPI:
             )
             write_json(folder / "audit.json", record)
 
-        job = jobs.submit(
-            "replicate",
-            args,
-            label=f"Audit workbook for {meta.label}",
-            folder=folder / "job",
-            run_id=run_id,
-            on_finish=finished,
-        )
-        record["job"] = job.id
-        write_json(folder / "audit.json", record)
+        with jobs.lock:  # `finished` waits until the audit record names its job
+            job = jobs.submit(
+                "replicate",
+                args,
+                label=f"Audit workbook for {meta.label}",
+                folder=folder / "job",
+                run_id=run_id,
+                on_finish=finished,
+            )
+            record["job"] = job.id
+            write_json(folder / "audit.json", record)
         return record | {"job": job.public()}
 
     # Jobs -------------------------------------------------------------------------------
@@ -560,6 +562,8 @@ def create_app(home: Path) -> FastAPI:
     def stop_job(job_id: str) -> dict[str, Any]:
         return jobs.stop(job_id).public()
 
+    app.include_router(operations.router())
+
     # Front end --------------------------------------------------------------------------
 
     if (STATIC / "index.html").is_file():
@@ -572,7 +576,8 @@ def create_app(home: Path) -> FastAPI:
             candidate = (STATIC / rest).resolve()
             if rest and STATIC.resolve() in candidate.parents and candidate.is_file():
                 return FileResponse(candidate)
-            return FileResponse(STATIC / "index.html")
+            # Asset names change with every build: never reuse a cached page that names old ones.
+            return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
 
     return app
 

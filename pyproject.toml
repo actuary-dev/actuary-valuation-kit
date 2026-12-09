@@ -28,7 +28,7 @@ avk-studio = "avk.ui.studio.server:main"
 
 [project.optional-dependencies]
 gpu = ["numba-cuda-mlir[cu13]==0.5.3"]
-ui = ["streamlit>=1.64,<2", "plotly>=7,<8", "psutil>=7,<8", "fastapi>=0.115,<1", "uvicorn>=0.30,<1", "XlsxWriter>=3.2,<4"]
+ui = ["plotly>=7,<8", "psutil>=7,<8", "fastapi>=0.115,<1", "uvicorn>=0.30,<1", "XlsxWriter>=3.2,<4"]
 sql = ["SQLAlchemy>=2.1,<2.2", "mysql-connector-python>=26.7,<27"]
 mssql = ["pyodbc>=5,<6"]
 excel = ["XlsxWriter>=3.2,<4"]
@@ -56,7 +56,7 @@ markers = [
     "perf: complete-run performance budgets",
     "gpu: manual NVIDIA GPU regressions",
     "sql: SQL integration regressions",
-    "ui: operator app and Valuation Studio flows",
+    "ui: Valuation Studio flows, operator screens included",
     "purepython: complete runs with NUMBA_DISABLE_JIT=1",
     "excel: Microsoft Excel recalculation of replica workbooks (Windows, AVK_EXCEL_TESTS=1)",
 ]

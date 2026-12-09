@@ -183,7 +183,8 @@ def test_edited_run_and_audit_workbook(client: TestClient) -> None:
     started = client.post("/api/runs", json={"setup": setup})
     assert started.status_code == 200, started.text
     run_id = started.json()["run"]["id"]
-    assert _wait(client, started.json()["job"]["id"])["status"] == "completed"
+    ran = _wait(client, started.json()["job"]["id"])
+    assert ran["status"] == "completed", ran.get("result") or ran.get("error")
     detail = client.get(f"/api/runs/{run_id}").json()
     assert {change["kind"] for change in detail["changes"]} == {"parameter", "policies"}
     assert detail["run"]["policies"] == 4
@@ -227,7 +228,8 @@ def test_stress_capital_audit_uses_the_valuation_basis(client: TestClient) -> No
     )
     assert started.status_code == 200, started.text
     run_id = started.json()["run"]["id"]
-    assert _wait(client, started.json()["job"]["id"])["status"] == "completed"
+    ran = _wait(client, started.json()["job"]["id"])
+    assert ran["status"] == "completed", ran.get("result") or ran.get("error")
     detail = client.get(f"/api/runs/{run_id}").json()
     assert "total_capital" in detail["headline"][0]["values"]
     queued = client.post(f"/api/runs/{run_id}/audit", json={"first": 1})

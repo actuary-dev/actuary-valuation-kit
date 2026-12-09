@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { BarChart3, FileSpreadsheet, FolderOpen, GitCompare, Package, SlidersHorizontal, Table2, Users } from "lucide-react";
+import { BarChart3, FileSpreadsheet, FolderOpen, GitCompare, Package, SlidersHorizontal, Table2, Users, Workflow } from "lucide-react";
 
 export const SCREENS = [
   { id: "workspace", path: "/", label: "Workspaces", icon: FolderOpen, hint: "Books, run files and recent runs" },
@@ -10,6 +10,7 @@ export const SCREENS = [
   { id: "results", path: "/results", label: "Results", icon: BarChart3, hint: "Runs, outputs and provenance" },
   { id: "compare", path: "/compare", label: "Compare", icon: GitCompare, hint: "Two runs side by side" },
   { id: "audit", path: "/audit", label: "Audit workbook", icon: FileSpreadsheet, hint: "Formula workbooks that reconcile with AVK" },
+  { id: "operations", path: "/operations", label: "Operations", icon: Workflow, hint: "Governed jobs, compare, trace and approvals" },
 ] as const;
 
 export type ScreenId = (typeof SCREENS)[number]["id"];
