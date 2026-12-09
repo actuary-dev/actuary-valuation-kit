@@ -36,6 +36,14 @@ def _place(
     return result
 
 
+def placement_index(
+    horizon: int, variable: ScenarioVariable, valuation_month: int
+) -> npt.NDArray[np.int64]:
+    """The curve month whose rate each projection month holds, or -1 where it holds zero."""
+    months = np.arange(1, horizon + 1, dtype=np.float64)
+    return _place(months, horizon, variable, valuation_month).astype(np.int64) - 1
+
+
 def placed_months(
     horizon: int, variable: ScenarioVariable, valuation_month: int
 ) -> npt.NDArray[np.bool_]:

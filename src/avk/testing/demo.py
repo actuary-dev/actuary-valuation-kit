@@ -17,6 +17,10 @@ PRODUCT_MODES: dict[str, tuple[str, ...]] = {
     **dict.fromkeys(PRODUCTS, MODES),
     "UNIT_LINKED": ("valuation", "capital", "measurement", "rollforward"),
     "PARTICIPATING": ("valuation", "capital", "measurement"),
+    "IMMEDIATE_ANNUITY": ("valuation", "cases"),
+    "NONPAR_SAVINGS": ("valuation", "cases"),
+    "DEFERRED_ANNUITY": ("valuation", "cases"),
+    "UNIVERSAL_LIFE": ("valuation", "cases"),
 }
 
 

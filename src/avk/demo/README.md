@@ -13,7 +13,7 @@ PowerShell, after the environment setup in the [README](../../../README.md):
 uv run python -m avk.demo.generate "$HOME\avk-work\demo-term" --product TERM --count 10000 --seed 209
 ```
 
-Counts 10000, 100000 and 1000000 are supported for each of the five product codes.
+Counts 10000, 100000 and 1000000 are supported for each of the five protection product codes.
 Only small basis tables and source code belong in version control. Books, raw results,
 run manifests and kernel caches belong outside the repository.
 
@@ -93,6 +93,88 @@ are flat: large/mid/small/global equity 11.1/12.0/12.8/9.5%, long/short governme
 7.2/6.8%, corporate bonds 7.8%, money market 6.0%, gold 8.0%, real assets 9.0%.
 UNIT_LINKED product parameters are listed in `PARAMETERS` of `unit_linked.py`.
 
+## Immediate annuity basis (IMMEDIATE_ANNUITY)
+
+Written by `avk/demo/immediate_annuity.py` into the annuity's own folder only.
+Annual annuitant mortality q(x) = min(0.65, 0.0002 + 0.0078 exp(0.1085(x-65))) for
+`male`, times 0.75 for `female`, ages 0 through 120 (about 0.8% at 65 and 7% at 85).
+Parameters in the `IMMEDIATE_ANNUITY` column of `product_parameters.csv`: terminal age
+110, expense 2.5 per payment inflated at 2.5%, reserving margins -10% on mortality
+(lighter) and +10% on expenses. The annuity reads the shared flat `interest_rates`
+curve: VROI 3.2% on reserving, reference forward 3.8% on best estimate.
+
+The book has entry ages 55 to 75, `M` and `F` equally, start months from January 2006
+to December 2025, guarantees of 0, 60 or 120 months (40/35/25%) and 30% paid in
+advance. Single premiums are 50,000, 100,000, 200,000 or 400,000; the invented annual
+payout rate 4.5% + 0.15% a year of age above 55 - 0.05% a year of guarantee gives the
+monthly income, rounded to the cent. 8% of annuitants still within their guarantee are
+`Deceased`. `Projection_Term` is 55 years, which reaches the terminal age from 55.
+`cases.json` adds `mortality decrease` (x 0.85) and `interest down` (-1%).
+
+## Savings endowment (NONPAR_SAVINGS)
+
+The endowment tables are invented teaching values, written by `avk/demo/savings.py` into the
+endowment's own demo folder only; other products' folders never hold them. Surrender rates are 8% in
+policy year 1, 6% in year 2, 5% in year 3, 4% in years 4-5 and 3% after; channel 1 adds
+0.5 points. Commission is 15% in year 1, 7.5% in year 2, 5% in year 3 and 3% after; channel 1
+adds 0.5 points. Surrender value factors on premiums paid are 0 in year 1, 30% in year 2,
+35% in year 3, 50% in years 4-7, then 4 points a year to 90%; premium payment terms of up
+to 7 years add 5 points from year 4. Keys cover payment terms 1 to 30 and years 1 to 32.
+Initial expense is 150 plus 5% of the annual premium plus 0.02% of the maturity sum assured;
+renewal expense is 36 a year plus 1% of premium; claim expense is 0.2% of each death and
+maturity benefit. Modal factors are 1, 0.51, 0.2575 and 0.0875 for 1, 2, 4 and 12
+instalments. The death benefit floor is 1.05 times premiums paid; surrenders continue after
+the payment term; margins, inflation and tax are as for Term. Capital factors are 4% of
+reserves and 0.3% of sum at risk, with an 85% reserve credit floor.
+
+The book uses nine independent streams from SeedSequence([seed, 9]). Entry ages are 20-55,
+terms 10-25 years, payment terms cycle through full term, 5, 7, 10 and 12 years capped at the
+term. Annual premiums are 6,000, 12,000, 24,000 or 48,000; frequencies 1, 2, 4 or 12 with
+probabilities 50/10/15/25%. The maturity sum assured accumulates each annual premium at 3% a
+year to maturity, rounded to 10; the death sum assured is ten annual premiums. Months in force
+at 2025-12-31 are uniform from 1 to one month before maturity (at most 180); 5% are new
+business issued on 2026-02-01. Premiums Paid to Date counts every instalment due to the
+valuation date. IDs are SAV sequence numbers. The demo writes `valuation.json` and
+`cases.json` (mortality x1.15 and surrender x1.5).
+
+## Deferred annuity (DEFERRED_ANNUITY)
+
+Written by `avk/demo/deferred_annuity.py` into the deferred annuity's own folder only. It
+uses the immediate annuity's annuitant mortality. Surrender rates are 6% in policy year 1,
+5% in year 2, 4% in years 3-5 and 3% after. Surrender charges take 5% of the account in year
+1, one point less each year, and nothing from year 6. Commission is 5% of premiums in year 1
+and 2% after. Channel 1 adds 0.5 points to each nonzero rate, and the tables cover years 1
+to 16. Modal factors are the endowment's.
+
+The guaranteed annuity factors cover ages at vesting 1 to 100 and guarantees of 0, 60 and
+120 months. Each prices an income of 1 a month, paid monthly in arrears from the month after
+vesting to age 110, with the payments inside the guarantee certain. The pricing uses 2% a
+year interest and 90% of the male annuitant table, and the factor is rounded to 4 decimals
+(206.9827 at age 65 without a guarantee).
+
+Parameters in the `DEFERRED_ANNUITY` column of `product_parameters.csv`: a management
+charge of 0.75% a year and a policy fee of 2 a month, an initial expense of 250, a deferral
+expense of 60 a year, 2.5 per payment, inflation of 2.5% and terminal age 110. The reserving
+margins are -10% on mortality, -10% on surrenders and +10% on expenses. The product reads
+the shared flat `interest_rates` curve: VROI 3.2% on reserving, reference forward 3.8% on
+best estimate.
+
+The book uses thirteen independent streams from SeedSequence([seed, 110]). In every 20
+policies, 14 are `Deferred`, 5 `In Payment` and 1 `Guarantee Only`. Entry ages are 50-64,
+deferral periods 5-15 years, crediting rates 1%, 1.5%, 2% or 2.5%, and channels 0 or 1.
+Guarantees are 0, 60 or 120 months (40/35/25%), always 120 for guarantee-only policies,
+and 30% are paid in advance. 20% are single premiums of 50,000, 100,000 or 200,000 (one
+annual premium). The rest pay 2,400, 6,000, 12,000 or 24,000 a year for the whole deferral
+period, annually (40%) or monthly (60%). Policies in deferral are from 1 month to the vesting
+month into it, and 5% of them are new business issued on 2026-02-01. Policies in payment
+vested 1-180 months before the valuation date, and guarantee-only policies 1-119 months.
+Premiums Paid to Date counts every instalment due. The invented account grows the premiums
+paid at the crediting rate less 0.75% a year: over the whole time in force for a single
+premium, and over half of it otherwise. A policy in payment has that account at vesting
+divided by its factor as its income, rounded to the cent. IDs are DEF sequence numbers.
+`Projection_Term` is 61 years, which reaches the terminal age from entry age 50. The demo
+writes `valuation.json` and `cases.json` (mortality x0.85 and surrender x1.5).
+
 ## Book construction and dates
 
 Eight independent NumPy random streams are derived from SeedSequence([seed,
@@ -164,3 +246,37 @@ passed at 3.630 seconds warm. The warm limit is 4.644 seconds (125% of the
 recorded baseline); compile and fixed-overhead limits remain 30 and 1 seconds.
 These are measurements on the reference WSL laptop, not a hardware-independent
 performance promise. See tests/perf/demo_baseline_wsl_laptop.json.
+
+## Universal life (UNIVERSAL_LIFE)
+
+Written by `avk/demo/universal_life.py` into the universal life's own folder only. The
+cost-of-insurance rate is the demo mortality times 1.25, capped at 1. Surrender rates are 7%
+in policy year 1, 5% in year 2, 4% in years 3-5 and 3% after; surrender charges take 10% of
+the account in year 1, one point less each year, and nothing from year 11. Commission on
+premiums paid is 30% in year 1, 5% in years 2-3 and 2% after. Channel 1 adds 0.5 points to
+surrender and commission rates; the tables cover years 1 to 32. Premium patterns pay the
+planned premium every year (pattern 0), for five years then nothing (1), for five years
+then half (2), or in year 1 only (3). Initial expense is 150 plus 5% of the planned annual
+premium plus 0.01% of the face amount; renewal expense is 48 a year plus 1% of premiums
+paid; claim expense is 0.2% of each death and maturity benefit. Modal factors are the
+endowment's.
+
+Parameters in the `UNIVERSAL_LIFE` column of `product_parameters.csv`: a premium load of 5%,
+a policy fee of 6 a month, a crediting spread of 1.5% a year, the floor on and a grace
+period of 2 months; margins, inflation, tax and capital factors are the endowment's. With the
+shared flat 4% `roi` the declared rate is 2.5% a year.
+
+The book uses ten independent streams from SeedSequence([seed, 10]) and one more from
+SeedSequence([seed, 10, 1]) for durations and new business. Entry ages are 25-60, terms 10-30
+years; 80% pay planned premiums for the whole term and 20% for at most 10 years. Planned annual
+premiums are 1,200, 2,400, 6,000 or 12,000, paid annually, half-yearly, quarterly or monthly
+(40/10/15/35%); patterns 0-3 with probabilities 60/15/15/10%. The face amount is 15, 25 or 40
+annual premiums rounded to 1,000; 70% choose the level option. Months in force at 2025-12-31
+are uniform from 1 to one month before maturity (at most 240); 5% are new business issued on
+2026-02-01 with no account. The minimum credited rate is 3% for policies issued before 2012, 2%
+for 2012-2018 and 1% after. The invented opening account is the planned premiums the pattern
+paid to date less 12%, grown at 2.5% a year for half the time in force. Every 200th policy in
+force is one month into grace with an empty account on premium pattern 3 (no premium after
+policy year 1). IDs are UL sequence numbers. The demo writes `valuation.json`, `cases.json`
+(mortality x1.15 and surrender x1.5) and `guarantee.json` (200 risk-neutral Hull-White paths,
+seed 2026, mean reversion 0.05, volatility 0.01, aggregate output only).

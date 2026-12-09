@@ -7,8 +7,11 @@ from pathlib import Path
 from typing import Any
 
 from avk.api import (
+    capabilities,
     check,
     compile,
+    guarantee_cost,
+    migrate_run_file,
     par_calibrate,
     par_sensitivities,
     replicate,
@@ -18,6 +21,8 @@ from avk.api import (
     ul_residual_additions,
     version,
 )
+from avk.cli_job import add_job_arguments, job_command
+from avk.cli_operator import add_operator_arguments, operator_command
 from avk.demo.generate import add_generate_arguments, generate
 from avk.runs.par_scenarios import generate_par_scenarios
 from avk.runs.scenarios import generate_scenarios, scenario_library
@@ -145,6 +150,37 @@ def _ul_command(args: argparse.Namespace) -> int:
     return 1 if args.strict and failed.height else 0
 
 
+def _add_config_arguments(commands: Any) -> None:
+    """The run-file commands."""
+    config = commands.add_parser("config", help="Work with run files")
+    actions = config.add_subparsers(dest="action", required=True)
+    migrate = actions.add_parser(
+        "migrate",
+        help="Write a run file as another run-file version, keeping every setting",
+        description=(
+            "Write SOURCE as a version 2 (or 1) run file at --out. The source is never "
+            "changed; paths relative to the run file are rewritten when --out is in another "
+            "folder; JSON stays JSON and YAML stays YAML."
+        ),
+    )
+    migrate.add_argument("source", type=Path)
+    migrate.add_argument("--out", type=Path, required=True, help="destination run file")
+    migrate.add_argument("--to-version", type=int, choices=(1, 2), default=2)
+    migrate.add_argument(
+        "--dry-run", action="store_true", help="print the changes and write nothing"
+    )
+    migrate.add_argument("--force", action="store_true", help="replace an existing --out file")
+
+
+def _config_command(args: argparse.Namespace) -> int:
+    result = migrate_run_file(
+        args.source, args.out, to_version=args.to_version, dry_run=args.dry_run, force=args.force
+    )
+    for line in result.lines():
+        print(line)
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Return 0 on success, 1 for AvkError; argparse exits 2 for usage errors."""
     try:
@@ -186,10 +222,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             action="store_true",
             help="print code, composition, bases and identity (compiles nothing)",
         )
+        matrix = commands.add_parser(
+            "capabilities", help="List the run modes and bases each product supports"
+        )
+        matrix.add_argument("codes", nargs="*", metavar="CODE", help="products (default: all)")
         demo = commands.add_parser("demo", help="Work with invented demonstration books")
         demo_actions = demo.add_subparsers(dest="action", required=True)
         add_generate_arguments(demo_actions.add_parser("generate", help="Generate a demo book"))
         _add_ul_arguments(commands)
+        _add_config_arguments(commands)
+        add_job_arguments(commands)
+        add_operator_arguments(commands)
         par = commands.add_parser("par", help="Investigate participating bonus supportability")
         par_actions = par.add_subparsers(dest="action", required=True)
         calibrate = par_actions.add_parser("calibrate", help="Solve the three bonus rates")
@@ -202,6 +245,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         sensitivities.add_argument("config")
         sensitivities.add_argument("--policy")
         sensitivities.add_argument("--output", type=Path)
+        guarantee = commands.add_parser(
+            "guarantee-cost",
+            help="Value a crediting floor: the run with the floor on and off on the same paths",
+        )
+        guarantee.add_argument("config")
+        guarantee.add_argument("--root")
+        guarantee.add_argument("--output", type=Path, help="folder for the two runs and reports")
+        guarantee.add_argument(
+            "--top", type=int, default=10, help="driving scenarios to list (default 10)"
+        )
         scenarios = commands.add_parser("scenarios", help="Write supplied scenario files")
         scenario_actions = scenarios.add_subparsers(dest="action", required=True)
         scenario_generate = scenario_actions.add_parser(
@@ -283,6 +336,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         if args.command == "ul":
             return _ul_command(args)
+        if args.command == "config":
+            return _config_command(args)
+        if args.command == "job":
+            return job_command(args)
+        if args.command in ("outputs", "compare", "trace", "report", "approvals"):
+            return operator_command(args)
         if args.command == "demo":
             print(
                 generate(args.folder, args.product, args.count, args.seed, features=args.features)
@@ -304,6 +363,28 @@ def main(argv: Sequence[str] | None = None) -> int:
                     "Points with reserve below best-estimate liability = "
                     f"{sensitivity.prudence_breaches}"
                 )
+        elif args.command == "guarantee-cost":
+            cost = guarantee_cost(args.config, root=args.root, output=args.output, top=args.top)
+            error = "n/a" if cost.standard_error is None else f"{cost.standard_error:,.2f}"
+            print(
+                f"{cost.product} guarantee cost over {cost.scenarios} {cost.measure} paths: "
+                f"{cost.cost:,.2f} (standard error {error})"
+            )
+            print(
+                f"  liability with the floor {cost.liability_with_floor:,.2f}, "
+                f"without {cost.liability_without_floor:,.2f}"
+            )
+            print("  driving scenarios (largest contributions):")
+            for row in cost.drivers.iter_rows(named=True):
+                print(
+                    f"    {row['Scenario']}: cost {row['Guarantee_Cost']:,.2f}, "
+                    f"share {row['Share_Of_Cost']:.1%}, floor binds "
+                    f"{row['Floor_Binding_Months']} months"
+                )
+            for note in cost.notes:
+                print(f"  {note}")
+            for path in cost.files:
+                print(f"  {path}")
         elif args.command == "scenarios":
             if args.action == "generate":
                 print(generate_scenarios(args.run_file, args.output))
@@ -337,6 +418,23 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(f"  {note}")
             for path in result.files:
                 print(f"  {path}")
+        elif args.command == "capabilities":
+            table = capabilities()
+            if args.codes:
+                table = table.filter(table["Product"].is_in(args.codes))
+            for code in table["Product"].unique(maintain_order=True):
+                rows = table.filter(table["Product"] == code)
+                if rows["Supported"].is_null().all():
+                    print(f"{code}: no declared capabilities (the product checks its run types)")
+                    continue
+                print(code)
+                for mode in rows["Run_Mode"].unique(maintain_order=True):
+                    cells = rows.filter(rows["Run_Mode"] == mode)
+                    summary = ", ".join(
+                        f"{basis} {'yes' if supported else 'no'}"
+                        for basis, supported in zip(cells["Basis"], cells["Supported"], strict=True)
+                    )
+                    print(f"  {mode:<20} {summary}")
         elif args.command == "check":
             report = check(args.config, root=args.root, dump_inputs=args.dump_inputs)
             print("Input check passed")

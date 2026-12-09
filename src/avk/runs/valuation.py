@@ -25,30 +25,46 @@ import numpy.typing as npt
 import polars as pl
 
 from avk.assumptions.lowering import lower
+from avk.esg.base import DeferredScenarios
 from avk.model.data import ModelPoints
 from avk.model.emit.common import BLOCK
-from avk.model.executor import Batch, OutputRequest, Projection, project
+from avk.model.executor import (
+    Batch,
+    KernelInputs,
+    OutputRequest,
+    PathTile,
+    Projection,
+    path_tiles,
+    project,
+)
 from avk.model.kernel import Kernel
 from avk.outputs.names import file_name
 from avk.outputs.schema import CALENDAR, POLICY, STEP, OutputSchema
-from avk.outputs.sinks import CsvSink, CsvStream
+from avk.outputs.sinks import CsvSink, CsvStream, PathFragments
 from avk.outputs.writers import (
-    write_aggregate,
+    append_aggregate,
+    append_seriatim,
     write_per_policy_month,
     write_scenario_summary,
-    write_seriatim,
 )
+from avk.products.registry import ProductFactory
 from avk.runs.batching import batch_size
 from avk.runs.cases import case_parameters, impact_rows
 from avk.runs.check import CheckReport, check, run_factory
 from avk.runs.compile import product_kernel
 from avk.runs.config import RunConfig
 from avk.runs.context import RunContext, RunResult
+from avk.runs.partition import ACTIVE as PARTITION
+from avk.runs.partition import OnBlock, ProductLayout
 from avk.runs.registry import RunType
+from avk.runs.resources import MIB, ValuationShape, plan_resources
 from avk.runs.scenario_statistics import summarize
+from avk.runs.stages import clocked, stage
+from avk.runs.stages import projected as count_projection
 from avk.runtime.errors import ConfigError, OutputError
 
 BASE = "Base"
+Array = npt.NDArray[np.float64]
 # Most memory one batch of a supplemental grid report may hold.
 REPORT_GRID_BYTES = 256 * 2**20
 
@@ -66,6 +82,16 @@ def kernel_label(kernel: Kernel, column: str, basis: str | None) -> str:
         if key in kernel.layout.keys:
             return kernel.columns[kernel.layout.keys.index(key)]
     raise ConfigError(f"Output column {column} on basis {basis} is not computed by the kernel")
+
+
+def _policy_range(inputs: KernelInputs, start: int, stop: int) -> KernelInputs:
+    """The lowered inputs of policies `[start, stop)` of an in-memory book."""
+    return replace(
+        inputs,
+        fields={name: values[start:stop] for name, values in inputs.fields.items()},
+        keys={name: values[start:stop] for name, values in inputs.keys.items()},
+        policies=stop - start,
+    )
 
 
 def valuation_run_parameters(
@@ -95,8 +121,16 @@ class Valuation(RunType):
     parameters = MappingProxyType({"mask_step0_reserve": 0.0})
 
     def execute(self, ctx: RunContext) -> RunResult:
+        """Run the valuation; its timings add exclusive stage seconds (`stage_*`) and work
+        counts (`count_*`) to the earlier `gate`, `compile`, `overhead` and `project`."""
+        with clocked() as clock:
+            result = self._execute(ctx)
+        return replace(result, timings={**result.timings, **clock.timings()})
+
+    def _execute(self, ctx: RunContext) -> RunResult:
         begun = time.perf_counter()
-        report = check(ctx.config, root=ctx.root, dump_inputs=ctx.diagnostics)
+        with stage("validation"):
+            report = check(ctx.config, root=ctx.root, dump_inputs=ctx.diagnostics)
         if ctx.config.cases is not None:
             return self._execute_cases(ctx, report, begun)
         gate = time.perf_counter() - begun
@@ -204,6 +238,9 @@ class Valuation(RunType):
         timings: dict[str, float] = {"gate": gate}
         assert report.points is not None and report.scenarios is not None
         months = cfg.projection_term * 12
+        # A deferred set generates each path tile when it is projected.
+        deferred = report.scenarios if isinstance(report.scenarios, DeferredScenarios) else None
+        path_count = len(report.scenarios.ids)
         # The run type's own parameters, then the case's (the base's are neutral).
         run_parameters = valuation_run_parameters(cfg, parameters)
         if ctx.diagnostics is not None and case_name != BASE:
@@ -233,10 +270,17 @@ class Valuation(RunType):
             if report.streamed_policies
             else report.points
         )
-        inputs = lower(report.contexts, first_points, report.scenarios, kernel, run_parameters)
+        with stage("lowering"):
+            inputs = lower(
+                report.contexts,
+                first_points,
+                report.scenarios if deferred is None else deferred.tile(0, 1),
+                kernel,
+                run_parameters,
+            )
         scenarios = (
             tuple(report.scenarios.ids)
-            if inputs.paths > 1
+            if path_count > 1
             or report.scenarios.provenance.get("source") == "parquet"
             or report.scenarios.measure != "deterministic"
             else None
@@ -253,20 +297,39 @@ class Valuation(RunType):
             for output, column, basis in schema.keys
             if column not in (POLICY, STEP, CALENDAR)
         }
-        sliced = {
-            output: (kernel_label(kernel, column, basis), step)
-            for output, column, basis, step in schema.seriatim
-        }
-        extra_slices = {
-            output: (kernel_label(kernel, column, basis), step)
-            for output, (column, basis, step) in factory.valuation_extra_slices(
-                report.scenarios
-            ).items()
-        }
+        output_request = cfg.output_request
+        aggregate_only = output_request is not None and output_request.aggregate_only
+        if aggregate_only and ctx.diagnostics is not None:
+            raise ConfigError(
+                "Output_Request Aggregate_Only writes no per-policy values; run without "
+                "diagnostics or set Aggregate_Only to false"
+            )
+        sliced = (
+            {}
+            if aggregate_only
+            else {
+                output: (kernel_label(kernel, column, basis), step)
+                for output, column, basis, step in schema.seriatim
+            }
+        )
+        extra_slices = (
+            {}
+            if aggregate_only
+            else {
+                output: (kernel_label(kernel, column, basis), step)
+                for output, (column, basis, step) in factory.valuation_extra_slices(
+                    report.scenarios
+                ).items()
+            }
+        )
         detail = cfg.output_seriatim_cf_flag == 1
         rows = tuple(dict.fromkeys((*keyed.values(), *entries.values()))) if detail else ()
-        grid_report = factory.valuation_grid_report(
-            cfg.run_type, report.scenarios, report.tables, inputs.months
+        grid_report = (
+            None
+            if aggregate_only
+            else factory.valuation_grid_report(
+                cfg.run_type, report.scenarios, report.tables, inputs.months
+            )
         )
         report_labels = (
             {name: kernel_label(kernel, name, basis) for name, basis in grid_report.columns.items()}
@@ -276,7 +339,7 @@ class Valuation(RunType):
         output_batch_size = batch_size(cfg)
         if report_labels and not detail and ctx.diagnostics is None:
             output_batch_size = report_batch_size(
-                output_batch_size, inputs.paths, len(report_labels), inputs.months
+                output_batch_size, path_count, len(report_labels), inputs.months
             )
         ratios = factory.aggregate_ratios(schema)
         ratio_labels = {
@@ -308,15 +371,170 @@ class Valuation(RunType):
             if ctx.diagnostics is not None
             else None
         )
+        policies = report.points.frame.height
+        chunk_size = max(BLOCK, cfg.batch_size // BLOCK * BLOCK)
+        supplements_read_slices = (
+            type(factory).valuation_supplements is not ProductFactory.valuation_supplements
+        )
+        # Product reports and diagnostics that read every path at once keep one path tile.
+        single_tile = (
+            diagnostics
+            or grid_report is not None
+            or bool(extra_slices)
+            or (not aggregate_only and supplements_read_slices)
+        )
+        plan = plan_resources(
+            ValuationShape(
+                paths=path_count,
+                policies=policies,
+                months=inputs.months,
+                aggregate=len(aggregate_labels),
+                retained=len(entries) if cfg.scenario_summary is not None else 0,
+                slices=len(request.slices),
+                grids=len(kernel.columns) if diagnostics else len(request.grids),
+                detail_columns=len(schema.keys) + len(schema.entries) + 1 if detail else 0,
+                batch=output_batch_size,
+                chunk=chunk_size if report.streamed_policies else policies,
+                fields=len(kernel.layout.fields),
+                scenario_variables=len(kernel.layout.scen_vars),
+                streamed=report.streamed_policies,
+                single_tile=single_tile,
+                generated=deferred is not None,
+            ),
+            memory_budget=output_request.memory_budget_mib * MIB
+            if output_request is not None and output_request.memory_budget_mib is not None
+            else None,
+            disk_budget=output_request.disk_budget_mib * MIB
+            if output_request is not None and output_request.disk_budget_mib is not None
+            else None,
+        )
+        tiles = path_tiles(path_count, plan.path_tile)
+        partition = PARTITION.get()
+        layout: ProductLayout | None = None
+        if partition is not None:
+            unsupported = (
+                "diagnostics"
+                if diagnostics
+                else "per-policy-month files (Output_seriatim_cf_flag 1)"
+                if detail
+                else "product grid reports"
+                if grid_report is not None
+                else "cases"
+                if case_name != BASE
+                else None
+            )
+            layout = ProductLayout(
+                product=factory.code,
+                case=case_name,
+                kernel_identity=kernel.identity,
+                policies=policies,
+                paths=path_count,
+                months=inputs.months,
+                aggregate=aggregate_labels,
+                ratios=tuple((out, *labels) for out, labels in ratio_labels.items()),
+                slices=request.slices,
+                scenarios=tuple(str(item) for item in report.scenarios.ids),
+                unsupported=unsupported,
+            )
+
+            book, scenario_set = report.points, report.scenarios
+
+            def project_blocks(paths: PathTile, first: int, stop: int, on_block: OnBlock) -> Array:
+                """Policies of blocks `[first, stop)`, in the chunks the one-process route
+                lowers; block numbers are global."""
+                assert book is not None and scenario_set is not None
+                lo, hi = first * BLOCK, min(policies, stop * BLOCK)
+                values = np.empty((paths.size, len(request.slices), hi - lo))
+                step = chunk_size if report.streamed_policies else hi - lo
+                # A deferred set generates the shard's paths alone, as for a path tile.
+                generated = None if deferred is None else deferred.tile(paths.start, paths.stop)
+                for start in range(lo, hi, step):
+                    end = min(hi, start + step)
+                    if report.streamed_policies:
+                        points = ModelPoints(book.frame.slice(start, end - start), book.fields)
+                        chunk = lower(
+                            report.contexts,
+                            points,
+                            scenario_set if generated is None else generated,
+                            kernel,
+                            run_parameters,
+                        )
+                    else:
+                        chunk = _policy_range(inputs, start, end)
+                        if generated is not None:
+                            chunk = replace(
+                                chunk,
+                                scenarios={
+                                    name: generated.variables[name] for name in inputs.scenarios
+                                },
+                                paths=paths.size,
+                            )
+
+                    def numbered(block: int, partial: Array, base: int = start // BLOCK) -> None:
+                        on_block(base + block, partial)
+
+                    part = project(
+                        kernel,
+                        chunk,
+                        request,
+                        paths=paths if generated is None else None,
+                        on_block=numbered,
+                    )
+                    values[:, :, start - lo : end - lo] = part.slices
+                    if report.streamed_policies:
+                        report.release_prepared_pages()
+                return values
+
+            if partition.product(layout, project_blocks):
+                return RunResult(
+                    self.name,
+                    (),
+                    {factory.code: kernel.identity},
+                    timings,
+                    tuple(report.notes),
+                    ctx.diagnostics,
+                    cache_hits={factory.code: kernel.cache_hit},
+                )
+        notes: list[str] = []
+        if aggregate_only:
+            notes.append(
+                "Output_Request Aggregate_Only: per-policy files and product supplements "
+                "were not written"
+            )
+        if len(tiles) > 1:
+            notes.append(
+                f"Projected {path_count} paths in {len(tiles)} path tiles of up to "
+                f"{plan.path_tile} paths"
+            )
         files: list[Path] = []
-        started = time.perf_counter()
+        names = {
+            kind: file_name(factory.code, case_name, kind)
+            for kind in ("output", "aggregate_output", "scenario_summary", "seriatim_output")
+        }
+        projected = 0.0
         with ExitStack() as stack:
-            stream: CsvStream | None = None
+            streams: dict[str, CsvStream] = {}
+
+            def open_stream(name: str) -> CsvStream:
+                if name not in streams:
+                    streams[name] = stack.enter_context(sink.open_stream(name))
+                return streams[name]
+
+            fragments: PathFragments | None = None
             if detail:
-                name = file_name(factory.code, case_name, "output")
-                stream = stack.enter_context(sink.open_stream(name))
-                files.append(sink.path(name))
+                stream = open_stream(names["output"])
+                files.append(sink.path(names["output"]))
+                if scenarios is not None and path_count > 1:
+                    # Rows of later paths wait as ordered fragments: the file is path-major.
+                    fragments = PathFragments(stream)
+                    stack.callback(fragments.close)
             first = scenarios is None  # the deterministic path has index 0
+            current = tiles[0]
+            retained = (
+                {output: np.empty((path_count, inputs.months)) for output in entries}
+                if cfg.scenario_summary is not None
+                else None
+            )
 
             def on_batch(batch: Batch) -> None:
                 if grid_report is not None:
@@ -326,154 +544,238 @@ class Valuation(RunType):
                             for name, label in report_labels.items()
                         }
                     )
-                if stream is not None:
+                if detail:
                     grid = {
                         label: batch.grids[0, g] if first else batch.grids[:, g]
                         for g, label in enumerate(batch.columns)
                     }
-                    write_per_policy_month(
-                        stream,
-                        schema,
-                        numbers[batch.start : batch.stop],
-                        {output: grid[label] for output, label in {**keyed, **entries}.items()},
-                        calendar=calendar,
-                        scenarios=scenarios,
-                    )
+                    with stage("writing"):
+                        write_per_policy_month(
+                            fragments if fragments is not None else streams[names["output"]],
+                            schema,
+                            numbers[batch.start : batch.stop],
+                            {output: grid[label] for output, label in {**keyed, **entries}.items()},
+                            calendar=calendar,
+                            scenarios=None
+                            if scenarios is None
+                            else scenarios[current.start : current.stop],
+                            first_path=current.start,
+                        )
                 if recorder is not None:
                     recorder.add(batch)
 
             timings["overhead"] = time.perf_counter() - begun + gate
-            if report.streamed_policies:
-                # Continue the executor total in logical block order across physical batches.
-                # Spill per-policy slices; aggregate/field scratch never scales with the book.
-                policies = report.points.frame.height
-                scratch = stack.enter_context(tempfile.TemporaryFile())
-                shape = (inputs.paths, len(request.slices), policies)
-                slices: npt.NDArray[np.float64]
-                if len(request.slices):
-                    scratch.truncate(int(np.prod(shape)) * 8)
-                    slices = np.memmap(scratch, mode="r+", dtype=np.float64, shape=shape)
-                    mapping = getattr(slices, "_mmap", None)
-                    assert mapping is not None
-                    stack.callback(mapping.close)
-                else:
-                    slices = np.empty(shape)
-                total = np.zeros((inputs.paths, len(request.aggregate), inputs.months))
-                pending: list[npt.NDArray[np.float64]] = []
-                pending_start = 0
-                size = max(BLOCK, cfg.batch_size // BLOCK * BLOCK)
-                for lo in range(0, policies, size):
-                    hi = min(policies, lo + size)
-                    points = ModelPoints(
-                        report.points.frame.slice(lo, hi - lo), report.points.fields
-                    )
-                    block_inputs = lower(
-                        report.contexts, points, report.scenarios, kernel, run_parameters
-                    )
-
-                    def on_block(batch: Batch, offset: int = lo) -> None:
-                        nonlocal pending_start
-                        cursor = 0
-                        while cursor < batch.stop - batch.start:
-                            start = offset + batch.start + cursor
-                            take = min(
-                                batch.stop - batch.start - cursor,
-                                output_batch_size - start % output_batch_size,
-                            )
-                            pending.append(batch.grids[:, :, cursor : cursor + take])
-                            cursor += take
-                            stop = start + take
-                            if stop == policies or stop % output_batch_size == 0:
-                                on_batch(
-                                    Batch(
-                                        pending_start,
-                                        stop,
-                                        batch.columns,
-                                        np.concatenate(pending, axis=2),
-                                    )
-                                )
-                                pending.clear()
-                                pending_start = stop
-
-                    block = project(
-                        kernel, block_inputs, request, on_batch=on_block, aggregate=total
-                    )
-                    slices[:, :, lo:hi] = block.slices
-                    if isinstance(slices, np.memmap):
-                        slices.flush()
+            scratch = None
+            mapping: mmap.mmap | None = None
+            projection: Projection | None = None
+            pending: list[npt.NDArray[np.float64]] = []
+            pending_start = 0
+            for tile in tiles:
+                current = tile
+                started = time.perf_counter()
+                # Generate a deferred set's tile alone; its inputs then hold only the tile.
+                # A combine reads stored contributions and generates nothing.
+                tile_scenarios = (
+                    None
+                    if deferred is None or layout is not None
+                    else deferred.tile(tile.start, tile.stop)
+                )
+                selected = tile if tile_scenarios is None else None
+                total = np.zeros((tile.size, len(request.aggregate), inputs.months))
+                if partition is not None and layout is not None:
+                    # A combine: the stored block contributions, in global block order.
+                    projection = partition.projection(layout, tile)
+                elif report.streamed_policies:
+                    # Continue the tile's total in logical block order across physical
+                    # batches. Spill per-policy slices; scratch never scales with the book.
+                    if mapping is not None:
+                        projection = None
+                        mapping.close()
+                        mapping = None
+                    shape = (tile.size, len(request.slices), policies)
+                    slices: npt.NDArray[np.float64]
+                    if len(request.slices):
+                        if scratch is None:
+                            scratch = stack.enter_context(tempfile.TemporaryFile())
+                        scratch.truncate(int(np.prod(shape)) * 8)
+                        slices = np.memmap(scratch, mode="r+", dtype=np.float64, shape=shape)
                         mapping = getattr(slices, "_mmap", None)
-                        advice = getattr(mmap, "MADV_DONTNEED", None)
-                        if mapping is not None and advice is not None:
-                            mapping.madvise(advice)
-                    report.release_prepared_pages()
-                projection = Projection(total, slices)
-            else:
-                projection = project(kernel, inputs, request, on_batch=on_batch)
-            timings["project"] = time.perf_counter() - started
-            aggregate = {
-                output: projection.aggregate[0, aggregate_labels.index(label)]
-                if first
-                else projection.aggregate[:, aggregate_labels.index(label)]
-                for output, label in entries.items()
-            }
-            for output, (num, den, sign) in ratio_labels.items():
-                numerator = projection.aggregate[:, aggregate_labels.index(num)]
-                denominator = projection.aggregate[:, aggregate_labels.index(den)]
-                with np.errstate(divide="ignore", invalid="ignore"):
-                    value = sign * numerator / denominator
-                aggregate[output] = value[0] if first else value
-            name = file_name(factory.code, case_name, "aggregate_output")
-            files.append(write_aggregate(sink, name, schema, aggregate, scenarios=scenarios))
-            if (summary := cfg.scenario_summary) is not None:
-                columns = {
-                    output: summarize(
-                        values,
-                        report.scenarios.weights,
-                        summary.percentiles,
-                        summary.cte_levels,
-                        summary.tail,
+                        assert mapping is not None
+                    else:
+                        slices = np.empty(shape)
+                    pending.clear()
+                    pending_start = 0
+                    for lo in range(0, policies, chunk_size):
+                        hi = min(policies, lo + chunk_size)
+                        points = ModelPoints(
+                            report.points.frame.slice(lo, hi - lo), report.points.fields
+                        )
+                        with stage("lowering"):
+                            block_inputs = lower(
+                                report.contexts,
+                                points,
+                                report.scenarios if tile_scenarios is None else tile_scenarios,
+                                kernel,
+                                run_parameters,
+                            )
+
+                        def on_block(batch: Batch, offset: int = lo) -> None:
+                            nonlocal pending_start
+                            cursor = 0
+                            while cursor < batch.stop - batch.start:
+                                start = offset + batch.start + cursor
+                                take = min(
+                                    batch.stop - batch.start - cursor,
+                                    output_batch_size - start % output_batch_size,
+                                )
+                                pending.append(batch.grids[:, :, cursor : cursor + take])
+                                cursor += take
+                                stop = start + take
+                                if stop == policies or stop % output_batch_size == 0:
+                                    on_batch(
+                                        Batch(
+                                            pending_start,
+                                            stop,
+                                            batch.columns,
+                                            np.concatenate(pending, axis=2),
+                                            batch.tile,
+                                        )
+                                    )
+                                    pending.clear()
+                                    pending_start = stop
+
+                        with stage("projection"):
+                            count_projection(kernel.identity, hi - lo)
+                            block = project(
+                                kernel,
+                                block_inputs,
+                                request,
+                                on_batch=on_block,
+                                aggregate=total,
+                                paths=selected,
+                            )
+                        slices[:, :, lo:hi] = block.slices
+                        if isinstance(slices, np.memmap):
+                            slices.flush()
+                            advice = getattr(mmap, "MADV_DONTNEED", None)
+                            if mapping is not None and advice is not None:
+                                mapping.madvise(advice)
+                        report.release_prepared_pages()
+                    projection = Projection(total, slices, tile=tile)
+                else:
+                    tile_inputs = (
+                        inputs
+                        if tile_scenarios is None
+                        else replace(
+                            inputs,
+                            scenarios={
+                                name: tile_scenarios.variables[name] for name in inputs.scenarios
+                            },
+                            paths=tile.size,
+                        )
                     )
-                    for output, values in aggregate.items()
+                    with stage("projection"):
+                        count_projection(kernel.identity, policies)
+                        projection = project(
+                            kernel,
+                            tile_inputs,
+                            request,
+                            on_batch=on_batch,
+                            aggregate=total,
+                            paths=selected,
+                        )
+                projected += time.perf_counter() - started
+                if fragments is not None:
+                    fragments.complete(tile.stop)
+                labels = None if scenarios is None else scenarios[tile.start : tile.stop]
+                values = {
+                    output: projection.aggregate[0, aggregate_labels.index(label)]
+                    if first
+                    else projection.aggregate[:, aggregate_labels.index(label)]
+                    for output, label in entries.items()
                 }
+                for output, (num, den, sign) in ratio_labels.items():
+                    numerator = projection.aggregate[:, aggregate_labels.index(num)]
+                    denominator = projection.aggregate[:, aggregate_labels.index(den)]
+                    with np.errstate(divide="ignore", invalid="ignore"):
+                        value = sign * numerator / denominator
+                    values[output] = value[0] if first else value
+                with stage("writing"):
+                    append_aggregate(
+                        open_stream(names["aggregate_output"]), schema, values, scenarios=labels
+                    )
+                if retained is not None:
+                    for output, value in values.items():
+                        retained[output][tile.start : tile.stop] = value
+                if sliced:
+                    with stage("writing"):
+                        append_seriatim(
+                            open_stream(names["seriatim_output"]),
+                            schema,
+                            numbers,
+                            {
+                                output: projection.slices[0, k]
+                                if first
+                                else projection.slices[:, k]
+                                for k, output in enumerate(sliced)
+                            },
+                            scenarios=labels,
+                            batch_size=cfg.batch_size if report.streamed_policies else None,
+                        )
+            if mapping is not None:
+                stack.callback(mapping.close)
+            timings["project"] = projected
+            assert projection is not None
+            files.append(sink.path(names["aggregate_output"]))
+            if (summary := cfg.scenario_summary) is not None:
+                assert retained is not None
+                with stage("measurement"):
+                    columns = {
+                        output: summarize(
+                            values,
+                            report.scenarios.weights,
+                            summary.percentiles,
+                            summary.cte_levels,
+                            summary.tail,
+                        )
+                        for output, values in retained.items()
+                    }
                 statistics = (
                     "Mean",
                     *(f"P_{level}" for level in summary.percentiles),
                     *(f"CTE_{level}" for level in summary.cte_levels),
                 )
-                name = file_name(factory.code, case_name, "scenario_summary")
-                files.append(write_scenario_summary(sink, name, schema, columns, statistics))
-            if sliced:
-                values = {
-                    output: projection.slices[0, k] if first else projection.slices[:, k]
-                    for k, output in enumerate(sliced)
-                }
-                name = file_name(factory.code, case_name, "seriatim_output")
-                files.append(
-                    write_seriatim(
-                        sink,
-                        name,
-                        schema,
-                        numbers,
-                        values,
-                        scenarios=scenarios,
-                        batch_size=cfg.batch_size if report.streamed_policies else None,
+                with stage("writing"):
+                    files.append(
+                        write_scenario_summary(
+                            sink, names["scenario_summary"], schema, columns, statistics
+                        )
                     )
-                )
-            supplements, notes = factory.valuation_supplements(
-                report.scenarios,
-                numbers,
-                {
-                    output: projection.slices[:, k]
-                    for k, output in enumerate((*sliced, *extra_slices))
-                },
-            )
-            files.extend(sink.write_table(name, frame) for name, frame in supplements.items())
-            if grid_report is not None:
-                files.extend(
-                    sink.write_table(name, frame) for name, frame in grid_report.tables().items()
-                )
-            if ctx.diagnostics is not None and recorder is not None:
-                _write_dumps(ctx.diagnostics, recorder.dumps())
+            if sliced:
+                files.append(sink.path(names["seriatim_output"]))
+            with stage("writing"):
+                if not aggregate_only:
+                    supplements, supplement_notes = factory.valuation_supplements(
+                        report.scenarios,
+                        numbers,
+                        {
+                            output: projection.slices[:, k]
+                            for k, output in enumerate((*sliced, *extra_slices))
+                        }
+                        if len(tiles) == 1
+                        else {},
+                    )
+                    notes.extend(supplement_notes)
+                    files.extend(
+                        sink.write_table(name, frame) for name, frame in supplements.items()
+                    )
+                if grid_report is not None:
+                    files.extend(
+                        sink.write_table(name, frame)
+                        for name, frame in grid_report.tables().items()
+                    )
+                if ctx.diagnostics is not None and recorder is not None:
+                    _write_dumps(ctx.diagnostics, recorder.dumps())
             return RunResult(
                 self.name,
                 tuple(files),

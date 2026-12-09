@@ -5,10 +5,10 @@ import polars as pl
 
 from avk.model.measures.ifrs17_rollforward import rollforward
 from avk.model.measures.stress import Array
-from avk.runs.capital_settings import discount_curve
 from avk.runs.check import CheckReport
 from avk.runs.ifrs17_rollforward_settings import BALANCES, KEYS, OPENING, PRIOR
 from avk.runs.ifrs17_settings import month_date, serial
+from avk.runs.measurement import group_sum, period_growth
 from avk.runtime.errors import ConfigError
 
 # The checked report's product block order is independent of public label spelling.
@@ -121,7 +121,7 @@ def build_rollforward(
         ]
         facts = pl.concat(pieces, how="diagonal_relaxed").fill_null(0.0)
         numeric = [c for c in facts.columns if c not in group]
-        facts = facts.group_by(group, maintain_order=True).agg(pl.col(numeric).sum())
+        facts = group_sum(facts, group, numeric)
         facts = facts.with_columns(pl.lit(code).alias("Product"))
         balances = report.rollforward_balances.filter(pl.col("Product") == code)
         facts = facts.join(balances, on=KEYS, how="full", coalesce=True).fill_null(0.0)
@@ -150,14 +150,14 @@ def build_rollforward(
             if accretion.n_unique() != 1:
                 raise ConfigError("IFRS17 roll-forward: projected VFA needs a common fund return")
             growth[held] = accretion[0]
-        elif held.any() and vfa:
-            opening_parent = report.case_reports[OPENING]
-            opening_report = opening_parent.products.get(code, opening_parent)
-            rates = discount_curve(opening_report, settings.current_curve)
-            growth[held] = np.prod(1 + rates[1 : months + 1]) - 1
         elif held.any():
+            # Variable-fee groups accrete at the opening current curve; general measurement
+            # groups at their locked-in cohort curves.
+            opening_parent = report.case_reports[OPENING]
             cohorts = facts.filter(pl.Series(held))["cohort"].to_list()
-            growth[held] = np.prod(1 + settings.locked_rates(cohorts, first, months), axis=1) - 1
+            growth[held] = period_growth(
+                settings, opening_parent.products.get(code, opening_parent), cohorts, first, months
+            )
         for name, extra in zip(
             BALANCES,
             ("csm_nb_interest", "loss_nb_interest", "ri_nb_interest", "recovery_nb_interest"),

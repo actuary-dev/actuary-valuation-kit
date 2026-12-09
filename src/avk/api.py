@@ -1,15 +1,19 @@
 """Public library entry points; may use orchestration and runtime, never the UI."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from datetime import date, datetime
 from importlib.metadata import version as distribution_version
 from pathlib import Path
 from typing import Any
+
+import polars as pl
 
 from avk.products.participating.scenario_report import par_supportability as par_supportability
 from avk.replication import Replica as Replica
 from avk.replication import VerifyReport as VerifyReport
 from avk.replication import replicate as replicate
 from avk.replication import verify_excel as verify_excel
+from avk.runs import jobs as _jobs
 from avk.runs.check import Check as Check
 from avk.runs.check import CheckReport as CheckReport
 from avk.runs.check import check as check
@@ -19,6 +23,35 @@ from avk.runs.compile import compile_products
 from avk.runs.config import RunConfig as RunConfig
 from avk.runs.config import load_run_config as load_run_config
 from avk.runs.context import RunResult as RunResult
+from avk.runs.guarantee_cost import GuaranteeCost as GuaranteeCost
+from avk.runs.guarantee_cost import guarantee_cost as guarantee_cost
+from avk.runs.jobs import AttemptStatus as AttemptStatus
+from avk.runs.jobs import JobError as JobError
+from avk.runs.jobs import JobReplay as JobReplay
+from avk.runs.jobs import JobResult as JobResult
+from avk.runs.jobs import JobShards as JobShards
+from avk.runs.jobs import JobStatus as JobStatus
+from avk.runs.jobs import JobVerification as JobVerification
+from avk.runs.jobs import ShardStatus as ShardStatus
+from avk.runs.migrate import RunFileMigration as RunFileMigration
+from avk.runs.migrate import migrate_run_file as migrate_run_file
+from avk.runs.migrate import run_file_settings as run_file_settings
+from avk.runs.operator import assumptions as _assumptions
+from avk.runs.operator import compare as _compare
+from avk.runs.operator import governance as _governance
+from avk.runs.operator import report as _report
+from avk.runs.operator.assumptions import AssumptionSet as AssumptionSet
+from avk.runs.operator.compare import Comparison as Comparison
+from avk.runs.operator.compare import ComparisonError as ComparisonError
+from avk.runs.operator.compare import Side as Side
+from avk.runs.operator.compare import Trace as Trace
+from avk.runs.operator.governance import ApprovalStatus as ApprovalStatus
+from avk.runs.operator.governance import Decision as Decision
+from avk.runs.operator.governance import GovernanceError as GovernanceError
+from avk.runs.operator.governance import GovernedJob as GovernedJob
+from avk.runs.operator.governance import GovernedReplay as GovernedReplay
+from avk.runs.operator.governance import JobGovernance as JobGovernance
+from avk.runs.operator.report import JobProgress as JobProgress
 from avk.runs.par_calibration import par_calibrate as par_calibrate
 from avk.runs.par_sensitivities import par_sensitivities as par_sensitivities
 from avk.runs.registry import run as run_config
@@ -36,6 +69,14 @@ from avk.runtime.errors import FormulaError as FormulaError
 from avk.runtime.errors import InputError as InputError
 from avk.runtime.errors import KernelError as KernelError
 from avk.runtime.errors import OutputError as OutputError
+
+
+def capabilities() -> pl.DataFrame:
+    """The capability matrix: one row per registered product, run mode and basis.
+    `Supported` is null for a product that keeps its own run-type checks."""
+    from avk.products.registry import ProductRegistry
+
+    return ProductRegistry.default().capability_matrix()
 
 
 def version() -> str:
@@ -78,3 +119,370 @@ def run(
         output=output,
         write_policy_capital=write_policy_capital,
     )
+
+
+def submit_job(
+    config: str | Path,
+    *,
+    store: str | Path | None = None,
+    root: str | Path | None = None,
+    snapshot: str | Path | None = None,
+    detach: bool = False,
+    progress: Callable[[dict[str, Any]], None] | None = None,
+    stale_after: float | None = None,
+) -> JobStatus:
+    """Submit a run file as a job in `store` (default `AVK_JOB_STORE`, else `./avk-jobs`) and
+    run it here to a terminal state, or in a background process with `detach`. A failed or
+    cancelled job is a returned state, not an exception. `snapshot` names a custodian folder
+    that receives a private, relocatable copy of every input for `replay_job`. `progress`
+    receives job events (claimed, stage, table)."""
+    return _jobs.submit(
+        config,
+        store=store,
+        root=root,
+        snapshot=snapshot,
+        detach=detach,
+        progress=progress,
+        stale_after=stale_after,
+    )
+
+
+def resume_job(
+    job_id: str,
+    *,
+    store: str | Path | None = None,
+    progress: Callable[[dict[str, Any]], None] | None = None,
+    detach: bool = False,
+) -> JobStatus:
+    """Run the next attempt of a job whose worker stopped (after a restart); with `detach`,
+    in a background process."""
+    return _jobs.resume(job_id, store=store, progress=progress, detach=detach)
+
+
+def job_status(job_id: str, *, store: str | Path | None = None) -> JobStatus:
+    """The job's state and every attempt's state."""
+    return _jobs.status(job_id, store=store)
+
+
+def list_jobs(*, store: str | Path | None = None) -> list[JobStatus]:
+    """Every job in the store, oldest first."""
+    return _jobs.list_jobs(store=store)
+
+
+def wait_job(
+    job_id: str, *, store: str | Path | None = None, timeout: float | None = None
+) -> JobStatus:
+    """Follow a job until it is terminal or interrupted (or `timeout` seconds pass)."""
+    return _jobs.wait(job_id, store=store, timeout=timeout)
+
+
+def cancel_job(job_id: str, *, store: str | Path | None = None, wait: float = 0.0) -> JobStatus:
+    """Request cancellation; wait up to `wait` seconds for the job's terminal state."""
+    return _jobs.cancel(job_id, store=store, wait=wait)
+
+
+def job_result(job_id: str, *, store: str | Path | None = None) -> JobResult:
+    """A succeeded job's published, typed results; raises JobError otherwise."""
+    return _jobs.result(job_id, store=store)
+
+
+def job_manifest(job_id: str, *, store: str | Path | None = None) -> dict[str, Any]:
+    """A finished job's shareable manifest: no paths, credentials or policy rows."""
+    return _jobs.manifest(job_id, store=store).model_dump(mode="json", by_alias=True)
+
+
+def verify_job(job_id: str, *, store: str | Path | None = None) -> JobVerification:
+    """Check a job's published results and the inputs it read, by logical name."""
+    return _jobs.verify(job_id, store=store)
+
+
+def replay_job(
+    snapshot: str | Path,
+    *,
+    store: str | Path | None = None,
+    progress: Callable[[dict[str, Any]], None] | None = None,
+) -> JobReplay:
+    """Run a custodian snapshot again as a new job and compare it with the original."""
+    return _jobs.replay(snapshot, store=store, progress=progress)
+
+
+# Operator: output dictionary, comparison and trace, approvals, run record ------------------
+
+
+def output_dictionary(codes: Sequence[str] = (), *, run_type: str = "Valuation") -> pl.DataFrame:
+    """One row per output column of each product (every registered product when `codes` is
+    empty): table, kind, units, sign, basis, step, how to aggregate it, a ratio's numerator
+    and denominator, the owning formula, its expression and the evidence for its kind."""
+    from avk.runs.operator.dictionary import output_dictionary as build
+
+    return build(codes, run_type=run_type)
+
+
+def compare_jobs(
+    base_job: str,
+    shock_job: str | None = None,
+    *,
+    store: str | Path | None = None,
+    base_scenario: str = "Base",
+    shock_scenario: str | None = None,
+    step: int = 1,
+    measures: Sequence[str] | None = None,
+    products: Sequence[str] | None = None,
+) -> Comparison:
+    """Compare a base with a shock at one projection step (default 1, the valuation-date
+    row): a case of the same job, or a scenario of another job (its base by default). Both
+    jobs must have succeeded; changed inputs mark the comparison stale."""
+    return _compare.compare_jobs(
+        base_job,
+        shock_job,
+        store=store,
+        base_scenario=base_scenario,
+        shock_scenario=shock_scenario,
+        step=step,
+        measures=measures,
+        products=products,
+    )
+
+
+def trace_amount(
+    job_id: str,
+    *,
+    product: str,
+    measure: str,
+    step: int = 1,
+    scenario: str = "Base",
+    policy: str | None = None,
+    visibility: str = "policy",
+    top: int = 10,
+    store: str | Path | None = None,
+) -> Trace:
+    """How one displayed amount was produced: its dictionary entry, formula, the tables its
+    formulas look up and, with `visibility="policy"` and a per-policy-month file, its largest
+    policy/month contributions and their sum. `visibility="aggregate"` shows no policy."""
+    return _compare.trace(
+        job_id,
+        store=store,
+        product=product,
+        measure=measure,
+        step=step,
+        scenario=scenario,
+        policy=policy,
+        visibility=visibility,  # type: ignore[arg-type]
+        top=top,
+    )
+
+
+def assumption_set(config: str | Path, *, root: str | Path | None = None) -> AssumptionSet:
+    """The assumption tables a run file declares (policy data excluded) and their digest."""
+    return _assumptions.assumption_set(config, root=root)
+
+
+def approve_assumption_set(
+    target: str | Path,
+    *,
+    by: str,
+    products: Sequence[str],
+    bases: Sequence[str],
+    effective_from: date,
+    effective_to: date | None = None,
+    name: str | None = None,
+    supersedes: str | None = None,
+    note: str = "",
+    register: str | Path | None = None,
+    root: str | Path | None = None,
+) -> Decision:
+    """Approve a run file's assumption set (registered as the next version of `name`) or a
+    registered set by digest, for products, bases and valuation dates. The register defaults
+    to `AVK_APPROVALS`, else `./avk-approvals`."""
+    return _governance.approve(
+        target,
+        by=by,
+        products=products,
+        bases=bases,
+        effective_from=effective_from,
+        effective_to=effective_to,
+        name=name,
+        supersedes=supersedes,
+        note=note,
+        register=register,
+        root=root,
+    )
+
+
+def revoke_approval(
+    decision_id: str,
+    *,
+    by: str,
+    reason: str,
+    effective: datetime | None = None,
+    register: str | Path | None = None,
+) -> Decision:
+    """Revoke an approval from `effective` (default now); past runs keep their decision."""
+    return _governance.revoke(
+        decision_id, by=by, reason=reason, effective=effective, register=register
+    )
+
+
+def approval_status(
+    target: str | Path,
+    *,
+    products: Sequence[str] | None = None,
+    basis: str | None = None,
+    valuation_date: date | None = None,
+    at: datetime | None = None,
+    register: str | Path | None = None,
+    root: str | Path | None = None,
+) -> ApprovalStatus:
+    """A set's approval (run file or digest) as at `at`, for a scope when given."""
+    return _governance.status(
+        target,
+        products=products,
+        basis=basis,
+        valuation_date=valuation_date,
+        at=at,
+        register=register,
+        root=root,
+    )
+
+
+def approval_history(*, register: str | Path | None = None) -> list[Decision]:
+    """Every recorded approval and revocation, in recording order."""
+    return _governance.history(register)
+
+
+def submit_governed_job(
+    config: str | Path,
+    *,
+    basis: str | None,
+    mode: str = "governed",
+    register: str | Path | None = None,
+    store: str | Path | None = None,
+    root: str | Path | None = None,
+    snapshot: str | Path | None = None,
+    detach: bool = False,
+    progress: Callable[[dict[str, Any]], None] | None = None,
+    stale_after: float | None = None,
+) -> GovernedJob:
+    """Submit a job after checking its assumption set. `mode="governed"` refuses (with
+    GovernanceError, before any job exists) a set without an approval in force for the
+    run's products, `basis` and valuation date; `mode="research"` runs any set and labels
+    the job `research` in its manifest."""
+    return _governance.submit(
+        config,
+        basis=basis,
+        mode=mode,  # type: ignore[arg-type]
+        register=register,
+        store=store,
+        root=root,
+        snapshot=snapshot,
+        detach=detach,
+        progress=progress,
+        stale_after=stale_after,
+    )
+
+
+def job_governance(
+    job_id: str, *, store: str | Path | None = None, register: str | Path | None = None
+) -> JobGovernance:
+    """A job's governance label at submission, its set's approval now, and whether the job
+    read exactly that set."""
+    return _governance.job_governance(job_id, store=store, register=register)
+
+
+def replay_governed_job(
+    snapshot: str | Path,
+    *,
+    store: str | Path | None = None,
+    register: str | Path | None = None,
+    progress: Callable[[dict[str, Any]], None] | None = None,
+) -> GovernedReplay:
+    """Replay a snapshot (never refused) with the original job's decision and the set's
+    approval now."""
+    return _governance.replay(snapshot, store=store, register=register, progress=progress)
+
+
+def job_progress(job_id: str, *, store: str | Path | None = None) -> JobProgress:
+    """A job's state, its latest attempt's run stage and the tables written so far."""
+    return _report.job_progress(job_id, store=store)
+
+
+def run_record(
+    job_id: str,
+    *,
+    store: str | Path | None = None,
+    register: str | Path | None = None,
+    comparison: Comparison | None = None,
+    trace: Trace | None = None,
+) -> dict[str, Any]:
+    """The redacted, shareable record of a finished job: manifest summary, verification,
+    governance then and now, and an optional comparison and trace (no policy rows, paths
+    or credentials)."""
+    return _report.run_record(
+        job_id, store=store, register=register, comparison=comparison, trace=trace
+    )
+
+
+def split_job(
+    config: str | Path,
+    *,
+    store: str | Path | None = None,
+    root: str | Path | None = None,
+    blocks_per_shard: int = 8,
+    paths_per_shard: int | None = None,
+    stale_after: float | None = None,
+) -> JobShards:
+    """Validate a Valuation run file and create a job split into shards, projecting nothing.
+
+    Each product's book is cut into ranges of `blocks_per_shard` logical blocks of 1,024
+    policies, and its paths into ranges of `paths_per_shard` (default: every path at once).
+    Run `work_job` in one or more processes, then `combine_job`."""
+    return _jobs.split(
+        config,
+        store=store,
+        root=root,
+        blocks_per_shard=blocks_per_shard,
+        paths_per_shard=paths_per_shard,
+        stale_after=stale_after,
+    )
+
+
+def work_job(
+    job_id: str,
+    *,
+    store: str | Path | None = None,
+    processes: int = 1,
+    shards: Sequence[str] | None = None,
+    max_shards: int | None = None,
+    progress: Callable[[dict[str, Any]], None] | None = None,
+) -> JobShards:
+    """Compute the shards of a split job that no other worker is computing; with
+    `processes` above one, in that many local worker processes. `shards` restricts this
+    worker to those shard IDs in that order; `max_shards` stops it after that many. A shard
+    whose worker died is computed again; a second result is kept only if byte-identical."""
+    return _jobs.work(
+        job_id,
+        store=store,
+        processes=processes,
+        shards=shards,
+        limit=max_shards,
+        progress=progress,
+    )
+
+
+def job_shards(job_id: str, *, store: str | Path | None = None) -> JobShards:
+    """A split job's state and the state of each shard."""
+    return _jobs.shards_status(job_id, store=store)
+
+
+def combine_job(
+    job_id: str,
+    *,
+    store: str | Path | None = None,
+    qualification: str | Path | None = None,
+    progress: Callable[[dict[str, Any]], None] | None = None,
+) -> JobStatus:
+    """Combine a split job's shards into its published, typed results: the bytes the job
+    would have written in one process. Raises JobError, leaving the job queued, while a shard
+    is missing, lost, conflicting or from an unqualified mixed environment; `qualification`
+    names a record accepting mixed environments."""
+    return _jobs.combine(job_id, store=store, qualification=qualification, progress=progress)

@@ -80,18 +80,21 @@ def emit_product(
     bases: tuple[str, ...],
     device: str = "cpu",
     outputs: Iterable[tuple[str, str | None]] | None = None,
+    driver: str = "local",
 ) -> Emitted:
     """Check, schedule and emit `definition`, and hash the source into its identity.
 
     `outputs` restricts the kernel to those column keys and what they read (see
     `avk.model.compiler.restrict`); a restricted kernel has its own source and identity.
+    `driver` selects the driver (`avk.model.emit.numba_cpu.DRIVERS`); the `reference`
+    driver is the test oracle for the default one.
     """
     if device not in DEVICES:
         raise ValueError(f"device {device!r} is not available in this release")
     ir = build_ir(definition, bases=bases)
     if outputs is not None:
         ir = restrict(ir, outputs)
-    source, layout = numba_cpu.emit(ir)
+    source, layout = numba_cpu.emit(ir, driver=driver)
     identity = hashlib.sha256(
         "\n".join((source, EMITTER, numba.__version__, target(device))).encode()
     ).hexdigest()
@@ -171,10 +174,12 @@ def compile_product(
     bases: tuple[str, ...],
     device: str = "cpu",
     outputs: Iterable[tuple[str, str | None]] | None = None,
+    driver: str = "local",
 ) -> Kernel:
     """Check, schedule, emit and compile `definition` on `bases` for `device`, through the
-    disk cache; `outputs` restricts it to those columns and their dependencies."""
-    emitted = emit_product(definition, bases=bases, device=device, outputs=outputs)
+    disk cache; `outputs` restricts it to those columns and their dependencies, and `driver`
+    selects the driver (see `emit_product`)."""
+    emitted = emit_product(definition, bases=bases, device=device, outputs=outputs, driver=driver)
     ir, layout, identity = emitted.ir, emitted.layout, emitted.identity
     started = time.perf_counter()
     path = _module_file(ir.code, identity, emitted.source)

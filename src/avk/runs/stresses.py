@@ -15,6 +15,8 @@ from avk.runtime.progress import fingerprint
 
 EXPENSE_KEYS = {"Expense_Method", "Expense_Discount_Rate"}
 METHODS = ("revaluation", "mass_lapse", "catastrophe")
+# Run types that project capital from a stress set.
+CAPITAL_RUN_TYPES = ("StressCapital", "TechnicalProvisions")
 CLEAN_METHODS = {"mass lapse": "mass_lapse", "catastrophe": "catastrophe"}
 
 
@@ -127,12 +129,12 @@ def _factor(item: dict[str, Any], ordinary: dict[str, Any], method: str, risk: s
 
 
 def load_stresses(cfg: RunConfig, root: Path) -> tuple[RunConfig, tuple[Stress, ...]]:
-    if cfg.run_type != "StressCapital":
+    if cfg.run_type not in CAPITAL_RUN_TYPES:
         if cfg.stress_set is not None:
-            raise ConfigError("Stress_Set requires Run_Type StressCapital")
+            raise ConfigError("Stress_Set requires Run_Type StressCapital or TechnicalProvisions")
         return cfg, ()
     if cfg.stress_set is None or cfg.cases is not None:
-        raise ConfigError("StressCapital needs Stress_Set and cannot also supply Cases")
+        raise ConfigError(f"{cfg.run_type} needs Stress_Set and cannot also supply Cases")
     raw = _read(cfg, root)
     settings = raw.get("Settings", {})
     if not isinstance(settings, dict):
