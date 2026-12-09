@@ -18,4 +18,8 @@ and the [saved demo guide](docs/developer/saved-demo.md).
 Run the [project checks](CLAUDE.md#checks) and include their results when you
 submit your change. Regenerate reference pages with
 `uv run python scripts/generate_reference.py` when a documented contract changes.
-The default suite and installed-wheel check run on Linux and Windows.
+GitHub checks a pull request on Linux only, with every test except the heavy
+ones listed in `tests/heavy_tests.txt` (`uv run pytest -m heavy` runs just those).
+The complete suite, the installed-wheel check and Windows run when a maintainer
+starts the workflow from the Actions tab. Run the complete suite locally before
+asking for review, and add a test that takes 3 s or more to `tests/heavy_tests.txt`.
