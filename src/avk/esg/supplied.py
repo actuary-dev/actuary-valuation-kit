@@ -8,6 +8,13 @@ the measure (`real_world`, `risk_neutral` or `deterministic`); there is no defau
 An optional numeric `Weight` column gives each scenario's probability in every month.
 Without it, scenarios are equally weighted. Paths are processed in scenario-number order.
 The optional `avk.central_id` Parquet metadata identifies one of those paths.
+The optional `avk.measure` metadata labels the measure the paths were built under. A
+`real_world` or `risk_neutral` label must match `Measure`; a `deterministic` path may be
+read under any measure.
+
+The file is read in path tiles: the key columns first, then each variable for a range of
+scenario numbers at a time (at most about `INGEST_BYTES` of rows), so the whole file never
+sits in memory as one frame; its digest is computed from a stream.
 """
 
 import hashlib
@@ -31,6 +38,9 @@ KEYS = ("Scenario", "Seed", "Month")
 WEIGHT = "Weight"
 MEASURES = ("real_world", "risk_neutral", "deterministic")
 CENTRAL_ID_METADATA = "avk.central_id"
+MEASURE_METADATA = "avk.measure"
+# Most bytes of scenario rows (number, month and one variable) read at once.
+INGEST_BYTES = 64 * 2**20
 
 
 def validate_weights(weights: npt.NDArray[np.float64], where: str) -> None:
@@ -41,6 +51,14 @@ def validate_weights(weights: npt.NDArray[np.float64], where: str) -> None:
     ):
         raise InputError(
             f"{where}: scenario Weight values must be finite, in [0, 1] and sum to one"
+        )
+
+
+def validate_measure(label: str | None, measure: str, where: str) -> None:
+    """A file labelled with a stochastic measure is read only under that measure."""
+    if label not in (None, "deterministic", measure):
+        raise InputError(
+            f"{where}: the paths were generated under {label}, but Settings name {measure}"
         )
 
 
@@ -82,16 +100,22 @@ class SuppliedScenarios(EconomicScenarioGenerator):
 
     def generate(self, curves: Mapping[str, InterestCurveAssumption], horizon: int) -> ScenarioSet:
         try:
-            fingerprint(self.path)
-            frame = pl.read_parquet(self.path)
-            central_id = pl.read_parquet_metadata(self.path).get(CENTRAL_ID_METADATA)
+            with self.path.open("rb") as stream:
+                digest = hashlib.file_digest(stream, "sha256").hexdigest()
+            fingerprint(self.path, digest)
+            columns = pl.read_parquet_schema(self.path)
+            metadata = pl.read_parquet_metadata(self.path)
+            central_id = metadata.get(CENTRAL_ID_METADATA)
+            keys = [*KEYS, *((WEIGHT,) if WEIGHT in columns else ())]
+            frame = pl.read_parquet(self.path, columns=[key for key in keys if key in columns])
         except (OSError, pl.exceptions.PolarsError) as exc:
             raise InputError(f"Cannot read the scenario file {self.path}: {exc}") from exc
         where = f"Scenario file {self.path}"
-        missing = sorted(set((*KEYS, *self.names)) - set(frame.columns))
+        validate_measure(metadata.get(MEASURE_METADATA), self.measure, where)
+        missing = sorted(set((*KEYS, *self.names)) - set(columns))
         if missing:
             raise InputError(f"{where}: missing columns {missing}")
-        extra = sorted(set(frame.columns) - set((*KEYS, WEIGHT, *self.names)))
+        extra = sorted(set(columns) - set((*KEYS, WEIGHT, *self.names)))
         if extra:
             raise InputError(f"{where}: unknown scenario variables {extra}")
         for key in KEYS:
@@ -117,20 +141,25 @@ class SuppliedScenarios(EconomicScenarioGenerator):
             validate_weights(weights, where)
             if not (by_month == weights[:, None]).all():
                 raise InputError(f"{where}: a scenario's Weight must be the same in every month")
-        validate_values(frame, self.variables, where)
+        ordered = numbers.to_list()
+        del frame
         variables = {}
-        for name in self.names:
-            values = frame[name].cast(pl.Float64).to_numpy()
-            if not np.isfinite(values).all():
-                raise InputError(f"{where}: {name} must be finite in every row")
-            variables[name] = values.reshape(len(numbers), horizon)
-        ids = tuple(str(number) for number in numbers.to_list())
+        for variable in self.variables:
+            values = np.empty((len(ordered), horizon))
+            for lo, hi in _path_ranges(len(ordered), horizon):
+                tile = self._read_paths(variable.name, ordered[lo], ordered[hi - 1])
+                validate_values(tile, (variable,), where)
+                block = tile[variable.name].cast(pl.Float64).to_numpy()
+                if not np.isfinite(block).all():
+                    raise InputError(f"{where}: {variable.name} must be finite in every row")
+                values[lo:hi] = block.reshape(hi - lo, horizon)
+            variables[variable.name] = values
+        ids = tuple(str(number) for number in ordered)
         central = {}
         if central_id is not None:
             if central_id not in ids:
                 raise InputError(f"{where}: central scenario {central_id!r} is missing")
             central = {"central_id": central_id}
-        digest = hashlib.sha256(self.path.read_bytes()).hexdigest()
         return ScenarioSet(
             variables,
             ids,
@@ -139,3 +168,22 @@ class SuppliedScenarios(EconomicScenarioGenerator):
             {"source": "parquet", "path": str(self.path), "sha256": digest, **central},
             tuple(int(seed[0]) for seed in seeds["Seed"].to_list()),
         )
+
+    def _read_paths(self, name: str, first: int, last: int) -> pl.DataFrame:
+        """The rows of scenarios numbered `first` to `last`, in scenario and month order."""
+        try:
+            return (
+                pl.scan_parquet(self.path)
+                .select("Scenario", "Month", name)
+                .filter(pl.col("Scenario").is_between(first, last))
+                .collect()
+                .sort("Scenario", "Month")
+            )
+        except (OSError, pl.exceptions.PolarsError) as exc:
+            raise InputError(f"Cannot read the scenario file {self.path}: {exc}") from exc
+
+
+def _path_ranges(paths: int, horizon: int) -> list[tuple[int, int]]:
+    """Consecutive ranges of path positions, each read at once within `INGEST_BYTES`."""
+    size = max(1, INGEST_BYTES // max(1, 24 * horizon))
+    return [(lo, min(paths, lo + size)) for lo in range(0, paths, size)]

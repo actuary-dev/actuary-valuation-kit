@@ -19,9 +19,7 @@ from avk.model.measures.stress import (
     Array,
     combine,
     cost_and_pv,
-    immediate,
     operational,
-    revaluation,
     stress_modules,
 )
 from avk.outputs.names import file_name
@@ -33,8 +31,11 @@ from avk.runs.cases import case_parameters
 from avk.runs.check import CheckReport, check, run_factory
 from avk.runs.compile import product_ir, product_kernel
 from avk.runs.context import RunContext, RunResult
+from avk.runs.measurement import declare_run, risk_capital
 from avk.runs.registry import RunType
-from avk.runs.valuation import _label, _write_dumps
+from avk.runs.stages import clocked, projected, stage
+from avk.runs.valuation import _write_dumps
+from avk.runs.valuation import kernel_label as _label
 from avk.runtime.errors import ConfigError, OutputError
 
 # Policy grids held at once by a capital run (base sources plus each revaluation's BEL).
@@ -108,8 +109,9 @@ def _lower_batch(
     report: CheckReport, kernel: Kernel, parameters: Mapping[str, float | Array], lo: int, hi: int
 ) -> KernelInputs:
     assert report.points is not None and report.scenarios is not None
-    points = ModelPoints(report.points.frame.slice(lo, hi - lo), report.points.fields)
-    return lower(report.contexts, points, report.scenarios, kernel, parameters)
+    with stage("lowering"):
+        points = ModelPoints(report.points.frame.slice(lo, hi - lo), report.points.fields)
+        return lower(report.contexts, points, report.scenarios, kernel, parameters)
 
 
 def _columns(kernel: Kernel, factory: ProductFactory, combined: bool) -> dict[str, str]:
@@ -170,14 +172,16 @@ def _grids(
         if recorder is not None:
             recorder.add(replace(batch, start=batch.start + offset, stop=batch.stop + offset))
 
-    project(
-        kernel,
-        inputs,
-        OutputRequest(
-            grids=tuple(names.values()), batch_size=batch_size, diagnostics=recorder is not None
-        ),
-        on_batch=receive,
-    )
+    with stage("projection"):
+        projected(kernel.identity, inputs.policies)
+        project(
+            kernel,
+            inputs,
+            OutputRequest(
+                grids=tuple(names.values()), batch_size=batch_size, diagnostics=recorder is not None
+            ),
+            on_batch=receive,
+        )
     return grids
 
 
@@ -186,8 +190,15 @@ class StressCapital(RunType):
     parameters = MappingProxyType({"mask_step0_reserve": 0.0})
 
     def execute(self, ctx: RunContext) -> RunResult:
+        with clocked() as clock:
+            result = self._execute(ctx)
+        return replace(result, timings={**result.timings, **clock.timings()})
+
+    def _execute(self, ctx: RunContext) -> RunResult:
         begun = time.perf_counter()
-        report = check(ctx.config, root=ctx.root, dump_inputs=ctx.diagnostics)
+        with stage("validation"):
+            report = check(ctx.config, root=ctx.root, dump_inputs=ctx.diagnostics)
+        declare_run("Stress capital", report, ("Product",))
         products = report.products or {ctx.config.products_to_run[0]: report}
         if ctx.write_policy_capital and (
             len(products) != 1
@@ -436,62 +447,49 @@ class StressCapital(RunType):
             inforce = grid["lives_end"]
             if code.endswith("_RIDER"):
                 inforce = inforce + grid["maturities"] + grid.get("claim_stock", 0.0)
-            capital: dict[str, Array] = {}
-            for stress, case in zip(report.stresses, report.cases, strict=True):
-                if stress.method == "mass_lapse":
-                    assert stress.factor is not None
-                    values = immediate(
-                        grid.get("sv", np.zeros_like(inforce)),
-                        grid["bel_pp"],
-                        inforce,
-                        stress.factor,
-                    )
-                elif stress.method == "catastrophe":
-                    assert stress.factor is not None
-                    values = immediate(
-                        grid["sum_assured"] - grid["reins_sum_assured"],
-                        grid["bel_pp"],
-                        inforce,
-                        stress.factor,
-                    )
-                else:
-                    values = revaluation(grid["bel_pp"], chunk_shocked[case.name][rows], inforce)
-                capital[stress.risk] = (
-                    np.maximum(capital[stress.risk], values) if stress.risk in capital else values
+            with stage("measurement"):
+                capital = risk_capital(
+                    report.stresses,
+                    report.cases,
+                    grid,
+                    grid["bel_pp"],
+                    inforce,
+                    {name: chunk_shocked[name][rows] for name in revaluations},
+                    lapse=bool(lapse_risks),
                 )
-            if lapse_risks:
-                capital["lapse"] = np.maximum.reduce([capital[r] for r in lapse_risks])
-            by_module = stress_modules(capital, modules)
-            capital.update({f"module_{name}": value for name, value in by_module.items()})
-            measured: dict[str, Array] = {}
-            if settings is not None:
-                bel = -grid["bel"] if factory.capital_bel_sign == -1 else grid["bel"]
-                if settings.aggregation == "policy":
-                    combined = by_module if modules else capital
-                    measured.update(
-                        combine(
-                            np.stack([combined[r] for r in settings.labels], axis=-1),
-                            settings.correlation,
-                            settings.floor,
+                by_module = stress_modules(capital, modules)
+                capital.update({f"module_{name}": value for name, value in by_module.items()})
+                measured: dict[str, Array] = {}
+                if settings is not None:
+                    bel = -grid["bel"] if factory.capital_bel_sign == -1 else grid["bel"]
+                    if settings.aggregation == "policy":
+                        combined = by_module if modules else capital
+                        measured.update(
+                            combine(
+                                np.stack([combined[r] for r in settings.labels], axis=-1),
+                                settings.correlation,
+                                settings.floor,
+                            )
                         )
-                    )
-                    capital.update(_scope_measures(settings, by_module, measured["diversified"]))
-                    measured["operational"] = operational(
-                        grid["premium_income"],
-                        bel,
-                        settings.premium_charge,
-                        settings.bel_charge,
-                    )
-                    measured["total"] = measured["combined"] + measured["operational"]
-                    assert rates is not None
-                    measured.update(
-                        cost_and_pv(measured["total"], rates, settings.rate, settings.loading)
-                    )
-                else:
-                    portfolio_premiums = portfolio_premiums + np.nansum(
-                        grid["premium_income"], axis=0
-                    )
-                    portfolio_bel = portfolio_bel + np.nansum(bel, axis=0)
+                        capital.update(
+                            _scope_measures(settings, by_module, measured["diversified"])
+                        )
+                        measured["operational"] = operational(
+                            grid["premium_income"],
+                            bel,
+                            settings.premium_charge,
+                            settings.bel_charge,
+                        )
+                        measured["total"] = measured["combined"] + measured["operational"]
+                        assert rates is not None
+                        measured.update(
+                            cost_and_pv(measured["total"], rates, settings.rate, settings.loading)
+                        )
+                    else:
+                        portfolio_premiums = portfolio_premiums + np.nansum(
+                            grid["premium_income"], axis=0
+                        )
+                        portfolio_bel = portfolio_bel + np.nansum(bel, axis=0)
             ids = base.points.frame["Policy_Number"][lo:hi].cast(pl.String).to_numpy()
             # Undefined (0/0) expired-policy tails stay NaN in the policy grids, as in the old
             # model, and every reduction skips them. Those months carry no in-force, so the
@@ -531,34 +529,39 @@ class StressCapital(RunType):
             measures["total"] = measures["combined"] + measures["operational"]
             assert rates is not None
             measures.update(cost_and_pv(measures["total"], rates, settings.rate, settings.loading))
-        sink = CsvSink(ctx.output)
-        aggregate = sink.write_table(
-            file_name(code, "StressCapital", "aggregate_output"),
-            _capital_frame(totals, measures),
-        )
-        policy = pl.DataFrame(
-            {
-                "Policy_Number": base.points.frame["Policy_Number"],
-                **{f"capital_{r}": np.concatenate(v) for r, v in slices.items()},
-                **{METRICS[m]: np.concatenate(v) for m, v in measure_slices.items()},
-                **{f"liability_{name}": np.concatenate(v) for name, v in liabilities.items()},
-            }
-        )
-        seriatim = sink.write_table(file_name(code, "StressCapital", "seriatim_output"), policy)
-        files = [aggregate, seriatim]
-        if ctx.write_policy_capital:
-            assert factory.policy_capital_output is not None
-            files.append(
-                sink.write_table(
-                    factory.policy_capital_output,
-                    policy.select(
-                        "Policy_Number",
-                        pl.col("capital_diversified_nonfinancial").alias("Nonfinancial_Capital"),
-                        pl.col("capital_diversified_nonhedgeable").alias("Nonhedgeable_Capital"),
-                    ),
-                )
+        with stage("writing"):
+            sink = CsvSink(ctx.output)
+            aggregate = sink.write_table(
+                file_name(code, "StressCapital", "aggregate_output"),
+                _capital_frame(totals, measures),
             )
-        if ctx.diagnostics is not None:
-            for name, recorder in recorders.items():
-                _write_dumps(ctx.diagnostics / name / code, recorder.dumps())
+            policy = pl.DataFrame(
+                {
+                    "Policy_Number": base.points.frame["Policy_Number"],
+                    **{f"capital_{r}": np.concatenate(v) for r, v in slices.items()},
+                    **{METRICS[m]: np.concatenate(v) for m, v in measure_slices.items()},
+                    **{f"liability_{name}": np.concatenate(v) for name, v in liabilities.items()},
+                }
+            )
+            seriatim = sink.write_table(file_name(code, "StressCapital", "seriatim_output"), policy)
+            files = [aggregate, seriatim]
+            if ctx.write_policy_capital:
+                assert factory.policy_capital_output is not None
+                files.append(
+                    sink.write_table(
+                        factory.policy_capital_output,
+                        policy.select(
+                            "Policy_Number",
+                            pl.col("capital_diversified_nonfinancial").alias(
+                                "Nonfinancial_Capital"
+                            ),
+                            pl.col("capital_diversified_nonhedgeable").alias(
+                                "Nonhedgeable_Capital"
+                            ),
+                        ),
+                    )
+                )
+            if ctx.diagnostics is not None:
+                for name, recorder in recorders.items():
+                    _write_dumps(ctx.diagnostics / name / code, recorder.dumps())
         return files, _CapitalTotals(totals, measures, portfolio_premiums, portfolio_bel, rates)

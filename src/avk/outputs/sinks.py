@@ -5,6 +5,8 @@ NaN is written as an empty field. A stream writes its header once and appends ro
 batch, so a per-policy-month file never sits in memory whole.
 """
 
+import os
+import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -12,6 +14,7 @@ from typing import IO, Protocol
 
 import polars as pl
 
+from avk.outputs.typed import typed_for
 from avk.runtime.errors import OutputError
 
 
@@ -25,10 +28,12 @@ class Stream(Protocol):
 
 
 class CsvStream:
-    def __init__(self, handle: IO[bytes], path: Path) -> None:
+    def __init__(self, handle: IO[bytes], path: Path, companion: Stream | None = None) -> None:
         self.handle = handle
         self.path = path
         self.columns: list[str] | None = None
+        # A typed copy receiving the same frames (see avk.outputs.typed); CSV bytes are unchanged.
+        self.companion = companion
 
     def append(self, frame: pl.DataFrame) -> None:
         if self.columns is not None and frame.columns != self.columns:
@@ -40,6 +45,73 @@ class CsvStream:
         except OSError as exc:
             raise OutputError(f"Cannot write {self.path}: {exc}") from exc
         self.columns = frame.columns
+        if self.companion is not None:
+            self.companion.append(frame)
+
+
+class PathFragments:
+    """A stream whose rows are grouped by path in ascending path order, whatever order the
+    paths' rows arrive in.
+
+    Rows of the path being written go straight to `stream`; rows of later paths are held as
+    ordered fragments of one temporary file, created only when first needed, and copied in
+    path order once `complete` says the earlier paths are finished. The temporary file never
+    holds more than the rows of the paths not yet written.
+    """
+
+    def __init__(self, stream: CsvStream) -> None:
+        self.stream = stream
+        self.current = 0
+        self.disk_high_water = 0
+        self._file: IO[bytes] | None = None
+        self._extents: dict[int, list[tuple[int, int]]] = {}
+
+    def append_path(self, path: int, frame: pl.DataFrame) -> None:
+        if path < self.current:
+            raise OutputError(
+                f"{self.stream.path}: rows of path {path} arrived after it was written"
+            )
+        if path == self.current:
+            self.stream.append(frame)
+            return
+        columns = self.stream.columns
+        if columns is not None and frame.columns != columns:
+            raise OutputError(f"{self.stream.path}: a batch changed the columns")
+        try:
+            if self._file is None:
+                self._file = tempfile.TemporaryFile()
+            self._file.seek(0, os.SEEK_END)
+            offset = self._file.tell()
+            _csv_ready(frame).write_csv(self._file, include_header=False, null_value="")
+            end = self._file.tell()
+        except OSError as exc:
+            raise OutputError(f"Cannot hold rows for {self.stream.path}: {exc}") from exc
+        self.disk_high_water = max(self.disk_high_water, end)
+        self._extents.setdefault(path, []).append((offset, end - offset))
+
+    def complete(self, stop: int) -> None:
+        """Every row of the paths below `stop` has arrived: write the held ones in order."""
+        try:
+            for path in range(self.current + 1, stop):
+                for offset, length in self._extents.pop(path, ()):
+                    if self._file is None or self.stream.columns is None:
+                        raise OutputError(f"{self.stream.path}: path {path} has no header row")
+                    self._file.seek(offset)
+                    while length:
+                        chunk = self._file.read(min(length, 2**20))
+                        self.stream.handle.write(chunk)
+                        length -= len(chunk)
+            if self._file is not None and not self._extents:
+                self._file.seek(0)
+                self._file.truncate()
+        except OSError as exc:
+            raise OutputError(f"Cannot write {self.stream.path}: {exc}") from exc
+        self.current = max(self.current, stop)
+
+    def close(self) -> None:
+        if self._file is not None:
+            self._file.close()
+            self._file = None
 
 
 class CsvSink:
@@ -59,10 +131,17 @@ class CsvSink:
     @contextmanager
     def open_stream(self, name: str) -> Iterator[CsvStream]:
         path = self.path(name)
+        typed = typed_for(path)
+        if typed is not None:
+            typed.checkpoint()
         try:
             self.folder.mkdir(parents=True, exist_ok=True)
             handle = path.open("wb")
         except OSError as exc:
             raise OutputError(f"Cannot write {path}: {exc}") from exc
         with handle:
-            yield CsvStream(handle, path)
+            if typed is None:
+                yield CsvStream(handle, path)
+            else:
+                with typed.open(name, path) as companion:
+                    yield CsvStream(handle, path, companion)

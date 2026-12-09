@@ -22,3 +22,7 @@ When settings fail validation, the record keeps the file's fingerprint and an em
 settings map. Errors, logs and records name each rejected field and the reason, never
 the rejected value, which may be a secret placed in the wrong field.
 Output folders should be unique per run; files in an existing folder are replaced.
+
+To audit a run's calculations rather than its record, write an
+[Excel replica workbook](excel-replica.md) from the same run file: its provenance repeats
+these fingerprints and the kernel identities.

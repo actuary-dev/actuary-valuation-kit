@@ -15,6 +15,20 @@ from pydantic import ValidationError
 ACTIVE: ContextVar["Audit | None"] = ContextVar("avk_audit", default=None)
 
 
+def replace_file(temporary: Path, path: Path, attempts: int = 100) -> None:
+    """Move a finished file into place. Windows refuses to replace a file while another
+    process has it open, as a monitor reading the run status briefly does: retry for about
+    a second before giving up."""
+    for attempt in range(attempts):
+        try:
+            temporary.replace(path)
+            return
+        except PermissionError:
+            if attempt == attempts - 1:
+                raise
+            time.sleep(0.01)
+
+
 def fingerprint(path: Path, digest: str | None = None) -> None:
     audit = ACTIVE.get()
     if audit is None:
@@ -97,7 +111,7 @@ class Audit(logging.Handler):
         path = self.output / name
         temporary = path.with_suffix(".tmp")
         temporary.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-        temporary.replace(path)
+        replace_file(temporary, path)
 
     def status(self, stage: str, *, notify: bool = True) -> None:
         state = {"status": self.record["status"], "stage": stage}

@@ -318,12 +318,12 @@ class TermCashflows(CaseShocks):
         return self.death_benefits(t) + self.surrender_benefits(t)
 
     def annualised_premium(self, t):
-        """The year's premium: the best-estimate instalment falling due, without its modal
-        loading, times the instalments a year (the seriatim file reads it at step 1, so a
-        month with no premium due, or past the payment term, shows 0)."""
-        return (
-            at_basis("be", self.premiums)(t) / self.modal_factor(t)
-        ) * self.policy.Premium_Frequency
+        """The annual premium represented by the instalment falling due for the opening lives.
+
+        Divide the best-estimate instalment by the modal factor (the instalment per unit of
+        annual premium). A month with no instalment due shows 0.
+        """
+        return at_basis("be", self.premiums)(t) / self.modal_factor(t)
 
 
 class Term(

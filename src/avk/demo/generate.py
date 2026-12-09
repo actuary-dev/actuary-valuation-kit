@@ -11,10 +11,23 @@ import numpy as np
 import polars as pl
 import yaml  # type: ignore[import-untyped]
 
-from avk.demo import participating, participating_book, unit_linked, unit_linked_book
+from avk.demo import (
+    deferred_annuity,
+    immediate_annuity,
+    participating,
+    participating_book,
+    savings,
+    unit_linked,
+    unit_linked_book,
+    universal_life,
+)
 from avk.demo.mortality import base_mortality
+from avk.products.immediate_annuity.bindings import CODE as ANNUITY_CODE
 from avk.products.participating.bindings import CODE as PAR_CODE
+from avk.products.savings.bindings import DEFERRED as DEFERRED_CODE
+from avk.products.savings.bindings import ENDOWMENT as SAVINGS_CODE
 from avk.products.unit_linked.bindings import CODE as UL_CODE
+from avk.products.universal_life.bindings import CODE as UNIVERSAL_LIFE_CODE
 from avk.runtime.errors import ConfigError
 
 PRODUCTS = (
@@ -404,6 +417,13 @@ def generate(folder: Path, product: str, count: int, seed: int, *, features: boo
         )
     if features:
         raise ConfigError("--features requires --product UNIT_LINKED")
+    if product == ANNUITY_CODE:
+        return immediate_annuity.generate_annuity(
+            folder,
+            count,
+            seed,
+            basis(folder / "basis", interest_years=immediate_annuity.HORIZON + 1),
+        )
     if product == PAR_CODE:
         return participating_book.generate_par(
             folder,
@@ -413,6 +433,43 @@ def generate(folder: Path, product: str, count: int, seed: int, *, features: boo
                 name: location
                 for name, location in basis(folder / "basis").items()
                 if name not in unit_linked.TABLES
+            },
+            HORIZON,
+        )
+    if product == DEFERRED_CODE:
+        return deferred_annuity.generate_deferred(
+            folder,
+            count,
+            seed,
+            {
+                name: location
+                for name, location in basis(
+                    folder / "basis", interest_years=deferred_annuity.HORIZON + 1
+                ).items()
+                if name not in unit_linked.TABLES and name not in participating.TABLES
+            },
+        )
+    if product == UNIVERSAL_LIFE_CODE:
+        return universal_life.generate_universal_life(
+            folder,
+            count,
+            seed,
+            {
+                name: location
+                for name, location in basis(folder / "basis").items()
+                if name not in unit_linked.TABLES and name not in participating.TABLES
+            },
+            HORIZON,
+        )
+    if product == SAVINGS_CODE:
+        return savings.generate_endowment(
+            folder,
+            count,
+            seed,
+            {
+                name: location
+                for name, location in basis(folder / "basis").items()
+                if name not in unit_linked.TABLES and name not in participating.TABLES
             },
             HORIZON,
         )
@@ -548,7 +605,19 @@ def _positive_count(raw: str) -> int:
 
 def add_generate_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("folder", type=Path)
-    parser.add_argument("--product", required=True, choices=(*PRODUCTS, UL_CODE, PAR_CODE))
+    parser.add_argument(
+        "--product",
+        required=True,
+        choices=(
+            *PRODUCTS,
+            UL_CODE,
+            PAR_CODE,
+            ANNUITY_CODE,
+            SAVINGS_CODE,
+            DEFERRED_CODE,
+            UNIVERSAL_LIFE_CODE,
+        ),
+    )
     parser.add_argument("--count", type=_positive_count, default=10000)
     parser.add_argument("--seed", type=int, default=209)
     parser.add_argument(

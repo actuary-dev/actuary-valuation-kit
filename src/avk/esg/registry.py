@@ -7,14 +7,18 @@ from avk.assumptions.context import ScenarioVariable
 from avk.esg.base import EconomicScenarioGenerator
 from avk.esg.deterministic import DeterministicCurveESG
 from avk.esg.multi_asset import MultiAssetLognormalESG
+from avk.esg.short_rate import HullWhiteRatesESG
 from avk.esg.supplied import SuppliedScenarios
 from avk.inputs.registry import Location
 from avk.runtime.errors import InputError
 
 DEFAULT = "DeterministicCurveESG"
-GENERATORS: dict[str, type[DeterministicCurveESG] | type[MultiAssetLognormalESG]] = {
+GENERATORS: dict[
+    str, type[DeterministicCurveESG] | type[MultiAssetLognormalESG] | type[HullWhiteRatesESG]
+] = {
     DEFAULT: DeterministicCurveESG,
     MultiAssetLognormalESG.__name__: MultiAssetLognormalESG,
+    HullWhiteRatesESG.__name__: HullWhiteRatesESG,
 }
 
 

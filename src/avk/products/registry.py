@@ -4,6 +4,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from datetime import date
 from importlib.metadata import entry_points
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
@@ -16,6 +17,7 @@ from avk.model.data import ScenarioSet, Table
 from avk.model.lang import Product
 from avk.outputs.grid_report import GridReport
 from avk.outputs.schema import OutputSchema
+from avk.products.capabilities import Capabilities, matrix_rows
 from avk.products.diagnostics import ProductDiagnostics
 from avk.runtime.errors import ConfigError
 
@@ -51,6 +53,9 @@ class ProductFactory(ABC):
     capital_step = 1
     capital_bel_sign = 1.0
     policy_capital_output: str | None = None
+    # Supported run modes and bases (`products/capabilities.py`); None keeps the product's
+    # own run-type checks.
+    capabilities: Capabilities | None = None
 
     def required_companions(self, tables: Mapping[str, Table]) -> tuple[str, ...]:
         """Companion input names after the run's assumptions have been loaded."""
@@ -164,6 +169,11 @@ class ProductFactory(ABC):
             if column in sources
         }
 
+    def table_rules(self) -> Mapping[str, tuple[Any, ...]]:
+        """Field rules (kind, allowed values, bounds, meaning) of keyed product tables, by
+        logical name, for editors; validation applies them independently."""
+        return {}
+
     def diagnostics(self) -> ProductDiagnostics:
         """Parity dumps; the default writes none."""
         return ProductDiagnostics()
@@ -191,17 +201,34 @@ class ProductRegistry:
     def codes(self) -> tuple[str, ...]:
         return tuple(sorted(self._factories))
 
+    def capability_matrix(self) -> pl.DataFrame:
+        """Product x run mode x basis: Supported is true or false where the product declares
+        its capabilities, null where it keeps its own run-type checks."""
+        return pl.DataFrame(
+            matrix_rows((code, self._factories[code].capabilities) for code in self.codes()),
+            schema={
+                "Product": pl.String,
+                "Run_Mode": pl.String,
+                "Basis": pl.String,
+                "Supported": pl.Boolean,
+            },
+            orient="row",
+        )
+
     @classmethod
     def default(cls) -> "ProductRegistry":
         from avk.products.credit_life.factory import CreditLifeFactory
+        from avk.products.immediate_annuity.factory import ImmediateAnnuityFactory
         from avk.products.participating.factory import ParticipatingFactory
         from avk.products.rider.factory import (
             AccidentalDeathFactory,
             CriticalIllnessFactory,
             DisabilityFactory,
         )
+        from avk.products.savings.factory import DeferredAnnuityFactory, NonparSavingsFactory
         from avk.products.term.factory import TermFactory
         from avk.products.unit_linked.factory import UnitLinkedFactory
+        from avk.products.universal_life.factory import UniversalLifeFactory
 
         registry = cls()
         registry.register(TermFactory())
@@ -211,6 +238,10 @@ class ProductRegistry:
         registry.register(CreditLifeFactory())
         registry.register(UnitLinkedFactory())
         registry.register(ParticipatingFactory())
+        registry.register(ImmediateAnnuityFactory())
+        registry.register(NonparSavingsFactory())
+        registry.register(DeferredAnnuityFactory())
+        registry.register(UniversalLifeFactory())
         for entry in entry_points(group="avk.products"):
             try:
                 loaded = entry.load()

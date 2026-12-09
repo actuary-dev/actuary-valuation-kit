@@ -1,0 +1,130 @@
+import { clsx, type ClassValue } from "clsx";
+import { twMerge } from "tailwind-merge";
+
+export const cn = (...inputs: ClassValue[]) => twMerge(clsx(inputs));
+
+const grouped = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 2, minimumFractionDigits: 2 });
+const whole = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 0 });
+
+/** Amounts with thousands separators; small or fractional values keep their precision. */
+export function fmtNumber(value: unknown, digits?: number): string {
+  if (value === null || value === undefined || value === "") return "–";
+  const number = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(number)) return String(value);
+  if (digits !== undefined)
+    return new Intl.NumberFormat("en-GB", { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(number);
+  const size = Math.abs(number);
+  if (size === 0) return "0";
+  if (Number.isInteger(number) && size < 1e15) return whole.format(number);
+  if (size >= 1000) return grouped.format(number);
+  if (size >= 1) return number.toLocaleString("en-GB", { maximumFractionDigits: 4 });
+  if (size >= 1e-4) return number.toLocaleString("en-GB", { maximumSignificantDigits: 6 });
+  return number.toExponential(4);
+}
+
+/** The exact stored value, for tooltips (shortest round-trip form). */
+export const exact = (value: unknown) => (value === null || value === undefined ? "" : String(value));
+
+/** What an editor cell shows: 15 significant digits, so 0.10500000000000001 reads 0.105.
+ * Editors compare typed text with this, so an untouched cell keeps its exact stored value. */
+export const shown = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? String(Number(value.toPrecision(15))) : exact(value));
+
+export function fmtCompact(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return "–";
+  const size = Math.abs(value);
+  if (size >= 1e9) return `${(value / 1e9).toFixed(2)}bn`;
+  if (size >= 1e6) return `${(value / 1e6).toFixed(2)}m`;
+  if (size >= 1e4) return `${(value / 1e3).toFixed(1)}k`;
+  return fmtNumber(value, size < 10 ? 4 : 2);
+}
+
+export function fmtPct(value: number | null | undefined, digits = 2): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return "–";
+  return `${value >= 0 ? "+" : ""}${value.toFixed(digits)}%`;
+}
+
+export function fmtBytes(size: number): string {
+  if (size < 1024) return `${size} B`;
+  if (size < 1024 ** 2) return `${(size / 1024).toFixed(1)} KB`;
+  return `${(size / 1024 ** 2).toFixed(1)} MB`;
+}
+
+export function fmtTime(stamp: string): string {
+  if (!stamp) return "";
+  const date = new Date(stamp);
+  return Number.isNaN(date.getTime()) ? stamp : date.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+}
+
+export function fmtSeconds(seconds: number): string {
+  if (!seconds) return "";
+  if (seconds < 60) return `${seconds.toFixed(1)} s`;
+  return `${Math.floor(seconds / 60)} min ${Math.round(seconds % 60)} s`;
+}
+
+/** Output column names into readable labels: cashflows_be_reserves_BE -> be reserves (BE). */
+export function columnLabel(name: string): string {
+  const basis = name.match(/_(reserving|BE|MC|mc|be)$/)?.[1];
+  let core = basis ? name.slice(0, -basis.length - 1) : name;
+  core = core.replace(/^(cashflows|decrements|MCEV|IFRS17)_/, "");
+  const text = core.replace(/_/g, " ");
+  return basis ? `${text} (${basis === "reserving" ? "reserving" : basis.toUpperCase()})` : text;
+}
+
+export const titleCase = (code: string) =>
+  code
+    .toLowerCase()
+    .split("_")
+    .map((word) => (word === "ifrs17" ? "IFRS 17" : word.charAt(0).toUpperCase() + word.slice(1)))
+    .join(" ");
+
+export function download(name: string, text: string, type = "text/csv") {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function toCsv(columns: string[], rows: unknown[][]): string {
+  const quote = (value: unknown) => {
+    const text = value === null || value === undefined ? "" : String(value);
+    return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  };
+  return [columns.map(quote).join(","), ...rows.map((row) => row.map(quote).join(","))].join("\n") + "\n";
+}
+
+/** A small CSV parser for pasted or uploaded tables (quotes, commas, CRLF). */
+export function parseCsv(text: string): { columns: string[]; rows: string[][] } {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = "";
+  let quoted = false;
+  const body = text.replace(/^﻿/, "");
+  for (let i = 0; i < body.length; i++) {
+    const char = body[i];
+    if (quoted) {
+      if (char === '"' && body[i + 1] === '"') {
+        field += '"';
+        i++;
+      } else if (char === '"') quoted = false;
+      else field += char;
+    } else if (char === '"') quoted = true;
+    else if (char === "," || char === "\t") {
+      row.push(field);
+      field = "";
+    } else if (char === "\n" || char === "\r") {
+      if (char === "\r" && body[i + 1] === "\n") i++;
+      row.push(field);
+      if (row.some((cell) => cell !== "")) rows.push(row);
+      row = [];
+      field = "";
+    } else field += char;
+  }
+  if (field !== "" || row.length) {
+    row.push(field);
+    if (row.some((cell) => cell !== "")) rows.push(row);
+  }
+  const [columns = [], ...data] = rows;
+  return { columns: columns.map((c) => c.trim()), rows: data };
+}

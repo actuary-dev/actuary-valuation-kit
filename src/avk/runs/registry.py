@@ -11,6 +11,7 @@ from typing import Any
 
 from avk.runs.config import RunConfig, load_run_config
 from avk.runs.context import RunContext, RunResult
+from avk.runs.run_file import lenient_setting
 from avk.runtime.errors import ConfigError
 from avk.runtime.progress import ACTIVE, Audit, fingerprint
 
@@ -54,6 +55,7 @@ class RunTypeRegistry:
     def default(cls) -> "RunTypeRegistry":
         from avk.runs.ifrs17 import IFRS17
         from avk.runs.stress_capital import StressCapital
+        from avk.runs.technical_provisions import TechnicalProvisions
         from avk.runs.valuation import Sensitivities, Valuation
 
         registry = cls()
@@ -61,6 +63,7 @@ class RunTypeRegistry:
         registry.register(Sensitivities())
         registry.register(StressCapital())
         registry.register(IFRS17())
+        registry.register(TechnicalProvisions())
         for entry in entry_points(group="avk.run_types"):
             try:
                 loaded = entry.load()
@@ -94,12 +97,12 @@ def _record_config_failure(
     except (ValueError, yaml.YAMLError):
         data = None
     data = data if isinstance(data, dict) else {}
-    destination = output if output is not None else data.get("Output_path", data.get("output_path"))
+    destination = output if output is not None else lenient_setting(data, "Output_path")
     if not isinstance(destination, (str, Path)):
         return
     try:
         try:
-            base = Path(root or data.get("root_folder") or Path.cwd()).resolve()
+            base = Path(root or lenient_setting(data, "root_folder") or Path.cwd()).resolve()
         except (TypeError, ValueError, OSError):
             base = None
         requested = Path(destination)

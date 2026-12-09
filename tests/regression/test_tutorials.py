@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-TUTORIALS = ("term", "return_of_premium", "table_format")
+TUTORIALS = ("term", "return_of_premium", "table_format", "job_replay", "sharded_job")
 NOTEBOOKS = ("valuation", "capital", "rollforward")
 
 
