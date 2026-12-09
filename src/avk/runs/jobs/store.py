@@ -320,6 +320,11 @@ class Claimable:
     shard_id: str | None = None
 
     def attempts(self) -> list[Attempt]:
+        """The claimed attempts, in order.
+
+        A folder becomes an attempt when its claim is written. One still being claimed, or
+        left by a worker that stopped before claiming (the next claim reuses its number), is
+        not an attempt: listing it would report the job interrupted while it starts."""
         folder = self.folder / "attempts"
         if not folder.is_dir():
             return []
@@ -328,7 +333,7 @@ class Claimable:
             for p in folder.iterdir()
             if p.is_dir() and p.name.startswith("a") and p.name[1:].isdigit()
         ]
-        return sorted(found, key=lambda a: a.number)
+        return sorted((a for a in found if a.claim_path.exists()), key=lambda a: a.number)
 
     def attempt(self, attempt_id: str) -> Attempt:
         return Attempt(self, attempt_id)

@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import ntpath
 import os
 import platform
 import re
@@ -66,7 +67,11 @@ class Scrubber:
             self.add(path, token)
 
     def add(self, path: str | Path, token: str) -> None:
-        text = os.path.abspath(path)
+        raw = os.fspath(path)
+        # A Windows path scrubbed on another system keeps its drive form: made absolute
+        # there it would become a relative path under the current folder and never match.
+        windows_elsewhere = ntpath.isabs(raw) and not os.path.isabs(raw)
+        text = ntpath.normpath(raw) if windows_elsewhere else os.path.abspath(raw)
         for variant in {text, text.replace("\\", "/"), text.replace("\\", "\\\\")}:
             self.known.setdefault(variant, token)
 

@@ -256,3 +256,19 @@ def test_detached_job_is_followed_to_its_terminal_state(book, tmp_path, capsys):
     assert main(["job", "status", submitted.job_id, "--wait", "--store", str(store)]) == 0
     assert f"job {submitted.job_id} succeeded (attempt a001)" in capsys.readouterr().out
     consistent(submitted.job_id, store)
+
+
+def test_attempt_being_claimed_does_not_interrupt_the_job(book, tmp_path, monkeypatch):
+    # A worker creates the attempt folder, then writes its claim: a status read between the
+    # two must not report the job interrupted (a waiting caller would stop there).
+    store = tmp_path / "store"
+    monkeypatch.setattr(service, "_spawn", lambda job: None)
+    submitted = submit_job(book, store=store, detach=True)
+    job = Job(store_folder(store), submitted.job_id)
+    (job.folder / "attempts" / "a001").mkdir(parents=True)
+    status = job_status(submitted.job_id, store=store)
+    assert status.state == "queued" and status.attempts == ()
+    finished = resume_job(submitted.job_id, store=store)
+    assert finished.state == "succeeded"
+    assert [a.attempt_id for a in finished.attempts] == ["a001"]
+    consistent(submitted.job_id, store)
