@@ -1,31 +1,65 @@
 name: Checks
 
+# Runner minutes are limited, so pull requests get a quick Linux check and the complete
+# suite runs on demand. Run every check locally before asking for review (CONTRIBUTING.md).
+#
+# - Pull request: Linux only; lint, format, types, import contracts, pytest without the
+#   heavy tests listed in tests/heavy_tests.txt, the generated-reference check and the build.
+#   Skipped when only documentation changes; a newer push cancels the run in progress.
+# - Manual run ("Run workflow" on the Actions tab): Linux and Windows, every test, the clean
+#   install check and the build.
 on:
-  push:
   pull_request:
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+  workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest", "windows-latest"]' || '["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 150 || 45 }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
         with:
           version: "0.12.19"
           python-version: "3.14"
+          enable-cache: true
+      # Compiled kernels and Numba's cache (AVK's default cache folder on each system). A
+      # source change starts a new entry from the newest earlier one, so unchanged kernels
+      # load instead of compiling.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/avk
+            ~/AppData/Local/avk/Cache
+          key: avk-kernels-${{ runner.os }}-${{ hashFiles('src/avk/**', 'uv.lock') }}
+          restore-keys: avk-kernels-${{ runner.os }}-
       - run: uv sync --locked --extra ui --extra sql --dev
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy
       - run: uv run lint-imports
-      - run: uv run pytest
+      - name: pytest (without heavy tests)
+        if: github.event_name != 'workflow_dispatch'
+        run: uv run pytest -m "not slow and not perf and not gpu and not sql and not excel and not heavy" --durations=15
+      - name: pytest (every test)
+        if: github.event_name == 'workflow_dispatch'
+        run: uv run pytest --durations=25
       - run: uv run python scripts/generate_reference.py --check
-      - run: uv run python scripts/check_clean_install.py
+      - name: clean install
+        if: github.event_name == 'workflow_dispatch'
+        run: uv run python scripts/check_clean_install.py
       - run: uv build
