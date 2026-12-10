@@ -4,7 +4,10 @@ Phase `run` regenerates each invented demo book with the engine's CLI and runs e
 has saved tables, through `avk.api.run`. Phase `verify` ingests each output folder into a run
 store (copying run_record.json, hashing every file, CSV to Parquet with identifier and text
 columns as text) and compares every ingested reporting table with its saved table under
-`avk.testing.parity`. Results go to a JSON report.
+`avk.testing.parity`. It also closes every IFRS 17 roll-forward and every identity of the
+semantic layer through the measure resolver, on the reproduced runs and on the saved demo.
+Results go to a JSON report. Phase `report` renders that report as the reproduction section
+of docs/m0-evidence.md (`--evidence`), so the evidence table is never typed by hand.
 
 Set AVK_CACHE_DIR to a persistent kernel cache: a cold UNIT_LINKED or PARTICIPATING kernel takes
 minutes to compile.
@@ -27,7 +30,10 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import BinaryIO
+from typing import TYPE_CHECKING, Any, BinaryIO
+
+if TYPE_CHECKING:
+    from avk_agents.catalog.run_store import RunStore
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 SAVED = REPOSITORY / "tests" / "saved" / "demo"
@@ -136,11 +142,12 @@ def verify_phase(work: Path, count: int, selected: list[str], store_root: Path, 
 
     engine = EngineBuild.from_checkout(REPOSITORY, work / "wheel")
     store = RunStore(store_root)
-    report: dict[str, object] = {
+    runs: list[dict[str, Any]] = []
+    report: dict[str, Any] = {
         "engine_build": engine.model_dump(),
         "count": count,
         "seed": SEED,
-        "runs": [],
+        "runs": runs,
     }
     failures = 0
     for product in selected:
@@ -170,7 +177,7 @@ def verify_phase(work: Path, count: int, selected: list[str], store_root: Path, 
                     }
                 )
                 failures += result.verdict == "different"
-            report["runs"].append(  # type: ignore[attr-defined]
+            runs.append(
                 {
                     "product": product,
                     "mode": mode,
@@ -181,18 +188,223 @@ def verify_phase(work: Path, count: int, selected: list[str], store_root: Path, 
                 }
             )
             print(product, mode, ref.run_id, [t["verdict"] for t in tables], flush=True)
+    checks_by_source = {
+        "reproduced": semantic_checks(store, [r["run_id"] for r in runs]),
+        "saved": saved_checks(work / "saved-store", count, selected),
+    }
+    report["checks"] = checks_by_source
+    for source, checks in checks_by_source.items():
+        failures += sum(not c["closes"] for c in checks["rollforward"])
+        failures += sum(not c["holds"] for c in checks["identities"])
+        print(source, "checks:", {k: len(v) for k, v in checks.items()}, flush=True)
     out.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return failures
 
 
+BALANCES = ("csm", "loss_component", "ri_csm", "loss_recovery_component")
+
+
+def semantic_checks(store: RunStore, run_ids: list[str]) -> dict[str, list[dict[str, object]]]:
+    """Every roll-forward balance and every applicable identity, on the Base case of each run,
+    through the measure resolver (the M0 exit criteria)."""
+    from avk_agents.catalog.duckdb_catalog import Catalog
+    from avk_agents.catalog.measures import Resolver
+    from avk_agents.semantic.registry import load
+
+    resolver = Resolver(Catalog(store))
+    rollforwards: list[dict[str, object]] = []
+    identities: list[dict[str, object]] = []
+    for run_id in run_ids:
+        ref = store.ref(run_id)
+        (product,) = ref.products
+        names = {table.name for table in store.files(run_id).tables}
+        if "IFRS17_rollforward" in names:
+            for balance in BALANCES:
+                waterfall = resolver.get_rollforward(run_id, balance)
+                rollforwards.append(
+                    {
+                        "product": product,
+                        "balance": balance,
+                        "rows": waterfall.rows,
+                        "max_row_residual": waterfall.max_row_residual,
+                        "max_residual": waterfall.max_residual,
+                        "allowed": max(g.allowed for g in waterfall.groups),
+                        "closes": waterfall.closes,
+                        "release_sign_holds": waterfall.release_sign_holds,
+                    }
+                )
+        for key, measure in sorted(load().measures.items()):
+            if not measure.identity or not measure.applies_to(product):
+                continue
+            if ref.run_type not in measure.run_types or "IFRS17_rollforward" in names:
+                continue
+            result = resolver.check_identity(run_id, key)
+            identities.append(
+                {
+                    "product": product,
+                    "run_id": run_id,
+                    "measure": key,
+                    "step": result.total.step,
+                    "residual": result.residual,
+                    "allowed": result.allowed,
+                    "holds": result.holds,
+                }
+            )
+    return {"rollforward": rollforwards, "identities": identities}
+
+
+def saved_checks(root: Path, count: int, selected: list[str]) -> dict[str, list[dict[str, object]]]:
+    """The same checks on the saved demo tables, catalogued as saved references."""
+    from avk_agents.catalog.ingest import ingest_saved
+    from avk_agents.catalog.run_store import RunStore
+
+    store = RunStore(root)
+    manifest = SAVED / "MANIFEST.json"
+    refs = [
+        ingest_saved(store, SAVED / str(count) / product / mode, manifest, REPOSITORY)
+        for product in selected
+        for mode in saved_modes(count, product)
+    ]
+    return semantic_checks(store, [ref.run_id for ref in refs])
+
+
+# Report --------------------------------------------------------------------------------------
+
+EVIDENCE_BEGIN = "<!-- BEGIN REPRODUCTION (scripts/reproduce_demo.py report; do not edit) -->"
+EVIDENCE_END = "<!-- END REPRODUCTION -->"
+
+
+def _seconds(work: Path) -> dict[tuple[str, str], float]:
+    """Engine seconds of each run, from the run phase's log (its last entry per run)."""
+    log = work / "timings.jsonl"
+    seconds: dict[tuple[str, str], float] = {}
+    if log.is_file():
+        for line in log.read_text(encoding="utf-8").splitlines():
+            entry = json.loads(line)
+            seconds[(entry["product"], entry["mode"])] = float(entry["seconds"])
+    return seconds
+
+
+def render_report(report: dict[str, Any], seconds: dict[tuple[str, str], float]) -> str:
+    """The reproduction section of docs/m0-evidence.md, from a verify report."""
+    runs = report["runs"]
+    tables = [t for r in runs for t in r["tables"]]
+    verdicts = {v: sum(t["verdict"] == v for t in tables) for v in VERDICTS}
+    engine = report["engine_build"]
+    lines = [
+        f"Engine build: version `{engine['version']}`, wheel SHA-256 `{engine['wheel_sha256']}`, "
+        f"commit `{engine['commit']}`. Books: {report['count']:,} invented policies per "
+        f"product, seed {report['seed']}.",
+        "",
+        f"Across the {len(runs)} runs and {len(tables)} tables: {verdicts['bitwise']} tables "
+        f"are bitwise equal, {verdicts['within_tolerance']} are within tolerance and "
+        f"{verdicts['different']} differ.",
+    ]
+    if seconds:
+        total = sum(seconds.get((r["product"], r["mode"]), 0.0) for r in runs)
+        lines.append(f"The run phase took {total:,.0f} s of engine time for these runs.")
+    lines += [
+        "",
+        "| Product | Mode | Run id | Seconds | Tables | Bitwise | Within tolerance | Different |",
+        "|---|---|---|---:|---:|---:|---:|---:|",
+    ]
+    for run in sorted(runs, key=lambda r: (r["product"], r["mode"])):
+        counts = [sum(t["verdict"] == v for t in run["tables"]) for v in VERDICTS]
+        took = seconds.get((run["product"], run["mode"]))
+        lines.append(
+            f"| {run['product']} | {run['mode']} | `{run['run_id']}` | "
+            f"{'' if took is None else f'{took:,.1f}'} | {len(run['tables'])} | "
+            + " | ".join(str(c) for c in counts)
+            + " |"
+        )
+    widest = sorted(
+        (
+            (stats["max_relative"], stats["max_scaled"], run["product"], run["mode"], t["table"], c)
+            for run in runs
+            for t in run["tables"]
+            for c, stats in t["columns_using_tolerance"].items()
+        ),
+        reverse=True,
+    )[:5]
+    if widest:
+        lines += [
+            "",
+            "Largest differences among the tables within tolerance (relative to the saved value, "
+            "and scaled by the column's largest magnitude):",
+            "",
+            "| Product | Mode | Table | Column | Max relative | Max scaled |",
+            "|---|---|---|---|---:|---:|",
+        ]
+        lines += [
+            f"| {p} | {m} | `{table}` | `{column}` | {rel:.3g} | {scaled:.3g} |"
+            for rel, scaled, p, m, table, column in widest
+        ]
+    for source in ("saved", "reproduced"):
+        checks = report.get("checks", {}).get(source)
+        if not checks:
+            continue
+        lines += [
+            "",
+            f"IFRS 17 roll-forwards, {source} runs (opening + movements = closing, per row and "
+            "per product, value class):",
+            "",
+            "| Product | Balance | Rows | Max row residual | Max product residual | Allowed "
+            "| Closes | Release sign holds |",
+            "|---|---|---:|---:|---:|---:|---|---|",
+        ]
+        lines += [
+            f"| {c['product']} | {c['balance']} | {c['rows']} | {c['max_row_residual']:.3g} | "
+            f"{c['max_residual']:.3g} | {c['allowed']:.3g} | {c['closes']} | "
+            f"{c['release_sign_holds']} |"
+            for c in checks["rollforward"]
+        ]
+        lines += [
+            "",
+            f"Identities of the semantic layer, {source} runs (Base case, value class):",
+            "",
+            "| Product | Measure | Step | Residual | Allowed | Holds |",
+            "|---|---|---:|---:|---:|---|",
+        ]
+        seen = set()
+        for c in sorted(checks["identities"], key=lambda c: (c["product"], c["measure"])):
+            # One row per product and measure (the Valuation run; Cases agree, see tests).
+            if (c["product"], c["measure"]) in seen:
+                continue
+            seen.add((c["product"], c["measure"]))
+            lines.append(
+                f"| {c['product']} | `{c['measure']}` | {c['step']} | {c['residual']:.3g} | "
+                f"{c['allowed']:.3g} | {c['holds']} |"
+            )
+    return "\n".join(lines) + "\n"
+
+
+VERDICTS = ("bitwise", "within_tolerance", "different")
+
+
+def report_phase(work: Path, report_path: Path, evidence: Path | None) -> None:
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    section = render_report(report, _seconds(work))
+    if evidence is None:
+        print(section, end="")
+        return
+    text = evidence.read_text(encoding="utf-8")
+    begin, end = text.index(EVIDENCE_BEGIN), text.index(EVIDENCE_END)
+    updated = text[: begin + len(EVIDENCE_BEGIN)] + "\n\n" + section + "\n" + text[end:]
+    evidence.write_bytes(updated.encode("utf-8"))
+    print(f"wrote the reproduction section of {evidence}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("phase", choices=["run", "verify"])
+    parser.add_argument("phase", choices=["run", "verify", "report"])
     parser.add_argument("work", type=Path, help="scratch folder for books and outputs")
     parser.add_argument("--count", type=int, default=10000)
     parser.add_argument("--products", nargs="+")
     parser.add_argument("--store", type=Path, help="run store root (verify)")
-    parser.add_argument("--report", type=Path, help="JSON report path (verify)")
+    parser.add_argument("--report", type=Path, help="JSON report path (verify, report)")
+    parser.add_argument(
+        "--evidence", type=Path, help="markdown file whose reproduction section to rewrite (report)"
+    )
     parser.add_argument(
         "--lock", type=Path, help="engine lock file taken around each engine run (run)"
     )
@@ -200,13 +412,15 @@ def main() -> None:
     if not os.environ.get("AVK_CACHE_DIR"):
         print("warning: AVK_CACHE_DIR is unset; kernels compile into the user cache", flush=True)
     selected = args.products or products(args.count)
+    report = args.report or args.work / "reproduction.json"
     if args.phase == "run":
         run_phase(args.work, args.count, selected, args.work / "timings.jsonl", args.lock)
-    else:
+    elif args.phase == "verify":
         store = args.store or args.work / "runstore"
-        report = args.report or args.work / "reproduction.json"
         failures = verify_phase(args.work, args.count, selected, store, report)
         raise SystemExit(1 if failures else 0)
+    else:
+        report_phase(args.work, report, args.evidence)
 
 
 if __name__ == "__main__":
