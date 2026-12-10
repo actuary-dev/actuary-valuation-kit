@@ -1,0 +1,10 @@
+- record_id: demo-change-001
+  subject: demo-ul-floor-change
+  kind: model_change
+  decision: noted
+  decided_by: Invented Demo Model Committee
+  effective_from: 2025-06-30
+  products: [UNIT_LINKED]
+  summary: >-
+    Invented demonstration record only. Recorded the separate zero and days-based
+    floors used to explain the general-fund reserve on the synthetic unit-linked book.

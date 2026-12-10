@@ -11,7 +11,7 @@ from typing import Any, Literal
 
 from pydantic import Field
 
-from .provenance import Frozen
+from .provenance import Frozen, Sha256
 
 AgentName = Literal["aoc", "cross_basis", "sensitivity", "data_analyst", "methodology"]
 ComputeClass = Literal["none", "light", "standard", "heavy"]
@@ -88,6 +88,7 @@ class AuditReport(Frozen):
     checks: tuple[AuditCheck, ...]
     caveats: tuple[str, ...] = ()
     attempt: int = 1
+    render_sha256: Sha256 | None = None  # audited draft and visible evidence/citation snapshot
 
 
 class Draft(Frozen):
@@ -123,6 +124,7 @@ class AnswerRecord(Frozen):
     verdict: Verdict | None
     markdown: str  # rendered answer, numbers filled by the renderer
     draft_sha256: str
+    draft: Draft | None = None  # the audited template retained for replay
     evidence_ids: tuple[str, ...]
     appendix: tuple[EvidenceAppendixRow, ...]
     citations: tuple[str, ...]
