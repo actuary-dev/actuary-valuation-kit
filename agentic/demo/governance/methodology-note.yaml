@@ -1,0 +1,10 @@
+record_id: demo-methodology-001
+subject: demo-reserve-floor-note
+kind: methodology_note
+decision: noted
+decided_by: Invented Demo Methodology Team
+effective_from: 2025-06-30
+products: [UNIT_LINKED]
+summary: >-
+  Invented methodology note for the synthetic book. Review the reserve floor at
+  policy level before interpreting its effect on an aggregate reserve movement.
