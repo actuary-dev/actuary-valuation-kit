@@ -13,11 +13,14 @@ minutes to compile.
 from __future__ import annotations
 
 import argparse
+import fcntl
 import json
 import os
 import subprocess
 import sys
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 REPOSITORY = Path(__file__).resolve().parents[2]
@@ -37,7 +40,23 @@ def avk_cli() -> str:
     return str(Path(sys.executable).with_name("avk"))
 
 
-def run_phase(work: Path, count: int, selected: list[str], log: Path) -> None:
+@contextmanager
+def engine_lock(path: Path | None) -> Iterator[None]:
+    """Hold the machine-wide engine lock (the same flock(2) lock `flock(1)` takes), if given."""
+    if path is None:
+        yield
+        return
+    with path.open("a") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
+
+
+def run_phase(work: Path, count: int, selected: list[str], log: Path, lock: Path | None) -> None:
+    """Run every saved mode, taking `lock` around each engine run so that other engine users
+    can interleave between runs instead of waiting for the whole reproduction."""
     from avk.api import run
 
     for product in selected:
@@ -50,12 +69,14 @@ def run_phase(work: Path, count: int, selected: list[str], log: Path) -> None:
             record = book / "output" / mode / "run_record.json"
             if record.is_file() and json.loads(record.read_text())["status"] == "completed":
                 continue
-            started = time.perf_counter()
-            result = run(book / f"{mode}.json")
+            with engine_lock(lock):
+                started = time.perf_counter()
+                result = run(book / f"{mode}.json")
+                seconds = round(time.perf_counter() - started, 1)
             entry = {
                 "product": product,
                 "mode": mode,
-                "seconds": round(time.perf_counter() - started, 1),
+                "seconds": seconds,
                 "kernels": {code: identity[:16] for code, identity in result.kernels.items()},
                 "cache_hits": dict(result.cache_hits),
                 "timings": dict(result.timings),
@@ -130,12 +151,15 @@ def main() -> None:
     parser.add_argument("--products", nargs="+")
     parser.add_argument("--store", type=Path, help="run store root (verify)")
     parser.add_argument("--report", type=Path, help="JSON report path (verify)")
+    parser.add_argument(
+        "--lock", type=Path, help="engine lock file taken around each engine run (run)"
+    )
     args = parser.parse_args()
     if not os.environ.get("AVK_CACHE_DIR"):
         print("warning: AVK_CACHE_DIR is unset; kernels compile into the user cache", flush=True)
     selected = args.products or products(args.count)
     if args.phase == "run":
-        run_phase(args.work, args.count, selected, args.work / "timings.jsonl")
+        run_phase(args.work, args.count, selected, args.work / "timings.jsonl", args.lock)
     else:
         store = args.store or args.work / "runstore"
         report = args.report or args.work / "reproduction.json"
