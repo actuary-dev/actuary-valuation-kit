@@ -133,8 +133,13 @@ class ModelFactory:
             except NotImplementedError:
                 runnable = None
             if runnable is not None:
-                result = await runnable.ainvoke(list(messages))
-                value = result if isinstance(result, schema) else schema.model_validate(result)
+                try:
+                    result = await runnable.ainvoke(list(messages))
+                    value = result if isinstance(result, schema) else schema.model_validate(result)
+                except (ValidationError, ValueError) as exc:  # parser errors are ValueErrors
+                    raise StructuredOutputError(
+                        f"structured output does not match {schema.__name__}"
+                    ) from exc
             else:
                 instruction = HumanMessage(
                     content="Reply with one JSON object only, matching this schema:\n"

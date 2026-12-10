@@ -13,6 +13,7 @@ from avk_agents.agents.checkpoint import memory_checkpointer
 from avk_agents.agents.fixtures.world import AT, DemoWorld, WorldGateway
 from avk_agents.agents.gateway import ToolGateway
 from avk_agents.agents.graph import build_graph
+from avk_agents.agents.interrupts import is_hitl, pending_from, resume_for
 from avk_agents.agents.models import ModelFactory
 from avk_agents.agents.runtime import AgentRuntime
 from avk_agents.agents.state import initial_state
@@ -39,15 +40,15 @@ def runtime(
 ) -> AgentRuntime:
     sink = events.append if events is not None else (lambda event: None)
     settings = Settings.from_env(home=tmp_path / "home")
-    return AgentRuntime(
-        gateway=gateway or WorldGateway(DemoWorld()),
-        ledger=InMemoryLedger(),
-        models=ModelFactory(provider="offline"),
-        settings=settings,
-        events=sink,
-        clock=lambda: AT,
-        **overrides,
-    )
+    fields: dict[str, Any] = {
+        "gateway": gateway or WorldGateway(DemoWorld()),
+        "ledger": InMemoryLedger(),
+        "models": ModelFactory(provider="offline"),
+        "settings": settings,
+        "events": sink,
+        "clock": lambda: AT,
+    }
+    return AgentRuntime(**{**fields, **overrides})
 
 
 Decide = Callable[[dict[str, Any]], dict[str, Any]]
@@ -100,9 +101,12 @@ async def ask(
         interrupts = result.get("__interrupt__") or []
         if not interrupts:
             break
-        value = dict(interrupts[0].value)
+        raw = interrupts[0].value
+        value = pending_from(raw, thread_id=thread_id, interrupt_id=interrupts[0].id)
         seen.append(value)
         reply = decide(value)
+        if is_hitl(raw):  # a specialist's human-in-the-loop middleware asks
+            reply = resume_for(raw, reply["decision"], choice=reply.get("value"))
         result = await graph.ainvoke(
             Command(resume={interrupts[0].id: reply} if len(interrupts) > 1 else reply),
             config,
