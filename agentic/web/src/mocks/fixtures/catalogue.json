@@ -1,0 +1,2394 @@
+{
+  "info": {
+    "version": "0.0.1",
+    "engine_version": "0.1.0",
+    "engine_build": "b8a89202c11fd59ab434e69f20bf2a72593daee3d74a14529635cc3952e33c5a",
+    "model_provider": "offline",
+    "models": {},
+    "servers": [
+      {
+        "name": "actuarial-data",
+        "version": "1.0.0",
+        "tools": [
+          "list_runs",
+          "get_measure",
+          "compare_runs",
+          "get_rollforward"
+        ],
+        "transport": "in_process"
+      },
+      {
+        "name": "valuation-engine",
+        "version": "1.0.0",
+        "tools": [
+          "get_job",
+          "estimate_cost",
+          "describe_capabilities"
+        ],
+        "transport": "in_process"
+      },
+      {
+        "name": "methodology-docs",
+        "version": "1.0.0",
+        "tools": [
+          "search_methodology",
+          "get_passage",
+          "explain_formula"
+        ],
+        "transport": "in_process"
+      }
+    ],
+    "runs": 8,
+    "capabilities": {
+      "products": {
+        "TERM": {
+          "run_types": [
+            "Valuation",
+            "Sensitivities",
+            "StressCapital",
+            "IFRS17",
+            "TechnicalProvisions"
+          ],
+          "native_cases": true,
+          "supported_shocks": [
+            "mortality",
+            "lapse",
+            "expense",
+            "inflation",
+            "interest"
+          ],
+          "bases": [
+            "reserving",
+            "be"
+          ],
+          "ifrs17_model": "GMM",
+          "capital_step": 1,
+          "seriatim_step": 0,
+          "case_impact_metrics": [
+            "cashflows_gross_reserve_pp_reserving",
+            "cashflows_net_reserve_pp_reserving",
+            "cashflows_be_reserves_BE",
+            "MCEV_bel_BE",
+            "MCEV_pvfp_BE",
+            "MCEV_pv_premium_BE",
+            "MCEV_fcc_BE",
+            "MCEV_ifrs_bel_BE",
+            "cashflows_required_solvency_capital_BE"
+          ]
+        },
+        "ACCIDENTAL_DEATH_RIDER": {
+          "run_types": [
+            "Valuation",
+            "Sensitivities",
+            "StressCapital",
+            "IFRS17",
+            "TechnicalProvisions"
+          ],
+          "native_cases": true,
+          "supported_shocks": [
+            "mortality",
+            "morbidity",
+            "lapse",
+            "expense",
+            "inflation",
+            "interest"
+          ],
+          "bases": [
+            "reserving",
+            "be"
+          ],
+          "ifrs17_model": "GMM",
+          "capital_step": 1,
+          "seriatim_step": 0,
+          "case_impact_metrics": [
+            "cashflows_gross_reserve_pp_reserving",
+            "cashflows_net_reserve_pp_reserving",
+            "cashflows_be_reserves_BE",
+            "MCEV_bel_BE",
+            "MCEV_pvfp_BE",
+            "MCEV_pv_premium_BE",
+            "MCEV_fcc_BE",
+            "MCEV_ifrs_bel_BE",
+            "cashflows_required_solvency_capital_BE"
+          ]
+        },
+        "CRITICAL_ILLNESS_RIDER": {
+          "run_types": [
+            "Valuation",
+            "Sensitivities",
+            "StressCapital",
+            "IFRS17",
+            "TechnicalProvisions"
+          ],
+          "native_cases": true,
+          "supported_shocks": [
+            "mortality",
+            "morbidity",
+            "lapse",
+            "expense",
+            "inflation",
+            "interest"
+          ],
+          "bases": [
+            "reserving",
+            "be"
+          ],
+          "ifrs17_model": "GMM",
+          "capital_step": 1,
+          "seriatim_step": 0,
+          "case_impact_metrics": [
+            "cashflows_gross_reserve_pp_reserving",
+            "cashflows_net_reserve_pp_reserving",
+            "cashflows_be_reserves_BE",
+            "MCEV_bel_BE",
+            "MCEV_pvfp_BE",
+            "MCEV_pv_premium_BE",
+            "MCEV_fcc_BE",
+            "MCEV_ifrs_bel_BE",
+            "cashflows_required_solvency_capital_BE"
+          ]
+        },
+        "DISABILITY_RIDER": {
+          "run_types": [
+            "Valuation",
+            "Sensitivities",
+            "StressCapital",
+            "IFRS17",
+            "TechnicalProvisions"
+          ],
+          "native_cases": true,
+          "supported_shocks": [
+            "mortality",
+            "morbidity",
+            "lapse",
+            "expense",
+            "inflation",
+            "interest"
+          ],
+          "bases": [
+            "reserving",
+            "be"
+          ],
+          "ifrs17_model": "GMM",
+          "capital_step": 1,
+          "seriatim_step": 0,
+          "case_impact_metrics": [
+            "cashflows_gross_reserve_pp_reserving",
+            "cashflows_net_reserve_pp_reserving",
+            "cashflows_be_reserves_BE",
+            "MCEV_bel_BE",
+            "MCEV_pvfp_BE",
+            "MCEV_pv_premium_BE",
+            "MCEV_fcc_BE",
+            "MCEV_ifrs_bel_BE",
+            "cashflows_required_solvency_capital_BE"
+          ]
+        },
+        "CREDIT_LIFE": {
+          "run_types": [
+            "Valuation",
+            "Sensitivities",
+            "StressCapital",
+            "IFRS17",
+            "TechnicalProvisions"
+          ],
+          "native_cases": true,
+          "supported_shocks": [
+            "mortality",
+            "lapse",
+            "expense",
+            "inflation",
+            "interest"
+          ],
+          "bases": [
+            "reserving",
+            "be"
+          ],
+          "ifrs17_model": "GMM",
+          "capital_step": 1,
+          "seriatim_step": 0,
+          "case_impact_metrics": [
+            "cashflows_gross_reserve_pp_reserving",
+            "cashflows_net_reserve_pp_reserving",
+            "cashflows_be_reserves_BE",
+            "MCEV_bel_BE",
+            "MCEV_pvfp_BE",
+            "MCEV_pv_premium_BE",
+            "MCEV_fcc_BE",
+            "MCEV_ifrs_bel_BE",
+            "cashflows_required_solvency_capital_BE"
+          ]
+        },
+        "UNIT_LINKED": {
+          "run_types": [
+            "Valuation",
+            "StressCapital",
+            "IFRS17"
+          ],
+          "native_cases": false,
+          "supported_shocks": [
+            "mortality",
+            "lapse",
+            "expense",
+            "inflation",
+            "interest",
+            "equity"
+          ],
+          "bases": [
+            "reserving",
+            "be",
+            "mc"
+          ],
+          "ifrs17_model": "VFA",
+          "capital_step": 1,
+          "seriatim_step": 0,
+          "case_impact_metrics": []
+        },
+        "PARTICIPATING": {
+          "run_types": [
+            "Valuation",
+            "Sensitivities",
+            "StressCapital",
+            "IFRS17"
+          ],
+          "native_cases": true,
+          "supported_shocks": [
+            "mortality",
+            "lapse",
+            "expense",
+            "inflation",
+            "interest",
+            "equity"
+          ],
+          "bases": [
+            "reserving",
+            "be",
+            "mc"
+          ],
+          "ifrs17_model": "VFA",
+          "capital_step": 0,
+          "seriatim_step": 0,
+          "case_impact_metrics": [
+            "cashflows_reserve_pp_reserving",
+            "cashflows_liability_pp_BE",
+            "cashflows_rsm_pp_BE",
+            "MCEV_vif_before_tvog_MC"
+          ]
+        },
+        "IMMEDIATE_ANNUITY": {
+          "run_types": [
+            "Valuation",
+            "Sensitivities"
+          ],
+          "native_cases": true,
+          "supported_shocks": [
+            "mortality",
+            "expense",
+            "inflation",
+            "interest"
+          ],
+          "bases": [
+            "reserving",
+            "be"
+          ],
+          "ifrs17_model": null,
+          "capital_step": null,
+          "seriatim_step": 0,
+          "case_impact_metrics": [
+            "cashflows_reserve_reserving",
+            "cashflows_reserve_BE"
+          ]
+        },
+        "NONPAR_SAVINGS": {
+          "run_types": [
+            "Valuation",
+            "Sensitivities"
+          ],
+          "native_cases": true,
+          "supported_shocks": [
+            "mortality",
+            "lapse",
+            "expense",
+            "inflation",
+            "interest"
+          ],
+          "bases": [
+            "reserving",
+            "be"
+          ],
+          "ifrs17_model": null,
+          "capital_step": null,
+          "seriatim_step": 0,
+          "case_impact_metrics": [
+            "cashflows_gross_reserve_pp_reserving",
+            "cashflows_net_reserve_pp_reserving",
+            "cashflows_be_reserves_BE",
+            "MCEV_bel_BE",
+            "MCEV_pvfp_BE",
+            "MCEV_pv_premium_BE",
+            "MCEV_fcc_BE",
+            "cashflows_required_solvency_capital_BE"
+          ]
+        },
+        "UNIVERSAL_LIFE": {
+          "run_types": [
+            "Valuation",
+            "Sensitivities"
+          ],
+          "native_cases": true,
+          "supported_shocks": [
+            "mortality",
+            "lapse",
+            "expense",
+            "inflation",
+            "interest"
+          ],
+          "bases": [
+            "reserving",
+            "be"
+          ],
+          "ifrs17_model": null,
+          "capital_step": null,
+          "seriatim_step": 0,
+          "case_impact_metrics": [
+            "cashflows_gross_reserve_pp_reserving",
+            "cashflows_net_reserve_pp_reserving",
+            "cashflows_be_reserves_BE",
+            "MCEV_bel_BE",
+            "MCEV_pvfp_BE",
+            "MCEV_pv_premium_BE",
+            "MCEV_fcc_BE",
+            "cashflows_required_solvency_capital_BE"
+          ]
+        },
+        "DEFERRED_ANNUITY": {
+          "run_types": [
+            "Valuation",
+            "Sensitivities"
+          ],
+          "native_cases": true,
+          "supported_shocks": [
+            "mortality",
+            "lapse",
+            "expense",
+            "inflation",
+            "interest"
+          ],
+          "bases": [
+            "reserving",
+            "be"
+          ],
+          "ifrs17_model": null,
+          "capital_step": null,
+          "seriatim_step": 0,
+          "case_impact_metrics": [
+            "cashflows_reserve_reserving",
+            "cashflows_reserve_BE"
+          ]
+        }
+      }
+    },
+    "user": {
+      "user_id": "demo-actuary",
+      "role": "requester"
+    }
+  },
+  "runs": [
+    {
+      "run_id": "run_b3504665927b4fc1",
+      "run_type": "Valuation",
+      "products": [
+        "UNIT_LINKED"
+      ],
+      "valuation_date": "2024-12-31",
+      "status": "completed",
+      "engine_version": "0.1.0",
+      "engine_build": "b8a89202c11fd59ab434e69f20bf2a72593daee3d74a14529635cc3952e33c5a",
+      "engine_commit": null,
+      "kernel_identities": {
+        "UNIT_LINKED": "85b569f04aaea9877cc7fc41cb68d4f76339b9d4195ad94217e6685d440e60d5"
+      },
+      "spec_sha256": "b3504665927b4fc10fa874e65b1467cf055340bd0a1c99076aa07c44c0fd6e44",
+      "config_sha256": "4e943de76544231cc9c61d91b6b8fc7e124b00fc54ded3e1b6232eb35a4cbcb7",
+      "assumption_set_id": "ul-demo-2024-12-31@1",
+      "inputs": [
+        {
+          "logical_name": "demo_curve",
+          "path": "assumptions/curve.csv",
+          "sha256": "dd82365333c66bc5f75e44411005fe3480fb9c3a4a6c702cff4247f5920ede5a"
+        }
+      ],
+      "cases": [
+        "Base"
+      ],
+      "stresses": [],
+      "purpose": "Opening official valuation",
+      "parent_run_ids": [],
+      "created_at": "2025-07-01T09:00:00Z"
+    },
+    {
+      "run_id": "run_827b4a523ff8f0c8",
+      "run_type": "Valuation",
+      "products": [
+        "UNIT_LINKED"
+      ],
+      "valuation_date": "2025-06-30",
+      "status": "completed",
+      "engine_version": "0.1.0",
+      "engine_build": "b8a89202c11fd59ab434e69f20bf2a72593daee3d74a14529635cc3952e33c5a",
+      "engine_commit": null,
+      "kernel_identities": {
+        "UNIT_LINKED": "85b569f04aaea9877cc7fc41cb68d4f76339b9d4195ad94217e6685d440e60d5"
+      },
+      "spec_sha256": "827b4a523ff8f0c8e77f0ae8f1f1633c3d4815f34c8aeefafc00cfeae965efe0",
+      "config_sha256": "a2f889a0c2e8d47932831a5ee41931b5b147799c00484fa342407c816cce7d56",
+      "assumption_set_id": "ul-demo-2025-06-30@1",
+      "inputs": [
+        {
+          "logical_name": "demo_curve",
+          "path": "assumptions/curve.csv",
+          "sha256": "8d3c1451564dacca293ea3abd3c43b7a38b258d004d6b0384aeb1ab0bf0014b4"
+        }
+      ],
+      "cases": [
+        "Base"
+      ],
+      "stresses": [],
+      "purpose": "Closing official valuation",
+      "parent_run_ids": [],
+      "created_at": "2025-07-01T09:00:00Z"
+    },
+    {
+      "run_id": "run_8e14aad8b9717d04",
+      "run_type": "IFRS17",
+      "products": [
+        "UNIT_LINKED"
+      ],
+      "valuation_date": "2025-06-30",
+      "status": "completed",
+      "engine_version": "0.1.0",
+      "engine_build": "b8a89202c11fd59ab434e69f20bf2a72593daee3d74a14529635cc3952e33c5a",
+      "engine_commit": null,
+      "kernel_identities": {
+        "UNIT_LINKED": "b03b63538006161e81afc88d0fe5fb137896b35d3a9b000d27dcbe87091f2036"
+      },
+      "spec_sha256": "8e14aad8b9717d04425a6cbbea5a116c077e805c3c36f749437b1ccb588e293a",
+      "config_sha256": "fc3c6d74b95b797bfa4f24dec37e524c7ff24d5668e64e5690423cd303fb7bab",
+      "assumption_set_id": "ul-demo-2025-06-30@1",
+      "inputs": [
+        {
+          "logical_name": "demo_curve",
+          "path": "assumptions/curve.csv",
+          "sha256": "8d3c1451564dacca293ea3abd3c43b7a38b258d004d6b0384aeb1ab0bf0014b4"
+        }
+      ],
+      "cases": [
+        "Base"
+      ],
+      "stresses": [],
+      "purpose": "Closing IFRS measurement",
+      "parent_run_ids": [],
+      "created_at": "2025-07-01T09:00:00Z"
+    },
+    {
+      "run_id": "run_2e87ec5215d0e118",
+      "run_type": "StressCapital",
+      "products": [
+        "UNIT_LINKED"
+      ],
+      "valuation_date": "2025-06-30",
+      "status": "completed",
+      "engine_version": "0.1.0",
+      "engine_build": "b8a89202c11fd59ab434e69f20bf2a72593daee3d74a14529635cc3952e33c5a",
+      "engine_commit": null,
+      "kernel_identities": {
+        "UNIT_LINKED": "821c483c1d15a91da04d9ce131006d8e4f272466f16179f07d4cb20d5cc97f64"
+      },
+      "spec_sha256": "2e87ec5215d0e11883e25770118cf4e258795bd3e1e1b7aaae4a83f860043347",
+      "config_sha256": "bf2dbcc553be6e04b225b1a605a155ea648b2de2a522832f18d757ade20a0540",
+      "assumption_set_id": "ul-demo-2025-06-30@1",
+      "inputs": [
+        {
+          "logical_name": "demo_curve",
+          "path": "assumptions/curve.csv",
+          "sha256": "8d3c1451564dacca293ea3abd3c43b7a38b258d004d6b0384aeb1ab0bf0014b4"
+        }
+      ],
+      "cases": [
+        "Base"
+      ],
+      "stresses": [],
+      "purpose": "Closing stress capital",
+      "parent_run_ids": [],
+      "created_at": "2025-07-01T09:00:00Z"
+    },
+    {
+      "run_id": "run_b28dc0c47246d11a",
+      "run_type": "IFRS17",
+      "products": [
+        "UNIT_LINKED"
+      ],
+      "valuation_date": "2024-12-31",
+      "status": "completed",
+      "engine_version": "0.1.0",
+      "engine_build": "b8a89202c11fd59ab434e69f20bf2a72593daee3d74a14529635cc3952e33c5a",
+      "engine_commit": null,
+      "kernel_identities": {
+        "UNIT_LINKED": "b03b63538006161e81afc88d0fe5fb137896b35d3a9b000d27dcbe87091f2036"
+      },
+      "spec_sha256": "b28dc0c47246d11a20203dff4f683e6a26206dabdad7d266d49efbdad6a8705d",
+      "config_sha256": "4072acd4f2b75173d26c32aac38fffb71c988b2c39cee4da58d2014298105513",
+      "assumption_set_id": "ul-demo-2024-12-31@1",
+      "inputs": [
+        {
+          "logical_name": "demo_curve",
+          "path": "assumptions/curve.csv",
+          "sha256": "dd82365333c66bc5f75e44411005fe3480fb9c3a4a6c702cff4247f5920ede5a"
+        }
+      ],
+      "cases": [
+        "Base"
+      ],
+      "stresses": [],
+      "purpose": "Opening IFRS measurement",
+      "parent_run_ids": [],
+      "created_at": "2025-07-01T09:00:00Z"
+    },
+    {
+      "run_id": "run_4f08eedfa96ffbff",
+      "run_type": "StressCapital",
+      "products": [
+        "UNIT_LINKED"
+      ],
+      "valuation_date": "2024-12-31",
+      "status": "completed",
+      "engine_version": "0.1.0",
+      "engine_build": "b8a89202c11fd59ab434e69f20bf2a72593daee3d74a14529635cc3952e33c5a",
+      "engine_commit": null,
+      "kernel_identities": {
+        "UNIT_LINKED": "821c483c1d15a91da04d9ce131006d8e4f272466f16179f07d4cb20d5cc97f64"
+      },
+      "spec_sha256": "4f08eedfa96ffbff86e46a9e72dbf6f970cddf9ba17ac38935c3ed859f804250",
+      "config_sha256": "327e39a1c6e294b5f2ecc3d0560b3b192f982baefc92f3e6a2bffb6219e93e8b",
+      "assumption_set_id": "ul-demo-2024-12-31@1",
+      "inputs": [
+        {
+          "logical_name": "demo_curve",
+          "path": "assumptions/curve.csv",
+          "sha256": "dd82365333c66bc5f75e44411005fe3480fb9c3a4a6c702cff4247f5920ede5a"
+        }
+      ],
+      "cases": [
+        "Base"
+      ],
+      "stresses": [],
+      "purpose": "Opening stress capital",
+      "parent_run_ids": [],
+      "created_at": "2025-07-01T09:00:00Z"
+    },
+    {
+      "run_id": "run_ae4011d267989cd2",
+      "run_type": "Valuation",
+      "products": [
+        "UNIT_LINKED"
+      ],
+      "valuation_date": "2025-06-30",
+      "status": "completed",
+      "engine_version": "0.1.0",
+      "engine_build": "b8a89202c11fd59ab434e69f20bf2a72593daee3d74a14529635cc3952e33c5a",
+      "engine_commit": null,
+      "kernel_identities": {
+        "UNIT_LINKED": "85b569f04aaea9877cc7fc41cb68d4f76339b9d4195ad94217e6685d440e60d5"
+      },
+      "spec_sha256": "ae4011d267989cd287d83d70ccb5f2319ec7387ab819eac151e7a73e53159928",
+      "config_sha256": "3047574c702f64dc3e881c0dbafec061ff3b1df9be0fd83b8e2a502f3832459c",
+      "assumption_set_id": "ul-demo-2025-06-30@1",
+      "inputs": [
+        {
+          "logical_name": "demo_curve",
+          "path": "assumptions/curve.csv",
+          "sha256": "e6bb2c910ab9ff320a85babe86193b40471ece49d8e34611b3208452b81fffdd"
+        }
+      ],
+      "cases": [
+        "Base"
+      ],
+      "stresses": [],
+      "purpose": "Interest down-shock valuation",
+      "parent_run_ids": [],
+      "created_at": "2025-07-01T09:00:00Z"
+    },
+    {
+      "run_id": "run_032027d1fc5fcad2",
+      "run_type": "Valuation",
+      "products": [
+        "UNIT_LINKED"
+      ],
+      "valuation_date": "2025-06-30",
+      "status": "completed",
+      "engine_version": "0.1.0",
+      "engine_build": "b8a89202c11fd59ab434e69f20bf2a72593daee3d74a14529635cc3952e33c5a",
+      "engine_commit": null,
+      "kernel_identities": {
+        "UNIT_LINKED": "85b569f04aaea9877cc7fc41cb68d4f76339b9d4195ad94217e6685d440e60d5"
+      },
+      "spec_sha256": "032027d1fc5fcad2a571037c226b36b65f0cb7885239bddc9a52e457859969af",
+      "config_sha256": "0d9565255b3b14d2b8f2550eb1b49b218800df0c43a279c2a552db2cd169a6cc",
+      "assumption_set_id": "ul-demo-2025-06-30@1",
+      "inputs": [
+        {
+          "logical_name": "demo_curve",
+          "path": "assumptions/curve.csv",
+          "sha256": "81bce9834142e29992d4fcf6904ad9bef3c243dc19ccfa7f33748055a9e19155"
+        }
+      ],
+      "cases": [
+        "Base"
+      ],
+      "stresses": [],
+      "purpose": "Interest up-shock valuation",
+      "parent_run_ids": [],
+      "created_at": "2025-07-01T09:00:00Z"
+    }
+  ],
+  "descriptions": [
+    {
+      "run_id": "run_b3504665927b4fc1",
+      "kind": "engine_run",
+      "run_type": "Valuation",
+      "products": [
+        "UNIT_LINKED"
+      ],
+      "valuation_date": "2024-12-31",
+      "status": "completed",
+      "tables": [
+        {
+          "name": "aggregate_output",
+          "view": "run_b3504665927b4fc1__aggregate_output",
+          "rows": 1,
+          "sha256": "ff65596e0959ddf46e15b1530b3bff1945deadae3835f6135fdc198b3f4ae9e1",
+          "columns": [
+            {
+              "name": "cashflows_total_reserve_reserving",
+              "dtype": "DOUBLE",
+              "tolerance_class": "value",
+              "unit": "currency",
+              "sign_convention": "liability_positive",
+              "measures": [
+                "ul.total_reserve"
+              ]
+            }
+          ]
+        }
+      ],
+      "settings": {
+        "template_id": "ul-demo-official@1",
+        "assumption_set_id": "ul-demo-2024-12-31@1"
+      }
+    },
+    {
+      "run_id": "run_827b4a523ff8f0c8",
+      "kind": "engine_run",
+      "run_type": "Valuation",
+      "products": [
+        "UNIT_LINKED"
+      ],
+      "valuation_date": "2025-06-30",
+      "status": "completed",
+      "tables": [
+        {
+          "name": "aggregate_output",
+          "view": "run_827b4a523ff8f0c8__aggregate_output",
+          "rows": 1,
+          "sha256": "bceb6246139478b217a3b01c09653dc56b7b827a435bfb34cda48ba87deeb929",
+          "columns": [
+            {
+              "name": "cashflows_total_reserve_reserving",
+              "dtype": "DOUBLE",
+              "tolerance_class": "value",
+              "unit": "currency",
+              "sign_convention": "liability_positive",
+              "measures": [
+                "ul.total_reserve"
+              ]
+            }
+          ]
+        }
+      ],
+      "settings": {
+        "template_id": "ul-demo-official@1",
+        "assumption_set_id": "ul-demo-2025-06-30@1"
+      }
+    },
+    {
+      "run_id": "run_8e14aad8b9717d04",
+      "kind": "engine_run",
+      "run_type": "IFRS17",
+      "products": [
+        "UNIT_LINKED"
+      ],
+      "valuation_date": "2025-06-30",
+      "status": "completed",
+      "tables": [
+        {
+          "name": "IFRS17_rollforward",
+          "view": "run_8e14aad8b9717d04__aggregate_output",
+          "rows": 1,
+          "sha256": "1f783df90151020503b9a675b4c169c2af64fd377b38893e2d54b6c647114b19",
+          "columns": [
+            {
+              "name": "csm_opening",
+              "dtype": "DOUBLE",
+              "tolerance_class": "value",
+              "unit": "currency",
+              "sign_convention": "csm_balance",
+              "measures": [
+                "ifrs.csm_bridge"
+              ]
+            },
+            {
+              "name": "csm_new_business",
+              "dtype": "DOUBLE",
+              "tolerance_class": "value",
+              "unit": "currency",
+              "sign_convention": "csm_balance",
+              "measures": [
+                "ifrs.csm_bridge"
+              ]
+            },
+            {
+              "name": "csm_interest",
+              "dtype": "DOUBLE",
+              "tolerance_class": "value",
+              "unit": "currency",
+              "sign_convention": "csm_balance",
+              "measures": [
+                "ifrs.csm_bridge"
+              ]
+            },
+            {
+              "name": "csm_experience",
+              "dtype": "DOUBLE",
+              "tolerance_class": "value",
+              "unit": "currency",
+              "sign_convention": "csm_balance",
+              "measures": [
+                "ifrs.csm_bridge"
+              ]
+            },
+            {
+              "name": "csm_assumptions",
+              "dtype": "DOUBLE",
+              "tolerance_class": "value",
+              "unit": "currency",
+              "sign_convention": "csm_balance",
+              "measures": [
+                "ifrs.csm_bridge"
+              ]
+            },
+            {
+              "name": "csm_release",
+              "dtype": "DOUBLE",
+              "tolerance_class": "value",
+              "unit": "currency",
+              "sign_convention": "csm_balance",
+              "measures": [
+                "ifrs.csm_bridge"
+              ]
+            },
+            {
+              "name": "csm_closing",
+              "dtype": "DOUBLE",
+              "tolerance_class": "value",
+              "unit": "currency",
+              "sign_convention": "csm_balance",
+              "measures": [
+                "ifrs.csm_bridge"
+              ]
+            },
+            {
+              "name": "bel_current",
+              "dtype": "DOUBLE",
+              "tolerance_class": "value",
+              "unit": "currency",
+              "sign_convention": "ifrs_bel",
+              "measures": [
+                "ifrs.bel_current"
+              ]
+            }
+          ]
+        }
+      ],
+      "settings": {
+        "template_id": "ul-demo-ifrs@1",
+        "assumption_set_id": "ul-demo-2025-06-30@1"
+      }
+    },
+    {
+      "run_id": "run_2e87ec5215d0e118",
+      "kind": "engine_run",
+      "run_type": "StressCapital",
+      "products": [
+        "UNIT_LINKED"
+      ],
+      "valuation_date": "2025-06-30",
+      "status": "completed",
+      "tables": [
+        {
+          "name": "aggregate_output",
+          "view": "run_2e87ec5215d0e118__aggregate_output",
+          "rows": 1,
+          "sha256": "ca76065bc13ebc8a936df26112226b9aa442ef8708db8ce3d173bf2124ed0634",
+          "columns": [
+            {
+              "name": "total_capital",
+              "dtype": "DOUBLE",
+              "tolerance_class": "value",
+              "unit": "currency",
+              "sign_convention": "capital_requirement",
+              "measures": [
+                "capital.total"
+              ]
+            }
+          ]
+        }
+      ],
+      "settings": {
+        "template_id": "ul-demo-capital@1",
+        "assumption_set_id": "ul-demo-2025-06-30@1"
+      }
+    },
+    {
+      "run_id": "run_b28dc0c47246d11a",
+      "kind": "engine_run",
+      "run_type": "IFRS17",
+      "products": [
+        "UNIT_LINKED"
+      ],
+      "valuation_date": "2024-12-31",
+      "status": "completed",
+      "tables": [
+        {
+          "name": "IFRS17_measurement",
+          "view": "run_b28dc0c47246d11a__aggregate_output",
+          "rows": 1,
+          "sha256": "fca9e77e2702ec45802eee6671635cfb557afd15abf0bd9928e6128acd0a0292",
+          "columns": [
+            {
+              "name": "bel_current",
+              "dtype": "DOUBLE",
+              "tolerance_class": "value",
+              "unit": "currency",
+              "sign_convention": "ifrs_bel",
+              "measures": [
+                "ifrs.bel_current"
+              ]
+            }
+          ]
+        }
+      ],
+      "settings": {
+        "template_id": "ul-demo-ifrs@1",
+        "assumption_set_id": "ul-demo-2024-12-31@1"
+      }
+    },
+    {
+      "run_id": "run_4f08eedfa96ffbff",
+      "kind": "engine_run",
+      "run_type": "StressCapital",
+      "products": [
+        "UNIT_LINKED"
+      ],
+      "valuation_date": "2024-12-31",
+      "status": "completed",
+      "tables": [
+        {
+          "name": "aggregate_output",
+          "view": "run_4f08eedfa96ffbff__aggregate_output",
+          "rows": 1,
+          "sha256": "0037d6413c242025b8ebb0949eb37594b276ad308a84701effef96e300df1d3b",
+          "columns": [
+            {
+              "name": "total_capital",
+              "dtype": "DOUBLE",
+              "tolerance_class": "value",
+              "unit": "currency",
+              "sign_convention": "capital_requirement",
+              "measures": [
+                "capital.total"
+              ]
+            }
+          ]
+        }
+      ],
+      "settings": {
+        "template_id": "ul-demo-capital@1",
+        "assumption_set_id": "ul-demo-2024-12-31@1"
+      }
+    },
+    {
+      "run_id": "run_ae4011d267989cd2",
+      "kind": "engine_run",
+      "run_type": "Valuation",
+      "products": [
+        "UNIT_LINKED"
+      ],
+      "valuation_date": "2025-06-30",
+      "status": "completed",
+      "tables": [
+        {
+          "name": "aggregate_output",
+          "view": "run_ae4011d267989cd2__aggregate_output",
+          "rows": 1,
+          "sha256": "36a7a100a1c45990a3de7747936cbb122068f5c1b555b9c976c473af9080c99e",
+          "columns": [
+            {
+              "name": "cashflows_total_reserve_reserving",
+              "dtype": "DOUBLE",
+              "tolerance_class": "value",
+              "unit": "currency",
+              "sign_convention": "liability_positive",
+              "measures": [
+                "ul.total_reserve"
+              ]
+            }
+          ]
+        }
+      ],
+      "settings": {
+        "template_id": "ul-demo-official@1",
+        "assumption_set_id": "ul-demo-2025-06-30@1"
+      }
+    },
+    {
+      "run_id": "run_032027d1fc5fcad2",
+      "kind": "engine_run",
+      "run_type": "Valuation",
+      "products": [
+        "UNIT_LINKED"
+      ],
+      "valuation_date": "2025-06-30",
+      "status": "completed",
+      "tables": [
+        {
+          "name": "aggregate_output",
+          "view": "run_032027d1fc5fcad2__aggregate_output",
+          "rows": 1,
+          "sha256": "fb1d53cc65c971e58cd547a01b5bafc76e1b9a7b85fe44d9a8de96ccc80cf412",
+          "columns": [
+            {
+              "name": "cashflows_total_reserve_reserving",
+              "dtype": "DOUBLE",
+              "tolerance_class": "value",
+              "unit": "currency",
+              "sign_convention": "liability_positive",
+              "measures": [
+                "ul.total_reserve"
+              ]
+            }
+          ]
+        }
+      ],
+      "settings": {
+        "template_id": "ul-demo-official@1",
+        "assumption_set_id": "ul-demo-2025-06-30@1"
+      }
+    }
+  ],
+  "measures": [
+    {
+      "key": "ul.total_reserve",
+      "kind": "column",
+      "label": "UL total reserve, reserving basis",
+      "products": [
+        "UNIT_LINKED"
+      ],
+      "run_types": [
+        "Valuation"
+      ],
+      "unit": "currency",
+      "sign": "liability_positive",
+      "aggregation": "sum",
+      "doc": "docs/products/unit-linked.md#reserves-and-floors",
+      "table": "{product}_{case}_aggregate_output",
+      "column": "cashflows_total_reserve_reserving",
+      "step": 1,
+      "basis": "reserving",
+      "identity": [
+        "ul.unit_reserve",
+        "ul.non_unit_reserve"
+      ],
+      "identity_subtract": [],
+      "function": null,
+      "inputs": [],
+      "numerator": null,
+      "denominator": null,
+      "balance": null,
+      "steps": [],
+      "group_keys": [],
+      "movement_sign": null,
+      "release_sign": null,
+      "note": null
+    },
+    {
+      "key": "ifrs.csm_bridge",
+      "kind": "bridge",
+      "label": "IFRS 17 CSM roll-forward",
+      "products": "any",
+      "run_types": [
+        "IFRS17"
+      ],
+      "unit": "currency",
+      "sign": "csm_balance",
+      "aggregation": "bridge",
+      "doc": "docs/output-conventions.md#capital-and-ifrs-group-tables",
+      "table": "IFRS17_rollforward",
+      "column": null,
+      "step": null,
+      "basis": "none",
+      "identity": [],
+      "identity_subtract": [],
+      "function": null,
+      "inputs": [],
+      "numerator": null,
+      "denominator": null,
+      "balance": "csm",
+      "steps": [
+        "opening",
+        "new_business",
+        "interest",
+        "experience",
+        "assumptions",
+        "release",
+        "closing"
+      ],
+      "group_keys": [
+        "Product",
+        "portfolio",
+        "cohort",
+        "profitability"
+      ],
+      "movement_sign": "signed_movement",
+      "release_sign": "negative_movement",
+      "note": null
+    },
+    {
+      "key": "ifrs.bel_current",
+      "kind": "column",
+      "label": "IFRS 17 BEL on the current curve, closing",
+      "products": "any",
+      "run_types": [
+        "IFRS17"
+      ],
+      "unit": "currency",
+      "sign": "ifrs_bel",
+      "aggregation": "sum",
+      "doc": "docs/output-conventions.md#dates-and-opening-reserves",
+      "table": "IFRS17_rollforward",
+      "column": "bel_current",
+      "step": null,
+      "basis": "ifrs_current",
+      "identity": [],
+      "identity_subtract": [],
+      "function": null,
+      "inputs": [],
+      "numerator": null,
+      "denominator": null,
+      "balance": null,
+      "steps": [],
+      "group_keys": [],
+      "movement_sign": null,
+      "release_sign": null,
+      "note": null
+    },
+    {
+      "key": "capital.total",
+      "kind": "column",
+      "label": "Total capital",
+      "products": "any",
+      "run_types": [
+        "StressCapital"
+      ],
+      "unit": "currency",
+      "sign": "capital_requirement",
+      "aggregation": "none",
+      "doc": "docs/output-conventions.md#capital-and-ifrs-group-tables",
+      "table": "{product}_StressCapital_aggregate_output",
+      "column": "total_capital",
+      "step": "capital_step",
+      "basis": "none",
+      "identity": [],
+      "identity_subtract": [],
+      "function": null,
+      "inputs": [],
+      "numerator": null,
+      "denominator": null,
+      "balance": null,
+      "steps": [],
+      "group_keys": [],
+      "movement_sign": null,
+      "release_sign": null,
+      "note": null
+    }
+  ],
+  "measure_values": [
+    {
+      "evidence_id": "ev_2f1be1a37905",
+      "label": "Opening statutory reserve",
+      "measure": "ul.total_reserve",
+      "basis": "reserving",
+      "step": 1,
+      "filters": {},
+      "unit": "currency",
+      "sign_convention": "liability_positive",
+      "shape": "scalar",
+      "value": 125000000.0,
+      "vector": null,
+      "table_ref": null,
+      "provenance": {
+        "run_ids": [
+          "run_b3504665927b4fc1"
+        ],
+        "source_files": [
+          {
+            "logical_name": "aggregate_output",
+            "path": "run_b3504665927b4fc1/aggregate.csv",
+            "sha256": "ff65596e0959ddf46e15b1530b3bff1945deadae3835f6135fdc198b3f4ae9e1"
+          }
+        ],
+        "query_sql": "SELECT sum(amount) FROM demo_aggregate WHERE measure = ?",
+        "query_sha256": "e55aa501eb0c677f6e35d3fbba8379ff7a49c66a803971339fbacea748575017",
+        "function": null,
+        "function_version": null,
+        "arguments_sha256": "163338dc0e2d3974c438b4dc009313f4c55ba7b3fd992db2ae76b8ac56e9c602",
+        "parents": [],
+        "arguments": {
+          "measure": "ul.total_reserve",
+          "label": "Opening statutory reserve"
+        },
+        "tool": "actuarial-data/get_measure@1.0.0",
+        "computed_at": "2025-07-01T09:00:00Z",
+        "result_sha256": "861bafc740c28c9fce8ac8af6fa7b731724b22139e232f53a0791e95d64bc80f"
+      }
+    },
+    {
+      "evidence_id": "ev_9bd25474e08b",
+      "label": "Closing statutory reserve",
+      "measure": "ul.total_reserve",
+      "basis": "reserving",
+      "step": 1,
+      "filters": {},
+      "unit": "currency",
+      "sign_convention": "liability_positive",
+      "shape": "scalar",
+      "value": 133450000.0,
+      "vector": null,
+      "table_ref": null,
+      "provenance": {
+        "run_ids": [
+          "run_827b4a523ff8f0c8"
+        ],
+        "source_files": [
+          {
+            "logical_name": "aggregate_output",
+            "path": "run_827b4a523ff8f0c8/aggregate.csv",
+            "sha256": "bceb6246139478b217a3b01c09653dc56b7b827a435bfb34cda48ba87deeb929"
+          }
+        ],
+        "query_sql": "SELECT sum(amount) FROM demo_aggregate WHERE measure = ?",
+        "query_sha256": "e55aa501eb0c677f6e35d3fbba8379ff7a49c66a803971339fbacea748575017",
+        "function": null,
+        "function_version": null,
+        "arguments_sha256": "99e54f15007a814086799610e61bc93ed748196b3da691e1b1a111f037db22fd",
+        "parents": [],
+        "arguments": {
+          "measure": "ul.total_reserve",
+          "label": "Closing statutory reserve"
+        },
+        "tool": "actuarial-data/get_measure@1.0.0",
+        "computed_at": "2025-07-01T09:00:00Z",
+        "result_sha256": "ea82aea3d74404ccc9e620d66ced24fa0ab7658a2d8fbde481ff1798208b3157"
+      }
+    },
+    {
+      "evidence_id": "ev_8646d101044b",
+      "label": "Opening best estimate liability",
+      "measure": "ifrs.bel_current",
+      "basis": "ifrs_current",
+      "step": 1,
+      "filters": {},
+      "unit": "currency",
+      "sign_convention": "ifrs_bel",
+      "shape": "scalar",
+      "value": 65200000.0,
+      "vector": null,
+      "table_ref": null,
+      "provenance": {
+        "run_ids": [
+          "run_b28dc0c47246d11a"
+        ],
+        "source_files": [
+          {
+            "logical_name": "aggregate_output",
+            "path": "run_b28dc0c47246d11a/aggregate.csv",
+            "sha256": "fca9e77e2702ec45802eee6671635cfb557afd15abf0bd9928e6128acd0a0292"
+          }
+        ],
+        "query_sql": "SELECT sum(amount) FROM demo_aggregate WHERE measure = ?",
+        "query_sha256": "e55aa501eb0c677f6e35d3fbba8379ff7a49c66a803971339fbacea748575017",
+        "function": null,
+        "function_version": null,
+        "arguments_sha256": "4e8ecc7ed3a53c2c01a3980bc5519428175a8c1de5e6132dba60d5019d3f7ac4",
+        "parents": [],
+        "arguments": {
+          "measure": "ifrs.bel_current",
+          "label": "Opening best estimate liability"
+        },
+        "tool": "actuarial-data/get_measure@1.0.0",
+        "computed_at": "2025-07-01T09:00:00Z",
+        "result_sha256": "0b93d0316aac606fc79b5b1c5aade3ad67bf6e6a6a0bd73cc354f37ecf3f5f06"
+      }
+    },
+    {
+      "evidence_id": "ev_6da3c47eedd0",
+      "label": "Closing best estimate liability",
+      "measure": "ifrs.bel_current",
+      "basis": "ifrs_current",
+      "step": 1,
+      "filters": {},
+      "unit": "currency",
+      "sign_convention": "ifrs_bel",
+      "shape": "scalar",
+      "value": 62050000.0,
+      "vector": null,
+      "table_ref": null,
+      "provenance": {
+        "run_ids": [
+          "run_8e14aad8b9717d04"
+        ],
+        "source_files": [
+          {
+            "logical_name": "aggregate_output",
+            "path": "run_8e14aad8b9717d04/aggregate.csv",
+            "sha256": "1f783df90151020503b9a675b4c169c2af64fd377b38893e2d54b6c647114b19"
+          }
+        ],
+        "query_sql": "SELECT sum(amount) FROM demo_aggregate WHERE measure = ?",
+        "query_sha256": "e55aa501eb0c677f6e35d3fbba8379ff7a49c66a803971339fbacea748575017",
+        "function": null,
+        "function_version": null,
+        "arguments_sha256": "aa58407311ab508dc052cd9c732fb3b908ad18351ed417f1ed27f558c0f760b2",
+        "parents": [],
+        "arguments": {
+          "measure": "ifrs.bel_current",
+          "label": "Closing best estimate liability"
+        },
+        "tool": "actuarial-data/get_measure@1.0.0",
+        "computed_at": "2025-07-01T09:00:00Z",
+        "result_sha256": "9fd27e8816078ba30d730d7b649d77b57d2b038e54e1709dc78de2be79f3cafe"
+      }
+    },
+    {
+      "evidence_id": "ev_6fe423c94b72",
+      "label": "Opening total stress capital",
+      "measure": "capital.total",
+      "basis": "none",
+      "step": 1,
+      "filters": {},
+      "unit": "currency",
+      "sign_convention": "capital_requirement",
+      "shape": "scalar",
+      "value": 30000000.0,
+      "vector": null,
+      "table_ref": null,
+      "provenance": {
+        "run_ids": [
+          "run_4f08eedfa96ffbff"
+        ],
+        "source_files": [
+          {
+            "logical_name": "aggregate_output",
+            "path": "run_4f08eedfa96ffbff/aggregate.csv",
+            "sha256": "0037d6413c242025b8ebb0949eb37594b276ad308a84701effef96e300df1d3b"
+          }
+        ],
+        "query_sql": "SELECT sum(amount) FROM demo_aggregate WHERE measure = ?",
+        "query_sha256": "e55aa501eb0c677f6e35d3fbba8379ff7a49c66a803971339fbacea748575017",
+        "function": null,
+        "function_version": null,
+        "arguments_sha256": "eafee7459ef46c7dbfb773f68cc8e4d7d1c6aa79eb3a98835d71ed2c2fafba6a",
+        "parents": [],
+        "arguments": {
+          "measure": "capital.total",
+          "label": "Opening total stress capital"
+        },
+        "tool": "actuarial-data/get_measure@1.0.0",
+        "computed_at": "2025-07-01T09:00:00Z",
+        "result_sha256": "458a910061ee6826078737076a21228b8bb474671fdac38ba8360767396e32bb"
+      }
+    },
+    {
+      "evidence_id": "ev_9cd576d9f81e",
+      "label": "Closing total stress capital",
+      "measure": "capital.total",
+      "basis": "none",
+      "step": 1,
+      "filters": {},
+      "unit": "currency",
+      "sign_convention": "capital_requirement",
+      "shape": "scalar",
+      "value": 32400000.0,
+      "vector": null,
+      "table_ref": null,
+      "provenance": {
+        "run_ids": [
+          "run_2e87ec5215d0e118"
+        ],
+        "source_files": [
+          {
+            "logical_name": "aggregate_output",
+            "path": "run_2e87ec5215d0e118/aggregate.csv",
+            "sha256": "ca76065bc13ebc8a936df26112226b9aa442ef8708db8ce3d173bf2124ed0634"
+          }
+        ],
+        "query_sql": "SELECT sum(amount) FROM demo_aggregate WHERE measure = ?",
+        "query_sha256": "e55aa501eb0c677f6e35d3fbba8379ff7a49c66a803971339fbacea748575017",
+        "function": null,
+        "function_version": null,
+        "arguments_sha256": "3e76dcb8fc37aebc28a3f47ffcffecbaaaad28bbd9e7ec83594fad21320efd91",
+        "parents": [],
+        "arguments": {
+          "measure": "capital.total",
+          "label": "Closing total stress capital"
+        },
+        "tool": "actuarial-data/get_measure@1.0.0",
+        "computed_at": "2025-07-01T09:00:00Z",
+        "result_sha256": "c01588f28e9a8164e5708dbba41761045a09cb001b5f0d7487b9c68e68cd1403"
+      }
+    },
+    {
+      "evidence_id": "ev_d485a5616d0f",
+      "label": "Down-shock statutory reserve",
+      "measure": "ul.total_reserve",
+      "basis": "reserving",
+      "step": 1,
+      "filters": {},
+      "unit": "currency",
+      "sign_convention": "liability_positive",
+      "shape": "scalar",
+      "value": 131650000.0,
+      "vector": null,
+      "table_ref": null,
+      "provenance": {
+        "run_ids": [
+          "run_ae4011d267989cd2"
+        ],
+        "source_files": [
+          {
+            "logical_name": "aggregate_output",
+            "path": "run_ae4011d267989cd2/aggregate.csv",
+            "sha256": "36a7a100a1c45990a3de7747936cbb122068f5c1b555b9c976c473af9080c99e"
+          }
+        ],
+        "query_sql": "SELECT sum(amount) FROM demo_aggregate WHERE measure = ?",
+        "query_sha256": "e55aa501eb0c677f6e35d3fbba8379ff7a49c66a803971339fbacea748575017",
+        "function": null,
+        "function_version": null,
+        "arguments_sha256": "16f335dccb44ba690baf7e2ed3871c9b912043c0fc6d1b3f1f2f674b6aef2f17",
+        "parents": [],
+        "arguments": {
+          "measure": "ul.total_reserve",
+          "label": "Down-shock statutory reserve"
+        },
+        "tool": "actuarial-data/get_measure@1.0.0",
+        "computed_at": "2025-07-01T09:00:00Z",
+        "result_sha256": "3770ea742e82cefe91b0edcfda4f387f6c2ba0f0692b3e25232b1a224e2e6863"
+      }
+    },
+    {
+      "evidence_id": "ev_5b1c30927a25",
+      "label": "Up-shock statutory reserve",
+      "measure": "ul.total_reserve",
+      "basis": "reserving",
+      "step": 1,
+      "filters": {},
+      "unit": "currency",
+      "sign_convention": "liability_positive",
+      "shape": "scalar",
+      "value": 136450000.0,
+      "vector": null,
+      "table_ref": null,
+      "provenance": {
+        "run_ids": [
+          "run_032027d1fc5fcad2"
+        ],
+        "source_files": [
+          {
+            "logical_name": "aggregate_output",
+            "path": "run_032027d1fc5fcad2/aggregate.csv",
+            "sha256": "fb1d53cc65c971e58cd547a01b5bafc76e1b9a7b85fe44d9a8de96ccc80cf412"
+          }
+        ],
+        "query_sql": "SELECT sum(amount) FROM demo_aggregate WHERE measure = ?",
+        "query_sha256": "e55aa501eb0c677f6e35d3fbba8379ff7a49c66a803971339fbacea748575017",
+        "function": null,
+        "function_version": null,
+        "arguments_sha256": "ab069d3fcab4883c7f004551d07fbd10f090e162294401c4f0289e33e6df2121",
+        "parents": [],
+        "arguments": {
+          "measure": "ul.total_reserve",
+          "label": "Up-shock statutory reserve"
+        },
+        "tool": "actuarial-data/get_measure@1.0.0",
+        "computed_at": "2025-07-01T09:00:00Z",
+        "result_sha256": "45e3cd52f2ff02549ca2b379db2b15c3e990dd5a4ace345709c315c87add0a44"
+      }
+    }
+  ],
+  "waterfalls": [
+    {
+      "run_id": "run_8e14aad8b9717d04",
+      "measure": "ifrs.csm_bridge",
+      "balance": "csm",
+      "group_by": [
+        "Product"
+      ],
+      "steps": [
+        {
+          "evidence_id": "ev_9c2b8224f5c6",
+          "label": "Opening",
+          "measure": "ifrs.csm_bridge",
+          "basis": "ifrs_locked",
+          "step": 1,
+          "filters": {},
+          "unit": "currency",
+          "sign_convention": "signed_movement",
+          "shape": "scalar",
+          "value": 51000000.0,
+          "vector": null,
+          "table_ref": null,
+          "provenance": {
+            "run_ids": [
+              "run_8e14aad8b9717d04"
+            ],
+            "source_files": [
+              {
+                "logical_name": "aggregate_output",
+                "path": "run_8e14aad8b9717d04/aggregate.csv",
+                "sha256": "1f783df90151020503b9a675b4c169c2af64fd377b38893e2d54b6c647114b19"
+              }
+            ],
+            "query_sql": null,
+            "query_sha256": null,
+            "function": "waterfall.rollforward",
+            "function_version": "0.0.1",
+            "arguments_sha256": "7439ffb43c729fae7e03a0c84752c15a704a1ee8d75bd00b3712c332a5c61359",
+            "parents": [],
+            "arguments": {
+              "step": "Opening"
+            },
+            "tool": "actuarial-data/run_analytic@1.0.0",
+            "computed_at": "2025-07-01T09:00:00Z",
+            "result_sha256": "7bfeb351568901026c7d6499d073f53f4a71a006dc8b9c2fd2cc9d6a693cff2c"
+          }
+        },
+        {
+          "evidence_id": "ev_391581b8533a",
+          "label": "New business",
+          "measure": "ifrs.csm_bridge",
+          "basis": "ifrs_locked",
+          "step": 1,
+          "filters": {},
+          "unit": "currency",
+          "sign_convention": "signed_movement",
+          "shape": "scalar",
+          "value": 4100000.0,
+          "vector": null,
+          "table_ref": null,
+          "provenance": {
+            "run_ids": [
+              "run_8e14aad8b9717d04"
+            ],
+            "source_files": [
+              {
+                "logical_name": "aggregate_output",
+                "path": "run_8e14aad8b9717d04/aggregate.csv",
+                "sha256": "1f783df90151020503b9a675b4c169c2af64fd377b38893e2d54b6c647114b19"
+              }
+            ],
+            "query_sql": null,
+            "query_sha256": null,
+            "function": "waterfall.rollforward",
+            "function_version": "0.0.1",
+            "arguments_sha256": "c22cdf5c1e53ffe91b58db3cb66ddce276f9cdda6c848ad0c8c33810ff1fb02d",
+            "parents": [],
+            "arguments": {
+              "step": "New business"
+            },
+            "tool": "actuarial-data/run_analytic@1.0.0",
+            "computed_at": "2025-07-01T09:00:00Z",
+            "result_sha256": "bc2672fcb1c3c7a041ac129268690210abdae9c64fefbc53dfe0e4ae6c58ad02"
+          }
+        },
+        {
+          "evidence_id": "ev_a161f272d8a5",
+          "label": "Interest accretion",
+          "measure": "ifrs.csm_bridge",
+          "basis": "ifrs_locked",
+          "step": 1,
+          "filters": {},
+          "unit": "currency",
+          "sign_convention": "signed_movement",
+          "shape": "scalar",
+          "value": 900000.0,
+          "vector": null,
+          "table_ref": null,
+          "provenance": {
+            "run_ids": [
+              "run_8e14aad8b9717d04"
+            ],
+            "source_files": [
+              {
+                "logical_name": "aggregate_output",
+                "path": "run_8e14aad8b9717d04/aggregate.csv",
+                "sha256": "1f783df90151020503b9a675b4c169c2af64fd377b38893e2d54b6c647114b19"
+              }
+            ],
+            "query_sql": null,
+            "query_sha256": null,
+            "function": "waterfall.rollforward",
+            "function_version": "0.0.1",
+            "arguments_sha256": "3e248853804330783b1a068d9e4f589ab81cb873ccacb6b21fa847c048f480ec",
+            "parents": [],
+            "arguments": {
+              "step": "Interest accretion"
+            },
+            "tool": "actuarial-data/run_analytic@1.0.0",
+            "computed_at": "2025-07-01T09:00:00Z",
+            "result_sha256": "e33327bc1d124fb9c8454168c64384c5db9490e46cbf670ed582dfc054c4bcbb"
+          }
+        },
+        {
+          "evidence_id": "ev_a63de7b69690",
+          "label": "Experience",
+          "measure": "ifrs.csm_bridge",
+          "basis": "ifrs_locked",
+          "step": 1,
+          "filters": {},
+          "unit": "currency",
+          "sign_convention": "signed_movement",
+          "shape": "scalar",
+          "value": 200000.0,
+          "vector": null,
+          "table_ref": null,
+          "provenance": {
+            "run_ids": [
+              "run_8e14aad8b9717d04"
+            ],
+            "source_files": [
+              {
+                "logical_name": "aggregate_output",
+                "path": "run_8e14aad8b9717d04/aggregate.csv",
+                "sha256": "1f783df90151020503b9a675b4c169c2af64fd377b38893e2d54b6c647114b19"
+              }
+            ],
+            "query_sql": null,
+            "query_sha256": null,
+            "function": "waterfall.rollforward",
+            "function_version": "0.0.1",
+            "arguments_sha256": "0f3e1a9d413c2aacf5871ebc153903922bb35303c73657a971827176841fa9b1",
+            "parents": [],
+            "arguments": {
+              "step": "Experience"
+            },
+            "tool": "actuarial-data/run_analytic@1.0.0",
+            "computed_at": "2025-07-01T09:00:00Z",
+            "result_sha256": "f305adb3c0bb7a37e56baf9cf1c603aa36b6940f13c798c3830bb7430c957e90"
+          }
+        },
+        {
+          "evidence_id": "ev_cbcb344124d6",
+          "label": "Assumption changes",
+          "measure": "ifrs.csm_bridge",
+          "basis": "ifrs_locked",
+          "step": 1,
+          "filters": {},
+          "unit": "currency",
+          "sign_convention": "signed_movement",
+          "shape": "scalar",
+          "value": 0.0,
+          "vector": null,
+          "table_ref": null,
+          "provenance": {
+            "run_ids": [
+              "run_8e14aad8b9717d04"
+            ],
+            "source_files": [
+              {
+                "logical_name": "aggregate_output",
+                "path": "run_8e14aad8b9717d04/aggregate.csv",
+                "sha256": "1f783df90151020503b9a675b4c169c2af64fd377b38893e2d54b6c647114b19"
+              }
+            ],
+            "query_sql": null,
+            "query_sha256": null,
+            "function": "waterfall.rollforward",
+            "function_version": "0.0.1",
+            "arguments_sha256": "aa3556144fa6ddf8f3f6292d181db112bc4a9df9132ab494d2e3570b17389d32",
+            "parents": [],
+            "arguments": {
+              "step": "Assumption changes"
+            },
+            "tool": "actuarial-data/run_analytic@1.0.0",
+            "computed_at": "2025-07-01T09:00:00Z",
+            "result_sha256": "ccba2e61e1dfef7c01cb3455fcd6a14364583e1eef837334498ef3e6255c5692"
+          }
+        },
+        {
+          "evidence_id": "ev_94868771d8ff",
+          "label": "Release",
+          "measure": "ifrs.csm_bridge",
+          "basis": "ifrs_locked",
+          "step": 1,
+          "filters": {},
+          "unit": "currency",
+          "sign_convention": "negative_movement",
+          "shape": "scalar",
+          "value": -3200000.0,
+          "vector": null,
+          "table_ref": null,
+          "provenance": {
+            "run_ids": [
+              "run_8e14aad8b9717d04"
+            ],
+            "source_files": [
+              {
+                "logical_name": "aggregate_output",
+                "path": "run_8e14aad8b9717d04/aggregate.csv",
+                "sha256": "1f783df90151020503b9a675b4c169c2af64fd377b38893e2d54b6c647114b19"
+              }
+            ],
+            "query_sql": null,
+            "query_sha256": null,
+            "function": "waterfall.rollforward",
+            "function_version": "0.0.1",
+            "arguments_sha256": "4b31f4c5d148d5605528cfa47862bdfc2a1eb1f80fe35135cb1def46db2be378",
+            "parents": [],
+            "arguments": {
+              "step": "Release"
+            },
+            "tool": "actuarial-data/run_analytic@1.0.0",
+            "computed_at": "2025-07-01T09:00:00Z",
+            "result_sha256": "99a89bbd3682dd0944efbb426a2c6fa28f74c88bcd3d85e96898a006711cbf2c"
+          }
+        },
+        {
+          "evidence_id": "ev_357feb9b2b45",
+          "label": "Closing",
+          "measure": "ifrs.csm_bridge",
+          "basis": "ifrs_locked",
+          "step": 1,
+          "filters": {},
+          "unit": "currency",
+          "sign_convention": "signed_movement",
+          "shape": "scalar",
+          "value": 53000000.0,
+          "vector": null,
+          "table_ref": null,
+          "provenance": {
+            "run_ids": [
+              "run_8e14aad8b9717d04"
+            ],
+            "source_files": [
+              {
+                "logical_name": "aggregate_output",
+                "path": "run_8e14aad8b9717d04/aggregate.csv",
+                "sha256": "1f783df90151020503b9a675b4c169c2af64fd377b38893e2d54b6c647114b19"
+              }
+            ],
+            "query_sql": null,
+            "query_sha256": null,
+            "function": "waterfall.rollforward",
+            "function_version": "0.0.1",
+            "arguments_sha256": "9544e6321e8e5c0d6331ce7a208189dcb944e65705c7fbf34dfb04923595d01c",
+            "parents": [],
+            "arguments": {
+              "step": "Closing"
+            },
+            "tool": "actuarial-data/run_analytic@1.0.0",
+            "computed_at": "2025-07-01T09:00:00Z",
+            "result_sha256": "1c0095e33157e1e53c87b76961346fd712c71bfa967d612dc5d59ff9779cd969"
+          }
+        }
+      ],
+      "groups": [
+        {
+          "keys": {
+            "Product": "UNIT_LINKED"
+          },
+          "rows": 1,
+          "steps": [
+            {
+              "name": "Opening",
+              "value": 51000000.0
+            },
+            {
+              "name": "New business",
+              "value": 4100000.0
+            },
+            {
+              "name": "Interest accretion",
+              "value": 900000.0
+            },
+            {
+              "name": "Experience",
+              "value": 200000.0
+            },
+            {
+              "name": "Assumption changes",
+              "value": 0.0
+            },
+            {
+              "name": "Release",
+              "value": -3200000.0
+            },
+            {
+              "name": "Closing",
+              "value": 53000000.0
+            }
+          ],
+          "residual": 0.0,
+          "allowed": 53.53,
+          "closes": true
+        }
+      ],
+      "closes": true,
+      "max_residual": 0.0,
+      "rows": 1,
+      "max_row_residual": 0.0,
+      "release_sign": "negative_movement",
+      "release_sign_holds": true,
+      "release_sign_violations": 0
+    }
+  ],
+  "comparisons": [
+    {
+      "run_a": "run_b3504665927b4fc1",
+      "run_b": "run_b3504665927b4fc1",
+      "comparable": true,
+      "comparability_notes": [],
+      "rows": [
+        {
+          "measure": "ul.total_reserve",
+          "keys": {},
+          "a": {
+            "evidence_id": "ev_2f1be1a37905",
+            "label": "Opening statutory reserve",
+            "measure": "ul.total_reserve",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {},
+            "unit": "currency",
+            "sign_convention": "liability_positive",
+            "shape": "scalar",
+            "value": 125000000.0,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_b3504665927b4fc1"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "aggregate_output",
+                  "path": "run_b3504665927b4fc1/aggregate.csv",
+                  "sha256": "ff65596e0959ddf46e15b1530b3bff1945deadae3835f6135fdc198b3f4ae9e1"
+                }
+              ],
+              "query_sql": "SELECT sum(amount) FROM demo_aggregate WHERE measure = ?",
+              "query_sha256": "e55aa501eb0c677f6e35d3fbba8379ff7a49c66a803971339fbacea748575017",
+              "function": null,
+              "function_version": null,
+              "arguments_sha256": "163338dc0e2d3974c438b4dc009313f4c55ba7b3fd992db2ae76b8ac56e9c602",
+              "parents": [],
+              "arguments": {
+                "measure": "ul.total_reserve",
+                "label": "Opening statutory reserve"
+              },
+              "tool": "actuarial-data/get_measure@1.0.0",
+              "computed_at": "2025-07-01T09:00:00Z",
+              "result_sha256": "861bafc740c28c9fce8ac8af6fa7b731724b22139e232f53a0791e95d64bc80f"
+            }
+          },
+          "b": {
+            "evidence_id": "ev_2f1be1a37905",
+            "label": "Opening statutory reserve",
+            "measure": "ul.total_reserve",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {},
+            "unit": "currency",
+            "sign_convention": "liability_positive",
+            "shape": "scalar",
+            "value": 125000000.0,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_b3504665927b4fc1"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "aggregate_output",
+                  "path": "run_b3504665927b4fc1/aggregate.csv",
+                  "sha256": "ff65596e0959ddf46e15b1530b3bff1945deadae3835f6135fdc198b3f4ae9e1"
+                }
+              ],
+              "query_sql": "SELECT sum(amount) FROM demo_aggregate WHERE measure = ?",
+              "query_sha256": "e55aa501eb0c677f6e35d3fbba8379ff7a49c66a803971339fbacea748575017",
+              "function": null,
+              "function_version": null,
+              "arguments_sha256": "163338dc0e2d3974c438b4dc009313f4c55ba7b3fd992db2ae76b8ac56e9c602",
+              "parents": [],
+              "arguments": {
+                "measure": "ul.total_reserve",
+                "label": "Opening statutory reserve"
+              },
+              "tool": "actuarial-data/get_measure@1.0.0",
+              "computed_at": "2025-07-01T09:00:00Z",
+              "result_sha256": "861bafc740c28c9fce8ac8af6fa7b731724b22139e232f53a0791e95d64bc80f"
+            }
+          },
+          "delta": {
+            "evidence_id": "ev_79b32dec723c",
+            "label": "Statutory reserve movement",
+            "measure": "ul.total_reserve",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {},
+            "unit": "currency",
+            "sign_convention": "signed_movement",
+            "shape": "scalar",
+            "value": 0.0,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_b3504665927b4fc1",
+                "run_b3504665927b4fc1"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "aggregate_output",
+                  "path": "run_b3504665927b4fc1/aggregate.csv",
+                  "sha256": "ff65596e0959ddf46e15b1530b3bff1945deadae3835f6135fdc198b3f4ae9e1"
+                },
+                {
+                  "logical_name": "aggregate_output",
+                  "path": "run_b3504665927b4fc1/aggregate.csv",
+                  "sha256": "ff65596e0959ddf46e15b1530b3bff1945deadae3835f6135fdc198b3f4ae9e1"
+                }
+              ],
+              "query_sql": null,
+              "query_sha256": null,
+              "function": "avk_agents.analytics.attribution.delta",
+              "function_version": "0.0.1",
+              "arguments_sha256": "63795690d54ec15db2956b1ab1ea13317c0c38e5cc450e274c2c34771d4f0466",
+              "parents": [
+                "ev_2f1be1a37905",
+                "ev_2f1be1a37905"
+              ],
+              "arguments": {
+                "a": {
+                  "evidence_id": "ev_2f1be1a37905"
+                },
+                "b": {
+                  "evidence_id": "ev_2f1be1a37905"
+                }
+              },
+              "tool": "actuarial-data/run_analytic@1.0.0",
+              "computed_at": "2025-07-01T09:00:00Z",
+              "result_sha256": "ccba2e61e1dfef7c01cb3455fcd6a14364583e1eef837334498ef3e6255c5692"
+            }
+          },
+          "parity": {
+            "verdict": "identical",
+            "tolerance_class": "value",
+            "max_abs_diff": 0.0,
+            "allowed": 126.25
+          }
+        }
+      ]
+    },
+    {
+      "run_a": "run_b3504665927b4fc1",
+      "run_b": "run_827b4a523ff8f0c8",
+      "comparable": true,
+      "comparability_notes": [],
+      "rows": [
+        {
+          "measure": "ul.total_reserve",
+          "keys": {},
+          "a": {
+            "evidence_id": "ev_2f1be1a37905",
+            "label": "Opening statutory reserve",
+            "measure": "ul.total_reserve",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {},
+            "unit": "currency",
+            "sign_convention": "liability_positive",
+            "shape": "scalar",
+            "value": 125000000.0,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_b3504665927b4fc1"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "aggregate_output",
+                  "path": "run_b3504665927b4fc1/aggregate.csv",
+                  "sha256": "ff65596e0959ddf46e15b1530b3bff1945deadae3835f6135fdc198b3f4ae9e1"
+                }
+              ],
+              "query_sql": "SELECT sum(amount) FROM demo_aggregate WHERE measure = ?",
+              "query_sha256": "e55aa501eb0c677f6e35d3fbba8379ff7a49c66a803971339fbacea748575017",
+              "function": null,
+              "function_version": null,
+              "arguments_sha256": "163338dc0e2d3974c438b4dc009313f4c55ba7b3fd992db2ae76b8ac56e9c602",
+              "parents": [],
+              "arguments": {
+                "measure": "ul.total_reserve",
+                "label": "Opening statutory reserve"
+              },
+              "tool": "actuarial-data/get_measure@1.0.0",
+              "computed_at": "2025-07-01T09:00:00Z",
+              "result_sha256": "861bafc740c28c9fce8ac8af6fa7b731724b22139e232f53a0791e95d64bc80f"
+            }
+          },
+          "b": {
+            "evidence_id": "ev_9bd25474e08b",
+            "label": "Closing statutory reserve",
+            "measure": "ul.total_reserve",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {},
+            "unit": "currency",
+            "sign_convention": "liability_positive",
+            "shape": "scalar",
+            "value": 133450000.0,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_827b4a523ff8f0c8"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "aggregate_output",
+                  "path": "run_827b4a523ff8f0c8/aggregate.csv",
+                  "sha256": "bceb6246139478b217a3b01c09653dc56b7b827a435bfb34cda48ba87deeb929"
+                }
+              ],
+              "query_sql": "SELECT sum(amount) FROM demo_aggregate WHERE measure = ?",
+              "query_sha256": "e55aa501eb0c677f6e35d3fbba8379ff7a49c66a803971339fbacea748575017",
+              "function": null,
+              "function_version": null,
+              "arguments_sha256": "99e54f15007a814086799610e61bc93ed748196b3da691e1b1a111f037db22fd",
+              "parents": [],
+              "arguments": {
+                "measure": "ul.total_reserve",
+                "label": "Closing statutory reserve"
+              },
+              "tool": "actuarial-data/get_measure@1.0.0",
+              "computed_at": "2025-07-01T09:00:00Z",
+              "result_sha256": "ea82aea3d74404ccc9e620d66ced24fa0ab7658a2d8fbde481ff1798208b3157"
+            }
+          },
+          "delta": {
+            "evidence_id": "ev_5a7eb6c73059",
+            "label": "Statutory reserve movement",
+            "measure": "ul.total_reserve",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {},
+            "unit": "currency",
+            "sign_convention": "signed_movement",
+            "shape": "scalar",
+            "value": 8450000.0,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_b3504665927b4fc1",
+                "run_827b4a523ff8f0c8"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "aggregate_output",
+                  "path": "run_b3504665927b4fc1/aggregate.csv",
+                  "sha256": "ff65596e0959ddf46e15b1530b3bff1945deadae3835f6135fdc198b3f4ae9e1"
+                },
+                {
+                  "logical_name": "aggregate_output",
+                  "path": "run_827b4a523ff8f0c8/aggregate.csv",
+                  "sha256": "bceb6246139478b217a3b01c09653dc56b7b827a435bfb34cda48ba87deeb929"
+                }
+              ],
+              "query_sql": null,
+              "query_sha256": null,
+              "function": "avk_agents.analytics.attribution.delta",
+              "function_version": "0.0.1",
+              "arguments_sha256": "5b879eec78ba621183bf3c035a1c27a2d6c6b41683f3a2b8efe3bc5f2dcbdc58",
+              "parents": [
+                "ev_2f1be1a37905",
+                "ev_9bd25474e08b"
+              ],
+              "arguments": {
+                "a": {
+                  "evidence_id": "ev_2f1be1a37905"
+                },
+                "b": {
+                  "evidence_id": "ev_9bd25474e08b"
+                }
+              },
+              "tool": "actuarial-data/run_analytic@1.0.0",
+              "computed_at": "2025-07-01T09:00:00Z",
+              "result_sha256": "f260219ab26c2c4412563963a19ea41ca851c60d4c143949c97c7d4593b5e5f6"
+            }
+          },
+          "parity": {
+            "verdict": "different",
+            "tolerance_class": "value",
+            "max_abs_diff": 8450000.0,
+            "allowed": 126.3345
+          }
+        }
+      ]
+    },
+    {
+      "run_a": "run_827b4a523ff8f0c8",
+      "run_b": "run_b3504665927b4fc1",
+      "comparable": true,
+      "comparability_notes": [],
+      "rows": [
+        {
+          "measure": "ul.total_reserve",
+          "keys": {},
+          "a": {
+            "evidence_id": "ev_9bd25474e08b",
+            "label": "Closing statutory reserve",
+            "measure": "ul.total_reserve",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {},
+            "unit": "currency",
+            "sign_convention": "liability_positive",
+            "shape": "scalar",
+            "value": 133450000.0,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_827b4a523ff8f0c8"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "aggregate_output",
+                  "path": "run_827b4a523ff8f0c8/aggregate.csv",
+                  "sha256": "bceb6246139478b217a3b01c09653dc56b7b827a435bfb34cda48ba87deeb929"
+                }
+              ],
+              "query_sql": "SELECT sum(amount) FROM demo_aggregate WHERE measure = ?",
+              "query_sha256": "e55aa501eb0c677f6e35d3fbba8379ff7a49c66a803971339fbacea748575017",
+              "function": null,
+              "function_version": null,
+              "arguments_sha256": "99e54f15007a814086799610e61bc93ed748196b3da691e1b1a111f037db22fd",
+              "parents": [],
+              "arguments": {
+                "measure": "ul.total_reserve",
+                "label": "Closing statutory reserve"
+              },
+              "tool": "actuarial-data/get_measure@1.0.0",
+              "computed_at": "2025-07-01T09:00:00Z",
+              "result_sha256": "ea82aea3d74404ccc9e620d66ced24fa0ab7658a2d8fbde481ff1798208b3157"
+            }
+          },
+          "b": {
+            "evidence_id": "ev_2f1be1a37905",
+            "label": "Opening statutory reserve",
+            "measure": "ul.total_reserve",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {},
+            "unit": "currency",
+            "sign_convention": "liability_positive",
+            "shape": "scalar",
+            "value": 125000000.0,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_b3504665927b4fc1"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "aggregate_output",
+                  "path": "run_b3504665927b4fc1/aggregate.csv",
+                  "sha256": "ff65596e0959ddf46e15b1530b3bff1945deadae3835f6135fdc198b3f4ae9e1"
+                }
+              ],
+              "query_sql": "SELECT sum(amount) FROM demo_aggregate WHERE measure = ?",
+              "query_sha256": "e55aa501eb0c677f6e35d3fbba8379ff7a49c66a803971339fbacea748575017",
+              "function": null,
+              "function_version": null,
+              "arguments_sha256": "163338dc0e2d3974c438b4dc009313f4c55ba7b3fd992db2ae76b8ac56e9c602",
+              "parents": [],
+              "arguments": {
+                "measure": "ul.total_reserve",
+                "label": "Opening statutory reserve"
+              },
+              "tool": "actuarial-data/get_measure@1.0.0",
+              "computed_at": "2025-07-01T09:00:00Z",
+              "result_sha256": "861bafc740c28c9fce8ac8af6fa7b731724b22139e232f53a0791e95d64bc80f"
+            }
+          },
+          "delta": {
+            "evidence_id": "ev_38f77c7383ee",
+            "label": "Statutory reserve movement",
+            "measure": "ul.total_reserve",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {},
+            "unit": "currency",
+            "sign_convention": "signed_movement",
+            "shape": "scalar",
+            "value": -8450000.0,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_827b4a523ff8f0c8",
+                "run_b3504665927b4fc1"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "aggregate_output",
+                  "path": "run_827b4a523ff8f0c8/aggregate.csv",
+                  "sha256": "bceb6246139478b217a3b01c09653dc56b7b827a435bfb34cda48ba87deeb929"
+                },
+                {
+                  "logical_name": "aggregate_output",
+                  "path": "run_b3504665927b4fc1/aggregate.csv",
+                  "sha256": "ff65596e0959ddf46e15b1530b3bff1945deadae3835f6135fdc198b3f4ae9e1"
+                }
+              ],
+              "query_sql": null,
+              "query_sha256": null,
+              "function": "avk_agents.analytics.attribution.delta",
+              "function_version": "0.0.1",
+              "arguments_sha256": "1936ee3320712fb0a789de3ea512042d06670d4771a32a8da9541ca1282906b0",
+              "parents": [
+                "ev_9bd25474e08b",
+                "ev_2f1be1a37905"
+              ],
+              "arguments": {
+                "a": {
+                  "evidence_id": "ev_9bd25474e08b"
+                },
+                "b": {
+                  "evidence_id": "ev_2f1be1a37905"
+                }
+              },
+              "tool": "actuarial-data/run_analytic@1.0.0",
+              "computed_at": "2025-07-01T09:00:00Z",
+              "result_sha256": "361213a9f66334f28d78493a2b5cc139ad439f31f57ef1931de6c64e2fc7cf3c"
+            }
+          },
+          "parity": {
+            "verdict": "different",
+            "tolerance_class": "value",
+            "max_abs_diff": 8450000.0,
+            "allowed": 134.78449999999998
+          }
+        }
+      ]
+    },
+    {
+      "run_a": "run_827b4a523ff8f0c8",
+      "run_b": "run_827b4a523ff8f0c8",
+      "comparable": true,
+      "comparability_notes": [],
+      "rows": [
+        {
+          "measure": "ul.total_reserve",
+          "keys": {},
+          "a": {
+            "evidence_id": "ev_9bd25474e08b",
+            "label": "Closing statutory reserve",
+            "measure": "ul.total_reserve",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {},
+            "unit": "currency",
+            "sign_convention": "liability_positive",
+            "shape": "scalar",
+            "value": 133450000.0,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_827b4a523ff8f0c8"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "aggregate_output",
+                  "path": "run_827b4a523ff8f0c8/aggregate.csv",
+                  "sha256": "bceb6246139478b217a3b01c09653dc56b7b827a435bfb34cda48ba87deeb929"
+                }
+              ],
+              "query_sql": "SELECT sum(amount) FROM demo_aggregate WHERE measure = ?",
+              "query_sha256": "e55aa501eb0c677f6e35d3fbba8379ff7a49c66a803971339fbacea748575017",
+              "function": null,
+              "function_version": null,
+              "arguments_sha256": "99e54f15007a814086799610e61bc93ed748196b3da691e1b1a111f037db22fd",
+              "parents": [],
+              "arguments": {
+                "measure": "ul.total_reserve",
+                "label": "Closing statutory reserve"
+              },
+              "tool": "actuarial-data/get_measure@1.0.0",
+              "computed_at": "2025-07-01T09:00:00Z",
+              "result_sha256": "ea82aea3d74404ccc9e620d66ced24fa0ab7658a2d8fbde481ff1798208b3157"
+            }
+          },
+          "b": {
+            "evidence_id": "ev_9bd25474e08b",
+            "label": "Closing statutory reserve",
+            "measure": "ul.total_reserve",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {},
+            "unit": "currency",
+            "sign_convention": "liability_positive",
+            "shape": "scalar",
+            "value": 133450000.0,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_827b4a523ff8f0c8"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "aggregate_output",
+                  "path": "run_827b4a523ff8f0c8/aggregate.csv",
+                  "sha256": "bceb6246139478b217a3b01c09653dc56b7b827a435bfb34cda48ba87deeb929"
+                }
+              ],
+              "query_sql": "SELECT sum(amount) FROM demo_aggregate WHERE measure = ?",
+              "query_sha256": "e55aa501eb0c677f6e35d3fbba8379ff7a49c66a803971339fbacea748575017",
+              "function": null,
+              "function_version": null,
+              "arguments_sha256": "99e54f15007a814086799610e61bc93ed748196b3da691e1b1a111f037db22fd",
+              "parents": [],
+              "arguments": {
+                "measure": "ul.total_reserve",
+                "label": "Closing statutory reserve"
+              },
+              "tool": "actuarial-data/get_measure@1.0.0",
+              "computed_at": "2025-07-01T09:00:00Z",
+              "result_sha256": "ea82aea3d74404ccc9e620d66ced24fa0ab7658a2d8fbde481ff1798208b3157"
+            }
+          },
+          "delta": {
+            "evidence_id": "ev_97e5af583c7e",
+            "label": "Statutory reserve movement",
+            "measure": "ul.total_reserve",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {},
+            "unit": "currency",
+            "sign_convention": "signed_movement",
+            "shape": "scalar",
+            "value": 0.0,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_827b4a523ff8f0c8",
+                "run_827b4a523ff8f0c8"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "aggregate_output",
+                  "path": "run_827b4a523ff8f0c8/aggregate.csv",
+                  "sha256": "bceb6246139478b217a3b01c09653dc56b7b827a435bfb34cda48ba87deeb929"
+                },
+                {
+                  "logical_name": "aggregate_output",
+                  "path": "run_827b4a523ff8f0c8/aggregate.csv",
+                  "sha256": "bceb6246139478b217a3b01c09653dc56b7b827a435bfb34cda48ba87deeb929"
+                }
+              ],
+              "query_sql": null,
+              "query_sha256": null,
+              "function": "avk_agents.analytics.attribution.delta",
+              "function_version": "0.0.1",
+              "arguments_sha256": "88a9ac1a51f8c1bf1aa090a9f195bbaec18f613cfebe7e9873602cfcdea8a353",
+              "parents": [
+                "ev_9bd25474e08b",
+                "ev_9bd25474e08b"
+              ],
+              "arguments": {
+                "a": {
+                  "evidence_id": "ev_9bd25474e08b"
+                },
+                "b": {
+                  "evidence_id": "ev_9bd25474e08b"
+                }
+              },
+              "tool": "actuarial-data/run_analytic@1.0.0",
+              "computed_at": "2025-07-01T09:00:00Z",
+              "result_sha256": "ccba2e61e1dfef7c01cb3455fcd6a14364583e1eef837334498ef3e6255c5692"
+            }
+          },
+          "parity": {
+            "verdict": "identical",
+            "tolerance_class": "value",
+            "max_abs_diff": 0.0,
+            "allowed": 134.78449999999998
+          }
+        }
+      ]
+    }
+  ],
+  "jobs": [
+    {
+      "job_id": "demo-aoc-job",
+      "task_id": "t3",
+      "state": "completed",
+      "stage": "ingesting",
+      "run_ids": [
+        "run_827b4a523ff8f0c8"
+      ],
+      "elapsed_seconds": 67.2,
+      "estimate_seconds": 75.0,
+      "error": null
+    },
+    {
+      "job_id": "demo-ifrs-job",
+      "task_id": null,
+      "state": "completed",
+      "stage": "ingesting",
+      "run_ids": [
+        "run_8e14aad8b9717d04"
+      ],
+      "elapsed_seconds": 38.6,
+      "estimate_seconds": 42.0,
+      "error": null
+    }
+  ]
+}

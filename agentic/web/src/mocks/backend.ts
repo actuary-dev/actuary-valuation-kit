@@ -1,0 +1,241 @@
+/** Offline transport for the same HTTP contract (interfaces §8). */
+import { HttpError, type AgentApi } from "@/api/client";
+import { wait } from "@/api/events";
+import type {
+  AnswerRecord, Appendix, ComparisonResult, EvidenceItem, Identity, JobView, Measure,
+  Passage, PendingInterrupt, Run, RunDescription, ServiceInfo, ThreadEvent, ThreadView, Waterfall,
+} from "@/api/types";
+import catalogue from "./fixtures/catalogue.json";
+import passages from "./fixtures/passages.json";
+import recordings from "./fixtures/threads.json";
+
+interface Catalogue {
+  info: ServiceInfo; runs: Run[]; descriptions: RunDescription[]; measures: Measure[];
+  measure_values: EvidenceItem[]; waterfalls: Waterfall[]; comparisons: ComparisonResult[]; jobs: JobView[];
+}
+const catalog = catalogue as Catalogue;
+const seeds = recordings as unknown as {
+  threads: ThreadView[]; events: Record<string, ThreadEvent[]>;
+};
+export const suggestions: readonly string[] = recordings.suggestions;
+
+export function mayDecide(identity: Identity, item: PendingInterrupt) {
+  return item.required_role === "reviewer" || item.kind === "approve_override"
+    ? identity.role === "reviewer"
+    : identity.role !== "viewer";
+}
+
+function uuid() {
+  // randomUUID may be absent when the showcase is opened outside a secure context.
+  return Array.from(crypto.getRandomValues(new Uint8Array(12)), (byte) =>
+    byte.toString(16).padStart(2, "0")).join("");
+}
+
+function notFound<T>(value: T | undefined | null, name: string): T {
+  if (value == null) throw new HttpError(404, `${name} is unavailable in the demo.`);
+  return value;
+}
+
+export function createDemoStore() {
+  const views = new Map<string, ThreadView>();
+  const records = new Map<string, AnswerRecord>();
+  const ledger = new Map<string, Map<string, EvidenceItem>>();
+  const timelines = new Map(Object.entries(seeds.events).map(([id, events]) => [id, structuredClone(events)]));
+  const releaseQueue = new Map<string, ThreadView>();
+  const current = (id: string) => notFound(views.get(id), "Thread");
+  const answers = () => [...records.values()];
+  function remember(view: ThreadView) {
+    const { thread_id: id } = view.summary;
+    views.set(id, view);
+    if (view.answer) records.set(view.answer.answer_id, view.answer);
+    const items = ledger.get(id) ?? new Map<string, EvidenceItem>();
+    for (const item of view.evidence ?? []) items.set(item.evidence_id, item);
+    ledger.set(id, items);
+  }
+  for (const view of seeds.threads) remember(structuredClone(view));
+
+  function addEvent(id: string, kind: ThreadEvent["kind"], message: string) {
+    const events = timelines.get(id) ?? [];
+    events.push({ seq: (events.at(-1)?.seq ?? 0) + 1, thread_id: id, at: new Date().toISOString(), kind, message });
+    timelines.set(id, events);
+  }
+
+  function conclusion(view: ThreadView, status: ThreadView["summary"]["status"], markdown: string): AnswerRecord {
+    return {
+      answer_id: `demo-${uuid()}`, thread_id: view.summary.thread_id, question: view.summary.question,
+      user_id: view.summary.user_id, status, verdict: status === "answered" ? "qualified" : "fail",
+      markdown, draft_sha256: "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+      evidence_ids: [], appendix: [], citations: [], approvals: view.approvals ?? [],
+      audit: null, created_at: new Date().toISOString(),
+    };
+  }
+
+  function client(identity: Identity): AgentApi {
+    return {
+      info: async () => ({ ...catalog.info, user: { user_id: identity.user, role: identity.role } }),
+      threads: async () => [...views.values()].map((view) => view.summary),
+      thread: async (id) => current(id),
+      ask: async (request) => {
+        if (identity.role === "viewer") throw new HttpError(403, "A requester or reviewer can submit a question.");
+        if (request.question.trim().length < 3 || request.question.length > 2000) {
+          throw new HttpError(422, "Enter a question between 3 and 2,000 characters.");
+        }
+        const id = request.thread_id ?? uuid();
+        const before = request.thread_id ? current(id) : undefined;
+        if (before?.pending?.length) throw new HttpError(409, "Resolve the pending decision before continuing.");
+        if (before?.summary.status === "running") throw new HttpError(409, "The thread is already running.");
+        const source = seeds.threads.find((view) => view.summary.question.toLowerCase() === request.question.trim().toLowerCase());
+        const now = new Date().toISOString();
+        const summary = {
+          thread_id: id, question: request.question, status: "running" as const, verdict: null,
+          created_at: before?.summary.created_at ?? now, updated_at: now, user_id: identity.user,
+        };
+        const view = { summary };
+        views.set(id, view);
+        addEvent(id, "status", "Question received");
+        const review = request.tags?.includes("external") && source?.summary.status === "answered";
+        const replay = source ? seeds.events[source.summary.thread_id].filter((event) =>
+          !review || event.kind !== "answer") : [];
+        let offset = 0;
+        function advance() {
+          const next = replay[offset++];
+          if (next) {
+            if (next.kind === "plan" && source?.plan) views.set(id, { summary, plan: source.plan });
+            addEvent(id, next.kind, next.message);
+            setTimeout(advance, 180);
+            return;
+          }
+          const finished = source ? structuredClone(source) : {
+            ...view,
+            answer: conclusion(view, "insufficient_evidence",
+              "The demo has no evidence for this question. Choose a suggested walkthrough to replay its recorded evidence."),
+          };
+          const verdict = source?.summary.verdict ?? finished.answer?.verdict ?? null;
+          const updated: ThreadView = {
+            ...finished, summary: { ...summary, status: source?.summary.status ?? "insufficient_evidence",
+              verdict, updated_at: new Date().toISOString() },
+            answer: finished.answer ? { ...finished.answer, answer_id: `demo-${uuid()}`,
+              user_id: identity.user, thread_id: id } : null,
+            pending: source?.pending?.map((item) => ({ ...item, interrupt_id: uuid(), thread_id: id })),
+          };
+          if (review && updated.answer) {
+            releaseQueue.set(id, updated);
+            const item: PendingInterrupt = {
+              interrupt_id: uuid(), thread_id: id, kind: "release_answer", title: "Review external release",
+              required_role: "reviewer", allowed_decisions: ["release", "return_for_rework"], created_at: now,
+              payload: { answer: updated.answer.markdown, audit: JSON.parse(JSON.stringify(updated.answer.audit)) },
+            };
+            remember({ ...updated, answer: null, pending: [item],
+              summary: { ...updated.summary, status: "awaiting_human" } });
+            addEvent(id, "interrupt", item.title);
+          } else {
+            remember(updated);
+            addEvent(id, "status", "Thread updated");
+          }
+        }
+        setTimeout(advance, 180);
+        return summary;
+      },
+      events: async (id, after = 0) => (timelines.get(id) ?? []).filter((event) => event.seq > after),
+      stream: async (id, { after, signal, onEvent, onState }) => {
+        current(id);
+        let cursor = after;
+        onState?.("connected");
+        while (!signal.aborted) {
+          for (const event of timelines.get(id) ?? []) {
+            if (signal.aborted) return;
+            if (event.seq <= cursor) continue;
+            cursor = event.seq;
+            onEvent(event);
+          }
+          await wait(250, signal);
+        }
+      },
+      interrupts: async () => [...views.values()].flatMap((view) => view.pending ?? []),
+      resume: async (id, request) => {
+        const view = current(id);
+        const item = notFound(view.pending?.find((entry) => entry.interrupt_id === request.interrupt_id), "Decision");
+        if (!mayDecide(identity, item)) throw new HttpError(403, "This role cannot make the decision.");
+        if (!item.allowed_decisions.includes(request.decision)) throw new HttpError(422, "That decision is unavailable.");
+        if (request.decision === "choice" && typeof request.value?.choice !== "string") {
+          throw new HttpError(422, "Select or enter a scope.");
+        }
+        if (request.decision === "edit" && !request.value?.spec) throw new HttpError(422, "Provide an edited spec.");
+        const released = request.decision === "release" ? releaseQueue.get(id) ??
+          seeds.threads.find(({ summary }) => summary.thread_id === "capital-bases") : undefined;
+        releaseQueue.delete(id);
+        const now = new Date().toISOString();
+        const status = released ? "answered" : request.decision === "reject" ? "refused" : "insufficient_evidence";
+        const summary = { ...view.summary, status, verdict: released?.answer?.verdict ?? "fail", updated_at: now } as const;
+        const approvals = [...(view.approvals ?? []), {
+          interrupt: item.kind, decision: request.decision, decided_by: identity.user, role: identity.role,
+          decided_at: now, note: request.note,
+        }];
+        const decisionView = { ...view, summary, pending: [], approvals };
+        const answer = released?.answer ? {
+          ...released.answer, answer_id: `demo-${uuid()}`, thread_id: id,
+          user_id: view.summary.user_id, question: view.summary.question, approvals, created_at: now,
+        } : conclusion(decisionView, status,
+          request.decision === "reject" ? "The request was rejected."
+            : "The demo saved your decision. A live service is needed to continue this workflow.");
+        remember({ ...decisionView, answer, audit: answer.audit, evidence: released?.evidence ?? [] });
+        addEvent(id, "status", `Decision recorded · ${request.decision.replaceAll("_", " ")}`);
+        addEvent(id, "answer", "Answer record available");
+        return summary;
+      },
+      answers: async () => answers(),
+      answer: async (id) => notFound(answers().find((answer) => answer.answer_id === id), "Answer"),
+      evidence: async (thread, id) => {
+        current(thread);
+        const item = notFound(ledger.get(thread)?.get(id), "Evidence");
+        const appendix: Appendix = answers().filter((answer) => answer.thread_id === thread)
+          .flatMap((answer) => answer.appendix).find((entry) => entry.evidence_id === id) ?? {
+          evidence_id: id, label: item.label, formatted: "", run_ids: item.provenance.run_ids,
+          query_or_function: item.provenance.query_sql ?? item.provenance.function ?? item.provenance.tool,
+          source_digests: item.provenance.source_files.flatMap((file) => file.sha256 ? [file.sha256] : []),
+        };
+        return { item, appendix };
+      },
+      runs: async (filters = {}) => catalog.runs.filter((run) => {
+        if (filters.product && !run.products.includes(filters.product)) return false;
+        if (filters.run_type && run.run_type !== filters.run_type) return false;
+        if (filters.kind && filters.kind !== ("kind" in run ? run.kind : "engine_run")) return false;
+        const date = "valuation_date" in run ? run.valuation_date : "";
+        if (filters.valuation_date_from && (!date || date < filters.valuation_date_from)) return false;
+        if (filters.valuation_date_to && (!date || date > filters.valuation_date_to)) return false;
+        const settings = catalog.descriptions.find((item) => item.run_id === run.run_id)?.settings;
+        return !filters.template_id || settings?.template_id === filters.template_id;
+      }).slice(0, filters.limit ?? 50),
+      run: async (id) => notFound(catalog.descriptions.find((run) => run.run_id === id), "Run"),
+      runMeasure: async (run, measure, filter = {}) => {
+        if (filter.group_by?.length || (filter.case && filter.case !== "Base")) {
+          throw new HttpError(404, "Only the recorded aggregate Base case is available in demo data.");
+        }
+        return catalog.measure_values.filter((item) => item.measure === measure && item.provenance.run_ids[0] === run);
+      },
+      rollforward: async (id, balance = "csm") => notFound(catalog.waterfalls.find((item) =>
+        item.run_id === id && item.balance === balance), "Waterfall"),
+      compare: async ({ run_a, run_b, measures, group_by }) => {
+        if (group_by.length) throw new HttpError(404, "Grouped comparisons are unavailable in the demo.");
+        const comparison = notFound(catalog.comparisons.find((item) =>
+          item.run_a === run_a && item.run_b === run_b), "Comparison");
+        const rows = comparison.rows.filter((row) => measures.includes(row.measure));
+        if (new Set(rows.map((row) => row.measure)).size !== new Set(measures).size) {
+          throw new HttpError(404, "The demo comparison covers the statutory total reserve.");
+        }
+        return { ...comparison, rows };
+      },
+      measures: async (product) => catalog.measures.filter((measure) => !product ||
+        measure.product === product || measure.products === "any" || measure.products?.includes(product)),
+      capabilities: async () => catalog.info.capabilities!,
+      jobs: async () => catalog.jobs,
+      search: async ({ q, scope, product }) => (passages as Passage[]).filter((passage) => {
+        if (scope?.length && !scope.includes(passage.doc_type)) return false;
+        if (product && product !== passage.product) return false;
+        const text = [passage.passage_id, passage.path, passage.anchor, passage.heading, passage.text].join(" ").toLowerCase();
+        return q.toLowerCase().split(/\s+/).some((word) => word && text.includes(word));
+      }),
+    };
+  }
+  return { client };
+}
