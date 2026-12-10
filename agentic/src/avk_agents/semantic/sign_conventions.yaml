@@ -114,3 +114,25 @@ count:
     A count of policies, lives or coverage units.
   expected: nonnegative
   additive: true
+required_capital_stock:
+  explanation: >-
+    Required solvency capital held at the end of the month: a formula on each policy's
+    reserve and sum at risk, zero or positive, and zero at the valuation instant (step 0).
+    Unlike stress capital it is a per-policy stock, so it adds across policies.
+  expected: nonnegative
+  additive: true
+account_balance:
+  explanation: >-
+    The policy account (fund value) of the lives in force on the measure's basis: zero or
+    positive. It is what the policyholder's contract credits, not a reserve, and it moves
+    only through the ledger movements (deposits and credits in; charges, withdrawals and
+    exits out).
+  expected: nonnegative
+  additive: true
+account_movement:
+  explanation: >-
+    One month's movement of the policy account, stored as a positive amount whatever its
+    direction: the ledger adds deposits and interest credits and subtracts charges,
+    withdrawals and the accounts of exiting lives.
+  expected: nonnegative
+  additive: true

@@ -13,8 +13,15 @@ from avk_agents.semantic.classes import classes_for, column_class
 from avk_agents.semantic.registry import capabilities, load
 from tests.conftest import MANIFEST, REPOSITORY, SAVED
 
-# Which saved mode holds a run type's tables in the demo.
-MODES = {"Valuation": "valuation", "StressCapital": "capital", "IFRS17": "measurement"}
+# Which saved mode holds a run type's tables in the demo (a Sensitivities run writes the
+# tables of a Valuation run with Cases).
+MODES = {
+    "Valuation": "valuation",
+    "Sensitivities": "cases",
+    "StressCapital": "capital",
+    "IFRS17": "measurement",
+}
+NEW_PRODUCTS = ("UNIVERSAL_LIFE", "NONPAR_SAVINGS", "DEFERRED_ANNUITY", "IMMEDIATE_ANNUITY")
 
 
 def test_column_classes_reproduce_the_saved_manifest() -> None:
@@ -116,3 +123,30 @@ def test_measure_docs_exist(key: str) -> None:
             if line.startswith("#")
         }
         assert anchor in headings, f"{path} has no heading #{anchor}"
+
+
+@pytest.mark.parametrize("product", NEW_PRODUCTS)
+def test_new_products_have_reserves_on_each_basis(product: str) -> None:
+    """Each new product has a reserve measure on every basis it reports, read from a Valuation
+    run; capital and IFRS 17 measures apply only where the product has those run types."""
+    layer, caps = load(), capabilities().product(product)
+    mine = [m for m in layer.measures.values() if m.applies_to(product) and m.products != "any"]
+    for basis in caps.bases:
+        assert any(
+            m.basis == basis and "Valuation" in m.run_types and "reserve" in m.key for m in mine
+        ), basis
+    for measure in layer.measures.values():
+        if measure.applies_to(product):
+            assert set(measure.run_types) <= set(caps.run_types), measure.key
+
+
+def test_identities_name_known_measures_and_close_over_one_table() -> None:
+    """Identity components are measures of the same products, run types, step and table, so
+    one row of one table holds every term (the resolver checks them under the value class)."""
+    layer = load()
+    for measure in layer.measures.values():
+        for key in (*measure.identity, *measure.identity_subtract):
+            part = layer.measure(key)
+            assert part.products == measure.products, (measure.key, key)
+            assert part.run_types == measure.run_types, (measure.key, key)
+            assert (part.step, part.table) == (measure.step, measure.table), (measure.key, key)
