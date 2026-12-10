@@ -360,20 +360,21 @@ def render_report(report: dict[str, Any], seconds: dict[tuple[str, str], float])
         ]
         lines += [
             "",
-            f"Identities of the semantic layer, {source} runs (Base case, value class):",
+            f"Identities of the semantic layer, {source} runs (Base case of each run, value "
+            "class; the largest residual over the product's runs, and whether all hold):",
             "",
-            "| Product | Measure | Step | Residual | Allowed | Holds |",
-            "|---|---|---:|---:|---:|---|",
+            "| Product | Measure | Step | Runs | Largest residual | Allowed there | Holds |",
+            "|---|---|---:|---:|---:|---:|---|",
         ]
-        seen = set()
-        for c in sorted(checks["identities"], key=lambda c: (c["product"], c["measure"])):
-            # One row per product and measure (the Valuation run; Cases agree, see tests).
-            if (c["product"], c["measure"]) in seen:
-                continue
-            seen.add((c["product"], c["measure"]))
+        grouped: dict[tuple[str, str], list[dict[str, Any]]] = {}
+        for c in checks["identities"]:
+            grouped.setdefault((c["product"], c["measure"]), []).append(c)
+        for (product, measure), group in sorted(grouped.items()):
+            worst = max(group, key=lambda c: abs(c["residual"]))
             lines.append(
-                f"| {c['product']} | `{c['measure']}` | {c['step']} | {c['residual']:.3g} | "
-                f"{c['allowed']:.3g} | {c['holds']} |"
+                f"| {product} | `{measure}` | {worst['step']} | {len(group)} | "
+                f"{worst['residual']:.3g} | {worst['allowed']:.3g} | "
+                f"{all(c['holds'] for c in group)} |"
             )
     return "\n".join(lines) + "\n"
 
@@ -432,7 +433,7 @@ def main() -> None:
         "--lock", type=Path, help="engine lock file taken around each engine run (run)"
     )
     args = parser.parse_args()
-    if not os.environ.get("AVK_CACHE_DIR"):
+    if args.phase == "run" and not os.environ.get("AVK_CACHE_DIR"):
         print("warning: AVK_CACHE_DIR is unset; kernels compile into the user cache", flush=True)
     selected = args.products or products(args.count)
     report = args.report or args.work / "reproduction.json"
