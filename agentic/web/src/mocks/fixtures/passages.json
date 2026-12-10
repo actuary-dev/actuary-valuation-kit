@@ -1,0 +1,41 @@
+[
+  {
+    "passage_id": "ps_0d4cadd83277",
+    "doc_id": "demo/methodology/unit-linked.md",
+    "path": "demo/methodology/unit-linked.md",
+    "anchor": "reserve-components",
+    "commit": "cf88acbaeb0d160a0f9a34c92fe0f8ddc3aeb68b",
+    "heading": "Unit-linked reserve components",
+    "text": "In this invented walkthrough, the statutory total reserve comprises the unit reserve and the non-unit reserve. The sequential reserve bridge switches the valuation inputs in the recorded order. Its contributions describe that sequence.",
+    "doc_type": "product",
+    "regime": null,
+    "product": "UNIT_LINKED",
+    "score": 1.0
+  },
+  {
+    "passage_id": "ps_d05b162be0f6",
+    "doc_id": "demo/methodology/reporting-bases.md",
+    "path": "demo/methodology/reporting-bases.md",
+    "anchor": "measurement-perimeter",
+    "commit": "cf88acbaeb0d160a0f9a34c92fe0f8ddc3aeb68b",
+    "heading": "Measurement perimeter",
+    "text": "The IFRS 17 insurance contract liability and the Solvency II stress capital measure have different purposes and scopes. A difference in direction does not provide a capital reconciliation.",
+    "doc_type": "engine",
+    "regime": null,
+    "product": "UNIT_LINKED",
+    "score": 1.0
+  },
+  {
+    "passage_id": "ps_a87df4940600",
+    "doc_id": "demo/methodology/sensitivities.md",
+    "path": "demo/methodology/sensitivities.md",
+    "anchor": "directional-interest-shocks",
+    "commit": "cf88acbaeb0d160a0f9a34c92fe0f8ddc3aeb68b",
+    "heading": "Directional interest shocks",
+    "text": "Measure both directional changes from the same base and compare their absolute magnitudes. A floor can mute the movement, but isolating its effect requires a controlled rerun.",
+    "doc_type": "product",
+    "regime": null,
+    "product": "UNIT_LINKED",
+    "score": 1.0
+  }
+]

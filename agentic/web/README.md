@@ -1,0 +1,50 @@
+# AVK Agent Console
+
+From `agentic/web`, run `npm ci`, then `npm run dev`. Vite uses port 5174 and
+proxies `/api` to the local AVK service at `127.0.0.1:8770`. The console probes
+`/api/info` when selecting an identity or starting the app. Set `VITE_MOCK=1`
+to use demo data regardless of service availability. When the console falls
+back to demo data, reload after starting the service to reconnect.
+
+The role switcher sets the service's development identity headers. The service
+authorises each action. The demo keeps questions and decisions in memory for
+the current page session.
+
+## Checks and builds
+
+- `npm run typecheck` and `npm test` check the client, renderer links and demo records.
+- `npx playwright install chromium` and `npm run test:browser` exercise the demo.
+  The browser suite saves screenshots under `screenshots/`.
+- `npm run build` writes the package assets to `../src/avk_agents/service/static/`.
+- `npm run build:showcase` writes `dist-showcase/index.html` with bundled fonts,
+  styles, scripts and forced demo mode. Open it directly from disk.
+
+The fixtures are invented and use the shared Pydantic models and governance
+renderer. Run `uv run python web/scripts/demo_fixtures.py --check` from
+`agentic/` to verify them. Run the same command without `--check` to regenerate.
+WP8 will replace the invented records with offline graph recordings.
+
+## WP8 integration
+
+The client follows `docs/interfaces.md` §§7–8. It uses fetch for the event stream
+so reconnects send both the selected identity and the `after` sequence cursor.
+HTTP and stream errors stay visible when the service has already been selected.
+
+- The approval envelope allows open payload fields. The demo uses
+  `interpretations` and `default` for scope, `spec`, `spec_diff`,
+  `cost_estimate` and `artefact_digests` for compute, `assumption_diff` for
+  overrides, and `answer` and `audit` for release. Resume sends `value.choice`
+  or `value.spec` when applicable.
+- For AoC, the console reads a stored `Waterfall` from
+  `AnswerRecord.extra.aoc_waterfall`. Store total steps and closure with empty
+  `group_by` and `groups` for this record. The governance redactor removes
+  nested `name` fields from answer extras. The CSM view uses the roll-forward
+  endpoint and supports full group details. Both use server-supplied values,
+  residuals and closure verdicts.
+- Citations use the docs search endpoint and open only a result whose path,
+  anchor and revision match the recorded citation. A direct passage lookup
+  would allow opening citations that fall outside the search results.
+- Full answer records use the retained draft and appendix to associate
+  renderer-formatted amounts with their evidence IDs. Keep the retained draft
+  in the answer response for unambiguous links, including when distinct
+  evidence items render to the same value.

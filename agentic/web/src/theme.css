@@ -1,0 +1,162 @@
+@import "tailwindcss";
+
+/* AVK Studio design tokens and bundled Latin fonts. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+@font-face {
+  font-family: "Inter Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2-variations");
+}
+@font-face {
+  font-family: "Fraunces Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("@fontsource-variable/fraunces/files/fraunces-latin-opsz-normal.woff2") format("woff2-variations");
+}
+@font-face {
+  font-family: "JetBrains Mono Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  src: url("@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2") format("woff2-variations");
+}
+
+:root {
+  color-scheme: light;
+  --bg: #f5f3ee;
+  --bg-dot: #dcd6c8;
+  --surface: #ffffff;
+  --surface-2: #f2efe8;
+  --border: #e3ded3;
+  --border-strong: #8b8476;
+  --text: #1c1b18;
+  --text-2: #55514a;
+  --text-3: #6a655c;
+  --accent: #0f6e66;
+  --accent-2: #12857b;
+  --accent-soft: #e1f0ed;
+  --accent-text: #0b5a53;
+  --on-accent: #ffffff;
+  --signal: #c97a06;
+  --signal-soft: #fcf1dc;
+  --pos: #1a7f37;
+  --pos-soft: #e5f3e8;
+  --neg: #c0392b;
+  --neg-soft: #fbeae7;
+  --warn: #8a5c00;
+  --warn-soft: #faf1dd;
+  --grid: #ece8df;
+  --edit: #fff4cf;
+  --edit-border: #e0aa2e;
+
+  --rail: #0f1f1e;
+  --rail-2: #172d2b;
+  --rail-text: #d5e4e1;
+  --rail-muted: #86a29d;
+
+  --chart-1: #0f766e;
+  --chart-2: #d97706;
+  --chart-3: #6d28d9;
+  --chart-4: #2563eb;
+  --chart-5: #be185d;
+  --chart-6: #4d7c0f;
+  --chart-7: #0891b2;
+  --chart-8: #9a3412;
+
+  --shadow-1: 0 1px 2px rgba(40, 32, 16, 0.06), 0 1px 1px rgba(40, 32, 16, 0.03);
+  --shadow-2: 0 6px 16px rgba(40, 32, 16, 0.08), 0 1px 3px rgba(40, 32, 16, 0.06);
+  --shadow-3: 0 18px 44px rgba(20, 16, 8, 0.2), 0 2px 6px rgba(20, 16, 8, 0.08);
+
+  --sidebar-width: 244px;
+  --topbar-height: 64px;
+  --list-width: 300px;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0e1514;
+  --bg-dot: #1f2c2a;
+  --surface: #151e1d;
+  --surface-2: #1c2826;
+  --border: #283634;
+  --border-strong: #637874;
+  --text: #e9efed;
+  --text-2: #a9b9b5;
+  --text-3: #8fa29e;
+  --accent: #2cb3a3;
+  --accent-2: #3cc7b6;
+  --accent-soft: #123330;
+  --accent-text: #86dccf;
+  --on-accent: #04201d;
+  --signal: #f0a73c;
+  --signal-soft: #33260f;
+  --pos: #4cc264;
+  --pos-soft: #16301e;
+  --neg: #f2766b;
+  --neg-soft: #3b1f1c;
+  --warn: #e0a53a;
+  --warn-soft: #30260f;
+  --grid: #22302e;
+  --edit: #3a3114;
+  --edit-border: #a8801f;
+
+  --rail: #091110;
+  --rail-2: #13211f;
+  --rail-text: #d5e4e1;
+  --rail-muted: #7d9692;
+
+  --chart-1: #2cb3a3;
+  --chart-2: #f0a73c;
+  --chart-3: #a78bfa;
+  --chart-4: #60a5fa;
+  --chart-5: #f472b6;
+  --chart-6: #a3c94a;
+  --chart-7: #38bdf8;
+  --chart-8: #e0794f;
+
+  --shadow-1: 0 0 0 1px rgba(255, 255, 255, 0.03);
+  --shadow-2: 0 4px 14px rgba(0, 0, 0, 0.4);
+  --shadow-3: 0 18px 44px rgba(0, 0, 0, 0.6);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-text: var(--text);
+  --color-text-2: var(--text-2);
+  --color-text-3: var(--text-3);
+  --color-accent: var(--accent);
+  --color-accent-2: var(--accent-2);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-text: var(--accent-text);
+  --color-on-accent: var(--on-accent);
+  --color-signal: var(--signal);
+  --color-signal-soft: var(--signal-soft);
+  --color-pos: var(--pos);
+  --color-pos-soft: var(--pos-soft);
+  --color-neg: var(--neg);
+  --color-neg-soft: var(--neg-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-grid: var(--grid);
+  --color-edit: var(--edit);
+  --color-edit-border: var(--edit-border);
+  --color-rail: var(--rail);
+  --color-rail-2: var(--rail-2);
+  --color-rail-text: var(--rail-text);
+  --color-rail-muted: var(--rail-muted);
+  --shadow-1: var(--shadow-1);
+  --shadow-2: var(--shadow-2);
+  --shadow-3: var(--shadow-3);
+  --font-sans: "Inter Variable", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-display: "Fraunces Variable", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+
