@@ -8,12 +8,17 @@ columns as text) and compares every ingested reporting table with its saved tabl
 
 Set AVK_CACHE_DIR to a persistent kernel cache: a cold UNIT_LINKED or PARTICIPATING kernel takes
 minutes to compile.
+
+`--lock FILE` serialises engine work across sessions (plan section 11, M0 "kernel warm-up"): the
+run phase holds an exclusive lock on byte 0 of FILE around each engine run, never around the
+whole batch, so other engine users interleave between runs. On POSIX this is flock(2), the lock
+`flock(1)` takes; on Windows it is `msvcrt.locking` on byte 0. Both release when the process
+exits, so a crash never leaves a stale lock.
 """
 
 from __future__ import annotations
 
 import argparse
-import fcntl
 import json
 import os
 import subprocess
@@ -22,10 +27,12 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import BinaryIO
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 SAVED = REPOSITORY / "tests" / "saved" / "demo"
 SEED = 209
+LOCK_RETRY_SECONDS = 2.0
 
 
 def saved_modes(count: int, product: str) -> list[str]:
@@ -40,18 +47,53 @@ def avk_cli() -> str:
     return str(Path(sys.executable).with_name("avk"))
 
 
+if sys.platform == "win32":
+    import msvcrt
+
+    def _acquire(handle: BinaryIO) -> None:
+        """Lock byte 0, retrying: LK_LOCK gives up after ten one-second tries."""
+        while True:
+            handle.seek(0)
+            try:
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                return
+            except OSError:
+                time.sleep(LOCK_RETRY_SECONDS)
+
+    def _release(handle: BinaryIO) -> None:
+        handle.seek(0)
+        msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+
+else:
+    import fcntl
+
+    def _acquire(handle: BinaryIO) -> None:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+
+    def _release(handle: BinaryIO) -> None:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
 @contextmanager
 def engine_lock(path: Path | None) -> Iterator[None]:
-    """Hold the machine-wide engine lock (the same flock(2) lock `flock(1)` takes), if given."""
+    """Hold the machine-wide engine lock, if given: flock(2) on POSIX (what `flock(1)` takes),
+    byte 0 through `msvcrt.locking` on Windows. Both interoperate with any process that locks
+    the same file the same way."""
     if path is None:
         yield
         return
-    with path.open("a") as handle:
-        fcntl.flock(handle, fcntl.LOCK_EX)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.touch(exist_ok=True)
+    with path.open("r+b") as handle:
+        started = time.monotonic()
+        _acquire(handle)
+        waited = time.monotonic() - started
+        if waited >= 1:
+            print(f"[engine-lock] acquired after {waited:.0f}s", file=sys.stderr, flush=True)
         try:
             yield
         finally:
-            fcntl.flock(handle, fcntl.LOCK_UN)
+            _release(handle)
 
 
 def run_phase(work: Path, count: int, selected: list[str], log: Path, lock: Path | None) -> None:
