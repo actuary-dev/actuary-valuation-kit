@@ -9,7 +9,8 @@ from typing import Any
 
 import pytest
 
-from avk_agents.agents.fixtures.world import DemoWorld, WorldGateway
+from avk_agents.agents.fixtures.world import AT, DemoWorld, WorldGateway
+from avk_agents.schemas.service import PendingInterrupt
 
 from . import support
 
@@ -131,3 +132,14 @@ def test_requester_cannot_approve_reviewer_compute(tmp_path: Path) -> None:
     assert attempts == ["reviewer"]
     assert kinds.count("approve_override") == 2
     assert outcome.status == "answered"
+
+
+def test_every_interrupt_fits_the_service_contract(tmp_path: Path) -> None:
+    """Q3 raises approve_compute, approve_override and job_running; each validates as the
+    service's PendingInterrupt (interfaces.md 5.3)."""
+    outcome = asyncio.run(support.ask(support.runtime(tmp_path), support.Q3))
+    kinds = []
+    for value in outcome.interrupts:
+        pending = PendingInterrupt.model_validate({**value, "created_at": AT})
+        kinds.append(pending.kind)
+    assert kinds == ["approve_compute", "approve_override", "job_running"]
