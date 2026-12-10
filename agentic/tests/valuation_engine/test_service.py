@@ -285,7 +285,7 @@ def test_specs_the_server_refuses(
     demo_templates: Templates, make_service: ServiceFactory, changes: dict[str, object], code: str
 ) -> None:
     service = make_service()
-    refused = error(service.submit_run(opening(demo_templates, **changes), purpose="x"))
+    refused = error(service.submit_run(opening(demo_templates, "TERM", **changes), purpose="x"))
     assert refused.code == code, refused.message
     assert refused.tool == "valuation-engine/submit_run@1.0.0"
     assert service.queue.list_jobs() == []

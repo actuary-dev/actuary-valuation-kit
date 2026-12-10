@@ -21,6 +21,8 @@ and diagnostics output are refused as capability violations (see `refusals`).
 from __future__ import annotations
 
 import json
+import os
+import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
@@ -182,19 +184,31 @@ class Materialised:
 
 
 def materialise(run: ResolvedRun, root: Path, engine_build: str) -> Materialised:
-    """Write `<root>/<run_id>/run.json`; identical content is not rewritten."""
+    """Write `<root>/<run_id>/run.json` once; the first run file written for a run id stands.
+
+    The run id hashes what the engine computes, so a run file already written for it computes
+    the same thing, even when its inputs sit at other paths (a template blob or an artefact with
+    the same digest; both stores are immutable). Rewriting it would invalidate a queued job,
+    which checks the digest of the run file it was validated with."""
     spec_sha = run.spec_sha256(engine_build)
     run_id = run_id_for(spec_sha)
     folder = root / run_id
     folder.mkdir(parents=True, exist_ok=True)
-    content = json.dumps(run.run_file(folder / "output"), indent=2, sort_keys=True) + "\n"
-    data = content.encode("utf-8")
     path = folder / "run.json"
-    if not path.is_file() or path.read_bytes() != data:
-        pending = folder / "run.json.partial"
-        pending.write_bytes(data)
-        pending.replace(path)
-    return Materialised(run_id, spec_sha, path, sha256_hex(data))
+    if not path.is_file():
+        content = json.dumps(run.run_file(folder / "output"), indent=2, sort_keys=True) + "\n"
+        pending = folder / f".{uuid.uuid4().hex}.partial"
+        pending.write_bytes(content.encode("utf-8"))
+        try:
+            os.link(pending, path)  # exclusive: a concurrent first writer wins
+        except FileExistsError:
+            pass
+        except OSError:
+            if not path.exists():
+                os.replace(pending, path)
+        finally:
+            pending.unlink(missing_ok=True)
+    return Materialised(run_id, spec_sha, path, sha256_hex(path.read_bytes()))
 
 
 # Resolution ------------------------------------------------------------------------------------

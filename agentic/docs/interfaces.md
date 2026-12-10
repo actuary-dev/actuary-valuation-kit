@@ -110,6 +110,19 @@ the token is HMAC-SHA256 over `spec_sha256|user_id|role|expiry` with the key in 
 Completed runs are ingested into the shared RunStore and catalogue, so `actuarial-data` sees them.
 `JobTicket.state == "awaiting_approval"` when a required token is missing or does not match.
 
+WP3 additions (all additive): `get_aoc_result(job_id) -> AocResult` and
+`get_ladder_result(job_id) -> LadderResult` read a completed `submit_aoc` or `submit_shock_ladder`
+job (runs per step or point, `attribution.sequential` movements, the telescoping check and the A6
+reproduction verdicts). `issue_approval` also takes `requester: str | None = None` (default: the
+job's submitter), the user the token is bound to. `JobTicket` carries `spec_sha256` (pass it to
+`issue_approval`) and `kind`. Derived inputs are `ArtefactRef`s in `<home>/artefacts/`. Each
+ingested run has `lineage.json` (template, job, role) beside its `run_ref.json`. Evidence this
+server returns is cached in `<home>/engine-evidence.sqlite` for `run_sandboxed_script`. Engine
+workers hold the machine-wide lock file `AVK_AGENTS_ENGINE_LOCK` (`Settings.engine_lock`) around
+each run; `AVK_AGENTS_ENGINE_WORKER=0` serves `avk-engine-mcp` without its background worker.
+The server also writes `run-specs/`, `job-logs/`, `quarantine/`, `demo-books/`,
+`engine-build.json` and `warm-kernels.json` in the home folder.
+
 ### 4.3 `methodology-docs` (read-only; WP4)
 
 `search_methodology(query, scope=["engine","product"], product=None, commit=None, k=8) -> list[Passage]`,

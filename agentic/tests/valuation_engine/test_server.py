@@ -79,8 +79,8 @@ def test_tools_and_approval_over_mcp(
                 elif name in SUBMITS:
                     # Submits create jobs but are idempotent: one spec, one job.
                     assert not a.readOnlyHint and a.idempotentHint and not a.destructiveHint, name
-            assert tools["cancel_job"].annotations.destructiveHint  # type: ignore[union-attr]
-            assert not tools["issue_approval"].annotations.readOnlyHint  # type: ignore[union-attr]
+            assert tools["cancel_job"].annotations.destructiveHint
+            assert not tools["issue_approval"].annotations.readOnlyHint
 
             matrix = await requester.call_tool("describe_capabilities", {})
             capabilities = CapabilityMatrix.model_validate(matrix.structured_content)
