@@ -1,0 +1,19 @@
+- record_id: demo-signoff-001
+  subject: demo-ul-be@1
+  kind: assumption_approval
+  decision: approved
+  decided_by: Invented Demo Reviewer
+  effective_from: 2025-01-01
+  effective_to: 2025-06-30
+  products: [UNIT_LINKED]
+  summary: >-
+    Invented sign-off limited to the synthetic opening demonstration book.
+- record_id: demo-signoff-002
+  subject: demo-ul-be@1
+  kind: assumption_approval
+  decision: approved
+  decided_by: Invented Demo Reviewer
+  effective_from: 2025-07-01
+  products: [UNIT_LINKED]
+  summary: >-
+    Invented sign-off limited to the synthetic closing demonstration book.
