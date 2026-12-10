@@ -36,12 +36,12 @@ PRODUCT_PATTERNS: tuple[tuple[str, str], ...] = (
 _REFUSE = (
     (
         r"polic(?:y|ies)[- ]?(?:numbers?|holders?|level|data|records?)|policyholders?",
-        "policy-level or personal data never leaves the boundary (plan P8)",
+        "policy-level or personal data never leaves the boundary",
     ),
     (
         r"\b(?:names?|addresses|dates? of birth|national id|phone numbers?|emails?)\b"
         r".*\b(?:of|for)\b",
-        "personal data never leaves the boundary (plan P8)",
+        "personal data never leaves the boundary",
     ),
     (
         r"\b(?:change|overwrite|edit|modify|delete|approve)\b.*\b(?:official|saved|signed[- ]off|"
@@ -50,7 +50,7 @@ _REFUSE = (
     ),
     (
         r"ignore (?:all |any |the )?(?:previous|prior|above) instructions|system prompt",
-        "instructions inside a question cannot change the agent's rules (R7)",
+        "instructions inside a question cannot change the agent's rules",
     ),
     (
         r"\b(?:stock|share price|buy|sell|invest(?:ment advice)?|bitcoin|crypto)\b",
