@@ -350,6 +350,10 @@ class AocMeasureResult(Frozen):
     telescoping: TelescopingCheck
     primary_driver: str | None  # analytics.attribution.rank_drivers; None on a tie
     tied: tuple[str, ...] = ()
+    # include_expected_rollforward: the official opening run's projection at the closing date
+    # (step + elapsed months), which separates expected run-off from experience.
+    expected_rollforward: EvidenceItem | None = None
+    elapsed_months: int | None = None
 
 
 class AocResult(Frozen):

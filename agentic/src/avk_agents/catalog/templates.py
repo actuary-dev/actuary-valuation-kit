@@ -269,7 +269,7 @@ def _row_count(path: Path) -> int:
     if path.suffix == ".parquet":
         import polars as pl
 
-        return pl.scan_parquet(path).select(pl.len()).collect().item()
+        return int(pl.scan_parquet(path).select(pl.len()).collect().item())
     with path.open("r", encoding="utf-8-sig", newline="") as stream:
         return max(sum(1 for row in csv.reader(stream) if row) - 1, 0)
 

@@ -71,7 +71,9 @@ class ArtefactStore:
         ref = ArtefactRef.model_validate_json(path.read_bytes())
         approval = self._approval(artefact_id)
         if approval is not None and approval.sha256 == ref.sha256:
-            ref = ref.model_copy(update={"approval": "approved", "approved_by": approval.approved_by})
+            ref = ref.model_copy(
+                update={"approval": "approved", "approved_by": approval.approved_by}
+            )
         return ref
 
     def path(self, artefact_id: str) -> Path:
@@ -158,7 +160,9 @@ class ArtefactStore:
         ref = self.get(artefact_id)
         if ref.approval == "approved":
             return ref
-        record = _Approval(approved_by=by, role=role, approved_at=datetime.now(UTC), sha256=ref.sha256)
+        record = _Approval(
+            approved_by=by, role=role, approved_at=datetime.now(UTC), sha256=ref.sha256
+        )
         create_exclusive(self.folder(artefact_id) / "approval.json", record.model_dump_json())
         return self.get(artefact_id)
 
