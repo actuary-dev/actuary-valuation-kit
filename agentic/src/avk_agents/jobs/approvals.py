@@ -9,6 +9,14 @@ where `payload` is the canonical JSON of those four fields. The key is 32 random
 MAC from the payload and compares it in constant time (`hmac.compare_digest`) before reading
 any field, then checks the spec hash, the user, the role and the expiry. A server that checks
 tokens itself means a client calling MCP directly cannot skip the approval interrupt.
+
+**Two digests.** A client names what it approves by the *request digest* of interfaces.md
+section 5.2, `sha256(canonical_json({"tool": tool, "request": request}))` (`request_digest`),
+which it can compute before any job exists. The token binds the *job spec hash*: the digest of
+the resolved computation (every run's input digests and the engine build, plan 6.1 `submit_run`:
+"the token ... does not match the spec hash"). The queue maps one to the other when a request
+is submitted, so a token issued for a request stops working if what the request resolves to
+changes before it is used (another engine build, say), and the new job waits for approval again.
 """
 
 from __future__ import annotations
@@ -20,13 +28,14 @@ import json
 import os
 import secrets
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from avk_agents.config import Settings
-from avk_agents.schemas.provenance import canonical_json
+from avk_agents.schemas.provenance import canonical_json, sha256_hex
 from avk_agents.schemas.tools import Role
 
 KEY_FILE = "approval-signing.key"
@@ -37,6 +46,11 @@ Requirement = Literal["none", "requester", "reviewer"]
 
 class ApprovalError(ValueError):
     pass
+
+
+def request_digest(tool: str, request: Mapping[str, Any]) -> str:
+    """The digest a client approves (interfaces.md 5.2): the submit tool and its argument."""
+    return sha256_hex(canonical_json({"tool": tool, "request": dict(request)}))
 
 
 def signing_key(settings: Settings) -> bytes:

@@ -158,6 +158,12 @@ def plan_aoc(builder: SpecBuilder, request: AocRequest) -> Plan:
         )
     if official_opening.settings != official_closing.settings:
         plan.notes.append("the templates' other settings differ; the chain uses the closing ones")
+    if opening.template_lineage != closing.template_lineage:
+        plan.notes.append(
+            f"the templates belong to different lineages ({opening.template_lineage}, "
+            f"{closing.template_lineage}); actuarial-data will not call the official runs "
+            "comparable (A8)"
+        )
     # The chain: S0 .. Sn.
     names = ["Opening", *(step.name for step in request.steps)]
     switched: list[tuple[str, ...]] = [()]

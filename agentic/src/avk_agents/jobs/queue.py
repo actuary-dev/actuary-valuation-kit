@@ -22,7 +22,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from avk_agents.schemas.engine import ApprovalRecord, CostEstimate
+from avk_agents.schemas.engine import CostEstimate
+from avk_agents.schemas.plan import ApprovalRecord
 from avk_agents.schemas.provenance import sha256_hex
 
 ACTIVE = ("queued", "awaiting_approval", "validating", "compiling", "projecting", "ingesting")
@@ -68,9 +69,20 @@ CREATE TABLE IF NOT EXISTS job_runs (
     PRIMARY KEY (job_id, position)
 );
 CREATE INDEX IF NOT EXISTS job_runs_run ON job_runs (run_id);
-CREATE TABLE IF NOT EXISTS approvals (
+CREATE TABLE IF NOT EXISTS requests (
+    request_sha256 TEXT NOT NULL,
+    tool TEXT NOT NULL,
+    spec_sha256 TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    created_at REAL NOT NULL,
+    PRIMARY KEY (request_sha256, spec_sha256, user_id)
+);
+CREATE TABLE IF NOT EXISTS approval_records (
     approval_id TEXT PRIMARY KEY,
     spec_sha256 TEXT NOT NULL,
+    request_sha256 TEXT,
+    requester TEXT NOT NULL,
+    expires_at REAL,
     record_json TEXT NOT NULL
 );
 """
@@ -126,6 +138,18 @@ class NewRun:
     run_id: str
     role: str
     spec: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class StoredApproval:
+    """An approval decision as logged: the record (never its token) and what it bound."""
+
+    approval_id: str
+    spec_sha256: str  # the job spec hash the token binds
+    request_sha256: str | None  # the request digest the approver named (interfaces.md 5.2)
+    requester: str
+    expires_at: float | None
+    record: ApprovalRecord
 
 
 def job_id_for(spec_sha256: str, attempt: int) -> str:
@@ -412,19 +436,61 @@ class JobQueue:
             ).fetchall()
         return [(r["run_id"], json.loads(r["spec_json"]), float(r["seconds"])) for r in rows]
 
-    # Approvals -----------------------------------------------------------------------------
+    # Requests and approvals ----------------------------------------------------------------
 
-    def record_approval(self, record: ApprovalRecord) -> None:
+    def record_request(
+        self, request_sha256: str, tool: str, spec_sha256: str, user_id: str
+    ) -> None:
+        """Remember that `user_id` submitted this request and that it resolved to this job spec."""
         with self._connect() as connection:
             connection.execute(
-                "INSERT OR IGNORE INTO approvals VALUES (?, ?, ?)",
-                [record.approval_id, record.spec_sha256, record.model_dump_json()],
+                "INSERT INTO requests VALUES (?, ?, ?, ?, ?)"
+                " ON CONFLICT (request_sha256, spec_sha256, user_id)"
+                " DO UPDATE SET created_at = excluded.created_at",
+                [request_sha256, tool, spec_sha256, user_id, time.time()],
             )
 
-    def approvals(self, spec_sha256: str) -> list[ApprovalRecord]:
+    def resolve_request(self, request_sha256: str) -> tuple[str, tuple[str, ...]] | None:
+        """(job spec hash, submitters) of the request's latest resolution; None if unknown."""
         with self._connect() as connection:
             rows = connection.execute(
-                "SELECT record_json FROM approvals WHERE spec_sha256 = ? ORDER BY approval_id",
+                "SELECT spec_sha256, user_id FROM requests WHERE request_sha256 = ?"
+                " ORDER BY created_at DESC, user_id",
+                [request_sha256],
+            ).fetchall()
+        if not rows:
+            return None
+        spec = rows[0]["spec_sha256"]
+        return spec, tuple(dict.fromkeys(r["user_id"] for r in rows if r["spec_sha256"] == spec))
+
+    def record_approval(self, approval: StoredApproval) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                "INSERT OR IGNORE INTO approval_records VALUES (?, ?, ?, ?, ?, ?)",
+                [
+                    approval.approval_id,
+                    approval.spec_sha256,
+                    approval.request_sha256,
+                    approval.requester,
+                    approval.expires_at,
+                    approval.record.model_copy(update={"approval_token": None}).model_dump_json(),
+                ],
+            )
+
+    def approvals(self, spec_sha256: str) -> list[StoredApproval]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM approval_records WHERE spec_sha256 = ? ORDER BY approval_id",
                 [spec_sha256],
             ).fetchall()
-        return [ApprovalRecord.model_validate_json(r[0]) for r in rows]
+        return [
+            StoredApproval(
+                approval_id=r["approval_id"],
+                spec_sha256=r["spec_sha256"],
+                request_sha256=r["request_sha256"],
+                requester=r["requester"],
+                expires_at=r["expires_at"],
+                record=ApprovalRecord.model_validate_json(r["record_json"]),
+            )
+            for r in rows
+        ]

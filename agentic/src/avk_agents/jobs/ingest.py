@@ -65,6 +65,8 @@ def ingest_engine_result(
     purpose: str,
     parent_run_ids: tuple[str, ...] = (),
     lineage: Mapping[str, Any] | None = None,
+    template_id: str | None = None,
+    template_lineage: str | None = None,
 ) -> RunRef:
     """Store one succeeded run under `run_id`; an existing run is returned unchanged."""
     if store.exists(run_id):
@@ -104,6 +106,8 @@ def ingest_engine_result(
         purpose=purpose,
         parent_run_ids=parent_run_ids,
         created_at=datetime.fromisoformat(record["started_at"]),
+        template_id=template_id,
+        template_lineage=template_lineage,
     )
     with store.staging() as staged:
         files = _copy_outputs(result, staged)

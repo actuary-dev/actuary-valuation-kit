@@ -35,7 +35,6 @@ from avk_agents.schemas.engine import (
     AocRequest,
     AocResult,
     AocStep,
-    ApprovalRecord,
     JobTicket,
     LadderResult,
     PolicyFilter,
@@ -43,6 +42,7 @@ from avk_agents.schemas.engine import (
     RunSpec,
     ShockLadderRequest,
 )
+from avk_agents.schemas.plan import ApprovalRecord
 from avk_agents.schemas.provenance import EvidenceItem, RunRef, sha256_hex
 from avk_agents.schemas.tools import AnalyticResult, Principal, ToolError
 from avk_agents.transforms.derive_shocked_curve import derive_shocked_curve
@@ -112,7 +112,7 @@ def complete(
     if first.state == "awaiting_approval":
         record = service.issue_approval(first.spec_sha256 or "", "approve")
         assert isinstance(record, ApprovalRecord), record
-        first = ticket(submit(record.token))
+        first = ticket(submit(record.approval_token))
     engine.worker(service).run_pending()
     status = service.get_job(first.job_id)
     assert not isinstance(status, ToolError) and status.state == "completed", status
@@ -336,6 +336,15 @@ def test_chained_aoc_on_unit_linked(engine: Engine) -> None:
     assert lineage_s1["role"] == "step" and lineage_s1["job_id"] == job.job_id
     ref = service.get_run(result.steps[1].run_id)
     assert isinstance(ref, RunRef) and ref.parent_run_ids
+    # One lineage for the chain and both official runs (A8); each run names its template.
+    refs = [service.get_run(s.run_id) for s in result.steps]
+    assert {r.template_lineage for r in refs if isinstance(r, RunRef)} == {
+        "unit-linked-demo40-s209"
+    }
+    assert ref.template_id == engine.templates.closing("UNIT_LINKED")
+    opening_ref = service.get_run(result.official_opening_run_id)
+    assert isinstance(opening_ref, RunRef)
+    assert opening_ref.template_id == engine.templates.opening("UNIT_LINKED")
 
 
 # Shock ladders and the derived curve -----------------------------------------------------------

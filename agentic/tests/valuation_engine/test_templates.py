@@ -23,6 +23,7 @@ from avk_agents.catalog.templates import (
     LAPSE_TABLES,
     TemplateError,
     TemplateRegistry,
+    template_lineage,
     template_slug,
 )
 from avk_agents.config import Settings
@@ -54,6 +55,12 @@ def test_demo_pair(product: str, demo_templates: Templates, settings: Settings) 
     assert opening.template_id == f"{template_slug(product, POLICIES, SEED, 'opening')}@1"
     assert (opening.valuation_date, closing.valuation_date) == DATES[product]
     assert opening.products == closing.products == (product,)
+    # One book, one lineage: the pair's runs are comparable (A8).
+    assert (
+        opening.template_lineage
+        == closing.template_lineage
+        == template_lineage(product, POLICIES, SEED)
+    )
     assert opening.run_type == closing.run_type == "Valuation"
     assert opening.settings["Projection_Term"] == closing.settings["Projection_Term"]
     differing = {
@@ -84,17 +91,21 @@ def test_registration_is_idempotent_and_versioned(
     registry = TemplateRegistry(settings.templates)
     book = demo_templates.home / "demo-books" / f"TERM-{POLICIES}-{SEED}"
     slug = template_slug("TERM", POLICIES, SEED, "opening")
-    again = registry.register_run_file(book / "opening.json", slug)
+    lineage = template_lineage("TERM", POLICIES, SEED)
+    again = registry.register_run_file(book / "opening.json", slug, lineage=lineage)
     assert again.template_id == demo_templates.opening("TERM")
+    # The lineage is part of the record: the same file in another series is a new version.
+    elsewhere = registry.register_run_file(book / "opening.json", slug, lineage="term-other")
+    assert elsewhere.version == 2 and elsewhere.template_lineage == "term-other"
     # A different run file under the same slug is a new version; the first is unchanged.
     content = json.loads((book / "opening.json").read_bytes())
     content["Projection_Term"] = int(content["Projection_Term"]) - 12
     changed = tmp_path / "opening.json"
     changed.write_text(json.dumps(content), encoding="utf-8")
-    second = registry.register_run_file(changed, slug)
-    assert second.template_id == f"{slug}@2" and second.digest != again.digest
+    second = registry.register_run_file(changed, slug, lineage=lineage)
+    assert second.template_id == f"{slug}@3" and second.digest != again.digest
     assert registry.get(f"{slug}@1").digest == again.digest
-    assert [r.version for r in registry.records("TERM") if r.slug == slug] == [1, 2]
+    assert [r.version for r in registry.records("TERM") if r.slug == slug] == [1, 2, 3]
 
 
 def test_registration_refuses_other_run_files(

@@ -7,7 +7,7 @@ case contract in src/avk/runs/cases.py, which they mirror field by field.
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date
 from typing import Any, Literal
 
 from pydantic import Field, model_validator
@@ -287,27 +287,6 @@ class ArtefactRef(Frozen):
     parameters: dict[str, Any]  # canonical JSON of the transform's arguments
     approval: Literal["pending", "approved"] = "pending"
     approved_by: str | None = None  # user who approved the digest (G-5)
-
-
-ApprovalDecision = Literal["approve", "reject"]
-
-
-class ApprovalRecord(Frozen):
-    """A decision on a job's spec hash (plan section 8.5, approve_compute).
-
-    The token is HMAC-SHA256 over `spec_sha256|user_id|role|expiry` with the workspace key;
-    `user_id` is the requester who may submit with it, `role` the approver's role."""
-
-    approval_id: str
-    spec_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
-    decision: ApprovalDecision
-    approver: str
-    approver_role: str
-    requester: str
-    note: str = ""
-    decided_at: datetime
-    expires_at: datetime | None = None
-    token: str | None = None  # only for an approval
 
 
 class StepRun(Frozen):

@@ -55,13 +55,11 @@ from avk_agents.jobs.limits import (
     entitlement_violations,
     job_violations,
 )
-from avk_agents.jobs.queue import TERMINAL, JobQueue, JobRow, NewRun
+from avk_agents.jobs.queue import TERMINAL, JobQueue, JobRow, NewRun, StoredApproval
 from avk_agents.schemas.engine import (
     AocMeasureResult,
     AocRequest,
     AocResult,
-    ApprovalDecision,
-    ApprovalRecord,
     CapabilityMatrix,
     CostEstimate,
     JobStatus,
@@ -75,6 +73,7 @@ from avk_agents.schemas.engine import (
     TelescopingCheck,
     ValidationReport,
 )
+from avk_agents.schemas.plan import ApprovalRecord
 from avk_agents.schemas.provenance import (
     EvidenceItem,
     Provenance,
@@ -313,7 +312,8 @@ class ValuationEngineService:
             plan = plan_ladder(self.builder, request)
         except CompositeError as error:
             return self._error("submit_shock_ladder", error.code, str(error))  # type: ignore[arg-type]
-        return self._submit("submit_shock_ladder", plan, purpose, approval_token)
+        digest = approvals.request_digest("submit_shock_ladder", request.model_dump(mode="json"))
+        return self._submit("submit_shock_ladder", plan, purpose, approval_token, digest)
 
     def submit_aoc(
         self, request: AocRequest, purpose: str, approval_token: str | None = None
@@ -326,7 +326,8 @@ class ValuationEngineService:
         entitled = entitlement_violations(self.principal, plan.runs[0].run.product)
         if entitled:
             return self._error("submit_aoc", "not_entitled", "; ".join(entitled))
-        return self._submit("submit_aoc", plan, purpose, approval_token)
+        digest = approvals.request_digest("submit_aoc", request.model_dump(mode="json"))
+        return self._submit("submit_aoc", plan, purpose, approval_token, digest)
 
     def _submit_spec(
         self, tool: str, kind: str, spec: RunSpec, purpose: str, token: str | None
@@ -347,7 +348,8 @@ class ValuationEngineService:
             request=spec.model_dump(mode="json"),
             unapproved_artefacts=list(resolution.unapproved_artefacts),
         )
-        return self._submit(tool, plan, purpose, token)
+        digest = approvals.request_digest(tool, spec.model_dump(mode="json"))
+        return self._submit(tool, plan, purpose, token, digest)
 
     def _shape(self, run: ResolvedRun) -> RunShape:
         return RunShape(
@@ -414,7 +416,7 @@ class ValuationEngineService:
         return Assessment(materialised, checks, code, violations, estimate, spec_sha, shapes)
 
     def _submit(
-        self, tool: str, plan: Plan, purpose: str, token: str | None
+        self, tool: str, plan: Plan, purpose: str, token: str | None, request_sha256: str
     ) -> JobTicket | ToolError:
         role = self.limits.for_role(self.principal.role)
         if not role.may_submit:
@@ -436,6 +438,9 @@ class ValuationEngineService:
                 remediation="call validate_run_spec for the full report",
             )
         run_ids = [m.run_id for m in assessment.materialised]
+        self.queue.record_request(
+            request_sha256, tool, assessment.spec_sha256, self.principal.user_id
+        )
         existing = self.queue.latest_for_spec(assessment.spec_sha256)
         if existing is not None and existing.state not in ("failed", "cancelled", "timed_out"):
             if existing.state == "awaiting_approval":
@@ -443,7 +448,7 @@ class ValuationEngineService:
                 if ok and self.queue.release(existing.job_id):
                     self._approve_artefacts(plan, token)
                     existing = self.queue.get(existing.job_id) or existing
-            return self._ticket(existing, run_ids, deduplicated=True)
+            return self._ticket(existing, run_ids, deduplicated=True, request=request_sha256)
         everything_stored = all(self.store.exists(r) for r in run_ids)
         if not everything_stored and self.queue.active_count(self.principal.user_id) >= (
             role.max_active_jobs_per_user
@@ -475,6 +480,9 @@ class ValuationEngineService:
                         "product": planned.run.product,
                         "valuation_date": planned.run.valuation_date.isoformat(),
                         "template_id": planned.run.template_id,
+                        "template_lineage": self.templates.get(
+                            planned.run.template_id
+                        ).template_lineage,
                         "policies": planned.run.policies,
                         "months": planned.run.months,
                         "cases": [c.name for c in planned.run.cases],
@@ -512,7 +520,9 @@ class ValuationEngineService:
             job = self.queue.get(job.job_id) or job
         if created and state == "queued" and assessment.estimate.requires_approval_by != "none":
             self._approve_artefacts(plan, token)
-        return self._ticket(job, run_ids, deduplicated=not created or state == "completed")
+        return self._ticket(
+            job, run_ids, deduplicated=not created or state == "completed", request=request_sha256
+        )
 
     def _token_ok(self, token: str | None, assessment: Assessment) -> tuple[bool, str]:
         return approvals.verify(
@@ -536,7 +546,10 @@ class ValuationEngineService:
         for artefact_id in sorted({a for p in plan.runs for a in p.run.artefacts}):
             self.artefacts.approve(artefact_id, by=approver, role=self.principal.role)
 
-    def _ticket(self, job: JobRow, run_ids: list[str], *, deduplicated: bool) -> JobTicket:
+    def _ticket(
+        self, job: JobRow, run_ids: list[str], *, deduplicated: bool, request: str
+    ) -> JobTicket:
+        """`spec_sha256` is the request digest a client approves (interfaces.md 5.2)."""
         ordered = list(dict.fromkeys(run_ids or [r.run_id for r in self.queue.runs(job.job_id)]))
         return JobTicket(
             job_id=job.job_id,
@@ -544,7 +557,7 @@ class ValuationEngineService:
             state=job.state,
             deduplicated=deduplicated,
             estimate=job.estimate,
-            spec_sha256=job.spec_sha256,
+            spec_sha256=request,
             kind=job.kind,
         )
 
@@ -553,19 +566,30 @@ class ValuationEngineService:
     def issue_approval(
         self,
         spec_sha256: str,
-        decision: ApprovalDecision,
-        note: str = "",
+        decision: Literal["approve", "reject"],
+        note: str | None = None,
         requester: str | None = None,
     ) -> ApprovalRecord | ToolError:
-        """Approve or reject a job's spec hash. An approval returns an HMAC token bound to the
-        spec hash, the requester, the approver's role and an expiry."""
-        job = self.queue.latest_for_spec(spec_sha256)
+        """Approve or reject a submitted request. `spec_sha256` is the request digest of
+        interfaces.md 5.2 (`JobTicket.spec_sha256`) or a job spec hash. An approval returns an
+        HMAC token bound to the job spec hash the request resolved to, the requester (default:
+        the caller if they submitted it, else the job's submitter), the approver's role and an
+        expiry; the stored record keeps no token."""
+        resolved = self.queue.resolve_request(spec_sha256)
+        job_spec, submitters = resolved if resolved is not None else (spec_sha256, ())
+        job = self.queue.latest_for_spec(job_spec)
         if job is None:
-            return self._error("issue_approval", "not_found", "no job has this spec hash")
+            return self._error(
+                "issue_approval",
+                "not_found",
+                "no submitted request or job has this digest",
+                remediation="submit the request without a token first; it waits for approval",
+            )
         required = job.estimate.requires_approval_by
-        for_user = requester or job.user_id
-        if self.principal.role in ("viewer",) or (
-            self.principal.role == "requester" and for_user != self.principal.user_id
+        caller = self.principal.user_id
+        for_user = requester or (caller if caller in submitters else job.user_id)
+        if self.principal.role == "viewer" or (
+            self.principal.role == "requester" and for_user != caller
         ):
             return self._error(
                 "issue_approval", "not_entitled", "a requester approves only their own jobs"
@@ -581,7 +605,7 @@ class ValuationEngineService:
         token = (
             approvals.sign(
                 self.settings,
-                spec_sha256=spec_sha256,
+                spec_sha256=job.spec_sha256,
                 user_id=for_user,
                 role=self.principal.role,
                 expires_at=expires,
@@ -590,21 +614,28 @@ class ValuationEngineService:
             else None
         )
         record = ApprovalRecord(
-            approval_id="apr_" + uuid.uuid4().hex[:16],
-            spec_sha256=spec_sha256,
+            interrupt="approve_override" if _overrides(job.request) else "approve_compute",
             decision=decision,
-            approver=self.principal.user_id,
-            approver_role=self.principal.role,
-            requester=for_user,
-            note=note,
+            decided_by=caller,
+            role=self.principal.role,
             decided_at=now,
-            expires_at=expires,
-            token=token,
+            spec_sha256=spec_sha256,
+            approval_token=token,
+            note=note or None,
         )
-        self.queue.record_approval(record.model_copy(update={"token": None}))
+        self.queue.record_approval(
+            StoredApproval(
+                approval_id="apr_" + uuid.uuid4().hex[:16],
+                spec_sha256=job.spec_sha256,
+                request_sha256=spec_sha256 if resolved is not None else None,
+                requester=for_user,
+                expires_at=expires.timestamp() if expires is not None else None,
+                record=record,
+            )
+        )
         if decision == "reject" and job.state == "awaiting_approval":
             self.queue.set_state(
-                job.job_id, "cancelled", stage="rejected", error=f"rejected by {record.approver}"
+                job.job_id, "cancelled", stage="rejected", error=f"rejected by {caller}"
             )
         return record
 
@@ -1115,6 +1146,12 @@ class ValuationEngineService:
             for _, spec, seconds in self.queue.completed_observations()
         ]
         self.estimator.refit(observations)
+
+
+def _overrides(request: dict[str, Any]) -> bool:
+    """Whether a job's request overrides product parameters (plan 8.5, approve_override)."""
+    specs = [request, request.get("base") or {}]
+    return any(bool(spec.get("parameter_overrides")) for spec in specs)
 
 
 def _movement(k: int) -> Callable[[Any], float | None]:

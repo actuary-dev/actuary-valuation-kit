@@ -372,6 +372,8 @@ class EngineWorker:
             valuation_date=spec["valuation_date"],
             purpose=f"{job.purpose} [{job.kind} {job.job_id}: {spec.get('label', row.role)}]",
             parent_run_ids=tuple(spec.get("parent_run_ids", ())),
+            template_id=spec.get("template_id"),
+            template_lineage=spec.get("template_lineage"),
             lineage={
                 "template_id": spec.get("template_id"),
                 "job_id": job.job_id,

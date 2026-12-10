@@ -21,7 +21,8 @@ from fastmcp.client.transports import StdioTransport
 from avk_agents.config import Settings
 from avk_agents.jobs.limits import Limits
 from avk_agents.mcp_servers.valuation_engine.server import build_server
-from avk_agents.schemas.engine import ApprovalRecord, CapabilityMatrix, JobTicket
+from avk_agents.schemas.engine import CapabilityMatrix, JobTicket
+from avk_agents.schemas.plan import ApprovalRecord
 from avk_agents.schemas.tools import ToolError
 
 from .conftest import ServiceFactory, Templates
@@ -101,7 +102,7 @@ def test_tools_and_approval_over_mcp(
                 "issue_approval", {"spec_sha256": waiting.spec_sha256, "decision": "approve"}
             )
             record = ApprovalRecord.model_validate(approved.structured_content)
-            assert record.requester == "alice" and record.token
+            assert record.decided_by == "bob" and record.approval_token
 
             status = await requester.call_tool(
                 "wait_job", {"job_id": waiting.job_id, "timeout_s": 1}
@@ -111,7 +112,11 @@ def test_tools_and_approval_over_mcp(
 
             released = await requester.call_tool(
                 "submit_run",
-                {"spec": spec, "purpose": "cold opening run", "approval_token": record.token},
+                {
+                    "spec": spec,
+                    "purpose": "cold opening run",
+                    "approval_token": record.approval_token,
+                },
             )
             queued = JobTicket.model_validate(released.structured_content)
             assert queued.job_id == waiting.job_id and queued.state == "queued"

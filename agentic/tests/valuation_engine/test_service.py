@@ -30,7 +30,6 @@ from avk_agents.mcp_servers.valuation_engine.spec_builder import materialise
 from avk_agents.schemas.engine import (
     AocRequest,
     AocStep,
-    ApprovalRecord,
     CaseSpec,
     JobTicket,
     PolicyFilter,
@@ -41,6 +40,7 @@ from avk_agents.schemas.engine import (
     ShockSpec,
     ValidationReport,
 )
+from avk_agents.schemas.plan import ApprovalRecord
 from avk_agents.schemas.provenance import canonical_json, sha256_hex
 from avk_agents.schemas.tools import ToolError
 
@@ -128,6 +128,9 @@ def test_light_runs_queue_and_deduplicate(
     service = make_service()
     first = ticket(service.submit_run(opening(demo_templates), purpose="opening reserves"))
     assert first.state == "queued" and not first.deduplicated and first.kind == "run"
+    # The ticket names the request digest a client approves (interfaces.md 5.2).
+    payload = opening(demo_templates).model_dump(mode="json")
+    assert first.spec_sha256 == approvals.request_digest("submit_run", payload)
     again = ticket(service.submit_run(opening(demo_templates), purpose="another purpose"))
     assert again.job_id == first.job_id and again.deduplicated
     assert again.run_ids == first.run_ids and again.spec_sha256 == first.spec_sha256
@@ -167,16 +170,21 @@ def test_job_without_a_valid_token_executes_nothing(
     assert not marker.exists() and not settings.engine_jobs.exists()
     # The requester confirms their own standard job; the token releases the same job.
     record = service.issue_approval(waiting.spec_sha256 or "", "approve")
-    assert isinstance(record, ApprovalRecord) and record.token
-    released = ticket(service.submit_run(spec, purpose="two cases", approval_token=record.token))
+    assert isinstance(record, ApprovalRecord) and record.approval_token
+    released = ticket(
+        service.submit_run(spec, purpose="two cases", approval_token=record.approval_token)
+    )
     assert released.job_id == waiting.job_id and released.state == "queued"
     assert worker.run_pending() == 1 and marker.exists()
     # The stand-in child never submitted an engine job, so nothing was ingested.
     assert service.get_job(waiting.job_id).state == "failed"  # type: ignore[union-attr]
     assert not service.store.exists(waiting.run_ids[0])
     # The stored approval record keeps no token.
-    (stored,) = service.queue.approvals(waiting.spec_sha256 or "")
-    assert stored.token is None and stored.approver == "alice"
+    job = service.queue.get(waiting.job_id)
+    assert job is not None
+    (stored,) = service.queue.approvals(job.spec_sha256)
+    assert stored.request_sha256 == waiting.spec_sha256 and stored.requester == "alice"
+    assert stored.record.approval_token is None and stored.record.decided_by == "alice"
 
 
 def test_heavy_jobs_need_a_reviewers_token(
@@ -188,7 +196,10 @@ def test_heavy_jobs_need_a_reviewers_token(
     alice = make_service(cold=cold, limits=COLD_ALLOWED)
     spec = opening(demo_templates)
     waiting = ticket(alice.submit_run(spec, purpose="cold kernel"))
-    sha = waiting.spec_sha256 or ""
+    sha = waiting.spec_sha256 or ""  # the request digest (interfaces.md 5.2)
+    parked = alice.queue.get(waiting.job_id)
+    assert parked is not None
+    job_spec = parked.spec_sha256  # what a token binds: the resolved computation
     assert waiting.state == "awaiting_approval"
     assert (
         waiting.estimate.requires_approval_by == "reviewer" and waiting.estimate.cold_compile_risk
@@ -199,14 +210,16 @@ def test_heavy_jobs_need_a_reviewers_token(
     )
     reviewer = make_service(user="bob", role="reviewer", cold=cold)
     record = reviewer.issue_approval(sha, "approve", note="out of hours")
-    assert isinstance(record, ApprovalRecord) and record.requester == "alice" and record.token
+    assert isinstance(record, ApprovalRecord) and record.approval_token
+    assert record.decided_by == "bob" and record.role == "reviewer"
+    assert alice.queue.approvals(job_spec)[0].requester == "alice"
 
     def resubmit(service: ValuationEngineService, token: str | None) -> str:
         return ticket(service.submit_run(spec, purpose="cold kernel", approval_token=token)).state
 
     # Every wrong token leaves the job waiting; nothing is queued.
     mallory = make_service(user="mallory", cold=cold, limits=COLD_ALLOWED)
-    assert resubmit(mallory, record.token) == "awaiting_approval"  # another user
+    assert resubmit(mallory, record.approval_token) == "awaiting_approval"  # another user
     other_spec = approvals.sign(
         settings,
         spec_sha256="e" * 64,
@@ -217,7 +230,7 @@ def test_heavy_jobs_need_a_reviewers_token(
     assert resubmit(alice, other_spec) == "awaiting_approval"  # another spec
     expired = approvals.sign(
         settings,
-        spec_sha256=sha,
+        spec_sha256=job_spec,
         user_id="alice",
         role="reviewer",
         expires_at=datetime.now(UTC) - timedelta(seconds=1),
@@ -225,16 +238,16 @@ def test_heavy_jobs_need_a_reviewers_token(
     assert resubmit(alice, expired) == "awaiting_approval"  # expired
     too_low = approvals.sign(
         settings,
-        spec_sha256=sha,
+        spec_sha256=job_spec,
         user_id="alice",
         role="requester",
         expires_at=datetime.now(UTC) + timedelta(hours=1),
     )
     assert resubmit(alice, too_low) == "awaiting_approval"  # role too low
-    head, mac = record.token.split(".")
+    head, mac = record.approval_token.split(".")
     assert resubmit(alice, f"{head}.{mac[::-1]}") == "awaiting_approval"  # tampered
     assert alice.queue.claim_next() is None
-    assert resubmit(alice, record.token) == "queued"
+    assert resubmit(alice, record.approval_token) == "queued"
 
 
 def test_rejection_cancels_the_waiting_job(
@@ -246,7 +259,7 @@ def test_rejection_cancels_the_waiting_job(
     record = make_service(user="bob", role="reviewer").issue_approval(
         waiting.spec_sha256 or "", "reject", note="not needed"
     )
-    assert isinstance(record, ApprovalRecord) and record.token is None
+    assert isinstance(record, ApprovalRecord) and record.approval_token is None
     status = service.get_job(waiting.job_id)
     assert status.state == "cancelled" and status.error == "rejected by bob"  # type: ignore[union-attr]
     # A rejected spec may be submitted again: a new attempt, waiting again.
@@ -380,7 +393,9 @@ def test_cohort_rerun_is_a_derived_run(
     record = service.issue_approval(waiting.spec_sha256 or "", "approve")
     assert isinstance(record, ApprovalRecord)
     queued = ticket(
-        service.submit_cohort_rerun(spec, purpose="female lives", approval_token=record.token)
+        service.submit_cohort_rerun(
+            spec, purpose="female lives", approval_token=record.approval_token
+        )
     )
     assert queued.state == "queued"
     # G-5: the approved job approved the digest of the cohort tape it reads.

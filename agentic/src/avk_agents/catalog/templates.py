@@ -28,6 +28,13 @@ this is invented demonstration data like the rest of the book:
   1.1, each value written as its shortest round-trip decimal.
 
 Every other input is the demo's own file.
+
+**Lineage.** A template also names its lineage: the series of comparable official runs it
+belongs to. Runs ingested from a template carry `RunRef.template_id` (the version) and
+`RunRef.template_lineage`, which `actuarial-data` requires on both runs before it calls them
+comparable (A8). It defaults to the slug; the demo pair of one book shares the lineage
+`<product>-demo<policies>-s<seed>` (the slug without `-opening` or `-closing`), so an analysis of
+change, its chain runs and both official runs are one lineage.
 """
 
 from __future__ import annotations
@@ -99,7 +106,14 @@ class TemplateRecord(Frozen):
     policies: dict[str, int]  # product -> rows of its policy table
     description: str = ""
     assumption_set_id: str | None = None
-    digest: str  # content address: settings and input digests
+    # The series of comparable official runs this template belongs to (A8, interfaces.md 4.1):
+    # the opening and closing templates of one book share it. None: the slug.
+    lineage: str | None = None
+    digest: str  # content address: settings, input digests and lineage
+
+    @property
+    def template_lineage(self) -> str:
+        return self.lineage or self.slug
 
     def ref(self, source_run_id: str | None = None) -> TemplateRef:
         return TemplateRef(
@@ -177,11 +191,15 @@ class TemplateRegistry:
         return relative
 
     def register_run_file(
-        self, run_file: Path, slug: str, *, description: str = ""
+        self, run_file: Path, slug: str, *, description: str = "", lineage: str | None = None
     ) -> TemplateRecord:
-        """Register an official run file; idempotent for identical content under `slug`."""
+        """Register an official run file; idempotent for identical content under `slug`.
+
+        `lineage` names the series of comparable templates (default: the slug)."""
         if not _slug_ok(slug):
             raise TemplateError(f"invalid template slug {slug!r}")
+        if lineage is not None and not _slug_ok(lineage):
+            raise TemplateError(f"invalid template lineage {lineage!r}")
         run_file = run_file.resolve()
         raw = json.loads(run_file.read_bytes())
         if not isinstance(raw, dict):
@@ -236,6 +254,7 @@ class TemplateRegistry:
                     "inputs": {
                         n: [i.sha256, i.format, i.source, i.file_name] for n, i in inputs.items()
                     },
+                    "lineage": lineage,
                 }
             )
         )
@@ -259,6 +278,7 @@ class TemplateRegistry:
                 inputs=inputs,
                 policies=policies,
                 description=description,
+                lineage=lineage,
                 digest=digest,
             )
             if create_exclusive(folder / f"{version}.json", record.model_dump_json(indent=2)):
@@ -361,8 +381,13 @@ def _demo_run_files(folder: Path, product: str) -> dict[str, Path]:
     return files
 
 
+def template_lineage(product: str, policies: int, seed: int) -> str:
+    """The demo book's series: its opening and closing templates are comparable (A8)."""
+    return f"{product.lower().replace('_', '-')}-demo{policies}-s{seed}"
+
+
 def template_slug(product: str, policies: int, seed: int, kind: str) -> str:
-    return f"{product.lower().replace('_', '-')}-demo{policies}-s{seed}-{kind}"
+    return f"{template_lineage(product, policies, seed)}-{kind}"
 
 
 def bootstrap_demo_templates(
@@ -384,6 +409,7 @@ def bootstrap_demo_templates(
             kind: registry.register_run_file(
                 path,
                 template_slug(product, policies, seed, kind),
+                lineage=template_lineage(product, policies, seed),
                 description=(
                     f"Invented {product} demo book ({policies} policies, seed {seed}), {kind} "
                     "valuation" + (" with the demo closing basis" if kind == "closing" else "")
