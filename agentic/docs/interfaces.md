@@ -174,6 +174,50 @@ resume with `Command(resume={"decision": ..., "value": ..., "note": ...})`. Chec
   `pseudonymise.py` (HMAC pseudonyms for policy numbers in messages), `observability/tracing.py`
   (OpenTelemetry, off unless `AVK_AGENTS_TRACING=otlp|console`, with a redacting span processor).
 
+### WP5 runtime inputs
+
+- Ledger evidence and passage listings are mappings keyed by ID. Answer and event listings are
+  tuples in append order. Record events with a thread-matched ThreadEvent and a positive, increasing
+  sequence. Retrying the same record is idempotent. Evidence computation time and passage search
+  score do not participate in collision checks. Pass the optional node and agent keywords to
+  record the first producer for a thread's evidence ID. Row hashes include both fields. A trusted
+  external head would be needed to detect truncation to a valid prefix or full chain resealing.
+- The evidence and passage mappings passed to audit are snapshots of the current thread's ledger.
+  The Verifier can use synchronous or asynchronous methods. Refetch must read current source bytes
+  and re-execute the original query, with table result parity verified by the tool when the value
+  is represented by a table reference. Recompute receives a mapping of parent IDs to evidence.
+  For source-derived catalogue measures emitted before parent recording, replay measure resolution
+  against the same run, product, case and folder through the registered semantic recipe. Check the
+  source-file bytes before replay. New run_analytic results should carry their parents and arguments.
+- Supply AuditScope, or add its fields to the existing scope mapping, from trusted tool results.
+  Set driver_ranks by evidence ID from the ranking result, leaving tied drivers without a unique
+  rank-one assertion. Supply template_lineages by run ID, cell_sizes by evidence ID, and
+  grouped_evidence_ids for grouped outputs where filters do not identify the grouping.
+  Set ifrs_pp_compatible_builds only for builds verified to contain the IFRS 17 aggregate fix.
+  Evidence run IDs must be included in the scope roles or an explicit allowed_run_ids set. Supply
+  run_document_commits from a known wheel or saved-bundle revision when the RunRef cannot provide it.
+  Set model_change_pairs from registered model-change steps and cross_basis_pairs from the
+  verified bridge when two different run types use compatible inputs and lineage.
+- For an agent-built chain, set reproduction_kind to aoc or shock, provide the required
+  (candidate run ID, official run ID) reproduction_pairs, and attach the corresponding parity
+  verdicts as reproduction proofs. Set chain_run_ids in execution order and use official_opening
+  and official_closing roles for an AoC chain or official_base for a shock ladder. AoC requires
+  both endpoints and a shock ladder requires its base. Attach closure proofs by the evidence ID
+  used for each checked identity or waterfall.
+  A non-closing result requires a residual ID and an explicit unexplained disclosure with that
+  placeholder in the draft. Supply variant_names and aoc_step_names from registered names for
+  additional numeral-lint exceptions.
+- The optional critic receives the draft and returns Critique containing caveats. The graph may
+  bind context into the callable. Render returns (markdown, ordered citation sources, appendix
+  rows), with first-use citation numbers in markdown. Pass precision for money, and optional runs
+  and templates mappings to populate the appendix's run metadata. For release, build_answer_record
+  takes the draft, evidence, passages and audit report, verifies the audited snapshot, and renders
+  it with the report's caveats. The answer record retains the audited draft. At release use the
+  release decision time as created_at when replay or retry must preserve the answer ID.
+- configure_tracing returns an opt-in SDK provider for service wiring. OTLP sends trace batches
+  over HTTP JSON to OTEL_EXPORTER_OTLP_TRACES_ENDPOINT, or appends /v1/traces to
+  OTEL_EXPORTER_OTLP_ENDPOINT. Local integration tests can inject an in-memory exporter.
+
 ## 7. Service API (integration; consumed by WP7)
 
 FastAPI app `service.app:create_app(settings)`, run with `avk-agents serve` on `127.0.0.1:8770`.

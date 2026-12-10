@@ -109,6 +109,11 @@ forbidden_modules = [
     "duckdb",
     "sqlglot",
 ]
+# Numerical policy only. The pure analytics and column classes import no execution API.
+ignore_imports = [
+    "avk_agents.analytics.** -> avk.testing.parity",
+    "avk_agents.semantic.classes -> avk.testing.parity",
+]
 
 [[tool.importlinter.contracts]]
 name = "Servers, jobs and the catalogue never import the graph or the service"
@@ -145,6 +150,10 @@ source_modules = [
     "avk_agents.governance.ledger",
 ]
 forbidden_modules = ["avk", "duckdb", "avk_agents.catalog", "avk_agents.governance.ledger_store"]
+ignore_imports = [
+    "avk_agents.analytics.** -> avk.testing.parity",
+    "avk_agents.semantic.classes -> avk.testing.parity",
+]
 
 [[tool.importlinter.contracts]]
 name = "Catalogue above analytics above semantic layer above schemas"
