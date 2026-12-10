@@ -208,6 +208,17 @@ parks the job as `awaiting_approval` with its estimate), shows the approval card
 `issue_approval(spec_sha256, "approve", note)` and submits again with the token. An edited request is
 estimated and shown again before it is approved, so a token never covers a request nobody saw.
 
+Server side (WP3): `valuation-engine` computes the same digest (`jobs.approvals.request_digest`)
+for every submission, returns it as `JobTicket.spec_sha256`, and records which job it resolved
+to. `issue_approval` accepts that digest (or a job spec hash) and returns
+`schemas.plan.ApprovalRecord` with `approval_token`. The token itself binds the *resolved* job
+spec hash (every run's input digests and the engine build; plan 6.1, `submit_run`), the
+requester, the approver's role and an expiry. So a token for a request stops working if the
+request resolves to a different computation before it is used (another engine build); the new
+job waits for approval with a fresh estimate, and the graph sees `awaiting_approval` again. The
+server's principal approves: a requester approves only their own `standard` jobs; `heavy` jobs
+and parameter overrides need a reviewer principal calling `issue_approval`.
+
 ### 5.3 Interrupt kinds
 
 The interrupt kinds are `clarify_scope`, `approve_compute`, `approve_override`, `release_answer` and
