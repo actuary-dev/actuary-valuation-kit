@@ -7,12 +7,12 @@ case contract in src/avk/runs/cases.py, which they mirror field by field.
 
 from __future__ import annotations
 
-from datetime import date
-from typing import Literal
+from datetime import date, datetime
+from typing import Any, Literal
 
 from pydantic import Field, model_validator
 
-from .provenance import Frozen, RunId, RunRef, RunType
+from .provenance import EvidenceItem, Frozen, RunId, RunRef, RunType
 
 ProductCode = Literal[
     "TERM",
@@ -200,6 +200,10 @@ class JobTicket(Frozen):
     state: JobState
     deduplicated: bool  # True when an identical spec already ran
     estimate: CostEstimate
+    # WP3 (additive): the hash an approval token must be bound to (issue_approval), and the
+    # job kind, so a client can ask for the right approval and the right result tool.
+    spec_sha256: str | None = None
+    kind: Literal["run", "cohort", "shock_ladder", "aoc"] = "run"
 
 
 class JobStatus(Frozen):
@@ -256,3 +260,128 @@ class AocRequest(Frozen):
         if len(groups) != len(set(groups)):
             raise ValueError("each input group switches to closing in exactly one step")
         return self
+
+
+# WP3 additions (plan sections 6.1, 8.5 and 9.1-9.3): artefacts, approvals and the results of
+# composite jobs. All additive; nothing above changes shape.
+
+ArtefactKind = Literal["curve", "policy_tape", "assumption_table", "parameters"]
+
+
+class ArtefactRef(Frozen):
+    """A derived input made by a deterministic transform (G-5), stored once per content.
+
+    `artefact_id` hashes the content digest together with the transform, its inputs and its
+    parameters, so the same transform of the same inputs always gives the same id."""
+
+    artefact_id: str = Field(pattern=r"^art_[0-9a-f]{16}$")
+    kind: ArtefactKind
+    logical_name: str  # the engine input it replaces, e.g. "interest_rates", "policies_ul"
+    product: str
+    file_name: str
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    rows: int
+    transform: str  # e.g. "avk_agents.transforms.derive_shocked_curve"
+    transform_version: str
+    inputs: dict[str, str]  # input name -> sha256 (template tables, other artefacts)
+    parameters: dict[str, Any]  # canonical JSON of the transform's arguments
+    approval: Literal["pending", "approved"] = "pending"
+    approved_by: str | None = None  # user who approved the digest (G-5)
+
+
+ApprovalDecision = Literal["approve", "reject"]
+
+
+class ApprovalRecord(Frozen):
+    """A decision on a job's spec hash (plan section 8.5, approve_compute).
+
+    The token is HMAC-SHA256 over `spec_sha256|user_id|role|expiry` with the workspace key;
+    `user_id` is the requester who may submit with it, `role` the approver's role."""
+
+    approval_id: str
+    spec_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    decision: ApprovalDecision
+    approver: str
+    approver_role: str
+    requester: str
+    note: str = ""
+    decided_at: datetime
+    expires_at: datetime | None = None
+    token: str | None = None  # only for an approval
+
+
+class StepRun(Frozen):
+    """One run (or one case of a run) in an agent-built chain or ladder."""
+
+    index: int
+    name: str
+    run_id: RunId
+    case: str = "Base"  # case folder of a native Sensitivities run; "Base" otherwise
+    switched: tuple[AocGroup, ...] = ()  # AoC: groups on their closing version in this run
+
+
+class TelescopingCheck(Frozen):
+    opening: float
+    closing: float
+    total: float
+    residual: float  # sum of step movements - (closing - opening), exactly rounded
+    allowed: float  # value-class tolerance
+    telescopes: bool
+    evidence_id: str  # derived item: analytics.attribution.sequential, select residual
+
+
+class ReproductionCheck(Frozen):
+    """Audit check A6: an agent-built run against the official run it must reproduce."""
+
+    role: Literal["opening", "closing", "base"]
+    candidate_run_id: RunId
+    candidate_case: str
+    official_run_id: RunId
+    tables: tuple[str, ...]  # compared tables (official names)
+    verdict: Literal["bitwise", "within_tolerance", "different"]
+    errors: tuple[str, ...] = ()
+
+
+class AocMeasureResult(Frozen):
+    column: str  # aggregate output column, e.g. cashflows_total_reserve_reserving
+    step: int  # projection step read
+    values: tuple[EvidenceItem, ...]  # V(S0) .. V(Sn)
+    movements: tuple[EvidenceItem, ...]  # V(Sk) - V(Sk-1), k = 1..n
+    telescoping: TelescopingCheck
+    primary_driver: str | None  # analytics.attribution.rank_drivers; None on a tie
+    tied: tuple[str, ...] = ()
+
+
+class AocResult(Frozen):
+    job_id: str
+    product: str
+    mechanism: Literal["native_cases", "chained_valuations"]
+    opening_template_id: str
+    closing_template_id: str
+    official_opening_run_id: RunId
+    official_closing_run_id: RunId
+    steps: tuple[StepRun, ...]  # S0 .. Sn
+    measures: tuple[AocMeasureResult, ...]
+    reproduction: tuple[ReproductionCheck, ...]
+    reproduced: bool  # every A6 verdict is bitwise or within tolerance
+    notes: tuple[str, ...] = ()
+
+
+class LadderPoint(Frozen):
+    magnitude: float  # 0.0 for the base
+    run_id: RunId
+    case: str = "Base"
+    artefact_id: str | None = None  # derived curve (UNIT_LINKED interest ladder)
+    values: tuple[EvidenceItem, ...]  # one per ladder column, in LadderResult.columns order
+
+
+class LadderResult(Frozen):
+    job_id: str
+    product: str
+    risk: str
+    mode: Literal["additive", "multiplicative"]
+    mechanism: Literal["native_cases", "derived_curve_valuations"]
+    step: int
+    columns: tuple[str, ...]
+    points: tuple[LadderPoint, ...]  # base first, then magnitudes in ascending order
+    notes: tuple[str, ...] = ()
