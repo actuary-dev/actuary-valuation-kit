@@ -35,14 +35,90 @@ FAKE_BUILD = EngineBuild(
 # Saved demo (exit criterion: ingested, and reproduces under avk.testing.parity) ----------------
 
 
+def _saved_entries() -> dict[str, dict[str, object]]:
+    """Manifest entries of the catalogued count folder, e.g. "10000/TERM/valuation/...". The
+    expected numbers of runs and tables always come from here, never from constants."""
+    manifest: dict[str, dict[str, object]] = json.loads(MANIFEST.read_text())["files"]
+    prefix = SAVED.name + "/"
+    return {path: entry for path, entry in manifest.items() if path.startswith(prefix)}
+
+
+def _saved_folders() -> set[str]:
+    return {"/".join(path.split("/")[:3]) for path in _saved_entries()}
+
+
+# Table layouts of a saved run folder, by mode ({sub} is a case or a roll-forward stage).
+LAYOUTS = {
+    "valuation": {"{product}_Base_aggregate_output", "{product}_Base_seriatim_output"},
+    "cases": {
+        "cases_impact",
+        "{product}_Base_aggregate_output",
+        "{sub}/{product}_{sub}_aggregate_output",
+    },
+    "capital": {
+        "cases_impact",
+        "{product}_StressCapital_aggregate_output",
+        "{product}_StressCapital_seriatim_output",
+    },
+    "measurement": {
+        "cases_impact",
+        "{product}_Base_aggregate_output",
+        "{product}_Base_seriatim_output",
+        "{product}_IFRS17_group_output",
+        "{product}_IFRS17_policy_output",
+    },
+    "rollforward": {
+        "cases_impact",
+        "IFRS17_rollforward",
+        "{product}_Base_aggregate_output",
+        "{product}_IFRS17_group_output",
+        "{sub}/{product}_Base_aggregate_output",
+        "{sub}/{product}_IFRS17_group_output",
+    },
+}
+
+
+def _layout(product: str, name: str) -> str:
+    if "/" in name:
+        sub, rest = name.split("/", 1)
+        return "{sub}/" + rest.replace(product, "{product}").replace(sub, "{sub}")
+    return name.replace(product, "{product}")
+
+
 def test_every_saved_run_is_catalogued(saved_store: SavedStore) -> None:
-    manifest = json.loads(MANIFEST.read_text())["files"]
-    folders = {"/".join(path.split("/")[:3]) for path in manifest if path.startswith("10000/")}
-    assert len(saved_store.refs) == len(folders) == 32
+    entries, folders = _saved_entries(), _saved_folders()
+    assert len(saved_store.refs) == len(folders)
+    assert {ref.source for ref in saved_store.refs} == {
+        f"tests/saved/demo/{folder}" for folder in folders
+    }
     tables = saved_store.catalog.query("SELECT count(*) AS n FROM run_tables")["n"][0]
-    assert tables == sum(1 for path in manifest if path.startswith("10000/"))
+    assert tables == len(entries)
     for ref in saved_store.refs:
         assert saved_store.store.verify(ref.run_id) == []
+    # Every product folder of the saved demo, new products included, is catalogued.
+    assert {ref.products[0] for ref in saved_store.refs} == {
+        p.name for p in SAVED.iterdir() if p.is_dir()
+    }
+
+
+def test_saved_tables_follow_the_known_layouts(saved_store: SavedStore) -> None:
+    """Each saved run's tables have the names its mode writes, each registers its own view,
+    and the cases of a Cases run are the cases its impact table reports."""
+    for ref in saved_store.refs:
+        (product,) = ref.products
+        tables = saved_store.store.files(ref.run_id).tables
+        names = {table.name for table in tables}
+        assert {_layout(product, name) for name in names} <= LAYOUTS[ref.mode], ref.source
+        assert f"{product}_Base_aggregate_output" in names or ref.mode == "capital"
+        assert len({table.view for table in tables}) == len(tables)
+        for table in tables:
+            view = saved_store.catalog.view(ref.run_id, table.name)
+            rows = saved_store.catalog.query(f'SELECT count(*) AS n FROM "{view}"')["n"][0]
+            assert rows == table.rows, table.source
+        if ref.mode == "cases":
+            impact = pl.read_parquet(REPOSITORY / ref.source / "cases_impact.parquet")
+            assert set(ref.cases) == set(impact["Case"]), ref.source
+            assert len(ref.cases) >= 2
 
 
 def test_stored_tables_reproduce_the_saved_references(saved_store: SavedStore) -> None:
@@ -53,7 +129,7 @@ def test_stored_tables_reproduce_the_saved_references(saved_store: SavedStore) -
             result = reproduces(saved_store.store.run_dir(ref.run_id) / table.parquet, golden)
             assert result.verdict != "different", result.report
             verdicts[f"{ref.source}/{table.source}"] = result.verdict
-    assert len(verdicts) == 109
+    assert len(verdicts) == len(_saved_entries())
     assert set(verdicts.values()) == {"bitwise"}
 
 
@@ -120,7 +196,7 @@ def test_queries_returning_rows_must_be_ordered(saved_store: SavedStore) -> None
     with pytest.raises(CatalogError, match="ORDER BY"):
         saved_store.catalog.query("SELECT run_id FROM runs")
     ordered = saved_store.catalog.query("SELECT run_id FROM runs ORDER BY run_id")
-    assert ordered.height == 32
+    assert ordered.height == len(_saved_folders())
 
 
 def test_catalogue_is_rebuilt_from_the_store(tmp_path: Path) -> None:

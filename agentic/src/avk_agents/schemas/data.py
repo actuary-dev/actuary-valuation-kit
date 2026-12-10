@@ -40,6 +40,7 @@ class IdentityResult(Frozen):
     measure: str
     total: EvidenceItem
     components: tuple[EvidenceItem, ...]
-    residual: float  # total - sum of components, exactly rounded
+    residual: float  # total - (sum of components - sum of subtracted), exactly rounded
     allowed: float
     holds: bool
+    subtracted: tuple[EvidenceItem, ...] = ()  # components the identity subtracts

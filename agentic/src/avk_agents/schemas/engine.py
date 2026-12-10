@@ -134,10 +134,22 @@ class ProductCapabilities(Frozen):
     native_cases: bool  # False for UNIT_LINKED (gap G2)
     supported_shocks: tuple[ShockRisk, ...]
     bases: tuple[Base, ...]
-    ifrs17_model: Literal["GMM", "VFA"]
-    capital_step: int
+    ifrs17_model: Literal["GMM", "VFA"] | None  # None: the product has no IFRS 17 run type
+    capital_step: int | None  # None: the product has no StressCapital run type
     seriatim_step: int
     case_impact_metrics: tuple[str, ...]
+
+    @model_validator(mode="after")
+    def consistent(self) -> ProductCapabilities:
+        if (self.ifrs17_model is None) == ("IFRS17" in self.run_types):
+            raise ValueError("ifrs17_model is set exactly when IFRS17 is a run type")
+        if (self.capital_step is None) == ("StressCapital" in self.run_types):
+            raise ValueError("capital_step is set exactly when StressCapital is a run type")
+        if self.native_cases != ("Sensitivities" in self.run_types):
+            raise ValueError("native Cases and the Sensitivities run type go together")
+        if self.native_cases != bool(self.case_impact_metrics):
+            raise ValueError("case-impact metrics are listed exactly when Cases complete")
+        return self
 
 
 class CapabilityMatrix(Frozen):

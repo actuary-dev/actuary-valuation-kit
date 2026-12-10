@@ -1,4 +1,5 @@
-"""Load and validate the semantic layer: measures, the sign registry and capabilities."""
+"""Load and validate the semantic layer (plan section 6.2): measures, the sign registry and
+the capability matrix."""
 
 from __future__ import annotations
 
@@ -44,7 +45,8 @@ class Measure(Frozen):
     column: str | None = None
     step: int | Literal["capital_step"] | None = None
     basis: Basis = "none"
-    identity: tuple[str, ...] = ()
+    identity: tuple[str, ...] = ()  # measures added to make this one
+    identity_subtract: tuple[str, ...] = ()  # measures subtracted (e.g. ledger outflows)
     function: str | None = None  # analytics function, "module.name"
     inputs: tuple[str, ...] = ()
     numerator: str | None = None
@@ -61,7 +63,7 @@ class Measure(Frozen):
         required: dict[str, tuple[str, ...]] = {
             "column": ("table", "column"),
             "derived": ("function",),
-            "ratio": ("table", "column", "numerator"),
+            "ratio": ("table", "column"),
             "bridge": ("table", "balance", "movement_sign", "release_sign"),
         }
         missing = [name for name in required[self.kind] if getattr(self, name) is None]
@@ -75,10 +77,22 @@ class Measure(Frozen):
             raise ValueError(f"{self.key}: a bridge runs from opening to closing")
         if (self.aggregation == "book_ratio") != (self.kind == "ratio"):
             raise ValueError(f"{self.key}: only ratio measures use book_ratio aggregation")
+        if self.kind == "ratio" and self.numerator is None and self.denominator is not None:
+            raise ValueError(f"{self.key}: a ratio with a denominator needs its numerator")
+        if self.identity_subtract and not self.identity:
+            raise ValueError(f"{self.key}: an identity subtracts from at least one added measure")
         return self
 
     def applies_to(self, product: str) -> bool:
-        return self.products == "any" or product in self.products
+        """Listed (or `any`) and reported: one of the measure's run types is a run type of the
+        product in the capability matrix, so `any` capital and IFRS 17 measures skip products
+        without StressCapital or IFRS17 runs."""
+        if self.products != "any" and product not in self.products:
+            return False
+        matrix = capabilities().products
+        if product not in matrix:
+            return False
+        return any(run_type in matrix[product].run_types for run_type in self.run_types)
 
     def columns(self) -> tuple[str, ...]:
         """Output columns this measure reads directly (bridges: every balance step)."""
@@ -97,7 +111,7 @@ class SemanticLayer(Frozen):
             for sign in (measure.sign, measure.movement_sign, measure.release_sign):
                 if sign is not None and sign not in self.signs:
                     raise ValueError(f"{measure.key}: unknown sign convention {sign!r}")
-            for key in (*measure.identity, *measure.inputs):
+            for key in (*measure.identity, *measure.identity_subtract, *measure.inputs):
                 if key not in self.measures:
                     raise ValueError(f"{measure.key}: unknown measure {key!r}")
             if measure.aggregation == "book_ratio" and self.signs[measure.sign].additive:

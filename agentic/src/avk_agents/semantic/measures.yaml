@@ -4,15 +4,19 @@
 # kind:        column  one output column (a scalar at `step`, or a vector when step is null)
 #              derived computed by an analytics function from other measures
 #              ratio   a book ratio: read as written for one run, recomputed when combined
+#                      from `numerator` and `denominator` where the engine exports them (both
+#                      null: neither is an output column, so the ratio is never combined)
 #              bridge  an IFRS 17 roll-forward balance with its ordered steps
 # table:       file name template; {product} and {case} are filled at resolution, and a case
 #              other than Base is looked up in its case sub-folder.
 # step:        an integer step, "capital_step" (from product_capabilities.yaml) or null.
-#              Step 1 is the reported valuation-date row (docs/output-conventions.md).
+#              Step 1 is the reported valuation-date row (docs/output-conventions.md);
+#              the annuities report their valuation-date present value at step 0.
 # sign:        a key of sign_conventions.yaml.
 # aggregation: sum (additive across groups) | none (one row per step; never summed across
 #              products) | book_ratio (never summed) | bridge.
-# identity:    measure keys whose sum equals this measure (analytics.identities.check_sum).
+# identity:    measure keys whose sum equals this measure (analytics.identities.check_sum);
+#              identity_subtract lists keys subtracted from that sum (ledger outflows).
 
 # Unit-linked valuation (plan section 9.1 and 9.3) ---------------------------------------
 ul.total_reserve:
@@ -455,3 +459,511 @@ ifrs.csm_at_recognition:
   sign: csm_balance
   aggregation: sum
   doc: docs/output-conventions.md#capital-and-ifrs-group-tables
+
+# Account-based and annuity products (UNIVERSAL_LIFE, NONPAR_SAVINGS, DEFERRED_ANNUITY,
+# IMMEDIATE_ANNUITY). Valuation and Cases only: none has a StressCapital or IFRS17 run type
+# (product_capabilities.yaml), so their capital is the required solvency capital where the
+# product exports it, and no IFRS 17 measure applies. Steps follow the engine's own case
+# impacts: step 1 for the account products, step 0 (the valuation-date present value,
+# docs/products/immediate-annuity.md#reserves) for the two annuities. -------------------------
+universal_life.be_reserve:
+  kind: column
+  label: Universal life held reserve, best-estimate basis
+  products: [UNIVERSAL_LIFE]
+  run_types: [Valuation, Sensitivities]
+  table: "{product}_{case}_aggregate_output"
+  column: cashflows_be_reserves_BE
+  step: 1
+  basis: be
+  unit: currency
+  sign: liability_positive
+  aggregation: sum
+  doc: docs/output-conventions.md#dates-and-opening-reserves
+  note: "The held reserve, net of reinsurance (the product carries none), on best-estimate eligible lives."
+universal_life.gross_reserve_pp:
+  kind: ratio
+  label: Universal life gross reserve per policy (book ratio), reserving basis
+  products: [UNIVERSAL_LIFE]
+  run_types: [Valuation, Sensitivities]
+  table: "{product}_{case}_aggregate_output"
+  column: cashflows_gross_reserve_pp_reserving
+  numerator: null
+  denominator: null
+  step: 1
+  basis: reserving
+  unit: currency
+  sign: book_ratio
+  aggregation: book_ratio
+  doc: docs/output-conventions.md#book-ratios-and-missing-values
+  note: >-
+    The reserving-basis reserve is exported only as this book ratio: neither its amount nor
+    its eligible reserve lives is an output column, so it is read as written for one run and
+    never summed, averaged or recomputed. It is 0 at step 0, where only the net ratio is kept.
+universal_life.net_reserve_pp:
+  kind: ratio
+  label: Universal life net reserve per policy (book ratio), reserving basis
+  products: [UNIVERSAL_LIFE]
+  run_types: [Valuation, Sensitivities]
+  table: "{product}_{case}_aggregate_output"
+  column: cashflows_net_reserve_pp_reserving
+  numerator: null
+  denominator: null
+  step: 1
+  basis: reserving
+  unit: currency
+  sign: book_ratio
+  aggregation: book_ratio
+  identity: [universal_life.gross_reserve_pp]
+  doc: docs/output-conventions.md#book-ratios-and-missing-values
+  note: >-
+    Net of reinsurance; the product is unreinsured (its formula composition has no
+    reinsurance), so it equals the gross ratio at every reported step.
+universal_life.gross_reserve_pp_be:
+  kind: ratio
+  label: Universal life gross reserve per policy (book ratio), best-estimate basis
+  products: [UNIVERSAL_LIFE]
+  run_types: [Valuation, Sensitivities]
+  table: "{product}_{case}_aggregate_output"
+  column: cashflows_gross_reserve_pp_BE
+  numerator: null
+  denominator: null
+  step: 1
+  basis: be
+  unit: currency
+  sign: book_ratio
+  aggregation: book_ratio
+  doc: docs/output-conventions.md#book-ratios-and-missing-values
+  note: "Read as written: the eligible reserve lives are not exported."
+universal_life.mcev_bel:
+  kind: column
+  label: Universal life MCEV best-estimate liability, best-estimate basis
+  products: [UNIVERSAL_LIFE]
+  run_types: [Valuation, Sensitivities]
+  table: "{product}_{case}_aggregate_output"
+  column: MCEV_bel_BE
+  step: 1
+  basis: be
+  unit: currency
+  sign: mcev_bel
+  aggregation: sum
+  doc: docs/products/universal-life.md#outputs
+  note: >-
+    Present value of the net cashflows with income positive, so profitable business is
+    positive here and the liability is its negative (engine output dictionary).
+universal_life.pvfp:
+  kind: column
+  label: Universal life present value of future profits, best-estimate basis
+  products: [UNIVERSAL_LIFE]
+  run_types: [Valuation, Sensitivities]
+  table: "{product}_{case}_aggregate_output"
+  column: MCEV_pvfp_BE
+  step: 1
+  basis: be
+  unit: currency
+  sign: mcev_value
+  aggregation: sum
+  doc: docs/products/universal-life.md#outputs
+universal_life.required_capital:
+  kind: column
+  label: Universal life required solvency capital, best-estimate basis
+  products: [UNIVERSAL_LIFE]
+  run_types: [Valuation, Sensitivities]
+  table: "{product}_{case}_aggregate_output"
+  column: cashflows_required_solvency_capital_BE
+  step: 1
+  basis: be
+  unit: currency
+  sign: required_capital_stock
+  aggregation: sum
+  doc: docs/products/universal-life.md#outputs
+  note: "Zero at the valuation instant (step 0); the product has no StressCapital run type."
+nonpar_savings.be_reserve:
+  kind: column
+  label: Non-par savings held reserve, best-estimate basis
+  products: [NONPAR_SAVINGS]
+  run_types: [Valuation, Sensitivities]
+  table: "{product}_{case}_aggregate_output"
+  column: cashflows_be_reserves_BE
+  step: 1
+  basis: be
+  unit: currency
+  sign: liability_positive
+  aggregation: sum
+  doc: docs/output-conventions.md#dates-and-opening-reserves
+  note: "The held reserve, net of reinsurance (the product carries none), on best-estimate eligible lives."
+nonpar_savings.gross_reserve_pp:
+  kind: ratio
+  label: Non-par savings gross reserve per policy (book ratio), reserving basis
+  products: [NONPAR_SAVINGS]
+  run_types: [Valuation, Sensitivities]
+  table: "{product}_{case}_aggregate_output"
+  column: cashflows_gross_reserve_pp_reserving
+  numerator: null
+  denominator: null
+  step: 1
+  basis: reserving
+  unit: currency
+  sign: book_ratio
+  aggregation: book_ratio
+  doc: docs/output-conventions.md#book-ratios-and-missing-values
+  note: >-
+    The reserving-basis reserve is exported only as this book ratio: neither its amount nor
+    its eligible reserve lives is an output column, so it is read as written for one run and
+    never summed, averaged or recomputed. It is 0 at step 0, where only the net ratio is kept.
+nonpar_savings.net_reserve_pp:
+  kind: ratio
+  label: Non-par savings net reserve per policy (book ratio), reserving basis
+  products: [NONPAR_SAVINGS]
+  run_types: [Valuation, Sensitivities]
+  table: "{product}_{case}_aggregate_output"
+  column: cashflows_net_reserve_pp_reserving
+  numerator: null
+  denominator: null
+  step: 1
+  basis: reserving
+  unit: currency
+  sign: book_ratio
+  aggregation: book_ratio
+  identity: [nonpar_savings.gross_reserve_pp]
+  doc: docs/output-conventions.md#book-ratios-and-missing-values
+  note: >-
+    Net of reinsurance; the product is unreinsured (its formula composition has no
+    reinsurance), so it equals the gross ratio at every reported step.
+nonpar_savings.gross_reserve_pp_be:
+  kind: ratio
+  label: Non-par savings gross reserve per policy (book ratio), best-estimate basis
+  products: [NONPAR_SAVINGS]
+  run_types: [Valuation, Sensitivities]
+  table: "{product}_{case}_aggregate_output"
+  column: cashflows_gross_reserve_pp_BE
+  numerator: null
+  denominator: null
+  step: 1
+  basis: be
+  unit: currency
+  sign: book_ratio
+  aggregation: book_ratio
+  doc: docs/output-conventions.md#book-ratios-and-missing-values
+  note: "Read as written: the eligible reserve lives are not exported."
+nonpar_savings.mcev_bel:
+  kind: column
+  label: Non-par savings MCEV best-estimate liability, best-estimate basis
+  products: [NONPAR_SAVINGS]
+  run_types: [Valuation, Sensitivities]
+  table: "{product}_{case}_aggregate_output"
+  column: MCEV_bel_BE
+  step: 1
+  basis: be
+  unit: currency
+  sign: mcev_bel
+  aggregation: sum
+  doc: docs/products/savings.md#non-participating-endowment-nonparsavings
+  note: >-
+    Present value of the net cashflows with income positive, so profitable business is
+    positive here and the liability is its negative (engine output dictionary).
+nonpar_savings.pvfp:
+  kind: column
+  label: Non-par savings present value of future profits, best-estimate basis
+  products: [NONPAR_SAVINGS]
+  run_types: [Valuation, Sensitivities]
+  table: "{product}_{case}_aggregate_output"
+  column: MCEV_pvfp_BE
+  step: 1
+  basis: be
+  unit: currency
+  sign: mcev_value
+  aggregation: sum
+  doc: docs/products/savings.md#non-participating-endowment-nonparsavings
+nonpar_savings.required_capital:
+  kind: column
+  label: Non-par savings required solvency capital, best-estimate basis
+  products: [NONPAR_SAVINGS]
+  run_types: [Valuation, Sensitivities]
+  table: "{product}_{case}_aggregate_output"
+  column: cashflows_required_solvency_capital_BE
+  step: 1
+  basis: be
+  unit: currency
+  sign: required_capital_stock
+  aggregation: sum
+  doc: docs/products/savings.md#non-participating-endowment-nonparsavings
+  note: "Zero at the valuation instant (step 0); the product has no StressCapital run type."
+
+# The policy account ledger shared by the account products (docs/products/savings.md,
+# "The policy account"), on the best-estimate basis: it reconciles every month.
+account.end_in_force:
+  kind: column
+  label: Closing policy account of the lives in force, best-estimate basis
+  products: [UNIVERSAL_LIFE, NONPAR_SAVINGS, DEFERRED_ANNUITY]
+  run_types: [Valuation, Sensitivities]
+  table: "{product}_{case}_aggregate_output"
+  column: ledger_account_end_in_force_BE
+  step: 1
+  basis: be
+  unit: currency
+  sign: account_balance
+  aggregation: sum
+  identity: [account.begin_in_force, account.deposits, account.credits]
+  identity_subtract: [account.charges, account.withdrawals, account.exits]
+  doc: docs/products/savings.md#the-policy-account
+account.begin_in_force:
+  kind: column
+  label: Opening policy account of the lives in force, best-estimate basis
+  products: [UNIVERSAL_LIFE, NONPAR_SAVINGS, DEFERRED_ANNUITY]
+  run_types: [Valuation, Sensitivities]
+  table: "{product}_{case}_aggregate_output"
+  column: ledger_account_begin_in_force_BE
+  step: 1
+  basis: be
+  unit: currency
+  sign: account_balance
+  aggregation: sum
+  doc: docs/products/savings.md#the-policy-account
+account.deposits:
+  kind: column
+  label: Premiums credited to the policy account, best-estimate basis
+  products: [UNIVERSAL_LIFE, NONPAR_SAVINGS, DEFERRED_ANNUITY]
+  run_types: [Valuation, Sensitivities]
+  table: "{product}_{case}_aggregate_output"
+  column: ledger_account_deposit_in_force_BE
+  step: 1
+  basis: be
+  unit: currency
+  sign: account_movement
+  aggregation: sum
+  doc: docs/products/savings.md#the-policy-account
+account.credits:
+  kind: column
+  label: Interest credited to the policy account, best-estimate basis
+  products: [UNIVERSAL_LIFE, NONPAR_SAVINGS, DEFERRED_ANNUITY]
+  run_types: [Valuation, Sensitivities]
+  table: "{product}_{case}_aggregate_output"
+  column: ledger_account_credit_in_force_BE
+  step: 1
+  basis: be
+  unit: currency
+  sign: account_movement
+  aggregation: sum
+  doc: docs/products/savings.md#the-policy-account
+account.charges:
+  kind: column
+  label: Charges taken from the policy account, best-estimate basis
+  products: [UNIVERSAL_LIFE, NONPAR_SAVINGS, DEFERRED_ANNUITY]
+  run_types: [Valuation, Sensitivities]
+  table: "{product}_{case}_aggregate_output"
+  column: ledger_account_charge_in_force_BE
+  step: 1
+  basis: be
+  unit: currency
+  sign: account_movement
+  aggregation: sum
+  doc: docs/products/savings.md#the-policy-account
+account.withdrawals:
+  kind: column
+  label: Partial withdrawals from the policy account, best-estimate basis
+  products: [UNIVERSAL_LIFE, NONPAR_SAVINGS, DEFERRED_ANNUITY]
+  run_types: [Valuation, Sensitivities]
+  table: "{product}_{case}_aggregate_output"
+  column: ledger_account_withdrawal_in_force_BE
+  step: 1
+  basis: be
+  unit: currency
+  sign: account_movement
+  aggregation: sum
+  doc: docs/products/savings.md#the-policy-account
+account.exits:
+  kind: column
+  label: Accounts of the lives exiting (death, surrender, maturity, vesting), best-estimate basis
+  products: [UNIVERSAL_LIFE, NONPAR_SAVINGS, DEFERRED_ANNUITY]
+  run_types: [Valuation, Sensitivities]
+  table: "{product}_{case}_aggregate_output"
+  column: ledger_account_exits_in_force_BE
+  step: 1
+  basis: be
+  unit: currency
+  sign: account_movement
+  aggregation: sum
+  doc: docs/products/savings.md#the-policy-account
+
+deferred_annuity.reserve:
+  kind: column
+  label: Deferred annuity reserve, reserving basis
+  products: [DEFERRED_ANNUITY]
+  run_types: [Valuation, Sensitivities]
+  table: "{product}_{case}_aggregate_output"
+  column: cashflows_reserve_reserving
+  step: 0
+  basis: reserving
+  unit: currency
+  sign: liability_positive
+  aggregation: sum
+  identity: [deferred_annuity.deferral_reserve, deferred_annuity.payout_reserve]
+  doc: docs/products/savings.md#conversion-reserves-and-outputs
+  note: "Step 0 is the value at the valuation date, the step the engine reports case impacts at."
+deferred_annuity.deferral_reserve:
+  kind: column
+  label: Deferred annuity deferral-stream reserve, reserving basis
+  products: [DEFERRED_ANNUITY]
+  run_types: [Valuation, Sensitivities]
+  table: "{product}_{case}_aggregate_output"
+  column: cashflows_deferral_reserve_reserving
+  step: 0
+  basis: reserving
+  unit: currency
+  sign: liability_positive
+  aggregation: sum
+  doc: docs/products/savings.md#conversion-reserves-and-outputs
+  note: >-
+    Premiums less commission and expenses, then death and surrender benefits, discounted;
+    negative when the premiums still due exceed that outgo. Not floored.
+deferred_annuity.payout_reserve:
+  kind: column
+  label: Deferred annuity payout-stream reserve, reserving basis
+  products: [DEFERRED_ANNUITY]
+  run_types: [Valuation, Sensitivities]
+  table: "{product}_{case}_aggregate_output"
+  column: cashflows_payout_reserve_reserving
+  step: 0
+  basis: reserving
+  unit: currency
+  sign: liability_positive
+  aggregation: sum
+  doc: docs/products/savings.md#conversion-reserves-and-outputs
+  note: "Payments and their expenses; a policy in deferral already holds the income its account will buy."
+deferred_annuity.reserve_pp:
+  kind: ratio
+  label: Deferred annuity reserve per contract in force (book ratio), reserving basis
+  products: [DEFERRED_ANNUITY]
+  run_types: [Valuation, Sensitivities]
+  table: "{product}_{case}_aggregate_output"
+  column: cashflows_reserve_pp_reserving
+  numerator: cashflows_reserve_reserving
+  denominator: decrements_in_force_end_reserving
+  step: 0
+  basis: reserving
+  unit: currency
+  sign: book_ratio
+  aggregation: book_ratio
+  doc: docs/output-conventions.md#book-ratios-and-missing-values
+  note: "reserve / in_force_end: recomputed from the exported amount and contracts in force when combined."
+deferred_annuity.be_reserve:
+  kind: column
+  label: Deferred annuity reserve, best-estimate basis
+  products: [DEFERRED_ANNUITY]
+  run_types: [Valuation, Sensitivities]
+  table: "{product}_{case}_aggregate_output"
+  column: cashflows_reserve_BE
+  step: 0
+  basis: be
+  unit: currency
+  sign: liability_positive
+  aggregation: sum
+  identity: [deferred_annuity.be_deferral_reserve, deferred_annuity.be_payout_reserve]
+  doc: docs/products/savings.md#conversion-reserves-and-outputs
+  note: "Step 0 is the value at the valuation date, the step the engine reports case impacts at."
+deferred_annuity.be_deferral_reserve:
+  kind: column
+  label: Deferred annuity deferral-stream reserve, best-estimate basis
+  products: [DEFERRED_ANNUITY]
+  run_types: [Valuation, Sensitivities]
+  table: "{product}_{case}_aggregate_output"
+  column: cashflows_deferral_reserve_BE
+  step: 0
+  basis: be
+  unit: currency
+  sign: liability_positive
+  aggregation: sum
+  doc: docs/products/savings.md#conversion-reserves-and-outputs
+  note: >-
+    Premiums less commission and expenses, then death and surrender benefits, discounted;
+    negative when the premiums still due exceed that outgo. Not floored.
+deferred_annuity.be_payout_reserve:
+  kind: column
+  label: Deferred annuity payout-stream reserve, best-estimate basis
+  products: [DEFERRED_ANNUITY]
+  run_types: [Valuation, Sensitivities]
+  table: "{product}_{case}_aggregate_output"
+  column: cashflows_payout_reserve_BE
+  step: 0
+  basis: be
+  unit: currency
+  sign: liability_positive
+  aggregation: sum
+  doc: docs/products/savings.md#conversion-reserves-and-outputs
+  note: "Payments and their expenses; a policy in deferral already holds the income its account will buy."
+deferred_annuity.be_reserve_pp:
+  kind: ratio
+  label: Deferred annuity reserve per contract in force (book ratio), best-estimate basis
+  products: [DEFERRED_ANNUITY]
+  run_types: [Valuation, Sensitivities]
+  table: "{product}_{case}_aggregate_output"
+  column: cashflows_reserve_pp_BE
+  numerator: cashflows_reserve_BE
+  denominator: decrements_in_force_end_BE
+  step: 0
+  basis: be
+  unit: currency
+  sign: book_ratio
+  aggregation: book_ratio
+  doc: docs/output-conventions.md#book-ratios-and-missing-values
+  note: "reserve / in_force_end: recomputed from the exported amount and contracts in force when combined."
+immediate_annuity.reserve:
+  kind: column
+  label: Immediate annuity reserve, reserving basis
+  products: [IMMEDIATE_ANNUITY]
+  run_types: [Valuation, Sensitivities]
+  table: "{product}_{case}_aggregate_output"
+  column: cashflows_reserve_reserving
+  step: 0
+  basis: reserving
+  unit: currency
+  sign: liability_positive
+  aggregation: sum
+  doc: docs/products/immediate-annuity.md#reserves
+  note: "Step 0 is the value at the valuation date, the step the engine reports case impacts at."
+immediate_annuity.reserve_pp:
+  kind: ratio
+  label: Immediate annuity reserve per contract in force (book ratio), reserving basis
+  products: [IMMEDIATE_ANNUITY]
+  run_types: [Valuation, Sensitivities]
+  table: "{product}_{case}_aggregate_output"
+  column: cashflows_reserve_pp_reserving
+  numerator: cashflows_reserve_reserving
+  denominator: decrements_in_force_end_reserving
+  step: 0
+  basis: reserving
+  unit: currency
+  sign: book_ratio
+  aggregation: book_ratio
+  doc: docs/output-conventions.md#book-ratios-and-missing-values
+  note: "reserve / in_force_end: recomputed from the exported amount and contracts in force when combined."
+immediate_annuity.be_reserve:
+  kind: column
+  label: Immediate annuity reserve, best-estimate basis
+  products: [IMMEDIATE_ANNUITY]
+  run_types: [Valuation, Sensitivities]
+  table: "{product}_{case}_aggregate_output"
+  column: cashflows_reserve_BE
+  step: 0
+  basis: be
+  unit: currency
+  sign: liability_positive
+  aggregation: sum
+  doc: docs/products/immediate-annuity.md#reserves
+  note: "Step 0 is the value at the valuation date, the step the engine reports case impacts at."
+immediate_annuity.be_reserve_pp:
+  kind: ratio
+  label: Immediate annuity reserve per contract in force (book ratio), best-estimate basis
+  products: [IMMEDIATE_ANNUITY]
+  run_types: [Valuation, Sensitivities]
+  table: "{product}_{case}_aggregate_output"
+  column: cashflows_reserve_pp_BE
+  numerator: cashflows_reserve_BE
+  denominator: decrements_in_force_end_BE
+  step: 0
+  basis: be
+  unit: currency
+  sign: book_ratio
+  aggregation: book_ratio
+  doc: docs/output-conventions.md#book-ratios-and-missing-values
+  note: "reserve / in_force_end: recomputed from the exported amount and contracts in force when combined."
