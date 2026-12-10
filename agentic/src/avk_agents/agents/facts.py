@@ -20,7 +20,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
-from avk_agents.governance.audit import AuditScope, ClosureProof, ReproductionProof
+from avk_agents.governance.audit import AuditScope
 from avk_agents.schemas.data import Waterfall
 from avk_agents.schemas.engine import JobStatus
 from avk_agents.schemas.provenance import EvidenceItem, canonical_json
@@ -203,10 +203,17 @@ def _roles(run_ids: Mapping[str, str]) -> dict[str, str]:
 
 
 def audit_scope(scope: Mapping[str, Any], facts: Mapping[str, Any]) -> AuditScope:
-    """The `AuditScope` of one audit, from the thread scope and the collected facts (§8.6).
+    """The `AuditScope` of one audit (raises when a fact does not validate)."""
+    return AuditScope.model_validate(scope_fields(scope, facts))
+
+
+def scope_fields(scope: Mapping[str, Any], facts: Mapping[str, Any]) -> dict[str, Any]:
+    """The fields of `AuditScope`, from the thread scope and the collected facts (§8.6).
 
     One agent-built chain is audited per answer: when several were built (several products),
-    the AoC chain wins over a shock ladder, as A6 checks one chain per scope.
+    the AoC chain wins over a shock ladder, as A6 checks one chain per scope. The audit gate
+    passes these fields to the audit as a mapping when they do not validate, so the audit
+    reports an invalid scope instead of the node failing.
     """
     run_ids = _roles(scope.get("run_ids", {}))
     chains: Mapping[str, Any] = facts.get("chains", {})
@@ -229,27 +236,22 @@ def audit_scope(scope: Mapping[str, Any], facts: Mapping[str, Any]) -> AuditScop
         *facts.get("allowed_run_ids", ()),
         *chain_runs,
     }
-    return AuditScope(
-        products=tuple(scope.get("products", ())),
-        run_ids=run_ids,
-        allowed_run_ids=frozenset(allowed),
-        variant_names=tuple(facts.get("variant_names", ())),
-        aoc_step_names=tuple(facts.get("aoc_step_names", ())),
-        driver_ranks=dict(facts.get("driver_ranks", {})),
-        reproduction_kind=kind,
-        chain_run_ids=chain_runs,
-        reproduction_pairs=pairs,
-        reproduction=tuple(
-            ReproductionProof(candidate=c, official=o, verdict=v) for c, o, v in proofs
-        ),
-        closure={
-            key: ClosureProof.model_validate(proof)
-            for key, proof in facts.get("closure", {}).items()
-        },
-        template_lineages=_lineages(facts.get("lineage_groups", ())),
-        run_document_commits=dict(facts.get("run_document_commits", {})),
-        model_change_pairs=tuple(tuple(p) for p in facts.get("model_change_pairs", ())),
-        cross_basis_pairs=tuple(tuple(p) for p in facts.get("cross_basis_pairs", ())),
-        cell_sizes=dict(facts.get("cell_sizes", {})),
-        grouped_evidence_ids=frozenset(facts.get("grouped_evidence_ids", ())),
-    )
+    return {
+        "products": tuple(scope.get("products", ())),
+        "run_ids": run_ids,
+        "allowed_run_ids": frozenset(allowed),
+        "variant_names": tuple(facts.get("variant_names", ())),
+        "aoc_step_names": tuple(facts.get("aoc_step_names", ())),
+        "driver_ranks": dict(facts.get("driver_ranks", {})),
+        "reproduction_kind": kind,
+        "chain_run_ids": chain_runs,
+        "reproduction_pairs": pairs,
+        "reproduction": tuple({"candidate": c, "official": o, "verdict": v} for c, o, v in proofs),
+        "closure": {key: dict(proof) for key, proof in facts.get("closure", {}).items()},
+        "template_lineages": _lineages(facts.get("lineage_groups", ())),
+        "run_document_commits": dict(facts.get("run_document_commits", {})),
+        "model_change_pairs": tuple(tuple(p) for p in facts.get("model_change_pairs", ())),
+        "cross_basis_pairs": tuple(tuple(p) for p in facts.get("cross_basis_pairs", ())),
+        "cell_sizes": dict(facts.get("cell_sizes", {})),
+        "grouped_evidence_ids": frozenset(facts.get("grouped_evidence_ids", ())),
+    }

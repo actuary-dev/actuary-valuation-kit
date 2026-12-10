@@ -109,3 +109,44 @@ async def ask(
             context=rt,
         )
     return Outcome(dict(result), seen)
+
+
+# Walkthrough fixtures (agents/fixtures/*.json) -------------------------------------------------
+
+WALKTHROUGHS: dict[str, tuple[str, str]] = {
+    "q1_movement": (Q1, "Q1 (plan 9.1): unit-linked reserve movement with a chained AoC"),
+    "q2_cross_basis": (Q2, "Q2 (plan 9.2): IFRS 17 against Solvency II for unit-linked"),
+    "q3_asymmetry": (
+        Q3,
+        "Q3 (plan 9.3): interest-rate asymmetry with a ladder and a floor-off run",
+    ),
+}
+
+
+async def record(name: str, home: Path) -> tuple[dict[str, Any], Outcome]:
+    """Run a walkthrough on the demo world and return its fixture document and outcome."""
+    from avk_agents.agents.fixtures.world import fixture_document
+
+    question, description = WALKTHROUGHS[name]
+    gateway = WorldGateway(DemoWorld())
+    outcome = await ask(runtime(home, gateway), question)
+    return fixture_document(name, description, gateway.recorded), outcome
+
+
+def main() -> None:
+    """Re-record the committed fixtures: `uv run python -m tests.agents.support`."""
+    import asyncio
+    import tempfile
+
+    from avk_agents.agents.fixtures.world import write_fixture
+    from avk_agents.agents.gateway import fixture_path
+
+    for name in WALKTHROUGHS:
+        document, outcome = asyncio.run(record(name, Path(tempfile.mkdtemp())))
+        assert outcome.status == "answered", (name, outcome.state.get("reason"))
+        write_fixture(fixture_path(name), document)
+        print(f"{name}: {len(document['calls'])} calls")
+
+
+if __name__ == "__main__":
+    main()

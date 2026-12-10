@@ -26,10 +26,10 @@ from typing import Any
 
 from langgraph.runtime import Runtime
 from langgraph.types import interrupt
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from avk_agents.agents.context import NodeRun
-from avk_agents.agents.facts import audit_scope
+from avk_agents.agents.facts import scope_fields
 from avk_agents.agents.interrupts import answer, pending
 from avk_agents.agents.models import StructuredOutputError, system_and_user
 from avk_agents.agents.nodes.compute import REVIEWER_ROLES
@@ -38,7 +38,7 @@ from avk_agents.agents.prompts import PROMPT_NAMES, load, prompt_hashes, system_
 from avk_agents.agents.runtime import AgentRuntime, BudgetExhausted
 from avk_agents.agents.state import AnalysisState, current_findings, current_results
 from avk_agents.agents.text import CITATION, EVIDENCE, evidence_ids
-from avk_agents.governance.audit import Critique
+from avk_agents.governance.audit import AuditScope, Critique
 from avk_agents.schemas.plan import (
     AnswerRecord,
     ApprovalRecord,
@@ -164,7 +164,11 @@ async def audit_gate(state: AnalysisState, runtime: Runtime[AgentRuntime]) -> di
     findings = attach_citations(current_findings(state))
     evidence = dict(rt.ledger.items(run.thread_id))
     passages = dict(rt.ledger.passages(run.thread_id))
-    scope = audit_scope(state.get("scope", {}), state.get("audit_facts", {}))
+    fields = scope_fields(state.get("scope", {}), state.get("audit_facts", {}))
+    try:
+        scope: AuditScope | dict[str, Any] = AuditScope.model_validate(fields)
+    except ValidationError:
+        scope = fields  # the audit itself reports the invalid scope (A9)
     verifier = rt.verifier_for(state.get("evidence_origins", {}))
     critic = _critic_fn(run, findings) if rt.models.uses_llm("critic") else None
     report = await rt.auditor(

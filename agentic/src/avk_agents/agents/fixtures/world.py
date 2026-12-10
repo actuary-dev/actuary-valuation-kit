@@ -1396,8 +1396,21 @@ def fixture_document(name: str, description: str, recorded: Sequence[Recorded]) 
             },
         )
         entry["responses"].append(call.response)
+    for entry in entries.values():
+        # FakeGateway repeats the last response, so trailing repeats need not be stored.
+        responses = entry["responses"]
+        while len(responses) > 1 and responses[-1] == responses[-2]:
+            responses.pop()
     return {"name": name, "description": description, "calls": list(entries.values())}
 
 
 def write_fixture(path: Path, document: Mapping[str, Any]) -> None:
-    path.write_text(json.dumps(document, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    """Compact JSON with one recorded call per line, so a re-recording diffs call by call."""
+    head = {key: value for key, value in document.items() if key != "calls"}
+    lines = [_compact(call) for call in document["calls"]]
+    text = _compact(head)[:-1] + ',"calls":[\n' + ",\n".join(lines) + "\n]}\n"
+    path.write_text(text, encoding="utf-8")
+
+
+def _compact(value: Any) -> str:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"))
