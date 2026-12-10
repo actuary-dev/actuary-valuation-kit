@@ -96,6 +96,26 @@ test("mobile dark layout keeps the thread and activity within the viewport", asy
   await page.screenshot({ path: "screenshots/06-workspace-mobile-dark.png", fullPage: true });
 });
 
+test("desktop and icon rails cover the full page and stay pinned on scroll", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Economic assumptions drove the reserve increase" })).toBeVisible();
+  const sidebar = page.locator(".sidebar");
+  const rail = sidebar.locator("..");
+  for (const [width, railWidth] of [[1280, 213], [1000, 58]]) {
+    await page.setViewportSize({ width, height: 720 });
+    if (width === 1000) await page.getByRole("button", { name: "Use dark theme" }).click();
+    const background = await sidebar.evaluate((element) => getComputedStyle(element).backgroundColor);
+    await expect(rail).toHaveCSS("background-color", background);
+    expect((await rail.boundingBox())?.height).toBe((await page.locator(".app-shell").boundingBox())?.height);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    const bounds = await sidebar.boundingBox();
+    expect(bounds).toMatchObject({ width: railWidth, height: 720 });
+    expect(Math.abs(bounds!.y)).toBeLessThanOrEqual(1);
+  }
+});
+
 test("methodology, measures, jobs, capabilities and service information load", async ({ page }) => {
   await page.goto("/#/methodology");
   await page.getByRole("textbox", { name: "Search methodology" }).fill("directional interest shocks");

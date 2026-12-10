@@ -11,6 +11,13 @@ export function readWaterfall(value: unknown): Waterfall | null {
     ? candidate as Waterfall : null;
 }
 
+export function waterfallAxisRange(levels: readonly number[]) {
+  const low = Math.min(...levels);
+  const high = Math.max(...levels);
+  const padding = (high - low || Math.abs(low) || 1) * 0.1;
+  return { low: low - padding, high: high + padding };
+}
+
 export function WaterfallView({ data, title }: { data: Waterfall; title: string }) {
   const values = data.steps.map((step) => step.value);
   if (values.length < 2 || values.some((value) => value == null || !Number.isFinite(value))) {
@@ -26,25 +33,35 @@ export function WaterfallView({ data, title }: { data: Waterfall; title: string 
     cursor = to;
     return { from, to, amount, total };
   });
-  const low = Math.min(0, ...bars.flatMap(({ from, to }) => [from, to]));
-  const high = Math.max(0, ...bars.flatMap(({ from, to }) => [from, to]));
-  const position = (value: number) => 100 * (value - low) / (high - low || 1);
+  const { low, high } = waterfallAxisRange(bars.map(({ to }) => to));
+  const baseline = Math.min(high, Math.max(low, 0));
+  const axisBreak = baseline !== 0;
+  const position = (value: number) => 100 * (value - low) / (high - low);
   return <div className="stack">
     <div className="section-heading"><h3>{title}</h3><Chip tone={data.closes ? "positive" : "negative"}>
       {data.closes ? "Closes" : "Residual outside tolerance"}
     </Chip></div>
     <div className="waterfall-scroll">
       <div className="waterfall-chart" aria-hidden="true">
-        {bars.map(({ from, to, amount, total }, index) => <div className="waterfall-column" key={data.steps[index].evidence_id}>
-          <div className="waterfall-value">{formatValue(data.steps[index], data.steps[index].unit === "currency" ? "money_m" : undefined)}</div>
-          <div className="waterfall-track">
-            <div className={`waterfall-bar ${total ? "total" : amount < 0 ? "fall" : "rise-bar"}`}
-              style={{ bottom: `${position(Math.min(from, to))}%`, height: `${Math.abs(position(to) - position(from))}%` }} />
-            {index < bars.length - 1 && <div className="waterfall-connector" style={{ bottom: `${position(to)}%` }} />}
-          </div>
-          <div className="waterfall-label" title={data.steps[index].label}>{data.steps[index].label}</div>
-        </div>)}
+        {bars.map(({ from, to, amount, total }, index) => {
+          const start = total ? baseline : from;
+          const step = data.steps[index];
+          return <div className="waterfall-column" key={step.evidence_id}>
+            <div className="waterfall-value">{formatValue(step, step.unit === "currency" ? "money_m" : undefined)}</div>
+            <div className="waterfall-track">
+              {index === 0 && <div className="waterfall-axis">
+                {axisBreak && <span className="waterfall-axis-break" style={{ bottom: `${position(baseline)}%` }} />}
+              </div>}
+              {!axisBreak && <div className="waterfall-zero" style={{ bottom: `${position(0)}%` }} />}
+              <div className={`waterfall-bar ${total ? "total" : amount < 0 ? "fall" : "rise-bar"}`}
+                style={{ bottom: `${position(Math.min(start, to))}%`, height: `${Math.abs(position(to) - position(start))}%` }} />
+              {index < bars.length - 1 && <div className="waterfall-connector" style={{ bottom: `${position(to)}%` }} />}
+            </div>
+            <div className="waterfall-label" title={step.label}>{step.label}</div>
+          </div>;
+        })}
       </div>
+      {axisBreak && <p className="waterfall-scale">Axis break · zero omitted</p>}
     </div>
     <div className="line muted"><span>Largest group residual <strong>{String(data.max_residual)}</strong></span>
       <span>Largest row residual <strong>{String(data.max_row_residual)}</strong></span></div>

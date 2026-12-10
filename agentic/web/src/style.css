@@ -18,7 +18,8 @@ small { font-size: 12px; }
 mark { background: var(--signal-soft); color: var(--warn); padding: 1px 3px; border-radius: 3px; overflow-wrap: anywhere; }
 
 .app-shell { display: grid; grid-template-columns: var(--rail-width) minmax(0, 1fr); min-height: 100dvh; }
-.sidebar { background: var(--rail); color: var(--rail-text); position: sticky; top: 0; height: 100dvh; display: flex; flex-direction: column; }
+.sidebar-rail, .sidebar { background: var(--rail); }
+.sidebar { color: var(--rail-text); position: sticky; top: 0; height: 100dvh; display: flex; flex-direction: column; }
 .brand { display: flex; gap: 11px; align-items: center; min-height: 72px; padding: 0 17px; border-bottom: 1px solid var(--rail-2); }
 .brand-mark { position: relative; display: grid; place-items: center; flex: 0 0 34px; height: 34px; color: #cce9e2; border-radius: 9px; background: linear-gradient(145deg,#14897e,#0b4f49); }
 .brand-mark::after { content: ""; position: absolute; top: 7px; right: 7px; width: 5px; height: 5px; background: #f0a73c; border-radius: 50%; }
@@ -197,15 +198,19 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); margi
 .data-block { display: block; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--border); background: var(--surface-2); border-radius: 7px; padding: 9px; font: 11px/1.6 var(--font-mono); }
 
 .waterfall-scroll { overflow: auto; }
-.waterfall-chart { display: flex; gap: 4px; justify-content: space-between; padding: 2px 0; }
-.waterfall-column { display: grid; flex: 1 0 56px; grid-template-rows: 20px 91px minmax(22px, auto); gap: 4px; min-width: 0; text-align: center; }
+.waterfall-chart { display: flex; gap: 4px; padding: 2px 0 2px 10px; }
+.waterfall-column { display: grid; flex: 1 0 56px; grid-template-rows: 20px 120px minmax(22px, auto); gap: 4px; min-width: 0; text-align: center; }
 .waterfall-value { font: 600 10px/1.8 var(--font-mono); color: var(--text); }
-.waterfall-track { position: relative; height: 91px; border-bottom: 1px solid var(--border); background: repeating-linear-gradient(to top, transparent 0 21px, var(--grid) 21px 22px); }
+.waterfall-track { position: relative; border-bottom: 1px solid var(--border); background: repeating-linear-gradient(to top, transparent 0 23px, var(--grid) 23px 24px); }
+.waterfall-axis { position: absolute; inset: 0 auto 0 -5px; border-left: 1px solid var(--border-strong); }
+.waterfall-axis-break { position: absolute; left: -5px; width: 9px; height: 5px; border-block: 1px solid var(--text-2); background: var(--surface); transform: translateY(50%) rotate(-25deg); }
+.waterfall-zero { position: absolute; inset-inline: 0; border-top: 1px solid var(--border-strong); }
 .waterfall-bar { position: absolute; min-height: 1px; left: 20%; right: 20%; background: var(--chart-1); border-radius: 3px 3px 1px 1px; }
 .waterfall-bar.fall { background: var(--chart-2); }
 .waterfall-bar.total { background: var(--accent-2); }
 .waterfall-connector { position: absolute; left: 80%; width: calc(40% + 4px); border-top: 1px dashed var(--border-strong); z-index: 1; }
 .waterfall-label { font-size: 10px; color: var(--text-2); line-height: 1.2; }
+.waterfall-scale { margin: 5px 0 0 10px; color: var(--text-2); font-size: 11px; }
 
 .dialog-shade { position: fixed; inset: 0; z-index: 10; background: #06131180; }
 .dialog-content { position: fixed; z-index: 11; inset: 0 0 0 auto; width: min(100%, 510px); display: flex; flex-direction: column; max-height: 100dvh; background: var(--surface); color: var(--text); box-shadow: var(--shadow-3); }
@@ -269,9 +274,9 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); margi
   .thread-header, .thread-body, .composer, .padded { padding-inline: 12px; }
   .section-heading { gap: 7px; }
   .answer-chart { padding-inline: 8px; }
-  .waterfall-chart { gap: 2px; }
-  .waterfall-column { flex: 1 1 0; grid-template-rows: 18px 91px 16px; }
+  .waterfall-chart { gap: 0; }
+  .waterfall-column { flex: 1 1 0; grid-template-rows: 18px 120px minmax(16px, auto); }
   .waterfall-value { font-size: 9px; }
-  .waterfall-label { font-size: 9px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .waterfall-connector { width: calc(40% + 2px); }
+  .waterfall-label { font-size: 8.5px; letter-spacing: -.025em; overflow-wrap: anywhere; }
+  .waterfall-connector { width: 40%; }
 }

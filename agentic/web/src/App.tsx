@@ -81,7 +81,7 @@ export function App() {
       event.preventDefault();
       document.getElementById("main")?.focus();
     }}>Skip to content</a>
-    <Sidebar page={page} />
+    <div className="sidebar-rail"><Sidebar page={page} /></div>
     <div className="app-main">
       <header className="topbar">
         <div className="breadcrumb"><span>Agent Console</span><span aria-hidden="true">/</span><strong>{active.label}</strong></div>
