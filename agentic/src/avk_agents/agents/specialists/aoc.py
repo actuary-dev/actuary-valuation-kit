@@ -1,0 +1,455 @@
+"""AoC analyst: offline recipes for the movement walkthrough (plan sections 8.3 and 9.1).
+
+- `movement.size` (rows 2 to 4): size and split the movement with `compare_runs`, check the
+  identities at both valuations, measure the floor bite, and rank the component movements.
+- `movement.attribute` (row 5): attribute by policy status and dimension.
+- `movement.chain` (rows 7 to 10): request a chained AoC, then check that the chain reproduces
+  both official runs (A6), telescope it and rank its steps; the top step is the primary driver.
+- `capital.movement`: the capital variant of the same question.
+"""
+
+from __future__ import annotations
+
+from avk_agents.agents.evidence import (
+    analytic_items,
+    analytic_one,
+    direction,
+    direction_word,
+    first,
+    row,
+    scalar,
+    sign,
+)
+from avk_agents.agents.specialists.base import Work
+from avk_agents.agents.text import placeholder as ph
+from avk_agents.schemas.engine import AocRequest, AocStep
+from avk_agents.schemas.provenance import EvidenceItem
+from avk_agents.schemas.tools import (
+    AnalyticResult,
+    AttributionResult,
+    ComparisonResult,
+    TemplateRef,
+)
+
+AOC_STEPS = (
+    AocStep(name="Data roll-forward", switch_to_closing=("valuation_date_and_policy_data",)),
+    AocStep(name="Economic", switch_to_closing=("economic",)),
+    AocStep(name="Demographic", switch_to_closing=("demographic",)),
+    AocStep(name="Expense and parameters", switch_to_closing=("expense", "product_parameters")),
+)
+MATERIALITY = 0.05
+STATUS_WORDS = {
+    "stayer": "in-force policies",
+    "new": "new business",
+    "exit": "exits",
+    "all": "all policies",
+}
+
+
+def _phrase(text: str) -> str:
+    """A label as it reads mid-sentence."""
+    return text[:1].lower() + text[1:] if text[:2] != text[:2].upper() else text
+
+
+async def rank(work: Work, items: list[EvidenceItem], names: list[str]) -> AnalyticResult:
+    result: AnalyticResult = await work.data(
+        "run_analytic",
+        function="attribution.rank_drivers",
+        evidence_ids=[item.evidence_id for item in items],
+        params={"names": names, "materiality": MATERIALITY},
+    )
+    return result
+
+
+def top_driver(
+    result: AnalyticResult,
+) -> tuple[EvidenceItem | None, EvidenceItem | None, list[str]]:
+    """(rank-one item, its share, names tied for first)."""
+    top = analytic_one(result, rank="1")
+    share = None
+    if top is not None:
+        share = analytic_one(result, driver=top.filters.get("driver", ""), component="share")
+    tied = [
+        item.filters.get("driver", "")
+        for item in analytic_items(result, rank="1")
+        if item.filters.get("tied") == "true"
+    ]
+    return top, share, tied
+
+
+async def movement_size(work: Work) -> None:
+    opening, closing = work.role("opening"), work.role("closing")
+    headline = work.task.inputs["headline"]
+    if opening is None or closing is None:
+        work.fail("opening or closing run missing from scope")
+        return
+    measures = list(work.task.expected_evidence)
+    comparison: ComparisonResult = await work.data(
+        "compare_runs", run_a=opening, run_b=closing, measures=measures
+    )
+    found = row(comparison, headline)
+    if found is None:
+        work.fail(f"compare_runs returned no row for {headline}")
+        return
+    a, b, delta = found
+    pct: AnalyticResult = await work.data(
+        "run_analytic",
+        function="attribution.pct_change",
+        evidence_ids=[a.evidence_id, b.evidence_id],
+        params={},
+    )
+    pct_item = scalar(analytic_one(pct))
+    label = _phrase(work.label(headline))
+    movement = f"Between the opening and closing valuations the {label} " + (
+        f"{direction_word(delta)} by {ph(delta)}" if sign(delta) else "did not move"
+    )
+    if pct_item is not None and sign(delta):
+        movement += f" ({ph(pct_item, 'pct')})"
+    work.finding(movement + ".", items=(a, b, delta), kind="movement", direction=direction(delta))
+    if not comparison.comparable:
+        work.caveat(
+            "The opening and closing runs differ in engine build, kernel identity or template "
+            "lineage, so part of the movement is a model change."
+        )
+
+    # Identities at both valuations (row 3).
+    semantic = work.run.runtime.semantic
+    residuals: list[EvidenceItem] = []
+    holds = True
+    for key in measures:
+        measure = semantic.measures.get(key)
+        if measure is None or not measure.identity:
+            continue
+        for side in (0, 1):
+            total = row(comparison, key)
+            parts = [row(comparison, component) for component in measure.identity]
+            if total is None or any(part is None for part in parts):
+                continue
+            items = [total[side], *(part[side] for part in parts if part is not None)]
+            check: AnalyticResult = await work.data(
+                "run_analytic",
+                function="identities.check_sum",
+                evidence_ids=[item.evidence_id for item in items],
+                params={},
+            )
+            residual = analytic_one(check, component="residual")
+            if residual is not None:
+                residuals.append(residual)
+                holds = holds and residual.filters.get("holds") == "true"
+    if residuals:
+        closing_residuals = " and ".join(ph(item) for item in residuals[1::2] or residuals)
+        if holds:
+            work.finding(
+                f"The {label} equals the sum of its components at both valuations, within the "
+                f"value tolerance (closing residuals {closing_residuals}), so the split is safe "
+                "to use.",
+                items=tuple(residuals),
+                kind="identity",
+                topic="reserve",
+            )
+        else:
+            work.caveat(
+                f"The {label} does not equal the sum of its components within the value "
+                f"tolerance (closing residuals {closing_residuals}); the split is not used.",
+                topic="reserve",
+            )
+
+    # Floor bite at both valuations (row 4).
+    reserves = _floor_pair(work, measures)
+    if reserves is not None:
+        held_key, unfloored_key = reserves
+        held, unfloored = row(comparison, held_key), row(comparison, unfloored_key)
+        if held is not None and unfloored is not None:
+            bites: list[EvidenceItem | None] = []
+            for side in (1, 0):
+                result: AnalyticResult = await work.data(
+                    "run_analytic",
+                    function="floors.bite",
+                    evidence_ids=[held[side].evidence_id, unfloored[side].evidence_id],
+                    params={},
+                )
+                bites.append(scalar(analytic_one(result, component="bite")))
+            close_bite, open_bite = bites
+            if close_bite is not None and open_bite is not None:
+                work.finding(
+                    f"Within the general-fund reserve, the floors held back {ph(close_bite)} at "
+                    f"the closing valuation, against {ph(open_bite)} at the opening valuation.",
+                    items=(close_bite, open_bite),
+                    kind="mechanism",
+                    topic="floor",
+                )
+
+    # Which component moved most (no "primary driver" claim: that is the chain's).
+    top_level = [
+        c for c in (semantic.measures[headline].identity if headline in semantic.measures else ())
+    ]
+    deltas = [row(comparison, key) for key in top_level]
+    if len(top_level) >= 2 and all(d is not None for d in deltas):
+        items = [d[2] for d in deltas if d is not None]
+        ranking = await rank(work, items, [work.label(key) for key in top_level])
+        top, share, tied = top_driver(ranking)
+        if tied:
+            work.finding(
+                "By component, the movements of "
+                + " and ".join(_phrase(t) for t in tied)
+                + " tie for the largest.",
+                items=tuple(analytic_items(ranking, rank="1")),
+                kind="driver",
+                rank=1,
+            )
+        elif top is not None and share is not None:
+            name = _phrase(top.filters.get("driver", "the largest component"))
+            work.finding(
+                f"By component, most of the movement is in the {name}: {ph(top)}, which is "
+                f"{ph(share, 'pct')} of the gross movement.",
+                items=(top, share),
+                kind="driver",
+                rank=1,
+                direction=direction(top),
+            )
+            unit = first(work.evidence.values(), measure=top_level[0], run_id=closing)
+            total_b = b
+            if unit is not None and "unit" in top_level[0]:
+                ratio: AnalyticResult = await work.data(
+                    "run_analytic",
+                    function="ratios.book_ratio",
+                    evidence_ids=[unit.evidence_id, total_b.evidence_id],
+                    params={"numerators": 1},
+                )
+                share_of_total = scalar(analytic_one(ratio))
+                if share_of_total is not None:
+                    work.finding(
+                        f"The {_phrase(work.label(top_level[0]))} makes up "
+                        f"{ph(share_of_total, 'pct')} of the closing {label}, so the movement "
+                        "follows fund values.",
+                        items=(share_of_total,),
+                        kind="mechanism",
+                        topic="unit",
+                    )
+
+
+def _floor_pair(work: Work, measures: list[str]) -> tuple[str, str] | None:
+    semantic = work.run.runtime.semantic
+    for measure in semantic.measures.values():
+        if (
+            measure.kind == "derived"
+            and measure.function == "floors.bite"
+            and len(measure.inputs) == 2
+            and all(key in measures for key in measure.inputs)
+        ):
+            return measure.inputs[0], measure.inputs[1]
+    return None
+
+
+async def movement_attribute(work: Work) -> None:
+    opening, closing = work.role("opening"), work.role("closing")
+    headline = work.task.inputs["headline"]
+    if opening is None or closing is None:
+        work.fail("opening or closing run missing from scope")
+        return
+    for dimension in ("variant_id", "portfolio"):
+        result: AttributionResult = await work.data(
+            "attribute_movement",
+            run_a=opening,
+            run_b=closing,
+            measure=headline,
+            dimension=dimension,
+            top_n=10,
+            min_cell=10,
+        )
+        if not result.seriatim_reconciles:
+            work.caveat(
+                "The seriatim rows do not reconcile to the aggregate at the seriatim step, so "
+                f"the drill-down by {dimension.replace('_', ' ')} is indicative only."
+            )
+        top = min(result.contributions, key=lambda c: c.rank, default=None)
+        if top is None:
+            continue
+        who = STATUS_WORDS.get(top.status, top.status)
+        key = top.key if top.key != "other" else "the merged small cells"
+        work.finding(
+            f"By {dimension.replace('_', ' ').replace(' id', '')}, the largest contribution "
+            f"comes from {who} in `{key}`: {ph(top.contribution)}, with "
+            f"{ph(result.unexplained)} unexplained.",
+            items=(top.contribution, result.unexplained, result.total),
+            kind="movement",
+            direction=direction(top.contribution),
+        )
+    work.caveat(
+        "The seriatim drill-down reconciles at the seriatim step while the headline figure is "
+        "the reported valuation-date step."
+    )
+
+
+async def _templates(work: Work) -> tuple[str, str] | None:
+    """(opening, closing) template ids for the task's runs, from the registered templates."""
+    templates: list[TemplateRef] = await work.engine("list_templates", product=work.product)
+    opening, closing = work.role("opening"), work.role("closing")
+    by_run = {t.source_run_id: t.template_id for t in templates if t.source_run_id}
+    if opening in by_run and closing in by_run:
+        return by_run[opening], by_run[closing]
+    valuations = sorted(
+        (t for t in templates if t.run_type == "Valuation"), key=lambda t: t.valuation_date
+    )
+    if len(valuations) >= 2:
+        return valuations[-2].template_id, valuations[-1].template_id
+    return None
+
+
+async def movement_chain(work: Work) -> None:
+    requests = work.my_compute()
+    if not requests:
+        pair = await _templates(work)
+        if pair is None:
+            work.caveat(
+                "No registered opening and closing templates were found, so the chained "
+                "analysis of change could not be requested."
+            )
+            return
+        request = AocRequest(
+            opening_template_id=pair[0],
+            closing_template_id=pair[1],
+            steps=AOC_STEPS,
+        )
+        await work.request_compute(
+            "submit_aoc",
+            request,
+            f"Chained analysis of change for {work.product}: separate economic and assumption "
+            "effects",
+        )
+        return
+    done = requests[-1]
+    if done.status == "rejected":
+        work.caveat(
+            "The chained analysis of change was not approved, so market returns cannot be "
+            "separated from persistency for in-force policies."
+        )
+        return
+    if done.status != "completed":
+        work.caveat(f"The chained analysis of change did not complete: {done.error or 'failed'}.")
+        return
+    await analyse_chain(work, [str(ref["run_id"]) for ref in done.completed_runs])
+
+
+async def analyse_chain(work: Work, runs: list[str]) -> None:
+    headline = work.task.inputs["headline"]
+    opening, closing = work.role("opening"), work.role("closing")
+    values: list[EvidenceItem] = []
+    for run_id in runs:
+        items: list[EvidenceItem] = await work.data("get_measure", run_id=run_id, measure=headline)
+        if not items:
+            work.fail(f"no {headline} on chain run {run_id}")
+            return
+        values.append(items[0])
+    official = {
+        "opening": first(work.evidence.values(), measure=headline, run_id=opening or ""),
+        "closing": first(work.evidence.values(), measure=headline, run_id=closing or ""),
+    }
+    reproduced = True
+    for which, chain_item in (("opening", values[0]), ("closing", values[-1])):
+        reference = official[which]
+        if reference is None:
+            continue
+        check: AnalyticResult = await work.data(
+            "run_analytic",
+            function="parity_bridge.reproduces",
+            evidence_ids=[chain_item.evidence_id, reference.evidence_id],
+            params={},
+        )
+        verdict = analytic_one(check)
+        if verdict is None or verdict.filters.get("verdict") == "different":
+            reproduced = False
+            work.caveat(
+                f"The chain does not reproduce the official {which} run within parity, so it "
+                "would explain different numbers; no attribution is reported from it."
+            )
+    if not reproduced:
+        return
+    names = [step.name for step in AOC_STEPS][: len(values) - 1]
+    sequential: AnalyticResult = await work.data(
+        "run_analytic",
+        function="attribution.sequential",
+        evidence_ids=[item.evidence_id for item in values],
+        params={"names": names},
+    )
+    movements = [analytic_one(sequential, step_name=name) for name in names]
+    residual = analytic_one(sequential, component="residual")
+    if residual is not None and residual.filters.get("telescopes") != "true":
+        work.caveat("The step movements do not telescope to the total within tolerance.")
+        return
+    steps = [item for item in movements if item is not None]
+    ranking = await rank(work, steps, names[: len(steps)])
+    top, share, tied = top_driver(ranking)
+    if tied:
+        work.finding(
+            "The " + " and ".join(f"**{t}**" for t in tied) + " steps tie for the largest "
+            "movement within tolerance, so no single primary driver is named.",
+            items=tuple(analytic_items(ranking, rank="1")),
+            kind="driver",
+            rank=1,
+        )
+        return
+    if top is None or share is None:
+        return
+    step = top.filters.get("driver", "")
+    work.finding(
+        f"The primary driver is the **{step}** step, at {ph(top)}, which is {ph(share, 'pct')} "
+        "of the gross movement.",
+        items=(top, share),
+        kind="driver",
+        rank=1,
+        direction=direction(top),
+        topic="chain",
+    )
+    material = [
+        item
+        for item in analytic_items(ranking)
+        if item.filters.get("material") == "true"
+        and item.filters.get("rank") != "1"
+        and "component" not in item.filters
+    ]
+    for item in material:
+        work.finding(
+            f"The **{item.filters.get('driver', '')}** step is also material, at {ph(item)}.",
+            items=(item,),
+            kind="driver",
+            rank=int(item.filters.get("rank", "2")),
+            direction=direction(item),
+        )
+
+
+async def capital_movement(work: Work) -> None:
+    opening, closing = work.role("opening"), work.role("closing")
+    if opening is None or closing is None:
+        work.fail("capital runs missing from scope")
+        return
+    measures = list(work.task.expected_evidence)
+    comparison: ComparisonResult = await work.data(
+        "compare_runs", run_a=opening, run_b=closing, measures=measures
+    )
+    total = row(comparison, "capital.total")
+    if total is not None:
+        delta = total[2]
+        work.finding(
+            f"Between the two capital runs the {_phrase(work.label('capital.total'))} "
+            f"{direction_word(delta)} by {ph(delta)}.",
+            items=total,
+            kind="movement",
+            direction=direction(delta),
+        )
+    modules = [key for key in measures if key not in ("capital.total", "capital.diversified")]
+    found = [(key, row(comparison, key)) for key in modules]
+    pairs = [(key, r[2]) for key, r in found if r is not None]
+    if len(pairs) >= 2:
+        ranking = await rank(work, [d for _, d in pairs], [work.label(k) for k, _ in pairs])
+        top, share, _ = top_driver(ranking)
+        if top is not None and share is not None:
+            work.finding(
+                f"The primary driver is the {_phrase(top.filters.get('driver', ''))}, at "
+                f"{ph(top)}, which is {ph(share, 'pct')} of the gross movement of the modules.",
+                items=(top, share),
+                kind="driver",
+                rank=1,
+                direction=direction(top),
+                topic="capital",
+            )
