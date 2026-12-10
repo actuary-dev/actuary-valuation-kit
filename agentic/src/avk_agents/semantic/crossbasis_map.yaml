@@ -1,0 +1,60 @@
+﻿# Plan sections 6.2 and 9.2. Entries are semantic keys or exact writer columns.
+# The stress capital and CoC outputs are proxies. Native TP outputs are listed separately.
+mechanisms:
+  statutory: [discount_curve, margins, floors]
+  best_estimate: [discount_curve, margins, contract_boundary, floors]
+  ifrs_bel: [discount_curve, contract_boundary]
+  ifrs_ra: [RA]
+  ifrs_csm: [CSM, contract_boundary, floors]
+  sii_tp: [discount_curve, contract_boundary, margins]
+  sii_scr: [floors, margins]
+products:
+  TERM: &protection
+    statutory: cashflows_gross_reserve_pp_reserving
+    best_estimate: cashflows_be_reserves_BE
+    ifrs_bel: ifrs.bel_current
+    ifrs_ra: ifrs.ra_current
+    ifrs_csm: ifrs.csm_bridge
+    sii_tp: "technical_provisions.Amount[Item=technical_provisions]"
+    sii_scr: capital.total
+  CREDIT_LIFE: *protection
+  ACCIDENTAL_DEATH_RIDER: *protection
+  CRITICAL_ILLNESS_RIDER: *protection
+  DISABILITY_RIDER: *protection
+  UNIT_LINKED:
+    statutory: ul.total_reserve
+    best_estimate: ul.be_reserve
+    ifrs_bel: ifrs.bel_current
+    ifrs_ra: ifrs.ra_current
+    ifrs_csm: ifrs.csm_bridge
+    sii_tp: [ul.mc_bel, capital.risk_margin_proxy]
+    sii_scr: capital.total
+  PARTICIPATING:
+    statutory: cashflows_reserve_pp_reserving
+    best_estimate: cashflows_liability_summed_BE
+    ifrs_bel: ifrs.bel_current
+    ifrs_ra: ifrs.ra_current
+    ifrs_csm: ifrs.csm_bridge
+    sii_tp: [cashflows_liability_summed_MC, capital.risk_margin_proxy]
+    sii_scr: capital.total
+  IMMEDIATE_ANNUITY:
+    statutory: immediate_annuity.reserve
+    best_estimate: immediate_annuity.be_reserve
+  DEFERRED_ANNUITY:
+    statutory: deferred_annuity.reserve
+    best_estimate: deferred_annuity.be_reserve
+  NONPAR_SAVINGS:
+    statutory: nonpar_savings.gross_reserve_pp
+    best_estimate: nonpar_savings.be_reserve
+  UNIVERSAL_LIFE:
+    statutory: universal_life.gross_reserve_pp
+    best_estimate: universal_life.be_reserve
+bridge:
+  - {line: Opening, ifrs: [opening], sii: [opening], mechanism: ""}
+  - {line: New business, ifrs: [new_business], sii: [new_business], mechanism: CSM}
+  - {line: Interest accretion, ifrs: [interest], sii: [], mechanism: CSM and discount curve}
+  - {line: Experience and assumptions, ifrs: [experience, assumptions], sii: [experience, assumptions], mechanism: contract boundary and margins}
+  - {line: Release, ifrs: [release], sii: [], mechanism: CSM}
+  - {line: Market-risk growth, ifrs: [], sii: [market_equity, market_interest], mechanism: RA and SCR composition}
+  - {line: Closing, ifrs: [closing], sii: [closing], mechanism: ""}
+

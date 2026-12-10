@@ -93,6 +93,22 @@ Each server package has:
 keyed by id, persisted under `<home>/evidence-cache.duckdb`) so the graph never sends numbers to a tool.
 Derived items set `provenance.function`, `provenance.parents` and `provenance.arguments`.
 
+Run ingestion or integration should attach the registered `RunRef.template_id`
+and a stable `RunRef.template_lineage` spanning comparable versions. A8 requires
+the lineage to be known on both sides. Saved references carry no engine-build
+or lineage claim. For Unit-Linked movement attribution, the total and components
+use the seriatim step (0). The default headline reserve measure uses step 1.
+
+`crossbasis.bridge` takes IFRS evidence followed by Solvency II evidence. The
+optional `split_at` gives the number of IFRS items. The optional `labels` name
+the mapped lines per input when semantic measure keys do not identify a line
+(for example, `opening` and `closing` for two observations of `capital.total`).
+The mapping argument, when supplied, is `"semantic/crossbasis_map.yaml"`.
+Analytic table evidence includes a bounded preview in `AnalyticResult.tables`.
+Movement attribution returns its step-matched aggregate inputs so clients can
+record the delta's parent evidence. Its private drill-down evidence can be
+replayed through `attribute_movement` using the recorded arguments.
+
 ### 4.2 `valuation-engine` (WP3)
 
 `describe_capabilities() -> CapabilityMatrix`, `list_templates(product) -> list[TemplateRef]`,
