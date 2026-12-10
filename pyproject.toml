@@ -53,6 +53,7 @@ testpaths = ["tests"]
 addopts = '-m "not slow and not perf and not gpu and not sql and not excel"'
 markers = [
     "slow: public 100k product regressions",
+    "heavy: tests of 3 s or more, listed in tests/heavy_tests.txt; pull-request CI skips them",
     "perf: complete-run performance budgets",
     "gpu: manual NVIDIA GPU regressions",
     "sql: SQL integration regressions",
