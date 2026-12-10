@@ -8,6 +8,8 @@ from typing import Any
 
 import polars as pl
 
+from avk.demo.generate import PRODUCTS as DEMO_PRODUCTS
+from avk.demo.generate import generate as _generate_demo
 from avk.products.participating.scenario_report import par_supportability as par_supportability
 from avk.replication import Replica as Replica
 from avk.replication import VerifyReport as VerifyReport
@@ -63,6 +65,15 @@ from avk.runs.ul_compliance import Illustration as Illustration
 from avk.runs.ul_compliance import ul_compliance as ul_compliance
 from avk.runs.ul_compliance import ul_illustration as ul_illustration
 from avk.runs.ul_compliance import ul_residual_additions as ul_residual_additions
+from avk.runs.workbench import FieldInfo as FieldInfo
+from avk.runs.workbench import InputInfo as InputInfo
+from avk.runs.workbench import OutputColumn as OutputColumn
+from avk.runs.workbench import ProductInfo as ProductInfo
+from avk.runs.workbench import RunDescription as RunDescription
+from avk.runs.workbench import TableInfo as TableInfo
+from avk.runs.workbench import catalog as catalog
+from avk.runs.workbench import describe_run as describe_run
+from avk.runs.workbench import read_input as read_input
 from avk.runtime.errors import AvkError as AvkError
 from avk.runtime.errors import ConfigError as ConfigError
 from avk.runtime.errors import FormulaError as FormulaError
@@ -119,6 +130,19 @@ def run(
         output=output,
         write_policy_capital=write_policy_capital,
     )
+
+
+def demo_products() -> tuple[str, ...]:
+    """Product codes the invented demonstration books cover."""
+    return (*DEMO_PRODUCTS, "UNIT_LINKED", "PARTICIPATING")
+
+
+def generate_demo(
+    folder: str | Path, product: str, count: int, seed: int = 209, *, features: bool = False
+) -> Path:
+    """Write an invented demonstration book (inputs and run files) into `folder` and
+    return its valuation run file."""
+    return _generate_demo(Path(folder), product, count, seed, features=features)
 
 
 def submit_job(

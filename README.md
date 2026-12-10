@@ -73,6 +73,8 @@ No timing measurement is required for installation.
   assumption sets and run the operator app; the [output dictionary](docs/reference/output-dictionary.md).
 - [Excel replica workbooks](docs/excel-replica.md): recalculate a policy testbed's projection
   in Excel formulas generated from AVK's own, for audit and validation.
+- [Valuation Studio](docs/studio.md): a local web front end to set up, run, compare and audit
+  runs, with editable parameters, product features, tables and model points (`avk-studio`).
 - [Developer reference](docs/developer/README.md), [audit trail](docs/audit-trail.md),
   [local jobs](docs/jobs.md), [sharded jobs](docs/sharded-jobs.md),
   [demo basis](src/avk/demo/README.md).

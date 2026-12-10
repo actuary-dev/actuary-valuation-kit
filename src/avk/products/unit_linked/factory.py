@@ -279,6 +279,17 @@ class UnitLinkedFactory(ProductFactory):
             if column in RATIOS
         }
 
+    def table_rules(self) -> Mapping[str, tuple[features.FieldRule, ...]]:
+        return {
+            VARIANTS_TABLE: features.VARIANT_FIELDS,
+            FUNDS_TABLE: features.FUND_FIELDS,
+            STRATEGIES_TABLE: features.STRATEGY_FIELDS,
+            CAPS_TABLE: features.CAP_FIELDS,
+            SCALES_TABLE: features.SCALE_FIELDS,
+            DISC_CAPS_TABLE: features.DISC_CAP_FIELDS,
+            RIY_CAPS_TABLE: features.RIY_FIELDS,
+        }
+
     def validator(self) -> UnitLinkedPolicyValidator:
         return UnitLinkedPolicyValidator(self.code)
 

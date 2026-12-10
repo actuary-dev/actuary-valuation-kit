@@ -1,0 +1,107 @@
+# Valuation Studio
+
+Valuation Studio is a local web front end for AVK. From one browser tab you can:
+
+- choose a run file and change its run type, valuation date, products, scenarios,
+  cases, stresses and IFRS 17 settings;
+- edit product parameters, product features (unit-linked and participating variant
+  tables), assumption tables, factors and scales, and the model points themselves;
+- run Valuation, Sensitivities, StressCapital and IFRS 17 measurement or roll-forward;
+- read headline results, case impacts, IFRS 17 groups and roll-forwards, charts and
+  every output table, and compare two runs;
+- write an [Excel replica workbook](excel-replica.md) for up to 50 selected model points
+  that recalculates the projection in live formulas and reconciles with the run's results.
+
+The studio drives the same public API as the `avk` command. It never changes a workspace:
+each run is composed into its own folder as an ordinary run file, with edited tables
+written next to it, so any studio run can be repeated with `avk run`.
+
+## Start the studio
+
+Install the `ui` extra and start the server:
+
+```sh
+uv sync --extra ui
+uv run avk-studio
+```
+
+From a wheel, install `actuary-valuation-kit[ui]` and run `avk-studio`. The studio opens
+`http://127.0.0.1:8765/` in your browser. It listens on 127.0.0.1 only: it reads and writes
+local files and is meant for one person on their own machine.
+
+| Option | Meaning |
+|---|---|
+| `--home FOLDER` | Where workspaces, runs, demo books and audit workbooks are kept (default `~/avk-studio`). Keep it outside synced folders. |
+| `--port N` | The port (default 8765). |
+| `--no-browser` | Do not open a browser. |
+
+## Screens
+
+| Screen | What it does |
+|---|---|
+| **Workspaces** | Link a folder of policy data, tables and run files, or generate an invented demo book for any demo product (unit-linked books can include the funding, settlement and pension variants). Lists the folder's run files with their run type, products and valuation date. |
+| **Run setup** | The run file to start from and every change made to it: engine settings, valuation date, run type, products and riders, scenarios, sensitivity cases, stress sets, correlations, IFRS 17 options and dynamic lapse. **Validate** passes the composed run through AVK's input gate without projecting; **Run** projects it. |
+| **Product** | Each product's parameters and keyed feature tables, grouped by subject, with each field's rule; values outside a rule turn red. Also the output dictionary: every output column, the formula and basis it comes from, and its definition. |
+| **Assumptions** | Every table the run reads, grouped as mortality and morbidity, persistency, expenses and commission, interest and economic, factors and scales, reinsurance and analysis. Edit cells, paste or upload a CSV, or scale a selection with **Adjust values**. Keyed tables can be edited as a grid. |
+| **Model points** | Browse, filter and summarise the policy data. Select policies to value a subset, or to take into an audit workbook. |
+| **Results** | Each run's status, headline measures at the reporting step, case impacts, IFRS 17 groups or roll-forward, charts by projection step, every output table and the run record with the SHA-256 of every input. **Edit and rerun** reloads a run's changes into the setup. |
+| **Compare** | Two runs side by side: headline and column differences, and the policies that moved most. |
+| **Audit workbook** | Writes and lists the formula-driven Excel workbooks of a completed run. |
+| **Operations** | The [operator guide](operator.md) on screen: validate a book, run it as a governed, research or plain job in the job store, watch, resume or cancel it, compare base and shock, trace an amount to its formula and policies, download the redacted run record and keep the approval register. |
+
+The number of changes to the base run file shows in the top bar, with **Discard** to drop
+them. Every run stores the list in `changes.json`.
+
+## Run folders
+
+Each run has a folder under `HOME/runs/`:
+
+| File | Content |
+|---|---|
+| `run.json` | The composed run file: the base run file with absolute paths, changed settings, and edited tables under `Inputs.Replace`. |
+| `inputs/` | The edited tables, written in the format and source of the tables they replace. |
+| `setup.json` | The studio's changes, to reopen the run's setup. |
+| `changes.json` | Each difference from the base run file: settings, parameters, tables (cells changed) and selected policies. |
+| `output/` | AVK's outputs: aggregate and seriatim tables, case impacts, IFRS 17 tables, logs, status and `run_record.json`. |
+| `audit/STAMP/` | Each audit workbook, its request and its result. |
+
+A composed run with no changes gives byte-identical outputs to `avk run` on its base run file.
+
+## Audit workbooks
+
+Choose up to 50 model points on **Model points** or in the **Audit workbook** screen, the
+product, and for a Sensitivities run the case. The workbook is written by
+[`avk replicate`](excel-replica.md) from the run's own `run.json`:
+
+- every projection cell is a formula translated from the product's compiled formulas;
+- a Checks sheet compares every column and month with AVK's values for the chosen policies;
+- the workbook reconciles AVK's values with the run's seriatim output for every testbed policy;
+- **Verify** recalculates the written workbook for each testbed policy, with AVK's evaluator
+  (`offline`) or in Microsoft Excel (`excel`, Windows with Excel installed), and reports PASS
+  or the largest difference.
+
+Replica workbooks cover the valuation projection. For StressCapital and IFRS 17 runs, the
+studio writes the workbook from the run's inputs on the valuation basis, without the run-type
+aggregation; the History card says so, and there is no seriatim reconciliation.
+
+## Limits
+
+- Tables of more than 20,000 rows are read-only in the studio; edit them in their files.
+- Case names may contain letters, digits, spaces, `_`, `.` and `-`.
+- An audit workbook covers one product, one scenario path and one case.
+- Runs and audit workbooks run one at a time in worker processes; **Stop** ends one.
+
+## Front-end development
+
+The front end source is in `studio/` (React, TypeScript, Vite and Tailwind). The build is
+written into `src/avk/ui/studio/static`, which the Python package serves and ships.
+
+```sh
+cd studio
+npm ci
+npm run dev     # http://localhost:5173, with /api sent to a running avk-studio
+npm test
+npm run build   # rebuilds src/avk/ui/studio/static
+```
+
+Commit the rebuilt `src/avk/ui/studio/static` with any front-end change.

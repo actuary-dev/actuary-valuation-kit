@@ -1,0 +1,625 @@
+import { ChevronDown, ChevronRight, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
+import { AnalysisFile } from "@/components/AnalysisFile";
+import { JsonEditor } from "@/components/JsonEditor";
+import { Button, Card, Chip, Field, InfoTip, Input, NumberInput, Notice, PageHeader, Segmented, Select, Spinner, Toggle } from "@/components/ui";
+import { useRunSetup } from "@/hooks/useRunSetup";
+import { cn, titleCase } from "@/lib/format";
+import { navigate } from "@/shell/router";
+import { NeedRunFile } from "@/shell/Shell";
+
+type Obj = Record<string, unknown>;
+const RUN_TYPES: [string, string][] = [
+  ["Valuation", "Valuation"],
+  ["Sensitivities", "Sensitivities"],
+  ["StressCapital", "Stress capital"],
+  ["IFRS17", "IFRS 17"],
+];
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+function Reset({ edited, onReset }: { edited: boolean; onReset: () => void }) {
+  if (!edited) return null;
+  return (
+    <button className="type-caption inline-flex items-center gap-1 text-warn hover:underline" onClick={onReset} title="Back to the run file's value">
+      <RotateCcw size={11} /> reset
+    </button>
+  );
+}
+
+function Labelled({ label, edited, onReset, hint, children, className }: { label: string; edited: boolean; onReset: () => void; hint?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <div className={cn("flex flex-col gap-1", className)}>
+      <div className="flex items-center gap-2">
+        <span className="type-caption text-text-2">{label}</span>
+        {hint && <InfoTip>{hint}</InfoTip>}
+        <span className="ml-auto">
+          <Reset edited={edited} onReset={onReset} />
+        </span>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+export function SetupScreen() {
+  return (
+    <NeedRunFile>
+      <SetupBody />
+    </NeedRunFile>
+  );
+}
+
+function SetupBody() {
+  const s = useRunSetup();
+  if (s.description.isLoading) return <Spinner label="Reading the run file" />;
+  if (s.description.error) return <Notice tone="error">{(s.description.error as Error).message}</Notice>;
+  const runType = s.value<string>("Run_Type");
+  return (
+    <div className="flex flex-col gap-5">
+      <PageHeader title="Run setup" subtitle={`Starting from ${s.runFile}. Changed values are highlighted; the run file itself is never modified.`} />
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+        <RunCard />
+        <div className="flex flex-col gap-5">
+          <ProductsCard />
+          <ScopeCard />
+        </div>
+      </div>
+      {(runType === "Valuation" || runType === "Sensitivities") && <CasesCard />}
+      {(runType === "StressCapital" || (runType === "IFRS17" && (s.value<Obj>("IFRS17") ?? {}).RA_Method === "cost_of_capital")) && <StressCard />}
+      {runType === "IFRS17" && <Ifrs17Card />}
+      {runType === "Valuation" && <ScenarioCard />}
+      {runType === "Valuation" && s.products.includes("UNIT_LINKED") && <DynamicLapseCard />}
+      <AdvancedCard />
+    </div>
+  );
+}
+
+function RunCard() {
+  const s = useRunSetup();
+  const field = (key: string) => ({ edited: s.isEdited(key), onReset: () => s.resetValue(key) });
+  return (
+    <Card title="Run" subtitle="What is valued, when and how far">
+      <div className="grid grid-cols-2 gap-4">
+        <Field label="Run label" className="col-span-2" hint="Shown in results and comparisons">
+          <Input value={s.draft.label} placeholder={`${s.value("Run_Type")} ${s.products.join(", ")}`} onChange={(e) => s.updateDraft((d) => ({ ...d, label: e.target.value }))} />
+        </Field>
+        <Labelled label="Run type" {...field("Run_Type")} className="col-span-2" hint="Valuation: reserves, BEL, PVFP and capital. Sensitivities: named cases. Stress capital: stresses combined by correlation. IFRS 17: GMM or VFA measurement and roll-forward.">
+          <Segmented value={s.value<string>("Run_Type")} onChange={(v) => s.setValue("Run_Type", v)} options={RUN_TYPES} />
+        </Labelled>
+        <Labelled label="Valuation date" {...field("Valuation_Date")} hint="The internal valuation instant; projection step 1 is the reported valuation-date row.">
+          <Input type="date" edited={s.isEdited("Valuation_Date")} value={normaliseDate(s.value<string>("Valuation_Date"))} onChange={(e) => s.setValue("Valuation_Date", e.target.value)} />
+        </Labelled>
+        <Labelled label="Fiscal year starts" {...field("fiscal_start_month")}>
+          <Select edited={s.isEdited("fiscal_start_month")} value={String(s.value<number>("fiscal_start_month") ?? 1)} onChange={(v) => s.setValue("fiscal_start_month", Number(v))} options={MONTHS.map((m, i): [string, string] => [String(i + 1), m])} />
+        </Labelled>
+        <Labelled label="Projection term (years)" {...field("Projection_Term")}>
+          <NumberInput edited={s.isEdited("Projection_Term")} value={s.value<number>("Projection_Term")} step={1} min={1} onChange={(v) => v !== null && s.setValue("Projection_Term", Math.max(1, Math.round(v)))} />
+        </Labelled>
+        <Labelled label="Batch size (policies)" {...field("Batch_Size")} hint="Policies per kernel batch. Results do not depend on it: reductions run in fixed logical blocks of 1,024 policies.">
+          <NumberInput edited={s.isEdited("Batch_Size")} value={s.value<number>("Batch_Size")} step={1024} min={1} onChange={(v) => v !== null && s.setValue("Batch_Size", Math.max(1, Math.round(v)))} />
+        </Labelled>
+        <Labelled label="Policy-month cashflows" {...field("Output_seriatim_cf_flag")} hint="Also write every output column for every policy and month. Large for big books.">
+          <Toggle checked={s.value<number>("Output_seriatim_cf_flag") === 1} onChange={(v) => s.setValue("Output_seriatim_cf_flag", v ? 1 : 0)} label={s.value<number>("Output_seriatim_cf_flag") === 1 ? "Written" : "Not written"} />
+        </Labelled>
+        <Labelled label="Device" {...field("Device")}>
+          <Segmented value={(s.value<string>("Device") ?? "cpu") as "cpu" | "gpu"} onChange={(v) => s.setValue("Device", v)} options={[["cpu", "CPU"], ["gpu", "GPU"]]} />
+        </Labelled>
+      </div>
+    </Card>
+  );
+}
+
+function normaliseDate(value: string | undefined): string {
+  if (!value) return "";
+  const match = /^(\d{2})-(\d{2})-(\d{4})$/.exec(value);
+  return match ? `${match[3]}-${match[2]}-${match[1]}` : value;
+}
+
+function ProductsCard() {
+  const s = useRunSetup();
+  const inputs = new Set((s.description.data?.inputs ?? []).map((i) => i.name));
+  const all = Object.values(s.catalog ?? {});
+  const chosen = new Set(s.products);
+  const toggle = (code: string) => {
+    const next = all.map((p) => p.code).filter((c) => (c === code ? !chosen.has(c) : chosen.has(c)));
+    if (next.length) s.setValue("Products_to_run", next);
+  };
+  return (
+    <Card title="Products and riders" subtitle="Each product needs its policy table among the run's inputs">
+      <div className="grid grid-cols-2 gap-2">
+        {all.map((p) => {
+          const available = inputs.has(p.policy_table);
+          return (
+            <label key={p.code} className={cn("flex items-start gap-2 rounded-lg border border-border p-2.5", chosen.has(p.code) && "border-accent bg-accent-soft/50", !available && "opacity-55")}>
+              <input type="checkbox" className="mt-1" checked={chosen.has(p.code)} disabled={!available && !chosen.has(p.code)} onChange={() => toggle(p.code)} />
+              <span className="min-w-0">
+                <span className="block font-medium">{titleCase(p.code)}</span>
+                <span className="type-caption block font-normal text-text-2">
+                  {p.family} · {p.measurement_model} · {p.bases.join("/")}
+                </span>
+                {!available && <span className="type-caption block font-normal text-text-3">needs {p.policy_table}</span>}
+              </span>
+            </label>
+          );
+        })}
+      </div>
+      <Reset edited={s.isEdited("Products_to_run")} onReset={() => s.resetValue("Products_to_run")} />
+    </Card>
+  );
+}
+
+function ScopeCard() {
+  const s = useRunSetup();
+  const count = s.draft.selected.length;
+  return (
+    <Card title="Model points" subtitle="Value the whole book, or only the policies selected on Model points">
+      <div className="flex flex-col gap-3">
+        <Segmented value={s.draft.scope} onChange={(scope) => s.updateDraft((d) => ({ ...d, scope }))} options={[["all", "Whole book"], ["selected", `Selected (${count})`]]} />
+        {s.draft.scope === "selected" && !count && <Notice tone="warn">No policy is selected yet.</Notice>}
+        <div className="type-small text-text-2">
+          Selections also feed the audit workbook (up to 50).{" "}
+          <button className="font-medium text-accent-text underline" onClick={() => navigate("policies")}>
+            Choose model points
+          </button>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+// Cases ------------------------------------------------------------------------------------
+
+const SHOCK_FIELDS = ["Multiplicative", "Additive", "Start_Month", "End_Month"] as const;
+const validName = (name: string) => /^[A-Za-z0-9][A-Za-z0-9 _.-]*$/.test(name) && !/[ .]$/.test(name);
+
+function CasesCard() {
+  const s = useRunSetup();
+  const cases = s.value<unknown>("Cases");
+  const shocks = useMemo(() => {
+    const set = new Set<string>();
+    s.productInfo.forEach((p) => p.supported_shocks.forEach((x) => set.add(x)));
+    return Array.from(set.size ? set : new Set(["mortality", "morbidity", "lapse", "expense", "inflation", "interest"])).sort();
+  }, [s.productInfo]);
+  if (cases && !Array.isArray(cases)) {
+    const csv = (cases as Obj).CSV as string | undefined;
+    return (
+      <Card title="Cases" subtitle="Read from a case table">
+        {csv ? <AnalysisFile path={csv} title="Case table" /> : <JsonEditor value={cases} onApply={(v) => s.setValue("Cases", v)} />}
+      </Card>
+    );
+  }
+  const list = (cases as Obj[] | undefined) ?? [];
+  const set = (next: Obj[]) => s.setValue("Cases", next.length ? next : undefined);
+  const required = s.value<string>("Run_Type") === "Sensitivities";
+  return (
+    <Card
+      title="Sensitivity cases"
+      subtitle="Each case shocks assumptions or overrides inputs around the base and adds an impact row. Windows are inclusive projection months."
+      actions={
+        <>
+          <Reset edited={s.isEdited("Cases")} onReset={() => s.resetValue("Cases")} />
+          <Button size="sm" icon={<Plus size={13} />} onClick={() => set([...list, { Name: `case ${list.length + 1}`, Shocks: {} }])}>
+            Case
+          </Button>
+        </>
+      }
+    >
+      {required && !list.length && <Notice tone="warn">A Sensitivities run needs at least one case.</Notice>}
+      {!list.length && !required && <div className="type-small text-text-2">No cases: the run values the base only.</div>}
+      <div className="flex flex-col gap-3">
+        {list.map((item, index) => (
+          <CaseEditor
+            key={index}
+            item={item}
+            shocks={shocks}
+            onChange={(next) => set(list.map((c, i) => (i === index ? next : c)))}
+            onDelete={() => set(list.filter((_, i) => i !== index))}
+          />
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+function CaseEditor({ item, shocks, onChange, onDelete }: { item: Obj; shocks: string[]; onChange: (item: Obj) => void; onDelete: () => void }) {
+  const s = useRunSetup();
+  const [open, setOpen] = useState(true);
+  const [raw, setRaw] = useState(false);
+  const shockMap = (item.Shocks as Record<string, Obj | Obj[]>) ?? {};
+  const overrides = (item.Overrides as Obj) ?? {};
+  const setShock = (risk: string, key: string, value: unknown) => {
+    const current = shockMap[risk];
+    const base = Array.isArray(current) ? current[0] ?? {} : current ?? {};
+    const next: Obj = { ...base };
+    if (value === null || value === "" || value === undefined) delete next[key];
+    else next[key] = value;
+    const all = { ...shockMap };
+    if (Object.keys(next).length) all[risk] = next;
+    else delete all[risk];
+    onChange({ ...item, Shocks: all });
+  };
+  const setOverride = (key: string, value: unknown) => {
+    const next = { ...overrides };
+    if (value === undefined || value === null || (typeof value === "object" && !Object.keys(value as Obj).length)) delete next[key];
+    else next[key] = value;
+    const copy = { ...item };
+    if (Object.keys(next).length) copy.Overrides = next;
+    else delete copy.Overrides;
+    onChange(copy);
+  };
+  const params = (overrides.Parameters as Record<string, Record<string, number>>) ?? {};
+  return (
+    <div className="rounded-lg border border-border">
+      <div className="flex items-center gap-2 px-3 py-2">
+        <button onClick={() => setOpen(!open)} className="text-text-2">
+          {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+        </button>
+        <Input className={cn("h-8 w-64 font-medium", !validName(String(item.Name ?? "")) && "border-neg")} value={String(item.Name ?? "")} onChange={(e) => onChange({ ...item, Name: e.target.value })} />
+        {!validName(String(item.Name ?? "")) && <span className="type-caption text-neg">Letters, digits, space, _ . - only; it names the output folder</span>}
+        <span className="type-caption font-normal text-text-2">
+          {Object.keys(shockMap).length} shock{Object.keys(shockMap).length === 1 ? "" : "s"}
+          {Object.keys(overrides).length ? ` · overrides ${Object.keys(overrides).join(", ")}` : ""}
+        </span>
+        <div className="ml-auto flex gap-1">
+          <Button size="sm" variant="ghost" onClick={() => setRaw(!raw)}>
+            {raw ? "Form" : "JSON"}
+          </Button>
+          <Button size="sm" variant="ghost" icon={<Trash2 size={13} />} onClick={onDelete}>
+            Remove
+          </Button>
+        </div>
+      </div>
+      {open && (
+        <div className="border-t border-border p-3">
+          {raw ? (
+            <JsonEditor value={item} onApply={(v) => onChange(v as Obj)} rows={10} />
+          ) : (
+            <div className="flex flex-col gap-4">
+              <table className="grid-table w-full">
+                <thead>
+                  <tr>
+                    <th>Risk</th>
+                    {SHOCK_FIELDS.map((f) => (
+                      <th key={f} className="num">
+                        {f.replace("_", " ")}
+                      </th>
+                    ))}
+                    <th className="num">Max decrease (lapse)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {shocks.map((risk) => {
+                    const entry = shockMap[risk];
+                    const shock = (Array.isArray(entry) ? entry[0] : entry) ?? {};
+                    return (
+                      <tr key={risk} className={cn(entry && "bg-accent-soft/40")}>
+                        <td className="font-medium">
+                          {risk}
+                          {Array.isArray(entry) && entry.length > 1 && <Chip className="ml-2">{entry.length} windows (edit as JSON)</Chip>}
+                        </td>
+                        {SHOCK_FIELDS.map((f) => (
+                          <td key={f} className="py-1">
+                            {f === "End_Month" ? (
+                              <input className="cell-input" placeholder="last" value={shock[f] === undefined ? "" : String(shock[f])} onChange={(e) => setShock(risk, f, e.target.value === "" ? null : e.target.value === "last" ? "last" : Number(e.target.value))} />
+                            ) : (
+                              <input
+                                className="cell-input"
+                                type="number"
+                                step="any"
+                                placeholder={f === "Multiplicative" ? "1" : f === "Additive" ? "0" : ""}
+                                value={shock[f] === undefined ? "" : String(shock[f])}
+                                onChange={(e) => setShock(risk, f, e.target.value === "" ? null : Number(e.target.value))}
+                              />
+                            )}
+                          </td>
+                        ))}
+                        <td className="py-1">
+                          {risk === "lapse" && <input className="cell-input" type="number" step="any" placeholder="1" value={shock.Maximum_Decrease === undefined ? "" : String(shock.Maximum_Decrease)} onChange={(e) => setShock(risk, "Maximum_Decrease", e.target.value === "" ? null : Number(e.target.value))} />}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              <div className="grid grid-cols-3 gap-3">
+                <Field label="Mass lapse (fraction)">
+                  <NumberInput value={(item.Mass_Lapse as number) ?? null} onChange={(v) => { const c = { ...item }; if (v === null) delete c.Mass_Lapse; else c.Mass_Lapse = v; onChange(c); }} placeholder="none" />
+                </Field>
+                <Field label="Override valuation date">
+                  <Input type="date" value={normaliseDate(overrides.Valuation_Date as string)} onChange={(e) => setOverride("Valuation_Date", e.target.value || undefined)} />
+                </Field>
+              </div>
+              <div>
+                <div className="type-caption mb-1.5 text-text-2">Override product parameters for this case</div>
+                <ParamOverrides products={s.productInfo.map((p) => ({ code: p.code, parameters: p.parameters }))} value={params} onChange={(v) => setOverride("Parameters", v)} />
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ParamOverrides({ products, value, onChange }: { products: { code: string; parameters: string[] }[]; value: Record<string, Record<string, number>>; onChange: (v: Record<string, Record<string, number>>) => void }) {
+  const [product, setProduct] = useState(products[0]?.code ?? "");
+  const [name, setName] = useState("");
+  const params = products.find((p) => p.code === product)?.parameters ?? [];
+  const entries = Object.entries(value).flatMap(([code, values]) => Object.entries(values).map(([n, v]) => ({ code, n, v })));
+  const put = (code: string, n: string, v: number | null) => {
+    const next = { ...value, [code]: { ...(value[code] ?? {}) } };
+    if (v === null) delete next[code][n];
+    else next[code][n] = v;
+    if (!Object.keys(next[code]).length) delete next[code];
+    onChange(next);
+  };
+  return (
+    <div className="flex flex-col gap-2">
+      {entries.map((e) => (
+        <div key={`${e.code}.${e.n}`} className="grid grid-cols-[10rem_1fr_10rem_auto] items-center gap-2">
+          <span className="type-small text-text-2">{titleCase(e.code)}</span>
+          <span className="type-small font-medium">{e.n}</span>
+          <NumberInput value={e.v} onChange={(v) => put(e.code, e.n, v)} />
+          <button className="rounded p-1 text-text-3 hover:text-neg" onClick={() => put(e.code, e.n, null)} aria-label="Remove">
+            <Trash2 size={13} />
+          </button>
+        </div>
+      ))}
+      <div className="flex items-center gap-2">
+        <Select className="w-48" value={product} onChange={setProduct} options={products.map((p): [string, string] => [p.code, titleCase(p.code)])} />
+        <Select className="flex-1" value={name} onChange={setName} options={[["", "Parameter…"], ...params.map((p): [string, string] => [p, p])]} />
+        <Button size="sm" disabled={!name} onClick={() => { put(product, name, 0); setName(""); }}>
+          Add
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+// Stress capital ---------------------------------------------------------------------------
+
+function StressCard() {
+  const s = useRunSetup();
+  const stress = s.value<unknown>("Stress_Set");
+  if (stress === undefined || stress === null)
+    return (
+      <Card title="Stress set">
+        <Notice tone="warn">This run type needs a Stress_Set. Add it as JSON below.</Notice>
+        <div className="mt-3">
+          <JsonEditor value={{ Cases: [], Settings: { Aggregation: "portfolio", Cost_of_Capital_Rate: 0.06, Discount_Curve: "reference_forward" } }} onApply={(v) => s.setValue("Stress_Set", v)} label="Add stress set" />
+        </div>
+      </Card>
+    );
+  if (typeof stress === "string")
+    return (
+      <Card title="Stress set" subtitle="A stress preset file">
+        <div className="type-small font-mono text-text-2">{stress}</div>
+        <div className="mt-3">
+          <JsonEditor value={stress} onApply={(v) => s.setValue("Stress_Set", v)} rows={2} />
+        </div>
+      </Card>
+    );
+  const obj = stress as Obj;
+  const settings = (obj.Settings as Obj) ?? {};
+  const op = (settings.Operational_Risk as Obj) ?? {};
+  const put = (key: string, value: unknown) => {
+    const next = { ...settings };
+    if (value === null || value === undefined || value === "") delete next[key];
+    else next[key] = value;
+    s.setValue("Stress_Set", { ...obj, Settings: next });
+  };
+  const cases = obj.Cases as Obj | Obj[] | undefined;
+  const correlation = obj.Correlation as Obj | string | undefined;
+  return (
+    <Card title="Stress capital" subtitle="Stresses, their correlations and the capital settings" actions={<Reset edited={s.isEdited("Stress_Set")} onReset={() => s.resetValue("Stress_Set")} />}>
+      <div className="grid grid-cols-3 gap-4">
+        <Field label="Aggregation">
+          <Select value={String(settings.Aggregation ?? "portfolio")} onChange={(v) => put("Aggregation", v)} options={[["portfolio", "Portfolio"], ["policy", "Policy"]]} />
+        </Field>
+        <Field label="Cost of capital rate">
+          <NumberInput value={settings.Cost_of_Capital_Rate as number} onChange={(v) => put("Cost_of_Capital_Rate", v)} />
+        </Field>
+        <Field label="Discount curve" hint="Scenario name or Table.Column">
+          <Input value={String(settings.Discount_Curve ?? "")} onChange={(e) => put("Discount_Curve", e.target.value)} />
+        </Field>
+        <Field label="Diversification floor">
+          <NumberInput value={(settings.Diversification_Floor as number) ?? null} placeholder="0 (off)" onChange={(v) => put("Diversification_Floor", v)} />
+        </Field>
+        <Field label="Cost loading">
+          <NumberInput value={(settings.Cost_Loading as number) ?? null} placeholder="1" onChange={(v) => put("Cost_Loading", v)} />
+        </Field>
+        <Field label="Operational risk: premium / BEL charge">
+          <div className="flex gap-2">
+            <NumberInput value={(op.Premium_Charge as number) ?? null} placeholder="none" onChange={(v) => put("Operational_Risk", clean({ ...op, Premium_Charge: v }))} />
+            <NumberInput value={(op.BEL_Charge as number) ?? null} placeholder="none" onChange={(v) => put("Operational_Risk", clean({ ...op, BEL_Charge: v }))} />
+          </div>
+        </Field>
+      </div>
+      <div className="mt-4 grid grid-cols-1 gap-4 2xl:grid-cols-2">
+        {cases && !Array.isArray(cases) && typeof cases.CSV === "string" ? <AnalysisFile path={cases.CSV} title="Stress cases" /> : <div><div className="type-caption mb-1 text-text-2">Stress cases (JSON)</div><JsonEditor value={cases ?? []} onApply={(v) => s.setValue("Stress_Set", { ...obj, Cases: v })} /></div>}
+        {correlation && typeof correlation === "object" && typeof correlation.CSV === "string" ? <AnalysisFile path={correlation.CSV} title="Correlations" /> : typeof correlation === "string" && correlation.endsWith(".csv") ? <AnalysisFile path={correlation} title="Correlations" /> : <div><div className="type-caption mb-1 text-text-2">Correlation (JSON)</div><JsonEditor value={correlation ?? null} onApply={(v) => s.setValue("Stress_Set", { ...obj, Correlation: v })} /></div>}
+      </div>
+    </Card>
+  );
+}
+
+const clean = (o: Obj) => {
+  const r: Obj = {};
+  Object.entries(o).forEach(([k, v]) => v !== null && v !== undefined && (r[k] = v));
+  return Object.keys(r).length ? r : null;
+};
+
+// IFRS 17 ------------------------------------------------------------------------------------
+
+function Ifrs17Card() {
+  const s = useRunSetup();
+  const block = (s.value<Obj>("IFRS17") ?? {}) as Obj;
+  const put = (key: string, value: unknown) => {
+    const next = { ...block };
+    if (value === null || value === undefined || value === "") delete next[key];
+    else next[key] = value;
+    s.setValue("IFRS17", next);
+  };
+  const tables = (s.description.data?.inputs ?? []).map((i) => i.name);
+  const policyTable = s.productInfo[0]?.policy_table;
+  const roll = block.Roll_Forward as Obj | undefined;
+  const opening = (roll?.Opening as Obj) ?? {};
+  const vfa = s.productInfo.some((p) => p.measurement_model === "VFA");
+  return (
+    <Card title="IFRS 17" subtitle={vfa ? "Variable fee approach for unit-linked; the general model for the others" : "General measurement model by portfolio, cohort and profitability group"} actions={<Reset edited={s.isEdited("IFRS17")} onReset={() => s.resetValue("IFRS17")} />}>
+      <div className="grid grid-cols-3 gap-4">
+        <Field label="Reporting months (1–120)">
+          <NumberInput value={block.Reporting_Months as number} step={1} min={1} max={120} onChange={(v) => put("Reporting_Months", v === null ? null : Math.round(v))} />
+        </Field>
+        <Field label="Locked-in curves" hint="Logical table of cohort curves">
+          <Select value={String(block.Locked_In_Curves ?? "")} onChange={(v) => put("Locked_In_Curves", v)} options={[["", vfa ? "Not needed (VFA)" : "Choose…"], ...tables.map((t): [string, string] => [t, t])]} />
+        </Field>
+        <Field label="Current curve" hint="Scenario or curve name">
+          <Input value={String(block.Current_Curve ?? "")} onChange={(e) => put("Current_Curve", e.target.value)} />
+        </Field>
+        <Field label="Profitability field" hint={`A column of ${policyTable ?? "the policy table"}`}>
+          <Input value={String(block.Profitability_Field ?? "")} onChange={(e) => put("Profitability_Field", e.target.value)} />
+        </Field>
+        <Field label="Portfolio field (optional)">
+          <Input value={String(block.Portfolio_Field ?? "")} onChange={(e) => put("Portfolio_Field", e.target.value)} />
+        </Field>
+        <Field label="Cohort field (optional)">
+          <Input value={String(block.Cohort_Field ?? "")} onChange={(e) => put("Cohort_Field", e.target.value)} />
+        </Field>
+        <Field label="Risk adjustment method">
+          <Select value={String(block.RA_Method ?? "ratio")} onChange={(v) => put("RA_Method", v)} options={[["ratio", "Ratio of claims"], ["cost_of_capital", "Cost of capital (needs a stress set)"]]} />
+        </Field>
+        {block.RA_Method !== "cost_of_capital" && (
+          <Field label="RA ratio">
+            <NumberInput value={block.RA_Ratio as number} onChange={(v) => put("RA_Ratio", v)} />
+          </Field>
+        )}
+        <Field label="Reinsurance held RA ratio (signed)">
+          <NumberInput value={block.RI_RA_Ratio as number} onChange={(v) => put("RI_RA_Ratio", v)} />
+        </Field>
+      </div>
+      <div className="mt-4 rounded-lg border border-border p-3">
+        <Toggle checked={!!roll} onChange={(on) => put("Roll_Forward", on ? { Opening: { Valuation_Date: "", Policy_Data: {} }, Opening_Balances: "opening_balances" } : null)} label="Roll forward from opening balances" />
+        {roll && (
+          <div className="mt-3 grid grid-cols-3 gap-4">
+            <Field label="Opening valuation date">
+              <Input type="date" value={normaliseDate(opening.Valuation_Date as string)} onChange={(e) => put("Roll_Forward", { ...roll, Opening: { ...opening, Valuation_Date: e.target.value } })} />
+            </Field>
+            <Field label="Opening balances table">
+              <Select value={String(roll.Opening_Balances ?? "")} onChange={(v) => put("Roll_Forward", { ...roll, Opening_Balances: v })} options={tables} />
+            </Field>
+            <div className="col-span-3">
+              <div className="type-caption mb-1 text-text-2">Opening policy data (logical name to file)</div>
+              <JsonEditor value={opening.Policy_Data ?? {}} rows={4} onApply={(v) => put("Roll_Forward", { ...roll, Opening: { ...opening, Policy_Data: v } })} />
+            </div>
+          </div>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+// Stochastic -------------------------------------------------------------------------------
+
+function ListInput({ value, onChange }: { value: number[]; onChange: (v: number[]) => void }) {
+  const [text, setText] = useState(value.join(", "));
+  return <Input value={text} onChange={(e) => setText(e.target.value)} onBlur={() => onChange(text.split(",").map((x) => Number(x.trim())).filter((x) => Number.isFinite(x) && x !== null && String(x) !== ""))} />;
+}
+
+function ScenarioCard() {
+  const s = useRunSetup();
+  const summary = s.value<Obj | null>("Scenario_Summary");
+  const scenarios = s.description.data?.scenarios;
+  return (
+    <Card title="Economic scenarios" subtitle="Multi-path runs read Inputs.Scenarios; weighted statistics summarise every aggregate column" actions={<Reset edited={s.isEdited("Scenario_Summary")} onReset={() => s.resetValue("Scenario_Summary")} />}>
+      <div className="type-small mb-3 text-text-2">
+        Scenario source: {scenarios ? <span className="font-mono">{scenarios.path ?? scenarios.source}</span> : "none (deterministic curves from the interest-rate tables)"}
+      </div>
+      <Toggle checked={!!summary} onChange={(on) => s.setValue("Scenario_Summary", on ? { Percentiles: [0.5, 0.95], CTE_Levels: [0.95], Tail: "upper" } : undefined)} label="Write a scenario summary (percentiles and CTE)" />
+      {summary && (
+        <div className="mt-3 grid grid-cols-3 gap-4">
+          <Field label="Percentiles (0–1)">
+            <ListInput value={(summary.Percentiles as number[]) ?? []} onChange={(v) => s.setValue("Scenario_Summary", { ...summary, Percentiles: v })} />
+          </Field>
+          <Field label="CTE levels (0–1)">
+            <ListInput value={(summary.CTE_Levels as number[]) ?? []} onChange={(v) => s.setValue("Scenario_Summary", { ...summary, CTE_Levels: v })} />
+          </Field>
+          <Field label="Tail">
+            <Select value={String(summary.Tail ?? "upper")} onChange={(v) => s.setValue("Scenario_Summary", { ...summary, Tail: v })} options={[["upper", "Upper"], ["lower", "Lower"]]} />
+          </Field>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function DynamicLapseCard() {
+  const s = useRunSetup();
+  const block = s.value<Record<string, Obj> | null>("Dynamic_Lapse");
+  const off = { Enabled: false, Slope: 0, Floor: 0, Cap: 1 };
+  const bases = ["reserving", "be", "mc"];
+  return (
+    <Card title="Dynamic lapse (unit-linked)" subtitle="Lapse multiplier by basis from the fund's in-the-moneyness, bounded by floor and cap" actions={<Reset edited={s.isEdited("Dynamic_Lapse")} onReset={() => s.resetValue("Dynamic_Lapse")} />}>
+      <Toggle checked={!!block} onChange={(on) => s.setValue("Dynamic_Lapse", on ? { reserving: off, be: off, mc: { ...off, Enabled: true } } : undefined)} label="Configure dynamic lapse" />
+      {block && (
+        <table className="grid-table mt-3 w-full">
+          <thead>
+            <tr>
+              <th>Basis</th>
+              <th>Enabled</th>
+              <th className="num">Slope</th>
+              <th className="num">Floor</th>
+              <th className="num">Cap</th>
+            </tr>
+          </thead>
+          <tbody>
+            {bases.map((b) => {
+              const row = block[b] ?? off;
+              const put = (k: string, v: unknown) => s.setValue("Dynamic_Lapse", { ...block, [b]: { ...row, [k]: v } });
+              return (
+                <tr key={b}>
+                  <td className="font-medium">{b}</td>
+                  <td>
+                    <input type="checkbox" checked={!!row.Enabled} onChange={(e) => put("Enabled", e.target.checked)} />
+                  </td>
+                  {["Slope", "Floor", "Cap"].map((k) => (
+                    <td key={k}>
+                      <input className="cell-input" type="number" step="any" value={String(row[k] ?? "")} onChange={(e) => put(k, Number(e.target.value))} />
+                    </td>
+                  ))}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+    </Card>
+  );
+}
+
+function AdvancedCard() {
+  const s = useRunSetup();
+  const [open, setOpen] = useState(false);
+  const merged = { ...s.raw, ...Object.fromEntries(Object.entries(s.draft.settings).filter(([, v]) => v !== null)) };
+  for (const [k, v] of Object.entries(s.draft.settings)) if (v === null) delete (merged as Obj)[k];
+  delete (merged as Obj).Inputs;
+  return (
+    <Card title="Run-file settings as JSON" subtitle="Every top-level setting after the studio's changes (inputs and output folder are managed per run)" actions={<Button size="sm" variant="ghost" onClick={() => setOpen(!open)}>{open ? "Hide" : "Show"}</Button>}>
+      {open ? (
+        <JsonEditor
+          value={merged}
+          rows={18}
+          onApply={(v) => {
+            const next = v as Obj;
+            for (const key of new Set([...Object.keys(merged), ...Object.keys(next)])) {
+              if (key === "Inputs" || key === "Output_path") continue;
+              s.setValue(key, key in next ? next[key] : undefined);
+            }
+          }}
+        />
+      ) : (
+        <div className="type-small text-text-2">Edit any key directly, including ones the forms above do not cover.</div>
+      )}
+    </Card>
+  );
+}

@@ -360,5 +360,16 @@ class ParticipatingFactory(ProductFactory):
             if column in RATIOS
         }
 
+    def table_rules(self) -> Mapping[str, tuple[features.FieldRule, ...]]:
+        return {
+            VARIANTS_TABLE: features.VARIANT_FIELDS,
+            BONUS_RATES_TABLE: features.BONUS_RATE_FIELDS,
+            REGULATION_TABLE: features.REGULATION_FIELDS,
+            FUND_MIX_TABLE: features.FUND_MIX_FIELDS,
+            BONUS_SCALES_TABLE: features.BONUS_SCALE_FIELDS,
+            GSV_SCALES_TABLE: features.GSV_SCALE_FIELDS,
+            DECLARED_RATES_TABLE: features.DECLARED_RATE_FIELDS,
+        }
+
     def validator(self) -> ParticipatingPolicyValidator:
         return ParticipatingPolicyValidator(self.code)

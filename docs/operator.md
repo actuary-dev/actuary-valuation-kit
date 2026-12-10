@@ -5,16 +5,18 @@ book as a job, follow it, compare a base with a shock, trace one displayed amoun
 formula and policies, and share a redacted record of the run. It also covers assumption-set
 approvals, which decide whether a run counts as governed.
 
-Everything here works three ways: the operator app, the `avk` commands and `avk.api`.
+Everything here works three ways: the **Operations** screen of [Valuation Studio](studio.md),
+the `avk` commands and `avk.api`.
 
-## Start the app
+## Start the Operations screen
 
 ```sh
 uv sync --extra ui
-uv run python -m avk.ui
+uv run avk-studio
 ```
 
-The app opens in a browser tab. It reads three settings from the environment:
+The studio opens in a browser tab (`python -m avk.ui` starts it too); choose **Operations**
+in the sidebar. It reads three settings from the environment when it starts:
 
 | Variable | Meaning | Default |
 |---|---|---|
@@ -22,10 +24,11 @@ The app opens in a browser tab. It reads three settings from the environment:
 | `AVK_APPROVALS` | the approval register (below) | `./avk-approvals` |
 | `AVK_OPERATOR_VISIBILITY` | `policy`: drill to policy rows; `aggregate`: totals only | `policy` |
 
-Its tabs follow the work: **Validate and run** (check a run file, see its assumption set and
-approval, launch a governed, research or plain job), **Progress** (state, run stage, tables
-written; cancel or resume), **Compare**, **Trace** (with the run-record download) and
-**Approvals** (history, approve, revoke). The app uses only `avk.api`.
+The screen may name another job store or register; the visibility comes only from the
+environment. Its tabs follow the work: **Validate and run** (check a run file, see its
+assumption set and approval, launch a governed, research or plain job), **Jobs** (state, run
+stage, tables written; cancel or resume), **Compare**, **Trace** (with the run-record
+download) and **Approvals** (history, approve, revoke). The screen uses only `avk.api`.
 
 ## A walkthrough with the commands
 
@@ -116,7 +119,7 @@ dates are compared with a warning.
 
 Policy rows hold the policy number, policy month and computed values only, never input
 fields such as ages or sums assured. `--visibility aggregate` (or
-`AVK_OPERATOR_VISIBILITY=aggregate` in the app) shows counts and totals without policy rows.
+`AVK_OPERATOR_VISIBILITY=aggregate` in the studio) shows counts and totals without policy rows.
 
 ## Assumption sets and approvals
 
@@ -146,8 +149,8 @@ read again (`avk approvals status ... --at <time>`).
 A **governed** run (`avk job submit ... --governed --basis be`) is refused before any job
 exists unless an approval in force covers the run's products, the basis and the valuation
 date. A **research** run (`--research`) runs any set; its manifest says `research` and the
-app, the run record and `avk approvals job` show it as not for reporting. After a governed
-or research job succeeds, the inputs it read are checked against the set's members.
+Operations screen, the run record and `avk approvals job` show it as not for reporting.
+After a governed or research job succeeds, the inputs it read are checked against the set's members.
 
 A replay of a custodian snapshot (`avk job replay <snapshot> --register <register>`) is
 never refused: it reproduces the original amounts and shows the decision in force when the
@@ -170,7 +173,7 @@ where only approvers can write.
 
 ## The run record
 
-`avk report <job> --output record.json` (or the app's download, or `avk.api.run_record`)
+`avk report <job> --output record.json` (or the Trace tab's download, or `avk.api.run_record`)
 writes a shareable record of a finished job: job and attempt states, engine and library
 versions, the run summary, kernel identities, input digests by logical name, the governance
 label then and the approval now, verification of results and inputs, result digests and row
