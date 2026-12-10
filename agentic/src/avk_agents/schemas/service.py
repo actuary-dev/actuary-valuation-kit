@@ -42,7 +42,9 @@ EventKind = Literal[
     "answer",
     "error",
 ]
-InterruptKind = Literal["clarify_scope", "approve_compute", "approve_override", "release_answer"]
+InterruptKind = Literal[
+    "clarify_scope", "approve_compute", "approve_override", "release_answer", "job_running"
+]
 
 
 class AskRequest(Frozen):

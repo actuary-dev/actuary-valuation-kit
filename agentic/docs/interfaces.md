@@ -172,6 +172,94 @@ Interrupts use `interrupt()` with payloads shaped as `schemas.service.PendingInt
 resume with `Command(resume={"decision": ..., "value": ..., "note": ...})`. Checkpointer: `SqliteSaver`
 (`AsyncSqliteSaver`) at `Settings.checkpoints_db`. Entry point: `agents.graph:build_graph(checkpointer=None)`.
 
+### 5.1 Runtime as built (WP6)
+
+`AgentRuntime` (`agents/runtime.py`) also carries, with defaults: `auditor = governance.audit.audit`,
+`renderer = governance.render.render`, `recorder = governance.answer_record.build_answer_record`,
+`verifier = None` (the runtime then builds `agents.verifier.GatewayVerifier` over its gateway),
+`semantic`, `capabilities`, `budget: Budget` (tool calls, model seconds, retries per task), `clock`,
+`poll_seconds`, `long_job_seconds`, `max_audit_replans` (two) and `render_precision`. Tests replace any
+of them. `GatewayVerifier` refetches or recomputes an item by issuing again the guarded call that first
+produced it (`AnalysisState.evidence_origins`: evidence ID to `{server, tool, arguments}`, first
+producer wins), then finds the same claim in the fresh result by run IDs, label, measure, basis, step,
+filters, unit, sign convention and shape. `run_ref` asks `valuation-engine/get_run`, then
+`actuarial-data/list_runs(kind="saved_reference")`. `passage` asks `methodology-docs/get_passage`.
+
+### 5.2 Approval digest
+
+An approval binds to `spec_sha256 = sha256_hex(canonical_json({"tool": tool, "request": request}))`
+(`schemas.provenance`), where `tool` is the submit tool's name (`submit_aoc`, `submit_shock_ladder`,
+`submit_run`, `submit_cohort_rerun`) and `request` is its `request` argument, or its `spec` argument
+for `submit_run` and `submit_cohort_rerun`, as JSON. The graph first submits without a token (the engine
+parks the job as `awaiting_approval` with its estimate), shows the approval card, then calls
+`issue_approval(spec_sha256, "approve", note)` and submits again with the token. An edited request is
+estimated and shown again before it is approved, so a token never covers a request nobody saw.
+
+### 5.3 Interrupt kinds
+
+The interrupt kinds are `clarify_scope`, `approve_compute`, `approve_override`, `release_answer` and
+`job_running`. `job_running` tells the requester that a job estimated above `long_job_seconds` moved
+the thread to `awaiting_human`. Any resume polls the job again. A language-model specialist's
+`HumanInTheLoopMiddleware` raises its own value (`action_requests`, `review_configs`).
+`agents.interrupts.pending_from` shows it as `approve_compute` with
+`payload.source = "specialist"`, and `resume_for` turns a service decision into its
+`{"decisions": [...]}` resume value. Resume values for graph interrupts are
+`{"decision", "value", "note", "user"}`. An edit of compute carries `value = {"request": <edited>}`.
+
+### 5.4 Evidence conventions for analytic results
+
+`run_analytic` items are derived: `provenance.parents` lists the input evidence IDs in order and
+`provenance.arguments` holds the function's other arguments. A derived item keeps its inputs' `measure`
+when every input has the same measure. The labels a function puts in `filters` (a selector-style
+`step`, `driver`, `stress` and so on) are shown below; specialists look items up by these labels and
+the audit reads them.
+
+| Function | Item filters |
+|---|---|
+| `attribution.sequential` | `{"step": <name>}` per step, `{"step": "Total"}`, `{"step": "Unexplained", "telescopes": "true"/"false"}` |
+| `attribution.rank_drivers` | `{"driver", "rank", "material", "tied", "primary"}`; share items `{"driver", "component": "share"}` |
+| `identities.check_sum` | the residual `{"component": "residual", "holds": "true"/"false"}` |
+| directional shocks | `{"stress": "down"/"up"}` |
+| `floors.bite`, kink | no filters |
+| roll-forward waterfall steps | `{"step": <name>}` |
+| `attribute_movement` contributions | `{<dimension>: <key>, "status": ...}` |
+
+A finding cites only items whose filters are selectors (A9 counts other keys as a grouping that needs a
+cell size). A chain or ladder reproduces its official run when `compare_runs` reports parity
+`identical` (proof `bitwise`) or `within_tolerance`.
+
+### 5.5 Audit facts
+
+The tool-result guard derives facts from validated results only. They accumulate in
+`AnalysisState.audit_facts` (reducer `agents.facts.merge_facts`), and the audit gate builds the
+`AuditScope` from them with `agents.facts.audit_scope` (§6, WP5 runtime inputs).
+
+| Source | Fact |
+|---|---|
+| `compare_runs` with `comparable = true` | one template lineage for both runs (A8) |
+| `attribute_movement` | `cell_sizes` by contribution ID (A9), `variant_names` (A1) |
+| `get_rollforward` | closure proof over the step IDs (A7) |
+| completed `JobStatus` | `allowed_run_ids` (A2) |
+| `identities.check_sum` | closure proof keyed by the residual and the total (A7) |
+| `attribution.sequential` | closure proof with the `Unexplained` residual (A7), `aoc_step_names` (A1) |
+| `attribution.rank_drivers` | `driver_ranks` by the ranked parent ID; tied drivers get none (A5) |
+| a specialist's chain or ladder | `chains[kind] = {runs, officials, proofs}` from its two `compare_runs` reproductions (A6) and one lineage for the chain and its official runs (A8) |
+
+One chain is audited per answer: the AoC chain if the draft cites one of its runs, otherwise the
+shock ladder if cited. A chain no cited item uses is left out. Runs of different run types share
+a claim only through `cross_basis_pairs`, which needs a verified cross-basis bridge. No bridge
+analytic is registered, so the cross-basis specialist reports valuation and capital figures in
+separate claims.
+
+### 5.6 Offline fixtures
+
+`agents/fixtures/world.py` is an invented unit-linked book that answers every tool the offline recipes
+call (`WorldGateway`). `q1_movement.json`, `q2_cross_basis.json` and `q3_asymmetry.json` are recorded
+from it, with one call per line: `{name, description, calls: [{server, tool, arguments, responses}]}`.
+`FakeGateway` replays the calls, repeating the last response when one is asked for again. Regenerate
+them with `uv run python -m tests.agents.support` from `agentic/`; a test fails when they are out of
+date.
+
 ## 6. Governance (WP5)
 
 - `governance/ledger.py`: `EvidenceLedger` protocol (`record(thread_id, items)`, `get(thread_id, id)`,
