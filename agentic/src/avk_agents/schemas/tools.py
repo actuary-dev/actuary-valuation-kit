@@ -138,6 +138,8 @@ class AttributionResult(Frozen):
     seriatim_reconciles: bool  # sum of seriatim rows equals the aggregate (G8)
     contributions: tuple[Contribution, ...]
     unexplained: EvidenceItem  # total minus sum of contributions
+    aggregate_a: EvidenceItem | None = None  # step-matched parent of the total movement
+    aggregate_b: EvidenceItem | None = None
 
 
 class AssumptionSetRef(Frozen):
@@ -184,7 +186,18 @@ class QueryResult(Frozen):
     evidence: EvidenceItem  # table-shaped evidence materialised under its id
 
 
+class AnalyticTablePreview(Frozen):
+    evidence_id: str
+    columns: tuple[str, ...]
+    rows: tuple[tuple[Any, ...], ...]
+    truncated: bool
+
+
 class AnalyticResult(Frozen):
     function: str  # registry name, e.g. "sensitivity.convexity"
     evidence: tuple[EvidenceItem, ...]  # derived items, parents in provenance.arguments_sha256
     parents: tuple[str, ...]  # evidence ids consumed
+    tables: tuple[AnalyticTablePreview, ...] = ()
+    primary: str | None = None  # from driver ranking, if uniquely ranked
+    tied: tuple[str, ...] = ()
+    parity: Literal["bitwise", "within_tolerance", "different"] | None = None
