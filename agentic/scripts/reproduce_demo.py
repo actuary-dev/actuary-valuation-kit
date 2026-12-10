@@ -381,9 +381,32 @@ def render_report(report: dict[str, Any], seconds: dict[tuple[str, str], float])
 VERDICTS = ("bitwise", "within_tolerance", "different")
 
 
+def render_baseline() -> str:
+    """The recorded engine baseline (catalog/engine_build.py), as written by rebaseline.py."""
+    from avk_agents.catalog.engine_build import BASELINE
+
+    rows = [
+        ("Source commit (last change to `src/`)", BASELINE.source_commit),
+        ("Source tree (`git rev-parse HEAD:src`)", BASELINE.source_tree),
+        ("Engine version", BASELINE.engine_version),
+        (f"Wheel SHA-256 ({BASELINE.wheel_recorded_on})", BASELINE.wheel_sha256),
+        ("Saved-demo manifest SHA-256", BASELINE.saved_manifest_sha256),
+        ("Saved tables SHA-256 (every manifest file)", BASELINE.saved_tables_sha256),
+        ("`src/avk/testing/parity.py` SHA-256 (LF)", BASELINE.parity_sha256),
+    ]
+    lines = ["| Item | Value |", "|---|---|"]
+    lines += [f"| {name} | `{value}` |" for name, value in rows]
+    for machine, identities in BASELINE.kernel_identities.items():
+        lines += ["", f"Valuation kernel identities on `{machine}`:", ""]
+        lines += ["| Product | Kernel identity |", "|---|---|"]
+        lines += [f"| {code} | `{sha}` |" for code, sha in identities.items()]
+    return "\n".join(lines) + "\n"
+
+
 def report_phase(work: Path, report_path: Path, evidence: Path | None) -> None:
     report = json.loads(report_path.read_text(encoding="utf-8"))
-    section = render_report(report, _seconds(work))
+    section = "### Engine baseline\n\n" + render_baseline()
+    section += "\n### Reproduction of the saved demo\n\n" + render_report(report, _seconds(work))
     if evidence is None:
         print(section, end="")
         return
