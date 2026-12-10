@@ -35,6 +35,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -223,8 +224,12 @@ class EngineWorker:
             "--position",
             str(position),
         ]
+        # The child takes its lock from the parent's settings, never from its own environment, so
+        # a worker started without a lock (inside an outer lock) cannot wait on that lock.
         if self.settings.engine_lock is not None:
             command += ["--lock", str(self.settings.engine_lock)]
+        else:
+            command.append("--no-lock")
         return command
 
     def _run_one(
@@ -425,17 +430,19 @@ def main(argv: list[str] | None = None) -> int:
     one.add_argument("--home", type=Path, required=True)
     one.add_argument("--job", required=True)
     one.add_argument("--position", type=int, required=True)
-    one.add_argument("--lock", type=Path)
     warm = commands.add_parser("warm", help="compile the valuation kernels of products")
     warm.add_argument("--home", type=Path, required=True)
-    warm.add_argument("--lock", type=Path)
     warm.add_argument("products", nargs="+")
+    for command in (one, warm):
+        locking = command.add_mutually_exclusive_group()
+        locking.add_argument("--lock", type=Path, help="the engine lock file to hold")
+        locking.add_argument("--no-lock", action="store_true", help="hold no engine lock")
     args = parser.parse_args(argv)
     settings = Settings.from_env(home=args.home)
     if args.lock is not None:
-        from dataclasses import replace
-
         settings = replace(settings, engine_lock=args.lock)
+    elif args.no_lock:
+        settings = replace(settings, engine_lock=None)
     if args.command == "run-one":
         return run_one(settings, args.job, args.position)
     identities = warmup.warm_products(settings, args.products)

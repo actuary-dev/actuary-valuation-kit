@@ -9,7 +9,7 @@ floats) and fills `outputs` with named scalars and vectors. It runs in a child p
 - under an audit hook (PEP 578, installed before the script and impossible to remove from
   Python) that refuses sockets, subprocesses, `os.system`/`exec`/`spawn`/`fork`, `ctypes`,
   imports of network, process and FFI modules, any file write or delete outside the
-  temporary folder, and reads outside it and the Python installation;
+  temporary folder, and reads or directory listings outside it and the Python installation;
 - with resource limits: CPU seconds, address space, file size and open files through
   `resource` on POSIX; a job object with a process memory limit, a CPU-time limit, one active
   process and kill-on-close on Windows; and a wall-clock timeout everywhere.
@@ -69,6 +69,7 @@ BLOCKED_PREFIXES = (
 PATH_EVENTS = {"os.remove", "os.rmdir", "os.mkdir", "os.rename", "os.chmod", "os.truncate",
                "os.link", "os.symlink", "shutil.rmtree", "shutil.copyfile", "shutil.move",
                "os.utime", "os.chown"}
+LIST_EVENTS = {"os.listdir", "os.scandir"}
 WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_TRUNC
 
 
@@ -92,6 +93,9 @@ def guard(event, args):
             raise PermissionError("sandbox: writes are confined to the working folder")
         if not writing and not inside(path, (WORK, *PYTHON)):
             raise PermissionError("sandbox: reads are confined to the working folder")
+    if event in LIST_EVENTS and args and not isinstance(args[0], int):
+        if not inside(args[0] if args[0] is not None else ".", (WORK, *PYTHON)):
+            raise PermissionError("sandbox: listing is confined to the working folder")
     if event in PATH_EVENTS:
         for value in args:
             if isinstance(value, (str, bytes, os.PathLike)) and not inside(value, (WORK,)):

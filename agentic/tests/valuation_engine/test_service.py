@@ -1,0 +1,476 @@
+"""valuation-engine as a service, without the engine (plan sections 6.1 and 8.5; P5, P6).
+
+These tests use a fake engine build, a passing input gate and warm kernels, so nothing
+projects. They cover run identity and deduplication, the approval gate (a job without a valid
+token executes nothing), guardrail and capability refusals, and the plans of analyses of
+change and shock ladders.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+
+from avk_agents.catalog.templates import TemplateRegistry
+from avk_agents.config import Settings
+from avk_agents.jobs import approvals
+from avk_agents.jobs.limits import Limits
+from avk_agents.jobs.worker import EngineWorker
+from avk_agents.mcp_servers.valuation_engine.composite import (
+    CompositeError,
+    plan_aoc,
+    plan_ladder,
+)
+from avk_agents.mcp_servers.valuation_engine.service import GateResult, ValuationEngineService
+from avk_agents.mcp_servers.valuation_engine.spec_builder import materialise
+from avk_agents.schemas.engine import (
+    AocRequest,
+    AocStep,
+    ApprovalRecord,
+    CaseSpec,
+    JobTicket,
+    PolicyFilter,
+    Predicate,
+    RunSpec,
+    ScenarioSpec,
+    ShockLadderRequest,
+    ShockSpec,
+    ValidationReport,
+)
+from avk_agents.schemas.provenance import canonical_json, sha256_hex
+from avk_agents.schemas.tools import ToolError
+
+from .conftest import FAKE_BUILD, ServiceFactory, Templates
+
+BUILD = FAKE_BUILD.wheel_sha256
+COLD_ALLOWED = Limits().with_role("requester", allow_cold_compile=True)
+TWO_CASES = (
+    CaseSpec(name="interest up", shocks=(ShockSpec(risk="interest", additive=0.01),)),
+    CaseSpec(name="lapse up", shocks=(ShockSpec(risk="lapse", multiplicative=1.1),)),
+)
+AOC_STEPS = (
+    AocStep(name="Data roll-forward", switch_to_closing=("valuation_date_and_policy_data",)),
+    AocStep(name="Economic", switch_to_closing=("economic",)),
+    AocStep(name="Demographic", switch_to_closing=("demographic",)),
+)
+
+
+def opening(templates: Templates, product: str = "TERM", **changes: object) -> RunSpec:
+    fields: dict[str, object] = {
+        "template_id": templates.opening(product),
+        "run_type": "Valuation",
+        "product": product,
+    }
+    fields.update(changes)
+    return RunSpec.model_validate(fields)
+
+
+def ticket(result: JobTicket | ToolError) -> JobTicket:
+    assert isinstance(result, JobTicket), result
+    return result
+
+
+def error(result: object) -> ToolError:
+    assert isinstance(result, ToolError), result
+    return result
+
+
+# Run identity and deduplication (P6) ------------------------------------------------------------
+
+
+def test_run_id_is_the_content_hash(
+    demo_templates: Templates, make_service: ServiceFactory, settings: Settings
+) -> None:
+    service = make_service()
+    run = service.builder.resolve(opening(demo_templates)).run
+    assert run is not None
+    # run_id = "run_" + sha256(canonical identity: what is computed, by which build)[:16]
+    spec_sha = sha256_hex(canonical_json(run.identity(BUILD)))
+    assert run.run_id(BUILD) == "run_" + spec_sha[:16]
+    assert "template_id" not in run.identity(BUILD)
+    assert run.run_id("d" * 64) != run.run_id(BUILD)  # another engine build, another run
+    first = materialise(run, tmp := settings.home / "specs", BUILD)
+    second = materialise(run, tmp, BUILD)
+    assert first == second and first.path == tmp / first.run_id / "run.json"
+    content = json.loads(first.path.read_bytes())
+    assert content["Run_Type"] == "Valuation" and content["Products_to_run"] == ["TERM"]
+    assert all(Path(v["Path"]).is_file() for v in content["Inputs"]["Replace"].values())
+    # The same official run file under another slug is the same computation.
+    book = demo_templates.home / "demo-books" / "TERM-40-209" / "opening.json"
+    copy = TemplateRegistry(settings.templates).register_run_file(book, "term-copy")
+    twin = service.builder.resolve(opening(demo_templates, template_id=copy.template_id)).run
+    assert twin is not None and twin.run_id(BUILD) == run.run_id(BUILD)
+    other = service.builder.resolve(opening(demo_templates, output_detail="aggregate")).run
+    assert other is not None and other.run_id(BUILD) != run.run_id(BUILD)
+
+
+def test_validate_and_estimate(demo_templates: Templates, make_service: ServiceFactory) -> None:
+    service = make_service()
+    report = service.validate_run_spec(opening(demo_templates))
+    assert isinstance(report, ValidationReport)
+    assert report.ok and report.agent_rule_violations == ()
+    assert report.engine_checks == ("Run: Input preparation passed",)
+    assert report.estimate is not None and report.estimate.compute_class == "light"
+    estimate = service.estimate_cost(
+        opening(demo_templates, run_type="Sensitivities", cases=TWO_CASES)
+    )
+    # 1 + 2 cases = 3 projections > 2: standard, the requester confirms.
+    assert estimate.compute_class == "standard" and estimate.requires_approval_by == "requester"  # type: ignore[union-attr]
+
+
+def test_light_runs_queue_and_deduplicate(
+    demo_templates: Templates, make_service: ServiceFactory
+) -> None:
+    service = make_service()
+    first = ticket(service.submit_run(opening(demo_templates), purpose="opening reserves"))
+    assert first.state == "queued" and not first.deduplicated and first.kind == "run"
+    again = ticket(service.submit_run(opening(demo_templates), purpose="another purpose"))
+    assert again.job_id == first.job_id and again.deduplicated
+    assert again.run_ids == first.run_ids and again.spec_sha256 == first.spec_sha256
+    # Another user submitting the same spec joins the same job.
+    bob = ticket(make_service(user="bob").submit_run(opening(demo_templates), purpose="check"))
+    assert bob.job_id == first.job_id
+
+
+# The approval gate (P5) -------------------------------------------------------------------------
+
+
+def test_job_without_a_valid_token_executes_nothing(
+    demo_templates: Templates, make_service: ServiceFactory, settings: Settings, tmp_path: Path
+) -> None:
+    marker = tmp_path / "child-started"
+    service = make_service()
+    spec = opening(demo_templates, run_type="Sensitivities", cases=TWO_CASES)
+    waiting = ticket(service.submit_run(spec, purpose="two cases"))
+    assert waiting.state == "awaiting_approval"
+    assert waiting.estimate.requires_approval_by == "requester"
+    status = service.get_job(waiting.job_id)
+    assert status.state == "awaiting_approval" and status.stage == "awaiting approval"  # type: ignore[union-attr]
+    worker = EngineWorker(
+        settings,
+        queue=service.queue,
+        store=service.store,
+        catalog=service.catalog,
+        engine=FAKE_BUILD,
+        limits=COLD_ALLOWED,
+        child_command=lambda job, position: [
+            sys.executable,
+            "-c",
+            f"open({str(marker)!r}, 'w').close()",
+        ],
+    )
+    assert worker.run_pending() == 0
+    assert not marker.exists() and not settings.engine_jobs.exists()
+    # The requester confirms their own standard job; the token releases the same job.
+    record = service.issue_approval(waiting.spec_sha256 or "", "approve")
+    assert isinstance(record, ApprovalRecord) and record.token
+    released = ticket(service.submit_run(spec, purpose="two cases", approval_token=record.token))
+    assert released.job_id == waiting.job_id and released.state == "queued"
+    assert worker.run_pending() == 1 and marker.exists()
+    # The stand-in child never submitted an engine job, so nothing was ingested.
+    assert service.get_job(waiting.job_id).state == "failed"  # type: ignore[union-attr]
+    assert not service.store.exists(waiting.run_ids[0])
+    # The stored approval record keeps no token.
+    (stored,) = service.queue.approvals(waiting.spec_sha256 or "")
+    assert stored.token is None and stored.approver == "alice"
+
+
+def test_heavy_jobs_need_a_reviewers_token(
+    demo_templates: Templates, make_service: ServiceFactory, settings: Settings
+) -> None:
+    def cold(products: object) -> list[str]:
+        return ["TERM"]
+
+    alice = make_service(cold=cold, limits=COLD_ALLOWED)
+    spec = opening(demo_templates)
+    waiting = ticket(alice.submit_run(spec, purpose="cold kernel"))
+    sha = waiting.spec_sha256 or ""
+    assert waiting.state == "awaiting_approval"
+    assert (
+        waiting.estimate.requires_approval_by == "reviewer" and waiting.estimate.cold_compile_risk
+    )
+    assert error(alice.issue_approval(sha, "approve")).code == "not_entitled"
+    assert error(make_service(user="vic", role="viewer").issue_approval(sha, "approve")).code == (
+        "not_entitled"
+    )
+    reviewer = make_service(user="bob", role="reviewer", cold=cold)
+    record = reviewer.issue_approval(sha, "approve", note="out of hours")
+    assert isinstance(record, ApprovalRecord) and record.requester == "alice" and record.token
+
+    def resubmit(service: ValuationEngineService, token: str | None) -> str:
+        return ticket(service.submit_run(spec, purpose="cold kernel", approval_token=token)).state
+
+    # Every wrong token leaves the job waiting; nothing is queued.
+    mallory = make_service(user="mallory", cold=cold, limits=COLD_ALLOWED)
+    assert resubmit(mallory, record.token) == "awaiting_approval"  # another user
+    other_spec = approvals.sign(
+        settings,
+        spec_sha256="e" * 64,
+        user_id="alice",
+        role="reviewer",
+        expires_at=datetime.now(UTC) + timedelta(hours=1),
+    )
+    assert resubmit(alice, other_spec) == "awaiting_approval"  # another spec
+    expired = approvals.sign(
+        settings,
+        spec_sha256=sha,
+        user_id="alice",
+        role="reviewer",
+        expires_at=datetime.now(UTC) - timedelta(seconds=1),
+    )
+    assert resubmit(alice, expired) == "awaiting_approval"  # expired
+    too_low = approvals.sign(
+        settings,
+        spec_sha256=sha,
+        user_id="alice",
+        role="requester",
+        expires_at=datetime.now(UTC) + timedelta(hours=1),
+    )
+    assert resubmit(alice, too_low) == "awaiting_approval"  # role too low
+    head, mac = record.token.split(".")
+    assert resubmit(alice, f"{head}.{mac[::-1]}") == "awaiting_approval"  # tampered
+    assert alice.queue.claim_next() is None
+    assert resubmit(alice, record.token) == "queued"
+
+
+def test_rejection_cancels_the_waiting_job(
+    demo_templates: Templates, make_service: ServiceFactory
+) -> None:
+    service = make_service()
+    spec = opening(demo_templates, run_type="Sensitivities", cases=TWO_CASES)
+    waiting = ticket(service.submit_run(spec, purpose="two cases"))
+    record = make_service(user="bob", role="reviewer").issue_approval(
+        waiting.spec_sha256 or "", "reject", note="not needed"
+    )
+    assert isinstance(record, ApprovalRecord) and record.token is None
+    status = service.get_job(waiting.job_id)
+    assert status.state == "cancelled" and status.error == "rejected by bob"  # type: ignore[union-attr]
+    # A rejected spec may be submitted again: a new attempt, waiting again.
+    retry = ticket(service.submit_run(spec, purpose="two cases, again"))
+    assert retry.job_id != waiting.job_id and retry.state == "awaiting_approval"
+
+
+# Refusals ------------------------------------------------------------------------------------
+
+
+def test_entitlement_and_roles(demo_templates: Templates, make_service: ServiceFactory) -> None:
+    viewer = make_service(user="vic", role="viewer")
+    assert error(viewer.submit_run(opening(demo_templates), purpose="x")).code == "not_entitled"
+    ul_only = make_service(products=("UNIT_LINKED",))
+    refused = error(ul_only.submit_run(opening(demo_templates), purpose="x"))
+    assert refused.code == "not_entitled" and "G-11" in refused.message
+    assert all("TERM" not in t.products for t in ul_only.list_templates())
+    blank = error(make_service().submit_run(opening(demo_templates), purpose="  "))
+    assert blank.code == "invalid_argument"
+
+
+@pytest.mark.parametrize(
+    ("changes", "code"),
+    [
+        ({"run_type": "StressCapital"}, "capability"),
+        ({"stress_set_id": "solvency_ii_term@pkg"}, "capability"),
+        ({"scenarios": ScenarioSpec(source="generator", paths=10)}, "capability"),
+        ({"assumption_set_id": "basis-2025@1"}, "capability"),
+        ({"diagnostics": True}, "capability"),
+        ({"template_id": "term-unknown@1"}, "not_found"),
+        ({"replacements": {"interest_rates": "art_0123456789abcdef"}}, "not_found"),
+        ({"run_type": "Sensitivities"}, "invalid_argument"),
+    ],
+)
+def test_specs_the_server_refuses(
+    demo_templates: Templates, make_service: ServiceFactory, changes: dict[str, object], code: str
+) -> None:
+    service = make_service()
+    refused = error(service.submit_run(opening(demo_templates, **changes), purpose="x"))
+    assert refused.code == code, refused.message
+    assert refused.tool == "valuation-engine/submit_run@1.0.0"
+    assert service.queue.list_jobs() == []
+
+
+def test_unit_linked_cases_are_a_capability_error(
+    demo_templates: Templates, make_service: ServiceFactory
+) -> None:
+    service = make_service()
+    spec = opening(demo_templates, "UNIT_LINKED", run_type="Sensitivities", cases=TWO_CASES[:1])
+    refused = error(service.submit_run(spec, purpose="x"))
+    assert refused.code == "capability" and "G2" in refused.message
+    ladder = ShockLadderRequest(
+        base=opening(demo_templates, "UNIT_LINKED"),
+        risk="lapse",
+        magnitudes=(1.1,),
+        mode="multiplicative",
+    )
+    assert error(service.submit_shock_ladder(ladder, purpose="x")).code == "capability"
+
+
+def test_guardrails(demo_templates: Templates, make_service: ServiceFactory) -> None:
+    service = make_service()
+    # G-2: 1 + 26 cases = 27 projections > 26 (RunSpec itself allows at most 25 cases, so the
+    # job limit is lowered here to show the check).
+    tight = make_service(limits=Limits().with_role("requester", max_projections=2))
+    refused = error(
+        tight.submit_run(opening(demo_templates, run_type="Sensitivities", cases=TWO_CASES), "x")
+    )
+    assert refused.code == "guardrail" and refused.message.startswith("G-2")
+    # G-9: at most 2 queued or running jobs per user; the third is refused, retryable.
+    ticket(service.submit_run(opening(demo_templates), purpose="one"))
+    ticket(service.submit_run(opening(demo_templates, output_detail="aggregate"), purpose="two"))
+    third = error(service.submit_run(opening(demo_templates, "UNIT_LINKED"), purpose="three"))
+    assert third.code == "guardrail" and third.retryable and "G-9" in third.message
+    # The cohort tool needs a filter.
+    assert error(service.submit_cohort_rerun(opening(demo_templates), purpose="x")).code == (
+        "invalid_argument"
+    )
+
+
+def test_engine_messages_pass_through_pseudonymised(
+    demo_templates: Templates, make_service: ServiceFactory, settings: Settings
+) -> None:
+    def refusing(config: Path) -> GateResult:
+        return GateResult(
+            False,
+            ("policies_term row 4 (Policy Number DEMO17): Age at Policy Start is below 18",),
+            "engine_input",
+        )
+
+    service = make_service(gate=refusing)
+    refused = error(service.submit_run(opening(demo_templates), purpose="x"))
+    assert refused.code == "engine_input"
+    assert "DEMO17" not in refused.message and "pn_" in refused.message
+    assert "Age at Policy Start is below 18" in refused.message
+    report = service.validate_run_spec(opening(demo_templates))
+    assert not report.ok and all("DEMO17" not in check for check in report.engine_checks)
+
+
+def test_jobs_are_private_to_their_owner(
+    demo_templates: Templates, make_service: ServiceFactory
+) -> None:
+    alice = make_service()
+    job = ticket(alice.submit_run(opening(demo_templates), purpose="mine"))
+    assert error(make_service(user="mallory").get_job(job.job_id)).code == "not_found"
+    assert error(make_service(user="mallory").cancel_job(job.job_id)).code == "not_found"
+    assert make_service(user="bob", role="reviewer").get_job(job.job_id).state == "queued"  # type: ignore[union-attr]
+    cancelled = alice.cancel_job(job.job_id)
+    assert cancelled.state == "cancelled"  # type: ignore[union-attr]
+    assert [s.job_id for s in alice.list_jobs()] == [job.job_id]
+    assert make_service(user="mallory").list_jobs() == []
+
+
+# Cohorts, analyses of change and ladders, planned -----------------------------------------------
+
+
+def test_cohort_rerun_is_a_derived_run(
+    demo_templates: Templates, make_service: ServiceFactory
+) -> None:
+    service = make_service()
+    cohort = PolicyFilter(predicates=(Predicate(field="Gender", op="eq", values=("F",)),))
+    spec = opening(demo_templates, policy_filter=cohort)
+    run = service.builder.resolve(spec).run
+    assert run is not None and run.derived and len(run.artefacts) == 1
+    tape = service.artefacts.get(run.artefacts[0])
+    assert tape.kind == "policy_tape" and tape.logical_name == "policies_term"
+    assert run.policies == tape.rows and 0 < tape.rows < 40
+    waiting = ticket(service.submit_cohort_rerun(spec, purpose="female lives"))
+    # Derived inputs make the job standard: the requester confirms the cohort.
+    assert waiting.kind == "cohort" and waiting.state == "awaiting_approval"
+    record = service.issue_approval(waiting.spec_sha256 or "", "approve")
+    assert isinstance(record, ApprovalRecord)
+    queued = ticket(
+        service.submit_cohort_rerun(spec, purpose="female lives", approval_token=record.token)
+    )
+    assert queued.state == "queued"
+    # G-5: the approved job approved the digest of the cohort tape it reads.
+    assert service.artefacts.get(tape.artefact_id).approval == "approved"
+    bad = PolicyFilter(predicates=(Predicate(field="Shoe Size", op="eq", values=(9,)),))
+    refused = error(service.submit_cohort_rerun(opening(demo_templates, policy_filter=bad), "x"))
+    assert "Shoe Size" in refused.message
+
+
+def test_native_aoc_plan(demo_templates: Templates, make_service: ServiceFactory) -> None:
+    service = make_service()
+    request = AocRequest(
+        opening_template_id=demo_templates.opening("TERM"),
+        closing_template_id=demo_templates.closing("TERM"),
+        steps=AOC_STEPS,
+    )
+    plan = plan_aoc(service.builder, request)
+    assert [p.role for p in plan.runs] == ["official_opening", "official_closing", "chain"]
+    chain = plan.runs[2].run
+    # Steps S0..S3; S3 is the Base of the closing run, so the chain carries cases S0..S2.
+    assert chain.run_type == "Sensitivities" and [c.name for c in chain.cases] == ["S0", "S1", "S2"]
+    s0, s1, s2 = chain.cases
+    # S0 still reads the opening tape and curve and the opening date; S1 has the closing data.
+    assert s0.valuation_date is not None and s1.valuation_date is None
+    assert set(s0.inputs) == {"policies_term", "interest_rates", "lapse_rates_term"}
+    assert set(s1.inputs) == {"interest_rates", "lapse_rates_term"}
+    assert set(s2.inputs) == {"lapse_rates_term"}
+    steps = plan.runs[2].meta["steps"]
+    assert [s["case"] for s in steps] == ["S0", "S1", "S2", "Base"]
+    assert plan.request["mechanism"] == "native_cases"
+    missing = AocRequest(
+        opening_template_id=request.opening_template_id,
+        closing_template_id=request.closing_template_id,
+        steps=AOC_STEPS[:2],
+    )
+    with pytest.raises(CompositeError, match="demographic"):
+        plan_aoc(service.builder, missing)
+    waiting = ticket(service.submit_aoc(request, purpose="H1 movement"))
+    assert waiting.kind == "aoc" and waiting.state == "awaiting_approval"
+    assert len(waiting.run_ids) == 3
+
+
+def test_chained_aoc_plan(demo_templates: Templates, make_service: ServiceFactory) -> None:
+    service = make_service()
+    request = AocRequest(
+        opening_template_id=demo_templates.opening("UNIT_LINKED"),
+        closing_template_id=demo_templates.closing("UNIT_LINKED"),
+        steps=AOC_STEPS,
+    )
+    plan = plan_aoc(service.builder, request)
+    roles = [p.role for p in plan.runs]
+    assert roles == ["official_opening", "official_closing", "step", "step", "step", "step"]
+    ids = [p.run.run_id(BUILD) for p in plan.runs]
+    # The last step switches every group: it is the official closing computation (one run).
+    assert ids[-1] == ids[1]
+    # S0 reads every opening table at the opening date: the official opening computation.
+    assert ids[2] == ids[0]
+    assert len(set(ids)) == 4
+    assert plan.runs[3].run.valuation_date == plan.runs[1].run.valuation_date
+    assert plan.request["mechanism"] == "chained_valuations"
+
+
+def test_ladder_plans(demo_templates: Templates, make_service: ServiceFactory) -> None:
+    service = make_service()
+    native = plan_ladder(
+        service.builder,
+        ShockLadderRequest(base=opening(demo_templates), risk="interest", magnitudes=(0.01, -0.01)),
+    )
+    (run,) = native.runs
+    assert run.run.run_type == "Sensitivities"
+    assert [c.name for c in run.run.cases] == ["interest down 0.01", "interest up 0.01"]
+    derived = plan_ladder(
+        service.builder,
+        ShockLadderRequest(
+            base=opening(demo_templates, "UNIT_LINKED"), risk="interest", magnitudes=(0.01,)
+        ),
+    )
+    base, point = derived.runs
+    assert (base.role, point.role) == ("ladder_base", "ladder_point")
+    artefact = service.artefacts.get(point.meta["point"]["artefact_id"])
+    assert artefact.kind == "curve" and artefact.parameters == {
+        "additive": 0.01,
+        "multiplicative": 1.0,
+    }
+    assert point.run.inputs["interest_rates"].sha256 == artefact.sha256
+    assert derived.request["mechanism"] == "derived_curve_valuations"
+    with pytest.raises(CompositeError, match="G-4"):
+        plan_ladder(
+            service.builder,
+            ShockLadderRequest(
+                base=opening(demo_templates, "UNIT_LINKED"), risk="interest", magnitudes=(0.5,)
+            ),
+        )
