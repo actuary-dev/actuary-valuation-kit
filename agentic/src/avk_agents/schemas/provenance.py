@@ -55,6 +55,8 @@ class RunRef(Frozen):
     purpose: str  # free text from the requester, shown in governance views
     parent_run_ids: tuple[RunId, ...] = ()  # AoC chains and shock ladders
     created_at: datetime
+    template_id: str | None = None  # registered template version used to materialise the run
+    template_lineage: str | None = None  # stable lineage shared by comparable template versions
 
 
 class SavedRunRef(Frozen):
