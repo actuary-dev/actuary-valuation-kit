@@ -1,18 +1,35 @@
-"""Project contracts: dependency pins, the engine baseline, and the PR #5 fixes M0 relies on."""
+"""Project contracts: dependency pins, the engine baseline policy (plan sections 2.6 and 11)
+and the PR #5 fixes M0 relies on.
+
+The baseline fails only when numbers can change: the saved tables, their manifest or the
+tolerance policy (src/avk/testing/parity.py) moved, or a product's kernel identity changed.
+A different wheel, version, source tree or installed build is a pytest warning.
+"""
 
 from __future__ import annotations
 
+import importlib.util
 import re
 import tomllib
+import warnings
 from importlib.metadata import requires
 from pathlib import Path
+from types import ModuleType
 
 import avk.api
 import polars as pl
 import pytest
 
-from avk_agents.catalog.engine_build import BASELINE, EngineBuild, source_commit
-from avk_agents.semantic.registry import load
+from avk_agents.catalog.engine_build import (
+    BASELINE,
+    Drift,
+    EngineBaselineWarning,
+    Observation,
+    baseline_drift,
+    baseline_from,
+    observe,
+)
+from avk_agents.semantic.registry import capabilities, load
 from tests.conftest import REPOSITORY
 
 AGENTIC = REPOSITORY / "agentic"
@@ -45,23 +62,125 @@ def test_engine_is_a_non_editable_path_dependency_outside_any_workspace() -> Non
     assert "workspace" not in root.get("tool", {}).get("uv", {})
 
 
+def _rebaseline_script() -> ModuleType:
+    spec = importlib.util.spec_from_file_location("rebaseline", AGENTIC / "scripts/rebaseline.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.fixture(scope="module")
+def observation(tmp_path_factory: pytest.TempPathFactory) -> Observation:
+    """The checkout and installed engine now: wheel, kernel listing, saved-table digests."""
+    return observe(REPOSITORY, tmp_path_factory.mktemp("wheel"))
+
+
+@pytest.fixture(scope="module")
+def drift(observation: Observation) -> list[Drift]:
+    return baseline_drift(BASELINE, observation)
+
+
 def test_baseline_is_recorded() -> None:
-    assert re.fullmatch(r"[0-9a-f]{40}", BASELINE.commit)
-    assert BASELINE.branch == "fix/known-faults" and not BASELINE.merged_into_main
+    assert re.fullmatch(r"[0-9a-f]{40}", BASELINE.source_commit)
+    assert BASELINE.kernel_identities
+    for identities in BASELINE.kernel_identities.values():
+        assert set(identities) == set(capabilities().products)
 
 
-def test_installed_engine_is_the_baseline_wheel(tmp_path: Path) -> None:
-    """The engine installed here is byte for byte the wheel of this checkout's source, and
-    that wheel is the baseline's (uv_build wheels are reproducible)."""
-    build = EngineBuild.from_checkout(REPOSITORY, tmp_path)  # raises if the install differs
-    assert build.version == avk.api.version()
-    if build.commit is not None and build.commit.endswith("+dirty"):
-        pytest.skip("engine sources are modified in this checkout")
-    assert build.wheel_sha256 == BASELINE.wheel_sha256, (
-        "the engine source differs from the recorded baseline: update BASELINE and re-run the "
-        "M0 reproduction (scripts/reproduce_demo.py)"
+def test_baseline_block_is_what_rebaseline_writes() -> None:
+    """scripts/rebaseline.py is idempotent: rendering the recorded baseline reproduces the
+    generated block of catalog/engine_build.py byte for byte."""
+    script = _rebaseline_script()
+    source = (AGENTIC / "src/avk_agents/catalog/engine_build.py").read_text(encoding="utf-8")
+    match = script.BLOCK.search(source)
+    assert match is not None
+    assert match.group(0) == match.group(1) + script.render(BASELINE) + match.group(2)
+
+
+def test_saved_results_and_tolerance_policy_are_the_baseline(drift: list[Drift]) -> None:
+    """Hard failure: the numerical reference moved (CLAUDE.md: maintainer approval)."""
+    moved = [d for d in drift if d.severity == "hard" and d.item != "kernel_identities"]
+    assert moved == [], (
+        "the saved tables or src/avk/testing/parity.py differ from the baseline: a change to "
+        "saved results needs maintainer approval; then run scripts/rebaseline.py and re-run "
+        "the reproduction (scripts/reproduce_demo.py)"
     )
-    assert source_commit(REPOSITORY) is not None
+
+
+def test_kernel_identities_are_the_baseline(drift: list[Drift]) -> None:
+    """Hard failure: the generated arithmetic of a product changed, so its numbers can."""
+    changed = [d for d in drift if d.severity == "hard" and d.item == "kernel_identities"]
+    assert changed == [], (
+        f"{changed[0].detail if changed else ''}: run scripts/rebaseline.py and re-run the "
+        "reproduction (scripts/reproduce_demo.py run and verify)"
+    )
+
+
+def test_other_engine_differences_only_warn(drift: list[Drift]) -> None:
+    """A wheel, version, source tree or installed build that differs changes no number."""
+    for item in drift:
+        if item.severity == "soft":
+            warnings.warn(EngineBaselineWarning(f"{item.item}: {item.detail}"), stacklevel=1)
+    assert all(d.severity in ("hard", "soft") for d in drift)
+
+
+def _observed(**changes: object) -> Observation:
+    """The recorded baseline as an observation on its first machine, with changes."""
+    machine, identities = next(iter(BASELINE.kernel_identities.items()))
+    base = Observation(
+        source_commit=BASELINE.source_commit,
+        source_tree=BASELINE.source_tree,
+        engine_version=BASELINE.engine_version,
+        wheel_sha256=BASELINE.wheel_sha256,
+        wheel_recorded_on=BASELINE.wheel_recorded_on,
+        installed_matches_wheel=None,
+        machine=machine,
+        kernel_identities=dict(identities),
+        saved_manifest_sha256=BASELINE.saved_manifest_sha256,
+        saved_tables_sha256=BASELINE.saved_tables_sha256,
+        parity_sha256=BASELINE.parity_sha256,
+    )
+    return base.model_copy(update=changes)
+
+
+def test_drift_is_hard_only_when_numbers_can_change() -> None:
+    assert baseline_drift(BASELINE, _observed()) == []
+    severity = {
+        "saved_tables_sha256": "hard",
+        "saved_manifest_sha256": "hard",
+        "parity_sha256": "hard",
+        "wheel_sha256": "soft",
+        "source_tree": "soft",
+        "engine_version": "soft",
+    }
+    for item, expected in severity.items():
+        value = "9.9" if item == "engine_version" else "e" * len(getattr(BASELINE, item))
+        (found,) = baseline_drift(BASELINE, _observed(**{item: value}))
+        assert (found.item, found.severity) == (item, expected)
+    stale = baseline_drift(BASELINE, _observed(installed_matches_wheel="2 files differ"))
+    assert [(d.item, d.severity) for d in stale] == [("installed", "soft")]
+    machine, identities = next(iter(BASELINE.kernel_identities.items()))
+    changed = {**identities, "TERM": "f" * 64}
+    (kernels,) = baseline_drift(BASELINE, _observed(kernel_identities=changed))
+    assert (kernels.item, kernels.severity) == ("kernel_identities", "hard")
+    assert "TERM changed" in kernels.detail and "rebaseline" in kernels.detail
+    (elsewhere,) = baseline_drift(BASELINE, _observed(machine="elsewhere"))
+    assert (elsewhere.item, elsewhere.severity) == ("kernel_identities", "soft")
+
+
+def test_rebaseline_keeps_other_machines_only_while_kernels_hold() -> None:
+    machine, identities = next(iter(BASELINE.kernel_identities.items()))
+    other = BASELINE.model_copy(
+        update={
+            "kernel_identities": {**BASELINE.kernel_identities, "elsewhere": {"TERM": "a" * 64}}
+        }
+    )
+    same = baseline_from(_observed(), other)
+    assert set(same.kernel_identities) == {machine, "elsewhere"}
+    moved = baseline_from(_observed(kernel_identities={**identities, "TERM": "f" * 64}), other)
+    assert set(moved.kernel_identities) == {machine}
+    assert baseline_from(_observed(), BASELINE) == BASELINE
 
 
 def test_fix_3_policy_numbers_stay_text(tmp_path: Path) -> None:
@@ -100,38 +219,3 @@ def test_fix_8_no_measure_reads_an_ifrs17_aggregate_ratio() -> None:
     for measure in load().measures.values():
         for column in measure.columns():
             assert not (column.startswith("IFRS17_") and column.endswith("_pp")), measure.key
-
-
-def test_engine_saved_tables_and_root_lock_are_the_baselines() -> None:
-    """M0 changes nothing under src/, tests/ or the root uv.lock (CLAUDE.md)."""
-    import shutil
-    import subprocess
-
-    git = shutil.which("git")
-    if git is None:
-        pytest.skip("git is not available")
-    known = subprocess.run(
-        [git, "-C", str(REPOSITORY), "cat-file", "-e", f"{BASELINE.commit}^{{commit}}"],
-        capture_output=True,
-    )
-    if known.returncode != 0:
-        pytest.skip("the baseline commit is not in this clone")
-    changed = subprocess.run(
-        [
-            git,
-            "-C",
-            str(REPOSITORY),
-            "diff",
-            "--name-only",
-            BASELINE.commit,
-            "--",
-            "src",
-            "tests",
-            "uv.lock",
-            "pyproject.toml",
-        ],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    assert changed.stdout == ""

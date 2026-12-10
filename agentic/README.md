@@ -22,8 +22,10 @@ src/avk_agents/
   analytics/    attribution, waterfall, identities, ratios, sensitivity, floors,
                 parity_bridge, evidence (registered with tolerance classes)
   agents/       M1 placeholder; may reach data and compute only through MCP
-scripts/reproduce_demo.py   re-run the saved demo through the engine and compare under parity
-docs/m0-evidence.md         exit criteria, reproduction results, engine findings
+scripts/reproduce_demo.py   re-run the saved demo through the engine, compare under parity,
+                            close roll-forwards and identities, render the evidence section
+scripts/rebaseline.py       record the engine baseline in catalog/engine_build.py (--check)
+docs/m0-evidence.md         exit criteria, baseline, reproduction results, engine findings
 ```
 
 Import layers, from top to bottom: `catalog`, `analytics`, `semantic`, `schemas`. `analytics`,
@@ -31,10 +33,23 @@ Import layers, from top to bottom: `catalog`, `analytics`, `semantic`, `schemas`
 
 ## Engine baseline
 
-M0 is built against the head of PR #5 (`fix/known-faults`), commit
-`bbe67af6eb551ee3947b52ca677c66958505c79e`, because that PR had not merged into `main`. Its wheel
-SHA-256 is recorded in `catalog/engine_build.py` (`BASELINE`). When PR #5 merges, set `BASELINE` to
-the first `main` commit that contains it.
+The agent layer is built and tested against the engine source recorded in
+`catalog/engine_build.py` (`BASELINE`): the last commit that changed `src/`, the `src` tree hash,
+the engine version and wheel SHA-256, every product's Valuation kernel identity (per machine,
+because identities hash the target machine), and the SHA-256 of the saved demo tables, their
+manifest and `src/avk/testing/parity.py`. The current baseline is the engine at `db90f79`, after
+PR #5, phase 3 (eleven products) and the Valuation Studio merged.
+
+`tests/test_project.py` fails only when the numbers can change:
+
+- the saved tables, their manifest or the tolerance policy differ: the numerical reference
+  moved, which needs maintainer approval;
+- a kernel identity differs: run `scripts/rebaseline.py`, then re-run the reproduction
+  (`scripts/reproduce_demo.py`) and update `docs/m0-evidence.md`.
+
+A different wheel, version, source tree or installed build only raises
+`EngineBaselineWarning`. `uv run python scripts/rebaseline.py --check` reports every difference
+and writes nothing; without `--check` it records the baseline, and a second run changes nothing.
 
 The engine is installed from `..` as a wheel, so changes to the engine source are not picked up
 until you reinstall it:
@@ -44,7 +59,18 @@ uv sync --reinstall-package actuary-valuation-kit
 ```
 
 `EngineBuild.from_checkout` builds the wheel and checks that the installed files match it. That
-wheel's SHA-256 becomes `RunRef.engine_build`.
+wheel's SHA-256 becomes `RunRef.engine_build`. It depends on the checkout's line endings: a
+Windows checkout with `core.autocrlf=true` packs CRLF sources and gets another digest.
+
+## Products and measures
+
+`semantic/product_capabilities.yaml` covers all eleven products: run types, native Cases,
+shocks, bases, IFRS 17 model, capital step, seriatim step and case-impact metrics. The four
+account and annuity products (UNIVERSAL_LIFE, NONPAR_SAVINGS, DEFERRED_ANNUITY,
+IMMEDIATE_ANNUITY) run Valuation and Cases only; TERM, CREDIT_LIFE and the riders also run
+TechnicalProvisions. `semantic/measures.yaml` has reserves on each basis, best estimate,
+capital and IFRS 17 measures where they apply, including the policy-account ledger, whose
+identity subtracts outflows (`identity_subtract`).
 
 ## Use
 
@@ -82,7 +108,10 @@ uv run ruff check . && uv run ruff format --check .
 uv run mypy
 uv run lint-imports
 uv run pytest
+uv run python scripts/rebaseline.py --check
 ```
 
-`uv run pytest -m engine` adds one test that projects UNIT_LINKED. Set `AVK_CACHE_DIR` to a warm
-kernel cache first: a cold UL compile takes 3 to 6 minutes.
+`uv run pytest -m engine` projects every run type of every product on 24-policy demo books and
+shows gap G2 failing at run time. Take the machine's engine lock around it, and set
+`AVK_CACHE_DIR` to a warm kernel cache: StressCapital, IFRS 17 and TechnicalProvisions kernels
+compile on first use, and a cold UNIT_LINKED kernel takes minutes.

@@ -297,22 +297,32 @@ class Resolver:
         case: str = "Base",
         folder: str | None = None,
     ) -> IdentityResult:
-        """Whether a measure equals the sum of its `identity` measures (value class)."""
+        """Whether a measure equals the sum of its `identity` measures less the sum of its
+        `identity_subtract` measures (value class), e.g. the closing policy account equals the
+        opening account plus deposits and credits less charges, withdrawals and exits."""
         measure = self.layer.measure(key)
         if not measure.identity:
             raise MeasureError(f"{key} has no identity")
         total = self.get_measure(run_id, key, product=product, case=case, folder=folder)
-        components = tuple(
-            self.get_measure(run_id, part, product=product, case=case, folder=folder)
-            for part in measure.identity
-        )
-        assert total.value is not None
-        check = check_sum(total.value, [c.value for c in components if c.value is not None])
+
+        def fetch(parts: tuple[str, ...]) -> tuple[EvidenceItem, ...]:
+            return tuple(
+                self.get_measure(run_id, part, product=product, case=case, folder=folder)
+                for part in parts
+            )
+
+        components, subtracted = fetch(measure.identity), fetch(measure.identity_subtract)
+        values = [
+            *(_float(c.value, str(c.measure)) for c in components),
+            *(-_float(c.value, str(c.measure)) for c in subtracted),
+        ]
+        check = check_sum(_float(total.value, key), values)
         return IdentityResult(
             run_id=run_id,
             measure=key,
             total=total,
             components=components,
+            subtracted=subtracted,
             residual=check.residual,
             allowed=check.allowed,
             holds=check.holds,

@@ -1,8 +1,15 @@
 # What each product can run (plan section 6.1, describe_capabilities). Curated from the
-# engine's product factories at the M0 baseline (PR #5 head) and checked against the engine,
-# through avk.api only, by tests/test_capabilities_contract.py. It becomes a live engine API
-# with enabler E2.
+# engine's product factories and docs/products/*, and checked against the engine through
+# avk.api only by tests/test_capabilities_contract.py: in process against
+# avk.api.capabilities(), avk.api.compile(listing=True), avk.api.output_dictionary() and the
+# saved demo tables, and by probing `avk.api.check` on invented demo books. It becomes a live
+# engine API with enabler E2.
 #
+# run_types: run types the engine accepts. Products that declare capabilities in the engine
+#   (UNIVERSAL_LIFE, NONPAR_SAVINGS, DEFERRED_ANNUITY, IMMEDIATE_ANNUITY) accept Valuation and
+#   Cases only, and reject StressCapital and IFRS 17 at preflight, before any input is read.
+#   TechnicalProvisions (docs/technical-provisions.md, illustrative) is accepted by the
+#   general-measurement products TERM, CREDIT_LIFE and the three riders only.
 # native_cases: whether Valuation runs may carry Cases and Sensitivities runs are accepted.
 #   UNIT_LINKED cannot (gap G2): the engine rejects Sensitivities ("UNIT_LINKED supports the
 #   Valuation run type only"), and `avk check` passes a Valuation run with Cases that `avk run`
@@ -12,13 +19,15 @@
 # supported_shocks: risks a case may shock; the engine refuses the others ("equity shock is not
 #   supported by TERM", "shock morbidity is not used by this run"). For UNIT_LINKED they are
 #   the risks a derived-input Valuation run may shock.
-# capital_step: the StressCapital aggregate row reported (case-impact step for capital).
+# ifrs17_model: the IFRS 17 measurement model; null when the product has no IFRS17 run type.
+# capital_step: the StressCapital aggregate row reported (case-impact step for capital); null
+#   when the product has no StressCapital run type.
 # seriatim_step: the step at which seriatim reserves and present values are written (the
 #   annualised premium is written at step 1). Headline totals use step 1 (gap G8).
 # case_impact_metrics: columns of cases_impact.csv; empty when Cases cannot complete.
 products:
   TERM:
-    run_types: [Valuation, Sensitivities, StressCapital, IFRS17]
+    run_types: [Valuation, Sensitivities, StressCapital, IFRS17, TechnicalProvisions]
     native_cases: true
     supported_shocks: [mortality, lapse, expense, inflation, interest]
     bases: [reserving, be]
@@ -36,7 +45,7 @@ products:
       - MCEV_ifrs_bel_BE
       - cashflows_required_solvency_capital_BE
   ACCIDENTAL_DEATH_RIDER: &rider
-    run_types: [Valuation, Sensitivities, StressCapital, IFRS17]
+    run_types: [Valuation, Sensitivities, StressCapital, IFRS17, TechnicalProvisions]
     native_cases: true
     supported_shocks: [mortality, morbidity, lapse, expense, inflation, interest]
     bases: [reserving, be]
@@ -71,3 +80,35 @@ products:
       - cashflows_liability_pp_BE
       - cashflows_rsm_pp_BE
       - MCEV_vif_before_tvog_MC
+  IMMEDIATE_ANNUITY:
+    run_types: [Valuation, Sensitivities]
+    native_cases: true
+    supported_shocks: [mortality, expense, inflation, interest]
+    bases: [reserving, be]
+    ifrs17_model: null
+    capital_step: null
+    seriatim_step: 0
+    case_impact_metrics: &reserve_metrics
+      - cashflows_reserve_reserving
+      - cashflows_reserve_BE
+  NONPAR_SAVINGS: &account
+    run_types: [Valuation, Sensitivities]
+    native_cases: true
+    supported_shocks: [mortality, lapse, expense, inflation, interest]
+    bases: [reserving, be]
+    ifrs17_model: null
+    capital_step: null
+    seriatim_step: 0
+    case_impact_metrics:
+      - cashflows_gross_reserve_pp_reserving
+      - cashflows_net_reserve_pp_reserving
+      - cashflows_be_reserves_BE
+      - MCEV_bel_BE
+      - MCEV_pvfp_BE
+      - MCEV_pv_premium_BE
+      - MCEV_fcc_BE
+      - cashflows_required_solvency_capital_BE
+  UNIVERSAL_LIFE: *account
+  DEFERRED_ANNUITY:
+    <<: *account
+    case_impact_metrics: *reserve_metrics
