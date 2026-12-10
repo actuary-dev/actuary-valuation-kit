@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 
+from avk_agents.governance._language import lint_numbers
 from avk_agents.schemas.provenance import EvidenceItem
 
 FORMATS = ("money", "money_k", "money_m", "pct", "bp", "ratio", "count", "raw")
@@ -72,6 +73,10 @@ def free_digits(text: str) -> list[str]:
 
 
 def assert_no_free_digits(text: str, where: str) -> str:
+    """Offline templates carry no figure outside a placeholder: no digit, and no number word
+    or currency sign either, checked with the audit's own lint (A1, plan 8.6)."""
     if digits := free_digits(text):
         raise ValueError(f"{where}: {len(digits)} digit(s) outside placeholders")
+    if lint_numbers(text):
+        raise ValueError(f"{where}: a number word or sign outside placeholders")
     return text

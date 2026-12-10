@@ -4,17 +4,22 @@ Plan sections 8.1, 8.3, 8.5 and 8.6:
 
 - `synthesiser` writes the `Draft`: placeholders and citations only (template offline, the
   strong tier otherwise, falling back to the template when the model's draft does not validate).
-- `audit_gate` runs the deterministic checks A1 to A10 (`governance.audit.audit`, or an injected
-  auditor), then, with a model, the advisory critic, which can only downgrade a pass to
-  `qualified` and add caveats. A failure re-plans with the failed checks as feedback, at most
-  twice; after that the answer is `insufficient_evidence`. A qualified verdict, or an answer
-  tagged for external use, waits for the reviewer's release.
-- `renderer` fills the placeholders (`governance.render.render`) and writes the `AnswerRecord`
-  to the ledger. `finalise` ends a refused or insufficient thread with its own record.
+- `audit_gate` runs the deterministic checks A1 to A10 (`governance.audit.audit`) on an
+  `AuditScope` built from the facts trusted tool results established (`agents/facts.py`), with
+  the gateway verifier bound to the thread's evidence origins. With a model, the advisory critic
+  runs inside the audit, which reviews its caveats and can only turn a pass into `qualified`. A
+  failure re-plans with the failed checks as feedback, at most twice; after that the answer is
+  `insufficient_evidence`. A qualified verdict, or an answer tagged for external use, waits for
+  the reviewer's release.
+- `renderer` releases the audited snapshot through `governance.answer_record`, which verifies
+  the render fingerprint, fills the placeholders (`governance.render.render`) and builds the
+  `AnswerRecord` written to the ledger. `finalise` ends a refused or insufficient thread with
+  its own record.
 """
 
 from __future__ import annotations
 
+import inspect
 import json
 from collections.abc import Mapping, Sequence
 from typing import Any
@@ -24,6 +29,7 @@ from langgraph.types import interrupt
 from pydantic import BaseModel, ConfigDict
 
 from avk_agents.agents.context import NodeRun
+from avk_agents.agents.facts import audit_scope
 from avk_agents.agents.interrupts import answer, pending
 from avk_agents.agents.models import StructuredOutputError, system_and_user
 from avk_agents.agents.nodes.compute import REVIEWER_ROLES
@@ -31,16 +37,15 @@ from avk_agents.agents.offline.synthesiser import attach_citations, synthesise
 from avk_agents.agents.prompts import PROMPT_NAMES, load, prompt_hashes, system_prompt
 from avk_agents.agents.runtime import AgentRuntime, BudgetExhausted
 from avk_agents.agents.state import AnalysisState, current_findings, current_results
-from avk_agents.agents.text import EVIDENCE, citation_ids, evidence_ids
+from avk_agents.agents.text import CITATION, EVIDENCE, evidence_ids
+from avk_agents.governance.audit import Critique
 from avk_agents.schemas.plan import (
     AnswerRecord,
     ApprovalRecord,
-    AuditReport,
     Draft,
-    EvidenceAppendixRow,
     Finding,
 )
-from avk_agents.schemas.provenance import EvidenceItem, canonical_json, sha256_hex
+from avk_agents.schemas.provenance import EvidenceItem, RunRef, SavedRunRef
 
 AGENT_WORDS = {
     "aoc": "analysis-of-change",
@@ -65,7 +70,7 @@ def failure_caveats(state: AnalysisState) -> list[str]:
     for result in current_results(state).values():
         if result.status == "failed":
             words = AGENT_WORDS.get(result.agent, result.agent)
-            caveats.append(f"One {words} task could not complete, so its evidence is missing.")
+            caveats.append(f"A {words} task could not complete, so its evidence is missing.")
     return list(dict.fromkeys(caveats))
 
 
@@ -132,6 +137,23 @@ async def _critic(run: NodeRun, draft: Draft, findings: Sequence[Finding]) -> Cr
     return review
 
 
+def _critic_fn(run: NodeRun, findings: Sequence[Finding]) -> Any:
+    """The advisory critic as `governance.audit.Critic`: a model review returning caveats."""
+
+    async def critic(draft: Draft) -> Critique:
+        try:
+            review = await _critic(run, draft, findings)
+        except (StructuredOutputError, BudgetExhausted) as exc:
+            run.emit("error", f"the critic was skipped: {type(exc).__name__}")
+            return Critique()
+        caveats = list(review.caveats)
+        if review.downgrade and not caveats:
+            caveats.append("The advisory review asks for caution in using this answer.")
+        return Critique(caveats=tuple(caveats))
+
+    return critic
+
+
 async def audit_gate(state: AnalysisState, runtime: Runtime[AgentRuntime]) -> dict[str, Any]:
     run = NodeRun(state, runtime, "audit_gate")
     rt = run.runtime
@@ -142,28 +164,23 @@ async def audit_gate(state: AnalysisState, runtime: Runtime[AgentRuntime]) -> di
     findings = attach_citations(current_findings(state))
     evidence = dict(rt.ledger.items(run.thread_id))
     passages = dict(rt.ledger.passages(run.thread_id))
-    report = await rt.audit_fn()(
-        draft, findings, evidence, passages, rt.verifier, dict(state.get("scope", {})), attempt
+    scope = audit_scope(state.get("scope", {}), state.get("audit_facts", {}))
+    verifier = rt.verifier_for(state.get("evidence_origins", {}))
+    critic = _critic_fn(run, findings) if rt.models.uses_llm("critic") else None
+    report = await rt.auditor(
+        draft, findings, evidence, passages, verifier, scope, attempt, critic=critic
     )
-    if report.verdict == "pass" and rt.models.uses_llm("critic"):
-        try:
-            review = await _critic(run, draft, findings)
-            if review.downgrade or review.caveats:
-                report = report.model_copy(
-                    update={
-                        "verdict": "qualified" if review.downgrade else report.verdict,
-                        "caveats": (*report.caveats, *review.caveats),
-                    }
-                )
-        except (StructuredOutputError, BudgetExhausted) as exc:
-            run.emit("error", f"the critic was skipped: {type(exc).__name__}")
     run.emit(
         "audit",
         f"audit verdict: {report.verdict}",
         {"audit": report.model_dump(mode="json"), "attempt": attempt},
     )
     if report.verdict == "fail":
-        failed = [f"{c.check}: {c.detail}" for c in report.checks if not c.passed]
+        failed = [
+            f"{c.check}: {c.detail}" + (f" ({', '.join(c.offending)})" if c.offending else "")
+            for c in report.checks
+            if not c.passed
+        ]
         if attempt <= rt.max_audit_replans:
             return run.update(
                 audit=report,
@@ -180,7 +197,7 @@ async def audit_gate(state: AnalysisState, runtime: Runtime[AgentRuntime]) -> di
             reason="the audit gate failed after "
             + ("two re-plans" if rt.max_audit_replans == 2 else "its re-plans")
             + ": "
-            + "; ".join(failed),
+            + "; ".join(f"{c.check}: {c.detail}" for c in report.checks if not c.passed),
         )
     external = "external" in state.get("tags", []) or "regulatory" in state.get("tags", [])
     if report.verdict == "qualified" or external:
@@ -190,7 +207,7 @@ async def audit_gate(state: AnalysisState, runtime: Runtime[AgentRuntime]) -> di
             {
                 "draft": draft.model_dump(mode="json"),
                 "audit": report.model_dump(mode="json"),
-                "caveats": [*draft.caveats, *report.caveats],
+                "caveats": list(report.caveats),
                 "external": external,
             },
             ["release", "return_for_rework"],
@@ -200,7 +217,7 @@ async def audit_gate(state: AnalysisState, runtime: Runtime[AgentRuntime]) -> di
         )
         run.emit("interrupt", value["title"], value)
         return run.update(audit=report, pending=value, status="awaiting_human")
-    return run.update(audit=report)
+    return run.update(audit=report, released_at=rt.clock())
 
 
 def route_audit(state: AnalysisState) -> str:
@@ -236,7 +253,9 @@ def release(state: AnalysisState, runtime: Runtime[AgentRuntime]) -> dict[str, A
         note=reply["note"],
     )
     if decision == "release":
-        return run.update(approvals=[record], pending=None, status="running")
+        return run.update(
+            approvals=[record], pending=None, status="running", released_at=record.decided_at
+        )
     attempt = state.get("attempts", 1)
     note = reply["note"] or "returned for rework by the reviewer"
     if attempt <= run.runtime.max_audit_replans:
@@ -268,23 +287,6 @@ def route_release(state: AnalysisState) -> str:
     return "renderer"
 
 
-def rendered(out: Any) -> tuple[str, tuple[str, ...], tuple[EvidenceAppendixRow, ...]]:
-    """Normalise the renderer's result: (markdown, rows) or (markdown, citations, rows)."""
-    if isinstance(out, tuple):
-        if len(out) == 3:
-            return str(out[0]), tuple(out[1]), tuple(out[2])
-        if len(out) == 2:
-            return str(out[0]), (), tuple(out[1])
-    markdown = getattr(out, "markdown", None)
-    if markdown is not None:
-        return (
-            str(markdown),
-            tuple(getattr(out, "citations", ())),
-            tuple(getattr(out, "appendix", ())),
-        )
-    raise TypeError("the renderer returned an unexpected result")
-
-
 def tool_versions(items: Mapping[str, EvidenceItem]) -> dict[str, str]:
     versions: dict[str, str] = {}
     for item in items.values():
@@ -294,96 +296,103 @@ def tool_versions(items: Mapping[str, EvidenceItem]) -> dict[str, str]:
     return dict(sorted(versions.items()))
 
 
-def _record(
-    state: AnalysisState,
-    run: NodeRun,
-    *,
-    status: str,
-    markdown: str,
-    draft: Draft,
-    appendix: tuple[EvidenceAppendixRow, ...],
-) -> AnswerRecord:
+def _common(state: AnalysisState, run: NodeRun) -> dict[str, Any]:
+    """The answer-record fields every ending shares (plan 8.5)."""
     rt = run.runtime
-    evidence = dict(rt.ledger.items(run.thread_id))
-    used = tuple(dict.fromkeys(evidence_ids(draft.markdown)))
-    audit: AuditReport | None = state.get("audit")
     user = state.get("user", {})
-    digest = sha256_hex(draft.markdown.encode("utf-8"))
-    return AnswerRecord.model_validate(
-        {
-            "answer_id": "ans_"
-            + sha256_hex(canonical_json([run.thread_id, status, digest, state.get("attempts", 1)]))[
-                :12
-            ],
-            "thread_id": run.thread_id,
-            "question": state["question"],
-            "user_id": str(user.get("user_id") or user.get("id") or "unknown"),
-            "status": status,
-            "verdict": audit.verdict if audit is not None else None,
-            "markdown": markdown,
-            "draft_sha256": digest,
-            "evidence_ids": used,
-            "appendix": appendix,
-            "citations": tuple(dict.fromkeys(citation_ids(draft.markdown))),
-            "approvals": tuple(state.get("approvals", [])),
-            "audit": audit,
-            "prompt_hashes": prompt_hashes(PROMPT_NAMES),
-            "models": rt.models.model_ids(),
-            "tool_versions": tool_versions(
-                {k: evidence[k] for k in used if k in evidence} or evidence
-            ),
-            "created_at": rt.clock(),
-            "extra": {
-                "attempts": state.get("attempts", 1),
-                "interpretation": state.get("scope", {}).get("interpretation", ""),
-                "tags": list(state.get("tags", [])),
-                "reason": state.get("reason"),
-                "tool_calls": state.get("tool_calls", 0),
-            },
-        }
-    )
+    return {
+        "thread_id": run.thread_id,
+        "question": state["question"],
+        "user_id": str(user.get("user_id") or user.get("id") or "unknown"),
+        "approvals": tuple(state.get("approvals", [])),
+        "prompt_hashes": prompt_hashes(PROMPT_NAMES),
+        "models": rt.models.model_ids(),
+        "extra": {
+            "attempts": state.get("attempts", 1),
+            "interpretation": state.get("scope", {}).get("interpretation", ""),
+            "tags": list(state.get("tags", [])),
+            "reason": state.get("reason"),
+            "tool_calls": state.get("tool_calls", 0),
+        },
+    }
 
 
-def _store(run: NodeRun, record: AnswerRecord) -> None:
+def _store(run: NodeRun, record: AnswerRecord) -> AnswerRecord:
+    """Record an answer once: a re-executed node finds the record it already wrote."""
     ledger = run.runtime.ledger
-    if any(a.answer_id == record.answer_id for a in ledger.answers(run.thread_id)):
-        return  # a re-executed node never records the same answer twice
+    for earlier in ledger.answers(run.thread_id):
+        if (earlier.status, earlier.draft_sha256, earlier.markdown) == (
+            record.status,
+            record.draft_sha256,
+            record.markdown,
+        ):
+            return earlier
     ledger.record_answer(record)
     run.emit(
         "answer",
         f"answer {record.status}",
         {"answer_id": record.answer_id, "status": record.status, "verdict": record.verdict},
     )
+    return record
 
 
-def _render(run: NodeRun, draft: Draft) -> tuple[str, tuple[EvidenceAppendixRow, ...]]:
-    rt = run.runtime
-    out = rt.render_fn()(
-        draft,
-        dict(rt.ledger.items(run.thread_id)),
-        dict(rt.ledger.passages(run.thread_id)),
-        precision=rt.render_precision,
-    )
-    markdown, _citations, appendix = rendered(out)
-    return markdown, appendix
+async def _runs(
+    run: NodeRun, state: AnalysisState, items: Mapping[str, EvidenceItem]
+) -> dict[str, RunRef | SavedRunRef]:
+    """Run metadata for the evidence appendix, through the verifier (no question budget)."""
+    verifier = run.runtime.verifier_for(state.get("evidence_origins", {}))
+    out: dict[str, RunRef | SavedRunRef] = {}
+    for item in items.values():
+        for run_id in item.provenance.run_ids:
+            if run_id in out:
+                continue
+            found = verifier.run_ref(run_id)
+            ref = await found if inspect.isawaitable(found) else found
+            if isinstance(ref, (RunRef, SavedRunRef)):
+                out[run_id] = ref
+    return out
 
 
 async def renderer(state: AnalysisState, runtime: Runtime[AgentRuntime]) -> dict[str, Any]:
     run = NodeRun(state, runtime, "renderer")
-    draft = state.get("draft")
-    if draft is None:
-        return run.update(status="insufficient_evidence", reason="nothing to render")
-    markdown, appendix = _render(run, draft)
-    record = _record(
-        state, run, status="answered", markdown=markdown, draft=draft, appendix=appendix
-    )
-    _store(run, record)
-    return run.update(markdown=markdown, answer_id=record.answer_id, status="answered")
+    rt = run.runtime
+    draft, report = state.get("draft"), state.get("audit")
+    if draft is None or report is None:
+        return run.update(status="insufficient_evidence", reason="nothing audited to render")
+    evidence = dict(rt.ledger.items(run.thread_id))
+    passages = dict(rt.ledger.passages(run.thread_id))
+    used = {key: evidence[key] for key in evidence_ids(draft.markdown) if key in evidence}
+    try:
+        record = rt.recorder(
+            **_common(state, run),
+            draft=draft,
+            evidence=evidence,
+            passages=passages,
+            runs=await _runs(run, state, used),
+            precision=rt.render_precision,
+            audit=report,
+            status="answered",
+            tool_versions=tool_versions(used or evidence),
+            created_at=state.get("released_at") or rt.clock(),
+        )
+    except ValueError as exc:
+        run.emit("error", f"the audited answer could not be released: {exc}")
+        return run.update(
+            status="insufficient_evidence",
+            reason="the ledger no longer matches the audited answer",
+        )
+    record = _store(run, record)
+    return run.update(markdown=record.markdown, answer_id=record.answer_id, status="answered")
+
+
+# Checks whose failure means the figures themselves are unverified or must not be shown.
+WITHHOLD = {"A2", "A3", "A4", "A9"}
 
 
 async def finalise(state: AnalysisState, runtime: Runtime[AgentRuntime]) -> dict[str, Any]:
     """End without an answer: refused, or insufficient evidence with what is known."""
     run = NodeRun(state, runtime, "finalise")
+    rt = run.runtime
     status = state.get("status")
     if status not in ("refused", "insufficient_evidence"):
         status = "insufficient_evidence"
@@ -394,36 +403,40 @@ async def finalise(state: AnalysisState, runtime: Runtime[AgentRuntime]) -> dict
             f"**Refused.** This request is not answered: {reason}. The agent layer "
             "explains valuation results from aggregate evidence."
         )
-        draft = Draft(markdown=text)
-        record = _record(state, run, status=status, markdown=text, draft=draft, appendix=())
-        _store(run, record)
-        return run.update(markdown=text, answer_id=record.answer_id, status=status)
-    findings = [f for f in attach_citations(current_findings(state)) if f.kind != "caveat"]
-    known = "\n".join(f"- {f.statement}" for f in findings)
-    appendix: tuple[EvidenceAppendixRow, ...] = ()
-    if known:
-        try:
-            known, appendix = _render(run, Draft(markdown=known))
-        except Exception as exc:  # the known findings are context; never fail the ending
-            run.emit("error", f"known findings could not be rendered: {type(exc).__name__}")
-            known = EVIDENCE.sub("[figure withheld]", known)
-    needed = [
-        f"- {c.check}: {c.detail}" for c in (state.get("audit") or _empty()).checks if not c.passed
-    ]
-    needed += [f"- {c}" for c in failure_caveats(state)]
-    lines = [f"**Insufficient evidence.** {reason}."]
-    if interpretation:
-        lines += ["", f"**Interpretation.** {interpretation}"]
-    if known:
-        lines += ["", "### What is known", "", known]
-    if needed:
-        lines += ["", "### What would be needed", "", *needed]
-    text = "\n".join(lines) + "\n"
-    draft = Draft(markdown="\n".join(f.statement for f in findings))
-    record = _record(state, run, status=status, markdown=text, draft=draft, appendix=appendix)
-    _store(run, record)
+    else:
+        findings = [f for f in attach_citations(current_findings(state)) if f.kind != "caveat"]
+        known = "\n".join(f"- {f.statement}" for f in findings)
+        report = state.get("audit")
+        failed = [c for c in (report.checks if report else ()) if not c.passed]
+        if known and not any(c.check in WITHHOLD for c in failed):
+            try:
+                known, _, _ = rt.renderer(
+                    Draft(markdown=known),
+                    dict(rt.ledger.items(run.thread_id)),
+                    dict(rt.ledger.passages(run.thread_id)),
+                    precision=rt.render_precision,
+                )
+            except Exception as exc:  # the known findings are context; never fail the ending
+                run.emit("error", f"known findings could not be rendered: {type(exc).__name__}")
+                known = CITATION.sub("", EVIDENCE.sub("[figure withheld]", known))
+        elif known:
+            known = CITATION.sub("", EVIDENCE.sub("[figure withheld]", known))
+        needed = [f"- {c.check}: {c.detail}" for c in failed]
+        needed += [f"- {c}" for c in failure_caveats(state)]
+        lines = [f"**Insufficient evidence.** {reason}."]
+        if interpretation:
+            lines += ["", f"**Interpretation.** {interpretation}"]
+        if known:
+            lines += ["", "### What is known", "", known]
+        if needed:
+            lines += ["", "### What would be needed", "", *needed]
+        text = "\n".join(lines) + "\n"
+    record = rt.recorder(
+        **_common(state, run),
+        markdown=text,
+        audit=state.get("audit"),
+        status=status,
+        created_at=rt.clock(),
+    )
+    record = _store(run, record)
     return run.update(markdown=text, answer_id=record.answer_id, status=status)
-
-
-def _empty() -> AuditReport:
-    return AuditReport(verdict="fail", checks=())

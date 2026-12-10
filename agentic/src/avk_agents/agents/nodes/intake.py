@@ -93,8 +93,8 @@ def interpretation(result: IntakeResult, question: str) -> str:
     if result.family == "movement_driver":
         basis = BASIS_WORDS.get(result.measure_family or "reserving", "reserve")
         text = (
-            f"Movement in the {products} {basis}, between the two latest completed official "
-            "valuations from the same template lineage."
+            f"Movement in the {products} {basis}, between the latest completed official "
+            "valuation and its predecessor from the same template."
         )
         if (result.measure_family or "reserving") == "reserving":
             text += " The best-estimate reserve and the IFRS 17 balances are context only."
@@ -112,7 +112,8 @@ def interpretation(result: IntakeResult, question: str) -> str:
         return (
             f"Equal and opposite {shock} shocks for {products}. The measures are the "
             "market-consistent and best-estimate liabilities and the reserving-basis reserve; "
-            "official interest capital is one-sided by construction and is read separately."
+            "official interest capital keeps only the worse shock by construction and is read "
+            "separately."
         )
     return "The question could not be matched to an analysis the agent layer performs."
 

@@ -16,6 +16,7 @@ from typing import Any, TypedDict
 from pydantic import BaseModel
 
 from avk_agents.agents.context import NodeRun
+from avk_agents.agents.facts import Facts, merge_facts
 from avk_agents.agents.state import ComputeRequest, Scope, task_key
 from avk_agents.agents.text import assert_no_free_digits, evidence_ids
 from avk_agents.agents.tools import DATA, DOCS, ENGINE
@@ -67,11 +68,16 @@ class Work:
         self.approvals: list[ApprovalRecord] = []
         self.status: str = "done"
         self.error: str | None = None
+        self.facts: Facts = {}  # audit facts only this recipe knows (agents/facts.py)
         previous = packet.get("previous")
         # Finding numbers continue across a compute task's two runs.
         self._number = len(previous.finding_ids) if previous is not None else 0
 
     # Tools ------------------------------------------------------------------------------
+
+    def fact(self, fragment: Facts) -> None:
+        """Record a fact for the audit gate, from a trusted result this recipe read."""
+        self.facts = merge_facts(self.facts, fragment)
 
     async def call(self, server: str, tool: str, **arguments: Any) -> Any:
         return await self.run.call(self.ctx, server, tool, arguments)
@@ -289,6 +295,7 @@ class Work:
             passages=dict(self.ctx.passages),
             compute={r.request_id: r for r in self.requests},
             approvals=list(self.approvals),
+            audit_facts=self.facts,
         )
 
 

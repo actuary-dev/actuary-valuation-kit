@@ -13,6 +13,7 @@ from typing import Any
 
 from langgraph.runtime import Runtime
 
+from avk_agents.agents.facts import merge_facts
 from avk_agents.agents.gateway import ToolContext, ToolResultGuard
 from avk_agents.agents.runtime import AgentRuntime
 
@@ -70,5 +71,17 @@ class NodeRun:
         }
 
     def update(self, **values: Any) -> dict[str, Any]:
-        """A node's state update with the counters merged in."""
-        return {**values, **self.counters()}
+        """A node's state update with the counters, audit facts and evidence origins."""
+        facts: dict[str, Any] = {}
+        origins: dict[str, dict[str, Any]] = {}
+        for ctx in self._contexts:
+            facts = merge_facts(facts, ctx.facts)
+            for key, origin in ctx.origins.items():
+                origins.setdefault(key, origin)
+        facts = merge_facts(facts, values.pop("audit_facts", {}))
+        extra: dict[str, Any] = {}
+        if facts:
+            extra["audit_facts"] = facts
+        if origins:
+            extra["evidence_origins"] = origins
+        return {**values, **extra, **self.counters()}

@@ -12,6 +12,7 @@ from __future__ import annotations
 import re
 
 from avk_agents.agents.evidence import analytic_one, scalar
+from avk_agents.agents.facts import REPRODUCTION, chain, lineage
 from avk_agents.agents.specialists.base import Work
 from avk_agents.agents.text import cite
 from avk_agents.agents.text import placeholder as ph
@@ -86,9 +87,10 @@ async def asym_existing(work: Work) -> None:
             if item is not None:
                 citation = cite(passages[0].passage_id) if passages else ""
                 work.finding(
-                    f"Official interest capital, {ph(item)}, is one-sided by construction: "
-                    "each policy's stressed revaluation is floored at zero and the larger of the "
-                    "up and down results is kept, so the direction of the shock is lost "
+                    f"Official interest capital, {ph(item)}, keeps only the worse shock by "
+                    "construction: each policy's stressed revaluation is floored so it is never "
+                    "negative and the larger of the up and down results is kept, so the "
+                    "direction of the shock is lost "
                     f"{citation}".rstrip()
                     + ".",
                     items=(item,),
@@ -125,8 +127,8 @@ async def asym_existing(work: Work) -> None:
         work,
         headline,
         shock,
-        analytic_one(directional, direction="down"),
-        analytic_one(directional, direction="up"),
+        analytic_one(directional, stress="down"),
+        analytic_one(directional, stress="up"),
         scalar(analytic_one(ratio)),
         source="the existing sensitivities run",
     )
@@ -152,10 +154,13 @@ def describe_asymmetry(
     else:
         verdict = "so both directions move it equally"
     label = work.label(measure)
-    label = label[:1].lower() + label[1:]
+    if label[:2] != label[:2].upper():
+        label = label[:1].lower() + label[1:]
+    # The ratio and the verdict share a clause of their own, so the audit reads the verdict
+    # against the ratio alone (A5: the down-over-up order of the ratio).
     work.finding(
         f"On equal and opposite {shock} shocks in {source}, the {label} moves by {ph(down)} "
-        f"for the downward shock and by {ph(up)} for the upward shock, an asymmetry ratio of "
+        f"for the downward shock and by {ph(up)} for the upward shock; the asymmetry ratio is "
         f"{ph(ratio, 'ratio')}, {verdict}.",
         items=(down, up, ratio),
         kind="asymmetry",
@@ -163,9 +168,9 @@ def describe_asymmetry(
     )
     if ratio.value >= 1:
         work.finding(
-            f"For the {label} the evidence does not show a less sensitive downward shock "
-            f"(asymmetry ratio {ph(ratio, 'ratio')}), so that premise is not explained for "
-            "this measure.",
+            f"For the {label} the downward shock moves it at least as much as the upward shock "
+            f"(asymmetry ratio {ph(ratio, 'ratio')}), so a premise of a muted downward response "
+            "is not explained for this measure.",
             items=(ratio,),
             kind="caveat",
             topic="premise",
@@ -210,10 +215,34 @@ async def asym_ladder(work: Work) -> None:
         return
     runs = [str(ref["run_id"]) for ref in done.completed_runs]
     base, shocked = runs[0], runs[1:]
+    official = _official_closing(work)
+    if official is not None:
+        # The ladder's unshocked run must reproduce the official valuation (A6, shock ladder);
+        # the ladder is materialised from that valuation's template (one lineage, A8).
+        headline = work.task.expected_evidence[0]
+        check: ComparisonResult = await work.data(
+            "compare_runs", run_a=official, run_b=base, measures=[headline]
+        )
+        parity = next((r.parity for r in check.rows if r.measure == headline), None)
+        verdict = REPRODUCTION.get(parity.verdict, "different") if parity else "different"
+        if verdict == "different":
+            work.caveat(
+                "The unshocked ladder run does not reproduce the official valuation within "
+                "parity, so the ladder is not used."
+            )
+            return
+        work.fact(chain("shock", runs, {"official_base": official}, [(base, official, verdict)]))
+        work.fact(lineage([official, *runs]))
     for run_id in shocked:
         await work.data(
             "compare_runs", run_a=base, run_b=run_id, measures=list(work.task.expected_evidence)
         )
+
+
+def _official_closing(work: Work) -> str | None:
+    return work.role("base") or work.scope.get("run_ids", {}).get(
+        f"{work.product}:closing_valuation"
+    )
 
 
 async def asym_counterfactual(work: Work) -> None:
@@ -271,6 +300,10 @@ async def asym_counterfactual(work: Work) -> None:
         return
     runs = [str(ref["run_id"]) for ref in done.completed_runs]
     base, minus, plus = runs[0], runs[1], runs[-1]
+    official = _official_closing(work)
+    if official is not None:
+        # Materialised from the same template with one stated parameter override (A8).
+        work.fact(lineage([official, *runs]))
     values: list[EvidenceItem] = []
     for run_id in (minus, plus):
         comparison: ComparisonResult = await work.data(
@@ -304,7 +337,7 @@ async def asym_counterfactual(work: Work) -> None:
         return
     work.finding(
         f"With the days-based floor switched off, the asymmetry ratio becomes "
-        f"{ph(ratio_without, 'ratio')}; one mechanism at a time, the floor accounts for "
+        f"{ph(ratio_without, 'ratio')}; switching only this mechanism, the floor accounts for "
         f"{ph(floor_share, 'ratio')} of the ratio, and its interactions with other mechanisms "
         "are not separated.",
         items=(ratio_without, floor_share, ratio),
@@ -312,8 +345,8 @@ async def asym_counterfactual(work: Work) -> None:
         topic="floor",
     )
     work.caveat(
-        "The counterfactual overrides a product parameter; the zero floor itself is code and "
-        "cannot be switched off without an engine change."
+        "The counterfactual overrides a product parameter; the non-negativity floor itself is "
+        "code and cannot be switched off without an engine change."
     )
 
 

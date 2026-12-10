@@ -154,8 +154,8 @@ async def _headline(
         work,
         measure,
         shock,
-        analytic_one(directional, direction="down"),
-        analytic_one(directional, direction="up"),
+        analytic_one(directional, stress="down"),
+        analytic_one(directional, stress="up"),
         scalar(analytic_one(ratio)),
         source="the ladder",
     )
@@ -174,6 +174,7 @@ async def _headline(
             f"Its convexity is {ph(c, 'ratio')} and its effective duration {ph(d, 'ratio')}.",
             items=(c, d),
             kind="asymmetry",
+            topic="ladder",
         )
     ladder_points = sorted([(neutral, base), *shocked.items()])
     ladder_items = [first(evidence, measure=measure, run_id=run) for _, run in ladder_points]
@@ -184,7 +185,7 @@ async def _headline(
             evidence_ids=[item.evidence_id for item in ladder_items if item is not None],
             params={"shocks": [shock_size for shock_size, _ in ladder_points]},
         )
-        where = scalar(analytic_one(kink, component="kink_shock"))
+        where = scalar(analytic_one(kink))
         if where is not None:
             work.finding(
                 f"The slope of the ladder changes most at a shock of {ph(where)}, where a "
@@ -222,7 +223,7 @@ async def _floors(work: Work, evidence: list[EvidenceItem], down_run: str, up_ru
             evidence_ids=[held.evidence_id, unfloored.evidence_id],
             params={},
         )
-        bite = scalar(analytic_one(result, component="bite"))
+        bite = scalar(analytic_one(result))
         if bite is None:
             return
         bites.append(bite)

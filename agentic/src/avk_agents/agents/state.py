@@ -12,8 +12,10 @@ without erasing what earlier attempts found, and the current plan reads only its
 from __future__ import annotations
 
 import operator
+from datetime import datetime
 from typing import Annotated, Any, Literal, TypedDict
 
+from avk_agents.agents.facts import merge_facts
 from avk_agents.schemas.docs import Passage
 from avk_agents.schemas.engine import CostEstimate
 from avk_agents.schemas.plan import (
@@ -43,6 +45,11 @@ def merge_evidence(
 def merge_dict(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
     """Later writes win; used for state keyed by id that one branch owns at a time."""
     return {**a, **b}
+
+
+def merge_origins(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
+    """The first call that produced an evidence id stays its origin (for refetch)."""
+    return {**b, **a}
 
 
 def max_int(a: int, b: int) -> int:
@@ -142,9 +149,12 @@ class AnalysisState(TypedDict, total=False):
     reason: str | None  # why the thread ended without an answer
     markdown: str | None  # the rendered answer
     answer_id: str | None
+    released_at: datetime | None  # when the audited answer was released (answer id)
     tool_calls: Annotated[int, operator.add]
     model_seconds: Annotated[float, operator.add]
     events_seq: Annotated[int, max_int]
+    audit_facts: Annotated[dict[str, Any], merge_facts]  # trusted facts for AuditScope
+    evidence_origins: Annotated[dict[str, dict[str, Any]], merge_origins]  # id -> tool call
 
 
 def task_key(attempt: int, task_id: str) -> str:

@@ -11,7 +11,6 @@
 from __future__ import annotations
 
 from avk_agents.agents.evidence import (
-    analytic_items,
     analytic_one,
     direction,
     direction_word,
@@ -19,7 +18,6 @@ from avk_agents.agents.evidence import (
     scalar,
     sign,
 )
-from avk_agents.agents.gateway import ToolCallFailed
 from avk_agents.agents.specialists.aoc import rank, top_driver
 from avk_agents.agents.specialists.base import Work
 from avk_agents.agents.text import placeholder as ph
@@ -135,7 +133,9 @@ async def crossbasis_sii(work: Work) -> None:
     )
     total = row(comparison, "capital.total")
     if not comparison.comparable:
-        work.caveat("The two capital runs are not comparable without a model-change step.")
+        work.caveat(
+            "The opening and closing capital runs are not comparable without a model-change step."
+        )
     observed: EvidenceItem | None = total[2] if total is not None else None
     if total is not None and option == "scr":
         work.finding(
@@ -185,13 +185,19 @@ async def crossbasis_sii(work: Work) -> None:
                     )
         if option == "provisions" and bel is not None and margin is not None:
             observed = bel[2]
+            # Valuation and capital runs are different run types: one claim each (A8).
             work.finding(
                 "Under Solvency II the market-consistent best-estimate liability "
-                f"{direction_word(bel[2])} by {ph(bel[2])} and the cost-of-capital proxy "
-                f"{direction_word(margin[2])} by {ph(margin[2])}.",
-                items=(*bel, *margin),
+                f"{direction_word(bel[2])} by {ph(bel[2])}.",
+                items=bel,
                 kind="movement",
                 direction=direction(bel[2]),
+            )
+            work.finding(
+                f"The cost-of-capital proxy {direction_word(margin[2])} by {ph(margin[2])}.",
+                items=margin,
+                kind="movement",
+                direction=direction(margin[2]),
             )
     work.caveat(
         "The Solvency II side is a liability-side proxy: assets and own funds are not modelled."
@@ -212,22 +218,17 @@ async def crossbasis_mechanisms(work: Work) -> None:
     steps = csm_steps(evidence)
     movements = [(name, steps[name]) for name in CSM_MOVEMENTS if name in steps]
     if len(movements) >= 2:
-        ranking = await rank(work, [item for _, item in movements], [name for name, _ in movements])
-        top, share, _ = top_driver(ranking)
+        by_name = dict(movements)
+        ranking = await rank(work, list(by_name.values()), list(by_name))
+        top_name, top, tied = top_driver(ranking, by_name)
         release = steps.get("release")
-        if (
-            top is not None
-            and share is not None
-            and release is not None
-            and top.filters.get("driver") == "release"
-            and sign(release) < 0
-        ):
+        if top_name == "release" and not tied and release is not None and sign(release) < 0:
             work.finding(
                 f"Profit recognition: the CSM release, {ph(release)}, is the largest "
-                f"roll-forward movement, {ph(share, 'pct')} of the gross movement, so the CSM "
-                "runs off as service is provided even when experience is as expected. Solvency "
-                "II defers no profit, so expected future profit is in own funds from the start.",
-                items=(release, top, share),
+                "roll-forward movement, so the CSM runs off as service is provided even when "
+                "experience is as expected. Solvency II defers no profit, so expected future "
+                "profit is in own funds from the start.",
+                items=(release,),
                 kind="mechanism",
                 direction="decrease",
                 topic="x1",
@@ -236,7 +237,7 @@ async def crossbasis_mechanisms(work: Work) -> None:
             work.finding(
                 "Profit recognition does not dominate: the CSM release is not the largest "
                 "roll-forward movement.",
-                items=tuple(item for item in (top, share) if item is not None),
+                items=(top,) if top is not None else (),
                 kind="mechanism",
                 topic="x1",
                 ruled_out=True,
@@ -268,7 +269,7 @@ async def crossbasis_mechanisms(work: Work) -> None:
         work.finding(
             f"The Solvency II cost-of-capital proxy {direction_word(margin)} by {ph(margin)}; "
             "the IFRS 17 risk adjustment follows its own method and, under the variable fee "
-            "approach, excludes market stresses, so the two need not move together.",
+            "approach, excludes market stresses, so the bases need not move together.",
             items=(margin,),
             kind="mechanism",
             direction=direction(margin),
@@ -283,59 +284,33 @@ async def crossbasis_mechanisms(work: Work) -> None:
         and (item := _delta_of(evidence, key)) is not None
     ]
     if len(modules) >= 2:
-        ranking = await rank(
-            work, [item for _, item in modules], [work.label(key) for key, _ in modules]
-        )
-        top, share, _ = top_driver(ranking)
-        if top is not None and share is not None:
-            top_key = next(
-                (key for key, item in modules if work.label(key) == top.filters.get("driver")), ""
-            )
+        labelled = {work.label(key): item for key, item in modules}
+        ranking = await rank(work, list(labelled.values()), list(labelled))
+        top_name, top, tied = top_driver(ranking, labelled)
+        if top_name is not None and top is not None and not tied:
+            top_key = next((key for key, _ in modules if work.label(key) == top_name), "")
             market = top_key in MARKET_MODULES
             text = (
                 f"The largest movement among the capital modules is in "
-                f"{top.filters.get('driver', 'one module').lower()}, {ph(top)}, "
-                f"{ph(share, 'pct')} of their gross movement"
+                f"{top_name.lower()}, {ph(top)}"
             )
             if market:
                 work.finding(
                     text + ": market-risk capital grows with fund values even while the CSM "
                     "runs off.",
-                    items=(top, share),
+                    items=(top,),
                     kind="mechanism",
                     direction=direction(top),
                     topic="x5",
                 )
             else:
-                work.finding(
-                    text + ".", items=(top, share), kind="mechanism", topic="x5", ruled_out=True
-                )
-    try:
-        bridge: AnalyticResult = await work.data(
-            "run_analytic",
-            function="crossbasis.bridge",
-            evidence_ids=[item.evidence_id for _, item in movements]
-            + [item.evidence_id for item in (margin,) if item is not None]
-            + [item.evidence_id for _, item in modules],
-            params={"option": work.task.inputs.get("option", "scr")},
-        )
-        unexplained = [
-            item for item in analytic_items(bridge, line="unexplained") if scalar(item) is not None
-        ]
-        if unexplained:
-            work.finding(
-                "The bridge leaves "
-                + " and ".join(ph(item) for item in unexplained)
-                + " unexplained, shown rather than hidden.",
-                items=tuple(unexplained),
-                kind="identity",
-                topic="bridge",
-            )
-    except ToolCallFailed as failed:
-        work.caveat(
-            "The cross-basis bridge analytic is not available here "
-            f"({failed.error.code.replace('_', ' ')}), so the reconciliation table is omitted."
-        )
+                work.finding(text + ".", items=(top,), kind="mechanism", topic="x5", ruled_out=True)
+    # No registered analytic reconciles the two bases line by line (analytics registry), so
+    # the bridge table of plan 9.2 is not built offline rather than approximated.
+    work.caveat(
+        "No registered cross-basis bridge analytic exists, so the line-by-line reconciliation "
+        "table is omitted."
+    )
     work.caveat(
         "The volatility adjustment and the regulatory curve are not modelled, so they are not "
         "part of this comparison.",
@@ -370,14 +345,14 @@ async def ifrs_csm_movement(work: Work) -> None:
         )
     movements = [(name, steps[name]) for name in CSM_MOVEMENTS if name in steps]
     if len(movements) >= 2:
-        ranking = await rank(work, [item for _, item in movements], [name for name, _ in movements])
-        top, share, tied = top_driver(ranking)
-        if top is not None and share is not None and not tied:
-            name = STEP_WORDS.get(top.filters.get("driver", ""), "the largest step")
+        by_name = dict(movements)
+        ranking = await rank(work, list(by_name.values()), list(by_name))
+        top_name, top, tied = top_driver(ranking, by_name)
+        if top_name is not None and top is not None and not tied:
+            name = STEP_WORDS.get(top_name, "the largest step")
             work.finding(
-                f"The primary driver is the {name} step, at {ph(top)}, which is "
-                f"{ph(share, 'pct')} of the gross movement.",
-                items=(top, share),
+                f"The primary driver is the {name} step, at {ph(top)}.",
+                items=(top,),
                 kind="driver",
                 rank=1,
                 direction=direction(top),

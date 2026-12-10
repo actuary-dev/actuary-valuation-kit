@@ -41,7 +41,7 @@ REGULATORY: tuple[tuple[str, str, str, str], ...] = (
         "solvency_ii",
         "Directive 2009/138/EC Article 101",
         "x5",
-        "The Solvency II capital requirement covers market risk, so it grows with exposure to "
+        "The Solvency II capital requirement covers market risk, so it can grow with exposure to "
         "fund values",
     ),
     (

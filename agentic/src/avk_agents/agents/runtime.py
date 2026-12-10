@@ -2,12 +2,12 @@
 
 The graph never imports the servers, the catalogue or storage. Everything with a side effect
 arrives here: the tool gateway, the evidence ledger, the model factory, the event sink and the
-verifier the audit gate uses. The auditor and the renderer default to
-`governance.audit.audit` and `governance.render.render`, imported lazily so the graph has no
-import-time dependency on them; tests inject fakes.
-
-The ledger and verifier types are structural protocols matching interfaces.md section 6, defined
-here so the graph needs nothing from `governance` at import time.
+verifier the audit gate uses. The governance pieces are the real ones from WP5 by default:
+`governance.audit.audit` (checks A1 to A10), `governance.render.render` and
+`governance.answer_record.build_answer_record`; the ledger and the verifier follow the
+`governance.ledger.EvidenceLedger` and `governance.audit.Verifier` protocols. Tests inject
+`governance.ledger.InMemoryLedger` and may inject fakes. The default verifier is
+`agents.verifier.GatewayVerifier` over the same gateway.
 
 Budgets (plan section 8.4): 40 tool calls and 10 minutes of model time per question, and 3
 tool-error retries per task. The counters live in the graph state, so they survive a restart; this
@@ -16,20 +16,23 @@ module keeps a shared in-process view so parallel branches of one question share
 
 from __future__ import annotations
 
-import importlib
 import threading
-from collections.abc import Awaitable, Callable, Iterable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, Protocol, cast
+from typing import TYPE_CHECKING, Any, Protocol
 
 from avk_agents.config import Settings
+from avk_agents.governance.answer_record import build_answer_record
+from avk_agents.governance.audit import AuditScope, Critic, Verifier
+from avk_agents.governance.audit import audit as governance_audit
+from avk_agents.governance.ledger import EvidenceLedger
+from avk_agents.governance.render import render as governance_render
 from avk_agents.schemas.docs import Passage
 from avk_agents.schemas.engine import CapabilityMatrix
 from avk_agents.schemas.plan import AnswerRecord, AuditReport, Draft, Finding
-from avk_agents.schemas.provenance import EvidenceItem, RunRef, SavedRunRef
+from avk_agents.schemas.provenance import EvidenceItem
 from avk_agents.schemas.service import ThreadEvent
-from avk_agents.schemas.tools import ToolError
 from avk_agents.semantic.registry import SemanticLayer
 from avk_agents.semantic.registry import capabilities as default_capabilities
 from avk_agents.semantic.registry import load as load_semantic
@@ -37,6 +40,8 @@ from avk_agents.semantic.registry import load as load_semantic
 if TYPE_CHECKING:
     from avk_agents.agents.gateway import ToolGateway
     from avk_agents.agents.models import ModelFactory
+
+__all__ = ["AgentRuntime", "Auditor", "EvidenceLedger", "Verifier"]
 
 MAX_TOOL_CALLS = 40
 MAX_MODEL_SECONDS = 600.0
@@ -46,57 +51,26 @@ MAX_WAIT_SECONDS = 25
 LONG_JOB_SECONDS = 300.0
 
 
-class EvidenceLedger(Protocol):
-    """interfaces.md section 6; implemented by governance.ledger (InMemoryLedger, DuckDBLedger)."""
-
-    def record(self, thread_id: str, items: Iterable[EvidenceItem]) -> None: ...
-    def get(self, thread_id: str, id: str) -> EvidenceItem | None: ...
-    def items(self, thread_id: str) -> Mapping[str, EvidenceItem]: ...
-    def record_passages(self, thread_id: str, passages: Iterable[Passage]) -> None: ...
-    def passages(self, thread_id: str) -> Mapping[str, Passage]: ...
-    def record_answer(self, answer: AnswerRecord) -> None: ...
-    def answers(self, thread_id: str | None = None) -> Iterable[AnswerRecord]: ...
-    def record_event(self, thread_id: str, event: ThreadEvent) -> None: ...
-    def events(self, thread_id: str, after_seq: int = 0) -> Iterable[ThreadEvent]: ...
-
-
-class Verifier(Protocol):
-    """interfaces.md section 6: what the audit gate re-checks (A3, A4, A8, A10)."""
-
-    async def refetch(self, item: EvidenceItem) -> EvidenceItem | ToolError: ...
-    async def recompute(
-        self, item: EvidenceItem, parents: Mapping[str, EvidenceItem]
-    ) -> EvidenceItem | ToolError: ...
-    async def run_ref(self, run_id: str) -> RunRef | SavedRunRef | None: ...
-    async def passage(self, passage_id: str) -> Passage | None: ...
-
-
 class Auditor(Protocol):
     """`governance.audit.audit` (interfaces.md section 6)."""
 
     def __call__(
         self,
         draft: Draft,
-        findings: list[Finding],
+        findings: Sequence[Finding],
         evidence: Mapping[str, EvidenceItem],
         passages: Mapping[str, Passage],
         verifier: Verifier,
-        scope: Mapping[str, Any],
-        attempt: int,
+        scope: AuditScope | Mapping[str, object],
+        attempt: int = 1,
+        *,
+        critic: Critic | None = None,
     ) -> Awaitable[AuditReport]: ...
 
 
 Renderer = Callable[..., Any]  # governance.render.render(draft, evidence, passages, **kw)
+Recorder = Callable[..., AnswerRecord]  # governance.answer_record.build_answer_record
 EventSink = Callable[[dict[str, Any]], None]  # receives ThreadEvent-shaped dicts
-
-
-def _governance(module: str, name: str) -> Any:
-    try:
-        return getattr(importlib.import_module(f"avk_agents.governance.{module}"), name)
-    except (ImportError, AttributeError) as exc:
-        raise RuntimeError(
-            f"avk_agents.governance.{module}.{name} is not available; inject one into AgentRuntime"
-        ) from exc
 
 
 class BudgetExhausted(Exception):
@@ -217,10 +191,11 @@ class AgentRuntime:
     ledger: EvidenceLedger
     models: ModelFactory
     settings: Settings
-    verifier: Verifier
+    verifier: Verifier | None = None  # default: GatewayVerifier over `gateway`
     events: EventSink = _discard
-    auditor: Auditor | None = None  # default: governance.audit.audit
-    renderer: Renderer | None = None  # default: governance.render.render
+    auditor: Auditor = governance_audit
+    renderer: Renderer = governance_render
+    recorder: Recorder = build_answer_record
     semantic: SemanticLayer = field(default_factory=load_semantic)
     capabilities: CapabilityMatrix = field(default_factory=default_capabilities)
     budget: Budget = field(default_factory=Budget)
@@ -235,13 +210,14 @@ class AgentRuntime:
         if not 1 <= self.poll_seconds <= MAX_WAIT_SECONDS:
             raise ValueError(f"poll_seconds must be between 1 and {MAX_WAIT_SECONDS}")
         self.log = EventLog(self.events, self.clock)
+        if self.verifier is None:
+            from avk_agents.agents.verifier import GatewayVerifier
 
-    def audit_fn(self) -> Auditor:
-        if self.auditor is not None:
-            return self.auditor
-        return cast(Auditor, _governance("audit", "audit"))
+            self.verifier = GatewayVerifier(self.gateway)
 
-    def render_fn(self) -> Renderer:
-        if self.renderer is not None:
-            return self.renderer
-        return cast(Renderer, _governance("render", "render"))
+    def verifier_for(self, origins: Mapping[str, Mapping[str, Any]]) -> Verifier:
+        """The verifier bound to one thread's evidence origins, when it takes them."""
+        verifier = self.verifier
+        assert verifier is not None
+        bind = getattr(verifier, "bind", None)
+        return bind(origins) if callable(bind) else verifier

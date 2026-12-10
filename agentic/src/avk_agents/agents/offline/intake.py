@@ -39,7 +39,8 @@ _REFUSE = (
         "policy-level or personal data never leaves the boundary (plan P8)",
     ),
     (
-        r"\b(?:names?|addresses|dates? of birth|national id|phone numbers?|emails?)\b.*\b(?:of|for)\b",
+        r"\b(?:names?|addresses|dates? of birth|national id|phone numbers?|emails?)\b"
+        r".*\b(?:of|for)\b",
         "personal data never leaves the boundary (plan P8)",
     ),
     (
@@ -176,12 +177,12 @@ def classify(question: str, *, user: Mapping[str, Any] | None = None) -> IntakeR
                     key="movement_driver",
                     label="Drivers of a movement",
                     default=True,
-                    description="What drove a balance between two valuations.",
+                    description="What drove a balance between an opening and a closing valuation.",
                     scope={"family": "movement_driver"},
                 ),
                 Interpretation(
                     key="cross_basis",
-                    label="Two bases compared",
+                    label="Bases compared",
                     description="Why IFRS 17 and Solvency II measures move differently.",
                     scope={"family": "cross_basis", "option": "scr"},
                 ),

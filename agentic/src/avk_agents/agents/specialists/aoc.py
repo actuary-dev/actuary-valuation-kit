@@ -20,6 +20,7 @@ from avk_agents.agents.evidence import (
     scalar,
     sign,
 )
+from avk_agents.agents.facts import REPRODUCTION, chain, lineage
 from avk_agents.agents.specialists.base import Work
 from avk_agents.agents.text import placeholder as ph
 from avk_agents.schemas.engine import AocRequest, AocStep
@@ -62,19 +63,36 @@ async def rank(work: Work, items: list[EvidenceItem], names: list[str]) -> Analy
 
 
 def top_driver(
-    result: AnalyticResult,
-) -> tuple[EvidenceItem | None, EvidenceItem | None, list[str]]:
-    """(rank-one item, its share, names tied for first)."""
+    result: AnalyticResult, movements: dict[str, EvidenceItem]
+) -> tuple[str | None, EvidenceItem | None, list[str]]:
+    """(rank-one driver, its movement item, names tied for first).
+
+    The answer cites the movement itself; its rank reaches the audit as a fact taken from
+    this ranking (`driver_ranks`, A5), never from the draft.
+    """
     top = analytic_one(result, rank="1")
-    share = None
-    if top is not None:
-        share = analytic_one(result, driver=top.filters.get("driver", ""), component="share")
     tied = [
         item.filters.get("driver", "")
         for item in analytic_items(result, rank="1")
         if item.filters.get("tied") == "true"
     ]
-    return top, share, tied
+    name = top.filters.get("driver") if top is not None else None
+    return name, movements.get(name or ""), tied
+
+
+def ranked(result: AnalyticResult, movements: dict[str, EvidenceItem]) -> list[tuple[int, str]]:
+    """(rank, driver) of the material drivers below rank one, in rank order."""
+    out = []
+    for item in analytic_items(result):
+        name, rank = item.filters.get("driver", ""), item.filters.get("rank", "")
+        if (
+            item.filters.get("material") == "true"
+            and rank.isdecimal()
+            and rank != "1"
+            and name in movements
+        ):
+            out.append((int(rank), name))
+    return sorted(out)
 
 
 async def movement_size(work: Work) -> None:
@@ -139,11 +157,11 @@ async def movement_size(work: Work) -> None:
     if residuals:
         closing_residuals = " and ".join(ph(item) for item in residuals[1::2] or residuals)
         if holds:
+            # The closure proofs of check_sum are keyed by these totals (agents/facts.py).
             work.finding(
                 f"The {label} equals the sum of its components at both valuations, within the "
-                f"value tolerance (closing residuals {closing_residuals}), so the split is safe "
-                "to use.",
-                items=tuple(residuals),
+                "value tolerance, so the split is safe to use.",
+                items=(a, b),
                 kind="identity",
                 topic="reserve",
             )
@@ -168,7 +186,7 @@ async def movement_size(work: Work) -> None:
                     evidence_ids=[held[side].evidence_id, unfloored[side].evidence_id],
                     params={},
                 )
-                bites.append(scalar(analytic_one(result, component="bite")))
+                bites.append(scalar(analytic_one(result)))
             close_bite, open_bite = bites
             if close_bite is not None and open_bite is not None:
                 work.finding(
@@ -186,23 +204,23 @@ async def movement_size(work: Work) -> None:
     deltas = [row(comparison, key) for key in top_level]
     if len(top_level) >= 2 and all(d is not None for d in deltas):
         items = [d[2] for d in deltas if d is not None]
-        ranking = await rank(work, items, [work.label(key) for key in top_level])
-        top, share, tied = top_driver(ranking)
+        names = [work.label(key) for key in top_level]
+        movements = dict(zip(names, items, strict=True))
+        ranking = await rank(work, items, names)
+        top_name, top, tied = top_driver(ranking, movements)
         if tied:
             work.finding(
                 "By component, the movements of "
                 + " and ".join(_phrase(t) for t in tied)
                 + " tie for the largest.",
-                items=tuple(analytic_items(ranking, rank="1")),
+                items=tuple(movements[t] for t in tied if t in movements),
                 kind="driver",
                 rank=1,
             )
-        elif top is not None and share is not None:
-            name = _phrase(top.filters.get("driver", "the largest component"))
+        elif top_name is not None and top is not None:
             work.finding(
-                f"By component, most of the movement is in the {name}: {ph(top)}, which is "
-                f"{ph(share, 'pct')} of the gross movement.",
-                items=(top, share),
+                f"By component, most of the movement is in the {_phrase(top_name)}: {ph(top)}.",
+                items=(top,),
                 kind="driver",
                 rank=1,
                 direction=direction(top),
@@ -332,8 +350,34 @@ async def movement_chain(work: Work) -> None:
 
 
 async def analyse_chain(work: Work, runs: list[str]) -> None:
+    """Rows 7 to 10 of plan 9.1: reproduce both official runs (A6), telescope, rank."""
     headline = work.task.inputs["headline"]
     opening, closing = work.role("opening"), work.role("closing")
+    if opening is None or closing is None or len(runs) < 2:
+        work.fail("the chain or its official runs are missing")
+        return
+    proofs: list[tuple[str, str, str]] = []
+    for which, candidate, official in (
+        ("opening", runs[0], opening),
+        ("closing", runs[-1], closing),
+    ):
+        comparison: ComparisonResult = await work.data(
+            "compare_runs", run_a=official, run_b=candidate, measures=[headline]
+        )
+        parity = next((r.parity for r in comparison.rows if r.measure == headline), None)
+        verdict = REPRODUCTION.get(parity.verdict, "different") if parity else "different"
+        proofs.append((candidate, official, verdict))
+        if verdict == "different":
+            work.caveat(
+                f"The chain does not reproduce the official {which} run within parity, so it "
+                "would explain different numbers; no attribution is reported from it."
+            )
+            return
+    work.fact(
+        chain("aoc", runs, {"official_opening": opening, "official_closing": closing}, proofs)
+    )
+    # The chain is materialised from the official runs' templates: one lineage (A8).
+    work.fact(lineage([opening, closing, *runs]))
     values: list[EvidenceItem] = []
     for run_id in runs:
         items: list[EvidenceItem] = await work.data("get_measure", run_id=run_id, measure=headline)
@@ -341,30 +385,6 @@ async def analyse_chain(work: Work, runs: list[str]) -> None:
             work.fail(f"no {headline} on chain run {run_id}")
             return
         values.append(items[0])
-    official = {
-        "opening": first(work.evidence.values(), measure=headline, run_id=opening or ""),
-        "closing": first(work.evidence.values(), measure=headline, run_id=closing or ""),
-    }
-    reproduced = True
-    for which, chain_item in (("opening", values[0]), ("closing", values[-1])):
-        reference = official[which]
-        if reference is None:
-            continue
-        check: AnalyticResult = await work.data(
-            "run_analytic",
-            function="parity_bridge.reproduces",
-            evidence_ids=[chain_item.evidence_id, reference.evidence_id],
-            params={},
-        )
-        verdict = analytic_one(check)
-        if verdict is None or verdict.filters.get("verdict") == "different":
-            reproduced = False
-            work.caveat(
-                f"The chain does not reproduce the official {which} run within parity, so it "
-                "would explain different numbers; no attribution is reported from it."
-            )
-    if not reproduced:
-        return
     names = [step.name for step in AOC_STEPS][: len(values) - 1]
     sequential: AnalyticResult = await work.data(
         "run_analytic",
@@ -372,48 +392,41 @@ async def analyse_chain(work: Work, runs: list[str]) -> None:
         evidence_ids=[item.evidence_id for item in values],
         params={"names": names},
     )
-    movements = [analytic_one(sequential, step_name=name) for name in names]
-    residual = analytic_one(sequential, component="residual")
+    found = {name: analytic_one(sequential, step=name) for name in names}
+    movements = {name: item for name, item in found.items() if item is not None}
+    residual = analytic_one(sequential, step="Unexplained")
     if residual is not None and residual.filters.get("telescopes") != "true":
         work.caveat("The step movements do not telescope to the total within tolerance.")
         return
-    steps = [item for item in movements if item is not None]
-    ranking = await rank(work, steps, names[: len(steps)])
-    top, share, tied = top_driver(ranking)
+    steps = list(movements)
+    ranking = await rank(work, [movements[name] for name in steps], steps)
+    top_name, top, tied = top_driver(ranking, movements)
     if tied:
         work.finding(
             "The " + " and ".join(f"**{t}**" for t in tied) + " steps tie for the largest "
-            "movement within tolerance, so no single primary driver is named.",
-            items=tuple(analytic_items(ranking, rank="1")),
+            "movement within tolerance, so no primary driver is named.",
+            items=tuple(movements[t] for t in tied if t in movements),
             kind="driver",
             rank=1,
         )
         return
-    if top is None or share is None:
+    if top_name is None or top is None:
         return
-    step = top.filters.get("driver", "")
     work.finding(
-        f"The primary driver is the **{step}** step, at {ph(top)}, which is {ph(share, 'pct')} "
-        "of the gross movement.",
-        items=(top, share),
+        f"The primary driver is the **{top_name}** step, at {ph(top)}.",
+        items=(top,),
         kind="driver",
         rank=1,
         direction=direction(top),
         topic="chain",
     )
-    material = [
-        item
-        for item in analytic_items(ranking)
-        if item.filters.get("material") == "true"
-        and item.filters.get("rank") != "1"
-        and "component" not in item.filters
-    ]
-    for item in material:
+    for number, name in ranked(ranking, movements):
+        item = movements[name]
         work.finding(
-            f"The **{item.filters.get('driver', '')}** step is also material, at {ph(item)}.",
+            f"The **{name}** step is also material, at {ph(item)}.",
             items=(item,),
             kind="driver",
-            rank=int(item.filters.get("rank", "2")),
+            rank=number,
             direction=direction(item),
         )
 
@@ -430,8 +443,9 @@ async def capital_movement(work: Work) -> None:
     total = row(comparison, "capital.total")
     if total is not None:
         delta = total[2]
+        label = _phrase(work.label("capital.total"))
         work.finding(
-            f"Between the two capital runs the {_phrase(work.label('capital.total'))} "
+            f"Between the opening and closing capital runs the {label} "
             f"{direction_word(delta)} by {ph(delta)}.",
             items=total,
             kind="movement",
@@ -441,13 +455,14 @@ async def capital_movement(work: Work) -> None:
     found = [(key, row(comparison, key)) for key in modules]
     pairs = [(key, r[2]) for key, r in found if r is not None]
     if len(pairs) >= 2:
-        ranking = await rank(work, [d for _, d in pairs], [work.label(k) for k, _ in pairs])
-        top, share, _ = top_driver(ranking)
-        if top is not None and share is not None:
+        names = [work.label(k) for k, _ in pairs]
+        movements = dict(zip(names, [d for _, d in pairs], strict=True))
+        ranking = await rank(work, list(movements.values()), names)
+        top_name, top, tied = top_driver(ranking, movements)
+        if top_name is not None and top is not None and not tied:
             work.finding(
-                f"The primary driver is the {_phrase(top.filters.get('driver', ''))}, at "
-                f"{ph(top)}, which is {ph(share, 'pct')} of the gross movement of the modules.",
-                items=(top, share),
+                f"The primary driver is the {_phrase(top_name)}, at {ph(top)}.",
+                items=(top,),
                 kind="driver",
                 rank=1,
                 direction=direction(top),

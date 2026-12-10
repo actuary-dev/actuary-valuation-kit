@@ -63,10 +63,8 @@ def synthesise(
     for finding in findings:
         if finding.kind == "caveat":
             used.append(finding.finding_id)
-    if caveat_text:
-        lines += ["### Caveats", ""]
-        lines += [f"- {caveat}" for caveat in caveat_text]
-        lines.append("")
+    # Caveats travel in `Draft.caveats`: the renderer lists them after the answer, with any the
+    # audit's advisory review added (governance.render).
     if not used:
         lines.append("The analysis produced no finding that the evidence supports.")
     markdown = "\n".join(lines).strip() + "\n"

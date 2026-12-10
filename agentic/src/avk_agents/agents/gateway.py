@@ -24,6 +24,7 @@ from typing import Any, Protocol
 
 from pydantic import BaseModel, ValidationError
 
+from avk_agents.agents.facts import from_result, merge_facts
 from avk_agents.agents.runtime import AgentRuntime, BudgetExhausted
 from avk_agents.agents.tools import spec as tool_spec
 from avk_agents.schemas.docs import Passage
@@ -347,6 +348,8 @@ class ToolContext:
     calls: int = 0
     evidence: dict[str, EvidenceItem] = field(default_factory=dict)
     passages: dict[str, Passage] = field(default_factory=dict)
+    facts: dict[str, Any] = field(default_factory=dict)  # audit facts (agents/facts.py)
+    origins: dict[str, dict[str, Any]] = field(default_factory=dict)  # id -> producing call
 
 
 class ToolResultGuard:
@@ -438,6 +441,11 @@ class ToolResultGuard:
         items = evidence_in(value)
         passages = passages_in(value)
         self._stamp(ctx, items, passages)
+        ctx.facts = merge_facts(ctx.facts, from_result(tool, arguments, value))
+        for item in items:
+            ctx.origins.setdefault(
+                item.evidence_id, {"server": server, "tool": tool, "arguments": arguments}
+            )
         runtime.log.emit(
             ctx.thread_id,
             "tool_result",
@@ -465,7 +473,7 @@ class ToolResultGuard:
             and ledger.get(ctx.thread_id, item.evidence_id) is None
         ]
         if new_items:
-            ledger.record(ctx.thread_id, new_items)
+            ledger.record(ctx.thread_id, new_items, node=ctx.node)
             self.runtime.log.emit(
                 ctx.thread_id,
                 "evidence",
