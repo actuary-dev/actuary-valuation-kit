@@ -155,34 +155,29 @@ async def crossbasis_sii(work: Work) -> None:
         vif = next((row(valuation, key) for key in mc if key.endswith(".vif")), None)
         bel = next((row(valuation, key) for key in mc if key.endswith("mc_bel")), None)
         if option == "own_funds" and vif is not None and margin is not None:
-            proxies: list[EvidenceItem] = []
-            for side in (0, 1):
-                derived: AnalyticResult = await work.data(
-                    "run_analytic",
-                    function="attribution.delta",
-                    evidence_ids=[margin[side].evidence_id, vif[side].evidence_id],
-                    params={},
-                )
-                item = scalar(analytic_one(derived))
-                if item is not None:
-                    proxies.append(item)
-            if len(proxies) == 2:
-                moved: AnalyticResult = await work.data(
-                    "run_analytic",
-                    function="attribution.delta",
-                    evidence_ids=[proxies[0].evidence_id, proxies[1].evidence_id],
-                    params={},
-                )
-                observed = scalar(analytic_one(moved))
-                if observed is not None:
-                    work.finding(
-                        "Under Solvency II the own-funds proxy (market-consistent value in force "
-                        f"less the cost-of-capital proxy) {direction_word(observed)} by "
-                        f"{ph(observed)}.",
-                        items=(observed, *proxies),
-                        kind="movement",
-                        direction=direction(observed),
-                    )
+            # The proxy nets a valuation-run figure against a capital-run figure. Runs of
+            # different types share one claim only through a verified cross-basis bridge (A8),
+            # and none is registered, so the two parts are reported apart and not netted.
+            observed = None
+            work.finding(
+                "Under Solvency II the market-consistent value in force "
+                f"{direction_word(vif[2])} by {ph(vif[2])}.",
+                items=vif,
+                kind="movement",
+                direction=direction(vif[2]),
+            )
+            work.finding(
+                f"The cost-of-capital proxy {direction_word(margin[2])} by {ph(margin[2])}.",
+                items=margin,
+                kind="movement",
+                direction=direction(margin[2]),
+            )
+            work.caveat(
+                "The own-funds proxy is the market-consistent value in force less the "
+                "cost-of-capital proxy, which come from valuation and capital runs. Without a "
+                "verified bridge between those runs its net movement is not reported, so the "
+                "premise of the question about own funds is not tested."
+            )
         if option == "provisions" and bel is not None and margin is not None:
             observed = bel[2]
             # Valuation and capital runs are different run types: one claim each (A8).

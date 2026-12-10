@@ -17,7 +17,7 @@ Facts are plain JSON in the graph state (`audit_facts`), so they survive a check
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import Any
 
 from avk_agents.governance.audit import AuditScope
@@ -207,17 +207,30 @@ def audit_scope(scope: Mapping[str, Any], facts: Mapping[str, Any]) -> AuditScop
     return AuditScope.model_validate(scope_fields(scope, facts))
 
 
-def scope_fields(scope: Mapping[str, Any], facts: Mapping[str, Any]) -> dict[str, Any]:
+def scope_fields(
+    scope: Mapping[str, Any],
+    facts: Mapping[str, Any],
+    cited_runs: Collection[str] | None = None,
+) -> dict[str, Any]:
     """The fields of `AuditScope`, from the thread scope and the collected facts (§8.6).
 
     One agent-built chain is audited per answer: when several were built (several products),
-    the AoC chain wins over a shock ladder, as A6 checks one chain per scope. The audit gate
-    passes these fields to the audit as a mapping when they do not validate, so the audit
-    reports an invalid scope instead of the node failing.
+    the AoC chain wins over a shock ladder, as A6 checks one chain per scope. With
+    `cited_runs` (the runs the draft's evidence uses), a chain none of whose runs is cited is
+    left out: its reproduction proofs say nothing about the answer, and A6 would otherwise
+    require the draft to use it. The audit gate passes these fields to the audit as a mapping
+    when they do not validate, so the audit reports an invalid scope instead of the node
+    failing.
     """
     run_ids = _roles(scope.get("run_ids", {}))
     chains: Mapping[str, Any] = facts.get("chains", {})
-    kind = "aoc" if "aoc" in chains else ("shock" if "shock" in chains else None)
+    cited = None if cited_runs is None else set(cited_runs)
+    usable = [
+        key
+        for key in ("aoc", "shock")
+        if key in chains and (cited is None or cited.intersection(chains[key].get("runs", ())))
+    ]
+    kind = usable[0] if usable else None
     chosen: Mapping[str, Any] = chains.get(kind, {}) if kind else {}
     officials: Mapping[str, str] = chosen.get("officials", {})
     run_ids.update(officials)

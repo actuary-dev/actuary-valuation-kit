@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from avk_agents.agents.gateway import FakeGateway, load_fixture
+from avk_agents.agents.text import evidence_ids
 from avk_agents.governance._language import lint_numbers
 from avk_agents.governance.answer_record import build_answer_record
 from avk_agents.governance.audit import audit
@@ -108,3 +109,40 @@ def test_committed_fixtures_are_current(tmp_path: Path, name: str) -> None:
     assert [
         (c["server"], c["tool"], c["arguments"], c["responses"]) for c in document["calls"]
     ] == committed
+
+
+VARIANTS = {
+    # A basis other than the headline: the chain's intermediate runs must carry the measure,
+    # and the chain is audited only when the draft cites it (A6).
+    "Why did the unit-linked best-estimate reserves increase?": ("ul.be_reserve",),
+    # Own funds net a valuation figure against a capital figure: with no verified cross-basis
+    # bridge the two parts are reported apart (A8), and the premise is left untested.
+    "Why did unit-linked own funds fall under Solvency II while the CSM rose under IFRS 17?": (
+        "ul.vif",
+        "capital.risk_margin_proxy",
+    ),
+    "How do the unit-linked technical provisions compare between Solvency II and IFRS 17?": (
+        "ul.mc_bel",
+    ),
+    "Why did the unit-linked SCR rise while the CSM fell?": ("capital.total",),
+    "Why did unit-linked reserves fall?": ("ul.total_reserve",),
+    "What drives the unit-linked reserve movement by portfolio?": ("ul.total_reserve",),
+}
+
+
+@pytest.mark.parametrize("question", list(VARIANTS))
+def test_question_variants_pass_the_real_audit(tmp_path: Path, question: str) -> None:
+    """Rephrasings and other measures reach the same audited release on the first attempt."""
+    outcome = asyncio.run(support.ask(support.runtime(tmp_path), question))
+    assert outcome.status == "answered", outcome.state.get("reason")
+    report = outcome.state["audit"]
+    assert report.verdict == "pass" and report.attempt == 1
+    evidence = outcome.state["evidence"]
+    queue = list(evidence_ids(outcome.state["draft"].markdown))
+    cited: set[str] = set()
+    while queue:
+        item = evidence[queue.pop()]
+        cited.add(item.measure)
+        queue.extend(item.provenance.parents)
+    assert set(VARIANTS[question]) <= cited
+    assert not lint_numbers(draft_text(outcome))

@@ -821,8 +821,18 @@ class DemoWorld:
             elif index == 0:
                 values = opening
             else:
+                # Each intermediate run moves every measure by the same share of its full
+                # movement as the total reserve has moved so far; the total itself is exact.
                 total += CHAIN_MOVES[(index - 1) % len(CHAIN_MOVES)]
-                values = {"ul.total_reserve": total}
+                share = (total - opening["ul.total_reserve"]) / (
+                    closing["ul.total_reserve"] - opening["ul.total_reserve"]
+                )
+                values = {
+                    key: opening[key] + share * (closing[key] - opening[key])
+                    for key in opening
+                    if key in closing
+                }
+                values["ul.total_reserve"] = total
             label = f"aoc-{index}-{name}"
             ref = _ref(
                 label, "Valuation", CLOSING_DATE, purpose=f"Chained analysis of change: {name}"

@@ -154,6 +154,31 @@ def _critic_fn(run: NodeRun, findings: Sequence[Finding]) -> Any:
     return critic
 
 
+def cited_runs(
+    draft: Draft, findings: Sequence[Finding], evidence: Mapping[str, EvidenceItem]
+) -> set[str]:
+    """The runs behind every item the draft uses, parents included (as the audit reads it)."""
+    used = set(draft.finding_ids)
+    queue = [
+        m.group(1) for text in (draft.markdown, *draft.caveats) for m in EVIDENCE.finditer(text)
+    ]
+    for finding in findings:
+        if finding.finding_id in used:
+            queue.extend(finding.evidence_ids)
+            queue.extend(m.group(1) for m in EVIDENCE.finditer(finding.statement))
+    seen: set[str] = set()
+    runs: set[str] = set()
+    while queue:
+        key = queue.pop()
+        item = evidence.get(key)
+        if key in seen or item is None:
+            continue
+        seen.add(key)
+        runs.update(item.provenance.run_ids)
+        queue.extend(item.provenance.parents)
+    return runs
+
+
 async def audit_gate(state: AnalysisState, runtime: Runtime[AgentRuntime]) -> dict[str, Any]:
     run = NodeRun(state, runtime, "audit_gate")
     rt = run.runtime
@@ -164,7 +189,9 @@ async def audit_gate(state: AnalysisState, runtime: Runtime[AgentRuntime]) -> di
     findings = attach_citations(current_findings(state))
     evidence = dict(rt.ledger.items(run.thread_id))
     passages = dict(rt.ledger.passages(run.thread_id))
-    fields = scope_fields(state.get("scope", {}), state.get("audit_facts", {}))
+    fields = scope_fields(
+        state.get("scope", {}), state.get("audit_facts", {}), cited_runs(draft, findings, evidence)
+    )
     try:
         scope: AuditScope | dict[str, Any] = AuditScope.model_validate(fields)
     except ValidationError:
