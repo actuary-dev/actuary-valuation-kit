@@ -200,10 +200,10 @@ class JobTicket(Frozen):
     state: JobState
     deduplicated: bool  # True when an identical spec already ran
     estimate: CostEstimate
-    # WP3 (additive): the hash an approval token must be bound to (issue_approval), and the
-    # job kind, so a client can ask for the right approval and the right result tool.
+    # WP3 (additive): the request digest to approve (interfaces.md 5.2, issue_approval) and
+    # the job kind, so a client asks for the right result tool. None when not reported.
     spec_sha256: str | None = None
-    kind: Literal["run", "cohort", "shock_ladder", "aoc"] = "run"
+    kind: Literal["run", "cohort", "shock_ladder", "aoc"] | None = None
 
 
 class JobStatus(Frozen):
