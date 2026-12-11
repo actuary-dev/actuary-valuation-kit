@@ -76,7 +76,7 @@
   --list-width: 300px;
 }
 
-:root[data-theme="dark"] {
+:root[data-theme="dark"], :root[data-system-theme="dark"]:not([data-theme="light"]) {
   color-scheme: dark;
   --bg: #0e1514;
   --bg-dot: #1f2c2a;

@@ -16,8 +16,10 @@ export function useConnection() {
   const identity = usePreferences((state) => state.identity);
   return useQuery({
     queryKey: ["connection", identity.user, identity.role],
-    queryFn: () => selectBackend(createHttpClient(identity), () => demoClient(identity),
-      import.meta.env.VITE_MOCK === "1" || import.meta.env.MODE === "showcase"),
+    queryFn: async () => {
+      if (import.meta.env.MODE === "showcase") return { mode: "demo" as const, api: await demoClient(identity) };
+      return selectBackend(createHttpClient(identity), () => demoClient(identity), import.meta.env.VITE_MOCK === "1");
+    },
     staleTime: Infinity,
     retry: false,
   });

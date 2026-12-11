@@ -91,7 +91,8 @@ files and the workspace to the service account. Preserve the keys in an encrypte
 Replacing the signing key invalidates outstanding tokens. Replacing the pseudonym key changes
 the identifiers produced by subsequent redaction.
 
-Set `AVK_AGENTS_MODEL_PROVIDER=offline` for deterministic demo and evaluation work, including
+The runtime defaults to offline when `ANTHROPIC_API_KEY` is absent. Set
+`AVK_AGENTS_MODEL_PROVIDER=offline` for deterministic demo and evaluation work, including
 when the environment already has a provider key. For an authorised live run, set the provider
 to `anthropic` and inject `ANTHROPIC_API_KEY` into the process at runtime. Keep the key in a
 secret store or a restricted environment file outside the checkout. The Docker images and base
@@ -213,3 +214,37 @@ compares with the saved demo under the engine parity policy. Run the agent check
 Use `--planted-books` when running the engine-backed driver evaluation and keep the shared lock
 configured. Retain the report with the release evidence. Index the upgraded revision and warm
 the kernels before switching the service to the new build.
+
+### Refresh the milestone evidence
+
+After reviewing an evaluation report for inclusion in the repository, save it as
+`evals/reports/latest.json`. From `agentic/`, regenerate and check the Markdown together with
+the report. The check compares the generated text against the saved JSON and runs in agent CI.
+
+```sh
+uv run python scripts/evidence_report.py
+uv run python scripts/evidence_report.py --check
+```
+
+The [M1–M3 evidence](m1-m3-evidence.md) records the report revision, collection time, measured
+results and outstanding criteria. Keep reviewer sign-offs, governance decisions and results
+from successive releases with the release records.
+
+## Prepare the single-file showcase
+
+From `agentic/web/`, build and test the HTML on the installed Chrome. In PowerShell, set
+`$env:PLAYWRIGHT_CHANNEL = 'chrome'` before running `npm run test:showcase`.
+
+```sh
+npm ci
+npm run build:showcase
+PLAYWRIGHT_CHANNEL=chrome npm run test:showcase
+```
+
+Open `dist-showcase/index.html` from disk or use it as the claude.ai showcase page. Keep the
+HTML as a single build artifact. It bundles the recorded invented demo threads, fonts, styles
+and scripts, and runs fully inside the frame. The host can set `data-theme="light"` or
+`data-theme="dark"` on `<html>`. Otherwise the page follows the visitor's colour preference.
+The JSON controls offer a Copy button and show selectable text when clipboard access is blocked.
+The browser spec checks both themes, zero network requests, and the artifact limits of under
+16 MiB and fewer than 300 distinct `data:` URIs. Leave `dist-showcase/` out of version control.

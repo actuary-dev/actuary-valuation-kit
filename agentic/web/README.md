@@ -13,11 +13,12 @@ the current page session.
 ## Checks and builds
 
 - `npm run typecheck` and `npm test` check the client, renderer links and demo records.
-- `npx playwright install chromium` and `npm run test:browser` exercise the demo.
-  The browser suite saves screenshots under `screenshots/`.
+- `npm run test:browser` exercises the demo in a browser. Set `PLAYWRIGHT_CHANNEL=chrome`
+  to use installed Chrome. The browser suite saves screenshots under `screenshots/`.
 - `npm run build` writes the package assets to `../src/avk_agents/service/static/`.
 - `npm run build:showcase` writes `dist-showcase/index.html` with bundled fonts,
-  styles, scripts and forced demo mode. Open it directly from disk.
+  styles, scripts and forced demo mode. Open it directly from disk. Run `npm run test:showcase`
+  with installed Chrome after building it to check the walkthroughs, sandbox and themes.
 
 The fixtures are recordings of the live service. `web/scripts/record_fixtures.py`
 runs the service in process on the demo workspace that `avk-agents demo init`
