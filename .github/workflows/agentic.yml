@@ -1,0 +1,83 @@
+name: Agent layer checks
+
+on:
+  pull_request:
+    paths:
+      - "agentic/**"
+      - ".github/workflows/agentic.yml"
+  push:
+    paths:
+      - "agentic/**"
+      - ".github/workflows/agentic.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agentic-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: agentic
+    env:
+      FASTMCP_CHECK_FOR_UPDATES: "off"
+      AVK_AGENTS_MODEL_PROVIDER: offline
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Rebaseline uses the last commit that changed src/, even on an agent-only PR.
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.19"
+          python-version: "3.14"
+          enable-cache: true
+          cache-dependency-glob: |
+            agentic/uv.lock
+            pyproject.toml
+            src/avk/**
+      - run: uv sync --locked
+      - run: |
+          uv run ruff check .
+          uv run ruff format --check .
+          uv run mypy
+          uv run lint-imports
+      - run: uv run pytest -q -m "not engine and not live_model"
+      - name: Check the engine baseline
+        # Part A inherits a Windows/CRLF reference. Allow only its known differences on Linux.
+        run: |
+          if output=$(uv run python scripts/rebaseline.py --check); then
+            printf '%s\n' "$output"
+          else
+            status=$?
+            printf '%s\n' "$output"
+            expected='soft  kernel_identities: none recorded for machine x86_64; run scripts/rebaseline\.py on it to record them|soft  wheel_sha256: [a-f0-9]{64} \(windows, crlf sources\) -> [a-f0-9]{64} \(linux, lf sources\)|baseline differs: run scripts/rebaseline\.py to record it'
+            if [[ "$status" != 1 ]] ||
+               ! grep -Fxq 'baseline differs: run scripts/rebaseline.py to record it' <<< "$output" ||
+               ! grep -Eq '^soft  (kernel_identities|wheel_sha256): ' <<< "$output" ||
+               grep -Exvq "$expected" <<< "$output"; then
+              exit "$status"
+            fi
+            recorded_commit=$(uv run python -c 'from avk_agents.catalog.engine_build import BASELINE; print(BASELINE.source_commit)')
+            [[ $(git log -1 --format=%H -- ../src) == "$recorded_commit" ]]
+            printf '%s\n' '::notice::Engine baseline differs only by the recorded platform and wheel line endings.'
+          fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: agentic/web/package-lock.json
+      - name: Check and build the console
+        working-directory: agentic/web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npm test
+          npm run build
