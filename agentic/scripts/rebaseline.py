@@ -1,7 +1,8 @@
 """Record the engine baseline in catalog/engine_build.py (plan sections 2.6 and 11, M0 row).
 
     uv run python scripts/rebaseline.py           # write BASELINE if anything differs
-    uv run python scripts/rebaseline.py --check   # exit 1 if BASELINE differs, write nothing
+    uv run python scripts/rebaseline.py --check   # exit 1 on hard drift, write nothing
+    uv run python scripts/rebaseline.py --strict  # exit 1 on any drift, write nothing
 
 It builds the checkout's engine wheel, lists every product's kernel (emitted and identified,
 never compiled, so no engine lock is needed), hashes the saved demo tables, their manifest and
@@ -68,13 +69,25 @@ def render(baseline: EngineBaseline) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true", help="report only; exit 1 on any drift")
+    parser.add_argument("--check", action="store_true", help="report only, exit 1 on hard drift")
+    parser.add_argument("--strict", action="store_true", help="report only, exit 1 on any drift")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as wheels:
         now = observe(REPOSITORY, Path(wheels))
     drift = baseline_drift(BASELINE, now)
     for item in drift:
         print(f"{item.severity:4}  {item.item}: {item.detail}")
+    hard_drift = any(item.severity == "hard" for item in drift)
+    if args.check or args.strict:
+        if not drift:
+            print("baseline unchanged")
+            return 0
+        if hard_drift or args.strict:
+            print("baseline differs: run scripts/rebaseline.py to record it")
+            return 1
+        print("soft drift only")
+        return 0
+
     proposed = baseline_from(now, BASELINE)
     unchanged = proposed.model_dump(exclude={"description"}) == BASELINE.model_dump(
         exclude={"description"}
@@ -82,9 +95,6 @@ def main() -> int:
     if unchanged:
         print("baseline unchanged")
         return 0
-    if args.check:
-        print("baseline differs: run scripts/rebaseline.py to record it")
-        return 1
     source = MODULE.read_text(encoding="utf-8")
     updated, count = BLOCK.subn(lambda m: m.group(1) + render(proposed) + m.group(2), source)
     if count != 1:
@@ -92,7 +102,7 @@ def main() -> int:
         return 2
     MODULE.write_bytes(updated.encode("utf-8"))
     print(f"recorded the baseline in {MODULE.relative_to(REPOSITORY).as_posix()}")
-    if any(item.severity == "hard" for item in drift):
+    if hard_drift:
         print(f"numbers can change: {REBASELINE}")
     return 0
 

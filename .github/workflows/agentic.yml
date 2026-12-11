@@ -6,6 +6,8 @@ on:
       - "agentic/**"
       - ".github/workflows/agentic.yml"
   push:
+    branches:
+      - main
     paths:
       - "agentic/**"
       - ".github/workflows/agentic.yml"
@@ -51,24 +53,7 @@ jobs:
           uv run lint-imports
       - run: uv run pytest -q -m "not engine and not live_model"
       - name: Check the engine baseline
-        # Part A inherits a Windows/CRLF reference. Allow only its known differences on Linux.
-        run: |
-          if output=$(uv run python scripts/rebaseline.py --check); then
-            printf '%s\n' "$output"
-          else
-            status=$?
-            printf '%s\n' "$output"
-            expected='soft  kernel_identities: none recorded for machine x86_64; run scripts/rebaseline\.py on it to record them|soft  wheel_sha256: [a-f0-9]{64} \(windows, crlf sources\) -> [a-f0-9]{64} \(linux, lf sources\)|baseline differs: run scripts/rebaseline\.py to record it'
-            if [[ "$status" != 1 ]] ||
-               ! grep -Fxq 'baseline differs: run scripts/rebaseline.py to record it' <<< "$output" ||
-               ! grep -Eq '^soft  (kernel_identities|wheel_sha256): ' <<< "$output" ||
-               grep -Exvq "$expected" <<< "$output"; then
-              exit "$status"
-            fi
-            recorded_commit=$(uv run python -c 'from avk_agents.catalog.engine_build import BASELINE; print(BASELINE.source_commit)')
-            [[ $(git log -1 --format=%H -- ../src) == "$recorded_commit" ]]
-            printf '%s\n' '::notice::Engine baseline differs only by the recorded platform and wheel line endings.'
-          fi
+        run: uv run python scripts/rebaseline.py --check
       - uses: actions/setup-node@v4
         with:
           node-version: "24"

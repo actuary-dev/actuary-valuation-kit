@@ -24,7 +24,7 @@ src/avk_agents/
   agents/       M1 placeholder; may reach data and compute only through MCP
 scripts/reproduce_demo.py   re-run the saved demo through the engine, compare under parity,
                             close roll-forwards and identities, render the evidence section
-scripts/rebaseline.py       record the engine baseline in catalog/engine_build.py (--check)
+scripts/rebaseline.py       record or check the engine baseline in catalog/engine_build.py
 docs/m0-evidence.md         exit criteria, baseline, reproduction results, engine findings
 ```
 
@@ -49,7 +49,9 @@ PR #5, phase 3 (eleven products) and the Valuation Studio merged.
 
 A different wheel, version, source tree or installed build only raises
 `EngineBaselineWarning`. `uv run python scripts/rebaseline.py --check` reports every difference
-and writes nothing; without `--check` it records the baseline, and a second run changes nothing.
+and exits 1 only on hard drift. Soft drift alone prints a notice and exits 0. Use `--strict`
+to exit 1 on any drift. Both checks are read-only. Run the script without flags to record the
+baseline. A second write-mode run with the same inputs leaves the recorded baseline intact.
 
 The engine is installed from `..` as a wheel, so changes to the engine source are not picked up
 until you reinstall it:
