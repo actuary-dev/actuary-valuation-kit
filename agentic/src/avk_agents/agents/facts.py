@@ -37,6 +37,7 @@ LISTS = (
     "lineage_groups",
     "cross_basis_pairs",
     "model_change_pairs",
+    "counterfactual_run_ids",
 )
 MAPS = (
     "driver_ranks",
@@ -268,6 +269,7 @@ def scope_fields(
         "driver_ranks": dict(facts.get("driver_ranks", {})),
         "reproduction_kind": kind,
         "chain_run_ids": chain_runs,
+        "counterfactual_run_ids": frozenset(facts.get("counterfactual_run_ids", ())),
         "reproduction_pairs": pairs,
         "reproduction": tuple({"candidate": c, "official": o, "verdict": v} for c, o, v in proofs),
         "closure": {key: dict(proof) for key, proof in facts.get("closure", {}).items()},

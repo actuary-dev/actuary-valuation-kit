@@ -304,6 +304,8 @@ async def asym_counterfactual(work: Work) -> None:
     if official is not None:
         # Materialised from the same template with one stated parameter override (A8).
         work.fact(lineage([official, *runs]))
+    # Reviewer-approved override runs: they reproduce no official run, by design (A6).
+    work.fact({"counterfactual_run_ids": runs, "allowed_run_ids": runs})
     values: list[EvidenceItem] = []
     for run_id in (minus, plus):
         comparison: ComparisonResult = await work.data(

@@ -70,6 +70,9 @@ class AuditScope(Frozen):
     driver_ranks: dict[str, int] = {}
     reproduction_kind: Literal["aoc", "shock"] | None = None
     chain_run_ids: tuple[RunId, ...] = ()
+    # Runs of an approved override counterfactual (a stated parameter override on an official
+    # template): they reproduce no official run by design and belong to no audited chain (A6).
+    counterfactual_run_ids: frozenset[RunId] = frozenset()
     reproduction_pairs: tuple[tuple[RunId, RunId], ...] = ()
     reproduction: tuple[ReproductionProof, ...] = ()
     closure: dict[str, ClosureProof] = {}
@@ -436,9 +439,13 @@ def _check_a6(
         key for key in used if isinstance(run := runs.get(key), RunRef) and run.parent_run_ids
     }
     chain = scope.chain_run_ids
+    counterfactual = scope.counterfactual_run_ids
+    children -= counterfactual - set(chain)
     required = set(scope.reproduction_pairs)
     proofs = {(proof.candidate, proof.official): proof.verdict for proof in scope.reproduction}
     errors: list[str] = []
+    if counterfactual & set(chain):
+        errors.append("chain provenance")
     if kind is None:
         if children or chain or required or proofs:
             errors.append("chain provenance")

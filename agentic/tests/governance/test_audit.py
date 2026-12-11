@@ -276,3 +276,38 @@ def test_deduplicated_endpoints_reproduce_by_identity() -> None:
     )
     report = asyncio.run(audit(*args, loose))
     assert any(check.check == "A6" and not check.passed for check in report.checks)
+
+
+def test_counterfactual_children_need_a_declaration() -> None:
+    """A run with a parent is part of the audited chain, unless the facts declare it a run
+    of an approved override counterfactual, which reproduces no official run by design. A
+    declared counterfactual run may not also stand in the chain."""
+    case = clean_case()
+    opening, closing = case.scope.run_ids["opening"], case.scope.run_ids["closing"]
+    run = case.verifier.runs[closing].model_copy(update={"parent_run_ids": (opening,)})
+    verifier = replace(case.verifier, runs={**case.verifier.runs, closing: run})
+    current = next(item for item in case.evidence.values() if item.label == "Closing reserve")
+    draft = Draft(
+        markdown="Without the floor the reserve was {{E:" + current.evidence_id + "|money}}."
+    )
+    args = (draft, (), case.evidence, case.passages, verifier)
+    assert any(
+        check.check == "A6" and not check.passed
+        for check in asyncio.run(audit(*args, case.scope)).checks
+    )
+    declared = case.scope.model_copy(update={"counterfactual_run_ids": frozenset({closing})})
+    report = asyncio.run(audit(*args, declared))
+    assert report.verdict == "pass", report
+    in_chain = declared.model_copy(
+        update={
+            "run_ids": {"official_base": opening},
+            "reproduction_kind": "shock",
+            "chain_run_ids": (closing,),
+            "reproduction_pairs": ((closing, opening),),
+            "reproduction": (
+                ReproductionProof(candidate=closing, official=opening, verdict="bitwise"),
+            ),
+        }
+    )
+    failure = asyncio.run(audit(*args, in_chain))
+    assert any(check.check == "A6" and not check.passed for check in failure.checks)

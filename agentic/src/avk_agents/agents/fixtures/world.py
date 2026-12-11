@@ -882,10 +882,17 @@ class DemoWorld:
         base = valuation_values(VALUATION_LEAVES["closing"])
         shocks = ((0.0,) if ladder.include_base else ()) + tuple(ladder.magnitudes)
         floor = not any("floor" in key for key in ladder.base.parameter_overrides)
-        refs = []
+        refs: list[RunRef] = []
         for shock in shocks:
             label = f"ladder-{ladder.risk}-{shock:+.4f}" + ("" if floor else "-nofloor")
-            ref = _ref(label, "Valuation", CLOSING_DATE, purpose=f"Shock ladder point {shock:+.4f}")
+            # As the engine plans a ladder, each shocked point is a child of the base point.
+            ref = _ref(
+                label,
+                "Valuation",
+                CLOSING_DATE,
+                parents=(refs[0].run_id,) if refs else (),
+                purpose=f"Shock ladder point {shock:+.4f}",
+            )
             values = ladder_values(base, shock, floor=floor)
             self.pending[ref.run_id] = WorldRun(label, ref, "ladder", values)
             refs.append(ref)
