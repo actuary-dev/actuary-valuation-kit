@@ -53,15 +53,20 @@ def _resolve(argument: Any) -> Any:
         return _value(argument)
     if isinstance(argument, (list, tuple)):
         return type(argument)(_resolve(a) for a in argument)
+    if isinstance(argument, Mapping):
+        return {key: _resolve(value) for key, value in argument.items()}
     return argument
 
 
 def _describe(argument: Any) -> Any:
-    """Arguments as canonical JSON: evidence by id, sequences as lists."""
+    """Arguments as canonical JSON: evidence by id, sequences as lists, named amounts as maps
+    (the two sides of `crossbasis.bridge`)."""
     if isinstance(argument, EvidenceItem):
         return {"evidence_id": argument.evidence_id}
     if isinstance(argument, (list, tuple)):
         return [_describe(a) for a in argument]
+    if isinstance(argument, Mapping):
+        return {str(key): _describe(value) for key, value in argument.items()}
     return argument
 
 
@@ -70,6 +75,8 @@ def _evidence(argument: Any) -> list[EvidenceItem]:
         return [argument]
     if isinstance(argument, (list, tuple)):
         return [item for a in argument for item in _evidence(a)]
+    if isinstance(argument, Mapping):
+        return [item for value in argument.values() for item in _evidence(value)]
     return []
 
 

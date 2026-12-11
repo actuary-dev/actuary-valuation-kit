@@ -89,6 +89,11 @@ class Work:
         return await self.call(ENGINE, tool, **arguments)
 
     async def docs(self, tool: str, **arguments: Any) -> Any:
+        """A methodology-docs call; a search is pinned to the runs' commit (`docs_commit`)."""
+        if tool == "search_methodology" and arguments.get("commit") is None:
+            arguments.pop("commit", None)
+            if (pinned := self.docs_commit()) is not None:
+                arguments["commit"] = pinned
         return await self.call(DOCS, tool, **arguments)
 
     # Scope and evidence -------------------------------------------------------------------
@@ -97,6 +102,20 @@ class Work:
         """The run id for one of the task's input roles, e.g. "opening" -> opening valuation."""
         role = self.task.inputs.get(name, name)
         return self.scope.get("run_ids", {}).get(f"{self.product}:{role}")
+
+    def docs_commit(self) -> str | None:
+        """The engine commit of this product's runs in scope, when they share one.
+
+        A10 accepts a versioned methodology passage only at the source revision of the runs it
+        explains, so the methodology search is pinned to it rather than to the checkout's HEAD.
+        """
+        commits = self.scope.get("commits", {})
+        found = {
+            commits[run]
+            for key, run in self.scope.get("run_ids", {}).items()
+            if key.startswith(f"{self.product}:") and run in commits
+        }
+        return found.pop() if len(found) == 1 else None
 
     def date(self, name: str) -> str | None:
         role = self.task.inputs.get(name, name)

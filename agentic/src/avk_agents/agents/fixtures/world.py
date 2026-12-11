@@ -1069,6 +1069,8 @@ class DemoWorld:
 def _flatten(argument: Any) -> list[Any]:
     if isinstance(argument, (list, tuple)):
         return [value for part in argument for value in _flatten(part)]
+    if isinstance(argument, Mapping):
+        return [value for part in argument.values() for value in _flatten(part)]
     return [argument]
 
 
@@ -1077,6 +1079,8 @@ def _describe(argument: Any) -> Any:
         return {"evidence_id": argument.evidence_id}
     if isinstance(argument, (list, tuple)):
         return [_describe(a) for a in argument]
+    if isinstance(argument, Mapping):
+        return {str(key): _describe(value) for key, value in argument.items()}
     return argument
 
 
@@ -1100,6 +1104,8 @@ def _value_of(argument: Any) -> Any:
         return argument.value
     if isinstance(argument, (list, tuple)):
         return [_value_of(part) for part in argument]
+    if isinstance(argument, Mapping):
+        return {key: _value_of(part) for key, part in argument.items()}
     return argument
 
 
@@ -1315,7 +1321,46 @@ def _kink(
     return [item]
 
 
+def _bridge(
+    world: DemoWorld, items: list[EvidenceItem], params: dict[str, Any]
+) -> list[EvidenceItem]:
+    """`crossbasis.bridge` with explicit labels: IFRS 17 items, then Solvency II items."""
+    labels = list(params["labels"])
+    split = int(params["split_at"])
+    arguments: dict[str, Any] = {
+        "items_a": dict(zip(labels[:split], items[:split], strict=True)),
+        "items_b": dict(zip(labels[split:], items[split:], strict=True)),
+    }
+    raw = raw_result("crossbasis.bridge", arguments)
+    out: list[EvidenceItem] = []
+    for index, line in enumerate(raw):
+        for basis, regime in (("ifrs", "IFRS 17"), ("sii", "Solvency II")):
+            if getattr(line, basis) is None:
+                continue
+            item, _ = world.derived(
+                "crossbasis.bridge",
+                arguments,
+                label=f"{line.line}, {regime} side of the cross-basis bridge",
+                unit=items[0].unit,
+                sign="signed_movement",
+                select=_field_of_row(index, basis),
+                filters={"step": line.line, "basis": basis},
+                measure="crossbasis.bridge",
+            )
+            out.append(item)
+    return out
+
+
+def _field_of_row(index: int, name: str) -> Callable[[Any], float | None]:
+    def pick(result: Any) -> float | None:
+        value = getattr(result[index], name)
+        return None if value is None else float(value)
+
+    return pick
+
+
 ANALYTIC_ADAPTERS: dict[str, Adapter] = {
+    "crossbasis.bridge": _bridge,
     "attribution.delta": _delta,
     "attribution.pct_change": _pct,
     "identities.check_sum": _check_sum,

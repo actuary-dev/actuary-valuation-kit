@@ -133,6 +133,13 @@ def _official_only(runs: Sequence[AnyRun], officials: set[str] | None) -> list[A
     return kept
 
 
+def _record_commit(commits: dict[str, str], *runs: AnyRun | None) -> None:
+    """The engine commit of each chosen run: methodology is cited at it (A10)."""
+    for found in runs:
+        if isinstance(found, RunRef) and found.engine_commit:
+            commits[found.run_id] = found.engine_commit
+
+
 async def scope_resolver(state: AnalysisState, runtime: Runtime[AgentRuntime]) -> dict[str, Any]:
     run = NodeRun(state, runtime, "scope_resolver")
     ctx = run.tools()
@@ -157,6 +164,7 @@ async def scope_resolver(state: AnalysisState, runtime: Runtime[AgentRuntime]) -
         run_ids: dict[str, str] = dict(scope.get("run_ids", {}))
         dates: dict[str, str] = dict(scope.get("dates", {}))
         cases: dict[str, list[str]] = dict(scope.get("cases", {}))
+        commits: dict[str, str] = dict(scope.get("commits", {}))
         notes = list(scope.get("notes", []))
         for product in products:
             for run_type, role in needs:
@@ -180,6 +188,7 @@ async def scope_resolver(state: AnalysisState, runtime: Runtime[AgentRuntime]) -
                             run_ids[f"{product}:closing_valuation"] = saved[0].run_id
                         continue
                     run_ids[f"{product}:closing_{role}"] = closing.run_id
+                    _record_commit(commits, closing, opening)
                     dates[f"{product}:closing_{role}"] = closing.valuation_date.isoformat()
                     if role == "capital":
                         run_ids[f"{product}:capital"] = closing.run_id
@@ -193,6 +202,7 @@ async def scope_resolver(state: AnalysisState, runtime: Runtime[AgentRuntime]) -
                     if chosen is None:
                         continue
                     run_ids[f"{product}:{role}"] = chosen.run_id
+                    _record_commit(commits, chosen)
                     if isinstance(chosen, RunRef):
                         dates[f"{product}:{role}"] = chosen.valuation_date.isoformat()
                     cases[f"{product}:{role}"] = list(chosen.cases)
@@ -205,6 +215,7 @@ async def scope_resolver(state: AnalysisState, runtime: Runtime[AgentRuntime]) -
     scope["run_ids"] = run_ids
     scope["dates"] = dates
     scope["cases"] = cases
+    scope["commits"] = commits
     scope["notes"] = list(dict.fromkeys(notes))
     run.emit("scope", "runs resolved", {"scope": dict(scope)})
     return run.update(scope=scope)

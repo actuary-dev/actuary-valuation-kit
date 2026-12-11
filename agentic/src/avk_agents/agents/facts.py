@@ -7,7 +7,8 @@ trusted tool results, never from model output. Facts are collected in two places
   from `attribution.rank_drivers` (tied drivers get no rank), closure proofs from
   `identities.check_sum`, `attribution.sequential` and `get_rollforward`, cell sizes and
   variant names from `attribute_movement`, a shared template lineage for runs `compare_runs`
-  reports comparable, AoC step names, and the runs a completed job produced;
+  reports comparable, AoC step names, the runs a completed job produced, and the runs a
+  `crossbasis.bridge` reconciles on both bases;
 - a recipe adds what only it knows (`Work.fact`): an AoC chain or shock ladder, its official
   endpoints and their parity verdicts, and the lineage of runs built from a template.
 
@@ -166,6 +167,15 @@ def _analytic(result: AnalyticResult, arguments: Mapping[str, Any]) -> Facts:
             if name in by_name:
                 ranks[by_name[name]] = int(rank)
         return {"driver_ranks": ranks}
+    if result.function == "crossbasis.bridge":
+        # A bridge that reconciles each basis on its own terms (an unexplained row on both
+        # sides, so nothing is hidden) identifies the runs it spans as one cross-basis set:
+        # A8 then accepts a claim across those run types, and only across those runs.
+        sides = {_filters(i, "basis") for i in items if _filters(i, "step") == "Unexplained"}
+        if not {"ifrs", "sii"} <= sides:
+            return {}
+        runs = sorted({run for item in items for run in item.provenance.run_ids})
+        return {"cross_basis_pairs": [[a, b] for n, a in enumerate(runs) for b in runs[n + 1 :]]}
     return {}
 
 

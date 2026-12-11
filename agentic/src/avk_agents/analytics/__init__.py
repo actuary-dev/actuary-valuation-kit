@@ -6,6 +6,7 @@ them all in `registry.ANALYTICS` with the tolerance class of their result.
 
 from avk_agents.analytics import (
     attribution,
+    crossbasis,
     floors,
     identities,
     parity_bridge,
@@ -20,6 +21,7 @@ __all__ = [
     "AnalyticSpec",
     "analytic",
     "attribution",
+    "crossbasis",
     "floors",
     "identities",
     "parity_bridge",

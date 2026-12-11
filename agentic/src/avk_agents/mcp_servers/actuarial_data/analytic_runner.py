@@ -103,6 +103,14 @@ def _labels(raw: Any, items: Sequence[EvidenceItem], outputs: dict[str, Any]) ->
         labels["bite"] = _Label({}, f"Reserve held back by the floors ({source.label})")
     elif isinstance(raw, Kink):
         labels["shock"] = _Label({}, f"Shock where the slope of {source.label} changes most")
+    elif isinstance(raw, tuple) and raw and isinstance(raw[0], crossbasis.CrossBasisRow):
+        for line in raw:
+            for basis, regime in (("ifrs", "IFRS 17"), ("sii", "Solvency II")):
+                if getattr(line, basis) is not None:
+                    labels[f"{line.line}.{basis}"] = _Label(
+                        {"step": line.line, "basis": basis},
+                        f"{line.line}, {regime} side of the cross-basis bridge",
+                    )
     return labels
 
 

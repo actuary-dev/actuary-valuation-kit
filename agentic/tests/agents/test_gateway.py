@@ -23,6 +23,7 @@ from avk_agents.agents.gateway import (
     model_view,
 )
 from avk_agents.agents.runtime import Budget, BudgetExhausted
+from avk_agents.agents.specialists.cross_basis import csm_steps
 from avk_agents.agents.verifier import GatewayVerifier
 from avk_agents.schemas.docs import Passage
 from avk_agents.schemas.provenance import RunRef
@@ -202,3 +203,45 @@ def test_gateway_verifier_reissues_the_producing_call(tmp_path: Path) -> None:
     assert asyncio.run(verifier.run_ref("run_" + "0" * 16)) is None
     unknown = asyncio.run(GatewayVerifier(gateway).refetch(row.a))
     assert isinstance(unknown, ToolError) and unknown.code == "not_found"
+
+
+def test_bridge_facts_pair_only_the_runs_it_reconciles() -> None:
+    """A bridge with an unexplained row on both bases lets A8 accept claims across its runs."""
+    world = DemoWorld()
+    ifrs, cap_a, cap_b = (run_id(n) for n in ("ifrs-closing", "capital-opening", "capital-closing"))
+    waterfall = world.get_rollforward(ifrs, "csm", ["Product"])
+    assert not isinstance(waterfall, ToolError)
+    steps = csm_steps(list(waterfall.steps))
+    totals = [world.get_measure(run, "capital.total") for run in (cap_a, cap_b)]
+    assert all(isinstance(t, list) for t in totals)
+    opening, closing = (t[0] for t in totals if isinstance(t, list))
+    items = [steps["opening"], steps["release"], steps["closing"], opening, closing]
+    arguments: dict[str, Any] = {
+        "function": "crossbasis.bridge",
+        "evidence_ids": [i.evidence_id for i in items],
+        "params": {
+            "labels": ["opening", "release", "closing", "opening", "closing"],
+            "split_at": 3,
+        },
+    }
+    result = world.run_analytic(**arguments)
+    assert not isinstance(result, ToolError)
+    rows = {(i.filters["step"], i.filters["basis"]): i.value for i in result.evidence}
+    # IFRS 17: the CSM moves by -400,000 and only the release (-13,600,000) is mapped, so
+    # -400,000 - (-13,600,000) = 13,200,000 is unexplained. Solvency II: 31,000,000 less
+    # 27,950,000 = 3,050,000 with no line mapped, all of it unexplained.
+    assert rows[("Unexplained", "ifrs")] == 13_200_000.0
+    assert rows[("Unexplained", "sii")] == 3_050_000.0
+    a, b, c = sorted({ifrs, cap_a, cap_b})
+    assert from_result("run_analytic", arguments, result) == {
+        "cross_basis_pairs": [[a, b], [a, c], [b, c]]
+    }
+    # Without the closing capital the Solvency II side has no unexplained row: no pair.
+    partial = {
+        **arguments,
+        "evidence_ids": arguments["evidence_ids"][:4],
+        "params": {"labels": ["opening", "release", "closing", "opening"], "split_at": 3},
+    }
+    result = world.run_analytic(**partial)
+    assert not isinstance(result, ToolError)
+    assert from_result("run_analytic", partial, result) == {}

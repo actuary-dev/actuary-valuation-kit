@@ -116,5 +116,9 @@ def test_saved_bridge_is_readable_via_the_tool(tmp_path: Path, saved_store: Save
     assert "Unexplained" in {row[0] for row in table.rows}
     bridge = service.cache.read_table(table_item)
     assert bridge.filter(pl.col("line") == "Unexplained")["sii"][0] == 0.0
-    residual = next(item for item in result.evidence if item.label.endswith("Unexplained.sii"))
+    residual = next(
+        item
+        for item in result.evidence
+        if item.filters.get("step") == "Unexplained" and item.filters.get("basis") == "sii"
+    )
     assert residual.value == 0.0
