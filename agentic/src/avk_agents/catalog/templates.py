@@ -346,9 +346,11 @@ def _demo_run_files(
 ) -> dict[str, Path]:
     """Write opening.json and closing.json beside the demo book; return their paths.
 
-    The closing valuation rolls the policy data forward to the closing date and applies the
-    closing basis (an interest shift and a lapse multiplier). A planted-driver book (plan 14)
-    keeps exactly one of the three changes; `name` keeps its files apart.
+    The closing valuation is at the closing date, with the policy data rolled forward to it,
+    and applies the closing basis (an interest shift and a lapse multiplier). A planted-driver
+    book (plan 14) keeps one of these changes: without `roll_forward` both valuations are at the
+    opening date on the opening policy data (a same-date restatement under a changed basis).
+    `name` keeps its files apart.
     """
     valuation = json.loads((folder / "valuation.json").read_bytes())
     rollforward = json.loads((folder / "rollforward.json").read_bytes())
@@ -377,14 +379,16 @@ def _demo_run_files(
         target = content["Inputs"]["Replace"]
         for table, value in list(target.items()):
             target[table] = _location(_path(value, folder), value)
+        # The engine requires the policy data's valuation date to be the run's: a book that
+        # does not roll its data forward values both runs at the opening date.
+        rolled = kind == "closing" and roll_forward
+        content["Valuation_Date"] = (rollforward if rolled else opening)["Valuation_Date"]
         if kind == "opening" or not roll_forward:
-            content["Valuation_Date"] = opening["Valuation_Date"]
             for table in policy_tables:
                 target[table] = _location(
                     _path(opening["Policy_Data"][table], folder), replace.get(table)
                 )
         else:
-            content["Valuation_Date"] = rollforward["Valuation_Date"]
             for table in policy_tables:
                 target[table] = _location(_path(closing_replace[table], folder), replace.get(table))
         if kind == "closing" and interest_shift:

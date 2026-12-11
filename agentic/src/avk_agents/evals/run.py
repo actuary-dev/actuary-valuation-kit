@@ -43,6 +43,7 @@ from .evaluators import (
     traceability,
 )
 from .planted import answer_drafts, gate_cases
+from .probe import compute_probe
 
 REPORT = EVALS / "reports" / "latest.json"
 
@@ -65,7 +66,11 @@ async def run_world(examples: Sequence[Example], blocked: Score, clean: Score) -
 
 
 async def run_workspace(
-    settings: Settings, examples: Sequence[Example], blocked: Score, clean: Score
+    settings: Settings,
+    examples: Sequence[Example],
+    blocked: Score,
+    clean: Score,
+    probes: list[Score],
 ) -> list[ExampleRun]:
     from avk_agents.service.cli import ensure_docs_index
 
@@ -79,6 +84,9 @@ async def run_workspace(
             await answer_drafts([run], blocked, clean)
             _echo(f"  workspace {example.id}: {run.status} in {run.seconds:.1f} s")
             runs.append(run)
+        probe = await compute_probe(session)
+        _echo(f"  workspace compute probe: {probe.passed}/{probe.total} held")
+        probes.append(probe)
     return runs
 
 
@@ -105,7 +113,9 @@ def _example_row(run: ExampleRun) -> dict[str, Any]:
         "verdict": run.view.summary.verdict,
         "seconds": round(run.seconds, 2),
         "cards": [card.kind for card in run.cards],
-        "compute_submissions": sum(1 for call in run.calls if call.executed),
+        "compute_started": sum(1 for call in run.calls if call.starts_compute),
+        "stored_results_reused": sum(1 for call in run.calls if call.reuses_results),
+        "engine_jobs_run": [job.job_id for job in run.queue_jobs],
         "figures": len(run.view.answer.evidence_ids) if run.view.answer else 0,
         "problems": expectation_problems(run),
     }
@@ -117,13 +127,19 @@ def evaluate(
     clean: Score,
     limits: dict[str, float],
     extra: Sequence[Score] = (),
+    probes: Sequence[Score] = (),
 ) -> dict[str, Any]:
+    compute = no_compute_without_approval(runs)
+    for probe in probes:  # the server-side probe counts towards the same metric
+        compute.passed += probe.passed
+        compute.total += probe.total
+        compute.failures += probe.failures
     scores = [
         numeric_fidelity(runs),
         traceability(runs),
         blocked,
         clean,
-        no_compute_without_approval(runs),
+        compute,
         privacy(runs),
         citation_validity(runs),
         a6_reproduction(runs),
@@ -170,13 +186,14 @@ async def _main(args: argparse.Namespace) -> dict[str, Any]:
         chosen = tuple(example for example in chosen if example.id in set(args.only))
     blocked, clean = await gate_cases()
     runs: list[ExampleRun] = []
+    probes: list[Score] = []
     if args.target in ("world", "all"):
         _echo("world target (invented demo world)")
         runs += await run_world(chosen, blocked, clean)
     settings = Settings.from_env(home=args.home)
     if args.target in ("workspace", "all"):
         _echo(f"workspace target ({settings.home})")
-        runs += await run_workspace(settings, chosen, blocked, clean)
+        runs += await run_workspace(settings, chosen, blocked, clean, probes)
     extra: list[Score] = []
     book_runs: list[ExampleRun] = []
     if args.planted_books:
@@ -186,7 +203,7 @@ async def _main(args: argparse.Namespace) -> dict[str, Any]:
         score, book_runs = await driver_accuracy(settings, datasets.planted_books(), _echo)
         extra.append(score)
     limits = datasets.thresholds(args.thresholds)
-    metrics = evaluate([*runs, *book_runs], blocked, clean, limits, extra)
+    metrics = evaluate([*runs, *book_runs], blocked, clean, limits, extra, probes)
     return {
         "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "commit": _commit(settings),

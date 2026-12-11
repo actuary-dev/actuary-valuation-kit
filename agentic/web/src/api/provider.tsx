@@ -1,18 +1,22 @@
 import { createContext, useContext, type ReactNode } from "react";
 import { useQuery, type Query } from "@tanstack/react-query";
-import { createDemoStore } from "@/mocks/backend";
 import { usePreferences } from "@/state";
 import { createHttpClient, selectBackend, type AgentApi } from "./client";
 import type { Identity } from "./types";
 
-const demo = createDemoStore();
+type DemoStore = ReturnType<typeof import("@/mocks/backend").createDemoStore>;
+let demo: Promise<DemoStore> | undefined;
+function demoClient(identity: Identity) {
+  demo ??= import("@/mocks/backend").then((module) => module.createDemoStore());
+  return demo.then((store) => store.client(identity));
+}
 const ApiContext = createContext<{ api: AgentApi; mode: "demo" | "live"; identity: Identity } | null>(null);
 
 export function useConnection() {
   const identity = usePreferences((state) => state.identity);
   return useQuery({
     queryKey: ["connection", identity.user, identity.role],
-    queryFn: () => selectBackend(createHttpClient(identity), demo.client(identity),
+    queryFn: () => selectBackend(createHttpClient(identity), () => demoClient(identity),
       import.meta.env.VITE_MOCK === "1" || import.meta.env.MODE === "showcase"),
     staleTime: Infinity,
     retry: false,

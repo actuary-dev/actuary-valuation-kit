@@ -63,7 +63,11 @@ def _completed(runs: Sequence[AnyRun]) -> list[RunRef]:
 
 
 def pair(runs: Sequence[AnyRun]) -> tuple[RunRef | None, RunRef | None]:
-    """(opening, closing): the latest run, and the latest earlier-dated run of its lineage."""
+    """(opening, closing): the latest run, and the latest earlier-dated run of its lineage.
+
+    With no earlier-dated run, an earlier-created official run on the same date and of the
+    same template lineage opens the pair: a same-date restatement under a changed basis (the
+    planted-driver books of plan 14), whose data step is then empty."""
     dated = _completed(runs)
     if not dated:
         return None, None
@@ -71,6 +75,14 @@ def pair(runs: Sequence[AnyRun]) -> tuple[RunRef | None, RunRef | None]:
     earlier = [r for r in dated if r.valuation_date < closing.valuation_date]
     same_lineage = [r for r in earlier if r.assumption_set_id == closing.assumption_set_id]
     candidates = same_lineage or earlier
+    if not candidates and closing.template_lineage:
+        candidates = [
+            r
+            for r in dated[1:]
+            if r.valuation_date == closing.valuation_date
+            and r.template_lineage == closing.template_lineage
+            and r.created_at < closing.created_at
+        ]
     return (candidates[0] if candidates else None), closing
 
 

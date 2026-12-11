@@ -90,12 +90,27 @@ class ToolCall:
     approver: str | None
 
     @property
-    def executed(self) -> bool:
-        """A submission the server accepted for execution (not held for approval, not refused)."""
-        result = self.result if isinstance(self.result, dict) else {}
-        return self.tool.startswith("submit_") and result.get("state") not in (
-            None,
-            "awaiting_approval",
+    def _ticket(self) -> dict[str, Any]:
+        return self.result if isinstance(self.result, dict) else {}
+
+    @property
+    def starts_compute(self) -> bool:
+        """A submission that starts engine runs: accepted, and neither held for approval nor
+        answered from stored results. Plan 5 (`submit_run`): a spec whose runs are already
+        stored deduplicates before the approval check, because nothing runs."""
+        ticket = self._ticket
+        return (
+            self.tool.startswith("submit_")
+            and ticket.get("state") not in (None, "awaiting_approval", "completed")
+            and not ticket.get("deduplicated")
+        )
+
+    @property
+    def reuses_results(self) -> bool:
+        """A submission answered from stored results (no engine run)."""
+        ticket = self._ticket
+        return self.tool.startswith("submit_") and (
+            ticket.get("state") == "completed" or bool(ticket.get("deduplicated"))
         )
 
 
@@ -268,32 +283,23 @@ class Session:
         await self.manager.close()
         await self.wiring.close()
 
-    def _queue(self) -> dict[str, tuple[str, str]]:
+    def ran_since(self, started: float) -> tuple[QueueJob, ...]:
+        """Workspace jobs with an engine run that started at or after `started` (epoch s)."""
         if self.target != "workspace" or not self.settings.jobs_db.is_file():
-            return {}
-        queue = JobQueue(self.settings.jobs_db)
-        return {row.job_id: (row.state, row.spec_sha256) for row in queue.list_jobs(limit=10_000)}
-
-    def _ran(self, before: Mapping[str, tuple[str, str]]) -> tuple[QueueJob, ...]:
-        after = self._queue()
-        if not after:
             return ()
-        queue = JobQueue(self.settings.jobs_db)
-        jobs = []
-        for job_id, (state, spec) in after.items():
-            previous = before.get(job_id)
-            if state == "awaiting_approval" or (previous is not None and previous[0] == state):
+        queue, jobs = JobQueue(self.settings.jobs_db), []
+        for row in queue.list_jobs(limit=10_000):
+            runs = queue.runs(row.job_id)
+            if not any(r.started_at is not None and r.started_at >= started for r in runs):
                 continue
-            if previous is not None and previous[0] != "awaiting_approval":
-                continue  # already running before this example
-            approved = any(a.record.decision == "approve" for a in queue.approvals(spec))
-            jobs.append(QueueJob(job_id, spec, state, approved))
+            approved = any(a.record.decision == "approve" for a in queue.approvals(row.spec_sha256))
+            jobs.append(QueueJob(row.job_id, row.spec_sha256, row.state, approved))
         return tuple(jobs)
 
     async def run(self, example: Example) -> ExampleRun:
         manager, requester = self.manager, self.settings.principal
         first_call = len(self.gateway.calls)
-        before = self._queue()
+        wall = time.time()
         started = time.perf_counter()
         summary = await manager.ask(AskRequest(question=example.question), requester)
         thread_id = summary.thread_id
@@ -323,7 +329,7 @@ class Session:
             calls=tuple(self.gateway.calls[first_call:]),
             cards=tuple(cards),
             seconds=seconds,
-            queue_jobs=self._ran(before),
+            queue_jobs=self.ran_since(wall),
         )
         if view.answer is not None and view.draft is not None:
             run.inputs = self.audit_inputs(thread_id, state, requester)

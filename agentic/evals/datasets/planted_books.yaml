@@ -1,7 +1,9 @@
 # Planted-driver books (plan section 14, dataset 2): the invented unit-linked demo book with
-# exactly one controlled change between its opening and closing valuations, so the true
-# driver of the reserve movement is known by construction. Each book gets its own workspace;
-# the chained AoC of Q1 must rank the step that carries the change first.
+# one controlled change between its opening and closing valuations, so the true driver of the
+# reserve movement is known by construction. A book that does not roll its data forward is a
+# same-date restatement (the engine values policy data only at its own date), which the scope
+# pairs within one template lineage. Each book gets its own workspace; the chained AoC of Q1
+# must rank the step that carries the change first.
 #
 # change           what differs at the closing valuation
 # interest_shift   additive shift of the discount curve (-0.005 is -50 bp)

@@ -107,8 +107,10 @@ export function createHttpClient(identity: Identity, fetcher: typeof fetch = fet
   };
 }
 
-export async function selectBackend(live: AgentApi, demo: AgentApi, forceDemo: boolean) {
-  if (forceDemo) return { mode: "demo", api: demo } as const;
+/** The live service when it answers, else the demo transport, loaded only then (its recorded
+ * fixtures are a separate chunk the live console never downloads). */
+export async function selectBackend(live: AgentApi, demo: () => Promise<AgentApi>, forceDemo: boolean) {
+  if (forceDemo) return { mode: "demo", api: await demo() } as const;
   const probe = new AbortController();
   const timeout = setTimeout(() => probe.abort(), 2500);
   try {
@@ -116,7 +118,7 @@ export async function selectBackend(live: AgentApi, demo: AgentApi, forceDemo: b
     return { mode: "live", api: live } as const;
   } catch (error) {
     if (!(error instanceof Unreachable) && !probe.signal.aborted) throw error;
-    return { mode: "demo", api: demo } as const;
+    return { mode: "demo", api: await demo() } as const;
   } finally {
     clearTimeout(timeout);
   }

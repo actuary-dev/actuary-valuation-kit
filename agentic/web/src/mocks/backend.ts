@@ -1,6 +1,7 @@
 /** Offline transport for the same HTTP contract (interfaces §8). */
 import { HttpError, type AgentApi } from "@/api/client";
 import { wait } from "@/api/events";
+import { mayDecide } from "@/api/roles";
 import type {
   AnswerRecord, Appendix, ComparisonResult, EvidenceItem, Identity, JobView, Measure,
   Passage, PendingInterrupt, Run, RunDescription, ServiceInfo, ThreadEvent, ThreadView, Waterfall,
@@ -19,11 +20,6 @@ const seeds = recordings as unknown as {
 };
 export const suggestions: readonly string[] = recordings.suggestions;
 
-export function mayDecide(identity: Identity, item: PendingInterrupt) {
-  return item.required_role === "reviewer" || item.kind === "approve_override"
-    ? identity.role === "reviewer"
-    : identity.role !== "viewer";
-}
 
 function uuid() {
   // randomUUID may be absent when the showcase is opened outside a secure context.

@@ -25,7 +25,8 @@ examples:
         driver: Economic
         says: [rose]
       workspace:
-        interrupts: [approve_compute]
+        # The card appears when the chain must run; once the chain's runs are stored the
+        # request deduplicates to them with no card and no engine run (plan 5, submit_run).
         measures: [ul.total_reserve]
         driver: Data roll-forward
         says: [rose]

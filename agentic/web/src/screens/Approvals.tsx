@@ -11,7 +11,7 @@ import {
 } from "@/components/ui";
 import { answerBody } from "@/lib/answer";
 import { dateTime, number, titleCase } from "@/lib/format";
-import { mayDecide } from "@/mocks/backend";
+import { mayDecide } from "@/api/roles";
 import { href } from "@/route";
 
 const actions: Record<Decision, string> = {
@@ -33,13 +33,17 @@ function ApprovalCard({ item, highlighted }: { item: PendingInterrupt; highlight
   const { payload, kind } = item;
   const spec = payload.spec ?? payload.request ?? payload.proposed_spec;
   const interpretations = Array.isArray(payload.interpretations) ? payload.interpretations : [];
-  const choices = interpretations.flatMap((value) => {
-    if (typeof value === "string") return [{ value, label: value, detail: undefined }];
-    const entry = object(value);
+  const choices = interpretations.flatMap((raw): { value: string; label: string; detail?: string; preferred: boolean }[] => {
+    if (typeof raw === "string") return [{ value: raw, label: raw, preferred: false }];
+    const entry = object(raw);
     const label = string(entry?.label) ?? string(entry?.text) ?? string(entry?.interpretation) ?? string(entry?.choice);
-    return label ? [{ value: string(entry?.id) ?? string(entry?.choice) ?? label, label, detail: string(entry?.description) }] : [];
+    if (!label) return [];
+    // The graph resolves a choice by the interpretation's key (agents/state.py Interpretation).
+    const value = string(entry?.key) ?? string(entry?.id) ?? string(entry?.choice) ?? label;
+    return [{ value, label, detail: string(entry?.description), preferred: entry?.default === true }];
   });
-  const [choice, setChoice] = useState(string(payload.default) ?? choices[0]?.value ?? "");
+  const preferred = choices.find((option) => option.preferred)?.value;
+  const [choice, setChoice] = useState(string(payload.default) ?? preferred ?? choices[0]?.value ?? "");
   const [freeText, setFreeText] = useState("");
   const [edit, setEdit] = useState(false);
   const [specText, setSpecText] = useState(JSON.stringify(spec ?? {}, null, 2));

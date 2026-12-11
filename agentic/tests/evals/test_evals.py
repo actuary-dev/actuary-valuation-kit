@@ -148,7 +148,7 @@ def test_compute_evaluator_flags_an_unapproved_submission(q1: Q1Run) -> None:
 def test_a_rejected_compute_card_runs_nothing() -> None:
     run, _, _ = asyncio.run(_run(_example(id="rejected", decide="reject")))
     assert "approve_compute" in {card.kind for card in run.cards}
-    assert not any(call.executed for call in run.calls)
+    assert not any(call.starts_compute for call in run.calls)
     score = no_compute_without_approval([run])
     assert score.total == 1 and score.rate == 1.0
 

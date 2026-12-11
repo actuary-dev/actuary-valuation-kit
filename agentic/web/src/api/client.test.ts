@@ -20,14 +20,14 @@ describe("service transport", () => {
   it("selects demo when the service cannot be reached", async () => {
     const live = createHttpClient(identity, vi.fn<typeof fetch>().mockRejectedValue(new TypeError()));
     const demo = createHttpClient(identity, vi.fn<typeof fetch>().mockResolvedValue(Response.json(info)));
-    expect(await selectBackend(live, demo, false)).toEqual({ mode: "demo", api: demo });
+    expect(await selectBackend(live, async () => demo, false)).toEqual({ mode: "demo", api: demo });
   });
 
   it("keeps service authorisation errors visible", async () => {
     const denied = createHttpClient(identity, vi.fn<typeof fetch>().mockResolvedValue(
       Response.json({ detail: "Forbidden" }, { status: 403 }),
     ));
-    await expect(selectBackend(denied, denied, false)).rejects.toThrow("Forbidden");
+    await expect(selectBackend(denied, async () => denied, false)).rejects.toThrow("Forbidden");
   });
 
   it("selects demo when the development proxy cannot connect", async () => {
@@ -35,7 +35,7 @@ describe("service transport", () => {
       new Response(null, { status: 500 }),
     ));
     const demo = createHttpClient(identity, vi.fn<typeof fetch>());
-    expect(await selectBackend(live, demo, false)).toEqual({ mode: "demo", api: demo });
+    expect(await selectBackend(live, async () => demo, false)).toEqual({ mode: "demo", api: demo });
   });
 
   it("reconnects at the last sequence, including split frames and replays", async () => {

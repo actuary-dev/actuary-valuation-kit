@@ -2,6 +2,14 @@ import { expect, test } from "@playwright/test";
 import catalog from "../src/mocks/fixtures/catalogue.json" with { type: "json" };
 import recordings from "../src/mocks/fixtures/threads.json" with { type: "json" };
 
+// The fixtures are recordings of the live service on the demo workspace (scripts/record_fixtures.py).
+type RecordedRun = { run_id: string; purpose?: string | null; valuation_date?: string | null; engine_build?: string };
+const runs = catalog.runs as RecordedRun[];
+const official = (which: string) => runs.find((run) => run.purpose?.startsWith(`Official ${which} valuation of the UNIT_LINKED`))!;
+const released = /The primary driver is the/;
+// Q1: closing 1,031,299,785.20 - opening 1,000,711,799.89 = 30,587,985.31.
+const movement = /Change in UL total reserve, reserving basis.*30,587,985\.31/;
+
 test.beforeEach(async ({ page }) => {
   await page.route((url) => url.pathname.startsWith("/api/"), (route) => route.abort());
 });
@@ -9,9 +17,9 @@ test.beforeEach(async ({ page }) => {
 test("inspect released figures, sources, plan and audit by keyboard", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByText("Demo data", { exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Economic assumptions drove the reserve increase" })).toBeVisible();
+  await expect(page.getByText(released)).toBeVisible();
   await page.screenshot({ path: "screenshots/01-workspace-light.png", fullPage: true });
-  const evidence = page.getByRole("button", { name: /Opening statutory reserve.*125.00m/ });
+  const evidence = page.getByRole("button", { name: movement });
   await evidence.focus();
   await expect(page.getByRole("tooltip")).toContainText("ul.total_reserve");
   await page.keyboard.press("Enter");
@@ -21,7 +29,7 @@ test("inspect released figures, sources, plan and audit by keyboard", async ({ p
   await page.keyboard.press("Escape");
   await expect(evidence).toBeFocused();
   await page.getByRole("button", { name: "Open citation 1" }).click();
-  await expect(page.getByRole("dialog")).toContainText("Unit-linked reserve components");
+  await expect(page.getByRole("dialog")).toContainText("Reserves and floors");
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Task plan" }).click();
   await expect(page.getByLabel("Task dependency graph")).toContainText("Depends on t1, t2");
@@ -32,7 +40,7 @@ test("inspect released figures, sources, plan and audit by keyboard", async ({ p
 
 test("role-gated approvals and demo SSE replay", async ({ page }) => {
   await page.goto("/#/approvals");
-  const override = page.locator(".approval-card").filter({ hasText: "Review the lapse override" });
+  const override = page.locator(".approval-card").filter({ hasText: "Approve an override for t4" });
   await expect(override.getByText("Switch to the reviewer role to make this decision.")).toBeVisible();
   await page.getByRole("button", { name: /Switch role/ }).click();
   await page.getByRole("combobox", { name: "Role", exact: true }).selectOption("reviewer");
@@ -47,25 +55,23 @@ test("role-gated approvals and demo SSE replay", async ({ page }) => {
   await expect(page.getByRole("textbox", { name: "Ask a valuation question" })).toBeFocused();
   await page.getByRole("button", { name: "Ask", exact: true }).click();
   await expect(page.getByLabel("Thread activity")).toContainText("Question received");
-  await expect(page.getByRole("heading", { name: "Economic assumptions drove the reserve increase" })).toBeVisible();
+  await expect(page.getByText(released)).toBeVisible();
 });
 
 test("recorded delta and waterfall closure are shown in the catalogue", async ({ page }) => {
   await page.goto("/#/runs");
-  await page.getByRole("link", { name: "Closing IFRS measurement" }).click();
+  await page.getByRole("link", { name: "Official IFRS 17 roll-forward of the demo book (UNIT_LINKED)" }).click();
   await expect(page.getByRole("heading", { name: "CSM roll-forward" })).toBeVisible();
   await expect(page.getByText("Largest group residual").first()).toContainText("0");
   await page.screenshot({ path: "screenshots/05-csm-light.png", fullPage: true });
   await page.getByRole("button", { name: "Compare runs" }).click();
   const a = page.getByRole("combobox", { name: "Run A", exact: true });
   const b = page.getByRole("combobox", { name: "Run B", exact: true });
-  const optionA = await a.locator("option").filter({ hasText: "Opening official valuation" }).getAttribute("value");
-  const optionB = await b.locator("option").filter({ hasText: "Closing official valuation" }).getAttribute("value");
-  await a.selectOption(optionA!);
-  await b.selectOption(optionB!);
+  await a.selectOption(official("opening").run_id);
+  await b.selectOption(official("closing").run_id);
   await page.getByRole("button", { name: "Compare", exact: true }).click();
-  // 133,450,000 − 125,000,000 = 8,450,000 from the stored comparison.
-  await expect(page.getByRole("region", { name: "Run comparison" })).toContainText("8,450,000.00");
+  // 1,031,299,785.20 − 1,000,711,799.89 = 30,587,985.31 from the recorded comparison.
+  await expect(page.getByRole("region", { name: "Run comparison" })).toContainText("30,587,985.31");
   await expect(page.getByRole("region", { name: "Run comparison" })).toContainText("Different");
   await page.getByRole("button", { name: "AoC waterfall" }).click();
   await expect(page.getByRole("heading", { name: "AoC waterfall" })).toBeVisible();
@@ -74,21 +80,23 @@ test("recorded delta and waterfall closure are shown in the catalogue", async ({
 test("browse evidence exports and inspect an insufficient-evidence audit", async ({ page }) => {
   await page.goto("/#/records");
   await page.getByRole("button", { name: "Evidence", exact: true }).click();
-  await page.getByRole("textbox", { name: "Search records" }).fill("opening statutory");
-  await expect(page.getByRole("region", { name: "Evidence records" })).toContainText("125.00m");
+  await page.getByRole("textbox", { name: "Search records" }).fill("data roll-forward");
+  await expect(page.getByRole("region", { name: "Evidence records" })).toContainText("31,025,860.90");
   const downloaded = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export JSON" }).click();
   expect((await downloaded).suggestedFilename()).toBe("avk-evidence.json");
   await page.getByRole("link", { name: "Audit reports" }).click();
-  await page.getByRole("combobox", { name: "Thread", exact: true }).selectOption("missing-own-funds");
-  await expect(page.locator("mark").first()).toContainText("own funds");
+  await page.getByRole("combobox", { name: "Thread", exact: true }).selectOption("missing-term-measure");
+  await expect(page.getByText("Audit pending")).toBeVisible();
+  await page.getByRole("link", { name: "Open thread" }).click();
+  await expect(page.getByText(/no reserving-basis reserve measure for TERM/)).toBeVisible();
 });
 
 test("mobile dark layout keeps the thread and activity within the viewport", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await page.getByRole("button", { name: "Use dark theme" }).click();
-  await expect(page.getByRole("heading", { name: "Economic assumptions drove the reserve increase" })).toBeVisible();
+  await expect(page.getByText(released)).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   const chart = page.locator(".waterfall-scroll").first();
@@ -99,7 +107,7 @@ test("mobile dark layout keeps the thread and activity within the viewport", asy
 test("desktop and icon rails cover the full page and stay pinned on scroll", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Economic assumptions drove the reserve increase" })).toBeVisible();
+  await expect(page.getByText(released)).toBeVisible();
   const sidebar = page.locator(".sidebar");
   const rail = sidebar.locator("..");
   for (const [width, railWidth] of [[1280, 213], [1000, 58]]) {
@@ -118,17 +126,17 @@ test("desktop and icon rails cover the full page and stay pinned on scroll", asy
 
 test("methodology, measures, jobs, capabilities and service information load", async ({ page }) => {
   await page.goto("/#/methodology");
-  await page.getByRole("textbox", { name: "Search methodology" }).fill("directional interest shocks");
+  await page.getByRole("textbox", { name: "Search methodology" }).fill("reserves and floors");
   await page.getByRole("button", { name: "Search", exact: true }).click();
-  await page.getByRole("button", { name: "Directional interest shocks" }).click();
-  await expect(page.getByRole("dialog")).toContainText("same base");
+  await page.getByRole("button", { name: "Reserves and floors" }).first().click();
+  await expect(page.getByRole("dialog")).toContainText("Unit reserve");
   await page.keyboard.press("Escape");
   await page.getByRole("link", { name: "Measures", exact: true }).click();
   await page.getByRole("link", { name: "UL total reserve, reserving basis" }).click();
-  await page.getByRole("combobox", { name: "Run to inspect" }).selectOption({ label: "Opening official valuation" });
-  await expect(page.getByRole("button", { name: /Opening statutory reserve, 125,000,000.00/ })).toBeVisible();
+  await page.getByRole("combobox", { name: "Run to inspect" }).selectOption(official("opening").run_id);
+  await expect(page.getByRole("button", { name: /UL total reserve, reserving basis.*1,000,711,799\.89/ })).toBeVisible();
   await page.getByRole("link", { name: "Jobs", exact: true }).click();
-  await expect(page.getByRole("region", { name: "Jobs" })).toContainText("demo-aoc-job");
+  await expect(page.getByRole("region", { name: "Jobs" })).toContainText(catalog.jobs[0].job_id);
   await page.getByRole("link", { name: "Capabilities", exact: true }).click();
   await expect(page.getByRole("region", { name: "Product capabilities" })).toContainText("Unit Linked");
   await page.getByRole("link", { name: "About", exact: true }).click();
@@ -141,7 +149,7 @@ test("external questions await reviewer release before the answer is visible", a
   await page.getByRole("checkbox", { name: "External release review" }).check();
   await page.getByRole("button", { name: "Ask", exact: true }).click();
   await expect(page.getByRole("link", { name: "Review decision" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "The reporting measures moved in opposite directions" })).toHaveCount(0);
+  await expect(page.getByText(/Under IFRS 17 the CSM fell/)).toHaveCount(0);
   const threadUrl = page.url();
   await page.getByRole("link", { name: "Review decision" }).click();
   await page.getByRole("button", { name: /Switch role/ }).click();
@@ -151,18 +159,17 @@ test("external questions await reviewer release before the answer is visible", a
   await requestedRelease.getByRole("button", { name: "Release answer", exact: true }).click();
   await expect(requestedRelease).toHaveCount(0);
   await page.goto(threadUrl);
-  await expect(page.getByRole("heading", { name: "The reporting measures moved in opposite directions" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Answer table" })).toContainText("Solvency II stress capital");
-  await expect(page.getByRole("region", { name: "Answer table" })
-    .getByRole("button", { name: /IFRS 17 liability movement.*-3.15m/ })).toBeVisible();
+  await expect(page.getByText(/Under IFRS 17 the CSM fell/)).toBeVisible();
+  // CSM roll-forward: 73,177,495.48 opening, 68,404,362.47 closing.
+  await expect(page.getByRole("button", { name: /CSM roll-forward: opening, all groups, 73,177,495\.48/ })).toBeVisible();
 });
 
 test("unkeyed appendix metadata is never attributed to a saved run", async ({ page }) => {
   const thread = structuredClone(recordings.threads[0]);
   const answer = thread.answer!;
   const savedId = "run_1234567890abcdef";
-  const engine = catalog.runs[0];
-  const item = thread.evidence[0];
+  const engine = runs.find((run) => run.purpose && run.valuation_date)!;
+  const item = thread.evidence.find((entry) => entry.evidence_id === answer.appendix[0].evidence_id)!;
   item.provenance.run_ids = [savedId, engine.run_id];
   answer.appendix[0].run_ids = item.provenance.run_ids;
   await page.unrouteAll();
@@ -176,7 +183,9 @@ test("unkeyed appendix metadata is never attributed to a saved run", async ({ pa
       return route.fulfill({ json: { item, appendix: answer.appendix[0] } });
     }
     if (pathname === "/api/runs") return route.fulfill({ json: [engine] });
-    if (pathname === `/api/runs/${engine.run_id}`) return route.fulfill({ json: catalog.descriptions[0] });
+    if (pathname === `/api/runs/${engine.run_id}`) {
+      return route.fulfill({ json: catalog.descriptions.find((entry) => entry.run_id === engine.run_id) });
+    }
     if (pathname === `/api/runs/${savedId}`) return route.fulfill({
       json: { run_id: savedId, kind: "saved_reference", run_type: "Valuation",
         products: ["UNIT_LINKED"], valuation_date: null, status: "completed", tables: [], settings: {} },
@@ -185,15 +194,15 @@ test("unkeyed appendix metadata is never attributed to a saved run", async ({ pa
   });
   await page.goto("/");
   await expect(page.getByText("Live service", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: /Opening statutory reserve.*125.00m/ }).click();
+  await page.getByRole("button", { name: movement }).click();
   const dialog = page.getByRole("dialog");
   const saved = dialog.locator(".inset.stack").filter({ hasText: savedId });
   const producing = dialog.locator(".inset.stack").filter({ hasText: engine.run_id });
-  await expect(producing).toContainText(engine.valuation_date);
-  await expect(saved).not.toContainText(engine.valuation_date);
-  await expect(saved).not.toContainText(engine.assumption_set_id);
+  await expect(producing).toContainText(engine.valuation_date!);
+  await expect(saved).not.toContainText(engine.valuation_date!);
+  await expect(saved).not.toContainText(engine.engine_build!);
   await dialog.getByText("Recorded appendix metadata").click();
-  await expect(dialog.locator("details").filter({ hasText: "Recorded appendix metadata" })).toContainText(engine.valuation_date);
+  await expect(dialog.locator("details").filter({ hasText: "Recorded appendix metadata" })).toContainText(engine.valuation_date!);
 });
 
 test("a live thread updates when another caller resumes a pending decision", async ({ page }) => {
@@ -226,6 +235,6 @@ test("a live thread updates when another caller resumes a pending decision", asy
   await expect(page.getByRole("link", { name: "Review decision" })).toBeVisible();
   await expect(page.getByText("Waiting for another caller", { exact: true })).toBeVisible();
   resumed = true;
-  await expect(page.getByRole("heading", { name: "Economic assumptions drove the reserve increase" })).toBeVisible();
+  await expect(page.getByText(released)).toBeVisible();
   expect(cursors).toContain("1");
 });
