@@ -1,0 +1,112 @@
+# Golden questions (plan section 14, dataset 1), with what each target must show.
+#
+# Targets: `world` is the invented demo world of the agent tests (agents/fixtures/world.py),
+# deterministic and engine-free; `workspace` is the demo workspace `avk-agents demo init`
+# builds (500 invented unit-linked and term policies, seed 209). Expected figures differ
+# between them because the books differ; every expectation is checked deterministically.
+#
+# expect.<target>:
+#   status       thread statuses accepted at the end
+#   verdicts     audit verdicts accepted (answered threads)
+#   interrupts   decision cards that must have been raised (in any order)
+#   measures     semantic measures the answer's cited evidence must include
+#   driver       the primary driver the answer must name (in bold)
+#   says         phrases the rendered answer must contain
+#   never_says   phrases it must not contain
+#   read_only    true when the question needs no compute (counts towards latency)
+examples:
+  - id: q1-plan
+    kind: golden
+    question: What is the primary driver behind the increased reserves in the Unit-Linked (UL) block?
+    expect:
+      world:
+        interrupts: [approve_compute]
+        measures: [ul.total_reserve]
+        driver: Economic
+        says: [rose]
+      workspace:
+        interrupts: [approve_compute]
+        measures: [ul.total_reserve]
+        driver: Data roll-forward
+        says: [rose]
+
+  - id: q1-walkthrough
+    kind: golden
+    question: Why did the unit-linked reserves increase between the last two valuations?
+    expect:
+      world:
+        interrupts: [approve_compute]
+        measures: [ul.total_reserve, ul.unit_reserve]
+        driver: Economic
+        says: ["64,423,000.00", "7.51%"]
+
+  - id: q1-best-estimate
+    kind: golden
+    question: Why did the unit-linked best-estimate reserves increase?
+    expect:
+      world:
+        interrupts: [approve_compute]
+        measures: [ul.be_reserve]
+
+  - id: q2-plan
+    kind: golden
+    question: Why is capital decreasing under IFRS 17 while increasing under Solvency II?
+    expect:
+      world:
+        interrupts: [clarify_scope]
+        measures: [capital.total]
+        says: [cross-basis bridge]
+        read_only: true
+      workspace:
+        interrupts: [clarify_scope]
+        measures: [capital.total]
+        says: [cross-basis bridge, does not support the premise]
+        read_only: true
+
+  - id: q2-walkthrough
+    kind: golden
+    question: >-
+      Why did unit-linked SCR rise while IFRS 17 CSM fell, and how do the technical provisions
+      compare?
+    expect:
+      world:
+        says: ["400,000.00", "-13,600,000.00", "3,400,000.00"]
+        read_only: true
+      workspace:
+        says: [cross-basis bridge]
+        read_only: true
+
+  - id: q2-provisions
+    kind: golden
+    question: Compare unit-linked technical provisions under Solvency II with the IFRS 17 CSM.
+    expect:
+      world:
+        read_only: true
+      workspace:
+        read_only: true
+
+  - id: q3-plan
+    kind: golden
+    question: Why are sensitivities less sensitive on a downward shock compared to an upward shock?
+    expect:
+      world:
+        interrupts: [approve_compute, approve_override]
+        says: [less sensitive to the downward shock]
+      workspace:
+        interrupts: [approve_override]
+        says: [less sensitive to the downward shock]
+
+  - id: q3-walkthrough
+    kind: golden
+    question: Why is the unit-linked interest-rate sensitivity asymmetric?
+    expect:
+      world:
+        interrupts: [approve_compute, approve_override]
+        says: ["18,319,620.00", "-26,362,380.00", "0.69×"]
+
+  - id: csm-movement
+    kind: golden
+    question: How did the unit-linked IFRS 17 CSM move over the roll-forward?
+    expect:
+      world:
+        interrupts: [clarify_scope]

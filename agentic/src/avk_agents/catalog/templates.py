@@ -335,8 +335,21 @@ def _location(path: Path, original: Any) -> dict[str, Any]:
     return location
 
 
-def _demo_run_files(folder: Path, product: str) -> dict[str, Path]:
-    """Write opening.json and closing.json beside the demo book; return their paths."""
+def _demo_run_files(
+    folder: Path,
+    product: str,
+    *,
+    interest_shift: float = CLOSING_INTEREST_SHIFT,
+    lapse_multiplier: float = CLOSING_LAPSE_MULTIPLIER,
+    roll_forward: bool = True,
+    name: str = "",
+) -> dict[str, Path]:
+    """Write opening.json and closing.json beside the demo book; return their paths.
+
+    The closing valuation rolls the policy data forward to the closing date and applies the
+    closing basis (an interest shift and a lapse multiplier). A planted-driver book (plan 14)
+    keeps exactly one of the three changes; `name` keeps its files apart.
+    """
     valuation = json.loads((folder / "valuation.json").read_bytes())
     rollforward = json.loads((folder / "rollforward.json").read_bytes())
     opening = rollforward["IFRS17"]["Roll_Forward"]["Opening"]
@@ -344,41 +357,83 @@ def _demo_run_files(folder: Path, product: str) -> dict[str, Path]:
     info = product_catalog((product,))[0]
     policy_tables = (info.policy_table, *info.companion_tables)
     replace = valuation["Inputs"]["Replace"]
-    basis = folder / "closing_basis"
+    suffix = f"_{name}" if name else ""
+    basis = folder / f"closing_basis{suffix}"
     basis.mkdir(exist_ok=True)
-    interest = _path(replace["interest_rates"], folder)
-    shocked, _ = shocked_curve(interest.read_bytes(), CLOSING_INTEREST_SHIFT, 1.0)
-    (basis / "interest_rates.csv").write_bytes(shocked)
     lapse_name = LAPSE_TABLES[product]
-    lapse = _path(replace[lapse_name], folder)
-    (basis / f"{lapse_name}.csv").write_bytes(
-        _scaled_values(lapse.read_bytes(), CLOSING_LAPSE_MULTIPLIER)
-    )
+    if interest_shift:
+        interest = _path(replace["interest_rates"], folder)
+        shocked, _ = shocked_curve(interest.read_bytes(), interest_shift, 1.0)
+        (basis / "interest_rates.csv").write_bytes(shocked)
+    if lapse_multiplier != 1.0:
+        lapse = _path(replace[lapse_name], folder)
+        (basis / f"{lapse_name}.csv").write_bytes(
+            _scaled_values(lapse.read_bytes(), lapse_multiplier)
+        )
     files = {}
     for kind in ("opening", "closing"):
         content = json.loads(json.dumps(valuation))
-        content["Output_path"] = str(folder / "output" / kind)
+        content["Output_path"] = str(folder / f"output{suffix}" / kind)
         target = content["Inputs"]["Replace"]
-        for name, value in list(target.items()):
-            target[name] = _location(_path(value, folder), value)
-        if kind == "opening":
+        for table, value in list(target.items()):
+            target[table] = _location(_path(value, folder), value)
+        if kind == "opening" or not roll_forward:
             content["Valuation_Date"] = opening["Valuation_Date"]
-            for name in policy_tables:
-                target[name] = _location(
-                    _path(opening["Policy_Data"][name], folder), replace.get(name)
+            for table in policy_tables:
+                target[table] = _location(
+                    _path(opening["Policy_Data"][table], folder), replace.get(table)
                 )
         else:
             content["Valuation_Date"] = rollforward["Valuation_Date"]
-            for name in policy_tables:
-                target[name] = _location(_path(closing_replace[name], folder), replace.get(name))
+            for table in policy_tables:
+                target[table] = _location(_path(closing_replace[table], folder), replace.get(table))
+        if kind == "closing" and interest_shift:
             target["interest_rates"] = _location(
                 basis / "interest_rates.csv", replace["interest_rates"]
             )
+        if kind == "closing" and lapse_multiplier != 1.0:
             target[lapse_name] = _location(basis / f"{lapse_name}.csv", replace[lapse_name])
-        path = folder / f"{kind}.json"
+        path = folder / f"{kind}{suffix}.json"
         path.write_text(json.dumps(content, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         files[kind] = path
     return files
+
+
+def planted_templates(
+    settings: Settings,
+    product: str,
+    change: str,
+    *,
+    policies: int,
+    seed: int,
+    interest_shift: float = 0.0,
+    lapse_multiplier: float = 1.0,
+    roll_forward: bool = False,
+) -> dict[str, TemplateRef]:
+    """Opening and closing templates of a planted-driver book (plan 14): the demo book with
+    exactly one controlled change between its opening and closing valuations."""
+    if product not in LAPSE_TABLES:
+        raise TemplateError(f"no demo closing basis is defined for {product}")
+    folder = demo_book(settings, product, policies, seed)
+    files = _demo_run_files(
+        folder,
+        product,
+        interest_shift=interest_shift,
+        lapse_multiplier=lapse_multiplier,
+        roll_forward=roll_forward,
+        name=change,
+    )
+    registry = TemplateRegistry(settings.templates)
+    lineage = f"{template_lineage(product, policies, seed)}-planted-{change}"
+    return {
+        kind: registry.register_run_file(
+            path,
+            f"{lineage}-{kind}",
+            lineage=lineage,
+            description=f"Planted-driver {product} book ({change}), {kind} valuation",
+        ).ref()
+        for kind, path in files.items()
+    }
 
 
 def template_lineage(product: str, policies: int, seed: int) -> str:

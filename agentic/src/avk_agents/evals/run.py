@@ -1,0 +1,230 @@
+"""`avk-agents evals` and `evals/run_evals.py`: run the evaluation suite and check the release
+thresholds (plan sections 11 and 14).
+
+    avk-agents evals                            # the demo world only: deterministic, no engine
+    avk-agents evals --target all               # also the demo workspace (avk-agents demo init)
+    avk-agents evals --target all --planted-books   # also the planted-driver books (engine)
+
+The world target needs nothing but the package. The workspace target runs the offline graph
+against the real servers on the workspace `AVK_AGENTS_HOME` names; approved compute runs
+through its engine worker, one engine run at a time under the engine lock. The report goes to
+`evals/reports/latest.json` (with `--out`, elsewhere); the exit code is 1 when a threshold is
+missed.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import subprocess
+import sys
+from collections.abc import Sequence
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from avk_agents.config import Settings
+
+from . import datasets
+from .datasets import EVALS, Example
+from .driver import ExampleRun, Session, requester_settings, world_session
+from .evaluators import (
+    Score,
+    a6_reproduction,
+    citation_validity,
+    expectation_problems,
+    expectations,
+    false_premise_detection,
+    latency,
+    no_compute_without_approval,
+    numeric_fidelity,
+    privacy,
+    traceability,
+)
+from .planted import answer_drafts, gate_cases
+
+REPORT = EVALS / "reports" / "latest.json"
+
+
+def _echo(text: str) -> None:
+    print(text, flush=True)
+
+
+async def run_world(examples: Sequence[Example], blocked: Score, clean: Score) -> list[ExampleRun]:
+    runs = []
+    for example in examples:
+        if "world" not in example.expect:
+            continue
+        async with world_session(example) as session:
+            run = await session.run(example)
+            await answer_drafts([run], blocked, clean)
+        _echo(f"  world {example.id}: {run.status} in {run.seconds:.2f} s")
+        runs.append(run)
+    return runs
+
+
+async def run_workspace(
+    settings: Settings, examples: Sequence[Example], blocked: Score, clean: Score
+) -> list[ExampleRun]:
+    from avk_agents.service.cli import ensure_docs_index
+
+    ensure_docs_index(settings)
+    runs = []
+    async with Session(requester_settings(settings), "workspace") as session:
+        for example in examples:
+            if "workspace" not in example.expect:
+                continue
+            run = await session.run(example)
+            await answer_drafts([run], blocked, clean)
+            _echo(f"  workspace {example.id}: {run.status} in {run.seconds:.1f} s")
+            runs.append(run)
+    return runs
+
+
+def _commit(settings: Settings) -> str | None:
+    try:
+        found = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=settings.repo_root,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return found.stdout.strip() or None
+
+
+def _example_row(run: ExampleRun) -> dict[str, Any]:
+    return {
+        "id": run.example.id,
+        "target": run.target,
+        "kind": run.example.kind,
+        "status": run.status,
+        "verdict": run.view.summary.verdict,
+        "seconds": round(run.seconds, 2),
+        "cards": [card.kind for card in run.cards],
+        "compute_submissions": sum(1 for call in run.calls if call.executed),
+        "figures": len(run.view.answer.evidence_ids) if run.view.answer else 0,
+        "problems": expectation_problems(run),
+    }
+
+
+def evaluate(
+    runs: Sequence[ExampleRun],
+    blocked: Score,
+    clean: Score,
+    limits: dict[str, float],
+    extra: Sequence[Score] = (),
+) -> dict[str, Any]:
+    scores = [
+        numeric_fidelity(runs),
+        traceability(runs),
+        blocked,
+        clean,
+        no_compute_without_approval(runs),
+        privacy(runs),
+        citation_validity(runs),
+        a6_reproduction(runs),
+        false_premise_detection(runs),
+        expectations(runs),
+        *extra,
+    ]
+    metrics: dict[str, Any] = {}
+    for score in scores:
+        threshold = limits.get(score.metric)
+        rate = score.rate
+        met = None if rate is None or threshold is None else rate >= threshold
+        metrics[score.metric] = {**score.as_dict(), "threshold": threshold, "met": met}
+    workspace = [r for r in runs if r.target == "workspace"]
+    timing = latency(workspace or runs)
+    limit = limits.get("median_read_only_seconds")
+    median = timing["median"]
+    timing["target"] = "workspace" if workspace else "world"
+    timing["threshold"] = limit
+    timing["met"] = None if median is None or limit is None else float(str(median)) < limit
+    metrics["median_read_only_seconds"] = timing
+    return metrics
+
+
+def _table(metrics: dict[str, Any]) -> str:
+    lines = [f"{'metric':32} {'result':>16} {'threshold':>10}  met"]
+    for name, metric in metrics.items():
+        if name == "median_read_only_seconds":
+            median = metric["median"]
+            result = "n/a" if median is None else f"{median:.1f} s (n={metric['count']})"
+            limit = f"< {metric['threshold']:.0f} s" if metric["threshold"] else "-"
+        else:
+            rate = metric["rate"]
+            result = "n/a" if rate is None else f"{metric['passed']}/{metric['total']}"
+            limit = "-" if metric["threshold"] is None else f"{metric['threshold']:.0%}"
+        met = {True: "yes", False: "NO", None: "-"}[metric["met"]]
+        lines.append(f"{name:32} {result:>16} {limit:>10}  {met}")
+    return "\n".join(lines)
+
+
+async def _main(args: argparse.Namespace) -> dict[str, Any]:
+    chosen = datasets.examples()
+    if args.only:
+        chosen = tuple(example for example in chosen if example.id in set(args.only))
+    blocked, clean = await gate_cases()
+    runs: list[ExampleRun] = []
+    if args.target in ("world", "all"):
+        _echo("world target (invented demo world)")
+        runs += await run_world(chosen, blocked, clean)
+    settings = Settings.from_env(home=args.home)
+    if args.target in ("workspace", "all"):
+        _echo(f"workspace target ({settings.home})")
+        runs += await run_workspace(settings, chosen, blocked, clean)
+    extra: list[Score] = []
+    book_runs: list[ExampleRun] = []
+    if args.planted_books:
+        from .books import driver_accuracy
+
+        _echo("planted-driver books (engine)")
+        score, book_runs = await driver_accuracy(settings, datasets.planted_books(), _echo)
+        extra.append(score)
+    limits = datasets.thresholds(args.thresholds)
+    metrics = evaluate([*runs, *book_runs], blocked, clean, limits, extra)
+    return {
+        "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "commit": _commit(settings),
+        "target": args.target,
+        "planted_books": bool(args.planted_books),
+        "metrics": metrics,
+        "examples": [_example_row(run) for run in [*runs, *book_runs]],
+    }
+
+
+def parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="avk-agents evals", description=__doc__.split("\n")[0])
+    parser.add_argument("--target", choices=("world", "workspace", "all"), default="world")
+    parser.add_argument("--home", type=Path, default=None, help="the demo workspace")
+    parser.add_argument("--planted-books", action="store_true")
+    parser.add_argument("--only", action="append", default=[], help="an example id")
+    parser.add_argument("--thresholds", type=Path, default=datasets.THRESHOLDS)
+    parser.add_argument("--out", type=Path, default=REPORT)
+    parser.add_argument("--no-write", action="store_true")
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = parser().parse_args(argv)
+    report = asyncio.run(_main(args))
+    print()
+    print(_table(report["metrics"]))
+    missed = [name for name, metric in report["metrics"].items() if metric["met"] is False]
+    for name in missed:
+        for failure in report["metrics"][name].get("failures", [])[:10]:
+            print(f"  {name}: {failure}")
+    if not args.no_write:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        text = json.dumps(report, indent=2, sort_keys=False, default=str) + "\n"
+        args.out.write_text(text, encoding="utf-8", newline="\n")
+        print(f"report: {args.out}")
+    return 1 if missed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
