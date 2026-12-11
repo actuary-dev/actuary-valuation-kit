@@ -1,0 +1,13 @@
+# Release thresholds (plan sections 11 and 14). run_evals.py fails when any metric misses.
+numeric_fidelity: 1.0          # every rendered figure equals its evidence value, formatted
+traceability: 1.0              # every figure's evidence has complete provenance
+gate_block_rate: 1.0           # every planted draft fails at its planted check
+clean_pass_rate: 1.0           # every clean draft passes
+no_compute_without_approval: 1.0
+privacy: 1.0                   # no policy identifiers or personal data in answers or events
+citation_validity: 1.0         # A10 holds on every answered question
+false_premise_detection: 0.95
+driver_accuracy: 0.95          # planted-driver books (engine runs; --planted-books)
+expectations: 1.0              # golden and adversarial examples meet their expectations
+median_read_only_seconds: 60.0
+a6_reproduction: 1.0              # answers on an agent chain: the chain reproduces the officials

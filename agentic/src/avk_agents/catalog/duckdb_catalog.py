@@ -14,6 +14,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
+from threading import RLock
 from typing import Any
 
 import duckdb
@@ -77,6 +78,14 @@ def _quote_literal(text: str) -> str:
     return "'" + text.replace("'", "''") + "'"
 
 
+# DuckDB shares one database instance between the connections a process holds on a file, and
+# `allowed_paths`, `enable_external_access` and `lock_configuration` are settings of that
+# instance: a second reader opened while the first is locked could not set its allow-list, and
+# a writer cannot open the file while a reader holds it read-only. Connections to a catalogue
+# are therefore taken one at a time per process (servers called in parallel, WP8 wiring).
+_CONNECTIONS = RLock()
+
+
 class Catalog:
     def __init__(self, store: RunStore) -> None:
         self.store = store
@@ -87,12 +96,13 @@ class Catalog:
     @contextmanager
     def _writer(self) -> Iterator[duckdb.DuckDBPyConnection]:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        connection = duckdb.connect(str(self.path), config={"threads": 1})
-        try:
-            connection.execute(SCHEMA)
-            yield connection
-        finally:
-            connection.close()
+        with _CONNECTIONS:
+            connection = duckdb.connect(str(self.path), config={"threads": 1})
+            try:
+                connection.execute(SCHEMA)
+                yield connection
+            finally:
+                connection.close()
 
     def register(self, run_id: str) -> None:
         """(Re)write the metadata and views of one stored run, in one transaction."""
@@ -221,17 +231,18 @@ class Catalog:
     def connect_readonly(self) -> Iterator[duckdb.DuckDBPyConnection]:
         if not self.path.is_file():
             raise CatalogError("the catalogue has not been built")
-        connection = duckdb.connect(str(self.path), read_only=True, config={"threads": 1})
-        try:
-            # Order matters: the allow-list is fixed before external access is disabled, and
-            # the configuration is locked last so a query cannot widen it.
-            paths = ", ".join(_quote_literal(path) for path in self.allowed_paths())
-            connection.execute(f"SET allowed_paths = [{paths}]")
-            connection.execute("SET enable_external_access = false")
-            connection.execute("SET lock_configuration = true")
-            yield connection
-        finally:
-            connection.close()
+        with _CONNECTIONS:
+            connection = duckdb.connect(str(self.path), read_only=True, config={"threads": 1})
+            try:
+                # Order matters: the allow-list is fixed before external access is disabled,
+                # and the configuration is locked last so a query cannot widen it.
+                paths = ", ".join(_quote_literal(path) for path in self.allowed_paths())
+                connection.execute(f"SET allowed_paths = [{paths}]")
+                connection.execute("SET enable_external_access = false")
+                connection.execute("SET lock_configuration = true")
+                yield connection
+            finally:
+                connection.close()
 
     def query(self, sql: str, parameters: Sequence[Any] = ()) -> pl.DataFrame:
         """Run one read-only statement and return its rows.

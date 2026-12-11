@@ -300,11 +300,16 @@ def ingest_run(
     parent_run_ids: tuple[RunId, ...] = (),
     references: Mapping[str, Mapping[str, ToleranceClassName]] | None = None,
     catalog: Catalog | None = None,
+    template_id: str | None = None,
+    template_lineage: str | None = None,
 ) -> RunRef:
     """Ingest one engine output folder; return the stored run (existing one if identical).
 
     `references` optionally maps a table name (relative path without suffix) to saved-manifest
-    classes; otherwise classes come from `semantic.classes`.
+    classes; otherwise classes come from `semantic.classes`. `template_id` and
+    `template_lineage` record the registered template the run file came from and its series of
+    comparable templates (A8 needs the lineage on both sides of a comparison); they are
+    metadata, not part of the run's identity.
     """
     output = output.resolve()
     record_path = output / "run_record.json"
@@ -348,6 +353,8 @@ def ingest_run(
         purpose=purpose,
         parent_run_ids=parent_run_ids,
         created_at=datetime.fromisoformat(record["started_at"]),
+        template_id=template_id,
+        template_lineage=template_lineage,
     )
     with store.staging() as staged:
         files = _copy_originals(output, staged)

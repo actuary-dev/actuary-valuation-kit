@@ -9,9 +9,6 @@ from __future__ import annotations
 
 import asyncio
 import os
-import shutil
-import sys
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -20,6 +17,7 @@ from fastmcp.client.transports import StdioTransport
 
 from avk_agents.config import Settings
 from avk_agents.jobs.limits import Limits
+from avk_agents.mcp_servers import entry_point
 from avk_agents.mcp_servers.valuation_engine.server import build_server
 from avk_agents.schemas.engine import CapabilityMatrix, JobTicket
 from avk_agents.schemas.plan import ApprovalRecord
@@ -141,14 +139,10 @@ def test_tools_and_approval_over_mcp(
 
 
 def _executable() -> str:
-    found = shutil.which("avk-engine-mcp")
-    if found is not None:
-        return found
-    scripts = Path(sys.executable).parent
-    for name in ("avk-engine-mcp.exe", "avk-engine-mcp"):
-        if (scripts / name).is_file():
-            return str(scripts / name)
-    raise AssertionError("the avk-engine-mcp entry point is not installed")
+    found = entry_point("avk-engine-mcp")
+    if found is None:
+        raise AssertionError("the avk-engine-mcp entry point is not installed")
+    return found
 
 
 @pytest.mark.integration

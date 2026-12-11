@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { suggestions as walkthroughs } from "@/api/walkthroughs";
 import { createDemoStore, suggestions } from "./backend";
 import catalog from "./fixtures/catalogue.json";
 import recordings from "./fixtures/threads.json";
@@ -6,10 +7,10 @@ import { readWaterfall } from "@/components/Waterfall";
 
 const identity = { user: "demo-actuary", role: "requester" } as const;
 
-describe("invented wire recordings", () => {
+describe("wire recordings of the live service on the demo workspace", () => {
   it("covers the three walkthroughs, a qualified answer and insufficient evidence", async () => {
     const threads = await createDemoStore().client(identity).threads();
-    expect(suggestions).toHaveLength(3);
+    expect(suggestions).toEqual(walkthroughs);
     for (const question of suggestions) {
       expect(threads.find((thread) => thread.question === question)?.status).toBe("answered");
     }
@@ -18,23 +19,34 @@ describe("invented wire recordings", () => {
   });
 
   it("records parity with signed comparison figures in both directions", () => {
-    // 133,450,000 − 125,000,000 = 8,450,000. Reversing the runs negates the movement.
+    // Q1's official valuations: 1,031,299,785.20 - 1,000,711,799.89 = 30,587,985.31, the
+    // movement the recorded answer reports. Reversing the runs negates it.
     const rows = catalog.comparisons.flatMap((comparison) => comparison.rows);
-    expect(rows.map((row) => row.delta.value)).toEqual([0, 8_450_000, -8_450_000, 0]);
     expect(rows.map((row) => row.parity.verdict)).toEqual(["identical", "different", "different", "identical"]);
+    expect([rows[0].delta.value, rows[3].delta.value]).toEqual([0, 0]);
+    expect(rows[1].delta.value).toBeCloseTo(30_587_985.31, 2);
+    expect(rows[2].delta.value).toBe(-rows[1].delta.value);
     for (const row of rows) expect(row.delta.value).toBe(row.b.value - row.a.value);
   });
 
   it("records complete, telescoping CSM and AoC bridges", () => {
     const aoc = readWaterfall(recordings.threads[0].answer?.extra.aoc_waterfall);
     if (!aoc) throw new Error("The released answer is missing its recorded AoC waterfall.");
-    // CSM: 51m + 4.1m + 0.9m + 0.2m + 0m − 3.2m = 53m.
-    // AoC: 125m + 1.25m + 6.2m + 1.45m − 0.45m = 133.45m.
-    for (const bridge of [catalog.waterfalls[0], aoc]) {
+    // AoC: 1,000,711,799.89 + 31,025,860.90 + 8,502.34 - 446,377.94 + 0 = 1,031,299,785.20.
+    // CSM: 73,177,495.48 + 1,036,951.12 + 1,388,652.35 + 2,492,185.24 - 1,508,050.11
+    //      - 8,182,871.60 = 68,404,362.47. Both close within the value tolerance
+    //      (1e-6 relative plus a 1e-5 money floor).
+    expect(aoc.steps.map((step) => step.value?.toFixed(2))).toEqual([
+      "1000711799.89", "31025860.90", "8502.34", "-446377.94", "0.00", "1031299785.20",
+    ]);
+    const csm = catalog.waterfalls.find((bridge) => bridge.steps[0].value?.toFixed(2) === "73177495.48");
+    if (!csm) throw new Error("The recorded unit-linked CSM roll-forward is missing.");
+    for (const bridge of [csm, aoc]) {
       expect(bridge.closes).toBe(true);
-      expect(bridge.max_residual).toBe(0);
       const amounts = bridge.steps.map((step) => step.value ?? NaN);
-      expect(amounts.slice(0, -1).reduce((value, movement) => value + movement, 0)).toBe(amounts.at(-1));
+      const closing = amounts.at(-1)!;
+      const total = amounts.slice(0, -1).reduce((value, movement) => value + movement, 0);
+      expect(Math.abs(total - closing)).toBeLessThanOrEqual(1e-6 * Math.abs(closing) + 1e-5);
     }
   });
 

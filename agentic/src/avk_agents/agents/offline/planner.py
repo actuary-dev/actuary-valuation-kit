@@ -13,7 +13,7 @@ role, the planner returns a `PlanningGap` with the reason, and the thread ends a
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 
 from avk_agents.agents.state import Scope
@@ -479,6 +479,28 @@ def plan_asymmetry(
     return tasks
 
 
+def _first_fit(
+    template: Callable[[Scope, SemanticLayer, CapabilityMatrix, str], list[PlanTask] | PlanningGap],
+    scope: Scope,
+    semantic: SemanticLayer,
+    capabilities: CapabilityMatrix,
+    products: Sequence[str],
+) -> list[PlanTask] | PlanningGap:
+    """A one-product template on the first product in scope that has the runs it needs.
+
+    A question that names no product is scoped to every product with runs of the first type
+    it needs (scope resolver); a TERM book with IFRS 17 runs but no capital runs then gives way
+    to the unit-linked book that has both, instead of ending the thread.
+    """
+    gaps: list[PlanningGap] = []
+    for product in products:
+        result = template(scope, semantic, capabilities, product)
+        if not isinstance(result, PlanningGap):
+            return result
+        gaps.append(result)
+    return gaps[0]
+
+
 def plan_question(
     scope: Scope,
     semantic: SemanticLayer,
@@ -494,14 +516,14 @@ def plan_question(
     result: list[PlanTask] | PlanningGap
     stops: tuple[str, ...]
     if family == "movement_driver":
-        result = plan_movement(scope, semantic, capabilities, products[0])
+        result = _first_fit(plan_movement, scope, semantic, capabilities, products)
         stops = (
             "identities close",
             "the chain reproduces both official runs",
             "the driver ranking returns a unique top item or a disclosed tie",
         )
     elif family == "cross_basis":
-        result = plan_cross_basis(scope, semantic, capabilities, products[0])
+        result = _first_fit(plan_cross_basis, scope, semantic, capabilities, products)
         stops = (
             "the CSM roll-forward closes",
             "the direction of each basis is confirmed before it is explained",

@@ -19,10 +19,21 @@ the current page session.
 - `npm run build:showcase` writes `dist-showcase/index.html` with bundled fonts,
   styles, scripts and forced demo mode. Open it directly from disk.
 
-The fixtures are invented and use the shared Pydantic models and governance
-renderer. Run `uv run python web/scripts/demo_fixtures.py --check` from
-`agentic/` to verify them. Run the same command without `--check` to regenerate.
-WP8 will replace the invented records with offline graph recordings.
+The fixtures are recordings of the live service. `web/scripts/record_fixtures.py`
+runs the service in process on the demo workspace that `avk-agents demo init`
+builds, asks the walkthroughs and the other threads through the HTTP API, and
+records the catalogue the same way (see the script for the two labelled edits:
+stable thread slugs, and a scripted advisory critic for the qualified answer).
+From `agentic/`, `uv run python web/scripts/record_fixtures.py --check`
+validates them against the wire schemas and checks their consistency; without
+`--check` it records them again (this runs the engine for approved compute).
+
+With the service running on the demo workspace (`avk-agents serve`),
+`AVK_LIVE=1 npx playwright test browser/live.spec.ts` drives the console against
+it with no mocked routes; the other browser specs use the recorded demo data.
+`PLAYWRIGHT_CHANNEL=chrome` (or `msedge`) runs the specs on an installed browser
+instead of a downloaded one. The demo transport and its recordings load as a
+separate chunk, only when no service answers.
 
 ## WP8 integration
 

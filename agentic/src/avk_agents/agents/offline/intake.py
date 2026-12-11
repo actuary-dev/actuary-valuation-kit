@@ -329,8 +329,12 @@ def apply_choice(
     question: str,
     user: Mapping[str, Any],
 ) -> IntakeResult:
-    """Resolve a clarify answer: a reading's key, or free text re-classified with the question."""
-    by_key = {interpretation.key: interpretation for interpretation in result.interpretations}
+    """Resolve a clarify answer: a reading's key (or its label, as a card shows it), or free
+    text re-classified with the question."""
+    by_key = {
+        **{interpretation.label: interpretation for interpretation in result.interpretations},
+        **{interpretation.key: interpretation for interpretation in result.interpretations},
+    }
     if choice and choice in by_key:
         chosen = by_key[choice]
         update: dict[str, Any] = {"ambiguity": None, "interpretations": ()}

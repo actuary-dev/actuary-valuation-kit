@@ -93,6 +93,7 @@ class Scope(TypedDict, total=False):
     run_ids: dict[str, str]  # "<product>:<role>" -> run, e.g. "UNIT_LINKED:closing_valuation"
     dates: dict[str, str]  # "<product>:<role>" -> valuation date (ISO)
     cases: dict[str, list[str]]  # "<product>:<role>" -> case names of a Sensitivities run
+    commits: dict[str, str]  # run -> engine commit: methodology is cited at it (A10)
     premise: dict[str, str]  # basis -> direction the question asserts, e.g. {"ifrs17": "decrease"}
     interpretation: str  # stated assumptions about the question, shown to the user
     notes: list[str]  # comparability notes (A8) and other stated limits

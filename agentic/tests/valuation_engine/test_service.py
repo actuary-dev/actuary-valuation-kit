@@ -134,9 +134,16 @@ def test_light_runs_queue_and_deduplicate(
     again = ticket(service.submit_run(opening(demo_templates), purpose="another purpose"))
     assert again.job_id == first.job_id and again.deduplicated
     assert again.run_ids == first.run_ids and again.spec_sha256 == first.spec_sha256
-    # Another user submitting the same spec joins the same job.
-    bob = ticket(make_service(user="bob").submit_run(opening(demo_templates), purpose="check"))
+    # Another user submitting the same spec joins the same job, and may follow and list it; a
+    # user who did not submit it may not.
+    bob_service = make_service(user="bob")
+    bob = ticket(bob_service.submit_run(opening(demo_templates), purpose="check"))
     assert bob.job_id == first.job_id
+    assert bob_service.get_job(first.job_id).job_id == first.job_id  # type: ignore[union-attr]
+    assert [job.job_id for job in bob_service.list_jobs()] == [first.job_id]
+    carol = make_service(user="carol")
+    assert carol.get_job(first.job_id).code == "not_found"  # type: ignore[union-attr]
+    assert carol.list_jobs() == []
 
 
 # The approval gate (P5) -------------------------------------------------------------------------

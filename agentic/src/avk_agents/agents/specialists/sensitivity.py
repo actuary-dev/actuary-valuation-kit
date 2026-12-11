@@ -210,7 +210,7 @@ async def asym_ladder(work: Work) -> None:
             "The shock ladder was not approved, so the directional analysis uses existing "
             "evidence only."
             if done.status == "rejected"
-            else f"The shock ladder did not complete: {done.error or 'failed'}."
+            else f"The shock ladder did not complete ({done.status})."
         )
         return
     runs = [str(ref["run_id"]) for ref in done.completed_runs]
@@ -295,7 +295,7 @@ async def asym_counterfactual(work: Work) -> None:
             "The counterfactual was not approved, so the floor's share of the asymmetry is not "
             "measured."
             if done.status == "rejected"
-            else f"The counterfactual did not complete: {done.error or 'failed'}."
+            else f"The counterfactual did not complete ({done.status})."
         )
         return
     runs = [str(ref["run_id"]) for ref in done.completed_runs]
@@ -304,6 +304,8 @@ async def asym_counterfactual(work: Work) -> None:
     if official is not None:
         # Materialised from the same template with one stated parameter override (A8).
         work.fact(lineage([official, *runs]))
+    # Reviewer-approved override runs: they reproduce no official run, by design (A6).
+    work.fact({"counterfactual_run_ids": runs, "allowed_run_ids": runs})
     values: list[EvidenceItem] = []
     for run_id in (minus, plus):
         comparison: ComparisonResult = await work.data(

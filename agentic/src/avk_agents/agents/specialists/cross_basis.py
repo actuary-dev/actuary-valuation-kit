@@ -3,8 +3,9 @@
 - `crossbasis.ifrs` (row 2): the CSM roll-forward, its closure and its direction.
 - `crossbasis.sii` (row 3): the capital (or proxy) movement; a premise the data contradicts is
   reported, not explained.
-- `crossbasis.mechanisms` (row 5): mechanism tests X1, X2, X4, X5 and X6 and the bridge; only
-  confirmed mechanisms are stated, the others are listed as ruled out.
+- `crossbasis.mechanisms` (row 5): mechanism tests X1, X2, X4, X5 and X6 and the bridge
+  (`crossbasis.bridge`, each basis with its own unexplained line); only confirmed mechanisms
+  are stated, the others are listed as ruled out.
 - `ifrs.csm_movement`: the movement walkthrough when "reserves" means the IFRS 17 balances.
 """
 
@@ -14,6 +15,7 @@ from avk_agents.agents.evidence import (
     analytic_one,
     direction,
     direction_word,
+    first,
     row,
     scalar,
     sign,
@@ -39,6 +41,8 @@ MARKET_MODULES = (
     "capital.interest_up",
     "capital.interest_down",
 )
+# Solvency II lines of the bridge mapping (semantic/crossbasis_map.yaml) by capital module.
+BRIDGE_SII = (("capital.equity", "market_equity"), ("capital.interest", "market_interest"))
 OPTION_WORDS = {
     "scr": "the capital requirement",
     "own_funds": "the own-funds proxy",
@@ -71,11 +75,16 @@ async def _waterfall(work: Work, run_id: str, group_by: list[str]) -> Waterfall:
 
 
 def csm_steps(items: list[EvidenceItem]) -> dict[str, EvidenceItem]:
-    return {
-        item.filters["step"]: item
-        for item in items
-        if item.measure == "ifrs.csm_bridge" and "step" in item.filters
-    }
+    """Step name -> roll-forward item. A step is named by its `step` filter (interfaces.md
+    5.4) or, as actuarial-data labels its book totals, by the `ifrs.csm_bridge.<step>` key."""
+    steps: dict[str, EvidenceItem] = {}
+    for item in items:
+        measure = item.measure or ""
+        if measure == "ifrs.csm_bridge" and "step" in item.filters:
+            steps[item.filters["step"]] = item
+        elif measure.startswith("ifrs.csm_bridge."):
+            steps[measure.removeprefix("ifrs.csm_bridge.")] = item
+    return steps
 
 
 async def crossbasis_ifrs(work: Work) -> None:
@@ -208,6 +217,78 @@ def _delta_of(items: list[EvidenceItem], measure: str) -> EvidenceItem | None:
     return None
 
 
+async def _bridge(work: Work, steps: dict[str, EvidenceItem], evidence: list[EvidenceItem]) -> None:
+    """The bridge of plan 9.2: `crossbasis.bridge` reconciles each basis on its own terms.
+
+    The IFRS 17 side is the CSM roll-forward; the Solvency II side is the capital requirement
+    at both dates with the market-risk module movements. Each side keeps its own unexplained
+    line, so the bridge never claims the bases agree; its result is also what lets the audit
+    accept a claim across the IFRS 17 and capital runs (A8, `facts.from_result`).
+    """
+    ifrs = [(name, steps[name]) for name in ("opening", *CSM_MOVEMENTS, "closing") if name in steps]
+    runs = [work.role("opening_capital"), work.role("closing_capital")]
+    totals = [first(evidence, measure="capital.total", run_id=run) if run else None for run in runs]
+    if "opening" not in steps or "closing" not in steps or None in totals:
+        work.caveat(
+            "The cross-basis bridge needs both CSM balances and both capital requirements, so "
+            "the line-by-line reconciliation is omitted."
+        )
+        return
+    sii = [("opening", totals[0]), ("closing", totals[1])]
+    sii += [(label, item) for key, label in BRIDGE_SII if (item := _delta_of(evidence, key))]
+    inputs = [(name, item) for name, item in (*ifrs, *sii) if item is not None]
+    result: AnalyticResult = await work.data(
+        "run_analytic",
+        function="crossbasis.bridge",
+        evidence_ids=[item.evidence_id for _, item in inputs],
+        params={"labels": [name for name, _ in inputs], "split_at": len(ifrs)},
+    )
+    unexplained = {
+        basis: scalar(analytic_one(result, step="Unexplained", basis=basis))
+        for basis in ("ifrs", "sii")
+    }
+    mapped = [
+        item
+        for item in result.evidence
+        if item.filters.get("basis") == "sii"
+        and item.filters.get("step") not in (None, "Opening", "Closing", "Unexplained")
+        and scalar(item) is not None
+    ]
+    if unexplained["ifrs"] is None or unexplained["sii"] is None:
+        work.caveat("The cross-basis bridge left a side unreconciled, so it is not reported.")
+        return
+    work.finding(
+        "The cross-basis bridge reconciles each basis on its own terms: the IFRS 17 lines "
+        f"account for the CSM movement with {ph(unexplained['ifrs'])} unexplained.",
+        items=(unexplained["ifrs"],),
+        kind="mechanism",
+        topic="bridge-x1",  # cites the CSM release passage (methodology REGULATORY x1)
+    )
+    if mapped:
+        line = mapped[0]
+        work.finding(
+            f"On the Solvency II side, the {line.filters['step'].lower()} line of the bridge "
+            f"accounts for {ph(line)} of the capital movement, and {ph(unexplained['sii'])} "
+            "is not mapped to a line of the bridge.",
+            items=(line, unexplained["sii"]),
+            kind="mechanism",
+            topic="bridge-x5",  # cites the market-risk capital passage (x5)
+        )
+    else:
+        work.finding(
+            f"On the Solvency II side, {ph(unexplained['sii'])} of the capital movement is not "
+            "mapped to a line of the bridge.",
+            items=(unexplained["sii"],),
+            kind="mechanism",
+            topic="bridge-x5",
+        )
+    work.caveat(
+        "The capital runs do not separate new business, experience and assumption changes, so "
+        "on the Solvency II side the bridge maps only the market-risk modules and the rest "
+        "stays in its unexplained line."
+    )
+
+
 async def crossbasis_mechanisms(work: Work) -> None:
     evidence = list(work.evidence.values())
     steps = csm_steps(evidence)
@@ -300,12 +381,7 @@ async def crossbasis_mechanisms(work: Work) -> None:
                 )
             else:
                 work.finding(text + ".", items=(top,), kind="mechanism", topic="x5", ruled_out=True)
-    # No registered analytic reconciles the two bases line by line (analytics registry), so
-    # the bridge table of plan 9.2 is not built offline rather than approximated.
-    work.caveat(
-        "No registered cross-basis bridge analytic exists, so the line-by-line reconciliation "
-        "table is omitted."
-    )
+    await _bridge(work, steps, evidence)
     work.caveat(
         "The volatility adjustment and the regulatory curve are not modelled, so they are not "
         "part of this comparison.",

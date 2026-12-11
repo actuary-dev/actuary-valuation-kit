@@ -24,6 +24,7 @@ from avk_agents.schemas.docs import (
 )
 from avk_agents.schemas.engine import (
     AocRequest,
+    AocResult,
     CapabilityMatrix,
     CostEstimate,
     JobStatus,
@@ -337,7 +338,7 @@ _SPECS = (
         args=SandboxArgs,
         description="Ad-hoc computation in the sandbox (M2).",
     ),
-    ToolSpec(ENGINE, "get_aoc_result", None),
+    ToolSpec(ENGINE, "get_aoc_result", _adapter(AocResult)),
     ToolSpec(ENGINE, "get_ladder_result", None),
     ToolSpec(
         DOCS,

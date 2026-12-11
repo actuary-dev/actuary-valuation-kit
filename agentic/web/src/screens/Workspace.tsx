@@ -12,7 +12,7 @@ import { AnswerText } from "@/components/Evidence";
 import { WaterfallView, readWaterfall } from "@/components/Waterfall";
 import { Button, Chip, Empty, ErrorMessage, Notice, PageTitle, Panel, Status, Waiting } from "@/components/ui";
 import { dateTime, eventTime, titleCase } from "@/lib/format";
-import { suggestions } from "@/mocks/backend";
+import { suggestions } from "@/api/walkthroughs";
 import { go, href } from "@/route";
 
 const icons: Record<EventKind, typeof Activity> = {

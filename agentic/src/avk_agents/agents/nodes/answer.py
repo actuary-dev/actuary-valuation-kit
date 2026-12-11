@@ -39,6 +39,7 @@ from avk_agents.agents.runtime import AgentRuntime, BudgetExhausted
 from avk_agents.agents.state import AnalysisState, current_findings, current_results
 from avk_agents.agents.text import CITATION, EVIDENCE, evidence_ids
 from avk_agents.governance.audit import AuditScope, Critique
+from avk_agents.schemas.data import Waterfall
 from avk_agents.schemas.plan import (
     AnswerRecord,
     ApprovalRecord,
@@ -327,6 +328,38 @@ def tool_versions(items: Mapping[str, EvidenceItem]) -> dict[str, str]:
     return dict(sorted(versions.items()))
 
 
+def aoc_waterfall(
+    facts: Mapping[str, Any], evidence: Mapping[str, EvidenceItem], used: Mapping[str, Any]
+) -> dict[str, Any] | None:
+    """The chained AoC bridge the answer cites, as a `Waterfall` of stored ledger items: the
+    opening run's value, each step's movement and the closing run's value (`extra`, which the
+    frontend draws; interfaces.md 7). Nothing is computed here but the residual's magnitude."""
+    for _product, bridge in sorted(facts.get("aoc_bridges", {}).items()):
+        ids = [bridge["opening"], *(key for _, key in bridge["steps"]), bridge["closing"]]
+        if not set(ids) & set(used) or any(key not in evidence for key in ids):
+            continue
+        residual = evidence.get(bridge.get("residual") or "")
+        gap = abs(residual.value) if residual is not None and residual.value is not None else 0.0
+        closes = residual is None or residual.filters.get("telescopes") == "true"
+        waterfall = Waterfall(
+            run_id=bridge["run_id"],
+            measure=bridge["measure"],
+            balance="aoc",
+            group_by=(),
+            steps=tuple(evidence[key] for key in ids),
+            groups=(),
+            closes=closes,
+            max_residual=gap,
+            rows=int(bridge.get("runs") or len(ids)),
+            max_row_residual=gap,
+            release_sign="none",
+            release_sign_holds=True,
+            release_sign_violations=0,
+        )
+        return waterfall.model_dump(mode="json")
+    return None
+
+
 def _common(state: AnalysisState, run: NodeRun) -> dict[str, Any]:
     """The answer-record fields every ending shares (plan 8.5)."""
     rt = run.runtime
@@ -393,9 +426,13 @@ async def renderer(state: AnalysisState, runtime: Runtime[AgentRuntime]) -> dict
     evidence = dict(rt.ledger.items(run.thread_id))
     passages = dict(rt.ledger.passages(run.thread_id))
     used = {key: evidence[key] for key in evidence_ids(draft.markdown) if key in evidence}
+    common = _common(state, run)
+    bridge = aoc_waterfall(state.get("audit_facts", {}), evidence, used)
+    if bridge is not None:
+        common["extra"] = {**common["extra"], "aoc_waterfall": bridge}
     try:
         record = rt.recorder(
-            **_common(state, run),
+            **common,
             draft=draft,
             evidence=evidence,
             passages=passages,

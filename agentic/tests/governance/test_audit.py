@@ -195,3 +195,119 @@ def test_clean_draft_and_advisory_critic() -> None:
     qualified = asyncio.run(audit(*args, critic=critic))
     assert qualified.verdict == "qualified"
     assert qualified.caveats == ("The mix effect remains uncertain.",)
+
+
+def _a9(draft: Draft, evidence: dict[str, EvidenceItem]) -> bool:
+    case = clean_case()
+    verifier = replace(case.verifier, evidence=evidence)
+    report = asyncio.run(audit(draft, (), evidence, case.passages, verifier, case.scope))
+    return next(check.passed for check in report.checks if check.check == "A9")
+
+
+def _relabel(item: EvidenceItem, filters: dict[str, str]) -> EvidenceItem:
+    return seal(item.model_copy(update={"filters": filters}))
+
+
+def test_analytic_row_labels_are_not_policy_groupings() -> None:
+    """A non-closing identity residual can be cited (WP8 seam 2), while groupings still need
+    their cell sizes.
+
+    The clean case's movement is derived from the opening and closing reserves (130 - 100).
+    Labelled as an identity's residual that does not hold, it is a row of the analytic's
+    result, so A9 passes with no cell attestation. The same labels on a source item, or a
+    derived item whose input is a variant cell with no attested size, still fail A9.
+    """
+    case = clean_case()
+    by_label = {item.label: item for item in case.evidence.values()}
+    opening, closing = by_label["Opening reserve"], by_label["Closing reserve"]
+    delta = by_label["Reserve movement"]
+    labels = {"component": "residual", "holds": "false"}
+
+    residual = _relabel(delta, labels)
+    evidence = {opening.evidence_id: opening, closing.evidence_id: closing}
+    evidence[residual.evidence_id] = residual
+    draft = Draft(markdown="Unexplained {{E:" + residual.evidence_id + "|money}}.")
+    assert _a9(draft, evidence)
+
+    labelled_source = _relabel(closing, labels)
+    draft = Draft(markdown="Amount {{E:" + labelled_source.evidence_id + "|money}}.")
+    assert not _a9(draft, {labelled_source.evidence_id: labelled_source})
+
+    cell = _relabel(closing, {"variant_id": "V1"})
+    provenance = residual.provenance.model_copy(
+        update={"parents": (opening.evidence_id, cell.evidence_id)}
+    )
+    over_cell = seal(residual.model_copy(update={"provenance": provenance}))
+    evidence = {item.evidence_id: item for item in (opening, cell, over_cell)}
+    draft = Draft(markdown="Unexplained {{E:" + over_cell.evidence_id + "|money}}.")
+    assert not _a9(draft, evidence)
+
+
+def test_deduplicated_endpoints_reproduce_by_identity() -> None:
+    """The engine runs S0 and Sn of a chain as the official runs themselves when the
+    computation is the same (one content-addressed run id), so a two-run chain whose
+    endpoints are the official opening and closing runs passes A6 with bitwise proofs. A
+    self-proof that is only within tolerance cannot be an identity and still fails."""
+    case = clean_case()
+    opening, closing = case.scope.run_ids["opening"], case.scope.run_ids["closing"]
+    scope = case.scope.model_copy(
+        update={
+            "run_ids": {"official_opening": opening, "official_closing": closing},
+            "reproduction_kind": "aoc",
+            "chain_run_ids": (opening, closing),
+            "reproduction_pairs": ((opening, opening), (closing, closing)),
+            "reproduction": (
+                ReproductionProof(candidate=opening, official=opening, verdict="bitwise"),
+                ReproductionProof(candidate=closing, official=closing, verdict="bitwise"),
+            ),
+        }
+    )
+    args = (case.draft, case.findings, case.evidence, case.passages, case.verifier)
+    report = asyncio.run(audit(*args, scope))
+    assert report.verdict == "pass", report
+
+    loose = scope.model_copy(
+        update={
+            "reproduction": (
+                ReproductionProof(candidate=opening, official=opening, verdict="bitwise"),
+                ReproductionProof(candidate=closing, official=closing, verdict="within_tolerance"),
+            )
+        }
+    )
+    report = asyncio.run(audit(*args, loose))
+    assert any(check.check == "A6" and not check.passed for check in report.checks)
+
+
+def test_counterfactual_children_need_a_declaration() -> None:
+    """A run with a parent is part of the audited chain, unless the facts declare it a run
+    of an approved override counterfactual, which reproduces no official run by design. A
+    declared counterfactual run may not also stand in the chain."""
+    case = clean_case()
+    opening, closing = case.scope.run_ids["opening"], case.scope.run_ids["closing"]
+    run = case.verifier.runs[closing].model_copy(update={"parent_run_ids": (opening,)})
+    verifier = replace(case.verifier, runs={**case.verifier.runs, closing: run})
+    current = next(item for item in case.evidence.values() if item.label == "Closing reserve")
+    draft = Draft(
+        markdown="Without the floor the reserve was {{E:" + current.evidence_id + "|money}}."
+    )
+    args = (draft, (), case.evidence, case.passages, verifier)
+    assert any(
+        check.check == "A6" and not check.passed
+        for check in asyncio.run(audit(*args, case.scope)).checks
+    )
+    declared = case.scope.model_copy(update={"counterfactual_run_ids": frozenset({closing})})
+    report = asyncio.run(audit(*args, declared))
+    assert report.verdict == "pass", report
+    in_chain = declared.model_copy(
+        update={
+            "run_ids": {"official_base": opening},
+            "reproduction_kind": "shock",
+            "chain_run_ids": (closing,),
+            "reproduction_pairs": ((closing, opening),),
+            "reproduction": (
+                ReproductionProof(candidate=closing, official=opening, verdict="bitwise"),
+            ),
+        }
+    )
+    failure = asyncio.run(audit(*args, in_chain))
+    assert any(check.check == "A6" and not check.passed for check in failure.checks)

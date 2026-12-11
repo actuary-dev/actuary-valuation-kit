@@ -10,6 +10,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from avk_agents.agents.evidence import (
     analytic_items,
     analytic_one,
@@ -21,9 +23,10 @@ from avk_agents.agents.evidence import (
     sign,
 )
 from avk_agents.agents.facts import REPRODUCTION, chain, lineage
+from avk_agents.agents.gateway import ToolCallFailed
 from avk_agents.agents.specialists.base import Work
 from avk_agents.agents.text import placeholder as ph
-from avk_agents.schemas.engine import AocRequest, AocStep
+from avk_agents.schemas.engine import AocRequest, AocResult, AocStep
 from avk_agents.schemas.provenance import EvidenceItem
 from avk_agents.schemas.tools import (
     AnalyticResult,
@@ -57,7 +60,7 @@ async def rank(work: Work, items: list[EvidenceItem], names: list[str]) -> Analy
         "run_analytic",
         function="attribution.rank_drivers",
         evidence_ids=[item.evidence_id for item in items],
-        params={"names": names, "materiality": MATERIALITY},
+        params={"labels": names, "materiality": MATERIALITY},
     )
     return result
 
@@ -344,18 +347,47 @@ async def movement_chain(work: Work) -> None:
         )
         return
     if done.status != "completed":
-        work.caveat(f"The chained analysis of change did not complete: {done.error or 'failed'}.")
+        # The job's error text stays in the event log: it may carry digits (P1).
+        work.caveat(f"The chained analysis of change did not complete ({done.status}).")
         return
-    await analyse_chain(work, [str(ref["run_id"]) for ref in done.completed_runs])
+    runs, names = await chain_steps(work, done.job_id, done.completed_runs)
+    await analyse_chain(work, runs, names)
 
 
-async def analyse_chain(work: Work, runs: list[str]) -> None:
-    """Rows 7 to 10 of plan 9.1: reproduce both official runs (A6), telescope, rank."""
+async def chain_steps(
+    work: Work, job_id: str | None, completed: tuple[dict[str, Any], ...]
+) -> tuple[list[str], list[str]]:
+    """(run per chain position S0..Sn, step name per movement) of a completed AoC job.
+
+    The job's completed runs are its distinct runs in job order, not chain order (the server
+    runs the official runs first, and a step that changes nothing is the same run as the one
+    before it), so the order and the step names come from `get_aoc_result`. Without it, the
+    completed runs are taken as the chain and named by the requested steps.
+    """
+    if job_id is not None:
+        try:
+            result: AocResult = await work.engine("get_aoc_result", job_id=job_id)
+        except ToolCallFailed:
+            pass
+        else:
+            steps = sorted(result.steps, key=lambda step: step.index)
+            return [step.run_id for step in steps], [step.name for step in steps[1:]]
+    runs = [str(ref["run_id"]) for ref in completed]
+    return runs, [step.name for step in AOC_STEPS][: max(len(runs) - 1, 0)]
+
+
+async def analyse_chain(work: Work, runs: list[str], names: list[str] | None = None) -> None:
+    """Rows 7 to 10 of plan 9.1: reproduce both official runs (A6), telescope, rank.
+
+    `runs` holds one run per chain position (a step that changes nothing repeats the run
+    before it) and `names` one step name per movement."""
     headline = work.task.inputs["headline"]
     opening, closing = work.role("opening"), work.role("closing")
     if opening is None or closing is None or len(runs) < 2:
         work.fail("the chain or its official runs are missing")
         return
+    if names is None:
+        names = [step.name for step in AOC_STEPS][: len(runs) - 1]
     proofs: list[tuple[str, str, str]] = []
     for which, candidate, official in (
         ("opening", runs[0], opening),
@@ -373,24 +405,26 @@ async def analyse_chain(work: Work, runs: list[str]) -> None:
                 "would explain different numbers; no attribution is reported from it."
             )
             return
+    distinct = list(dict.fromkeys(runs))
     work.fact(
-        chain("aoc", runs, {"official_opening": opening, "official_closing": closing}, proofs)
+        chain("aoc", distinct, {"official_opening": opening, "official_closing": closing}, proofs)
     )
     # The chain is materialised from the official runs' templates: one lineage (A8).
-    work.fact(lineage([opening, closing, *runs]))
-    values: list[EvidenceItem] = []
-    for run_id in runs:
+    work.fact(lineage([opening, closing, *distinct]))
+    by_run: dict[str, EvidenceItem] = {}
+    for run_id in distinct:
         items: list[EvidenceItem] = await work.data("get_measure", run_id=run_id, measure=headline)
         if not items:
             work.fail(f"no {headline} on chain run {run_id}")
             return
-        values.append(items[0])
-    names = [step.name for step in AOC_STEPS][: len(values) - 1]
+        by_run[run_id] = items[0]
+    values = [by_run[run_id] for run_id in runs]
     sequential: AnalyticResult = await work.data(
         "run_analytic",
         function="attribution.sequential",
         evidence_ids=[item.evidence_id for item in values],
-        params={"names": names},
+        # One label per input run: the opening run, then each step (actuarial-data labels).
+        params={"labels": ["Opening", *names]},
     )
     found = {name: analytic_one(sequential, step=name) for name in names}
     movements = {name: item for name, item in found.items() if item is not None}
@@ -399,6 +433,21 @@ async def analyse_chain(work: Work, runs: list[str]) -> None:
         work.caveat("The step movements do not telescope to the total within tolerance.")
         return
     steps = list(movements)
+    work.fact(
+        {
+            "aoc_bridges": {
+                work.product: {
+                    "run_id": closing,
+                    "measure": headline,
+                    "opening": values[0].evidence_id,
+                    "steps": [[name, movements[name].evidence_id] for name in steps],
+                    "closing": values[-1].evidence_id,
+                    "residual": residual.evidence_id if residual is not None else None,
+                    "runs": len(distinct),
+                }
+            }
+        }
+    )
     ranking = await rank(work, [movements[name] for name in steps], steps)
     top_name, top, tied = top_driver(ranking, movements)
     if tied:

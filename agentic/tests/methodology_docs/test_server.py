@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import asyncio
-import shutil
 
 import pytest
 from fastmcp import Client
 from fastmcp.client.transports import StdioTransport
 
 from avk_agents.config import Settings
+from avk_agents.mcp_servers import entry_point
 from avk_agents.mcp_servers.methodology_docs.server import build_index, build_server
 from avk_agents.schemas.docs import Passage
 from avk_agents.schemas.tools import ToolError
@@ -69,7 +69,7 @@ def test_readonly_mcp_keeps_instructions_as_data(doc_repo: Settings) -> None:
 @pytest.mark.integration
 def test_stdio_entrypoint(doc_repo: Settings) -> None:
     commit = snapshot(doc_repo, {"docs/demo.md": TEXT})
-    executable = shutil.which("avk-docs-mcp")
+    executable = entry_point("avk-docs-mcp")
     assert executable is not None
     transport = StdioTransport(
         command=executable,

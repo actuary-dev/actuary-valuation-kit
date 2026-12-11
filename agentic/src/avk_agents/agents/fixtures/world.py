@@ -38,12 +38,14 @@ from avk_agents.schemas.docs import (
 )
 from avk_agents.schemas.engine import (
     AocRequest,
+    AocResult,
     CapabilityMatrix,
     CostEstimate,
     JobStatus,
     JobTicket,
     RunSpec,
     ShockLadderRequest,
+    StepRun,
 )
 from avk_agents.schemas.plan import ApprovalRecord
 from avk_agents.schemas.provenance import (
@@ -326,6 +328,8 @@ class Job:
     tool: str
     runs: tuple[RunRef, ...]
     polls: int = 0
+    step_names: tuple[str, ...] = ()  # a chained AoC: "Opening" then each step
+    templates: tuple[str, str] = ("", "")  # a chained AoC: opening and closing template ids
 
 
 @dataclass
@@ -839,7 +843,36 @@ class DemoWorld:
             )
             self.pending[ref.run_id] = WorldRun(label, ref, "chain", values)
             refs.append(ref)
-        return self._submit("submit_aoc", request, approval_token, refs, "standard")
+        ticket = self._submit("submit_aoc", request, approval_token, refs, "standard")
+        if ticket.job_id in self.jobs:
+            job = self.jobs[ticket.job_id]
+            job.step_names = tuple(names)
+            job.templates = (aoc.opening_template_id, aoc.closing_template_id)
+        return ticket
+
+    def get_aoc_result(self, job_id: str) -> AocResult | ToolError:
+        """The chain in step order (the real server's `get_aoc_result`); the graph reads its
+        reproduction from `compare_runs`, so the world reports only the steps."""
+        job = self.jobs.get(job_id)
+        if job is None or not job.step_names:
+            return ToolError(code="not_found", message="no completed AoC job with this id")
+        return AocResult(
+            job_id=job_id,
+            product=PRODUCT,
+            mechanism="chained_valuations",
+            opening_template_id=job.templates[0],
+            closing_template_id=job.templates[1],
+            official_opening_run_id=self.official("valuation-opening"),
+            official_closing_run_id=self.official("valuation-closing"),
+            steps=tuple(
+                StepRun(index=index, name=name, run_id=ref.run_id)
+                for index, (name, ref) in enumerate(zip(job.step_names, job.runs, strict=True))
+            ),
+            measures=(),
+            reproduction=(),
+            reproduced=False,
+            notes=("invented demo world: steps only",),
+        )
 
     def submit_shock_ladder(
         self, request: Mapping[str, Any], purpose: str, approval_token: str | None = None
@@ -849,10 +882,17 @@ class DemoWorld:
         base = valuation_values(VALUATION_LEAVES["closing"])
         shocks = ((0.0,) if ladder.include_base else ()) + tuple(ladder.magnitudes)
         floor = not any("floor" in key for key in ladder.base.parameter_overrides)
-        refs = []
+        refs: list[RunRef] = []
         for shock in shocks:
             label = f"ladder-{ladder.risk}-{shock:+.4f}" + ("" if floor else "-nofloor")
-            ref = _ref(label, "Valuation", CLOSING_DATE, purpose=f"Shock ladder point {shock:+.4f}")
+            # As the engine plans a ladder, each shocked point is a child of the base point.
+            ref = _ref(
+                label,
+                "Valuation",
+                CLOSING_DATE,
+                parents=(refs[0].run_id,) if refs else (),
+                purpose=f"Shock ladder point {shock:+.4f}",
+            )
             values = ladder_values(base, shock, floor=floor)
             self.pending[ref.run_id] = WorldRun(label, ref, "ladder", values)
             refs.append(ref)
@@ -1036,6 +1076,8 @@ class DemoWorld:
 def _flatten(argument: Any) -> list[Any]:
     if isinstance(argument, (list, tuple)):
         return [value for part in argument for value in _flatten(part)]
+    if isinstance(argument, Mapping):
+        return [value for part in argument.values() for value in _flatten(part)]
     return [argument]
 
 
@@ -1044,6 +1086,8 @@ def _describe(argument: Any) -> Any:
         return {"evidence_id": argument.evidence_id}
     if isinstance(argument, (list, tuple)):
         return [_describe(a) for a in argument]
+    if isinstance(argument, Mapping):
+        return {str(key): _describe(value) for key, value in argument.items()}
     return argument
 
 
@@ -1067,6 +1111,8 @@ def _value_of(argument: Any) -> Any:
         return argument.value
     if isinstance(argument, (list, tuple)):
         return [_value_of(part) for part in argument]
+    if isinstance(argument, Mapping):
+        return {key: _value_of(part) for key, part in argument.items()}
     return argument
 
 
@@ -1121,7 +1167,7 @@ def _check_sum(
 def _rank(
     world: DemoWorld, items: list[EvidenceItem], params: dict[str, Any]
 ) -> list[EvidenceItem]:
-    names = list(params.get("names") or [item.label for item in items])
+    names = list(params.get("labels") or params.get("names") or [item.label for item in items])
     materiality = float(params.get("materiality", 0.05))
     movements = list(zip(names, items, strict=True))
     ranking = raw_result(
@@ -1162,7 +1208,8 @@ def _rank(
 def _sequential(
     world: DemoWorld, items: list[EvidenceItem], params: dict[str, Any]
 ) -> list[EvidenceItem]:
-    names = list(params.get("names") or [])
+    labels = params.get("labels")
+    names = list(labels[1:] if labels else params.get("names") or [])
     values = [("Opening", items[0]), *zip(names, items[1:], strict=True)]
     raw = raw_result("attribution.sequential", {"values_by_step": values})
     out: list[EvidenceItem] = []
@@ -1281,7 +1328,46 @@ def _kink(
     return [item]
 
 
+def _bridge(
+    world: DemoWorld, items: list[EvidenceItem], params: dict[str, Any]
+) -> list[EvidenceItem]:
+    """`crossbasis.bridge` with explicit labels: IFRS 17 items, then Solvency II items."""
+    labels = list(params["labels"])
+    split = int(params["split_at"])
+    arguments: dict[str, Any] = {
+        "items_a": dict(zip(labels[:split], items[:split], strict=True)),
+        "items_b": dict(zip(labels[split:], items[split:], strict=True)),
+    }
+    raw = raw_result("crossbasis.bridge", arguments)
+    out: list[EvidenceItem] = []
+    for index, line in enumerate(raw):
+        for basis, regime in (("ifrs", "IFRS 17"), ("sii", "Solvency II")):
+            if getattr(line, basis) is None:
+                continue
+            item, _ = world.derived(
+                "crossbasis.bridge",
+                arguments,
+                label=f"{line.line}, {regime} side of the cross-basis bridge",
+                unit=items[0].unit,
+                sign="signed_movement",
+                select=_field_of_row(index, basis),
+                filters={"step": line.line, "basis": basis},
+                measure="crossbasis.bridge",
+            )
+            out.append(item)
+    return out
+
+
+def _field_of_row(index: int, name: str) -> Callable[[Any], float | None]:
+    def pick(result: Any) -> float | None:
+        value = getattr(result[index], name)
+        return None if value is None else float(value)
+
+    return pick
+
+
 ANALYTIC_ADAPTERS: dict[str, Adapter] = {
+    "crossbasis.bridge": _bridge,
     "attribution.delta": _delta,
     "attribution.pct_change": _pct,
     "identities.check_sum": _check_sum,
@@ -1330,6 +1416,7 @@ SERVER_TOOLS: dict[str, tuple[str, ...]] = {
         "wait_job",
         "get_job",
         "get_run",
+        "get_aoc_result",
     ),
     DOCS: (
         "search_methodology",
