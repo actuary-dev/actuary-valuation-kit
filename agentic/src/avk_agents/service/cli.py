@@ -1,0 +1,286 @@
+"""`avk-agents`: the agent service's command line (WP8; plan sections 12 and 14).
+
+    avk-agents serve [--host 127.0.0.1] [--port 8770] [--transport in_process|stdio]
+    avk-agents ask "question" [--yes] [--external] [--json]
+    avk-agents demo init [--policies 500] [--seed 209] [--product UNIT_LINKED ...]
+    avk-agents index-docs [--commit REV]
+    avk-agents warmup [--product UNIT_LINKED ...]
+    avk-agents evals [--suite all|numeric|gates|latency] [--out report.json]
+    avk-agents mcp actuarial-data|valuation-engine|methodology-docs [--transport stdio|http]
+
+Settings come from the environment (`Settings.from_env`: `AVK_AGENTS_HOME`, `AVK_AGENTS_REPO`,
+`AVK_AGENTS_ENGINE_LOCK`, `AVK_AGENTS_MODEL_PROVIDER`, ...). `ask` runs the graph in process
+and prints the rendered answer and its audit; with `--yes` it answers every decision card
+with its default (a reviewer decides compute, overrides and release), otherwise it stops at
+the first card and says how to decide it in the service.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import sys
+from collections.abc import Sequence
+from typing import Any
+
+from avk_agents.config import Settings
+from avk_agents.schemas.service import AskRequest, PendingInterrupt, ResumeRequest, ThreadView
+from avk_agents.schemas.tools import Principal
+
+DEFAULT_HOST = "127.0.0.1"
+DEFAULT_PORT = 8770
+SERVERS = ("actuarial-data", "valuation-engine", "methodology-docs")
+CLI_REVIEWER = Principal(user_id="cli-reviewer", role="reviewer")
+
+
+def ensure_docs_index(settings: Settings) -> str | None:
+    """Index the checkout's commit when it is not indexed yet (citations resolve against it)."""
+    from avk_agents.mcp_servers.methodology_docs.indexer import (
+        DocsIndexError,
+        PassageIndex,
+        build_index,
+        resolve_commit,
+    )
+
+    try:
+        commit = resolve_commit(settings.repo_root)
+    except DocsIndexError:
+        return None
+    if settings.docs_index.exists() and PassageIndex(settings.docs_index).has_commit(commit):
+        return commit
+    return build_index(settings, commit)
+
+
+# serve -------------------------------------------------------------------------------------
+
+
+def serve(settings: Settings, host: str, port: int, transport: str) -> int:
+    import uvicorn
+
+    from .app import create_app
+
+    ensure_docs_index(settings)
+    app = create_app(settings, transport="stdio" if transport == "stdio" else "in_process")
+    uvicorn.run(app, host=host, port=port, log_level="info")
+    return 0
+
+
+# ask ---------------------------------------------------------------------------------------
+
+
+def default_decision(card: PendingInterrupt) -> tuple[str, dict[str, Any], Principal | None]:
+    """(decision, value, decider) for `--yes`; None as decider keeps the requester."""
+    allowed = card.allowed_decisions
+    if card.kind == "clarify_scope":
+        options = card.payload.get("interpretations") or []
+        chosen = next((o for o in options if o.get("default")), options[0] if options else {})
+        key = chosen.get("key") or chosen.get("id") or chosen.get("choice") or ""
+        return "choice", {"choice": str(key)}, None
+    if card.kind == "release_answer":
+        return "release", {}, CLI_REVIEWER
+    if "approve" in allowed:
+        return "approve", {}, CLI_REVIEWER
+    return allowed[0], {}, CLI_REVIEWER
+
+
+def render_view(view: ThreadView) -> str:
+    lines = [f"status: {view.summary.status}  verdict: {view.summary.verdict or '-'}"]
+    if view.answer is not None:
+        lines += ["", view.answer.markdown]
+    elif view.draft is not None:
+        lines += ["", view.draft.markdown]
+    if view.audit is not None:
+        lines += ["", f"audit: {view.audit.verdict} (attempt {view.audit.attempt})"]
+        for check in view.audit.checks:
+            mark = "pass" if check.passed else "FAIL"
+            lines.append(f"  {check.check} {mark}  {check.detail}")
+    for card in view.pending:
+        lines += [
+            "",
+            f"waiting for: {card.kind} - {card.title}",
+            f"  decide with POST /api/threads/{card.thread_id}/resume "
+            f'{{"interrupt_id": "{card.interrupt_id}", "decision": "<one of '
+            f'{", ".join(card.allowed_decisions)}>"}}',
+        ]
+    return "\n".join(lines)
+
+
+async def ask_async(
+    settings: Settings, question: str, *, yes: bool, external: bool, max_decisions: int = 12
+) -> ThreadView:
+    from .threads import ThreadManager
+    from .wiring import Wiring
+
+    wiring = Wiring(settings)
+    manager = ThreadManager(wiring)
+    await manager.start()
+    try:
+        requester = settings.principal
+        tags = ("external",) if external else ()
+        summary = await manager.ask(AskRequest(question=question, tags=tags), requester)
+        summary = await manager.wait(summary.thread_id)
+        for _ in range(max_decisions):
+            if summary.status != "awaiting_human" or not yes:
+                break
+            view = await manager.view(summary.thread_id)
+            if not view.pending:
+                break
+            card = view.pending[0]
+            decision, value, decider = default_decision(card)
+            await manager.resume(
+                summary.thread_id,
+                ResumeRequest.model_validate(
+                    {"interrupt_id": card.interrupt_id, "decision": decision, "value": value}
+                ),
+                decider or requester,
+            )
+            summary = await manager.wait(summary.thread_id)
+        return await manager.view(summary.thread_id)
+    finally:
+        await manager.close()
+        await wiring.close()
+
+
+def ask(settings: Settings, question: str, yes: bool, external: bool, as_json: bool) -> int:
+    ensure_docs_index(settings)
+    view = asyncio.run(ask_async(settings, question, yes=yes, external=external))
+    if as_json:
+        print(view.model_dump_json(indent=2))
+    else:
+        print(render_view(view))
+    return 0 if view.summary.status in ("answered", "awaiting_human") else 1
+
+
+# demo, docs, warmup, evals, mcp ----------------------------------------------------------
+
+
+def demo_init(settings: Settings, args: argparse.Namespace) -> int:
+    from .demo import DEMO_PRODUCTS, DemoError, init_demo
+
+    try:
+        report = init_demo(
+            settings,
+            policies=args.policies,
+            seed=args.seed,
+            products=tuple(args.product or DEMO_PRODUCTS),
+            saved=not args.no_saved,
+            docs=not args.no_docs,
+            echo=lambda message: print(message, file=sys.stderr),
+        )
+    except DemoError as error:
+        print(f"demo init failed: {error}", file=sys.stderr)
+        return 1
+    print(json.dumps(report, indent=2, default=str))
+    return 0
+
+
+def index_docs(settings: Settings, commit: str | None) -> int:
+    from avk_agents.mcp_servers.methodology_docs.indexer import build_index
+
+    print(build_index(settings, commit))
+    return 0
+
+
+def warmup(settings: Settings, products: Sequence[str]) -> int:
+    from avk_agents.jobs.warmup import warm_products
+
+    from .demo import DEMO_PRODUCTS
+
+    identities = warm_products(settings, products or DEMO_PRODUCTS)
+    for code, identity in sorted(identities.items()):
+        print(f"{code} {identity[:16]}")
+    return 0
+
+
+def evals(argv: Sequence[str]) -> int:
+    from avk_agents.evals.run import main as run_evals
+
+    return run_evals(list(argv))
+
+
+def mcp(name: str, transport: str, host: str, port: int) -> int:
+    settings = Settings.from_env()
+    server: Any
+    if name == "actuarial-data":
+        from avk_agents.mcp_servers.actuarial_data.server import build_server as data
+
+        server = data(settings)
+    elif name == "valuation-engine":
+        from avk_agents.mcp_servers.valuation_engine.server import build_server as engine
+
+        server = engine(settings)
+    else:
+        from avk_agents.mcp_servers.methodology_docs.server import build_server as docs
+
+        server = docs(settings)
+    if transport == "http":
+        server.run(transport="http", host=host, port=port, show_banner=False)
+    else:
+        server.run(transport="stdio", show_banner=False)
+    return 0
+
+
+def parser() -> argparse.ArgumentParser:
+    root = argparse.ArgumentParser(prog="avk-agents", description=__doc__.split("\n\n")[0])
+    commands = root.add_subparsers(dest="command", required=True)
+
+    p = commands.add_parser("serve", help="run the HTTP service and the frontend")
+    p.add_argument("--host", default=DEFAULT_HOST)
+    p.add_argument("--port", type=int, default=DEFAULT_PORT)
+    p.add_argument("--transport", choices=("in_process", "stdio"), default="in_process")
+
+    p = commands.add_parser("ask", help="answer one question and print it with its audit")
+    p.add_argument("question")
+    p.add_argument("--yes", action="store_true", help="decide every card with its default")
+    p.add_argument("--external", action="store_true", help="require a reviewer release")
+    p.add_argument("--json", action="store_true", help="print the thread view as JSON")
+
+    demo = commands.add_parser("demo", help="the invented demo workspace")
+    demo_commands = demo.add_subparsers(dest="demo_command", required=True)
+    p = demo_commands.add_parser("init", help="build or confirm the demo workspace")
+    p.add_argument("--policies", type=int, default=500)
+    p.add_argument("--seed", type=int, default=209)
+    p.add_argument("--product", action="append")
+    p.add_argument("--no-saved", action="store_true")
+    p.add_argument("--no-docs", action="store_true")
+
+    p = commands.add_parser("index-docs", help="index the methodology documents of a commit")
+    p.add_argument("--commit")
+
+    p = commands.add_parser("warmup", help="compile the products' valuation kernels")
+    p.add_argument("--product", action="append")
+
+    commands.add_parser("evals", help="run the evaluation suite", add_help=False)
+
+    p = commands.add_parser("mcp", help="serve one MCP server")
+    p.add_argument("server", choices=SERVERS)
+    p.add_argument("--transport", choices=("stdio", "http"), default="stdio")
+    p.add_argument("--host", default=DEFAULT_HOST)
+    p.add_argument("--port", type=int, default=8771)
+    return root
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    arguments = list(sys.argv[1:] if argv is None else argv)
+    if arguments[:1] == ["evals"]:
+        return evals(arguments[1:])
+    args = parser().parse_args(arguments)
+    if args.command == "mcp":
+        return mcp(args.server, args.transport, args.host, args.port)
+    settings = Settings.from_env()
+    if args.command == "serve":
+        return serve(settings, args.host, args.port, args.transport)
+    if args.command == "ask":
+        return ask(settings, args.question, args.yes, args.external, args.json)
+    if args.command == "demo":
+        return demo_init(settings, args)
+    if args.command == "index-docs":
+        return index_docs(settings, args.commit)
+    if args.command == "warmup":
+        return warmup(settings, args.product or ())
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

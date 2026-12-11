@@ -1,0 +1,406 @@
+"""The agent service's HTTP API and the built frontend (WP8; interfaces.md section 7).
+
+`create_app(settings)` serves the endpoints of interfaces.md section 7 over the `Wiring` and a
+`ThreadManager`: questions run as background graph tasks, `/events` streams them as
+server-sent events (JSON without `Accept: text/event-stream`), and the read-only data
+endpoints call the MCP servers as the caller, so entitlements and redaction are the servers'
+own. Identity comes from `X-AVK-User` and `X-AVK-Role` (a development identity; the products
+the caller may see are `Settings.principal`'s). `GET /` serves `service/static/`.
+
+A tool error keeps its `ToolError` body with an HTTP status from its code; a refused thread
+operation answers `{"message": ...}` with 403, 404, 409 or 422.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Annotated, Any, Literal
+
+from fastapi import FastAPI, Header, Query, Request
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, ValidationError
+
+from avk_agents.agents.gateway import ToolCallFailed, validate
+from avk_agents.agents.tools import DATA, DOCS, ENGINE
+from avk_agents.config import Settings
+from avk_agents.governance.render import appendix_row, format_value
+from avk_agents.schemas.data import Waterfall
+from avk_agents.schemas.docs import Passage
+from avk_agents.schemas.engine import CapabilityMatrix
+from avk_agents.schemas.plan import AnswerRecord, EvidenceAppendixRow
+from avk_agents.schemas.provenance import EvidenceItem, RunRef, SavedRunRef
+from avk_agents.schemas.service import (
+    AskRequest,
+    JobView,
+    PendingInterrupt,
+    ResumeRequest,
+    ServiceInfo,
+    ThreadEvent,
+    ThreadSummary,
+    ThreadView,
+)
+from avk_agents.schemas.tools import ComparisonResult, Principal, RunDescription, ToolError
+
+from .threads import ThreadError, ThreadManager
+from .wiring import ServiceGateway, Transport, Wiring, acting_as
+
+STATIC = Path(__file__).parent / "static"
+VERSION = "0.0.1"
+ROLES = frozenset({"viewer", "requester", "reviewer", "admin"})
+STATUS_OF_CODE = {
+    "not_found": 404,
+    "invalid_argument": 422,
+    "not_entitled": 403,
+    "capability": 422,
+    "guardrail": 429,
+    "approval_required": 403,
+    "approval_invalid": 403,
+    "sql_refused": 422,
+    "engine_config": 422,
+    "engine_input": 422,
+    "engine_failed": 502,
+    "timeout": 504,
+    "unavailable": 503,
+    "internal": 500,
+}
+
+
+# Development identity (interfaces.md section 7); module level, so FastAPI resolves them.
+User = Annotated[str | None, Header(alias="X-AVK-User")]
+Role = Annotated[str | None, Header(alias="X-AVK-Role")]
+
+
+class EvidenceDetail(BaseModel):
+    item: EvidenceItem
+    appendix: EvidenceAppendixRow
+
+
+class CompareRequest(BaseModel):
+    run_a: str
+    run_b: str
+    measures: list[str]
+    group_by: list[str] = []
+
+
+class ToolFailure(Exception):
+    def __init__(self, error: ToolError) -> None:
+        super().__init__(error.message)
+        self.error = error
+
+
+def create_app(
+    settings: Settings,
+    *,
+    transport: Transport = "in_process",
+    worker: bool = True,
+    static: Path | None = STATIC,
+    tools: ServiceGateway | None = None,
+) -> FastAPI:
+    """The service app; its lifespan opens the wiring and resumes interrupted threads.
+
+    `tools` replaces the MCP servers (the tests serve the fake world through it).
+    """
+    wiring = Wiring(settings, transport=transport, worker=worker, tools=tools)
+    threads = ThreadManager(wiring)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        await threads.start()
+        try:
+            yield
+        finally:
+            await threads.close()
+            await wiring.close()
+
+    app = FastAPI(title="AVK agent service", version=VERSION, lifespan=lifespan)
+    app.state.wiring = wiring
+    app.state.threads = threads
+
+    def caller(user: str | None, role: str | None) -> Principal:
+        default = settings.principal
+        return Principal.model_validate(
+            {
+                "user_id": (user or default.user_id)[:64],
+                "role": role if role in ROLES else default.role,
+                "products": default.products,
+                "legal_entities": default.legal_entities,
+            }
+        )
+
+    async def tool(principal: Principal, server: str, name: str, **arguments: Any) -> Any:
+        payload = {key: value for key, value in arguments.items() if value is not None}
+        with acting_as(principal):
+            try:
+                data = await wiring.gateway.call(server, name, payload)
+                return validate(server, name, data)
+            except ToolCallFailed as failed:
+                raise ToolFailure(failed.error) from failed
+
+    @app.exception_handler(ToolFailure)
+    async def tool_failure(request: Request, exc: Exception) -> JSONResponse:
+        assert isinstance(exc, ToolFailure)
+        status = STATUS_OF_CODE.get(exc.error.code, 500)
+        return JSONResponse(exc.error.model_dump(mode="json"), status_code=status)
+
+    @app.exception_handler(ThreadError)
+    async def thread_error(request: Request, exc: Exception) -> JSONResponse:
+        assert isinstance(exc, ThreadError)
+        return JSONResponse({"message": exc.message}, status_code=exc.status)
+
+    @app.exception_handler(ValidationError)
+    async def invalid(request: Request, exc: Exception) -> JSONResponse:
+        return JSONResponse({"message": "The request does not fit the contract."}, 422)
+
+    # Service and threads ------------------------------------------------------------------
+
+    @app.get("/api/info", response_model=ServiceInfo)
+    async def info(x_user: User = None, x_role: Role = None) -> ServiceInfo:
+        from avk.api import version as engine_version
+
+        from avk_agents.catalog.run_store import RunStore
+
+        principal = caller(x_user, x_role)
+        services = wiring.gateway.services_for(settings.principal) or {}
+        engine = services.get(ENGINE)
+        capabilities = await tool(principal, ENGINE, "describe_capabilities")
+        return ServiceInfo(
+            version=VERSION,
+            engine_version=engine_version(),
+            engine_build=engine.engine.wheel_sha256 if engine is not None else None,
+            model_provider=settings.model_provider,
+            models=dict(settings.models),
+            servers=wiring.server_info(),
+            runs=len(RunStore(settings.runstore).run_ids()),
+            capabilities=capabilities if isinstance(capabilities, CapabilityMatrix) else None,
+            user=principal.model_dump(mode="json"),
+        )
+
+    @app.get("/api/threads", response_model=list[ThreadSummary])
+    async def list_threads() -> list[ThreadSummary]:
+        return threads.summaries()
+
+    @app.post("/api/threads", response_model=ThreadSummary)
+    async def ask(body: AskRequest, x_user: User = None, x_role: Role = None) -> ThreadSummary:
+        return await threads.ask(body, caller(x_user, x_role))
+
+    @app.get("/api/threads/{thread_id}", response_model=ThreadView)
+    async def thread(thread_id: str) -> ThreadView:
+        return await threads.view(thread_id)
+
+    @app.get("/api/threads/{thread_id}/events", response_model=list[ThreadEvent])
+    async def events(
+        thread_id: str, request: Request, after: int = 0
+    ) -> list[ThreadEvent] | Response:
+        if "text/event-stream" not in request.headers.get("accept", ""):
+            return list(threads.events(thread_id, after))
+        threads.events(thread_id, 0)  # 404 before the stream starts
+
+        async def frames() -> AsyncIterator[str]:
+            yield "retry: 1000\n\n"
+            async for event in threads.stream(thread_id, after):
+                if await request.is_disconnected():
+                    return
+                yield f"id: {event.seq}\nevent: {event.kind}\ndata: {event.model_dump_json()}\n\n"
+
+        return StreamingResponse(
+            frames(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+        )
+
+    @app.post("/api/threads/{thread_id}/resume", response_model=ThreadSummary)
+    async def resume(
+        thread_id: str, body: ResumeRequest, x_user: User = None, x_role: Role = None
+    ) -> ThreadSummary:
+        return await threads.resume(thread_id, body, caller(x_user, x_role))
+
+    @app.get("/api/interrupts", response_model=list[PendingInterrupt])
+    async def interrupts() -> list[PendingInterrupt]:
+        return await threads.inbox()
+
+    @app.get("/api/answers", response_model=list[AnswerRecord])
+    async def answers() -> list[AnswerRecord]:
+        found = wiring.ledger.answers()
+        return sorted(found, key=lambda record: record.created_at, reverse=True)
+
+    @app.get("/api/answers/{answer_id}", response_model=AnswerRecord)
+    async def answer(answer_id: str) -> AnswerRecord:
+        found = next((a for a in wiring.ledger.answers() if a.answer_id == answer_id), None)
+        if found is None:
+            raise ThreadError(404, "No released answer has this id.")
+        return found
+
+    @app.get("/api/evidence/{evidence_id}", response_model=EvidenceDetail)
+    async def evidence(
+        evidence_id: str, thread_id: str, x_user: User = None, x_role: Role = None
+    ) -> EvidenceDetail:
+        threads.events(thread_id, 0)  # 404 for an unknown thread
+        item = wiring.ledger.get(thread_id, evidence_id)
+        if item is None:
+            raise ThreadError(404, "The thread has no evidence with this id.")
+        principal = caller(x_user, x_role)
+        refs: dict[str, RunRef | SavedRunRef] = {}
+        for run_id in item.provenance.run_ids:
+            try:
+                found = await tool(principal, ENGINE, "get_run", run_id=run_id)
+            except ToolFailure:
+                continue
+            if isinstance(found, RunRef):
+                refs[run_id] = found
+        fmt = {"currency": "money", "fraction": "pct", "ratio": "ratio", "count": "count"}
+        formatted = ""
+        if item.shape == "scalar" and item.value is not None:
+            try:
+                formatted = format_value(item, fmt.get(item.unit, "raw"))
+            except ValueError:
+                formatted = format_value(item, "raw")
+        return EvidenceDetail(item=item, appendix=appendix_row(item, formatted, runs=refs))
+
+    # Runs, measures and documents (the read-only data servers) ------------------------------
+
+    @app.get("/api/runs", response_model=list[RunRef | SavedRunRef])
+    async def runs(
+        product: str | None = None,
+        run_type: str | None = None,
+        valuation_date_from: str | None = None,
+        valuation_date_to: str | None = None,
+        template_id: str | None = None,
+        kind: Literal["engine_run", "saved_reference"] | None = None,
+        limit: int = 50,
+        x_user: User = None,
+        x_role: Role = None,
+    ) -> Any:
+        return await tool(
+            caller(x_user, x_role),
+            DATA,
+            "list_runs",
+            product=product,
+            run_type=run_type,
+            valuation_date_from=valuation_date_from,
+            valuation_date_to=valuation_date_to,
+            template_id=template_id,
+            kind=kind,
+            limit=limit,
+        )
+
+    @app.get("/api/runs/{run_id}", response_model=RunDescription)
+    async def run(run_id: str, x_user: User = None, x_role: Role = None) -> Any:
+        return await tool(caller(x_user, x_role), DATA, "describe_run", run_id=run_id)
+
+    @app.get("/api/runs/{run_id}/measures/{measure}", response_model=list[EvidenceItem])
+    async def run_measure(
+        run_id: str,
+        measure: str,
+        group_by: Annotated[list[str] | None, Query()] = None,
+        case: str = "Base",
+        x_user: User = None,
+        x_role: Role = None,
+    ) -> Any:
+        return await tool(
+            caller(x_user, x_role),
+            DATA,
+            "get_measure",
+            run_id=run_id,
+            measure=measure,
+            group_by=group_by or None,
+            case=case,
+        )
+
+    @app.get("/api/runs/{run_id}/rollforward", response_model=Waterfall)
+    async def rollforward(
+        run_id: str, balance: str = "csm", x_user: User = None, x_role: Role = None
+    ) -> Any:
+        return await tool(
+            caller(x_user, x_role), DATA, "get_rollforward", run_id=run_id, balance=balance
+        )
+
+    @app.post("/api/compare", response_model=ComparisonResult)
+    async def compare(body: CompareRequest, x_user: User = None, x_role: Role = None) -> Any:
+        return await tool(
+            caller(x_user, x_role),
+            DATA,
+            "compare_runs",
+            run_a=body.run_a,
+            run_b=body.run_b,
+            measures=body.measures,
+            group_by=body.group_by or None,
+        )
+
+    @app.get("/api/measures")
+    async def measures(product: str | None = None, x_user: User = None, x_role: Role = None) -> Any:
+        return await tool(caller(x_user, x_role), DATA, "list_measures", product=product)
+
+    @app.get("/api/capabilities", response_model=CapabilityMatrix)
+    async def capabilities(x_user: User = None, x_role: Role = None) -> Any:
+        return await tool(caller(x_user, x_role), ENGINE, "describe_capabilities")
+
+    @app.get("/api/jobs", response_model=list[JobView])
+    async def jobs(x_user: User = None, x_role: Role = None) -> list[JobView]:
+        statuses = await tool(caller(x_user, x_role), ENGINE, "list_jobs", limit=50)
+        tasks = {
+            job.job_id: job.task_id
+            for summary in threads.summaries()
+            for job in (await threads.view(summary.thread_id)).jobs
+        }
+        return [
+            JobView(
+                job_id=status.job_id,
+                task_id=tasks.get(status.job_id),
+                state=status.state,
+                stage=status.stage,
+                run_ids=tuple(ref.run_id for ref in status.completed_runs),
+                elapsed_seconds=status.elapsed_seconds,
+                error=status.error,
+            )
+            for status in statuses
+        ]
+
+    @app.get("/api/docs/search", response_model=list[Passage])
+    async def search(
+        q: str,
+        scope: Annotated[list[str] | None, Query()] = None,
+        product: str | None = None,
+        x_user: User = None,
+        x_role: Role = None,
+    ) -> Any:
+        return await tool(
+            caller(x_user, x_role),
+            DOCS,
+            "search_methodology",
+            query=q,
+            scope=scope or ["engine", "product"],
+            product=product,
+            k=8,
+        )
+
+    # The built frontend ------------------------------------------------------------------
+
+    if static is not None and (static / "index.html").is_file():
+        index = static / "index.html"
+        if (static / "assets").is_dir():
+            app.mount("/assets", StaticFiles(directory=static / "assets"), name="assets")
+
+        @app.get("/", include_in_schema=False)
+        async def home() -> FileResponse:
+            return FileResponse(index, headers={"Cache-Control": "no-store"})
+
+        @app.get("/{path:path}", include_in_schema=False)
+        async def spa(path: str) -> Response:
+            if path.startswith("api/"):
+                return JSONResponse({"message": "No such endpoint."}, status_code=404)
+            target = (static / path).resolve()
+            if target.is_file() and static.resolve() in target.parents:
+                return FileResponse(target)
+            return FileResponse(index, headers={"Cache-Control": "no-store"})
+
+    return app
+
+
+async def wait_for(app: FastAPI, thread_id: str, timeout: float = 600.0) -> ThreadSummary:
+    """Block until a thread's current step ends (tests and the command line)."""
+    manager: ThreadManager = app.state.threads
+    return await asyncio.wait_for(manager.wait(thread_id), timeout)
