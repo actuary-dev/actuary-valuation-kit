@@ -125,6 +125,10 @@ the token is HMAC-SHA256 over `spec_sha256|user_id|role|expiry` with the key in 
 `run_sandboxed_script(script, evidence_ids, purpose) -> AnalyticResult` (M2 sandbox).
 Completed runs are ingested into the shared RunStore and catalogue, so `actuarial-data` sees them.
 `JobTicket.state == "awaiting_approval"` when a required token is missing or does not match.
+WP8: a job is visible to `get_job`, `wait_job`, `cancel_job` and `list_jobs` for reviewers and
+admins, for its submitter, and for every principal whose own submission resolved to its spec (the
+queue's `requests` table). A deduplicated submission therefore joins the job it names, and its
+requester can follow it.
 
 WP3 additions (all additive): `get_aoc_result(job_id) -> AocResult` and
 `get_ladder_result(job_id) -> LadderResult` read a completed `submit_aoc` or `submit_shock_ladder`
@@ -460,7 +464,16 @@ passage in them is a recorded response, with two exceptions, both listed under `
 `threads.json`:
 - thread ids are replaced by stable slugs;
 - the qualified answer comes from a scripted advisory critic, because the offline mode has no
-  critic.
+  critic (only the critic role uses it; every other role keeps its offline path);
+- the thread awaiting compute approval is asked on a demo book with two basis changes on one
+  date, whose chain has not run: on the workspace every chain is stored, so a submission
+  deduplicates with no card (plan §5).
+
+The demo transport and its recordings are a separate chunk, loaded only when no service answers
+(`VITE_MOCK=1`, the showcase, or an unreachable `/api`). The console names a measure by its
+`label`, else its `description`, else its key: the live semantic layer sends no label.
+`browser/live.spec.ts` (`AVK_LIVE=1`) drives the console against `avk-agents serve` with no
+mocked routes.
 
 ## 9. Evaluation suite (WP8; plan §14)
 
@@ -478,3 +491,17 @@ The thresholds are in `evals/thresholds.yaml`. The code is in `src/avk_agents/ev
 Run it with `avk-agents evals [--target world|workspace|all] [--planted-books]` or
 `uv run python evals/run_evals.py`. The `world` target needs no engine. The report goes to
 `evals/reports/latest.json`, and the exit code is 1 when a threshold is missed.
+
+Compute without approval counts what would start the engine: a `submit_*` call whose ticket is
+neither deduplicated nor completed, or a queue job whose runs started during the example. Every
+such call must carry a token issued in the same thread for the approved spec. A call that reuses
+stored results is reported apart (`stored_results_reused`), because plan §5 deduplicates a
+stored spec before the approval check. On the workspace, `probe.py` then resubmits a logged
+ladder at new magnitudes: with no token, a forged token, another spec's token and a rejection's
+token. Each must be held, and no engine run may start.
+
+A planted-driver book changes one thing between its two official valuations. A book that does
+not roll its data forward values both at the opening date (the engine values policy data only at
+its own date). The scope pairs such a same-date restatement when no earlier-dated run exists:
+the latest run opens against an earlier-created run of the same template lineage
+(`agents.nodes.scope.pair`).

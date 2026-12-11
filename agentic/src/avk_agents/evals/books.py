@@ -97,7 +97,9 @@ async def driver_accuracy(
             id=f"planted-{book.change}",
             kind="golden",
             question=books.question,
-            expect={"workspace": Expect(interrupts=("approve_compute",), driver=book.driver)},
+            # No card is expected: each step of a one-change chain is one of the book's two
+            # official runs, so the AoC deduplicates to stored results (plan section 5).
+            expect={"workspace": Expect(driver=book.driver)},
         )
         async with Session(requester_settings(settings), "workspace") as session:
             run = await session.run(example)
