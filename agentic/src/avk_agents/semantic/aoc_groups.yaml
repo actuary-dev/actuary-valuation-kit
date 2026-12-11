@@ -1,0 +1,80 @@
+# Input groups of the chained analysis of change (plan section 6.1, submit_aoc).
+#
+# Each product maps every logical table it reads (avk.api.catalog(): its assumption tables,
+# product_parameters, its policy table and companions) to exactly one group; a test checks this
+# against the engine for every product listed here. Run S0 uses the opening version of every
+# group; run Sk switches the groups of steps 1..k to their closing versions; the last run is the
+# closing official run.
+#
+# valuation_date_and_policy_data  the valuation date, the policy table and its companions
+# economic                        curves and asset returns
+# demographic                     decrement tables (mortality, lapse, withdrawals, loadings)
+# expense                         expense and commission tables
+# product_parameters              product_parameters and product-feature tables
+# methodology                     no tables: the engine build and kernel. Both templates run on
+#                                 the current engine, so this step moves nothing unless a model
+#                                 change is introduced as its own step (plan 6.1, last paragraph)
+#
+# The plan's sketch puts "the expense rows of product_parameters" in the expense group; the
+# chain switches whole tables, so product_parameters moves as one group here.
+#
+# headline: aggregate output columns reported per step by get_aoc_result, read at `step`
+# (step 1 is the valuation-date row, docs/output-conventions.md).
+products:
+  TERM:
+    step: 1
+    headline:
+      - cashflows_be_reserves_BE
+      - MCEV_bel_BE
+      - MCEV_pvfp_BE
+    groups:
+      valuation_date_and_policy_data: [policies_term]
+      economic: [interest_rates, ifrs17_interest_rates]
+      demographic:
+        - mortality
+        - mortality_loadings_term
+        - lapse_rates_term
+        - reinsurance_mortality
+        - reinsurance_mortality_loadings_term
+      expense:
+        - expenses_term
+        - commissions_term
+        - ifrs17_initial_expenses_term
+        - ifrs17_renewal_expenses_term
+      product_parameters: [product_parameters, premium_frequency_factors]
+      methodology: []
+  UNIT_LINKED:
+    step: 1
+    headline:
+      - cashflows_total_reserve_reserving
+      - cashflows_be_reserves_BE
+      - MCEV_bel_MC
+    groups:
+      valuation_date_and_policy_data: [policies_ul, policy_funds_ul]
+      economic: [interest_rates, ul_asset_returns]
+      demographic: [mortality, lapse_rates_ul, partial_withdrawals_ul]
+      expense: [commissions_ul]
+      product_parameters:
+        - product_parameters
+        - mortality_charges_ul
+        - ul_charge_scales
+        - ul_disc_charge_caps
+        - ul_riy_caps
+        - ul_funds
+        - ul_regulatory_caps
+        - ul_strategies
+        - ul_variants
+      methodology: []
+
+# Shock-ladder columns reported per point by get_ladder_result (plan section 9.3).
+ladder:
+  TERM:
+    step: 1
+    columns: [cashflows_be_reserves_BE, MCEV_bel_BE, MCEV_pvfp_BE]
+  UNIT_LINKED:
+    step: 1
+    columns:
+      - cashflows_total_reserve_reserving
+      - cashflows_gf_reserve_held_reserving
+      - MCEV_bel_MC
+      - MCEV_vif_MC

@@ -126,6 +126,19 @@ the token is HMAC-SHA256 over `spec_sha256|user_id|role|expiry` with the key in 
 Completed runs are ingested into the shared RunStore and catalogue, so `actuarial-data` sees them.
 `JobTicket.state == "awaiting_approval"` when a required token is missing or does not match.
 
+WP3 additions (all additive): `get_aoc_result(job_id) -> AocResult` and
+`get_ladder_result(job_id) -> LadderResult` read a completed `submit_aoc` or `submit_shock_ladder`
+job (runs per step or point, `attribution.sequential` movements, the telescoping check and the A6
+reproduction verdicts). `issue_approval` also takes `requester: str | None = None` (default: the
+job's submitter), the user the token is bound to. `JobTicket` carries `spec_sha256` (pass it to
+`issue_approval`) and `kind`. Derived inputs are `ArtefactRef`s in `<home>/artefacts/`. Each
+ingested run has `lineage.json` (template, job, role) beside its `run_ref.json`. Evidence this
+server returns is cached in `<home>/engine-evidence.sqlite` for `run_sandboxed_script`. Engine
+workers hold the machine-wide lock file `AVK_AGENTS_ENGINE_LOCK` (`Settings.engine_lock`) around
+each run; `AVK_AGENTS_ENGINE_WORKER=0` serves `avk-engine-mcp` without its background worker.
+The server also writes `run-specs/`, `job-logs/`, `quarantine/`, `demo-books/`,
+`engine-build.json` and `warm-kernels.json` in the home folder.
+
 ### 4.3 `methodology-docs` (read-only; WP4)
 
 `search_methodology(query, scope=["engine","product"], product=None, commit=None, k=8) -> list[Passage]`,
@@ -194,6 +207,17 @@ for `submit_run` and `submit_cohort_rerun`, as JSON. The graph first submits wit
 parks the job as `awaiting_approval` with its estimate), shows the approval card, then calls
 `issue_approval(spec_sha256, "approve", note)` and submits again with the token. An edited request is
 estimated and shown again before it is approved, so a token never covers a request nobody saw.
+
+Server side (WP3): `valuation-engine` computes the same digest (`jobs.approvals.request_digest`)
+for every submission, returns it as `JobTicket.spec_sha256`, and records which job it resolved
+to. `issue_approval` accepts that digest (or a job spec hash) and returns
+`schemas.plan.ApprovalRecord` with `approval_token`. The token itself binds the *resolved* job
+spec hash (every run's input digests and the engine build; plan 6.1, `submit_run`), the
+requester, the approver's role and an expiry. So a token for a request stops working if the
+request resolves to a different computation before it is used (another engine build); the new
+job waits for approval with a fresh estimate, and the graph sees `awaiting_approval` again. The
+server's principal approves: a requester approves only their own `standard` jobs; `heavy` jobs
+and parameter overrides need a reviewer principal calling `issue_approval`.
 
 ### 5.3 Interrupt kinds
 

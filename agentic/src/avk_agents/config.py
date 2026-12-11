@@ -52,6 +52,10 @@ class Settings:
     governance_store: Path | None = None  # governance records; default <home>/governance
     business_hours: tuple[int, int] = (8, 18)  # local hours in which no cold compile starts
     approval_ttl_seconds: int = 3600
+    # Machine-wide engine lock file (WP3): engine workers hold an exclusive lock on its byte 0
+    # around each engine run (msvcrt on Windows, flock on POSIX). None: no in-process lock,
+    # for a caller that already holds it around the whole process.
+    engine_lock: Path | None = None
 
     # Fixed layout inside the home folder.
     @property
@@ -127,6 +131,7 @@ class Settings:
         cache = env.get("AVK_CACHE_DIR")
         corpus = env.get("AVK_AGENTS_REGULATORY_CORPUS")
         governance = env.get("AVK_AGENTS_GOVERNANCE_STORE")
+        lock = env.get("AVK_AGENTS_ENGINE_LOCK")
         return cls(
             home=(home or Path(env.get("AVK_AGENTS_HOME", ".avk-agents"))).resolve(),
             repo_root=Path(env["AVK_AGENTS_REPO"]).resolve()
@@ -138,4 +143,5 @@ class Settings:
             kernel_cache=Path(cache) if cache else None,
             regulatory_corpus=Path(corpus) if corpus else None,
             governance_store=Path(governance) if governance else None,
+            engine_lock=Path(lock) if lock else None,
         )
