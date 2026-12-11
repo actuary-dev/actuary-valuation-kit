@@ -8,9 +8,12 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
+from typing import Final
 
 from avk_agents.analytics.registry import analytic
 from avk_agents.schemas.provenance import Frozen
+
+EFFECTIVE_DURATION_UNIT: Final = "duration"
 
 
 class Directional(Frozen):
@@ -42,7 +45,7 @@ def convexity(v_minus: float, v0: float, v_plus: float, h: float) -> float | Non
 
 @analytic("rate")
 def effective_duration(v_minus: float, v0: float, v_plus: float, h: float) -> float | None:
-    """(V(-h) - V(+h)) / (2 h V0); None when V0 or h is zero."""
+    """Signed duration (V(-h) - V(+h)) / (2 h V0), or None for zero V0 or h (plan §9.3)."""
     if v0 == 0 or h == 0:
         return None
     return (v_minus - v_plus) / (2 * h * v0)

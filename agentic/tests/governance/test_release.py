@@ -35,6 +35,18 @@ from avk_agents.schemas.provenance import Unit
         ("lives", 1200.0, "count", "1,200"),
         ("months", 18.5, "count", "18.50 months"),
         ("fraction", 1.25, "raw", "1.25"),
+        ("currency", -4773133.01, "money:abs", "4,773,133.01"),  # Magnitude of the fall.
+        ("currency", -1234.0, "money_k:abs", "1.23k"),  # 1234 / 1000 = 1.234.
+        ("fraction", -0.0125, "pct:abs", "1.25%"),  # 0.0125 x 100.
+        ("fraction", -0.0125, "bp:abs", "125.00 bp"),  # 0.0125 x 10000.
+        ("ratio", -0.5, "ratio:abs", "0.50×"),
+        ("currency", -0.004, "money", "0.00"),  # Magnitude under half a cent.
+        ("currency", -4999.0, "money_m", "0.00m"),  # -0.004999 million rounds to zero.
+        ("fraction", -0.00004, "pct", "0.00%"),  # -0.004 percentage points.
+        ("fraction", -0.0000004, "bp", "0.00 bp"),  # -0.004 basis points.
+        ("ratio", -0.004, "ratio", "0.00×"),
+        ("count", -0.25, "count", "0"),  # Nearest whole count is zero.
+        ("duration", -0.067, "number", "-0.07"),  # Keep the sign and round to hundredths.
     ],
 )
 def test_format(unit: Unit, value: float, fmt: str, expected: str) -> None:

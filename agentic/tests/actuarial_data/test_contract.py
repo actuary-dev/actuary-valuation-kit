@@ -5,7 +5,10 @@ from pathlib import Path
 import polars as pl
 import pytest
 
+from avk_agents.catalog.evidence_cache import EvidenceCache
 from avk_agents.config import Settings
+from avk_agents.mcp_servers.actuarial_data.analytic_runner import dispatch
+from avk_agents.mcp_servers.actuarial_data.evidence import make_evidence
 from avk_agents.mcp_servers.actuarial_data.service import ActuarialDataService
 from avk_agents.schemas.data import IdentityResult, Waterfall
 from avk_agents.schemas.provenance import canonical_json, sha256_hex
@@ -17,6 +20,16 @@ from avk_agents.schemas.tools import (
     ToolError,
 )
 from tests.conftest import REPOSITORY, SavedStore
+
+
+def test_effective_duration_evidence_has_a_duration_unit(tmp_path: Path) -> None:
+    """Plan §9.3: (99 - 101) / (2 * 0.01 * 100) is a signed duration of -1."""
+    inputs = [make_evidence("get_measure", "Invented reserve", value=v) for v in (99, 100, 101)]
+    (duration,) = dispatch(
+        "sensitivity.effective_duration", inputs, {"h": 0.01}, EvidenceCache(tmp_path)
+    )
+    assert duration.value == -1.0
+    assert duration.unit == "duration"
 
 
 def test_evidence_replays_through_another_service(tmp_path: Path, saved_store: SavedStore) -> None:

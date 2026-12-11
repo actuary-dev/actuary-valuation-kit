@@ -337,7 +337,11 @@ def apply_choice(
     }
     if choice and choice in by_key:
         chosen = by_key[choice]
-        update: dict[str, Any] = {"ambiguity": None, "interpretations": ()}
+        update: dict[str, Any] = {
+            "ambiguity": None,
+            "interpretations": (),
+            "chosen_label": chosen.label,
+        }
         for key, value in chosen.scope.items():
             update[key] = tuple(value) if isinstance(value, list) else value
         resolved = result.model_copy(update=update)
@@ -352,7 +356,7 @@ def apply_choice(
                     "read_only": resolved.read_only or refreshed.read_only,
                 }
             )
-        return resolved.model_copy(update={"notes": (*result.notes, f"chosen: {chosen.label}")})
+        return resolved
     merged = classify(f"{question} {text or choice or ''}", user=user)
     if merged.family == "unknown" and result.family != "unknown":
         merged = merged.model_copy(update={"family": result.family})

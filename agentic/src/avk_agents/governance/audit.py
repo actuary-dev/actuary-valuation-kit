@@ -96,9 +96,9 @@ type Critic = Callable[[Draft], MaybeAsync[Critique]]
 
 _DIRECTION = re.compile(
     r"\b(?:(?P<neg>not|never|no|didn['’]t)\s+)?(?:"
-    r"(?P<up>increas(?:e[ds]?|ing)|ris(?:e[sn]?|ing)|rose|grew|grow(?:s|ing)?|went up)|"
+    r"(?P<up>increas(?:e[ds]?|ing)|ris(?:e[sn]?|ing)|rose|grew|grow(?:s|ing)?|(?:went|moved) up)|"
     r"(?P<down>decreas(?:e[ds]?|ing)|declin(?:e[ds]?|ing)|fall(?:s|ing)?|fell|"
-    r"drop(?:s|ped|ping)?|went down)|"
+    r"drop(?:s|ped|ping)?|(?:went|moved) down)|"
     r"(?P<flat>unchanged|flat|stable))\b",
     re.IGNORECASE,
 )
@@ -323,17 +323,23 @@ def _claim_semantics(
     text: str,
     items: Mapping[str, EvidenceItem],
     scope: AuditScope,
-) -> Iterable[str]:
+) -> tuple[list[str], list[str]]:
+    """Check clause claims and identify unmatched display magnitudes (plan §8.6 A5)."""
+    errors: list[str] = []
+    unpaired_magnitudes: list[str] = []
     for clause in clauses(text):
-        tokens = [m for m in EVIDENCE_TOKEN.finditer(clause) if m[1] in items]
+        matches = list(EVIDENCE_TOKEN.finditer(clause))
+        tokens = [m for m in matches if m[1] in items]
+        magnitudes = {m.start(): m[1] for m in matches if m[2].endswith(":abs")}
         if not tokens:
             if _PRIMARY.search(clause):
-                yield "primary driver"
+                errors.append("primary driver")
             if _DIRECTION.search(clause) and not (
                 re.search(r"\b(?:can|could|may|might|would|if|when)\b", clause, re.IGNORECASE)
                 and _citation_ids(text)
             ):
-                yield "direction without delta"
+                errors.append("direction without delta")
+            unpaired_magnitudes.extend(magnitudes.values())
             continue
         deltas = [m for m in tokens if _is_delta(items[m[1]])]
         for direction in _DIRECTION.finditer(clause):
@@ -342,7 +348,7 @@ def _claim_semantics(
             ):
                 continue
             if not deltas:
-                yield "direction without delta"
+                errors.append("direction without delta")
                 continue
             nearest = min(
                 deltas,
@@ -350,10 +356,14 @@ def _claim_semantics(
                     abs(m.start() - direction.end()), abs(m.end() - direction.start())
                 ),
             )
+            if direction.end() <= nearest.start():
+                magnitudes.pop(nearest.start(), None)
+            # A display modifier affects rendering while A5 reads the stored signed value.
             if not _direction_agrees(
                 items[nearest[1]].value, direction.lastgroup or "", direction["neg"] is not None
             ):
-                yield nearest[1]
+                errors.append(nearest[1])
+        unpaired_magnitudes.extend(magnitudes.values())
         sensitivity = _SENSITIVITY.search(clause)
         if sensitivity:
             ratios = [
@@ -367,11 +377,11 @@ def _claim_semantics(
                 item.value is None or item.value == 1 or (item.value < 1) != should_be_below
                 for item in ratios
             ):
-                yield "asymmetry direction"
+                errors.append("asymmetry direction")
         for assertion in _PRIMARY.finditer(clause):
             ranked = [match for match in tokens if _rank(items[match[1]], scope) is not None]
             if not ranked:
-                yield "primary driver"
+                errors.append("primary driver")
                 continue
             nearest = min(
                 ranked,
@@ -380,7 +390,8 @@ def _claim_semantics(
                 ),
             )
             if _rank(items[nearest[1]], scope) != 1:
-                yield "primary driver"
+                errors.append("primary driver")
+    return errors, unpaired_magnitudes
 
 
 def _check_a5(
@@ -388,6 +399,7 @@ def _check_a5(
 ) -> AuditCheck:
     statements = [text, *(finding.statement for finding in findings)]
     errors: list[str] = []
+    unpaired_magnitudes: list[str] = []
     sign_registry = load().signs
     for statement in statements:
         for match in EVIDENCE_TOKEN.finditer(statement):
@@ -405,7 +417,9 @@ def _check_a5(
             ):
                 errors.append(match[1])
         for sentence in sentences(statement):
-            errors.extend(_claim_semantics(sentence, items, scope))
+            claim_errors, unpaired = _claim_semantics(sentence, items, scope)
+            errors.extend(claim_errors)
+            unpaired_magnitudes.extend(unpaired)
     for finding in findings:
         candidates = [items[ev] for ev in finding.evidence_ids if ev in items]
         if finding.direction is not None:
@@ -418,12 +432,11 @@ def _check_a5(
             known_ranks = {_rank(item, scope) for item in candidates} - {None}
             if known_ranks and finding.rank not in known_ranks:
                 errors.append(finding.finding_id)
-    return _check(
-        "A5",
-        "Units, signs and ranking agree",
-        "Unit, sign, sensitivity or driver rank mismatch",
-        errors,
-    )
+    detail = "Unit, sign, sensitivity or driver rank mismatch"
+    if unpaired_magnitudes:
+        magnitude_detail = "Magnitude without a direction word"
+        detail = f"{detail}. {magnitude_detail}" if errors else magnitude_detail
+    return _check("A5", "Units, signs and ranking agree", detail, (*errors, *unpaired_magnitudes))
 
 
 def _check_a6(

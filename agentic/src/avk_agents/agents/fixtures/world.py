@@ -28,6 +28,7 @@ from pydantic import BaseModel
 
 from avk_agents.analytics import ANALYTICS
 from avk_agents.analytics.evidence import derive
+from avk_agents.analytics.sensitivity import EFFECTIVE_DURATION_UNIT
 from avk_agents.analytics.tolerance import scale_of, within
 from avk_agents.schemas.data import Waterfall
 from avk_agents.schemas.docs import (
@@ -1383,7 +1384,10 @@ ANALYTIC_ADAPTERS: dict[str, Adapter] = {
         "sensitivity.convexity", "Convexity", "ratio", "signed_movement"
     ),
     "sensitivity.effective_duration": _scalar_analytic(
-        "sensitivity.effective_duration", "Effective duration", "ratio", "signed_movement"
+        "sensitivity.effective_duration",
+        "Effective duration",
+        EFFECTIVE_DURATION_UNIT,
+        "signed_movement",
     ),
     "sensitivity.kink_locator": _kink,
 }

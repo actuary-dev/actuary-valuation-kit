@@ -16,6 +16,7 @@ from avk_agents.agents.facts import REPRODUCTION, chain, lineage
 from avk_agents.agents.specialists.base import Work
 from avk_agents.agents.text import cite
 from avk_agents.agents.text import placeholder as ph
+from avk_agents.analytics.tolerance import scale_of, within
 from avk_agents.schemas.docs import Passage
 from avk_agents.schemas.engine import RunSpec, ShockLadderRequest
 from avk_agents.schemas.provenance import EvidenceItem
@@ -326,7 +327,7 @@ async def asym_counterfactual(work: Work) -> None:
         params={},
     )
     ratio_without = scalar(analytic_one(counterfactual))
-    if ratio_without is None or ratio is None:
+    if ratio_without is None or ratio_without.value is None or ratio is None or ratio.value is None:
         return
     share: AnalyticResult = await work.data(
         "run_analytic",
@@ -335,13 +336,24 @@ async def asym_counterfactual(work: Work) -> None:
         params={},
     )
     floor_share = scalar(analytic_one(share))
-    if floor_share is None:
+    if floor_share is None or floor_share.value is None:
         return
+    scale = scale_of((ratio_without.value, ratio.value))
+    if within("value", floor_share.value, 0.0, scale, monetary=False):
+        statement = (
+            "Switching the days-based floor off leaves the asymmetry ratio within parity "
+            "tolerance of the original, so the days-based floor parameter does not drive the "
+            "asymmetry at the tested shocks."
+        )
+    else:
+        statement = (
+            f"With the days-based floor switched off, the asymmetry ratio becomes "
+            f"{ph(ratio_without, 'ratio')}; switching only this mechanism, the floor accounts for "
+            f"{ph(floor_share, 'ratio')} of the ratio, and its interactions with other mechanisms "
+            "are not separated."
+        )
     work.finding(
-        f"With the days-based floor switched off, the asymmetry ratio becomes "
-        f"{ph(ratio_without, 'ratio')}; switching only this mechanism, the floor accounts for "
-        f"{ph(floor_share, 'ratio')} of the ratio, and its interactions with other mechanisms "
-        "are not separated.",
+        statement,
         items=(ratio_without, floor_share, ratio),
         kind="mechanism",
         topic="floor",

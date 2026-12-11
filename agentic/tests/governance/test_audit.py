@@ -7,6 +7,7 @@ import pytest
 
 from avk_agents.governance.audit import Critique, ReproductionProof, audit
 from avk_agents.governance.planted import AuditCase, clean_case, clean_cases, planted_cases
+from avk_agents.governance.render import format_compatible, render
 from avk_agents.schemas.plan import Draft
 from avk_agents.schemas.provenance import EvidenceItem, result_sha256, seal, sha256_hex
 
@@ -26,6 +27,63 @@ def test_clean_control(case: AuditCase) -> None:
         audit(case.draft, case.findings, case.evidence, case.passages, case.verifier, case.scope)
     )
     assert report.verdict == "pass", report
+
+
+@pytest.mark.parametrize("down,up", [("fell", "rose"), ("moved down", "moved up")])
+def test_magnitude_token_keeps_the_signed_movement_for_audit(down: str, up: str) -> None:
+    """Plan §8.6: adding a release of -5 reduces the balance by 5. A rise is false."""
+    case = next(case for case in clean_cases() if case.name == "clean negative release")
+    release = next(item for item in case.evidence.values() if item.label == "CSM release")
+    token = "{{E:" + release.evidence_id + "|money:abs}}"
+    draft = Draft(markdown=f"The balance {down} by {token}.")
+    args = ((), case.evidence, case.passages, case.verifier, case.scope)
+    report = asyncio.run(audit(draft, *args))
+    assert report.verdict == "pass", report
+    markdown, _, (row,) = render(draft, case.evidence, case.passages)
+    assert markdown.startswith(f"The balance {down} by 5.00.")
+    assert row.formatted == "5.00" and release.value == -5
+
+    wrong = asyncio.run(audit(Draft(markdown=f"The balance {up} by {token}."), *args))
+    assert wrong.verdict == "fail", wrong
+    (failure,) = [check for check in wrong.checks if not check.passed]
+    assert failure.check == "A5" and failure.offending == (release.evidence_id,)
+    assert "magnitude without a direction word" not in failure.detail.lower()
+    malformed = Draft(markdown=draft.markdown.replace(":abs", ":unknown"))
+    report = asyncio.run(audit(malformed, *args))
+    assert any(check.check == "A1" and not check.passed for check in report.checks)
+
+
+@pytest.mark.parametrize(
+    "markdown",
+    [
+        pytest.param("The CSM is {token}.", id="no-direction"),
+        pytest.param("The balance fell by {signed}; the CSM is {token}.", id="another-clause"),
+        pytest.param("The balance fell by {token} and the CSM is {token}.", id="another-figure"),
+        pytest.param("The release of {token} shows that the balance fell.", id="later-direction"),
+    ],
+)
+def test_magnitude_requires_a_direction_word_for_its_occurrence(markdown: str) -> None:
+    """Plan §8.6 A5: each unsigned display of -5 needs its own preceding direction match.
+
+    A bare amount would appear as +5. A direction in another clause, one that picks a nearer
+    occurrence of the same evidence, or one after the amount cannot supply its sign.
+    """
+    case = next(case for case in clean_cases() if case.name == "clean negative release")
+    release = next(item for item in case.evidence.values() if item.label == "CSM release")
+    signed = "{{E:" + release.evidence_id + "|money}}"
+    token = signed.replace("|money}}", "|money:abs}}")
+    draft = Draft(markdown=markdown.format(signed=signed, token=token))
+    report = asyncio.run(audit(draft, (), case.evidence, case.passages, case.verifier, case.scope))
+    assert report.verdict == "fail", report
+    (failure,) = [check for check in report.checks if not check.passed]
+    assert failure.check == "A5" and failure.offending == (release.evidence_id,)
+    assert "magnitude without a direction word" in failure.detail.lower()
+
+
+def test_duration_is_compatible_with_a_signed_number() -> None:
+    """Plan §§8.6 and 9.3: dividing a relative movement by a shock gives a duration."""
+    assert format_compatible("duration", "number")
+    assert not format_compatible("duration", "ratio")
 
 
 def test_numeral_exceptions() -> None:

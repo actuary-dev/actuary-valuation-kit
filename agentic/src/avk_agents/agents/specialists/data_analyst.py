@@ -171,7 +171,7 @@ async def _headline(
     c, d = scalar(analytic_one(convexity)), scalar(analytic_one(duration))
     if c is not None and d is not None:
         work.finding(
-            f"Its convexity is {ph(c, 'ratio')} and its effective duration {ph(d, 'ratio')}.",
+            f"Its convexity is {ph(c, 'ratio')} and its effective duration {ph(d)}.",
             items=(c, d),
             kind="asymmetry",
             topic="ladder",

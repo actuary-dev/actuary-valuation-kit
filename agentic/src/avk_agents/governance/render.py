@@ -20,9 +20,6 @@ from avk_agents.schemas.provenance import (
 
 from .redaction import scrub_text
 
-EVIDENCE_TOKEN = re.compile(
-    r"\{\{E:(ev_[0-9a-f]{12})\|(money|money_k|money_m|pct|bp|ratio|count|raw)\}\}"
-)
 CITATION_TOKEN = re.compile(r"\[\[C:(ps_[0-9a-f]{12})\]\]")
 
 _FORMAT_UNITS: dict[str, frozenset[Unit]] = {
@@ -32,12 +29,19 @@ _FORMAT_UNITS: dict[str, frozenset[Unit]] = {
     "pct": frozenset({"fraction", "percent_points", "basis_points"}),
     "bp": frozenset({"fraction", "percent_points", "basis_points"}),
     "ratio": frozenset({"ratio"}),
+    "number": frozenset({"duration"}),
     "count": frozenset({"lives", "count", "months"}),
 }
 _MONEY_FORMATS = {"money": (0, ""), "money_k": (-3, "k"), "money_m": (-6, "m")}
+FORMATS = (*_FORMAT_UNITS, "raw")
+EVIDENCE_TOKEN = re.compile(
+    r"\{\{E:(ev_[0-9a-f]{12})\|((?:" + "|".join(FORMATS) + r")(?::abs)?)\}\}"
+)
 
 
 def format_compatible(unit: Unit, fmt: str) -> bool:
+    """Check the unit against the base format of a placeholder (plan §8.6)."""
+    fmt = fmt.removesuffix(":abs")
     return fmt == "raw" or unit in _FORMAT_UNITS.get(fmt, ())
 
 
@@ -48,24 +52,30 @@ def format_value(item: EvidenceItem, fmt: str, *, precision: int = 2) -> str:
     value = item.value
     if item.shape != "scalar" or value is None or not math.isfinite(value):
         raise ValueError("A placeholder requires a finite scalar")
+    if fmt.endswith(":abs"):
+        fmt = fmt.removesuffix(":abs")
+        value = abs(value)
     if fmt == "raw":
-        return str(value)
+        return str(0.0 if value == 0 else value)
+    # The format flag `z` removes a minus from zero after display rounding.
     amount = Decimal(str(value))
     if fmt in _MONEY_FORMATS:
         shift, suffix = _MONEY_FORMATS[fmt]
-        return f"{amount.scaleb(shift):,.{precision}f}{suffix}"
+        return f"{amount.scaleb(shift):z,.{precision}f}{suffix}"
     if fmt == "pct":
         shift = {"fraction": 2, "percent_points": 0, "basis_points": -2}[item.unit]
-        return f"{amount.scaleb(shift):,.2f}%"
+        return f"{amount.scaleb(shift):z,.2f}%"
     if fmt == "bp":
         shift = {"fraction": 4, "percent_points": 2, "basis_points": 0}[item.unit]
-        return f"{amount.scaleb(shift):,.2f} bp"
+        return f"{amount.scaleb(shift):z,.2f} bp"
     if fmt == "ratio":
-        return f"{value:,.{precision}f}×"
+        return f"{value:z,.{precision}f}×"
+    if fmt == "number":
+        return f"{value:z,.{precision}f}"
     if fmt == "count":
         if item.unit == "months" and not value.is_integer():
-            return f"{value:,.{precision}f} months"
-        return f"{value:,.0f}" + (" months" if item.unit == "months" else "")
+            return f"{value:z,.{precision}f} months"
+        return f"{value:z,.0f}" + (" months" if item.unit == "months" else "")
     raise ValueError(f"Unknown evidence format {fmt}")
 
 
