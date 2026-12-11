@@ -668,7 +668,13 @@ class ValuationEngineService:
         )
 
     def _visible(self, job: JobRow) -> bool:
-        return self.principal.role in ("reviewer", "admin") or job.user_id == self.principal.user_id
+        """Reviewers and admins see every job; anyone else sees the jobs they own and the jobs
+        their own submissions joined, a deduplicated spec included (plan section 5)."""
+        return (
+            self.principal.role in ("reviewer", "admin")
+            or job.user_id == self.principal.user_id
+            or self.queue.submitted(job.spec_sha256, self.principal.user_id)
+        )
 
     def get_job(self, job_id: str) -> JobStatus | ToolError:
         """A job's state, current engine stage and completed runs."""
@@ -703,7 +709,7 @@ class ValuationEngineService:
         return self._status(updated)
 
     def list_jobs(self, limit: int = 50) -> list[JobStatus]:
-        """Recent jobs (the caller's own, or every job for reviewers)."""
+        """Recent jobs: every job for reviewers, else the caller's own and those they joined."""
         mine = None if self.principal.role in ("reviewer", "admin") else self.principal.user_id
         return [self._status(j) for j in self.queue.list_jobs(limit=min(limit, 500), user_id=mine)]
 

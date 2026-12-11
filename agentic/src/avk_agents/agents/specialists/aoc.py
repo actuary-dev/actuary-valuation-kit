@@ -347,7 +347,8 @@ async def movement_chain(work: Work) -> None:
         )
         return
     if done.status != "completed":
-        work.caveat(f"The chained analysis of change did not complete: {done.error or 'failed'}.")
+        # The job's error text stays in the event log: it may carry digits (P1).
+        work.caveat(f"The chained analysis of change did not complete ({done.status}).")
         return
     runs, names = await chain_steps(work, done.job_id, done.completed_runs)
     await analyse_chain(work, runs, names)

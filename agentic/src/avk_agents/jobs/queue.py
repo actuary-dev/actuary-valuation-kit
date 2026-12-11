@@ -211,11 +211,15 @@ class JobQueue:
         return self._job(row) if row is not None else None
 
     def list_jobs(self, *, limit: int = 50, user_id: str | None = None) -> list[JobRow]:
+        """Newest first; for a user, the jobs they own and the jobs their submissions joined."""
         sql = "SELECT * FROM jobs"
         params: list[Any] = []
         if user_id is not None:
-            sql += " WHERE user_id = ?"
-            params.append(user_id)
+            sql += (
+                " WHERE user_id = ?"
+                " OR spec_sha256 IN (SELECT spec_sha256 FROM requests WHERE user_id = ?)"
+            )
+            params += [user_id, user_id]
         sql += " ORDER BY created_at DESC, job_id LIMIT ?"
         params.append(limit)
         with self._connect() as connection:
@@ -449,6 +453,15 @@ class JobQueue:
                 " DO UPDATE SET created_at = excluded.created_at",
                 [request_sha256, tool, spec_sha256, user_id, time.time()],
             )
+
+    def submitted(self, spec_sha256: str, user_id: str) -> bool:
+        """Whether `user_id` submitted a request that resolved to this job spec."""
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT 1 FROM requests WHERE spec_sha256 = ? AND user_id = ? LIMIT 1",
+                [spec_sha256, user_id],
+            ).fetchone()
+        return row is not None
 
     def resolve_request(self, request_sha256: str) -> tuple[str, tuple[str, ...]] | None:
         """(job spec hash, submitters) of the request's latest resolution; None if unknown."""

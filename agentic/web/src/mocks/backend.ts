@@ -98,7 +98,8 @@ export function createDemoStore() {
           if (next) {
             if (next.kind === "plan" && source?.plan) views.set(id, { summary, plan: source.plan });
             addEvent(id, next.kind, next.message);
-            setTimeout(advance, 180);
+            // Recorded runs log dozens of events: replay them within about two seconds.
+            setTimeout(advance, Math.min(180, 2000 / replay.length));
             return;
           }
           const finished = source ? structuredClone(source) : {

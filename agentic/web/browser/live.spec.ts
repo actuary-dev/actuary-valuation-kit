@@ -3,8 +3,9 @@ import { expect, test, type Page } from "@playwright/test";
 // The live service (WP8): no route mocking. Start the service on the demo workspace first:
 //   avk-agents serve            (127.0.0.1:8770, AVK_AGENTS_HOME set to the demo workspace)
 //   AVK_LIVE=1 npx playwright test browser/live.spec.ts
-// The offline graph answers in about half a minute, approved compute included (it deduplicates
-// to the workspace's completed jobs), so these tests allow several minutes each.
+// The offline graph answers in about half a minute. The workspace's chains are stored, so a
+// submission deduplicates to them with no compute card (plan section 5); the tests allow several
+// minutes each.
 test.skip(!process.env.AVK_LIVE, "Set AVK_LIVE=1 with `avk-agents serve` running on 127.0.0.1:8770.");
 test.setTimeout(240_000);
 
@@ -18,7 +19,9 @@ async function ask(page: Page, suggestion: RegExp) {
 
 async function decide(page: Page, title: RegExp, button: string) {
   await page.getByRole("link", { name: "Review decision" }).click({ timeout: 120_000 });
-  const card = page.locator(".approval-card").filter({ hasText: title });
+  // The link opens this thread's card, highlighted among any others still waiting.
+  const card = page.locator(".approval-card.selected-card");
+  await expect(card).toContainText(title);
   await card.getByRole("button", { name: button, exact: true }).click();
   await expect(card).toHaveCount(0);
   await page.goBack();
@@ -27,7 +30,7 @@ async function decide(page: Page, title: RegExp, button: string) {
 test("the live service answers Q2 after the scope is confirmed", async ({ page }) => {
   await ask(page, /Why is capital decreasing/);
   await decide(page, /scope|reading|interpretation/i, "Confirm scope");
-  await expect(page.getByText("Audit verdict")).toBeVisible({ timeout: 180_000 });
+  await expect(page.getByText("Audit verdict", { exact: true })).toBeVisible({ timeout: 180_000 });
   const answer = page.getByLabel("Answer", { exact: true });
   await expect(answer.getByRole("heading", { name: "Answer", exact: true })).toBeVisible();
   await expect(answer).toContainText("cross-basis bridge");
@@ -39,10 +42,9 @@ test("the live service answers Q2 after the scope is confirmed", async ({ page }
   await expect(page.getByLabel("Audit", { exact: true })).toContainText("A10");
 });
 
-test("the live service runs the approved AoC and draws its waterfall", async ({ page }) => {
+test("the live service answers Q1 from the stored chain and draws its waterfall", async ({ page }) => {
   await ask(page, /primary driver behind the increased reserves/);
-  await decide(page, /analysis of change|AoC|compute|run/i, "Approve");
-  await expect(page.getByText("Audit verdict")).toBeVisible({ timeout: 180_000 });
+  await expect(page.getByText("Audit verdict", { exact: true })).toBeVisible({ timeout: 180_000 });
   const answer = page.getByLabel("Answer", { exact: true });
   await expect(answer).toContainText("primary driver is the");
   await expect(answer.getByText("Analysis of change").first()).toBeVisible();
@@ -60,7 +62,7 @@ test("runs, measures, jobs, methodology and service information load live", asyn
   await page.getByRole("link", { name: "Methodology", exact: true }).click();
   await page.getByRole("textbox", { name: "Search methodology" }).fill("stress capital");
   await page.getByRole("button", { name: "Search", exact: true }).click();
-  await expect(page.getByRole("main")).toContainText("unit-linked.md");
+  await expect(page.getByRole("main")).toContainText("docs/products/");
   await page.getByRole("link", { name: "About", exact: true }).click();
   await expect(page.getByText("methodology-docs", { exact: true })).toBeVisible();
   await page.screenshot({ path: "screenshots/live-03-about.png", fullPage: true });

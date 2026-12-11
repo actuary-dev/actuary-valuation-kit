@@ -18,6 +18,9 @@ function runLabel(run: Run) {
 }
 type Selection = { id: string; item: EvidenceItem };
 
+// The live semantic layer names a measure in its description; recorded catalogues may carry a label.
+function measureName(item: Measure) { return item.label ?? item.description ?? item.key; }
+
 function Figure({ item, onSelect }: { item: EvidenceItem; onSelect: (selection: Selection) => void }) {
   return <button type="button" className="evidence-chip" onClick={(event) => {
     preserveFocus(event.currentTarget); onSelect({ id: item.evidence_id, item });
@@ -108,7 +111,7 @@ function CompareRuns({ runs }: { runs: Run[] }) {
       <Field label="Comparison measure"><Select value={active} disabled={!a || !b} onChange={(event) => {
         setMeasure(event.target.value); comparison.reset();
       }}><option value="">Choose a measure</option>
-        {options.map((item) => <option key={item.key} value={item.key}>{item.label ?? item.key}</option>)}</Select></Field>
+        {options.map((item) => <option key={item.key} value={item.key}>{measureName(item)}</option>)}</Select></Field>
       <Field label="Group by (optional)"><input className="input" placeholder="Product, Portfolio" value={groupBy} onChange={(event) => {
         setGroupBy(event.target.value); comparison.reset();
       }} /></Field>
@@ -239,7 +242,7 @@ function MeasureDetail({ item }: { item: Measure }) {
   const query = useApiQuery(["runMeasure", run, item.key, caseName], (api) => api.runMeasure(run, item.key, { case: caseName }),
     { enabled: Boolean(run) && item.kind !== "bridge" });
   return <Panel className="padded stack">
-    <div><div className="overline">Measure detail</div><h2>{item.label ?? item.key}</h2><code>{item.key}</code></div>
+    <div><div className="overline">Measure detail</div><h2>{measureName(item)}</h2><code>{item.key}</code></div>
     <Details fields={[
       ["Unit", item.unit], ["Sign", item.sign], ["Basis", item.basis], ["Step", item.step],
       ["Table", item.table], ["Column", item.column], ["Documentation", item.doc],
@@ -281,7 +284,7 @@ export function Measures({ id }: { id?: string }) {
       {visible.length > 0 ? <Table label="Measure catalogue">
         <thead><tr><th scope="col">Measure</th><th scope="col">Column</th><th scope="col">Unit</th><th scope="col">Sign</th><th scope="col">Step</th></tr></thead>
         <tbody>{visible.map((item, i) => <tr key={`${item.key}-${item.product ?? i}`}>
-          <td className="wrap-cell"><a className="text-link" href={href("measures", item.key)}>{item.label ?? item.key}</a>
+          <td className="wrap-cell"><a className="text-link" href={href("measures", item.key)}>{measureName(item)}</a>
             <code className="run-id">{item.key}</code></td>
           <td>{item.column ?? "—"}</td><td>{item.unit}</td><td>{item.sign}</td><td>{item.step ?? "—"}</td>
         </tr>)}</tbody>

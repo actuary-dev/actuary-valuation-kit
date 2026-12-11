@@ -31,6 +31,9 @@ validates them against the wire schemas and checks their consistency; without
 With the service running on the demo workspace (`avk-agents serve`),
 `AVK_LIVE=1 npx playwright test browser/live.spec.ts` drives the console against
 it with no mocked routes; the other browser specs use the recorded demo data.
+`PLAYWRIGHT_CHANNEL=chrome` (or `msedge`) runs the specs on an installed browser
+instead of a downloaded one. The demo transport and its recordings load as a
+separate chunk, only when no service answers.
 
 ## WP8 integration
 

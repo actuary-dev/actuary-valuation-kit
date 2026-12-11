@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import catalog from "../src/mocks/fixtures/catalogue.json" with { type: "json" };
 import recordings from "../src/mocks/fixtures/threads.json" with { type: "json" };
 
@@ -7,6 +7,8 @@ type RecordedRun = { run_id: string; purpose?: string | null; valuation_date?: s
 const runs = catalog.runs as RecordedRun[];
 const official = (which: string) => runs.find((run) => run.purpose?.startsWith(`Official ${which} valuation of the UNIT_LINKED`))!;
 const released = /The primary driver is the/;
+// The released sentence, not the activity payloads that also quote it.
+const answer = (page: Page) => page.locator("p").filter({ hasText: released });
 // Q1: closing 1,031,299,785.20 - opening 1,000,711,799.89 = 30,587,985.31.
 const movement = /Change in UL total reserve, reserving basis.*30,587,985\.31/;
 
@@ -17,7 +19,7 @@ test.beforeEach(async ({ page }) => {
 test("inspect released figures, sources, plan and audit by keyboard", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByText("Demo data", { exact: true })).toBeVisible();
-  await expect(page.getByText(released)).toBeVisible();
+  await expect(answer(page)).toBeVisible();
   await page.screenshot({ path: "screenshots/01-workspace-light.png", fullPage: true });
   const evidence = page.getByRole("button", { name: movement });
   await evidence.focus();
@@ -28,7 +30,7 @@ test("inspect released figures, sources, plan and audit by keyboard", async ({ p
   await page.screenshot({ path: "screenshots/02-evidence-light.png" });
   await page.keyboard.press("Escape");
   await expect(evidence).toBeFocused();
-  await page.getByRole("button", { name: "Open citation 1" }).click();
+  await page.getByRole("button", { name: "Open citation 1" }).first().click();
   await expect(page.getByRole("dialog")).toContainText("Reserves and floors");
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Task plan" }).click();
@@ -55,7 +57,7 @@ test("role-gated approvals and demo SSE replay", async ({ page }) => {
   await expect(page.getByRole("textbox", { name: "Ask a valuation question" })).toBeFocused();
   await page.getByRole("button", { name: "Ask", exact: true }).click();
   await expect(page.getByLabel("Thread activity")).toContainText("Question received");
-  await expect(page.getByText(released)).toBeVisible();
+  await expect(answer(page)).toBeVisible();
 });
 
 test("recorded delta and waterfall closure are shown in the catalogue", async ({ page }) => {
@@ -89,14 +91,14 @@ test("browse evidence exports and inspect an insufficient-evidence audit", async
   await page.getByRole("combobox", { name: "Thread", exact: true }).selectOption("missing-term-measure");
   await expect(page.getByText("Audit pending")).toBeVisible();
   await page.getByRole("link", { name: "Open thread" }).click();
-  await expect(page.getByText(/no reserving-basis reserve measure for TERM/)).toBeVisible();
+  await expect(page.locator("p").filter({ hasText: /no reserving-basis reserve measure for TERM/ })).toBeVisible();
 });
 
 test("mobile dark layout keeps the thread and activity within the viewport", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await page.getByRole("button", { name: "Use dark theme" }).click();
-  await expect(page.getByText(released)).toBeVisible();
+  await expect(answer(page)).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   const chart = page.locator(".waterfall-scroll").first();
@@ -107,7 +109,7 @@ test("mobile dark layout keeps the thread and activity within the viewport", asy
 test("desktop and icon rails cover the full page and stay pinned on scroll", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto("/");
-  await expect(page.getByText(released)).toBeVisible();
+  await expect(answer(page)).toBeVisible();
   const sidebar = page.locator(".sidebar");
   const rail = sidebar.locator("..");
   for (const [width, railWidth] of [[1280, 213], [1000, 58]]) {
@@ -235,6 +237,6 @@ test("a live thread updates when another caller resumes a pending decision", asy
   await expect(page.getByRole("link", { name: "Review decision" })).toBeVisible();
   await expect(page.getByText("Waiting for another caller", { exact: true })).toBeVisible();
   resumed = true;
-  await expect(page.getByText(released)).toBeVisible();
+  await expect(answer(page)).toBeVisible();
   expect(cursors).toContain("1");
 });
