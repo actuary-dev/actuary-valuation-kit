@@ -73,7 +73,9 @@ export function App() {
   const [roleOpen, setRoleOpen] = useState(false);
   const active = nav.flatMap((group) => [...group.items]).find((item) => item.id === page) ?? nav[0].items[0];
   const Screen = active.screen;
-  useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
+  useEffect(() => {
+    if (import.meta.env.MODE !== "showcase") document.documentElement.dataset.theme = theme;
+  }, [theme]);
   useEffect(() => { document.title = `${active.label} · Agent Console`; }, [active.label]);
 
   return <div className="app-shell">
@@ -95,10 +97,10 @@ export function App() {
           }} aria-label={`Switch role, current role ${identity.role}`}>
             <UserRound size={15} /><span>{titleCase(identity.role)}</span><ChevronDown size={13} />
           </Button>
-          <Button tone="ghost" className="icon-button" aria-label={theme === "light" ? "Use dark theme" : "Use light theme"}
+          {import.meta.env.MODE !== "showcase" && <Button tone="ghost" className="icon-button" aria-label={theme === "light" ? "Use dark theme" : "Use light theme"}
             onClick={() => setTheme(theme === "light" ? "dark" : "light")}>
             {theme === "light" ? <Moon size={17} /> : <Sun size={17} />}
-          </Button>
+          </Button>}
         </div>
       </header>
       <main id="main" tabIndex={-1} className="app-content">

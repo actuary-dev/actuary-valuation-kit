@@ -1,12 +1,13 @@
-import { Download, FileCheck2, Fingerprint, Search } from "lucide-react";
+import { FileCheck2, Fingerprint, Search } from "lucide-react";
 import { useState } from "react";
 import { useApiQuery } from "@/api/provider";
 import { AuditReportView } from "@/components/Audit";
 import { AnswerText, EvidenceDrawer } from "@/components/Evidence";
+import { JsonExport } from "@/components/JsonExport";
 import {
   Button, Empty, ErrorMessage, Field, PageTitle, Panel, Select, Status, Table, Waiting, preserveFocus,
 } from "@/components/ui";
-import { dateTime, downloadJson } from "@/lib/format";
+import { dateTime } from "@/lib/format";
 import { go, href } from "@/route";
 
 export function Records({ id }: { id?: string }) {
@@ -35,10 +36,8 @@ export function Records({ id }: { id?: string }) {
           <label className="search-box"><Search size={16} />
             <input aria-label="Search records" placeholder="Search records" value={search} onChange={(event) => setSearch(event.target.value)} />
           </label>
-          <Button disabled={answers.isPending} onClick={() => downloadJson(`avk-${tab}.json`,
-            tab === "answers" ? filteredAnswers : evidenceRows.map(({ row, record }) => ({ ...row, thread_id: record.thread_id, answer_id: record.answer_id })))}>
-            <Download size={15} /> Export JSON
-          </Button>
+          <JsonExport key={tab} disabled={answers.isPending} filename={`avk-${tab}.json`} label="JSON"
+            value={() => tab === "answers" ? filteredAnswers : evidenceRows.map(({ row, record }) => ({ ...row, thread_id: record.thread_id, answer_id: record.answer_id }))} />
         </div>
       </div>
       <ErrorMessage error={answers.error} />
@@ -66,7 +65,7 @@ export function Records({ id }: { id?: string }) {
     {selectedAnswer && <Panel className="padded stack">
       <div className="section-heading wrap"><div><div className="overline">Answer record</div><h2>{selectedAnswer.question}</h2></div>
         <div className="line">{selectedAnswer.verdict && <Status value={selectedAnswer.verdict} />}
-          <Button onClick={() => downloadJson(`${selectedAnswer.answer_id}.json`, selectedAnswer)}><Download size={15} />Export answer</Button></div>
+          <JsonExport key={selectedAnswer.answer_id} filename={`${selectedAnswer.answer_id}.json`} label="answer" value={() => selectedAnswer} /></div>
       </div>
       <a className="text-link" href={href("ask", selectedAnswer.thread_id)}>Open thread</a>
       <AnswerText key={selectedAnswer.answer_id} record={selectedAnswer} evidence={thread.data?.evidence} />

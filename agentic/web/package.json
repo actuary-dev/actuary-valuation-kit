@@ -9,7 +9,8 @@
     "build:showcase": "tsc -b && vite build --mode showcase",
     "typecheck": "tsc -b",
     "test": "vitest run",
-    "test:browser": "playwright test"
+    "test:browser": "playwright test",
+    "test:showcase": "playwright test --config playwright.showcase.config.ts"
   },
   "dependencies": {
     "@fontsource-variable/fraunces": "5.3.1",

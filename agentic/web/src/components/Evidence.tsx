@@ -6,8 +6,9 @@ import remarkGfm from "remark-gfm";
 import { useApi, useApiQuery } from "@/api/provider";
 import type { AnswerRecord, Appendix, EvidenceItem, Passage } from "@/api/types";
 import { linkAnswer } from "@/lib/answer";
-import { dateTime, downloadJson, formatValue, titleCase } from "@/lib/format";
-import { Button, Chip, DataBlock, Details, Drawer, ErrorMessage, Hint, Table, Waiting, preserveFocus } from "./ui";
+import { dateTime, formatValue, titleCase } from "@/lib/format";
+import { JsonExport } from "./JsonExport";
+import { Chip, DataBlock, Details, Drawer, ErrorMessage, Hint, Table, Waiting, preserveFocus } from "./ui";
 
 export function EvidenceDrawer({ selected, onClose }: {
   selected: { thread?: string; id: string; item?: EvidenceItem } | null; onClose: () => void;
@@ -92,7 +93,7 @@ export function EvidenceDrawer({ selected, onClose }: {
       {provenance.arguments && <><h3>Arguments</h3><DataBlock value={provenance.arguments} /></>}
       <h3>Output file digests</h3>
       <DataBlock value={provenance.source_files} />
-      <div><Button onClick={() => downloadJson(`${item.evidence_id}.json`, evidence.data ?? { item })}>Export evidence JSON</Button></div>
+      <JsonExport key={item.evidence_id} filename={`${item.evidence_id}.json`} label="evidence JSON" value={() => evidence.data ?? { item }} />
     </>}
   </Drawer>;
 }
