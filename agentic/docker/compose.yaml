@@ -1,0 +1,37 @@
+# Plan section 12. Local, single-user stack with an optional standalone MCP image.
+x-runtime: &runtime
+  init: true
+  environment:
+    AVK_AGENTS_REPO: /repo
+  volumes:
+    - type: bind
+      source: ${AVK_AGENTS_CHECKOUT:-../..}
+      target: /repo
+      read_only: true
+      bind:
+        create_host_path: false
+    - workspace:/var/lib/avk-agents
+    - kernel-cache:/var/cache/avk
+
+services:
+  worker:
+    <<: *runtime
+    build:
+      context: ../..
+      dockerfile: agentic/docker/worker.Dockerfile
+    ports:
+      - "127.0.0.1:8770:8770"
+
+  mcp:
+    <<: *runtime
+    profiles: [mcp]
+    build:
+      context: ../..
+      dockerfile: agentic/docker/mcp.Dockerfile
+      additional_contexts:
+        avk-worker: service:worker
+    stdin_open: true
+
+volumes:
+  workspace:
+  kernel-cache:
