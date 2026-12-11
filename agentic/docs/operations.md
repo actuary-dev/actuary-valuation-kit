@@ -192,8 +192,10 @@ uv sync --locked --reinstall-package actuary-valuation-kit
 uv run python scripts/rebaseline.py --check
 ```
 
-The check lists every difference and exits nonzero when the recorded baseline would change.
-Wheel bytes depend on checkout line endings, and kernel identities are recorded per machine.
+The check lists every difference and exits 1 on hard drift in the saved tables, their manifest,
+the tolerance policy, or kernel identities recorded for the current machine. Soft drift only
+exits 0 with a notice. Use `--strict` for a read-only check that exits 1 on any drift. Wheel
+bytes depend on checkout line endings, and kernel identities are recorded per machine.
 Review any source or build drift. Changes to saved results or the tolerance policy need
 maintainer review before rebaselining. For an accepted baseline change, run
 `uv run python scripts/rebaseline.py` and keep the generated diff with the reproduction evidence.

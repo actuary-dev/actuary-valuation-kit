@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import importlib.util
 import re
+import sys
 import tomllib
 import warnings
 from importlib.metadata import requires
@@ -23,6 +24,7 @@ import pytest
 from avk_agents.catalog.engine_build import (
     BASELINE,
     Drift,
+    EngineBaseline,
     EngineBaselineWarning,
     Observation,
     baseline_drift,
@@ -125,23 +127,96 @@ def test_other_engine_differences_only_warn(drift: list[Drift]) -> None:
     assert all(d.severity in ("hard", "soft") for d in drift)
 
 
-def _observed(**changes: object) -> Observation:
-    """The recorded baseline as an observation on its first machine, with changes."""
-    machine, identities = next(iter(BASELINE.kernel_identities.items()))
+def _observed(baseline: EngineBaseline = BASELINE, /, **changes: object) -> Observation:
+    """Observe the given baseline on its first machine, with changes (plan section 2.6)."""
+    machine, identities = next(iter(baseline.kernel_identities.items()))
     base = Observation(
-        source_commit=BASELINE.source_commit,
-        source_tree=BASELINE.source_tree,
-        engine_version=BASELINE.engine_version,
-        wheel_sha256=BASELINE.wheel_sha256,
-        wheel_recorded_on=BASELINE.wheel_recorded_on,
+        source_commit=baseline.source_commit,
+        source_tree=baseline.source_tree,
+        engine_version=baseline.engine_version,
+        wheel_sha256=baseline.wheel_sha256,
+        wheel_recorded_on=baseline.wheel_recorded_on,
         installed_matches_wheel=None,
         machine=machine,
         kernel_identities=dict(identities),
-        saved_manifest_sha256=BASELINE.saved_manifest_sha256,
-        saved_tables_sha256=BASELINE.saved_tables_sha256,
-        parity_sha256=BASELINE.parity_sha256,
+        saved_manifest_sha256=baseline.saved_manifest_sha256,
+        saved_tables_sha256=baseline.saved_tables_sha256,
+        parity_sha256=baseline.parity_sha256,
     )
     return base.model_copy(update=changes)
+
+
+@pytest.mark.parametrize(
+    ("flags", "changes", "drift_lines", "code", "notice"),
+    [
+        (["--check"], {}, [], 0, "baseline unchanged"),
+        (["--check"], {"engine_version": "2"}, ["soft  engine_version"], 0, "soft drift only"),
+        (
+            ["--check"],
+            {"installed_matches_wheel": "one file differs"},
+            ["soft  installed"],
+            0,
+            "soft drift only",
+        ),
+        (
+            ["--check"],
+            {"parity_sha256": "7" * 64, "engine_version": "2"},
+            ["hard  parity_sha256", "soft  engine_version"],
+            1,
+            "baseline differs: run scripts/rebaseline.py to record it",
+        ),
+        (["--strict"], {}, [], 0, "baseline unchanged"),
+        (
+            ["--check", "--strict"],
+            {"installed_matches_wheel": "one file differs"},
+            ["soft  installed"],
+            1,
+            "baseline differs: run scripts/rebaseline.py to record it",
+        ),
+    ],
+    ids=["unchanged", "version", "installed", "parity-and-version", "strict-clean", "strict-drift"],
+)
+def test_rebaseline_check(
+    flags: list[str],
+    changes: dict[str, object],
+    drift_lines: list[str],
+    code: int,
+    notice: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    """Check the CLI under WP1 (plan sections 2.6 and 11, M0 row).
+
+    Matching fields give no drift. A version or installed-build change leaves the numerical
+    reference intact. Changing the parity digest moves that reference even with a soft change
+    alongside it. Strict mode fails on an installed-build warning even with no fields to write.
+    """
+    baseline = EngineBaseline(
+        description="test baseline",
+        source_commit="1" * 40,
+        source_tree="2" * 40,
+        engine_version="1",
+        wheel_sha256="3" * 64,
+        wheel_recorded_on="test machine, lf sources",
+        kernel_identities={"test": {"TERM": "4" * 64}},
+        saved_manifest_sha256="5" * 64,
+        saved_tables_sha256="6" * 64,
+        parity_sha256="0" * 64,
+    )
+    observation = _observed(baseline, **changes)
+    script = _rebaseline_script()
+    module = tmp_path / "engine_build.py"
+    monkeypatch.setattr(sys, "argv", ["rebaseline.py", *flags])
+    monkeypatch.setattr(script, "MODULE", module)
+    monkeypatch.setattr(script, "BASELINE", baseline)
+    monkeypatch.setattr(script, "observe", lambda _repository, _wheels: observation)
+
+    assert script.main() == code
+    output = capsys.readouterr().out.splitlines()
+    assert [line.split(":", 1)[0] for line in output[:-1]] == drift_lines
+    assert output[-1] == notice
+    assert not module.exists()
 
 
 def test_drift_is_hard_only_when_numbers_can_change() -> None:
@@ -186,7 +261,6 @@ def test_rebaseline_keeps_other_machines_only_while_kernels_hold() -> None:
 def test_fix_3_policy_numbers_stay_text(tmp_path: Path) -> None:
     """PR #5 fix 3: "0001" and "1" are different policies in a CSV book."""
     import subprocess
-    import sys
 
     book = tmp_path / "TERM"
     subprocess.run(
