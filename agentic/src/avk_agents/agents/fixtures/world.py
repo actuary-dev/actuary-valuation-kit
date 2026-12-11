@@ -38,12 +38,14 @@ from avk_agents.schemas.docs import (
 )
 from avk_agents.schemas.engine import (
     AocRequest,
+    AocResult,
     CapabilityMatrix,
     CostEstimate,
     JobStatus,
     JobTicket,
     RunSpec,
     ShockLadderRequest,
+    StepRun,
 )
 from avk_agents.schemas.plan import ApprovalRecord
 from avk_agents.schemas.provenance import (
@@ -326,6 +328,8 @@ class Job:
     tool: str
     runs: tuple[RunRef, ...]
     polls: int = 0
+    step_names: tuple[str, ...] = ()  # a chained AoC: "Opening" then each step
+    templates: tuple[str, str] = ("", "")  # a chained AoC: opening and closing template ids
 
 
 @dataclass
@@ -839,7 +843,36 @@ class DemoWorld:
             )
             self.pending[ref.run_id] = WorldRun(label, ref, "chain", values)
             refs.append(ref)
-        return self._submit("submit_aoc", request, approval_token, refs, "standard")
+        ticket = self._submit("submit_aoc", request, approval_token, refs, "standard")
+        if ticket.job_id in self.jobs:
+            job = self.jobs[ticket.job_id]
+            job.step_names = tuple(names)
+            job.templates = (aoc.opening_template_id, aoc.closing_template_id)
+        return ticket
+
+    def get_aoc_result(self, job_id: str) -> AocResult | ToolError:
+        """The chain in step order (the real server's `get_aoc_result`); the graph reads its
+        reproduction from `compare_runs`, so the world reports only the steps."""
+        job = self.jobs.get(job_id)
+        if job is None or not job.step_names:
+            return ToolError(code="not_found", message="no completed AoC job with this id")
+        return AocResult(
+            job_id=job_id,
+            product=PRODUCT,
+            mechanism="chained_valuations",
+            opening_template_id=job.templates[0],
+            closing_template_id=job.templates[1],
+            official_opening_run_id=self.official("valuation-opening"),
+            official_closing_run_id=self.official("valuation-closing"),
+            steps=tuple(
+                StepRun(index=index, name=name, run_id=ref.run_id)
+                for index, (name, ref) in enumerate(zip(job.step_names, job.runs, strict=True))
+            ),
+            measures=(),
+            reproduction=(),
+            reproduced=False,
+            notes=("invented demo world: steps only",),
+        )
 
     def submit_shock_ladder(
         self, request: Mapping[str, Any], purpose: str, approval_token: str | None = None
@@ -1121,7 +1154,7 @@ def _check_sum(
 def _rank(
     world: DemoWorld, items: list[EvidenceItem], params: dict[str, Any]
 ) -> list[EvidenceItem]:
-    names = list(params.get("names") or [item.label for item in items])
+    names = list(params.get("labels") or params.get("names") or [item.label for item in items])
     materiality = float(params.get("materiality", 0.05))
     movements = list(zip(names, items, strict=True))
     ranking = raw_result(
@@ -1162,7 +1195,8 @@ def _rank(
 def _sequential(
     world: DemoWorld, items: list[EvidenceItem], params: dict[str, Any]
 ) -> list[EvidenceItem]:
-    names = list(params.get("names") or [])
+    labels = params.get("labels")
+    names = list(labels[1:] if labels else params.get("names") or [])
     values = [("Opening", items[0]), *zip(names, items[1:], strict=True)]
     raw = raw_result("attribution.sequential", {"values_by_step": values})
     out: list[EvidenceItem] = []
@@ -1330,6 +1364,7 @@ SERVER_TOOLS: dict[str, tuple[str, ...]] = {
         "wait_job",
         "get_job",
         "get_run",
+        "get_aoc_result",
     ),
     DOCS: (
         "search_methodology",

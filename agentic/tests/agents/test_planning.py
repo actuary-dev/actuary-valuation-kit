@@ -155,5 +155,6 @@ def test_a_planner_that_keeps_failing_validation_ends_the_question(tmp_path: Pat
     # The second request carried the first rejection back to the planner.
     second = "\n".join(str(m.content) for m in strong.seen[1])
     assert "unknown semantic measure ul.made_up" in second
-    # Only scope resolution ran a tool (the run listing); no specialist started.
-    assert [c.tool for c in gateway.recorded] == ["list_runs"]
+    # Only scope resolution ran tools (the run listing and the templates' official runs); no
+    # specialist started.
+    assert [c.tool for c in gateway.recorded] == ["list_runs", "list_templates"]

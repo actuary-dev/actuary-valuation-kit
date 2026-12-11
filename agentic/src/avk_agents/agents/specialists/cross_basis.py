@@ -71,11 +71,16 @@ async def _waterfall(work: Work, run_id: str, group_by: list[str]) -> Waterfall:
 
 
 def csm_steps(items: list[EvidenceItem]) -> dict[str, EvidenceItem]:
-    return {
-        item.filters["step"]: item
-        for item in items
-        if item.measure == "ifrs.csm_bridge" and "step" in item.filters
-    }
+    """Step name -> roll-forward item. A step is named by its `step` filter (interfaces.md
+    5.4) or, as actuarial-data labels its book totals, by the `ifrs.csm_bridge.<step>` key."""
+    steps: dict[str, EvidenceItem] = {}
+    for item in items:
+        measure = item.measure or ""
+        if measure == "ifrs.csm_bridge" and "step" in item.filters:
+            steps[item.filters["step"]] = item
+        elif measure.startswith("ifrs.csm_bridge."):
+            steps[measure.removeprefix("ifrs.csm_bridge.")] = item
+    return steps
 
 
 async def crossbasis_ifrs(work: Work) -> None:

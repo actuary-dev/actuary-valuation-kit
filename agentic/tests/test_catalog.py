@@ -199,6 +199,26 @@ def test_queries_returning_rows_must_be_ordered(saved_store: SavedStore) -> None
     assert ordered.height == len(_saved_folders())
 
 
+def test_parallel_readers_in_one_process_each_get_a_locked_connection(
+    saved_store: SavedStore,
+) -> None:
+    """Tools called in parallel (the service's in-process servers) read the catalogue at once.
+
+    DuckDB shares one database instance per file within a process, and the allow-list and the
+    configuration lock are instance settings, so unserialised readers failed with "the
+    configuration has been locked". Sixteen concurrent queries all succeed, each one seeing
+    every saved run (one row per saved folder)."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    def count() -> int:
+        frame = saved_store.catalog.query("SELECT count(*) AS n FROM runs")
+        return int(frame["n"][0])
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        counts = list(pool.map(lambda _: count(), range(16)))
+    assert counts == [len(_saved_folders())] * 16
+
+
 def test_catalogue_is_rebuilt_from_the_store(tmp_path: Path) -> None:
     store = RunStore(tmp_path / "store")
     catalog = Catalog(store)

@@ -1,7 +1,6 @@
 """The WP2 MCP surface in memory and through the installed stdio entry point."""
 
 import asyncio
-import shutil
 from pathlib import Path
 
 import pytest
@@ -9,6 +8,7 @@ from fastmcp import Client
 from fastmcp.client.transports import StdioTransport
 
 from avk_agents.config import Settings
+from avk_agents.mcp_servers import entry_point
 from avk_agents.mcp_servers.actuarial_data.server import build_server
 from avk_agents.schemas.tools import Principal, ToolError
 from tests.conftest import REPOSITORY
@@ -60,7 +60,7 @@ def test_server_surface_and_structured_results(tmp_path: Path) -> None:
 
 @pytest.mark.integration
 def test_stdio_entrypoint(tmp_path: Path) -> None:
-    executable = shutil.which("avk-data-mcp")
+    executable = entry_point("avk-data-mcp")
     assert executable
     transport = StdioTransport(
         executable,

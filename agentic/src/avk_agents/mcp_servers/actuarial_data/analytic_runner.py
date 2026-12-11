@@ -1,18 +1,25 @@
-"""Bind registered analytics to cached evidence (plan sections 5, 6.2, 7 and 9)."""
+"""Bind registered analytics to cached evidence (plan sections 5, 6.2, 7 and 9).
+
+Result rows carry the labels of interfaces.md 5.4 in `filters`: the specialists find a step,
+driver, stress or residual by them and the audit reads them.
+"""
 
 from __future__ import annotations
 
 import inspect
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, NamedTuple
 
 import polars as pl
 from pydantic import BaseModel
 
 from avk_agents.analytics import crossbasis as crossbasis
-from avk_agents.analytics.attribution import DriverRanking
+from avk_agents.analytics.attribution import DriverRanking, SequentialAttribution
+from avk_agents.analytics.floors import FloorBite
+from avk_agents.analytics.identities import IdentityCheck
 from avk_agents.analytics.parity_bridge import Reproduction
 from avk_agents.analytics.registry import ANALYTICS
+from avk_agents.analytics.sensitivity import Directional, Kink
 from avk_agents.catalog.evidence_cache import EvidenceCache
 from avk_agents.schemas.provenance import EvidenceItem, Unit
 from avk_agents.semantic.classes import classes_for, column_class
@@ -29,7 +36,100 @@ _OPTIONS = {
     "sensitivity.kink_locator": {"shocks"},
     "crossbasis.bridge": {"mapping", "split_at", "labels"},
     "identities.check_sum": {"tolerance_class", "monetary"},
+    "ratios.book_ratio": {"numerators"},
 }
+
+
+# Sign conventions of derived rows that are not movements (the sign registry, plan 6.2).
+_SIGNS = {"fraction": "book_ratio", "count": "count"}
+_RATIO_SIGNS = {"sensitivity.asymmetry_ratio": "book_ratio"}
+
+
+class _Label(NamedTuple):
+    filters: dict[str, str]
+    text: str
+
+
+def _flag(value: bool) -> str:
+    return "true" if value else "false"
+
+
+def _labels(raw: Any, items: Sequence[EvidenceItem], outputs: dict[str, Any]) -> dict[str, _Label]:
+    """The interfaces.md 5.4 labels of a result's rows, in the order they are returned.
+
+    `attribution.sequential` also gains one scalar output per step movement. Rows without a
+    label keep their generic `<function>.<field>` name and follow the labelled ones.
+    """
+    source = items[0]
+    labels: dict[str, _Label] = {}
+    if isinstance(raw, IdentityCheck):
+        labels["residual"] = _Label(
+            {"component": "residual", "holds": _flag(raw.holds)},
+            f"Residual of the identity for {source.label}",
+        )
+    elif isinstance(raw, DriverRanking):
+        for driver in raw.drivers:
+            labels[f"{driver.name}.value"] = _Label(
+                {
+                    "driver": driver.name,
+                    "rank": str(driver.rank),
+                    "material": _flag(driver.material),
+                    "tied": _flag(driver.name in raw.tied),
+                    "primary": _flag(raw.primary == driver.name),
+                },
+                f"{driver.name} movement in the ranking",
+            )
+            labels[f"{driver.name}.share"] = _Label(
+                {"driver": driver.name, "component": "share"},
+                f"Share of the gross movement in {driver.name}",
+            )
+    elif isinstance(raw, SequentialAttribution):
+        for index, movement in enumerate(raw.movements):
+            outputs[f"movements.{index}"] = movement.value
+            labels[f"movements.{index}"] = _Label(
+                {"step": movement.name}, f"{movement.name} step movement"
+            )
+        labels["total"] = _Label({"step": "Total"}, "Total movement across the chain")
+        labels["residual"] = _Label(
+            {"step": "Unexplained", "telescopes": _flag(raw.telescopes)},
+            "Unexplained residual of the chain",
+        )
+    elif isinstance(raw, Directional):
+        for side in ("down", "up"):
+            labels[side] = _Label(
+                {"stress": side}, f"Change in {items[1].label} under the {side} shock"
+            )
+    elif isinstance(raw, FloorBite):
+        labels["bite"] = _Label({}, f"Reserve held back by the floors ({source.label})")
+    elif isinstance(raw, Kink):
+        labels["shock"] = _Label({}, f"Shock where the slope of {source.label} changes most")
+    return labels
+
+
+def _shared_filters(items: Sequence[EvidenceItem]) -> dict[str, str]:
+    """The selectors every input shares; a row derived from several groups names none of them."""
+    first, *rest = items
+    return {
+        key: value
+        for key, value in first.filters.items()
+        if all(item.filters.get(key) == value for item in rest)
+    }
+
+
+def _measure(name: str, items: Sequence[EvidenceItem]) -> tuple[str, str | None, str | None]:
+    """(measure, sign, label) of the primary row: a semantic derived measure, else the inputs'.
+
+    A derived item keeps its inputs' measure when every input has the same one (interfaces.md
+    5.4); a derived measure of the semantic layer (`ul.gf_reserve_floor_bite`) names its own.
+    """
+    inputs = tuple(item.measure for item in items)
+    for key, measure in load().measures.items():
+        if measure.kind == "derived" and measure.function == name and measure.inputs == inputs:
+            return key, measure.sign, measure.label
+    shared = set(inputs)
+    if len(shared) == 1 and None not in shared:
+        return str(shared.pop()), None, None
+    return name, None, None
 
 
 def values(item: EvidenceItem) -> tuple[float | None, ...]:
@@ -148,7 +248,12 @@ def _bound(
         ], options
     if name == "floors.monthly_discount_factors":
         return [_series(items, cache)], options
-    if name in {"floors.bite", "ratios.book_ratio", "identities.seriatim_matches_aggregate"}:
+    if name == "ratios.book_ratio":
+        count = options.pop("numerators", 1)
+        if type(count) is not int or not 0 < count < len(items):
+            raise ValueError("Name how many leading evidence items are numerators")
+        return [_series(items[:count], cache), _series(items[count:], cache)], options
+    if name in {"floors.bite", "identities.seriatim_matches_aggregate"}:
         arguments: list[Any] = [_series([item], cache) for item in items]
         if name == "identities.seriatim_matches_aggregate" and len(items) == 2:
             arguments[1] = _scalar(items[1])
@@ -185,6 +290,7 @@ def dispatch(
         ):
             options = {**params, "tolerance_class": "decrement"}
     source = items[0]
+    raw: Any = None
     outputs: dict[str, Any]
     if name == "attribution.delta" and len(items) == 2 and source.shape == "vector":
         if items[1].shape != "vector":
@@ -233,8 +339,13 @@ def dispatch(
                     amount = getattr(line, basis)
                     if amount is not None:
                         outputs[f"{line.line}.{basis}"] = amount
+    labels = _labels(raw, items, outputs)
+    ordered = [*labels, *(field for field in outputs if field not in labels)]
+    shared = _shared_filters(items)
+    measure, derived_sign, derived_label = _measure(name, items)
     evidence = []
-    for field, value in outputs.items():
+    for field in ordered:
+        value = outputs[field]
         unit: Unit = source.unit
         if name == "attribution.pct_change":
             unit = "percent_points"
@@ -249,6 +360,11 @@ def dispatch(
             "floors.monthly_discount_factors",
         }:
             unit = "ratio"
+        elif name == "sensitivity.kink_locator" and field in {"shock", "shocks"}:
+            unit = "fraction"
+        elif name == "ratios.book_ratio" and len({item.unit for item in items}) == 1:
+            unit = "fraction"  # amount over amount: a share of the book
+        sign = _SIGNS.get(unit, _RATIO_SIGNS.get(name, "signed_movement"))
         kwargs: dict[str, Any]
         if isinstance(value, tuple) and value and isinstance(value[0], BaseModel):
             frame = pl.DataFrame([row.model_dump() for row in value])
@@ -257,10 +373,20 @@ def dispatch(
             kwargs = {"vector": tuple(float(v) if v is not None else None for v in value)}
         else:
             kwargs = {"value": float(value) if value is not None else None}
-        measure = source.measure if name == "attribution.delta" else name
         label = f"{name}.{field}" if field else f"{name} ({source.label})"
         if name == "attribution.delta" and tool == "compare_runs":
             label = f"Change in {source.label}"
+        filters = shared
+        if field in labels:
+            label = labels[field].text
+            filters = {**shared, **labels[field].filters}
+        row_measure = measure
+        if derived_sign is not None:
+            # Only the primary row is the semantic derived measure; the others are by-products.
+            if field == ordered[0]:
+                sign, label = derived_sign, derived_label or label
+            else:
+                row_measure = name
         item = make_evidence(
             tool,
             label,
@@ -272,8 +398,10 @@ def dispatch(
                 "params": options,
                 "output": field,
             },
-            measure=measure,
+            measure=row_measure,
             unit=unit,
+            sign=sign,
+            filters=filters,
             **kwargs,
         )
         evidence.append(cache.put(item))

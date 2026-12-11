@@ -56,8 +56,13 @@ def make_evidence(
     unit: Unit = "currency",
     measure: str | None = None,
     source: EvidenceItem | None = None,
+    sign: str = "signed_movement",
+    filters: Mapping[str, str] | None = None,
 ) -> EvidenceItem:
-    """Seal a scalar, vector or Parquet reference, including replay arguments."""
+    """Seal a scalar, vector or Parquet reference, including replay arguments.
+
+    `filters` replaces the source's filters; interfaces.md 5.4 labels arrive this way.
+    """
     files = {
         (f.path, f.sha256): f
         for f in (*sources, *(f for p in parents for f in p.provenance.source_files))
@@ -70,10 +75,10 @@ def make_evidence(
             label=label,
             measure=measure,
             unit=unit,
-            sign_convention="signed_movement",
+            sign_convention=sign,
             basis=source.basis if source else "none",
             step=source.step if source else None,
-            filters=source.filters if source else {},
+            filters=dict(filters) if filters is not None else source.filters if source else {},
             shape="table"
             if table_ref is not None
             else "vector"

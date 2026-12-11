@@ -153,7 +153,7 @@ def _analytic(result: AnalyticResult, arguments: Mapping[str, Any]) -> Facts:
         )
     if result.function == "attribution.rank_drivers":
         params = arguments.get("params") or {}
-        names = list(params.get("names") or [])
+        names = list(params.get("labels") or params.get("names") or [])
         parents = list(result.parents)
         by_name = dict(zip(names, parents, strict=False))
         ranks: dict[str, int] = {}

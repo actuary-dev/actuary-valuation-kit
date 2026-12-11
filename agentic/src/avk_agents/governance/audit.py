@@ -122,6 +122,20 @@ _FILTER_SELECTORS = {
     "risktype",
     "risk",
     "stress",
+    # A book total over every group of a roll-forward names the grouping it was summed from.
+    "groupby",
+}
+# Labels an analytic puts on its own result rows (interfaces.md 5.4): the residual of an
+# identity, a ranked driver, a telescoping verdict. They name a row of the result, not a group
+# of policies, so a derived item is grouped only when an input it was computed from is.
+_ANALYTIC_LABELS = {
+    "component",
+    "holds",
+    "telescopes",
+    "driver",
+    "material",
+    "tied",
+    "primary",
 }
 _FIXED_STEPS = (
     "Data roll-forward",
@@ -455,11 +469,14 @@ def _check_a6(
     if len(proofs) != len(scope.reproduction) or proofs.keys() != required:
         errors.append("reproduction proof coverage")
     for candidate, official in required | proofs.keys():
+        # An endpoint the engine deduplicated to the official run is the same content-addressed
+        # computation (run id = digest of spec, inputs and engine build), so it reproduces the
+        # official run by identity, which its proof must show as bitwise.
+        verdicts = {"bitwise"} if candidate == official else {"bitwise", "within_tolerance"}
         if (
-            candidate == official
-            or not runs.get(candidate)
+            not runs.get(candidate)
             or not runs.get(official)
-            or proofs.get((candidate, official)) not in {"bitwise", "within_tolerance"}
+            or proofs.get((candidate, official)) not in verdicts
         ):
             errors.append(candidate)
     return _check(
@@ -615,6 +632,24 @@ def _check_a8(
     )
 
 
+def _grouped(key: str, items: Mapping[str, EvidenceItem], scope: AuditScope) -> bool:
+    """Whether an item is a cell of a policy grouping (it then needs an attested cell size).
+
+    A filter outside the selectors groups the item, except an analytic's own row labels on a
+    derived item. A derived item's inputs are checked as items of their own (`items` holds
+    every input reachable from the draft), so a grouped input still needs its attestation; an
+    input missing from the snapshot cannot be checked, so the derived item then counts as
+    grouped (fail closed)."""
+    if key in scope.grouped_evidence_ids:
+        return True
+    item = items[key]
+    derived = item.provenance.function is not None
+    allowed = _FILTER_SELECTORS | _ANALYTIC_LABELS if derived else _FILTER_SELECTORS
+    if any(re.sub(r"[^a-z0-9]", "", name.lower()) not in allowed for name in item.filters):
+        return True
+    return derived and any(parent not in items for parent in item.provenance.parents)
+
+
 def _check_a9(
     text: str,
     findings: Sequence[Finding],
@@ -639,9 +674,7 @@ def _check_a9(
         ) or contains_private_sql(item.provenance.query_sql or ""):
             errors.append(key)
         cell = scope.cell_sizes.get(key)
-        grouped = key in scope.grouped_evidence_ids or any(
-            re.sub(r"[^a-z0-9]", "", name.lower()) not in _FILTER_SELECTORS for name in item.filters
-        )
+        grouped = _grouped(key, items, scope)
         if (cell is not None and cell < scope.min_cell) or (grouped and cell is None):
             errors.append(key)
         for run_id in item.provenance.run_ids:
