@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 
+from avk_agents.agents.text import default_format, placeholder
 from avk_agents.schemas.provenance import EvidenceItem
 from avk_agents.schemas.tools import AnalyticResult, ComparisonResult
 
@@ -81,6 +82,14 @@ def direction_word(
     item: EvidenceItem | None, up: str = "rose", down: str = "fell", flat: str = "did not move"
 ) -> str:
     return {1: up, -1: down, 0: flat}[sign(item)]
+
+
+def movement_phrase(item: EvidenceItem) -> str:
+    """Describe a signed delta followed by its display magnitude (plan §8.6)."""
+    word = direction_word(item)
+    if not sign(item):
+        return word
+    return f"{word} by {placeholder(item, default_format(item) + ':abs')}"
 
 
 def direction(item: EvidenceItem | None) -> str:

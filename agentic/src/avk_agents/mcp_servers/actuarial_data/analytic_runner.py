@@ -19,7 +19,7 @@ from avk_agents.analytics.floors import FloorBite
 from avk_agents.analytics.identities import IdentityCheck
 from avk_agents.analytics.parity_bridge import Reproduction
 from avk_agents.analytics.registry import ANALYTICS
-from avk_agents.analytics.sensitivity import Directional, Kink
+from avk_agents.analytics.sensitivity import EFFECTIVE_DURATION_UNIT, Directional, Kink
 from avk_agents.catalog.evidence_cache import EvidenceCache
 from avk_agents.schemas.provenance import EvidenceItem, Unit
 from avk_agents.semantic.classes import classes_for, column_class
@@ -361,9 +361,10 @@ def dispatch(
             unit = "fraction"
         elif field in {"items", "binding"}:
             unit = "count"
+        elif name == "sensitivity.effective_duration":
+            unit = EFFECTIVE_DURATION_UNIT
         elif name in {
             "sensitivity.asymmetry_ratio",
-            "sensitivity.effective_duration",
             "sensitivity.convexity",
             "floors.monthly_discount_factors",
         }:

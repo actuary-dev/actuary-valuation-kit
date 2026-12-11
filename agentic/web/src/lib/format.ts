@@ -8,14 +8,14 @@ export function number(value: number, decimals = 0) {
   } as Intl.NumberFormatOptions).format(value);
 }
 
-export type EvidenceFormat = "money" | "money_k" | "money_m" | "pct" | "bp" | "ratio" | "count" | "raw";
+export type EvidenceFormat = "money" | "money_k" | "money_m" | "pct" | "bp" | "ratio" | "number" | "count" | "raw";
 function scale(value: number, shift: number) {
   const [significand, exponent = "0"] = String(value).split("e");
   return Number(`${significand}e${Number(exponent) + shift}`);
 }
 const byUnit: Record<Unit, EvidenceFormat> = {
   currency: "money", fraction: "pct", percent_points: "pct", basis_points: "bp",
-  lives: "count", count: "count", months: "count", ratio: "ratio",
+  lives: "count", count: "count", months: "count", ratio: "ratio", duration: "number",
 };
 export function formatValue(
   item: Pick<EvidenceItem, "unit" | "value">, fmt = byUnit[item.unit], precision = 2,
@@ -29,6 +29,7 @@ export function formatValue(
     case "pct": return `${number(scale(value, unit === "fraction" ? 2 : unit === "basis_points" ? -2 : 0), 2)}%`;
     case "bp": return `${number(scale(value, unit === "fraction" ? 4 : unit === "percent_points" ? 2 : 0), 2)} bp`;
     case "ratio": return `${number(value, precision)}×`;
+    case "number": return number(value, precision);
     case "count": return `${number(value, unit === "months" && !Number.isInteger(value) ? precision : 0)}${unit === "months" ? " months" : ""}`;
     case "raw": return String(value);
   }

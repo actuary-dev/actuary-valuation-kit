@@ -8,7 +8,7 @@ export type Status = "running" | "awaiting_human" | "answered" | "insufficient_e
 export type Agent = "aoc" | "cross_basis" | "sensitivity" | "data_analyst" | "methodology";
 export type Compute = "none" | "light" | "standard" | "heavy";
 export type RunType = "Valuation" | "Sensitivities" | "StressCapital" | "IFRS17" | "TechnicalProvisions";
-export type Unit = "currency" | "fraction" | "percent_points" | "basis_points" | "lives" | "count" | "months" | "ratio";
+export type Unit = "currency" | "fraction" | "percent_points" | "basis_points" | "lives" | "count" | "months" | "ratio" | "duration";
 export type Basis = "reserving" | "be" | "mc" | "ifrs_current" | "ifrs_locked" | "none";
 export type Scope = "engine" | "product" | "regulation" | "governance" | "design_log";
 

@@ -109,8 +109,13 @@ def interpretation(result: IntakeResult, question: str) -> str:
         )
     if result.family == "asymmetry":
         shock = result.shock_family or "interest"
+        comparison = (
+            f"The comparison uses equal and opposite shocks for {products}."
+            if result.chosen_label
+            else f"Equal and opposite {shock} shocks for {products}."
+        )
         return (
-            f"Equal and opposite {shock} shocks for {products}. The measures are the "
+            f"{comparison} The measures are the "
             "market-consistent and best-estimate liabilities and the reserving-basis reserve; "
             "official interest capital keeps only the worse shock by construction and is read "
             "separately."
@@ -119,10 +124,13 @@ def interpretation(result: IntakeResult, question: str) -> str:
 
 
 def scope_from(result: IntakeResult, question: str) -> Scope:
+    reading = interpretation(result, question)
+    if result.chosen_label:
+        reading = f"{result.chosen_label}, as chosen. {reading}"
     scope = Scope(
         family=result.family,
         products=list(result.products),
-        interpretation=interpretation(result, question),
+        interpretation=reading,
         read_only=result.read_only,
         notes=list(result.notes),
     )

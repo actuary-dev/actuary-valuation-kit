@@ -19,7 +19,15 @@ RunId = Annotated[str, Field(pattern=r"^run_[0-9a-f]{16}$")]  # first 16 hex of 
 EvidenceId = Annotated[str, Field(pattern=r"^ev_[0-9a-f]{12}$")]
 RunType = Literal["Valuation", "Sensitivities", "StressCapital", "IFRS17", "TechnicalProvisions"]
 Unit = Literal[
-    "currency", "fraction", "percent_points", "basis_points", "lives", "count", "months", "ratio"
+    "currency",
+    "fraction",
+    "percent_points",
+    "basis_points",
+    "lives",
+    "count",
+    "months",
+    "ratio",
+    "duration",
 ]
 Basis = Literal["reserving", "be", "mc", "ifrs_current", "ifrs_locked", "none"]
 

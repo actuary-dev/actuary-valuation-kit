@@ -18,6 +18,7 @@ from avk_agents.agents.evidence import (
     direction,
     direction_word,
     first,
+    movement_phrase,
     row,
     scalar,
     sign,
@@ -121,11 +122,13 @@ async def movement_size(work: Work) -> None:
     )
     pct_item = scalar(analytic_one(pct))
     label = _phrase(work.label(headline))
-    movement = f"Between the opening and closing valuations the {label} " + (
-        f"{direction_word(delta)} by {ph(delta)}" if sign(delta) else "did not move"
-    )
+    movement = f"Between the opening and closing valuations the {label} {movement_phrase(delta)}"
     if pct_item is not None and sign(delta):
-        movement += f" ({ph(pct_item, 'pct')})"
+        if sign(pct_item) == sign(delta):
+            relative = direction_word(pct_item, "an increase", "a decrease")
+            movement += f". This was {relative} of {ph(pct_item, 'pct:abs')} relative to opening"
+        else:
+            movement += f" (a relative change of {ph(pct_item, 'pct')})"
     work.finding(movement + ".", items=(a, b, delta), kind="movement", direction=direction(delta))
     if not comparison.comparable:
         work.caveat(
@@ -494,8 +497,7 @@ async def capital_movement(work: Work) -> None:
         delta = total[2]
         label = _phrase(work.label("capital.total"))
         work.finding(
-            f"Between the opening and closing capital runs the {label} "
-            f"{direction_word(delta)} by {ph(delta)}.",
+            f"Between the opening and closing capital runs the {label} {movement_phrase(delta)}.",
             items=total,
             kind="movement",
             direction=direction(delta),

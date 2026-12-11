@@ -233,6 +233,7 @@ the thread to `awaiting_human`. Any resume polls the job again. A language-model
 `payload.source = "specialist"`, and `resume_for` turns a service decision into its
 `{"decisions": [...]}` resume value. Resume values for graph interrupts are
 `{"decision", "value", "note", "user"}`. An edit of compute carries `value = {"request": <edited>}`.
+A named clarification choice appears in the answer's interpretation.
 
 ### 5.4 Evidence conventions for analytic results
 
@@ -263,6 +264,8 @@ As built in WP8, the data server writes these labels itself (`analytic_runner._l
   `ul.gf_reserve_floor_bite`), else the shared input measure, else the function name;
 - `ratios.book_ratio` takes `params.numerators`, the number of leading items that form the numerator;
   its unit is `fraction` when every input has the same unit.
+- `sensitivity.effective_duration` returns a signed scalar with unit `duration`. Its default display
+  uses the `number` format at the configured precision.
 
 A finding cites only items whose filters are selectors. On a derived item, A9 reads the annotation
 labels `component`, `holds`, `telescopes`, `driver`, `material`, `tied` and `primary` as row names,
@@ -336,9 +339,15 @@ date.
   `refetch(item) -> EvidenceItem | ToolError` (A3), `recompute(item, parents) -> EvidenceItem | ToolError`
   (A4), `run_ref(run_id) -> RunRef | SavedRunRef | None` (A3, A8), `passage(passage_id) -> Passage | None`
   (A10). Placeholder grammar: `{{E:ev_<12 hex>|<fmt>}}` with fmt in `money`, `money_k`, `money_m`,
-  `pct`, `bp`, `ratio`, `count`, `raw`; citations `[[C:ps_<12 hex>]]`.
+  `pct`, `bp`, `ratio`, `count`, `raw`, `number`; citations `[[C:ps_<12 hex>]]`.
+  Any format accepts the optional `:abs` suffix to display the magnitude. Use it only after a
+  direction word that describes the figure in the same clause, as in
+  `fell by {{E:ev_0123456789ab|money:abs}}`. A1 recognises the suffixed token. A5 checks the base
+  format against the unit, matches the direction word to the nearest movement figure, and checks
+  the word against the stored signed evidence.
 - `governance/render.py`: one formatter per unit, `render(draft, evidence, passages) -> (markdown,
-  appendix rows)`. `governance/answer_record.py`: builds `AnswerRecord`. `redaction.py`,
+  appendix rows)`. Display rounding represents zero without a sign. `number` formats a `duration`
+  as a plain signed number. `governance/answer_record.py`: builds `AnswerRecord`. `redaction.py`,
   `pseudonymise.py` (HMAC pseudonyms for policy numbers in messages), `observability/tracing.py`
   (OpenTelemetry, off unless `AVK_AGENTS_TRACING=otlp|console`, with a redacting span processor).
 

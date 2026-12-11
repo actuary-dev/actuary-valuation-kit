@@ -278,6 +278,7 @@ def clean_cases() -> tuple[AuditCase, ...]:
 def planted_cases() -> tuple[AuditCase, ...]:
     """Build faulty drafts and source snapshots, each labelled with the required check (§14)."""
     base, release, disclosed = clean_cases()
+    release_item = next(item for item in release.evidence.values() if item.label == "CSM release")
     text = base.draft.markdown
     delta_id = base.findings[0].evidence_ids[0]
     delta = base.evidence[delta_id]
@@ -330,6 +331,12 @@ def planted_cases() -> tuple[AuditCase, ...]:
             "negative release direction",
             "A5",
             release.draft.markdown.replace("fell", "rose"),
+        ),
+        _text(
+            release,
+            "magnitude without a direction word",
+            "A5",
+            f"The CSM is {_token(release_item, 'money:abs')}.",
         ),
         _text(base, "free digit", "A1", text + " Another result was 3."),
         _text(base, "written number", "A1", text + " The movement was ten."),

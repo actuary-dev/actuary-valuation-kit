@@ -9,10 +9,12 @@ gateway verifier re-reading each item), `governance.render.render` and
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
 
+from avk_agents.agents.fixtures import world
 from avk_agents.agents.gateway import FakeGateway, load_fixture
 from avk_agents.agents.text import evidence_ids
 from avk_agents.governance._language import lint_numbers
@@ -36,11 +38,19 @@ FIGURES = {
     # equity (24,100,000 - 21,400,000 = 2,700,000) plus interest (6,900,000 - 6,200,000 =
     # 700,000) capital, 3,400,000, against the capital movement 31,000,000 - 27,950,000 =
     # 3,050,000: -350,000 is left unexplained on the Solvency II side.
-    "q2_cross_basis": ("400,000.00", "-13,600,000.00", "3,400,000.00", "-350,000.00"),
+    "q2_cross_basis": ("CSM fell by 400,000.00", "-13,600,000.00", "3,400,000.00", "-350,000.00"),
     # Q3: the market-consistent BEL of 893,640,000 moves by the factor
     # 1 - 2.5 s - 45 s^2: at s = -0.01 by +2.05 % (+18,319,620) and at s = +0.01 by -2.95 %
     # (-26,362,380); the asymmetry ratio |down| / |up| is 18,319,620 / 26,362,380 = 0.69.
-    "q3_asymmetry": ("18,319,620.00", "-26,362,380.00", "0.69×"),
+    # Effective duration: (18,319,620 + 26,362,380) / (2 * 0.01 * 893,640,000) = 2.50.
+    # Floor off: (2.5% - 0.1%) / (2.5% + 0.1%) = 0.9231, so the change is about -0.23.
+    "q3_asymmetry": (
+        "18,319,620.00",
+        "-26,362,380.00",
+        "0.69×",
+        "its effective duration 2.50 [",
+        "the floor accounts for -0.23× of the ratio",
+    ),
 }
 INTERRUPTS = {
     "q1_movement": ["approve_compute"],
@@ -100,6 +110,50 @@ def test_recorded_fixture_replays_to_the_same_answer(tmp_path: Path, name: str) 
     live = asyncio.run(support.ask(support.runtime(tmp_path / "live"), question))
     assert replayed == live.state["markdown"]
     assert outcome.state["answer_id"] == live.state["answer_id"]
+
+
+@pytest.mark.parametrize("shift", [0.0, 0.1])
+def test_inert_floor_parameter_is_reported_in_words(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, shift: float
+) -> None:
+    """Plan §9.3: with the same ladder, the ratio difference is zero. Adding 0.10 only
+    to the floor-off down point changes the ratio by 0.10 / 26,362,380, about 3.8e-9.
+    That is below the absolute parity term 1e-8 times the ratio scale, about 6.9e-9.
+    """
+    ladder_values = world.ladder_values
+
+    def inert_floor(
+        base: Mapping[str, float], shock: float, *, floor: bool = True
+    ) -> dict[str, float]:
+        values = ladder_values(base, shock, floor=floor)
+        if not floor:
+            values["ul.mc_bel"] = ladder_values(base, shock)["ul.mc_bel"]
+            if shock < 0:
+                values["ul.mc_bel"] += shift
+        return values
+
+    monkeypatch.setattr(world, "ladder_values", inert_floor)
+    outcome = asyncio.run(support.ask(support.runtime(tmp_path), support.Q3))
+    assert outcome.status == "answered", outcome.state.get("reason")
+    markdown = outcome.state["markdown"]
+    claim = next(line for line in markdown.splitlines() if "does not drive the asymmetry" in line)
+    assert "the days-based floor parameter does not drive the asymmetry" in claim
+    assert "×" not in claim
+    assert "the floor accounts for" not in markdown
+    assert "non-negativity floor itself is code and cannot be switched off" in markdown
+
+
+def test_chosen_shock_family_appears_in_the_interpretation(tmp_path: Path) -> None:
+    """Plan §§8.5 and 9.3: an unnamed shock family prompts a choice. The selected interest
+    reading defines the analysis scope and places no limitation on the evidence.
+    """
+    question = "Why is the unit-linked sensitivity asymmetric?"
+    outcome = asyncio.run(support.ask(support.runtime(tmp_path), question))
+    assert outcome.status == "answered", outcome.state.get("reason")
+    assert outcome.interrupts[0]["kind"] == "clarify_scope"
+    markdown = outcome.state["markdown"]
+    assert "**Interpretation.** Interest-rate shocks, as chosen." in markdown
+    assert all("Interest-rate shocks" not in c for c in outcome.state["draft"].caveats)
 
 
 @pytest.mark.parametrize("name", list(support.WALKTHROUGHS))

@@ -14,8 +14,8 @@ from __future__ import annotations
 from avk_agents.agents.evidence import (
     analytic_one,
     direction,
-    direction_word,
     first,
+    movement_phrase,
     row,
     scalar,
     sign,
@@ -58,7 +58,7 @@ def _premise(work: Work, basis: str, observed: EvidenceItem | None, what: str) -
     if seen != claimed:
         work.finding(
             f"The evidence does not support the premise of the question for {what}: it "
-            f"{direction_word(observed, 'rose', 'fell', 'did not move')} by {ph(observed)}, "
+            f"{movement_phrase(observed)}, "
             "so that movement is not explained as asked.",
             items=(observed,),
             kind="caveat",
@@ -107,7 +107,7 @@ async def crossbasis_ifrs(work: Work) -> None:
     delta = scalar(analytic_one(result))
     if delta is not None:
         work.finding(
-            f"Under IFRS 17 the CSM {direction_word(delta)} by {ph(delta)} over the "
+            f"Under IFRS 17 the CSM {movement_phrase(delta)} over the "
             f"roll-forward, from {ph(opening)} to {ph(closing)}.",
             items=(delta, opening, closing),
             kind="movement",
@@ -148,8 +148,8 @@ async def crossbasis_sii(work: Work) -> None:
     observed: EvidenceItem | None = total[2] if total is not None else None
     if total is not None and option == "scr":
         work.finding(
-            f"Under Solvency II the capital requirement {direction_word(total[2])} by "
-            f"{ph(total[2])}, from {ph(total[0])} to {ph(total[1])}.",
+            f"Under Solvency II the capital requirement {movement_phrase(total[2])}, "
+            f"from {ph(total[0])} to {ph(total[1])}.",
             items=total,
             kind="movement",
             direction=direction(total[2]),
@@ -170,13 +170,13 @@ async def crossbasis_sii(work: Work) -> None:
             observed = None
             work.finding(
                 "Under Solvency II the market-consistent value in force "
-                f"{direction_word(vif[2])} by {ph(vif[2])}.",
+                f"{movement_phrase(vif[2])}.",
                 items=vif,
                 kind="movement",
                 direction=direction(vif[2]),
             )
             work.finding(
-                f"The cost-of-capital proxy {direction_word(margin[2])} by {ph(margin[2])}.",
+                f"The cost-of-capital proxy {movement_phrase(margin[2])}.",
                 items=margin,
                 kind="movement",
                 direction=direction(margin[2]),
@@ -192,13 +192,13 @@ async def crossbasis_sii(work: Work) -> None:
             # Valuation and capital runs are different run types: one claim each (A8).
             work.finding(
                 "Under Solvency II the market-consistent best-estimate liability "
-                f"{direction_word(bel[2])} by {ph(bel[2])}.",
+                f"{movement_phrase(bel[2])}.",
                 items=bel,
                 kind="movement",
                 direction=direction(bel[2]),
             )
             work.finding(
-                f"The cost-of-capital proxy {direction_word(margin[2])} by {ph(margin[2])}.",
+                f"The cost-of-capital proxy {movement_phrase(margin[2])}.",
                 items=margin,
                 kind="movement",
                 direction=direction(margin[2]),
@@ -343,7 +343,7 @@ async def crossbasis_mechanisms(work: Work) -> None:
     margin = _delta_of(evidence, "capital.risk_margin_proxy")
     if margin is not None:
         work.finding(
-            f"The Solvency II cost-of-capital proxy {direction_word(margin)} by {ph(margin)}; "
+            f"The Solvency II cost-of-capital proxy {movement_phrase(margin)}; "
             "the IFRS 17 risk adjustment follows its own method and, under the variable fee "
             "approach, excludes market stresses, so the bases need not move together.",
             items=(margin,),
@@ -409,7 +409,7 @@ async def ifrs_csm_movement(work: Work) -> None:
     delta = scalar(analytic_one(result))
     if delta is not None:
         work.finding(
-            f"The CSM {direction_word(delta)} by {ph(delta)} over the roll-forward.",
+            f"The CSM {movement_phrase(delta)} over the roll-forward.",
             items=(delta, opening, closing),
             kind="movement",
             direction=direction(delta),

@@ -77,6 +77,7 @@ class IntakeResult(Frozen):
     read_only: bool = False  # the user asked for existing runs only
     ambiguity: str | None = None  # what is ambiguous, for the clarify card
     interpretations: tuple[Interpretation, ...] = ()
+    chosen_label: str | None = None  # selected clarification label for the interpretation
     refusal: str | None = None  # why the question is refused
     notes: tuple[str, ...] = ()
 
