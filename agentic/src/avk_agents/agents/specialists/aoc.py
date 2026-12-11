@@ -432,6 +432,21 @@ async def analyse_chain(work: Work, runs: list[str], names: list[str] | None = N
         work.caveat("The step movements do not telescope to the total within tolerance.")
         return
     steps = list(movements)
+    work.fact(
+        {
+            "aoc_bridges": {
+                work.product: {
+                    "run_id": closing,
+                    "measure": headline,
+                    "opening": values[0].evidence_id,
+                    "steps": [[name, movements[name].evidence_id] for name in steps],
+                    "closing": values[-1].evidence_id,
+                    "residual": residual.evidence_id if residual is not None else None,
+                    "runs": len(distinct),
+                }
+            }
+        }
+    )
     ranking = await rank(work, [movements[name] for name in steps], steps)
     top_name, top, tied = top_driver(ranking, movements)
     if tied:

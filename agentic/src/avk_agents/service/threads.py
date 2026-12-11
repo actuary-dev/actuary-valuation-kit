@@ -409,6 +409,11 @@ class ThreadManager:
     async def _snapshot(self, record: ThreadRecord) -> Any:
         return await self.graph.aget_state(_config(record))
 
+    async def state(self, thread_id: str) -> dict[str, Any]:
+        """The thread's latest graph state (the evaluation suite re-audits from it)."""
+        snapshot = await self._snapshot(self._record(thread_id))
+        return dict(snapshot.values) if snapshot is not None else {}
+
     async def _raw_interrupts(self, record: ThreadRecord) -> list[tuple[str, Any]]:
         snapshot = await self._snapshot(record)
         return [(found.id, found.value) for found in getattr(snapshot, "interrupts", ())]
@@ -441,7 +446,10 @@ class ThreadManager:
             task_results=tuple(state.get("task_results", ())),
             findings=tuple(state.get("findings", ())),
             evidence=tuple((state.get("evidence") or {}).values()),
-            approvals=tuple(state.get("approvals", ())),
+            # The token is a bearer credential for compute: never served (plan 15 R9).
+            approvals=tuple(
+                a.model_copy(update={"approval_token": None}) for a in state.get("approvals", ())
+            ),
             jobs=job_views(state.get("compute") or {}),
             draft=state.get("draft"),
             audit=state.get("audit"),

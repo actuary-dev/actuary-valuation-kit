@@ -25,6 +25,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ValidationError
 
 from avk_agents.agents.gateway import ToolCallFailed, validate
+from avk_agents.agents.models import ModelFactory
 from avk_agents.agents.tools import DATA, DOCS, ENGINE
 from avk_agents.config import Settings
 from avk_agents.governance.render import appendix_row, format_value
@@ -99,12 +100,14 @@ def create_app(
     worker: bool = True,
     static: Path | None = STATIC,
     tools: ServiceGateway | None = None,
+    models: ModelFactory | None = None,
 ) -> FastAPI:
     """The service app; its lifespan opens the wiring and resumes interrupted threads.
 
-    `tools` replaces the MCP servers (the tests serve the fake world through it).
+    `tools` replaces the MCP servers (the tests serve the fake world through it); `models`
+    replaces the configured model factory (the fixture recorder scripts an advisory critic).
     """
-    wiring = Wiring(settings, transport=transport, worker=worker, tools=tools)
+    wiring = Wiring(settings, transport=transport, worker=worker, tools=tools, models=models)
     threads = ThreadManager(wiring)
 
     @asynccontextmanager

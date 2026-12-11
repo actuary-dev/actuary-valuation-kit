@@ -27,6 +27,7 @@ from pydantic import BaseModel, ValidationError
 from avk_agents.agents.facts import from_result, merge_facts
 from avk_agents.agents.runtime import AgentRuntime, BudgetExhausted
 from avk_agents.agents.tools import spec as tool_spec
+from avk_agents.governance.redaction import REDACTED
 from avk_agents.schemas.docs import Passage
 from avk_agents.schemas.provenance import EvidenceItem, canonical_json
 from avk_agents.schemas.tools import ToolError
@@ -35,6 +36,16 @@ MODEL_VIEW_CHARS = 12_000
 MODEL_VIEW_ITEMS = 50
 # Job polls are bounded by the job's time limits (G-8), not by the question's call budget.
 UNCOUNTED_TOOLS = frozenset({("valuation-engine", "wait_job"), ("valuation-engine", "get_job")})
+SECRET_ARGUMENTS = frozenset({"approval_token"})
+
+
+def loggable(arguments: Mapping[str, Any]) -> dict[str, Any]:
+    """Tool arguments as the thread's events record them. An approval token is a bearer
+    credential for compute, so it never enters the event log (plan section 15 R9)."""
+    return {
+        key: REDACTED if key in SECRET_ARGUMENTS and value else value
+        for key, value in arguments.items()
+    }
 
 
 class ToolGateway(Protocol):
@@ -415,7 +426,7 @@ class ToolResultGuard:
                 "task_id": ctx.task_id,
                 "server": server,
                 "tool": tool,
-                "arguments": arguments,
+                "arguments": loggable(arguments),
             },
         )
         try:

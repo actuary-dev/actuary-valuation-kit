@@ -46,6 +46,9 @@ MAPS = (
     "run_document_commits",
     "official_run_ids",
     "chains",
+    # product -> the chained AoC bridge as ledger ids (opening, steps, closing, residual), which
+    # the renderer shows as the answer's AoC waterfall (interfaces.md 7, `extra.aoc_waterfall`).
+    "aoc_bridges",
 )
 # Parity verdicts of compare_runs, as reproduction proof verdicts (plan 8.6 A6).
 REPRODUCTION = {"identical": "bitwise", "within_tolerance": "within_tolerance"}

@@ -247,10 +247,25 @@ the audit reads them.
 | `floors.bite`, kink | no filters |
 | roll-forward waterfall steps | `{"step": <name>}` |
 | `attribute_movement` contributions | `{<dimension>: <key>, "status": ...}` |
+| `crossbasis.bridge` | `{"step": <line>, "basis": "ifrs"/"sii"}` per line, with each basis's own `Unexplained` line |
 
-A finding cites only items whose filters are selectors (A9 counts other keys as a grouping that needs a
-cell size). A chain or ladder reproduces its official run when `compare_runs` reports parity
-`identical` (proof `bitwise`) or `within_tolerance`.
+As built in WP8, the data server writes these labels itself (`analytic_runner._labels`):
+
+- a labelled row comes before the unlabelled ones;
+- `attribution.sequential` takes `params.labels`, one name per input: the first input, then one per step;
+- the primary row of `floors.bite` is the bite and of a kink the shock;
+- a derived item keeps the selectors that every input shares (`_shared_filters`);
+- its measure is the semantic derived measure where one is registered (for example
+  `ul.gf_reserve_floor_bite`), else the shared input measure, else the function name;
+- `ratios.book_ratio` takes `params.numerators`, the number of leading items that form the numerator;
+  its unit is `fraction` when every input has the same unit.
+
+A finding cites only items whose filters are selectors. On a derived item, A9 reads the annotation
+labels `component`, `holds`, `telescopes`, `driver`, `material`, `tied` and `primary` as row names,
+not as groupings that need a cell size. A derived item counts as grouped only when one of its inputs
+is grouped, so a non-closing residual can be cited (WP8 seam 2). A chain or
+ladder reproduces its official run when `compare_runs` reports parity `identical` (proof `bitwise`)
+or `within_tolerance`. An identity endpoint (the chain's run is the official run) counts as `bitwise`.
 
 ### 5.5 Audit facts
 
@@ -269,11 +284,32 @@ The tool-result guard derives facts from validated results only. They accumulate
 | `attribution.rank_drivers` | `driver_ranks` by the ranked parent ID; tied drivers get none (A5) |
 | a specialist's chain or ladder | `chains[kind] = {runs, officials, proofs}` from its two `compare_runs` reproductions (A6) and one lineage for the chain and its official runs (A8) |
 
-One chain is audited per answer: the AoC chain if the draft cites one of its runs, otherwise the
-shock ladder if cited. A chain no cited item uses is left out. Runs of different run types share
-a claim only through `cross_basis_pairs`, which needs a verified cross-basis bridge. No bridge
-analytic is registered, so the cross-basis specialist reports valuation and capital figures in
-separate claims.
+| `crossbasis.bridge` with an `Unexplained` row for both `ifrs` and `sii` | `cross_basis_pairs` for the runs the bridge reconciles (A8) |
+| a reviewer-approved counterfactual (`approve_override`) | `counterfactual_run_ids`: declared runs outside the audited ladder (A6) |
+| the AoC chain's sequential attribution | `aoc_bridges[product] = {run_id, measure, opening, steps, closing, residual, runs}` as ledger IDs; the renderer shows it as `extra.aoc_waterfall` (§7) |
+
+**One chain per answer (WP8 seam 4, kept).** One chain is audited per answer: the AoC chain if the
+draft cites one of its runs, otherwise the shock ladder if cited. A chain that no cited item uses is
+left out. An answer that needed both an AoC chain and a ladder would have only one of them audited
+by A6. No walkthrough needs both, so the scope keeps one `reproduction_kind`.
+
+Runs of different run types share a claim only through `cross_basis_pairs`. The Q2 mechanisms
+recipe reconciles each basis with `crossbasis.bridge`, and each side keeps its own unexplained line.
+A bridge with both residual rows is the only source of these pairs (WP8 seam 3).
+
+The scope records each chosen run's engine commit (`Scope.commits`). A specialist's methodology
+searches are pinned to the one commit of its product's runs (`Work.docs_commit`), so A10 still holds
+after later repository commits. Answers whose cited runs come from different engine commits fail A10.
+That is a known limit.
+
+The counterfactual runs of Q3 are children of the ladder's base point, as the engine plans them.
+A6 excludes declared `counterfactual_run_ids` from chain provenance and rejects one that stands in
+the chain.
+
+**UNIT_LINKED market-consistent reserve (WP8 seam 5, kept).** The semantic layer has no
+market-consistent reserve measure for UNIT_LINKED. The `MCEV_bel_MC` columns are AoC groupings, not a
+registered measure. A question about that variant therefore ends `insufficient_evidence` with the
+reason, and no measure is improvised.
 
 ### 5.6 Offline fixtures
 
@@ -348,9 +384,10 @@ date.
 
 ## 7. Service API (integration; consumed by WP7)
 
-FastAPI app `service.app:create_app(settings)`, run with `avk-agents serve` on `127.0.0.1:8770`.
-Development identity comes from headers `X-AVK-User` and `X-AVK-Role` (default `Settings.principal`).
-Models are in `schemas/service.py`.
+FastAPI app `service.app:create_app(settings, *, transport, worker, static, tools, models)`, run with
+`avk-agents serve` on `127.0.0.1:8770`. Development identity comes from headers `X-AVK-User` and
+`X-AVK-Role` (default `Settings.principal`). Models are in `schemas/service.py`.
+`scripts/export_openapi.py` writes `docs/openapi.json`, and `--check` fails when the file is stale.
 
 | Method and path | Body / query | Returns |
 |---|---|---|
@@ -373,6 +410,40 @@ Models are in `schemas/service.py`.
 | `GET /api/docs/search` | `q, scope, product` | `list[Passage]` |
 | `GET /` | | the built frontend (`service/static/index.html`) |
 
+As built (WP8):
+
+**Wiring** (`service/wiring.py`). The three servers run in process, or over stdio with
+`transport="stdio"`. There is one FastMCP gateway per principal: tools run as the thread's owner,
+and `issue_approval` runs as the deciding reviewer. Wiring also holds the `DuckDBLedger`, the SQLite
+checkpointer (`<home>/checkpoints.sqlite`) and the engine worker. `tools` replaces the servers with
+any `ToolGateway`, wrapped in `StaticGateway` (the tests serve the fake world this way). `models`
+replaces the model factory.
+
+**Threads** (`service/threads.py`).
+- Each question runs in a background task.
+- Thread records are kept in `<home>/threads.sqlite`. Events go to the ledger, and the stream
+  replays them from `after` before it goes live.
+- A follow-up question on a finished thread starts a new turn on a new checkpoint key
+  (`<thread_id>:<turn>`).
+- After a restart, threads that were running resume from their checkpoints.
+- Who may decide depends on the card's `required_role`:
+  - a `reviewer` card (an override, a release, heavy compute) needs a reviewer or admin;
+  - a `requester` card needs the thread's owner, a reviewer or an admin;
+  - a viewer can neither ask nor decide.
+- Errors:
+  - a stale card or a running thread gives 409;
+  - a decision the card does not allow gives 422;
+  - tool errors map to HTTP status by code (`not_found` 404, `invalid_argument` 422,
+    `not_entitled` 403, `guardrail` 429, `unavailable` 503).
+
+**Approval tokens** are bearer credentials for compute. They never appear in thread events, where
+the gateway logs them as `[REDACTED]`, or in a served `ThreadView`, where the approvals carry no
+token.
+
+**Released answers.** An answer built on an AoC chain carries `extra.aoc_waterfall`, a `Waterfall`
+of the stored ledger items. Its steps are the opening run's value, each step's movement and the
+closing run's value. `closes` comes from the sequential attribution's `telescopes` label.
+
 ## 8. Frontend (WP7)
 
 `agentic/web/`: Vite + React 18 + TypeScript + Tailwind 4, pinned to the same versions as `studio/`.
@@ -381,3 +452,29 @@ proxies `/api` to `127.0.0.1:8770`. TypeScript types mirror `schemas/service.py`
 `schemas/provenance.py` and `schemas/tools.py`. A mock API (fixtures recorded from the offline graph on
 the demo book) lets the app run with no backend (`VITE_MOCK=1`), which is also how the static
 showcase artefact is built.
+
+The fixtures are recorded by `web/scripts/record_fixtures.py`, which calls the HTTP API of the
+service in process on the demo workspace. Its `--check` validates them against the wire schemas
+and checks their internal consistency. Every thread, run, value, waterfall, comparison, job and
+passage in them is a recorded response, with two exceptions, both listed under `recorded` in
+`threads.json`:
+- thread ids are replaced by stable slugs;
+- the qualified answer comes from a scripted advisory critic, because the offline mode has no
+  critic.
+
+## 9. Evaluation suite (WP8; plan §14)
+
+The datasets live in `evals/datasets/`:
+- `golden.yaml` and `adversarial.yaml` hold the expectations for each target;
+- `planted_books.yaml` holds the planted-driver books.
+
+The thresholds are in `evals/thresholds.yaml`. The code is in `src/avk_agents/evals/`:
+- `driver.py` runs each example as a service thread and records the compute log;
+- `evaluators.py` holds the deterministic metrics;
+- `planted.py` holds the planted drafts and gate cases;
+- `books.py` builds the planted books;
+- `run.py` is the runner.
+
+Run it with `avk-agents evals [--target world|workspace|all] [--planted-books]` or
+`uv run python evals/run_evals.py`. The `world` target needs no engine. The report goes to
+`evals/reports/latest.json`, and the exit code is 1 when a threshold is missed.

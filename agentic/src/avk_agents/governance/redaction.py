@@ -81,7 +81,8 @@ _POLICY_LABEL = re.compile(
     rf"(?i)(\b{_POLICY_FIELD}\s*(?:[:=]\s*|\s+)[#'\x22]?)"
     r"((?!pn_[0-9a-f]{10}\b)(?=[\w/-]*\d)[\w/-]+)"
 )
-_EMAIL = re.compile(r"\b[\w.+%-]+@(?:[\w-]+\.)+[\w-]+\b")
+# The top-level domain starts with a letter, so a tool id such as `get_x@1.0.0` is no address.
+_EMAIL = re.compile(r"\b[\w.+%-]+@(?:[\w-]+\.)+[A-Za-z][\w-]*\b")
 _PHONE = re.compile(r"(?<!\w)(?:\+\d{1,3}[-. ]?)?(?:\(\d{3}\)|\d{3})[-. ]\d{3}[-. ]\d{4}\b")
 _FIELDS_PATTERN = "|".join(
     r"[ \t_.-]*".join(field) for field in sorted(DENIED_FIELDS, key=lambda key: (-len(key), key))
