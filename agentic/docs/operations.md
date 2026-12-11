@@ -1,0 +1,213 @@
+# Operate the AVK agent layer
+
+This guide follows [plan §8](../../AGENTIC_ECOSYSTEM_PLAN.md#8-langgraph-multi-agent-orchestration)
+for approvals and restart recovery, [§12](../../AGENTIC_ECOSYSTEM_PLAN.md#12-dependencies-and-infrastructure)
+for local deployment, and [§14](../../AGENTIC_ECOSYSTEM_PLAN.md#14-evaluation-suite) for upgrade checks.
+Use an invented demo book and a dedicated workspace for each environment.
+
+## Choose a workspace
+
+Set `AVK_AGENTS_HOME` to an absolute path on a local disk before running the service or CLI.
+The default is `./.avk-agents` relative to the current directory. Use the same absolute path
+on restart. Run specs, artefacts and catalogue views can refer to workspace files by absolute
+path. Set `AVK_AGENTS_REPO` to the matching engine checkout if the commands cannot discover it.
+
+| Path under `AVK_AGENTS_HOME` | Contents |
+|---|---|
+| `runstore/` | Immutable run references, output files, Parquet tables and the DuckDB catalogue |
+| `artefacts/`, `templates/` | Captured artefacts, input digests and run templates |
+| `engine-jobs/`, `jobs.sqlite` | Engine job records, agent queue and run status |
+| `approvals/`, `governance/` | Engine assumption-set approvals and methodology governance records |
+| `ledger.duckdb`, `checkpoints.sqlite` | Hash-chained audit and evidence records, thread events, and resumable graph state |
+| `docs-index.duckdb` | Methodology passages keyed by repository commit |
+| `keys/` | Workspace approval signing and policy pseudonym keys |
+
+Set `AVK_AGENTS_GOVERNANCE_STORE` if governance records live outside the workspace, and
+`AVK_AGENTS_REGULATORY_CORPUS` for licensed extracts kept outside the repository. Preserve old
+editions and governance records so citations in earlier answers still resolve. Run
+`uv run avk-agents index-docs --commit <revision>` from `agentic/` to index a specific revision.
+
+## Start the local service
+
+From `agentic/`, configure the cache and lock below, then run the following once for a new
+workspace. Keep the service stopped during initialisation.
+
+```sh
+uv sync --locked
+uv run avk-agents demo init
+uv run avk-agents serve
+```
+
+Open the console at `http://127.0.0.1:8770/`. For a one-shot question in the same workspace,
+stop the service and use `uv run avk-agents ask "<question>"`. A pending decision can be reviewed
+in the console after restarting the service. The service starts one engine worker and uses
+in-process MCP servers by default. Pass `--transport stdio` to run the three MCP commands as
+child processes.
+
+The local HTTP service uses development identity headers. Keep it on loopback. A shared
+deployment needs an authenticated gateway that sets identity and role from trusted claims.
+Standalone MCP servers use the principal configured in their environment. Scope that principal
+with `AVK_AGENTS_USER`, `AVK_AGENTS_ROLE` and, where needed, a comma-separated
+`AVK_AGENTS_PRODUCTS` allowlist.
+
+### Run in Compose
+
+From the repository root, use Docker Compose with BuildKit support for service build contexts.
+The worker image installs the locked engine wheel and serves the console. The MCP image shares
+those layers. Both run as UID 10001. Compose persists the workspace and kernel cache in two
+named volumes and binds the service port to loopback.
+
+```sh
+docker compose -f agentic/docker/compose.yaml --profile mcp config
+docker compose -f agentic/docker/compose.yaml --profile mcp build
+docker compose -f agentic/docker/compose.yaml run --rm worker avk-agents demo init
+docker compose -f agentic/docker/compose.yaml up -d worker
+```
+
+Compose mounts the checkout read-only at `/repo` for wheel verification, saved demo tables and
+commit-based methodology citations. If the build runs from a linked Git worktree, set
+`AVK_AGENTS_CHECKOUT` to a full checkout with its own `.git/` directory at the same revision
+and with matching engine source bytes. A linked worktree's Git pointer can refer to paths
+outside the container mount.
+
+For a standalone stdio session, configure the MCP client to spawn the following command after
+stopping the worker. Substitute `avk-engine-mcp` for the valuation server and its worker, or
+`avk-docs-mcp` for methodology. Keep one deployment per workspace so separate processes do
+not contend for its DuckDB files.
+
+```sh
+docker compose -f agentic/docker/compose.yaml run --rm -T mcp avk-data-mcp
+```
+
+`avk-agents mcp <server> --transport http` serves one standalone MCP endpoint. Its HTTP
+transport uses the configured principal. Use the service or the valuation stdio entry point
+for a valuation queue that also processes jobs.
+
+## Keys and model access
+
+The runtime creates `keys/approval-signing.key` on first use to sign compute approvals and
+`keys/policy-pseudonyms.key` to keep pseudonyms stable within the workspace. Restrict both
+files and the workspace to the service account. Preserve the keys in an encrypted backup.
+Replacing the signing key invalidates outstanding tokens. Replacing the pseudonym key changes
+the identifiers produced by subsequent redaction.
+
+Set `AVK_AGENTS_MODEL_PROVIDER=offline` for deterministic demo and evaluation work, including
+when the environment already has a provider key. For an authorised live run, set the provider
+to `anthropic` and inject `ANTHROPIC_API_KEY` into the process at runtime. Keep the key in a
+secret store or a restricted environment file outside the checkout. The Docker images and base
+Compose services default to offline.
+
+## Serialise engine work and keep kernels warm
+
+Point every host process and worktree that can run the engine at the same lock file and cache.
+For example, on a POSIX host with `flock`:
+
+```sh
+export AVK_CACHE_DIR="$HOME/avk-work/kernel-cache"
+export NUMBA_CACHE_DIR="$AVK_CACHE_DIR/numba"
+export AVK_AGENTS_ENGINE_LOCK="$HOME/avk-work/engine.lock"
+mkdir -p "$NUMBA_CACHE_DIR"
+uv run avk-agents warmup --product UNIT_LINKED --product TERM
+flock "$AVK_AGENTS_ENGINE_LOCK" uv run pytest -q -m 'engine and not live_model'
+```
+
+On the shared Windows build host, use the `engine_lock.py` wrapper provisioned alongside the
+lock file. From `agentic/` in PowerShell:
+
+```powershell
+$avkEngineWork = Join-Path $env:USERPROFILE 'avk-work'
+$env:AVK_CACHE_DIR = Join-Path $avkEngineWork 'kernel-cache'
+$env:NUMBA_CACHE_DIR = Join-Path $env:AVK_CACHE_DIR 'numba'
+$env:AVK_AGENTS_ENGINE_LOCK = Join-Path $avkEngineWork 'engine.lock'
+$env:AVK_ENGINE_LOCK = $env:AVK_AGENTS_ENGINE_LOCK
+$avkPython = (Resolve-Path '.venv/Scripts/python.exe').Path
+& $avkPython (Join-Path $avkEngineWork 'engine_lock.py') --label ops -- $avkPython -m pytest -q -m 'engine and not live_model'
+```
+
+Use the wrapper for direct engine invocations too. It locks byte 0 with `msvcrt.locking`.
+The in-process lock uses the same byte on Windows and `flock` on POSIX. Locks release when
+the process exits. Leave the lock file in place.
+
+`demo init`, `warmup`, and the service worker take `AVK_AGENTS_ENGINE_LOCK` internally around
+engine work. Invoke them directly with the environment set so they can acquire the lock themselves.
+For the reproduction script, pass the same path via `--lock`. Compose processes share their lock
+under `/var/cache/avk`. Schedule host-native and Docker Desktop engine work separately, since
+the host and Linux VM use distinct locking systems.
+
+Warm the Valuation kernels for the products in use. StressCapital, IFRS 17 and TechnicalProvisions
+have separate kernel identities and may compile on their first run. When a job waits, inspect its
+stage and use the engine lock and warm status to distinguish contention from compilation.
+
+## Review and resume work
+
+Review the job's resolved scope, inputs, purpose and estimate at the compute approval card.
+A requester may approve their own standard job. A reviewer handles heavy jobs and parameter
+overrides. Editing the request produces a new estimate and decision. The engine verifies that
+the signed token still matches the resolved job, requester, approver role and expiry when
+submitted. The engine's assumption-set register records a separate decision about input
+governance.
+
+Use the thread's pending decision to clarify scope, approve compute or release the answer.
+Review the audit checks and evidence before releasing a qualified or external answer. For an
+interrupted session, reopen the same thread and decision after restart and inspect its events
+and job status before deciding again. Keep the thread ID, run IDs and job ID with an investigation.
+
+## Back up and recover
+
+1. Stop the service, standalone MCP processes and any commands writing to the workspace. Let
+   active jobs finish or cancel them through their normal job controls first.
+2. Take one consistent snapshot of the workspace. Include `ledger.duckdb`, `checkpoints.sqlite`,
+   any database sidecar files, the run store, queue, approvals, templates, artefacts and keys.
+   Back up externally configured governance and regulatory sources with their version or revision.
+3. Restore to the same absolute workspace path with the original account permissions, or test the
+   restore on a separate machine at that path. Keep the prior snapshot until validation passes.
+4. Verify the ledger chain with `DuckDBLedger.verify_chain()` on the restored ledger. Reopen a
+   thread in the console, resolve its evidence, and confirm a pending decision can be recovered
+   from the restored checkpoint.
+
+Keep backups encrypted and access-controlled. The compiler cache is rebuildable and can be
+managed separately from the audit and restart records.
+
+## Inspect traces
+
+Start with the console's thread events, audit checks and evidence drawer. Follow a figure's
+provenance to its run and stored output, then inspect job progress when the engine worker is
+involved. Keep policy rows, signing keys and approval tokens out of incident reports.
+
+The tracing helper supports `AVK_AGENTS_TRACING=console` and `AVK_AGENTS_TRACING=otlp` in
+services that call `configure_tracing`. It redacts spans before export. Check that a demo
+question emits redacted spans locally before switching on export. For OTLP/HTTP, point
+`OTEL_EXPORTER_OTLP_ENDPOINT` at the collector base URL or set
+`OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` to the complete traces endpoint.
+
+## Upgrade and rebaseline
+
+Take a workspace snapshot before changing the engine or agent layer. Rehearse the upgrade in a
+separate workspace, keep the prior engine wheel and repository revision, and check that historic
+run references and citations still resolve. From `agentic/`, refresh the non-editable engine
+dependency and inspect the baseline:
+
+```sh
+uv sync --locked --reinstall-package actuary-valuation-kit
+uv run python scripts/rebaseline.py --check
+```
+
+The check lists every difference and exits nonzero when the recorded baseline would change.
+Wheel bytes depend on checkout line endings, and kernel identities are recorded per machine.
+Review any source or build drift. Changes to saved results or the tolerance policy need
+maintainer review before rebaselining. For an accepted baseline change, run
+`uv run python scripts/rebaseline.py` and keep the generated diff with the reproduction evidence.
+From `agentic/` on POSIX, with an external scratch directory and the shared settings above:
+
+```sh
+uv run python scripts/reproduce_demo.py run "$AVK_REPRO_DIR" --lock "$AVK_AGENTS_ENGINE_LOCK"
+uv run python scripts/reproduce_demo.py verify "$AVK_REPRO_DIR"
+uv run python scripts/reproduce_demo.py report "$AVK_REPRO_DIR" --evidence docs/m0-evidence.md
+```
+
+Use the same cache and `--lock` setting when running these phases on Windows. The verify phase
+compares with the saved demo under the engine parity policy. Run the agent checks and
+`uv run avk-agents evals --target all --out <report.json>` against the invented demo workspace.
+Use `--planted-books` when running the engine-backed driver evaluation and keep the shared lock
+configured. Retain the report with the release evidence. Index the upgraded revision and warm
+the kernels before switching the service to the new build.
