@@ -370,7 +370,7 @@ capital.risk_margin_proxy:
 # then adds operational risk (total). Columns as the demo stress sets write them.
 capital.combined:
   kind: column
-  label: Combined capital (diversified capital after any diversification floor)
+  label: Combined capital
   products: any
   run_types: [StressCapital]
   table: "{product}_StressCapital_aggregate_output"
@@ -410,7 +410,7 @@ capital.morbidity:
   doc: docs/output-conventions.md#capital-and-ifrs-group-tables
 capital.lapse:
   kind: column
-  label: Lapse capital (largest of the lapse up, lapse down and mass lapse requirements)
+  label: Lapse capital
   products: [TERM, CREDIT_LIFE, ACCIDENTAL_DEATH_RIDER, CRITICAL_ILLNESS_RIDER, DISABILITY_RIDER, UNIT_LINKED]
   run_types: [StressCapital]
   table: "{product}_StressCapital_aggregate_output"
