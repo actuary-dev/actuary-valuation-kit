@@ -44,9 +44,9 @@ The A6 count pools the tested AoC chains and shock ladders across the report's t
 
 | Criterion | Threshold | Measured | Result |
 |---|---|---|---|
-| §14 thresholds across releases | 2 consecutive releases meet all thresholds | One evaluation run recorded; no release cut | Fail (unverified, needs a person) |
+| §14 thresholds across releases | 2 consecutive releases meet all thresholds | 0 releases recorded in `evals/releases/` | Fail (unverified, needs a person) |
 | Trace redaction | Redaction test passes | 5 passed at `68310fd5adfc` on 2026-12-12: `test_tracing.py` (3 tests), `test_redaction.py` (2 tests) | Pass |
-| Model governance | Agent layer approved in the model inventory | No approval in report | Fail (unverified, needs a person) |
+| Model governance | Agent layer approved in the model inventory | 0 approvals recorded in [`model-approvals.yaml`](model-approvals.yaml) | Fail (unverified, needs a person) |
 
 ## §14 · Evaluation thresholds
 

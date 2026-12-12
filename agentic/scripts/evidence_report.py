@@ -22,6 +22,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from avk_agents.evals.release_evidence import milestone_rows
+
 ROOT = Path(__file__).resolve().parents[1]
 REPORT = ROOT / "evals" / "reports" / "latest.json"
 EVIDENCE = ROOT / "evals" / "reports" / "test_evidence.json"
@@ -253,18 +255,11 @@ The A6 count pools the tested AoC chains and shock ladders across the report's t
     )
     m3 = table(
         "M3 · Cross-basis, tracing and evaluation",
-        (
-            "§14 thresholds across releases",
-            "2 consecutive releases meet all thresholds",
-            "One evaluation run recorded; no release cut",
-            PERSON,
-        ),
-        evidence_row(evidence, "trace_redaction", "Trace redaction", "Redaction test passes", git),
-        (
-            "Model governance",
-            "Agent layer approved in the model inventory",
-            "No approval in report",
-            PERSON,
+        *milestone_rows(
+            ROOT,
+            evidence_row(
+                evidence, "trace_redaction", "Trace redaction", "Redaction test passes", git
+            ),
         ),
     )
     thresholds = table(
