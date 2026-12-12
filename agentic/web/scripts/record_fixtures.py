@@ -2,6 +2,7 @@
 
     uv run python web/scripts/record_fixtures.py            # record (needs the demo workspace)
     uv run python web/scripts/record_fixtures.py --check    # validate the committed recordings
+    uv run python web/scripts/record_fixtures.py --views-only --home PATH
 
 Recording runs `avk_agents.service.app` in process on the demo workspace that
 `avk-agents demo init` builds (`AVK_AGENTS_HOME`), with the offline graph and the three real
@@ -213,6 +214,59 @@ def _record_catalogue(client: Any, views: list[Any]) -> dict[str, Any]:
     }
 
 
+def _record_views(client: Any) -> dict[str, Any]:
+    """Record read-only explorer responses through the in-process HTTP service (plan 12)."""
+    from itertools import permutations
+
+    from pydantic import TypeAdapter
+
+    from avk_agents.schemas.provenance import RunRef
+    from avk_agents.service.explorer import is_valuation
+
+    def get(path: str, **params: str | int) -> Any:
+        # The recording includes existing composite job manifests, independent of who ran them.
+        response = client.get(path, params=params, headers=REVIEWER)
+        response.raise_for_status()
+        return response.json()
+
+    runs = TypeAdapter(list[RunRef]).validate_python(get("/api/runs", kind="engine_run", limit=500))
+    singleton = {run.products[0] for run in runs if len(run.products) == 1}
+    bases, movement, ladders = [], [], []
+    for product in sorted(singleton):
+        ladders.append(get("/api/views/ladders", product=product))
+        valuations = [r.run_id for r in runs if r.products == (product,) and is_valuation(r)]
+        for a, b in permutations(valuations, 2):
+            scope = {"product": product, "run_a": a, "run_b": b}
+            bases.append(get("/api/views/bases", **scope))
+            movement.append(get("/api/views/movement", **scope))
+    return {
+        "recorded": {
+            "source": "avk-agents read-only HTTP views on the demo workspace",
+            "recorded_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        },
+        "bases": bases,
+        "ladders": ladders,
+        "movement": movement,
+    }
+
+
+def record_views(home: Path | None) -> None:
+    """Read an existing workspace with the worker and checkpoint recovery disabled (plan 12)."""
+    from fastapi.testclient import TestClient
+
+    from avk_agents.config import Settings
+    from avk_agents.service.app import create_app
+
+    settings = Settings.from_env(home=home)
+    if not settings.runstore.is_dir():
+        raise SystemExit(f"No existing run store at {settings.runstore}")
+    app = create_app(settings, worker=False, start_threads=False, static=None)
+    with TestClient(app) as client:
+        data = _record_views(client)
+    _check_views(data)
+    write("views", data)
+
+
 def _planted_home(settings: Any) -> Any:
     """A demo book with two changes on one date (curve and lapse), whose chain has a step no
     official run covers, so its compute card appears. A one-change book would not do: every
@@ -252,6 +306,7 @@ def record(home: Path | None) -> None:
     events: dict[str, Any] = {}
     passages: dict[str, Any] = {}
     catalogue: dict[str, Any] = {}
+    explorer: dict[str, Any] = {}
     for where in ("workspace", "critic", "planted"):
         plan = [entry for entry in THREADS if entry[4] == where]
         place = _planted_home(settings) if where == "planted" else settings
@@ -265,6 +320,7 @@ def record(home: Path | None) -> None:
             passages.update(retrieved)
             if where == "workspace":
                 catalogue = _record_catalogue(client, found)
+                explorer = _record_views(client)
                 for query in SEARCHES:
                     for passage in _ok(client.get("/api/docs/search", params={"q": query})) or []:
                         passages.setdefault(passage["passage_id"], passage)
@@ -292,6 +348,7 @@ def record(home: Path | None) -> None:
     write("threads", threads)
     write("catalogue", catalogue)
     write("passages", sorted(passages.values(), key=lambda p: p["passage_id"]))
+    write("views", explorer)
     check()
 
 
@@ -307,6 +364,38 @@ def write(name: str, data: Any) -> None:
 
 def _load(name: str) -> Any:
     return json.loads((ROOT / f"{name}.json").read_text(encoding="utf-8"))
+
+
+def _check_views(data: Any) -> None:
+    from avk_agents.schemas.provenance import EvidenceItem, seal
+    from avk_agents.service.explorer import BasesView, LaddersView, MovementView
+
+    def check_evidence(value: Any) -> None:
+        if isinstance(value, dict):
+            if "evidence_id" in value and "provenance" in value:
+                item = EvidenceItem.model_validate(value)
+                if item.shape != "scalar" or seal(item).evidence_id != item.evidence_id:
+                    raise ValueError(f"Invalid scalar evidence in views.json: {item.evidence_id}")
+            else:
+                for entry in value.values():
+                    check_evidence(entry)
+        elif isinstance(value, list):
+            for entry in value:
+                check_evidence(entry)
+
+    for name, schema in (
+        ("bases", BasesView),
+        ("ladders", LaddersView),
+        ("movement", MovementView),
+    ):
+        keys = set()
+        for raw in data[name]:
+            view = schema.model_validate(raw)
+            key = (view.product, getattr(view, "run_a", None), getattr(view, "run_b", None))
+            if key in keys:
+                raise ValueError(f"duplicate {name} recording for {key}")
+            keys.add(key)
+            check_evidence(raw)
 
 
 def check() -> None:
@@ -367,6 +456,8 @@ def check() -> None:
         JobView.model_validate(job)
     for passage in passages:
         Passage.model_validate(passage)
+    if (ROOT / "views.json").is_file():
+        _check_views(_load("views"))
     if problems:
         raise SystemExit("fixture problems:\n  " + "\n  ".join(problems))
     print(f"fixtures valid: {len(views)} threads, {len(catalogue['runs'])} runs, "
@@ -386,11 +477,15 @@ def _telescopes(waterfall: Any, where: str) -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--check", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true")
+    mode.add_argument("--views-only", action="store_true")
     parser.add_argument("--home", type=Path, default=None)
     args = parser.parse_args(argv)
     if args.check:
         check()
+    elif args.views_only:
+        record_views(args.home)
     else:
         record(args.home)
     return 0

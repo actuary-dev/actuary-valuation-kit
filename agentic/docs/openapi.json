@@ -374,6 +374,124 @@
         "title": "AuditReport",
         "type": "object"
       },
+      "BasesView": {
+        "additionalProperties": false,
+        "properties": {
+          "product": {
+            "title": "Product",
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/BasisRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "run_a": {
+            "title": "Run A",
+            "type": "string"
+          },
+          "run_b": {
+            "title": "Run B",
+            "type": "string"
+          }
+        },
+        "required": [
+          "product",
+          "run_a",
+          "run_b",
+          "rows"
+        ],
+        "title": "BasesView",
+        "type": "object"
+      },
+      "BasisRow": {
+        "additionalProperties": false,
+        "properties": {
+          "basis": {
+            "title": "Basis",
+            "type": "string"
+          },
+          "closing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Column"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "measure": {
+            "title": "Measure",
+            "type": "string"
+          },
+          "movement": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "opening": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "percentage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "basis",
+          "measure",
+          "label"
+        ],
+        "title": "BasisRow",
+        "type": "object"
+      },
       "BridgeStep": {
         "additionalProperties": false,
         "properties": {
@@ -1087,6 +1205,186 @@
           "elapsed_seconds"
         ],
         "title": "JobView",
+        "type": "object"
+      },
+      "Ladder": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "additive",
+              "multiplicative",
+              "categorical"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "risk": {
+            "title": "Risk",
+            "type": "string"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/SensitivitySeries"
+            },
+            "title": "Series",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "risk",
+          "mode",
+          "series"
+        ],
+        "title": "Ladder",
+        "type": "object"
+      },
+      "LaddersView": {
+        "additionalProperties": false,
+        "properties": {
+          "ladders": {
+            "items": {
+              "$ref": "#/components/schemas/Ladder"
+            },
+            "title": "Ladders",
+            "type": "array"
+          },
+          "product": {
+            "title": "Product",
+            "type": "string"
+          }
+        },
+        "required": [
+          "product",
+          "ladders"
+        ],
+        "title": "LaddersView",
+        "type": "object"
+      },
+      "MovementBridge": {
+        "additionalProperties": false,
+        "properties": {
+          "basis": {
+            "title": "Basis",
+            "type": "string"
+          },
+          "closes": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closes"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "measure": {
+            "title": "Measure",
+            "type": "string"
+          },
+          "residual": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/MovementStep"
+            },
+            "title": "Steps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "basis",
+          "measure",
+          "label",
+          "steps",
+          "residual",
+          "closes"
+        ],
+        "title": "MovementBridge",
+        "type": "object"
+      },
+      "MovementStep": {
+        "additionalProperties": false,
+        "properties": {
+          "column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Column"
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/EvidenceItem"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "evidence"
+        ],
+        "title": "MovementStep",
+        "type": "object"
+      },
+      "MovementView": {
+        "additionalProperties": false,
+        "properties": {
+          "bridges": {
+            "items": {
+              "$ref": "#/components/schemas/MovementBridge"
+            },
+            "title": "Bridges",
+            "type": "array"
+          },
+          "product": {
+            "title": "Product",
+            "type": "string"
+          },
+          "run_a": {
+            "title": "Run A",
+            "type": "string"
+          },
+          "run_b": {
+            "title": "Run B",
+            "type": "string"
+          }
+        },
+        "required": [
+          "product",
+          "run_a",
+          "run_b",
+          "bridges"
+        ],
+        "title": "MovementView",
         "type": "object"
       },
       "ParityVerdict": {
@@ -1982,6 +2280,114 @@
         "title": "SavedRunRef",
         "type": "object"
       },
+      "SensitivityPair": {
+        "additionalProperties": false,
+        "properties": {
+          "convexity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "down": {
+            "$ref": "#/components/schemas/EvidenceItem"
+          },
+          "duration": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ratio": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "size": {
+            "title": "Size",
+            "type": "number"
+          },
+          "up": {
+            "$ref": "#/components/schemas/EvidenceItem"
+          }
+        },
+        "required": [
+          "size",
+          "up",
+          "down"
+        ],
+        "title": "SensitivityPair",
+        "type": "object"
+      },
+      "SensitivitySeries": {
+        "additionalProperties": false,
+        "properties": {
+          "base": {
+            "$ref": "#/components/schemas/EvidenceItem"
+          },
+          "basis": {
+            "title": "Basis",
+            "type": "string"
+          },
+          "column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Column"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "measure": {
+            "title": "Measure",
+            "type": "string"
+          },
+          "pairs": {
+            "items": {
+              "$ref": "#/components/schemas/SensitivityPair"
+            },
+            "title": "Pairs",
+            "type": "array"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/ShockPoint"
+            },
+            "title": "Points",
+            "type": "array"
+          }
+        },
+        "required": [
+          "basis",
+          "measure",
+          "label",
+          "column",
+          "base",
+          "points",
+          "pairs"
+        ],
+        "title": "SensitivitySeries",
+        "type": "object"
+      },
       "ServerInfo": {
         "additionalProperties": false,
         "properties": {
@@ -2094,6 +2500,41 @@
           "runs"
         ],
         "title": "ServiceInfo",
+        "type": "object"
+      },
+      "ShockPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "case": {
+            "title": "Case",
+            "type": "string"
+          },
+          "change": {
+            "$ref": "#/components/schemas/EvidenceItem"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "shock": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shock"
+          }
+        },
+        "required": [
+          "case",
+          "shock",
+          "run_id",
+          "change"
+        ],
+        "title": "ShockPoint",
         "type": "object"
       },
       "TableInfo": {
@@ -2949,10 +3390,17 @@
           {
             "in": "query",
             "name": "thread_id",
-            "required": true,
+            "required": false,
             "schema": {
-              "title": "Thread Id",
-              "type": "string"
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Thread Id"
             }
           },
           {
@@ -3952,6 +4400,258 @@
           }
         },
         "summary": "Resume"
+      }
+    },
+    "/api/views/bases": {
+      "get": {
+        "description": "Compare registry measures for the selected valuation pair (plan sections 9 and 12).",
+        "operationId": "bases_view_api_views_bases_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "product",
+            "required": true,
+            "schema": {
+              "title": "Product",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "run_a",
+            "required": true,
+            "schema": {
+              "title": "Run A",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "run_b",
+            "required": true,
+            "schema": {
+              "title": "Run B",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-AVK-User",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Avk-User"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-AVK-Role",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Avk-Role"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BasesView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Bases View"
+      }
+    },
+    "/api/views/ladders": {
+      "get": {
+        "description": "Read available shock ladders and official scenarios (plan sections 9.3 and 12).",
+        "operationId": "ladders_view_api_views_ladders_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "product",
+            "required": true,
+            "schema": {
+              "title": "Product",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-AVK-User",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Avk-User"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-AVK-Role",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Avk-Role"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LaddersView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ladders View"
+      }
+    },
+    "/api/views/movement": {
+      "get": {
+        "description": "Read the existing chains and roll-forwards for the pair (plan sections 9.1 and 12).",
+        "operationId": "movement_view_api_views_movement_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "product",
+            "required": true,
+            "schema": {
+              "title": "Product",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "run_a",
+            "required": true,
+            "schema": {
+              "title": "Run A",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "run_b",
+            "required": true,
+            "schema": {
+              "title": "Run B",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-AVK-User",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Avk-User"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-AVK-Role",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Avk-Role"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovementView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Movement View"
       }
     }
   }
