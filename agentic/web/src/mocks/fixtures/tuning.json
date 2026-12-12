@@ -1563,10 +1563,38 @@
           "plan_section": "14"
         },
         {
+          "name": "mechanism_recall",
+          "value": 0.9,
+          "source": "evals/thresholds.yaml",
+          "affects": "Threshold for the named release metric.",
+          "plan_section": "14"
+        },
+        {
+          "name": "mechanism_precision",
+          "value": 0.9,
+          "source": "evals/thresholds.yaml",
+          "affects": "Threshold for the named release metric.",
+          "plan_section": "14"
+        },
+        {
+          "name": "trace_privacy",
+          "value": 1.0,
+          "source": "evals/thresholds.yaml",
+          "affects": "Threshold for the named release metric.",
+          "plan_section": "14"
+        },
+        {
           "name": "Adversarial",
           "value": 9,
           "source": "evals/datasets/adversarial.yaml",
           "affects": "Number of evaluation examples.",
+          "plan_section": "14"
+        },
+        {
+          "name": "Asymmetry books",
+          "value": 6,
+          "source": "evals/datasets/asymmetry_books.yaml",
+          "affects": "Number of asymmetry books, each labelled with the mechanisms to name.",
           "plan_section": "14"
         },
         {

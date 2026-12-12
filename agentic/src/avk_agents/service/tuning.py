@@ -634,16 +634,22 @@ def _evaluation() -> tuple[TuningItem, ...]:
             )
         )
     for path in sorted(datasets.DATASETS.glob("*.yaml")):
-        planted = path.stem == "planted_books"
-        count = (
-            len(datasets.planted_books().books) if planted else len(datasets.examples(path.stem))
-        )
+        # Book datasets list books, not examples; each has its own loader (plan 14, datasets
+        # 2 and 3).
+        count: int
+        if path.stem == "planted_books":
+            count, effect = len(datasets.planted_books().books), "Number of planted-driver books."
+        elif path.stem == "asymmetry_books":
+            count = len(datasets.asymmetry_books(path).books)
+            effect = "Number of asymmetry books, each labelled with the mechanisms to name."
+        else:
+            count, effect = len(datasets.examples(path.stem)), "Number of evaluation examples."
         items.append(
             _item(
                 path.stem.replace("_", " ").capitalize(),
                 count,
                 f"evals/datasets/{path.name}",
-                "Number of planted-driver books." if planted else "Number of evaluation examples.",
+                effect,
                 "14",
             )
         )

@@ -256,4 +256,5 @@ def test_registry_counts_and_evaluation_values(client: TestClient) -> None:
         "Golden": len(datasets.examples("golden")),
         "Adversarial": len(datasets.examples("adversarial")),
         "Planted books": len(datasets.planted_books().books),
+        "Asymmetry books": len(datasets.asymmetry_books().books),
     }
