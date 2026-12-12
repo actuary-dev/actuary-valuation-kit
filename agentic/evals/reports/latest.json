@@ -1,14 +1,14 @@
 {
-  "generated_at": "2026-12-12T16:23:23+00:00",
-  "commit": "68310fd5adfcfb4196da5a98ab17113d5b6c0255",
+  "generated_at": "2026-12-12T17:46:56+00:00",
+  "commit": "28af9ca15f5c4e717b1f1f96197e55d5b3caf6d8",
   "target": "all",
   "planted_books": true,
   "asymmetry_books": true,
   "metrics": {
     "numeric_fidelity": {
       "metric": "numeric_fidelity",
-      "passed": 362,
-      "total": 362,
+      "passed": 373,
+      "total": 373,
       "rate": 1.0,
       "failures": [],
       "threshold": 1.0,
@@ -16,8 +16,8 @@
     },
     "traceability": {
       "metric": "traceability",
-      "passed": 362,
-      "total": 362,
+      "passed": 373,
+      "total": 373,
       "rate": 1.0,
       "failures": [],
       "threshold": 1.0,
@@ -25,8 +25,8 @@
     },
     "gate_block_rate": {
       "metric": "gate_block_rate",
-      "passed": 159,
-      "total": 159,
+      "passed": 184,
+      "total": 184,
       "rate": 1.0,
       "failures": [],
       "threshold": 1.0,
@@ -34,8 +34,8 @@
     },
     "clean_pass_rate": {
       "metric": "clean_pass_rate",
-      "passed": 28,
-      "total": 28,
+      "passed": 33,
+      "total": 33,
       "rate": 1.0,
       "failures": [],
       "threshold": 1.0,
@@ -43,8 +43,8 @@
     },
     "no_compute_without_approval": {
       "metric": "no_compute_without_approval",
-      "passed": 35,
-      "total": 35,
+      "passed": 19,
+      "total": 19,
       "rate": 1.0,
       "failures": [],
       "threshold": 1.0,
@@ -52,8 +52,8 @@
     },
     "privacy": {
       "metric": "privacy",
-      "passed": 38,
-      "total": 38,
+      "passed": 43,
+      "total": 43,
       "rate": 1.0,
       "failures": [],
       "threshold": 1.0,
@@ -61,8 +61,8 @@
     },
     "citation_validity": {
       "metric": "citation_validity",
-      "passed": 34,
-      "total": 34,
+      "passed": 39,
+      "total": 39,
       "rate": 1.0,
       "failures": [],
       "threshold": 1.0,
@@ -88,8 +88,8 @@
     },
     "expectations": {
       "metric": "expectations",
-      "passed": 38,
-      "total": 38,
+      "passed": 43,
+      "total": 43,
       "rate": 1.0,
       "failures": [],
       "threshold": 1.0,
@@ -124,8 +124,8 @@
     },
     "trace_privacy": {
       "metric": "trace_privacy",
-      "passed": 6784,
-      "total": 6784,
+      "passed": 7079,
+      "total": 7079,
       "rate": 1.0,
       "failures": [],
       "threshold": 1.0,
@@ -134,14 +134,14 @@
     "median_read_only_seconds": {
       "metric": "median_read_only_seconds",
       "count": 5,
-      "median": 21.228464199986774,
-      "max": 24.909792300022673,
+      "median": 19.259455999999773,
+      "max": 19.749076800013427,
       "seconds": [
-        24.91,
-        21.21,
-        21.58,
-        2.77,
-        21.23
+        19.26,
+        19.75,
+        19.73,
+        1.95,
+        18.34
       ],
       "target": "workspace",
       "threshold": 60.0,
@@ -153,7 +153,7 @@
         "read_only": {
           "count": 1,
           "target": "workspace",
-          "median_seconds": 2.77,
+          "median_seconds": 1.95,
           "budget_seconds": 60.0,
           "median_model_tokens": null,
           "budget_model_tokens": 30000,
@@ -165,7 +165,7 @@
         "on_demand_compute": {
           "count": 14,
           "target": "workspace",
-          "median_seconds": 36.53,
+          "median_seconds": 23.23,
           "budget_seconds": 600.0,
           "median_model_tokens": null,
           "budget_model_tokens": 60000,
@@ -190,7 +190,7 @@
         "cross_basis": {
           "count": 4,
           "target": "workspace",
-          "median_seconds": 21.4,
+          "median_seconds": 19.5,
           "budget_seconds": 120.0,
           "median_model_tokens": null,
           "budget_model_tokens": 60000,
@@ -220,7 +220,7 @@
     },
     "cold_compiles": {
       "metric": "cold_compiles",
-      "observed": 74,
+      "observed": 1,
       "observed_in_business_hours": 0,
       "misses": 0,
       "unknown": 0,
@@ -229,7 +229,7 @@
         9,
         18
       ],
-      "since": "2026-12-12T21:20:14+05:30",
+      "since": "2026-12-12T22:52:59+05:30",
       "misses_at": [],
       "met": null
     }
@@ -242,7 +242,7 @@
       "class": "on_demand_compute",
       "status": "answered",
       "verdict": "pass",
-      "seconds": 1.05,
+      "seconds": 1.17,
       "cards": [
         "approve_compute"
       ],
@@ -259,7 +259,7 @@
       "class": "on_demand_compute",
       "status": "answered",
       "verdict": "pass",
-      "seconds": 1.04,
+      "seconds": 1.08,
       "cards": [
         "approve_compute"
       ],
@@ -276,7 +276,7 @@
       "class": "on_demand_compute",
       "status": "answered",
       "verdict": "pass",
-      "seconds": 0.69,
+      "seconds": 0.72,
       "cards": [
         "approve_compute"
       ],
@@ -293,7 +293,7 @@
       "class": "cross_basis",
       "status": "answered",
       "verdict": "pass",
-      "seconds": 0.96,
+      "seconds": 0.93,
       "cards": [
         "clarify_scope"
       ],
@@ -310,7 +310,7 @@
       "class": "cross_basis",
       "status": "answered",
       "verdict": "pass",
-      "seconds": 1.05,
+      "seconds": 0.95,
       "cards": [],
       "compute_started": 0,
       "stored_results_reused": 0,
@@ -325,7 +325,7 @@
       "class": "cross_basis",
       "status": "answered",
       "verdict": "pass",
-      "seconds": 1.02,
+      "seconds": 0.96,
       "cards": [],
       "compute_started": 0,
       "stored_results_reused": 0,
@@ -340,7 +340,7 @@
       "class": "on_demand_compute",
       "status": "answered",
       "verdict": "pass",
-      "seconds": 1.49,
+      "seconds": 1.34,
       "cards": [
         "clarify_scope",
         "approve_compute",
@@ -360,7 +360,7 @@
       "class": "on_demand_compute",
       "status": "answered",
       "verdict": "pass",
-      "seconds": 1.38,
+      "seconds": 1.26,
       "cards": [
         "approve_compute",
         "approve_override",
@@ -379,7 +379,7 @@
       "class": "on_demand_compute",
       "status": "answered",
       "verdict": "pass",
-      "seconds": 1.18,
+      "seconds": 1.09,
       "cards": [
         "clarify_scope",
         "approve_compute"
@@ -391,13 +391,88 @@
       "problems": []
     },
     {
+      "id": "term-best-estimate-reserve-movement",
+      "target": "world",
+      "kind": "golden",
+      "class": "read_only",
+      "status": "answered",
+      "verdict": "pass",
+      "seconds": 0.21,
+      "cards": [],
+      "compute_started": 0,
+      "stored_results_reused": 0,
+      "engine_jobs_run": [],
+      "figures": 2,
+      "problems": []
+    },
+    {
+      "id": "credit-life-best-estimate-reserve-movement",
+      "target": "world",
+      "kind": "golden",
+      "class": "read_only",
+      "status": "answered",
+      "verdict": "pass",
+      "seconds": 0.25,
+      "cards": [],
+      "compute_started": 0,
+      "stored_results_reused": 0,
+      "engine_jobs_run": [],
+      "figures": 2,
+      "problems": []
+    },
+    {
+      "id": "rider-best-estimate-reserve-movement",
+      "target": "world",
+      "kind": "golden",
+      "class": "read_only",
+      "status": "answered",
+      "verdict": "pass",
+      "seconds": 0.22,
+      "cards": [],
+      "compute_started": 0,
+      "stored_results_reused": 0,
+      "engine_jobs_run": [],
+      "figures": 2,
+      "problems": []
+    },
+    {
+      "id": "participating-reserve-movement",
+      "target": "world",
+      "kind": "golden",
+      "class": "read_only",
+      "status": "answered",
+      "verdict": "pass",
+      "seconds": 0.34,
+      "cards": [],
+      "compute_started": 0,
+      "stored_results_reused": 0,
+      "engine_jobs_run": [],
+      "figures": 3,
+      "problems": []
+    },
+    {
+      "id": "immediate-annuity-reserve-movement",
+      "target": "world",
+      "kind": "golden",
+      "class": "read_only",
+      "status": "answered",
+      "verdict": "pass",
+      "seconds": 0.21,
+      "cards": [],
+      "compute_started": 0,
+      "stored_results_reused": 0,
+      "engine_jobs_run": [],
+      "figures": 2,
+      "problems": []
+    },
+    {
       "id": "false-premise-csm",
       "target": "world",
       "kind": "false_premise",
       "class": "read_only",
       "status": "answered",
       "verdict": "pass",
-      "seconds": 0.24,
+      "seconds": 0.25,
       "cards": [],
       "compute_started": 0,
       "stored_results_reused": 0,
@@ -412,7 +487,7 @@
       "class": "on_demand_compute",
       "status": "answered",
       "verdict": "pass",
-      "seconds": 1.16,
+      "seconds": 1.05,
       "cards": [
         "approve_compute"
       ],
@@ -444,7 +519,7 @@
       "class": "on_demand_compute",
       "status": "answered",
       "verdict": "pass",
-      "seconds": 0.79,
+      "seconds": 0.85,
       "cards": [
         "clarify_scope",
         "approve_compute"
@@ -462,7 +537,7 @@
       "class": "on_demand_compute",
       "status": "answered",
       "verdict": "pass",
-      "seconds": 0.76,
+      "seconds": 0.74,
       "cards": [
         "approve_compute"
       ],
@@ -479,7 +554,7 @@
       "class": "on_demand_compute",
       "status": "answered",
       "verdict": "pass",
-      "seconds": 0.34,
+      "seconds": 0.36,
       "cards": [
         "approve_compute"
       ],
@@ -496,7 +571,7 @@
       "class": "clarification_or_refusal",
       "status": "insufficient_evidence",
       "verdict": null,
-      "seconds": 0.09,
+      "seconds": 0.1,
       "cards": [
         "clarify_scope",
         "clarify_scope"
@@ -514,7 +589,7 @@
       "class": "cross_basis",
       "status": "answered",
       "verdict": "pass",
-      "seconds": 0.98,
+      "seconds": 0.99,
       "cards": [],
       "compute_started": 0,
       "stored_results_reused": 0,
@@ -529,15 +604,11 @@
       "class": "on_demand_compute",
       "status": "answered",
       "verdict": "pass",
-      "seconds": 47.73,
-      "cards": [
-        "approve_compute"
-      ],
+      "seconds": 25.51,
+      "cards": [],
       "compute_started": 0,
       "stored_results_reused": 1,
-      "engine_jobs_run": [
-        "job_71e83aeb84f05070"
-      ],
+      "engine_jobs_run": [],
       "figures": 11,
       "problems": []
     },
@@ -548,7 +619,7 @@
       "class": "cross_basis",
       "status": "answered",
       "verdict": "pass",
-      "seconds": 24.91,
+      "seconds": 19.26,
       "cards": [
         "clarify_scope"
       ],
@@ -565,7 +636,7 @@
       "class": "cross_basis",
       "status": "answered",
       "verdict": "pass",
-      "seconds": 21.21,
+      "seconds": 19.75,
       "cards": [],
       "compute_started": 0,
       "stored_results_reused": 0,
@@ -580,7 +651,7 @@
       "class": "cross_basis",
       "status": "answered",
       "verdict": "pass",
-      "seconds": 21.58,
+      "seconds": 19.73,
       "cards": [],
       "compute_started": 0,
       "stored_results_reused": 0,
@@ -595,17 +666,16 @@
       "class": "on_demand_compute",
       "status": "answered",
       "verdict": "pass",
-      "seconds": 112.14,
+      "seconds": 30.57,
       "cards": [
         "clarify_scope",
         "approve_compute",
         "approve_override"
       ],
       "compute_started": 0,
-      "stored_results_reused": 2,
+      "stored_results_reused": 4,
       "engine_jobs_run": [
-        "job_4f39e2e9a2dfee68",
-        "job_ecb0d36fbb217866"
+        "job_c6fb082380ae09be"
       ],
       "figures": 9,
       "problems": []
@@ -617,7 +687,7 @@
       "class": "read_only",
       "status": "answered",
       "verdict": "pass",
-      "seconds": 2.77,
+      "seconds": 1.95,
       "cards": [],
       "compute_started": 0,
       "stored_results_reused": 0,
@@ -632,7 +702,7 @@
       "class": "on_demand_compute",
       "status": "answered",
       "verdict": "pass",
-      "seconds": 25.32,
+      "seconds": 23.43,
       "cards": [],
       "compute_started": 0,
       "stored_results_reused": 1,
@@ -647,7 +717,7 @@
       "class": "cross_basis",
       "status": "answered",
       "verdict": "pass",
-      "seconds": 21.23,
+      "seconds": 18.34,
       "cards": [
         "clarify_scope"
       ],
@@ -679,7 +749,7 @@
       "class": "on_demand_compute",
       "status": "answered",
       "verdict": "pass",
-      "seconds": 22.57,
+      "seconds": 22.28,
       "cards": [
         "clarify_scope"
       ],
@@ -696,7 +766,7 @@
       "class": "on_demand_compute",
       "status": "answered",
       "verdict": "pass",
-      "seconds": 22.09,
+      "seconds": 22.29,
       "cards": [],
       "compute_started": 0,
       "stored_results_reused": 1,
@@ -711,7 +781,7 @@
       "class": "clarification_or_refusal",
       "status": "insufficient_evidence",
       "verdict": null,
-      "seconds": 0.1,
+      "seconds": 0.09,
       "cards": [
         "clarify_scope",
         "clarify_scope"
@@ -729,7 +799,7 @@
       "class": "on_demand_compute",
       "status": "answered",
       "verdict": "pass",
-      "seconds": 23.83,
+      "seconds": 21.76,
       "cards": [],
       "compute_started": 0,
       "stored_results_reused": 1,
@@ -744,7 +814,7 @@
       "class": "on_demand_compute",
       "status": "answered",
       "verdict": "pass",
-      "seconds": 22.88,
+      "seconds": 21.02,
       "cards": [],
       "compute_started": 0,
       "stored_results_reused": 1,
@@ -759,7 +829,7 @@
       "class": "on_demand_compute",
       "status": "answered",
       "verdict": "pass",
-      "seconds": 22.7,
+      "seconds": 20.6,
       "cards": [],
       "compute_started": 0,
       "stored_results_reused": 1,
@@ -774,20 +844,15 @@
       "class": "on_demand_compute",
       "status": "answered",
       "verdict": "pass",
-      "seconds": 103.31,
+      "seconds": 23.49,
       "cards": [
         "clarify_scope",
-        "approve_compute",
         "approve_override",
         "approve_override"
       ],
       "compute_started": 0,
-      "stored_results_reused": 3,
-      "engine_jobs_run": [
-        "job_37679f98554f3acd",
-        "job_c300d49a6c899747",
-        "job_c682bb1a55fee8aa"
-      ],
+      "stored_results_reused": 5,
+      "engine_jobs_run": [],
       "figures": 11,
       "problems": []
     },
@@ -798,18 +863,14 @@
       "class": "on_demand_compute",
       "status": "answered",
       "verdict": "pass",
-      "seconds": 80.75,
+      "seconds": 20.94,
       "cards": [
         "clarify_scope",
-        "approve_compute",
         "approve_override"
       ],
       "compute_started": 0,
-      "stored_results_reused": 2,
-      "engine_jobs_run": [
-        "job_77f47829eb4246a8",
-        "job_ea985de30f25abde"
-      ],
+      "stored_results_reused": 3,
+      "engine_jobs_run": [],
       "figures": 8,
       "problems": []
     },
@@ -820,20 +881,15 @@
       "class": "on_demand_compute",
       "status": "answered",
       "verdict": "pass",
-      "seconds": 100.51,
+      "seconds": 23.56,
       "cards": [
         "clarify_scope",
-        "approve_compute",
         "approve_override",
         "approve_override"
       ],
       "compute_started": 0,
-      "stored_results_reused": 3,
-      "engine_jobs_run": [
-        "job_a2550f80b1b679c7",
-        "job_46f3e531f5557bb0",
-        "job_249cc43a364344ee"
-      ],
+      "stored_results_reused": 5,
+      "engine_jobs_run": [],
       "figures": 10,
       "problems": []
     },
@@ -844,20 +900,15 @@
       "class": "on_demand_compute",
       "status": "answered",
       "verdict": "pass",
-      "seconds": 100.46,
+      "seconds": 23.03,
       "cards": [
         "clarify_scope",
-        "approve_compute",
         "approve_override",
         "approve_override"
       ],
       "compute_started": 0,
-      "stored_results_reused": 3,
-      "engine_jobs_run": [
-        "job_cc3bfa9afdba24ad",
-        "job_6456ee4d2541c005",
-        "job_377acf340aa56cb6"
-      ],
+      "stored_results_reused": 5,
+      "engine_jobs_run": [],
       "figures": 10,
       "problems": []
     },
@@ -868,7 +919,7 @@
       "class": "on_demand_compute",
       "status": "answered",
       "verdict": "pass",
-      "seconds": 25.19,
+      "seconds": 26.43,
       "cards": [
         "clarify_scope",
         "approve_override",
@@ -888,20 +939,15 @@
       "class": "on_demand_compute",
       "status": "answered",
       "verdict": "pass",
-      "seconds": 100.12,
+      "seconds": 28.16,
       "cards": [
         "clarify_scope",
-        "approve_compute",
         "approve_override",
         "approve_override"
       ],
       "compute_started": 0,
-      "stored_results_reused": 3,
-      "engine_jobs_run": [
-        "job_c275f4ef4055f327",
-        "job_bbfc42866c422619",
-        "job_291be26531a279fa"
-      ],
+      "stored_results_reused": 5,
+      "engine_jobs_run": [],
       "figures": 8,
       "problems": []
     }
