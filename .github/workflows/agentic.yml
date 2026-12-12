@@ -54,8 +54,11 @@ jobs:
       - run: uv run pytest -q -m "not engine and not live_model"
       - name: Check the engine baseline
         run: uv run python scripts/rebaseline.py --check
-      - name: Check the milestone evidence document
-        run: uv run python scripts/evidence_report.py --check
+      - name: Check milestone and release evidence
+        run: |
+          uv run python scripts/evidence_report.py --check
+          uv run python scripts/model_card.py --check
+          uv run python scripts/cut_release.py --check
       - uses: actions/setup-node@v4
         with:
           node-version: "24"

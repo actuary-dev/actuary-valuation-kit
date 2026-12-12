@@ -223,12 +223,75 @@ the report. The check compares the generated text against the saved JSON and run
 
 ```sh
 uv run python scripts/evidence_report.py
+uv run python scripts/model_card.py
+uv run python scripts/evidence_report.py
 uv run python scripts/evidence_report.py --check
+uv run python scripts/model_card.py --check
+uv run python scripts/cut_release.py --check
 ```
 
 The [M1–M3 evidence](m1-m3-evidence.md) records the report revision, collection time, measured
-results and outstanding criteria. Keep reviewer sign-offs, governance decisions and results
-from successive releases with the release records.
+results and outstanding criteria. The second evidence generation checks approvals against
+the refreshed card. Keep reviewer sign-offs, governance decisions and results from
+successive releases with the release records.
+
+## Cutting a release
+
+Start with a clean, committed candidate under `agentic/`. Generate a full evaluation report
+at that revision using the invented demo workspace and the shared engine lock settings.
+Write it under the ignored `evals/reports/local/` directory to keep the checkout clean.
+Once evaluation finishes, the release operator can record the attempt from `agentic/`.
+
+```sh
+uv run python evals/run_evals.py --target all --planted-books --asymmetry-books --out evals/reports/local/candidate.json
+uv run python scripts/cut_release.py --version 1.0.0 --report evals/reports/local/candidate.json
+```
+
+Use a new dotted decimal version that sorts after the latest attempt. The cut command checks the
+report commit against HEAD and records the committed dataset digests and recomputed threshold
+verdicts in `evals/releases/<version>.json`. It exits 1 for unmet or unverified thresholds.
+A missed or unverified 100% metric also marks the snapshot blocked. Keep that snapshot as
+evidence and use a later version for the next attempt. Retain the source report with the
+release evidence. The [§14 narrative reviews](m1-m3-evidence.md#14--evaluation-thresholds)
+still require a calibrated judge and pairwise comparison.
+
+Run `scripts/cut_release.py --check` to verify every snapshot against the policy and datasets at
+its evaluated commit. An accurate blocked snapshot passes this record check. M3 requires
+the two latest attempts to meet every configured release threshold. Refresh the milestone
+evidence and model card after recording a snapshot. The card's change log lists the
+agent-layer commits from the previous snapshot to the latest one, so it changes only when a
+snapshot is recorded. Release and approval records and generated evidence documents are
+excluded from it.
+
+## Recording model approval
+
+The model governance approver reviews the [model card](model-card.md) and supporting evidence,
+registers the agent layer in the model inventory, and records the decision in
+[`model-approvals.yaml`](model-approvals.yaml). Start with a current card committed at the
+reviewed revision. From `agentic/`, run the following to verify the card and obtain the
+full commit and the card's SHA-256 digest.
+
+```sh
+uv run python scripts/model_card.py --check
+git rev-parse HEAD
+uv run python -c "from pathlib import Path; from avk_agents.evals.release_evidence import CARD, text_digest; print(text_digest(Path(CARD)))"
+```
+
+Replace the empty YAML list with the first entry or append an entry to the existing list.
+Use these fields with the inventory decision's actual values.
+
+```yaml
+- approver_role: "<role>"
+  date: YYYY-MM-DD
+  inventory_id: "<inventory ID>"
+  commit: "<full approved commit>"
+  model_card_sha256: "<64 lowercase hexadecimal characters>"
+```
+
+Run `uv run python scripts/evidence_report.py` and confirm that **Model governance** shows
+**Pass** before committing the approval and refreshed evidence. The row checks the approved
+commit against HEAD history and the digest against the current card. A changed card needs
+a matching approval. The digest treats checkout line endings as LF.
 
 ## Tuning the agent layer
 
