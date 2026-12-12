@@ -49,12 +49,39 @@ products:
   UNIVERSAL_LIFE:
     statutory: universal_life.gross_reserve_pp
     best_estimate: universal_life.be_reserve
+# Solvency II side (plan 9.2, WP17): the capital modules the engine correlates, by line. A
+# product has a subset of them, so module lines sum the keys present (`match: any`).
+# Diversification is the combined capital less the sum of the module capitals (the
+# correlation aggregation is not additive), so the module lines, diversification and
+# operational risk add to the capital requirement by the engine's own identity
+# (total = combined + operational). The capital runs do not separate new business,
+# experience or assumption changes; those lines stay null on this side.
+sii_keys:
+  capital.mortality: life_mortality
+  capital.morbidity: life_morbidity
+  capital.lapse: life_lapse
+  capital.expense: life_expense
+  capital.life_catastrophe: life_catastrophe
+  capital.module_mortality: life_mortality
+  capital.module_discontinuance: life_lapse
+  capital.module_expense: life_expense
+  capital.equity: market_equity
+  capital.module_equity: market_equity
+  capital.interest: market_interest
+  capital.module_interest: market_interest
+  capital.diversification_protection: diversification
+  capital.diversification_rider: diversification
+  capital.diversification_ul: diversification
+  capital.diversification_par: diversification
+  capital.operational_risk: operational
 bridge:
   - {line: Opening, ifrs: [opening], sii: [opening], mechanism: ""}
   - {line: New business, ifrs: [new_business], sii: [new_business], mechanism: CSM}
   - {line: Interest accretion, ifrs: [interest], sii: [], mechanism: CSM and discount curve}
   - {line: Experience and assumptions, ifrs: [experience, assumptions], sii: [experience, assumptions], mechanism: contract boundary and margins}
   - {line: Release, ifrs: [release], sii: [], mechanism: CSM}
-  - {line: Market-risk growth, ifrs: [], sii: [market_equity, market_interest], mechanism: RA and SCR composition}
+  - {line: Life underwriting risk, ifrs: [], sii: [life_mortality, life_morbidity, life_lapse, life_expense, life_catastrophe], match: any, mechanism: "SCR composition: the mortality, morbidity, lapse, expense and catastrophe modules"}
+  - {line: Market risk, ifrs: [], sii: [market_equity, market_interest], match: any, mechanism: "RA and SCR composition: the equity and interest-rate modules"}
+  - {line: Diversification, ifrs: [], sii: [diversification], mechanism: "SCR composition: the correlation aggregation is not additive, so this line is the combined capital less the sum of the module capitals"}
+  - {line: Operational risk, ifrs: [], sii: [operational], mechanism: "SCR composition: the operational-risk charge added to the combined capital"}
   - {line: Closing, ifrs: [closing], sii: [closing], mechanism: ""}
-

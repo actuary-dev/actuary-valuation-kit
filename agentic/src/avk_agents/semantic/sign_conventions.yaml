@@ -91,6 +91,13 @@ capital_requirement:
     directional effects are not visible in it.
   expected: nonnegative
   additive: false
+diversification_effect:
+  explanation: >-
+    The effect of aggregating capital modules with a correlation matrix: the combined capital
+    less the sum of the module capitals. It is zero or negative, because the correlated total
+    never exceeds the sum of nonnegative modules.
+  expected: nonpositive
+  additive: false
 cost_of_capital_pv:
   explanation: >-
     Present value of future cost-of-capital charges on the run's discount curve. A
