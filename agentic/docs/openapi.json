@@ -2892,6 +2892,113 @@
         "title": "ThreadView",
         "type": "object"
       },
+      "TuningGroup": {
+        "additionalProperties": false,
+        "description": "An ordered group of tuning settings (plan sections 8, 12, 14 and 15).",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TuningItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "items"
+        ],
+        "title": "TuningGroup",
+        "type": "object"
+      },
+      "TuningItem": {
+        "additionalProperties": false,
+        "description": "One effective setting and its change location (plan sections 8, 12, 14 and 15).",
+        "properties": {
+          "affects": {
+            "title": "Affects",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "plan_section": {
+            "title": "Plan Section",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "value": {
+            "$ref": "#/components/schemas/TuningValue"
+          }
+        },
+        "required": [
+          "name",
+          "value",
+          "source",
+          "affects",
+          "plan_section"
+        ],
+        "title": "TuningItem",
+        "type": "object"
+      },
+      "TuningScalar": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "integer"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "TuningValue": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/TuningScalar"
+          },
+          {
+            "items": {
+              "$ref": "#/components/schemas/TuningScalar"
+            },
+            "type": "array"
+          }
+        ]
+      },
+      "TuningView": {
+        "additionalProperties": false,
+        "description": "The agent service's tuning settings (plan sections 8, 12, 14 and 15).",
+        "properties": {
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/TuningGroup"
+            },
+            "title": "Groups",
+            "type": "array"
+          }
+        },
+        "required": [
+          "groups"
+        ],
+        "title": "TuningView",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -4400,6 +4507,24 @@
           }
         },
         "summary": "Resume"
+      }
+    },
+    "/api/tuning": {
+      "get": {
+        "operationId": "tuning_api_tuning_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TuningView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Tuning"
       }
     },
     "/api/views/bases": {

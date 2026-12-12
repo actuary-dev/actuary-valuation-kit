@@ -29,6 +29,7 @@ from avk_agents.agents.models import ModelFactory
 from avk_agents.agents.tools import DATA, DOCS, ENGINE
 from avk_agents.config import Settings
 from avk_agents.governance.render import appendix_row, format_value
+from avk_agents.jobs.limits import Limits
 from avk_agents.schemas.data import Waterfall
 from avk_agents.schemas.docs import Passage
 from avk_agents.schemas.engine import CapabilityMatrix
@@ -45,9 +46,11 @@ from avk_agents.schemas.service import (
     ThreadView,
 )
 from avk_agents.schemas.tools import ComparisonResult, Principal, RunDescription, ToolError
+from avk_agents.schemas.tuning import TuningView
 
 from .explorer import BasesView, Explorer, LaddersView, MovementView, is_valuation
 from .threads import ThreadError, ThreadManager
+from .tuning import tuning_view
 from .wiring import ServiceGateway, Transport, Wiring, acting_as
 
 STATIC = Path(__file__).parent / "static"
@@ -164,6 +167,13 @@ def create_app(
         return JSONResponse({"message": "The request does not fit the contract."}, 422)
 
     # Service and threads ------------------------------------------------------------------
+
+    @app.get("/api/tuning", response_model=TuningView)
+    def tuning() -> TuningView:
+        services = wiring.gateway.services_for(settings.principal) or {}
+        engine = services.get(ENGINE)
+        nodes = tuple(threads.graph.builder.nodes) if threads.graph is not None else None
+        return tuning_view(threads.runtime, engine.limits if engine else Limits(), nodes=nodes)
 
     @app.get("/api/info", response_model=ServiceInfo)
     async def info(x_user: User = None, x_role: Role = None) -> ServiceInfo:

@@ -230,6 +230,17 @@ The [M1–M3 evidence](m1-m3-evidence.md) records the report revision, collectio
 results and outstanding criteria. Keep reviewer sign-offs, governance decisions and results
 from successive releases with the release records.
 
+## Tuning the agent layer
+
+In Agent Console, open **Workspace → Tuning** (`#/tuning`) to inspect the active settings.
+Search by setting, value or source, and use **Copy path** to locate the definition. The same
+read-only inventory is available at `GET /api/tuning`. It shows which prompts, model settings,
+limits, registries and evaluation thresholds are in effect. Credential rows show presence only.
+
+From `agentic/`, refresh the showcase snapshot with
+`uv run python web/scripts/record_fixtures.py --tuning-only`. This records the offline demo
+world in process without running the engine. Then rebuild the console and showcase.
+
 ## Prepare the single-file showcase
 
 From `agentic/web/`, build and test the HTML on the installed Chrome. In PowerShell, set
