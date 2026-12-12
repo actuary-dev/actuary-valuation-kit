@@ -1,7 +1,7 @@
 {
   "recorded": {
     "source": "avk-agents service (offline graph, real servers) on the demo workspace",
-    "recorded_at": "2026-12-11T14:18:11+00:00",
+    "recorded_at": "2026-12-12T00:00:52+00:00",
     "engine_build": "39ad413f43c94fcfd0c62338048d70e09d2180ff80f8f305741fcaa24592071c",
     "edits": [
       "thread ids replaced by the slugs below",
@@ -56472,6 +56472,26 @@
     }
   ],
   "jobs": [
+    {
+      "job_id": "job_4114c1e535a45109",
+      "task_id": null,
+      "state": "cancelled",
+      "stage": "rejected",
+      "run_ids": [],
+      "elapsed_seconds": 0.0,
+      "estimate_seconds": null,
+      "error": "rejected by eval-reviewer"
+    },
+    {
+      "job_id": "job_38b8dd31e9e2db66",
+      "task_id": null,
+      "state": "cancelled",
+      "stage": "rejected",
+      "run_ids": [],
+      "elapsed_seconds": 0.0,
+      "estimate_seconds": null,
+      "error": "rejected by eval-reviewer"
+    },
     {
       "job_id": "job_4de993e14b376423",
       "task_id": null,
