@@ -3,6 +3,7 @@
     uv run python web/scripts/record_fixtures.py            # record (needs the demo workspace)
     uv run python web/scripts/record_fixtures.py --check    # validate the committed recordings
     uv run python web/scripts/record_fixtures.py --views-only --home PATH
+    uv run python web/scripts/record_fixtures.py --tuning-only
 
 Recording runs `avk_agents.service.app` in process on the demo workspace that
 `avk-agents demo init` builds (`AVK_AGENTS_HOME`), with the offline graph and the three real
@@ -30,6 +31,7 @@ import time
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 
 from pydantic import TypeAdapter
@@ -250,6 +252,39 @@ def _record_views(client: Any) -> dict[str, Any]:
     }
 
 
+def record_tuning() -> None:
+    """Record read-only settings with the offline demo world (plan 8, 12 and 14)."""
+    from fastapi.testclient import TestClient
+
+    from avk_agents.agents.fixtures.world import DemoWorld, WorldGateway
+    from avk_agents.config import Settings
+    from avk_agents.schemas.tools import Principal
+    from avk_agents.schemas.tuning import TuningView
+    from avk_agents.service.app import create_app
+    from avk_agents.service.wiring import StaticGateway
+
+    with TemporaryDirectory(prefix="avk-tuning-") as home:
+        root = Path(home)
+        settings = Settings(
+            home=root,
+            repo_root=Settings.from_env(home=root).repo_root,
+            principal=Principal(user_id="demo-analyst", role="requester"),
+            model_provider="offline",
+        )
+        app = create_app(
+            settings,
+            worker=False,
+            start_threads=False,
+            static=None,
+            tools=StaticGateway(WorldGateway(DemoWorld())),
+        )
+        with TestClient(app) as client:
+            response = client.get("/api/tuning")
+            response.raise_for_status()
+            view = TuningView.model_validate(response.json())
+    write("tuning", view.model_dump(mode="json"))
+
+
 def record_views(home: Path | None) -> None:
     """Read an existing workspace with the worker and checkpoint recovery disabled (plan 12)."""
     from fastapi.testclient import TestClient
@@ -404,6 +439,7 @@ def check() -> None:
     from avk_agents.schemas.provenance import EvidenceItem, RunRef, SavedRunRef
     from avk_agents.schemas.service import JobView, ServiceInfo, ThreadEvent, ThreadView
     from avk_agents.schemas.tools import ComparisonResult, RunDescription
+    from avk_agents.schemas.tuning import TuningView
 
     problems: list[str] = []
     threads, catalogue, passages = _load("threads"), _load("catalogue"), _load("passages")
@@ -458,6 +494,7 @@ def check() -> None:
         Passage.model_validate(passage)
     if (ROOT / "views.json").is_file():
         _check_views(_load("views"))
+    TuningView.model_validate(_load("tuning"))
     if problems:
         raise SystemExit("fixture problems:\n  " + "\n  ".join(problems))
     print(f"fixtures valid: {len(views)} threads, {len(catalogue['runs'])} runs, "
@@ -480,14 +517,20 @@ def main(argv: list[str] | None = None) -> int:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true")
     mode.add_argument("--views-only", action="store_true")
+    mode.add_argument(
+        "--tuning-only", action="store_true", help="record tuning on the offline demo world"
+    )
     parser.add_argument("--home", type=Path, default=None)
     args = parser.parse_args(argv)
     if args.check:
         check()
     elif args.views_only:
         record_views(args.home)
+    elif args.tuning_only:
+        record_tuning()
     else:
         record(args.home)
+        record_tuning()
     return 0
 
 

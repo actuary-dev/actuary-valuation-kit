@@ -5,17 +5,19 @@ import { mayDecide } from "@/api/roles";
 import type {
   AnswerRecord, Appendix, BasesView, ComparisonResult, EvidenceItem, ExplorerPair, Identity, JobView,
   LaddersView, Measure, MovementView, Passage, PendingInterrupt, Run, RunDescription, ServiceInfo,
-  ThreadEvent, ThreadView, Waterfall,
+  ThreadEvent, ThreadView, TuningView, Waterfall,
 } from "@/api/types";
 import catalogue from "./fixtures/catalogue.json";
 import passages from "./fixtures/passages.json";
 import recordings from "./fixtures/threads.json";
+import tuning from "./fixtures/tuning.json";
 
 interface Catalogue {
   info: ServiceInfo; runs: Run[]; descriptions: RunDescription[]; measures: Measure[];
   measure_values: EvidenceItem[]; waterfalls: Waterfall[]; comparisons: ComparisonResult[]; jobs: JobView[];
 }
 const catalog = catalogue as Catalogue;
+const tuningView: TuningView = tuning;
 const seeds = recordings as unknown as {
   threads: ThreadView[]; events: Record<string, ThreadEvent[]>;
 };
@@ -89,6 +91,7 @@ export function createDemoStore() {
   function client(identity: Identity): AgentApi {
     return {
       info: async () => ({ ...catalog.info, user: { user_id: identity.user, role: identity.role } }),
+      tuning: async () => structuredClone(tuningView),
       threads: async () => [...views.values()].map((view) => view.summary),
       thread: async (id) => current(id),
       ask: async (request) => {

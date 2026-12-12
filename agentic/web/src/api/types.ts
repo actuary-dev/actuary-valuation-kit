@@ -1,6 +1,22 @@
 /** Service wire models from agentic/docs/interfaces.md §§7–8 and avk_agents.schemas. */
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 export type Fields = Record<string, Json>;
+export type TuningScalar = string | boolean | number | null;
+export type TuningValue = TuningScalar | readonly TuningScalar[];
+export interface TuningItem {
+  readonly name: string;
+  readonly value: TuningValue;
+  readonly source: string;
+  readonly affects: string;
+  readonly plan_section: string;
+}
+export interface TuningGroup {
+  readonly name: string;
+  readonly items: readonly TuningItem[];
+}
+export interface TuningView {
+  readonly groups: readonly TuningGroup[];
+}
 export type Role = "viewer" | "requester" | "reviewer" | "admin";
 export type Identity = { user: string; role: Role };
 export type Verdict = "pass" | "qualified" | "fail";

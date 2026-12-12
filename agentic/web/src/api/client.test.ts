@@ -9,6 +9,13 @@ const frame = (seq: number) => `id: ${seq}\r\ndata: ${JSON.stringify({
 })}\r\n\r\n`;
 
 describe("service transport", () => {
+  it("gets the tuning inventory without sending a request body", async () => {
+    const inventory = { groups: [] };
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json(inventory));
+    expect(await createHttpClient(identity, fetcher).tuning()).toEqual(inventory);
+    expect(fetcher).toHaveBeenCalledWith("/api/tuning", expect.objectContaining({ method: "GET", body: undefined }));
+  });
+
   it("sends identity and encodes run filters", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json([]));
     await createHttpClient(identity, fetcher).runs({ template_id: "ul@1", limit: 20 });
