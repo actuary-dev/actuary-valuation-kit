@@ -62,9 +62,10 @@ test("the file replays Q1–Q3 without network requests or browser errors", asyn
   await expect(page.getByRole("heading", { name: "Analysis of change" })).toBeVisible();
   await expect(page.getByText("Closes", { exact: true }).first()).toBeVisible();
 
-  // Q2: the CSM difference is 68,404,362.47 − 73,177,495.48 = −4,773,133.01.
+  // Q2: the CSM difference is 68,404,362.47 − 73,177,495.48 = −4,773,133.01; after "fell by"
+  // the answer prints the magnitude 4,773,133.01.
   await ask(page, /capital decreasing under IFRS 17/);
-  await page.getByRole("button", { name: /-4,773,133\.01, open evidence/ }).click();
+  await page.getByRole("button", { name: /, 4,773,133\.01, open evidence/ }).click();
   await expect(page.getByRole("dialog")).toContainText("IFRS 17 CSM roll-forward");
   await page.keyboard.press("Escape");
 

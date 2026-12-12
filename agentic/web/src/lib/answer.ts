@@ -4,7 +4,8 @@ import type { AnswerRecord } from "@/api/types";
 export function answerBody(markdown: string) {
   return markdown.split(/^### (?:Citations|Evidence appendix)\s*$/m, 1)[0].trimEnd();
 }
-const token = /\{\{E:(ev_[0-9a-f]{12})\|(?:money|money_k|money_m|pct|bp|ratio|count|raw)\}\}|\[\[C:ps_[0-9a-f]{12}\]\]/g;
+// `:abs` prints the magnitude after a direction word; the appendix row carries the same text.
+const token = /\{\{E:(ev_[0-9a-f]{12})\|(?:money|money_k|money_m|pct|bp|ratio|number|count|raw)(?::abs)?\}\}|\[\[C:ps_[0-9a-f]{12}\]\]/g;
 const literal = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export function linkAnswer(record: AnswerRecord) {

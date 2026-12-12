@@ -19,6 +19,17 @@ describe("released answer links", () => {
     expect(linked.markdown).not.toContain("Evidence appendix");
   });
 
+  it("links a magnitude printed after a direction word to its signed evidence", () => {
+    // Q2's draft writes "fell by {{E:…|money:abs}}" for a CSM movement of -4,773,133.01: the
+    // renderer and its appendix print the magnitude 4,773,133.01, and the token must still align.
+    const record = threads.find((thread) => thread.answer?.thread_id === "capital-bases")?.answer as AnswerRecord;
+    const row = record.appendix.find((item) => item.formatted === "4,773,133.01");
+    const linked = linkAnswer(record);
+    expect(linked.aligned).toBe(true);
+    expect(row).toBeDefined();
+    expect(linked.markdown).toContain(`fell by [4,773,133.01](#evidence-${row?.evidence_id})`);
+  });
+
   it("retains the rendered caveat of the qualified answer", () => {
     const record = threads[2].answer as AnswerRecord;
     expect(linkAnswer(record).markdown).toContain(record.audit?.caveats?.[0]);
