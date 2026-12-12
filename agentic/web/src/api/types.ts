@@ -173,7 +173,7 @@ export interface ExplorerPair { product: string; run_a: string; run_b: string }
 export interface BasisRow {
   basis: string; measure: string; label: string; column: string | null;
   opening: EvidenceItem | null; closing: EvidenceItem | null; movement: EvidenceItem | null;
-  percentage: EvidenceItem | null; note: string | null;
+  percentage: EvidenceItem | null; note: string | null; per_policy?: boolean;
 }
 export interface BasesView extends ExplorerPair { rows: BasisRow[] }
 export interface ShockPoint { case: string; shock: number | null; run_id: string; change: EvidenceItem }

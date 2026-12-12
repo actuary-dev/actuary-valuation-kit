@@ -47,6 +47,32 @@ def test_bases_use_the_data_tools(client: TestClient) -> None:
     assert rows["sii.technical_provisions"]["opening"] is None
 
 
+def test_term_bases_show_opening_closing_and_movement(client: TestClient) -> None:
+    """Plan 6.2 and 9. Term BE reserve changes by 3,572,000 - 3,200,000 = 372,000."""
+    opening, closing = (run_id(f"term-valuation-{side}") for side in ("opening", "closing"))
+    reply = client.get(
+        "/api/views/bases", params={"product": "TERM", "run_a": opening, "run_b": closing}
+    )
+    assert reply.status_code == 200, reply.text
+    rows = {row["measure"]: row for row in reply.json()["rows"]}
+    reserve = rows["protection.be_reserve"]
+    assert reserve["basis"] == "Best estimate" and reserve["note"] is None
+    assert reserve["opening"]["value"] == 3_200_000
+    assert reserve["closing"]["value"] == 3_572_000
+    assert reserve["movement"]["value"] == 372_000
+    assert reserve["opening"]["step"] == reserve["closing"]["step"] == 1
+    assert reserve["movement"]["provenance"]["parents"] == [
+        reserve[side]["evidence_id"] for side in ("opening", "closing")
+    ]
+    ratio = rows["protection.net_reserve_pp"]
+    assert ratio["basis"] == "Statutory / reserving"
+    assert ratio["opening"]["value"] == 320
+    assert ratio["closing"]["value"] == 362
+    assert ratio["movement"]["value"] == 42
+    # A book ratio per policy must not share the totals' chart scale (360 vs 372,000).
+    assert ratio["per_policy"] is True and reserve["per_policy"] is False
+
+
 def test_series_measures_are_not_grid_figures(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -218,7 +244,9 @@ def test_movement_preserves_order_and_residual(client: TestClient, world: DemoWo
     assert len(first["residual"]["provenance"]["parents"]) == 3
 
 
-def test_recorder_reads_http_views_without_asking_threads(client: TestClient) -> None:
+def test_recorder_reads_http_views_without_asking_threads(
+    client: TestClient, world: DemoWorld
+) -> None:
     path = Path(__file__).resolve().parents[2] / "web/scripts/record_fixtures.py"
     spec = importlib.util.spec_from_file_location("record_console_fixtures", path)
     assert spec and spec.loader
@@ -226,6 +254,11 @@ def test_recorder_reads_http_views_without_asking_threads(client: TestClient) ->
     spec.loader.exec_module(module)
     data = module._record_views(client)
     module._check_views(data)
-    assert len(data["bases"]) == len(data["movement"]) == 2  # both directions of the same pair
-    assert len(data["ladders"]) == 1
+    products = {run.ref.products[0] for run in world.runs.values()}
+    for view in ("bases", "movement"):
+        pairs = {(row["product"], row["run_a"], row["run_b"]) for row in data[view]}
+        assert {product for product, _, _ in pairs} == products
+        assert len(pairs) == len(data[view]) == 2 * len(products)
+        assert all((product, b, a) in pairs for product, a, b in pairs)
+    assert {row["product"] for row in data["ladders"]} == products
     assert client.get("/api/threads").json() == []

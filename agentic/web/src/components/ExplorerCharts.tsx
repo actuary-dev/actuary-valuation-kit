@@ -91,7 +91,8 @@ function rowScope(row: BasisRow) {
 export function BasesChart({ rows, ctx }: { rows: BasisRow[]; ctx: ChartContext }) {
   const headline = new Map<string, BasisRow>();
   for (const row of rows) {
-    if (row.movement?.value == null || row.movement.unit !== "currency") continue;
+    // Per-policy book ratios stay in the table: they are not on the totals' scale.
+    if (row.movement?.value == null || row.movement.unit !== "currency" || row.per_policy) continue;
     const earlier = headline.get(row.basis);
     if (!earlier || ["ifrs.csm_bridge", "capital.total"].includes(row.measure)) headline.set(row.basis, row);
   }

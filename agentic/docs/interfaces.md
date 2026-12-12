@@ -418,7 +418,7 @@ FastAPI app `service.app:create_app(settings, *, transport, worker, static, tool
 | `GET /api/runs/{run_id}/rollforward` | `balance=csm` | `Waterfall` |
 | `POST /api/compare` | `{run_a, run_b, measures, group_by}` | `ComparisonResult` |
 | `GET /api/measures` | `product` | measure catalogue |
-| `GET /api/views/bases` | `product, run_a, run_b` | `BasesView` with registry rows and four evidence cells per row |
+| `GET /api/views/bases` | `product, run_a, run_b` | `BasesView` with registry rows and four evidence cells per row; `per_policy` marks book ratios per policy, which stay off the shared-scale headline chart |
 | `GET /api/views/ladders` | `product` | `LaddersView` with recorded cases, shock points, and paired analytics by measure |
 | `GET /api/views/movement` | `product, run_a, run_b` | `MovementView` with ordered evidence steps and residual evidence by basis |
 | `GET /api/capabilities` | | `CapabilityMatrix` |
