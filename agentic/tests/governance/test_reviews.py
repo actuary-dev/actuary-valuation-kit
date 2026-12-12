@@ -85,7 +85,7 @@ def test_a_reviewer_signs_off_an_answer_someone_else_asked() -> None:
 def test_only_the_reviewer_role_records_reviews(role: str) -> None:
     record = answer()
     with pytest.raises(ReviewRefused) as refused:
-        build_review(request(record), record, Principal(user_id="actuary-b", role=role))  # type: ignore[arg-type]
+        build_review(request(record), record, Principal(user_id="actuary-b", role=role))
     assert refused.value.code == "forbidden"
 
 

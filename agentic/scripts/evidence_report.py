@@ -22,6 +22,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from avk_agents.evals.review_evidence import REVIEWS, review_rows
+
 ROOT = Path(__file__).resolve().parents[1]
 REPORT = ROOT / "evals" / "reports" / "latest.json"
 EVIDENCE = ROOT / "evals" / "reports" / "test_evidence.json"
@@ -177,8 +179,14 @@ def table(heading: str, *rows: Row) -> str:
     return header + "".join("| " + " | ".join(row) + " |\n" for row in rows) + "\n"
 
 
-def render(report_text: str, evidence_text: str | None = None, git: Git = run_git) -> str:
+def render(
+    report_text: str,
+    evidence_text: str | None = None,
+    git: Git = run_git,
+    reviews_text: str | None = None,
+) -> str:
     """Summarise the report and identify missing release evidence (plan sections 11 and 14)."""
+    signoff, narrative = review_rows(reviews_text)  # WP14: evals/reports/reviews.json
     report = json.loads(report_text)
     evidence = json.loads(evidence_text) if evidence_text is not None else None
     metrics = report["metrics"]
@@ -228,7 +236,7 @@ The A6 count pools the tested AoC chains and shock ladders across the report's t
         traceability,
         rate(metrics, "gate_block_rate", "Audit gate blocks planted errors", 100),
         read_only_time(metrics),
-        ("Actuarial reviewer sign-off", "30 answers", "No sign-offs in report", PERSON),
+        signoff,
     )
     m2 = table(
         "M2 · On-demand runs",
@@ -289,12 +297,7 @@ The A6 count pools the tested AoC chains and shock ladders across the report's t
         ),
         rate(metrics, "false_premise_detection", "False-premise detection", 95),
         rate(metrics, "citation_validity", "Citation validity", 100),
-        (
-            "Narrative quality",
-            "Mean ≥ 4 of 5",
-            "Needs a model judge calibrated against reviewer scores; not run offline",
-            PERSON,
-        ),
+        narrative,
         (
             "Pairwise narrative quality",
             "No regression",
@@ -311,7 +314,9 @@ cancellation and hard timeout (run under the engine lock), the
 [redaction](../tests/governance/test_redaction.py) tests for redaction before export.
 Exported-trace privacy scans every span the evaluation exported through the redacting pipeline
 into memory. Cold compiles come from the kernel cache state the engine worker logs at each run
-start (`job-logs/kernel-cache.jsonl`).
+start (`job-logs/kernel-cache.jsonl`). The reviewer sign-off and narrative quality rows read
+the [exported reviews](../evals/reports/reviews.json) (`scripts/export_reviews.py`): current
+reviews by a reviewer who is not the answer's requester.
 """
     return header + m1 + m2 + m3 + thresholds + notes
 
@@ -321,11 +326,13 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--report", type=Path, default=REPORT)
     parser.add_argument("--evidence", type=Path, default=EVIDENCE)
+    parser.add_argument("--reviews", type=Path, default=REVIEWS)
     parser.add_argument("--out", type=Path, default=DOCUMENT)
     parser.add_argument("--check", action="store_true", help="fail if the document is stale")
     args = parser.parse_args(argv)
     evidence = args.evidence.read_text(encoding="utf-8") if args.evidence.is_file() else None
-    text = render(args.report.read_text(encoding="utf-8"), evidence)
+    reviews = args.reviews.read_text(encoding="utf-8") if args.reviews.is_file() else None
+    text = render(args.report.read_text(encoding="utf-8"), evidence, reviews_text=reviews)
     if args.check:
         if not args.out.is_file() or args.out.read_text(encoding="utf-8") != text:
             print(

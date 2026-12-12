@@ -28,6 +28,7 @@ from avk_agents.schemas.provenance import canonical_json, sha256_hex
 from avk_agents.schemas.review import ReviewRecord, ReviewRequest
 from avk_agents.schemas.tools import Principal
 
+from .ledger_store import DuckDBLedger
 from .pseudonymise import _key
 from .redaction import scrub_text
 
@@ -164,6 +165,35 @@ class InMemoryReviewStore:
 
 def _row_hash(seq: int, review_id: str, answer_id: str, payload: str, previous: str) -> str:
     return sha256_hex(canonical_json(["reviews", seq, review_id, answer_id, payload, previous]))
+
+
+class WorkspaceBusy(Exception):
+    """Another process (usually `avk-agents serve`) holds the workspace's DuckDB files."""
+
+
+def workspace_records(
+    settings: Settings,
+) -> tuple[tuple[ReviewRecord, ...], tuple[AnswerRecord, ...]]:
+    """Every review and released answer of a workspace, for the export scripts (plan §14).
+
+    DuckDB lets one process open a file for writing, so stop the service for this home first.
+    """
+    try:
+        answers: tuple[AnswerRecord, ...] = ()
+        if settings.ledger_db.is_file():
+            with DuckDBLedger(settings.ledger_db) as ledger:
+                answers = ledger.answers()
+        reviews: tuple[ReviewRecord, ...] = ()
+        if reviews_path(settings).is_file():
+            with DuckDBReviewStore(reviews_path(settings), read_only=True) as store:
+                if not store.verify_chain():
+                    raise ValueError(f"{reviews_path(settings)} fails its hash chain")
+                reviews = store.reviews()
+    except duckdb.IOException as exc:
+        raise WorkspaceBusy(
+            f"{settings.home} is in use. Stop `avk-agents serve` for this home and run again."
+        ) from exc
+    return reviews, answers
 
 
 class DuckDBReviewStore:
