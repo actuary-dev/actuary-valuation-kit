@@ -17,6 +17,7 @@ where they are recorded; the offline models record none.
 Cold compiles: the engine worker logs the kernel cache state of every run it starts
 (`jobs.warmup.log_kernel_cache`, `<home>/job-logs/kernel-cache.jsonl`). A run that started on a
 cache miss compiled its kernel cold; the count that matters is the misses inside business hours.
+An evaluation with no run started inside business hours gives no verdict.
 """
 
 from __future__ import annotations
@@ -96,11 +97,14 @@ def cold_compiles(homes: Iterable[Path], since: datetime, hours: tuple[int, int]
     ]
     misses = [e for e in entries if e.get("cache") == "miss"]
     unknown = [e for e in entries if e.get("cache") not in ("hit", "miss")]
-    inside = [e for e in misses if in_business_hours(datetime.fromisoformat(str(e["at"])), hours)]
-    met = None if not entries or unknown else not inside
+    during = [e for e in entries if in_business_hours(datetime.fromisoformat(str(e["at"])), hours)]
+    inside = [e for e in during if e.get("cache") == "miss"]
+    # No verdict without a run started in business hours: nothing could have compiled cold then.
+    met = None if not during or unknown else not inside
     return {
         "metric": "cold_compiles",
         "observed": len(entries),
+        "observed_in_business_hours": len(during),
         "misses": len(misses),
         "unknown": len(unknown),
         "in_business_hours": len(inside),

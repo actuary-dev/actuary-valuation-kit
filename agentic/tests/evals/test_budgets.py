@@ -150,9 +150,14 @@ def test_cold_compiles_count_the_misses_inside_business_hours(tmp_path: Path) ->
     since = datetime(2026, 12, 9, 8, tzinfo=IST)
     found = cold_compiles(homes, since, (9, 18))
     assert (found["observed"], found["misses"], found["in_business_hours"]) == (3, 2, 1)
-    assert found["met"] is False
+    assert found["observed_in_business_hours"] == 2 and found["met"] is False
+    # Since 11:00 Wednesday: the hit at 12:00 is the one run in business hours, and it was warm.
     later = cold_compiles(homes, datetime(2026, 12, 9, 11, tzinfo=IST), (9, 18))
     assert (later["observed"], later["in_business_hours"], later["met"]) == (2, 0, True)
+    # Since Thursday: only the Saturday miss, so no run started in business hours: no verdict.
+    weekend = cold_compiles(homes, datetime(2026, 12, 10, tzinfo=IST), (9, 18))
+    assert (weekend["observed"], weekend["observed_in_business_hours"]) == (1, 0)
+    assert weekend["met"] is None
     assert cold_compiles(homes, datetime(2026, 12, 13, tzinfo=IST), (9, 18))["met"] is None
 
 
