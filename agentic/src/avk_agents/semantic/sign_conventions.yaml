@@ -136,3 +136,21 @@ account_movement:
     withdrawals and the accounts of exiting lives.
   expected: nonnegative
   additive: true
+be_pv_cashflow:
+  explanation: >-
+    A signed present value of cashflows on the best-estimate basis. The cashflow sign can
+    differ from the sign of the held reserve.
+  expected: any
+  additive: true
+reinsurance_asset:
+  explanation: >-
+    Discounted reinsurance recoveries less reinsurance premiums. A positive amount is an
+    asset and reduces net technical provisions.
+  expected: any
+  additive: true
+reserve_floor_input:
+  explanation: >-
+    A nonnegative floor candidate used in comparisons per policy. The aggregate is the sum
+    of those candidates. Its contribution to the reserve depends on which floor binds.
+  expected: nonnegative
+  additive: true

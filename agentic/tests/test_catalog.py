@@ -24,7 +24,10 @@ from avk_agents.catalog.ingest import (
     read_table,
 )
 from avk_agents.catalog.run_store import RunStore, file_sha256
+from avk_agents.config import Settings
+from avk_agents.mcp_servers.actuarial_data.service import ActuarialDataService
 from avk_agents.schemas.provenance import RunRef
+from avk_agents.schemas.tools import Principal, ToolError
 from tests.conftest import MANIFEST, REPOSITORY, SAVED, SavedStore
 
 FAKE_BUILD = EngineBuild(
@@ -320,6 +323,37 @@ def test_engine_run_ingest(tmp_path: Path) -> None:
     )
     rows = Catalog(store).query("SELECT product, identity FROM run_kernels ORDER BY product")
     assert rows.rows() == [("TERM", "c" * 64)]
+
+
+def test_long_form_provisions_measure_filters_item_and_total_rows(tmp_path: Path) -> None:
+    """Plan 6.2. The two term group margins are 12 + 8 = 20. Exclude the All row and BEL."""
+    _, output = _engine_folder(tmp_path)
+    record_path = output / "run_record.json"
+    record = json.loads(record_path.read_text(encoding="utf-8"))
+    record["settings"]["Run_Type"] = "TechnicalProvisions"
+    record_path.write_text(json.dumps(record), encoding="utf-8")
+    (output / "technical_provisions.csv").write_text(
+        "Basis_Version,Currency,As_Of,Capital_Pooling,Product,Group,Policies,Item,Amount\n"
+        "illustrative,INR,2025-12-31,group,TERM,A,1,risk_margin,12\n"
+        "illustrative,INR,2025-12-31,group,TERM,B,1,risk_margin,8\n"
+        "illustrative,INR,2025-12-31,group,All,Total,2,risk_margin,20\n"
+        "illustrative,INR,2025-12-31,group,TERM,A,1,gross_best_estimate,70\n",
+        encoding="utf-8",
+    )
+    principal = Principal(user_id="reader", products=("TERM",))
+    settings = Settings(tmp_path / "home", REPOSITORY, principal, "offline")
+    service = ActuarialDataService(settings, principal)
+    ref = ingest_run(service.store, output, FAKE_BUILD, purpose="Test", catalog=service.catalog)
+    key = "sii.risk_margin"
+    result = service.get_measure(ref.run_id, key)
+    assert isinstance(result, list), result
+    (item,) = result
+    assert item.value == 20 and item.filters["Item"] == "risk_margin"
+    grouped = service.get_measure(ref.run_id, key, group_by=["Group"])
+    assert isinstance(grouped, list), grouped
+    assert {item.filters["Group"]: item.value for item in grouped} == {"A": 12, "B": 8}
+    conflict = service.get_measure(ref.run_id, key, filters={"Item": "gross_best_estimate"})
+    assert isinstance(conflict, ToolError)
 
 
 def test_engine_run_identity_ignores_location_but_not_content(tmp_path: Path) -> None:

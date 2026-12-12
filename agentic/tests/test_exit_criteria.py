@@ -41,7 +41,11 @@ NEW_MEASURES = sorted(
     for key, m in load().measures.items()
     if m.products != "any" and set(m.products) & set(NEW_PRODUCTS)
 )
-IDENTITIES = sorted(key for key, m in load().measures.items() if m.identity)
+IDENTITIES = sorted(
+    key
+    for key, m in load().measures.items()
+    if m.identity and m.run_types != ("TechnicalProvisions",)
+)
 
 
 @pytest.fixture(scope="module")
