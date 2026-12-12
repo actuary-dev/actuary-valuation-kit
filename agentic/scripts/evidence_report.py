@@ -101,7 +101,8 @@ def class_rows(metrics: dict[str, Any]) -> list[Row]:
         if type(median) not in (int, float) or type(count) is not int or count <= 0:
             rows.append((label, threshold, "No answers in this class", "Fail (unverified)"))
             continue
-        measured = f"{median:.1f} s median ({count} {row.get('target')} answers)"
+        answers = "answer" if count == 1 else "answers"
+        measured = f"{median:.1f} s median ({count} {row.get('target')} {answers})"
         used = row.get("median_model_tokens")
         measured += (
             f"; {used:,} tokens" if type(used) is int else "; tokens not recorded (offline models)"
