@@ -3,8 +3,9 @@ import { HttpError, type AgentApi } from "@/api/client";
 import { wait } from "@/api/events";
 import { mayDecide } from "@/api/roles";
 import type {
-  AnswerRecord, Appendix, ComparisonResult, EvidenceItem, Identity, JobView, Measure,
-  Passage, PendingInterrupt, Run, RunDescription, ServiceInfo, ThreadEvent, ThreadView, Waterfall,
+  AnswerRecord, Appendix, BasesView, ComparisonResult, EvidenceItem, ExplorerPair, Identity, JobView,
+  LaddersView, Measure, MovementView, Passage, PendingInterrupt, Run, RunDescription, ServiceInfo,
+  ThreadEvent, ThreadView, Waterfall,
 } from "@/api/types";
 import catalogue from "./fixtures/catalogue.json";
 import passages from "./fixtures/passages.json";
@@ -18,6 +19,24 @@ const catalog = catalogue as Catalogue;
 const seeds = recordings as unknown as {
   threads: ThreadView[]; events: Record<string, ThreadEvent[]>;
 };
+interface ViewRecordings {
+  bases: BasesView[]; ladders: LaddersView[]; movement: MovementView[];
+}
+const viewsFile = import.meta.glob<ViewRecordings>("./fixtures/views.json", { eager: true, import: "default" });
+const explorer = viewsFile["./fixtures/views.json"];
+const isPair = (left: ExplorerPair, right: ExplorerPair) =>
+  left.product === right.product && left.run_a === right.run_a && left.run_b === right.run_b;
+
+const viewEvidence = new Map<string, EvidenceItem>();
+function indexEvidence(value: unknown) {
+  if (!value || typeof value !== "object") return;
+  if ("evidence_id" in value && typeof value.evidence_id === "string" && "provenance" in value) {
+    viewEvidence.set(value.evidence_id, value as EvidenceItem);
+    return;
+  }
+  Object.values(value).forEach(indexEvidence);
+}
+indexEvidence(explorer);
 export const suggestions: readonly string[] = recordings.suggestions;
 
 
@@ -50,9 +69,10 @@ export function createDemoStore() {
   }
   for (const view of seeds.threads) remember(structuredClone(view));
 
-  function addEvent(id: string, kind: ThreadEvent["kind"], message: string) {
+  function addEvent(id: string, kind: ThreadEvent["kind"], message: string,
+    detail: Pick<ThreadEvent, "node" | "payload"> = {}) {
     const events = timelines.get(id) ?? [];
-    events.push({ seq: (events.at(-1)?.seq ?? 0) + 1, thread_id: id, at: new Date().toISOString(), kind, message });
+    events.push({ ...detail, seq: (events.at(-1)?.seq ?? 0) + 1, thread_id: id, at: new Date().toISOString(), kind, message });
     timelines.set(id, events);
   }
 
@@ -91,13 +111,15 @@ export function createDemoStore() {
         addEvent(id, "status", "Question received");
         const review = request.tags?.includes("external") && source?.summary.status === "answered";
         const replay = source ? seeds.events[source.summary.thread_id].filter((event) =>
-          !review || event.kind !== "answer") : [];
+          event.message !== "Question received" && event.kind !== "answer") : [];
         let offset = 0;
         function advance() {
           const next = replay[offset++];
           if (next) {
             if (next.kind === "plan" && source?.plan) views.set(id, { summary, plan: source.plan });
-            addEvent(id, next.kind, next.message);
+            const payload = review && ["finding", "draft", "interrupt"].includes(next.kind)
+              ? { kind: next.payload?.kind ?? null } : next.payload;
+            addEvent(id, next.kind, next.message, { node: next.node, payload });
             // Recorded runs log dozens of events: replay them within about two seconds.
             setTimeout(advance, Math.min(180, 2000 / replay.length));
             return;
@@ -112,7 +134,7 @@ export function createDemoStore() {
             ...finished, summary: { ...summary, status: source?.summary.status ?? "insufficient_evidence",
               verdict, updated_at: new Date().toISOString() },
             answer: finished.answer ? { ...finished.answer, answer_id: `demo-${uuid()}`,
-              user_id: identity.user, thread_id: id } : null,
+              user_id: identity.user, thread_id: id, question: request.question, created_at: new Date().toISOString() } : null,
             pending: source?.pending?.map((item) => ({ ...item, interrupt_id: uuid(), thread_id: id })),
           };
           if (review && updated.answer) {
@@ -124,10 +146,13 @@ export function createDemoStore() {
             };
             remember({ ...updated, answer: null, pending: [item],
               summary: { ...updated.summary, status: "awaiting_human" } });
-            addEvent(id, "interrupt", item.title);
+            addEvent(id, "interrupt", item.title, { node: "release_gate", payload: { kind: item.kind } });
           } else {
             remember(updated);
-            addEvent(id, "status", "Thread updated");
+            if (updated.answer) addEvent(id, "answer", "Answer record available", {
+              node: "renderer", payload: { answer_id: updated.answer.answer_id, status: updated.answer.status },
+            });
+            addEvent(id, "status", "Thread updated", { payload: { status: updated.summary.status } });
           }
         }
         setTimeout(advance, 180);
@@ -152,7 +177,7 @@ export function createDemoStore() {
       resume: async (id, request) => {
         const view = current(id);
         const item = notFound(view.pending?.find((entry) => entry.interrupt_id === request.interrupt_id), "Decision");
-        if (!mayDecide(identity, item)) throw new HttpError(403, "This role cannot make the decision.");
+        if (!mayDecide(identity, item, view.summary.user_id)) throw new HttpError(403, "This role cannot make the decision.");
         if (!item.allowed_decisions.includes(request.decision)) throw new HttpError(422, "That decision is unavailable.");
         if (request.decision === "choice" && typeof request.value?.choice !== "string") {
           throw new HttpError(422, "Select or enter a scope.");
@@ -177,14 +202,16 @@ export function createDemoStore() {
             : "The demo saved your decision. A live service is needed to continue this workflow.");
         remember({ ...decisionView, answer, audit: answer.audit, evidence: released?.evidence ?? [] });
         addEvent(id, "status", `Decision recorded · ${request.decision.replaceAll("_", " ")}`);
-        addEvent(id, "answer", "Answer record available");
+        addEvent(id, "answer", "Answer record available", {
+          node: "renderer", payload: { answer_id: answer.answer_id, status },
+        });
         return summary;
       },
       answers: async () => answers(),
       answer: async (id) => notFound(answers().find((answer) => answer.answer_id === id), "Answer"),
       evidence: async (thread, id) => {
-        current(thread);
-        const item = notFound(ledger.get(thread)?.get(id), "Evidence");
+        if (thread) current(thread);
+        const item = notFound(thread ? ledger.get(thread)?.get(id) : viewEvidence.get(id), "Evidence");
         const appendix: Appendix = answers().filter((answer) => answer.thread_id === thread)
           .flatMap((answer) => answer.appendix).find((entry) => entry.evidence_id === id) ?? {
           evidence_id: id, label: item.label, formatted: "", run_ids: item.provenance.run_ids,
@@ -224,6 +251,9 @@ export function createDemoStore() {
       },
       measures: async (product) => catalog.measures.filter((measure) => !product ||
         measure.product === product || measure.products === "any" || measure.products?.includes(product)),
+      bases: async (pair) => explorer?.bases.find((view) => isPair(view, pair)) ?? null,
+      ladders: async (product) => explorer?.ladders.find((view) => view.product === product) ?? null,
+      movement: async (pair) => explorer?.movement.find((view) => isPair(view, pair)) ?? null,
       capabilities: async () => catalog.info.capabilities!,
       jobs: async () => catalog.jobs,
       search: async ({ q, scope, product }) => (passages as Passage[]).filter((passage) => {

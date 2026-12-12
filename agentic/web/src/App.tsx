@@ -10,6 +10,7 @@ import { titleCase } from "@/lib/format";
 import { href, useRoute, type Page } from "@/route";
 import { usePreferences } from "@/state";
 import { Workspace } from "@/screens/Workspace";
+import { Explore } from "@/screens/Explore";
 import { Approvals } from "@/screens/Approvals";
 import { AuditScreen, Records } from "@/screens/Records";
 import { Runs, Measures } from "@/screens/Runs";
@@ -18,6 +19,7 @@ import { About, Capabilities, Jobs, Methodology } from "@/screens/Reference";
 const nav = [
   { title: "Workspace", items: [
     { id: "ask", label: "Ask & threads", icon: MessageSquareText, screen: Workspace },
+    { id: "explore", label: "Results explorer", icon: ChartNoAxesCombined, screen: Explore },
     { id: "approvals", label: "Approvals", icon: ClipboardCheck, screen: Approvals },
     { id: "audit", label: "Audit reports", icon: ShieldCheck, screen: AuditScreen },
     { id: "records", label: "Evidence records", icon: Files, screen: Records },

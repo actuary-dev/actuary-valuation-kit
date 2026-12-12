@@ -78,6 +78,20 @@ test("the file replays Q1–Q3 without network requests or browser errors", asyn
   assertQuiet();
 });
 
+test("the results explorer runs inside the single file without network requests", async ({ page }) => {
+  const assertQuiet = monitor(page);
+  await page.goto(showcase.href);
+  await page.getByRole("link", { name: "Results explorer" }).click();
+  await page.getByRole("button", { name: /primary driver behind the increased reserves/ }).click();
+  await page.getByRole("button", { name: "Ask", exact: true }).click();
+  await expect(page.getByLabel("Orchestration")).toContainText("Pass");
+  await page.getByRole("button", { name: "Movement", exact: true }).click();
+  await expect(page.getByLabel("Aligned movement charts")).toBeVisible();
+  await page.locator(".explorer-conversation button.evidence-chip").first().click();
+  await expect(page.getByRole("dialog")).toContainText("Engine build");
+  assertQuiet();
+});
+
 for (const theme of ["light", "dark"] as const) {
   test(`${theme} is readable in a sandbox and the host theme takes priority`, async ({ page }) => {
     const assertQuiet = monitor(page);

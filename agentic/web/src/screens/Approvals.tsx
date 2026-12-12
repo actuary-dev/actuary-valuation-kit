@@ -21,13 +21,16 @@ const actions: Record<Decision, string> = {
 const kinds = {
   clarify_scope: "Scope clarification", approve_compute: "Compute approval",
   approve_override: "Assumption override", release_answer: "Answer release",
+  job_running: "Job running",
 };
 function object(value: unknown): Fields | undefined {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Fields : undefined;
 }
 function string(value: Json | undefined) { return typeof value === "string" ? value : undefined; }
 
-function ApprovalCard({ item, highlighted }: { item: PendingInterrupt; highlighted: boolean }) {
+export function ApprovalCard({ item, highlighted, owner, inline = false }: {
+  item: PendingInterrupt; highlighted: boolean; owner?: string; inline?: boolean;
+}) {
   const { api, identity } = useApi();
   const queryClient = useQueryClient();
   const { payload, kind } = item;
@@ -51,7 +54,7 @@ function ApprovalCard({ item, highlighted }: { item: PendingInterrupt; highlight
   const [validation, setValidation] = useState<string>();
   const cost = object(payload.cost_estimate ?? payload.estimate ?? payload.cost);
   const audit = object(payload.audit_report ?? payload.audit);
-  const canDecide = mayDecide(identity, item);
+  const canDecide = mayDecide(identity, item, owner);
   const outcome = useMutation({
     mutationFn: ({ decision, value }: { decision: Decision; value: Fields }) => api.resume(item.thread_id,
       { interrupt_id: item.interrupt_id, decision, value, note: note.trim() || null }),
@@ -86,7 +89,7 @@ function ApprovalCard({ item, highlighted }: { item: PendingInterrupt; highlight
   return <Panel className={`approval-card ${highlighted ? "selected-card" : ""}`}>
     <div className="section-heading"><div className="line"><Chip tone="warning">{kinds[kind]}</Chip>
       <Chip>{titleCase(kind === "approve_override" ? "reviewer" : item.required_role ?? "requester")}</Chip></div>
-      <a className="text-link" href={href("ask", item.thread_id)}>Thread <ArrowUpRight size={14} /></a></div>
+      {!inline && <a className="text-link" href={href("ask", item.thread_id)}>Thread <ArrowUpRight size={14} /></a>}</div>
     <h2>{item.title}</h2>
     <div className="muted">{dateTime(item.created_at)}</div>
     {kind === "clarify_scope" && <fieldset className="choice-list" disabled={!canDecide}>
@@ -130,7 +133,9 @@ function ApprovalCard({ item, highlighted }: { item: PendingInterrupt; highlight
       {!audit && <DataBlock value={payload} />}
     </div>}
     {!canDecide ? <Notice><ShieldAlert size={17} />{kind === "approve_override" || item.required_role === "reviewer"
-      ? "Switch to the reviewer role to make this decision." : "Switch to a requester or reviewer to make this decision."}</Notice> :
+      ? (inline ? "A reviewer or admin can decide." : "Switch to the reviewer role to make this decision.")
+      : (inline ? "The person who asked, a reviewer or an admin can decide."
+        : "Switch to a requester or reviewer to make this decision.")}</Notice> :
       <form className="stack" onSubmit={(event) => event.preventDefault()}>
         {edit && <Field label="Edited run spec (JSON)"><textarea className="input mono" rows={8} value={specText}
           onChange={(event) => setSpecText(event.target.value)} /></Field>}

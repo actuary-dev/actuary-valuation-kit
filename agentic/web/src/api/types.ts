@@ -62,7 +62,7 @@ export interface AuditReport {
   verdict: Verdict; checks: AuditCheck[]; caveats?: string[]; attempt?: number; render_sha256?: string | null;
 }
 export type Decision = "approve" | "edit" | "reject" | "release" | "return_for_rework" | "choice";
-export type InterruptKind = "clarify_scope" | "approve_compute" | "approve_override" | "release_answer";
+export type InterruptKind = "clarify_scope" | "approve_compute" | "approve_override" | "release_answer" | "job_running";
 export interface ApprovalRecord {
   interrupt: InterruptKind; decision: Decision; decided_by: string; role: string; decided_at: string;
   spec_sha256?: string | null; approval_token?: string | null; note?: string | null;
@@ -119,6 +119,7 @@ export interface EngineRun extends RunBase {
   engine_commit: string | null; kernel_identities: Record<string, string>; spec_sha256: string;
   config_sha256: string; assumption_set_id: string | null; inputs: InputDigest[]; stresses: string[];
   purpose: string; parent_run_ids?: string[]; created_at: string;
+  template_id?: string | null; template_lineage?: string | null;
 }
 export interface SavedRun extends RunBase {
   kind: "saved_reference"; mode: string; source: string; reference: string;
@@ -167,3 +168,31 @@ export interface CostEstimate {
   estimated_seconds: number; cold_compile_risk: boolean;
   requires_approval_by: "none" | "requester" | "reviewer"; basis: string;
 }
+
+export interface ExplorerPair { product: string; run_a: string; run_b: string }
+export interface BasisRow {
+  basis: string; measure: string; label: string; column: string | null;
+  opening: EvidenceItem | null; closing: EvidenceItem | null; movement: EvidenceItem | null;
+  percentage: EvidenceItem | null; note: string | null;
+}
+export interface BasesView extends ExplorerPair { rows: BasisRow[] }
+export interface ShockPoint { case: string; shock: number | null; run_id: string; change: EvidenceItem }
+export interface SensitivityPair {
+  size: number; up: EvidenceItem; down: EvidenceItem; ratio: EvidenceItem | null;
+  convexity: EvidenceItem | null; duration: EvidenceItem | null;
+}
+export interface SensitivitySeries {
+  basis: string; measure: string; label: string; column: string | null; base: EvidenceItem;
+  points: ShockPoint[]; pairs: SensitivityPair[];
+}
+export interface Ladder {
+  id: string; label: string; risk: string; mode: "additive" | "multiplicative" | "categorical";
+  series: SensitivitySeries[];
+}
+export interface LaddersView { product: string; ladders: Ladder[] }
+export interface MovementStep { name: string; evidence: EvidenceItem; column?: string | null }
+export interface MovementBridge {
+  basis: string; measure: string; label: string; steps: MovementStep[];
+  residual: EvidenceItem | null; closes: boolean | null;
+}
+export interface MovementView extends ExplorerPair { bridges: MovementBridge[] }

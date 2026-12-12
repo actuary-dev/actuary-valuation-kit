@@ -6,6 +6,7 @@ import type { Identity } from "./types";
 
 type DemoStore = ReturnType<typeof import("@/mocks/backend").createDemoStore>;
 let demo: Promise<DemoStore> | undefined;
+let usingDemo = false;
 function demoClient(identity: Identity) {
   demo ??= import("@/mocks/backend").then((module) => module.createDemoStore());
   return demo.then((store) => store.client(identity));
@@ -17,8 +18,12 @@ export function useConnection() {
   return useQuery({
     queryKey: ["connection", identity.user, identity.role],
     queryFn: async () => {
-      if (import.meta.env.MODE === "showcase") return { mode: "demo" as const, api: await demoClient(identity) };
-      return selectBackend(createHttpClient(identity), () => demoClient(identity), import.meta.env.VITE_MOCK === "1");
+      if (usingDemo || import.meta.env.MODE === "showcase" || import.meta.env.VITE_MOCK === "1") {
+        return { mode: "demo" as const, api: await demoClient(identity) };
+      }
+      const connection = await selectBackend(createHttpClient(identity), () => demoClient(identity), false);
+      usingDemo = connection.mode === "demo";
+      return connection;
     },
     staleTime: Infinity,
     retry: false,

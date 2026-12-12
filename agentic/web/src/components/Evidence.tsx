@@ -10,8 +10,9 @@ import { dateTime, formatValue, titleCase } from "@/lib/format";
 import { JsonExport } from "./JsonExport";
 import { Chip, DataBlock, Details, Drawer, ErrorMessage, Hint, Table, Waiting, preserveFocus } from "./ui";
 
-export function EvidenceDrawer({ selected, onClose }: {
-  selected: { thread?: string; id: string; item?: EvidenceItem } | null; onClose: () => void;
+export function EvidenceDrawer({ selected, onClose, actions }: {
+  selected: { thread?: string; id: string; item?: EvidenceItem; column?: string | null } | null;
+  onClose: () => void; actions?: (item: EvidenceItem) => ReactNode;
 }) {
   const { api, identity, mode } = useApi();
   const evidence = useApiQuery(["evidence", selected?.thread, selected?.id], (client) =>
@@ -28,23 +29,27 @@ export function EvidenceDrawer({ selected, onClose }: {
   const refs = useQueries({
     queries: runs.map(({ data: run }) => {
       const product = run?.products.length === 1 ? run.products[0] : undefined;
-      const filters = { product, run_type: run?.run_type, kind: "engine_run" as const,
+      const filters = { product, run_type: run?.run_type, kind: "engine_run" as const, limit: 500,
         valuation_date_from: run?.valuation_date ?? undefined, valuation_date_to: run?.valuation_date ?? undefined };
       return {
         queryKey: [mode, identity.user, identity.role, "runs", filters],
         queryFn: () => api.runs(filters),
-        enabled: run?.kind === "engine_run",
+        enabled: run?.kind !== "saved_reference",
       };
     }),
   });
+  const column = selected?.column ?? [...new Set(runs.flatMap(({ data: run }) =>
+    run?.tables.flatMap((table) => table.columns.filter((entry) =>
+      item?.measure && entry.measures?.includes(item.measure)).map((entry) => entry.name)) ?? []))].join(", ");
   return <Drawer open={Boolean(selected)} onClose={onClose} title={item?.label ?? "Evidence provenance"}
     description={selected?.id ?? "Evidence details"}>
     {evidence.isFetching && !item && <Waiting />}
     <ErrorMessage error={evidence.error} />
     {item && provenance && <>
       <div className="drawer-figure">{appendix?.formatted || formatValue(item)}</div>
+      {actions?.(item)}
       <Details fields={[
-        ["Measure", item.measure], ["Basis", titleCase(item.basis ?? "none")],
+        ["Measure", item.measure], ["Column", column], ["Basis", titleCase(item.basis ?? "none")],
         ["Step", item.step], ["Unit", titleCase(item.unit)], ["Sign", item.sign_convention],
         ["Filters", Object.keys(item.filters ?? {}).length ? <DataBlock value={item.filters} /> : null],
         ["Value storage", item.shape === "vector" ? <DataBlock value={item.vector} /> : item.table_ref],
@@ -57,7 +62,7 @@ export function EvidenceDrawer({ selected, onClose }: {
         return <div className="inset stack" key={id}>
           <code>{id}</code>
           <Details fields={[
-            ["Template", typeof run?.settings?.template_id === "string" ? run.settings.template_id : null],
+            ["Template", engine?.template_id ?? (typeof run?.settings?.template_id === "string" ? run.settings.template_id : null)],
             ["Valuation date", run?.valuation_date ?? engine?.valuation_date],
             ["Assumption set", engine?.assumption_set_id ?? (typeof run?.settings?.assumption_set_id === "string" ? run.settings.assumption_set_id : null)],
             ["Engine version", engine?.engine_version],
@@ -124,8 +129,9 @@ function CitationDrawer({ source, onClose }: { source: string | null; onClose: (
 
 const noEvidence: EvidenceItem[] = [];
 
-function AnswerEvidenceChip({ row, thread, item, onSelect, children }: {
-  row: Appendix; thread: string; item?: EvidenceItem; onSelect: (item?: EvidenceItem) => void; children: ReactNode;
+function AnswerEvidenceChip({ row, thread, item, onSelect, children, active }: {
+  row: Appendix; thread: string; item?: EvidenceItem; onSelect: (item?: EvidenceItem) => void;
+  children: ReactNode; active?: boolean;
 }) {
   const [hovered, setHovered] = useState(false);
   const evidence = useApiQuery(["evidence", thread, row.evidence_id],
@@ -133,13 +139,18 @@ function AnswerEvidenceChip({ row, thread, item, onSelect, children }: {
   const result = item ?? evidence.data?.item;
   const tip = <><strong>{row.label}</strong><br />{row.run_ids.join(", ")}
     {result && <><br />{result.measure ?? "—"} · {result.basis ?? "none"} · step {result.step ?? "—"}</>}</>;
-  return <Hint text={tip} onOpenChange={setHovered}><button type="button" className="evidence-chip" onClick={(event) => {
+  return <Hint text={tip} onOpenChange={setHovered}><button type="button" className="evidence-chip"
+    data-figure-active={active || undefined} onClick={(event) => {
     preserveFocus(event.currentTarget);
     onSelect(result);
   }} aria-label={`${row.label}, ${String(children)}, open evidence`}>{children}<Fingerprint size={13} /></button></Hint>;
 }
 
-export function AnswerText({ record, evidence = noEvidence }: { record: AnswerRecord; evidence?: EvidenceItem[] }) {
+export function AnswerText({ record, evidence = noEvidence, onEvidence, activeEvidence }: {
+  record: AnswerRecord; evidence?: EvidenceItem[];
+  onEvidence?: (id: string, item?: EvidenceItem) => void;
+  activeEvidence?: (id: string, item?: EvidenceItem) => boolean;
+}) {
   const [selected, setSelected] = useState<{ thread: string; id: string; item?: EvidenceItem } | null>(null);
   const [citation, setCitation] = useState<string | null>(null);
   const { markdown } = linkAnswer(record);
@@ -150,7 +161,9 @@ export function AnswerText({ record, evidence = noEvidence }: { record: AnswerRe
           const id = href?.match(/^#evidence-(ev_[0-9a-f]{12})$/)?.[1];
           const row = record.appendix.find((entry) => entry.evidence_id === id);
           if (id && row) return <AnswerEvidenceChip row={row} thread={record.thread_id} item={index.get(id)}
-            onSelect={(item) => setSelected({ id, item, thread: record.thread_id })}>{children}</AnswerEvidenceChip>;
+            active={activeEvidence?.(id, index.get(id))}
+            onSelect={(item) => onEvidence ? onEvidence(id, item) :
+              setSelected({ id, item, thread: record.thread_id })}>{children}</AnswerEvidenceChip>;
           const marker = href?.match(/^#citation-(\d+)$/)?.[1];
           const source = marker ? record.citations[Number(marker) - 1] : undefined;
           if (source) return <Hint text={source}><button type="button" className="citation-link"
@@ -163,7 +176,7 @@ export function AnswerText({ record, evidence = noEvidence }: { record: AnswerRe
         img() { return null; },
         table({ children }) { return <Table label="Answer table">{children}</Table>; },
     };
-  }, [record, evidence]);
+  }, [record, evidence, onEvidence, activeEvidence]);
 
   return <>
     <div className="answer-markdown">

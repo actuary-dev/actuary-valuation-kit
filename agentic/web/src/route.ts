@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-export const pages = ["ask", "approvals", "audit", "records", "runs", "measures", "jobs", "methodology", "capabilities", "about"] as const;
+export const pages = ["ask", "explore", "approvals", "audit", "records", "runs", "measures", "jobs", "methodology", "capabilities", "about"] as const;
 export type Page = typeof pages[number];
 function subscribe(callback: () => void) {
   window.addEventListener("hashchange", callback);
