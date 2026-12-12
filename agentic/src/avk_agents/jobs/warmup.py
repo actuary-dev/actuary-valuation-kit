@@ -12,6 +12,12 @@ A cold UNIT_LINKED kernel costs minutes (plan section 2.4), so during business h
 (`Settings.business_hours`, Monday to Friday) a job that would compile one is refused unless
 the role allows it (`RoleLimits.allow_cold_compile`). `warm_products` compiles the valuation
 kernels under the engine lock, for a worker to run at start outside business hours.
+
+The worker also logs the kernel cache state of every run it starts (`log_kernel_cache`): one
+JSON line in `<home>/job-logs/kernel-cache.jsonl` with the local time, the job, the run, the
+product, the identity and `hit` (the cache holds the kernel's module), `miss` (the run compiles
+cold) or `unknown` (no cache folder is configured). The evaluation counts the misses inside
+business hours (plan section 11, M2).
 """
 
 from __future__ import annotations
@@ -23,6 +29,7 @@ from collections.abc import Iterable
 from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
+from typing import Any, Literal
 
 from avk.api import compile as compile_kernels
 
@@ -30,6 +37,7 @@ from avk_agents.config import Settings
 from avk_agents.jobs.lock import engine_lock
 
 WARM_FILE = "warm-kernels.json"
+KERNEL_LOG = "kernel-cache.jsonl"
 _WRITE = threading.Lock()
 
 
@@ -74,6 +82,52 @@ def record_warm(settings: Settings, kernel_identities: dict[str, str]) -> None:
         pending = path.with_suffix(".tmp")
         pending.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         os.replace(pending, path)
+
+
+def kernel_cache_state(settings: Settings, product: str) -> Literal["hit", "miss", "unknown"]:
+    """Whether the engine's kernel cache holds the product's valuation kernel now."""
+    identity = valuation_identity(product)
+    root = cache_root(settings)
+    if identity is None or root is None:
+        return "unknown"
+    return "hit" if (root / "kernels" / f"{product}-{identity[:16]}").is_dir() else "miss"
+
+
+def log_kernel_cache(
+    settings: Settings,
+    *,
+    job_id: str,
+    position: int,
+    run_id: str,
+    product: str,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Append the kernel cache state at a run's start to the workspace's job log."""
+    identity = valuation_identity(product)
+    entry: dict[str, Any] = {
+        "at": (now or datetime.now().astimezone()).isoformat(timespec="seconds"),
+        "job_id": job_id,
+        "position": position,
+        "run_id": run_id,
+        "product": product,
+        "identity": identity[:16] if identity else None,
+        "cache": kernel_cache_state(settings, product),
+    }
+    path = settings.home / "job-logs" / KERNEL_LOG
+    with _WRITE:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8", newline="\n") as log:
+            log.write(json.dumps(entry, sort_keys=True) + "\n")
+    return entry
+
+
+def kernel_cache_log(home: Path) -> list[dict[str, Any]]:
+    """The kernel cache states logged in a workspace, oldest first."""
+    path = home / "job-logs" / KERNEL_LOG
+    if not path.is_file():
+        return []
+    lines = path.read_text(encoding="utf-8").splitlines()
+    return [json.loads(line) for line in lines if line.strip()]
 
 
 def cold_products(settings: Settings, products: Iterable[str]) -> list[str]:

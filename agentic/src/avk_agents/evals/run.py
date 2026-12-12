@@ -4,10 +4,18 @@ thresholds (plan sections 11 and 14).
     avk-agents evals                            # the demo world only: deterministic, no engine
     avk-agents evals --target all               # also the demo workspace (avk-agents demo init)
     avk-agents evals --target all --planted-books   # also the planted-driver books (engine)
+    avk-agents evals --target all --planted-books --asymmetry-books   # and the asymmetry books
 
 The world target needs nothing but the package. The workspace target runs the offline graph
 against the real servers on the workspace `AVK_AGENTS_HOME` names; approved compute runs
-through its engine worker, one engine run at a time under the engine lock. The report goes to
+through its engine worker, one engine run at a time under the engine lock. The asymmetry books
+are stored under `<home>/asymmetry-books` (`scripts/build_asymmetry_books.py`) and checked
+against their recorded digests before Q3 is asked on each.
+
+Every run also traces its tool calls and examples through the redacting exporter into memory
+and scans the exported spans (`trace_privacy`), reports the median answer time of each question
+class against its budget (`cost_latency_by_class`) and counts the cold compiles the engine
+workers logged in business hours (`cold_compiles`). The report goes to
 `evals/reports/latest.json` (with `--out`, elsewhere); the exit code is 1 when a threshold is
 missed.
 """
@@ -27,8 +35,9 @@ from typing import Any
 from avk_agents.config import Settings
 
 from . import datasets
+from .budgets import class_costs, cold_compiles, job_log_homes, question_class
 from .datasets import EVALS, Example
-from .driver import ExampleRun, Session, requester_settings, world_session
+from .driver import TRACES, ExampleRun, Session, requester_settings, world_session
 from .evaluators import (
     Score,
     a6_reproduction,
@@ -44,6 +53,7 @@ from .evaluators import (
 )
 from .planted import answer_drafts, gate_cases
 from .probe import compute_probe
+from .traces import TraceRecorder, trace_privacy
 
 REPORT = EVALS / "reports" / "latest.json"
 
@@ -109,6 +119,7 @@ def _example_row(run: ExampleRun) -> dict[str, Any]:
         "id": run.example.id,
         "target": run.target,
         "kind": run.example.kind,
+        "class": question_class(run),
         "status": run.status,
         "verdict": run.view.summary.verdict,
         "seconds": round(run.seconds, 2),
@@ -167,6 +178,21 @@ def evaluate(
 def _table(metrics: dict[str, Any]) -> str:
     lines = [f"{'metric':32} {'result':>16} {'threshold':>10}  met"]
     for name, metric in metrics.items():
+        if name == "cost_latency_by_class":
+            for key, row in metric["classes"].items():
+                median = row["median_seconds"]
+                result = "n/a" if median is None else f"{median:.1f} s (n={row['count']})"
+                limit = (
+                    "-" if row["budget_seconds"] is None else f"<= {row['budget_seconds']:.0f} s"
+                )
+                met = {True: "yes", False: "NO", None: "-"}[row["met"]]
+                lines.append(f"{'class ' + key:32} {result:>16} {limit:>10}  {met}")
+            continue
+        if name == "cold_compiles":
+            result = f"{metric['in_business_hours']} of {metric['observed']} runs"
+            met = {True: "yes", False: "NO", None: "-"}[metric["met"]]
+            lines.append(f"{name:32} {result:>16} {'0':>10}  {met}")
+            continue
         if name == "median_read_only_seconds":
             median = metric["median"]
             result = "n/a" if median is None else f"{median:.1f} s (n={metric['count']})"
@@ -181,6 +207,18 @@ def _table(metrics: dict[str, Any]) -> str:
 
 
 async def _main(args: argparse.Namespace) -> dict[str, Any]:
+    started = datetime.now().astimezone()
+    recorder = TraceRecorder()
+    token = TRACES.set(recorder)  # every session from here traces into the recorder
+    try:
+        return await _evaluate(args, started, recorder)
+    finally:
+        TRACES.reset(token)
+
+
+async def _evaluate(
+    args: argparse.Namespace, started: datetime, recorder: TraceRecorder
+) -> dict[str, Any]:
     chosen = datasets.examples()
     if args.only:
         chosen = tuple(example for example in chosen if example.id in set(args.only))
@@ -200,17 +238,36 @@ async def _main(args: argparse.Namespace) -> dict[str, Any]:
         from .books import driver_accuracy
 
         _echo("planted-driver books (engine)")
-        score, book_runs = await driver_accuracy(settings, datasets.planted_books(), _echo)
+        score, planted = await driver_accuracy(settings, datasets.planted_books(), _echo)
         extra.append(score)
+        book_runs += planted
+    if args.asymmetry_books:
+        from .asymmetry import mechanism_accuracy
+
+        _echo("asymmetry books (engine)")
+        recall, precision, asymmetric = await mechanism_accuracy(
+            settings, datasets.asymmetry_books(), _echo
+        )
+        extra += [recall, precision]
+        book_runs += asymmetric
+    spans = recorder.spans()
+    _echo(f"exported trace: {len(spans)} spans scanned")
+    extra.append(trace_privacy(spans))
     limits = datasets.thresholds(args.thresholds)
-    metrics = evaluate([*runs, *book_runs], blocked, clean, limits, extra, probes)
+    every = [*runs, *book_runs]
+    metrics = evaluate(every, blocked, clean, limits, extra, probes)
+    metrics["cost_latency_by_class"] = class_costs(every, datasets.class_budgets(args.thresholds))
+    metrics["cold_compiles"] = cold_compiles(
+        job_log_homes(settings.home), started, datasets.business_hours(args.thresholds)
+    )
     return {
         "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "commit": _commit(settings),
         "target": args.target,
         "planted_books": bool(args.planted_books),
+        "asymmetry_books": bool(args.asymmetry_books),
         "metrics": metrics,
-        "examples": [_example_row(run) for run in [*runs, *book_runs]],
+        "examples": [_example_row(run) for run in every],
     }
 
 
@@ -219,6 +276,7 @@ def parser() -> argparse.ArgumentParser:
     parser.add_argument("--target", choices=("world", "workspace", "all"), default="world")
     parser.add_argument("--home", type=Path, default=None, help="the demo workspace")
     parser.add_argument("--planted-books", action="store_true")
+    parser.add_argument("--asymmetry-books", action="store_true")
     parser.add_argument("--only", action="append", default=[], help="an example id")
     parser.add_argument("--thresholds", type=Path, default=datasets.THRESHOLDS)
     parser.add_argument("--out", type=Path, default=REPORT)
