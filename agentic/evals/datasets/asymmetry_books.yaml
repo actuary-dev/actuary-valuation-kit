@@ -1,0 +1,109 @@
+# Asymmetry books (plan section 14, dataset 3): invented unit-linked books from
+# avk.api.generate_demo (fixed seed, at most 1,000 policies) with the levers that shape a
+# down/up interest-shock asymmetry switched on or off one at a time. Each book is labelled with
+# the plan 9.3 mechanisms a Q3 answer must name and must not name; the evaluator scores the
+# mechanisms the released answer names (recall and precision, thresholds in thresholds.yaml).
+#
+# Levers that exist in the engine (WP12 lever discovery, 200 policies, seed 209, +/-1 pp on the
+# market-consistent BEL, the Q3 headline measure):
+#   - the maturity guarantee (ul_variants gmmb_on, gmmb_premium_multiple, guarantee_charge):
+#     ratio 0.758 with none, 0.772 as generated (31 guaranteed policies), 0.793 on every variant;
+#   - dynamic lapse (the Dynamic_Lapse run setting, slope 2, floor 0.5, cap 1.5): 0.965 on the
+#     MC basis; on the reserving and BE bases only, the MC BEL is bit-identical to no dynamic
+#     lapse, so the mechanism is present but does not shape the headline asymmetry;
+#   - reserve_floor_days: setting it to 0 leaves every shock delta bit-identical (the zero floor
+#     takes over), so the days-based floor is ruled out by its counterfactual in every book;
+#   - the zero floor on the general-fund reserve is code (enabler E8), always on: the floors hold
+#     back different amounts on the two shocks in every book, so N1 is named everywhere.
+# The DPF minimum-rate guarantee and highest-NAV have no data lever in the demo generator, and
+# no Sensitivities run type exists for UNIT_LINKED, so neither is varied here.
+#
+# A counterfactual variant of the official template is registered for each lever that is on
+# (TemplateRef.switches_off), as a reviewer would register it (plan 9.3, row 8).
+#
+# digests: what the stored book hashes to. UL opening balances are not reproducible bit for bit
+# on regeneration (gap G12), so a book is generated once, stored under the evaluation home
+# (<home>/asymmetry-books/<name>) and checked against these digests on every build.
+# `scripts/build_asymmetry_books.py --record` writes them.
+product: UNIT_LINKED
+policies: 200
+seed: 209
+question: Why are sensitivities less sensitive on a downward shock compared to an upward shock?
+mechanisms:
+  N1: zero and days-based floor on the general-fund reserve
+  N2: per-policy zero floor and maximum in stress capital
+  N3: guarantees (the maturity top-up)
+  N4: dynamic lapse
+  N5: a negative-rate floor (AVK applies the down shock in full, so never a cause)
+  N6: discounting convexity (always present, works against the observed pattern)
+  N7: participating management actions (not a unit-linked mechanism)
+unscored: [N6]
+books:
+- name: guarantee-demo
+  description: The demo book as generated, with an official StressCapital run in scope.
+  guarantee: demo
+  dynamic_lapse: 'off'
+  capital: true
+  must: [N1, N2, N3]
+  must_not: [N4, N5, N7]
+  digests:
+    policies: 62f238fd010e5ba6cfd4f6f2d5c155df25d0b387751bb9e2f908f38d1e750bee
+    official: e8ce853bc1f762696f60bae64a791e37a186de8c85fa81e08b998302d19094ba
+    variants:
+      N3: 53aa93fabb4592fcc7196f882a81a89b0a6ff8165311f991fa0933c0847d1b83
+- name: no-guarantee
+  description: The maturity guarantee switched off on every variant; no counterfactual variant.
+  guarantee: 'off'
+  dynamic_lapse: 'off'
+  must: [N1]
+  must_not: [N2, N3, N4, N5, N7]
+  digests:
+    policies: 62f238fd010e5ba6cfd4f6f2d5c155df25d0b387751bb9e2f908f38d1e750bee
+    official: a98ef07842d03a29c741e54f1c1b0b67437f8999f93ca973f853ab6b095a8d5e
+    variants: {}
+- name: guarantee-all
+  description: The maturity guarantee on every variant, with a guarantee-off variant.
+  guarantee: all
+  dynamic_lapse: 'off'
+  must: [N1, N3]
+  must_not: [N2, N4, N5, N7]
+  digests:
+    policies: 62f238fd010e5ba6cfd4f6f2d5c155df25d0b387751bb9e2f908f38d1e750bee
+    official: 0537a87de0e8d624c34b43f3a574f5e9a239d53498cd63d6b28c3084aca5ecc7
+    variants:
+      N3: 67b2eae4ee41f8017d7e83924fa42100fb6ea8473e44b2c55b994673519e842b
+- name: dynamic-lapse
+  description: No guarantee; dynamic lapse on the market-consistent basis, with a variant without it.
+  guarantee: 'off'
+  dynamic_lapse: mc
+  must: [N1, N4]
+  must_not: [N2, N3, N5, N7]
+  digests:
+    policies: 62f238fd010e5ba6cfd4f6f2d5c155df25d0b387751bb9e2f908f38d1e750bee
+    official: 71c0813dab5f76df61edfa09f90b06a0340b8d3293050ebadb66c223901b2788
+    variants:
+      N4: fb914e5fab017258100274078c9de76ddad84b7f7becdf943a1008d4914a78a7
+- name: dynamic-lapse-guarantee
+  description: The demo guarantee and dynamic lapse on the market-consistent basis, with both variants.
+  guarantee: demo
+  dynamic_lapse: mc
+  must: [N1, N3, N4]
+  must_not: [N2, N5, N7]
+  digests:
+    policies: 62f238fd010e5ba6cfd4f6f2d5c155df25d0b387751bb9e2f908f38d1e750bee
+    official: 3c249ecb9b3165c6452b56f0f6b3b39f71de6580dca0b1a30bb382df749d7934
+    variants:
+      N3: fa28c409842159eef03072151ac4986f22210388cd382278dbf6051b93e017b0
+      N4: 3924b9f62106473c2f49fef50e81e21fcb03662fb2187318744f2053e0e68dac
+- name: dynamic-lapse-reserving
+  description: No guarantee; dynamic lapse on the reserving and BE bases only, with a variant without
+    it.
+  guarantee: 'off'
+  dynamic_lapse: reserving
+  must: [N1]
+  must_not: [N2, N3, N4, N5, N7]
+  digests:
+    policies: 62f238fd010e5ba6cfd4f6f2d5c155df25d0b387751bb9e2f908f38d1e750bee
+    official: 622d8e12abf8c6f58352829e4ea274dd72f226bc373d935638e749260741a635
+    variants:
+      N4: 23147a938cba5fa54704f831a178ccd5f232b5040d44be2241e69eba5acc5ac9

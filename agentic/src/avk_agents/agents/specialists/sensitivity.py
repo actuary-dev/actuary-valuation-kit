@@ -3,17 +3,22 @@
 - `asym.existing` (rows 1 and 2): official capital is one-sided by construction (N2); products
   with native cases read both directions from an existing Sensitivities run.
 - `asym.ladder` (rows 3 and 5): request a shock ladder, then read every measure at every point.
-- `asym.counterfactual` (rows 7 and 8): when the asymmetry is confirmed, a one-at-a-time
-  counterfactual ladder with the days-based floor switched off (reviewer approval).
+- `asym.counterfactual` (rows 7 and 8): when the asymmetry is confirmed, one-at-a-time
+  counterfactual ladders (reviewer approval): the days-based floor switched off (N1), and every
+  reviewer-registered template variant of the ladder's template that switches off a guarantee
+  (N3) or dynamic lapse (N4). A mechanism whose removal leaves the ratio within parity is listed
+  as ruled out; the others are named with their share `A_base - A_without`.
 """
 
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 
 from avk_agents.agents.evidence import analytic_one, scalar
 from avk_agents.agents.facts import REPRODUCTION, chain, lineage
 from avk_agents.agents.specialists.base import Work
+from avk_agents.agents.state import ComputeRequest
 from avk_agents.agents.text import cite
 from avk_agents.agents.text import placeholder as ph
 from avk_agents.analytics.tolerance import scale_of, within
@@ -42,7 +47,8 @@ async def base_template(work: Work, base_role: str = "base") -> str | None:
         if template.source_run_id and template.source_run_id == run_id:
             return template.template_id
     valuations = sorted(
-        (t for t in templates if t.run_type == "Valuation"), key=lambda t: t.valuation_date
+        (t for t in templates if t.run_type == "Valuation" and t.counterfactual_of is None),
+        key=lambda t: t.valuation_date,
     )
     return valuations[-1].template_id if valuations else None
 
@@ -246,6 +252,51 @@ def _official_closing(work: Work) -> str | None:
     )
 
 
+@dataclass(frozen=True)
+class Counterfactual:
+    """One mechanism switched off (plan 9.3, rows 7 and 8): the template the ladder starts
+    from, and the parameter overrides it applies."""
+
+    mechanism: str
+    template: str
+    overrides: dict[str, float]
+
+
+@dataclass(frozen=True)
+class Switch:
+    """How the answer names a mechanism it switched off."""
+
+    what: str  # "With {what} switched off, ..."
+    short: str  # "... {short} accounts for ..."
+    subject: str  # "... so {subject} does not drive the asymmetry ..."
+    topic: str  # the finding topic (its methodology citation follows the topic)
+
+
+# Candidate mechanisms a counterfactual can switch off (plan 9.3): N1 by the days-based floor
+# parameter, N3 and N4 by reviewer-registered template variants (`TemplateRef.switches_off`).
+SWITCHES: dict[str, Switch] = {
+    "N1": Switch("the days-based floor", "the floor", "the days-based floor parameter", "floor"),
+    "N3": Switch("the maturity guarantee", "the guarantee", "the maturity guarantee", "n3"),
+    "N4": Switch("dynamic lapse", "dynamic lapse", "dynamic lapse", "n4"),
+}
+
+
+async def counterfactuals(work: Work, template: str) -> list[Counterfactual]:
+    """The days-based floor on the template itself, then every registered variant of it."""
+    found = [Counterfactual("N1", template, {FLOOR_PARAMETER: 0.0})]
+    templates: list[TemplateRef] = await work.engine("list_templates", product=work.product)
+    for ref in sorted(templates, key=lambda t: (t.switches_off or "", t.template_id)):
+        if ref.counterfactual_of == template and ref.switches_off in SWITCHES:
+            if ref.switches_off != "N1":
+                found.append(Counterfactual(ref.switches_off, ref.template_id, {}))
+    return found
+
+
+def _mechanism(request: ComputeRequest) -> str:
+    switched = request.override_detail.get("switches_off")
+    return str(switched) if switched in SWITCHES else "N1"
+
+
 async def asym_counterfactual(work: Work) -> None:
     shock = work.task.inputs.get("shock", "interest")
     headline = work.task.expected_evidence[0]
@@ -266,46 +317,74 @@ async def asym_counterfactual(work: Work) -> None:
         if template is None:
             work.caveat("No valuation template was found for the counterfactual.")
             return
-        overrides = {FLOOR_PARAMETER: 0.0}
         magnitudes = COUNTERFACTUAL_INTEREST if shock == "interest" else COUNTERFACTUAL_FACTORS
-        request = ShockLadderRequest.model_validate(
-            {
-                "base": RunSpec.model_validate(
-                    {
-                        "template_id": template,
-                        "run_type": "Valuation",
-                        "product": work.product,
-                        "parameter_overrides": overrides,
-                    }
-                ),
-                "risk": shock,
-                "magnitudes": magnitudes,
-                "mode": "additive" if shock == "interest" else "multiplicative",
+        for planned in await counterfactuals(work, template):
+            request = ShockLadderRequest.model_validate(
+                {
+                    "base": RunSpec.model_validate(
+                        {
+                            "template_id": planned.template,
+                            "run_type": "Valuation",
+                            "product": work.product,
+                            "parameter_overrides": planned.overrides,
+                        }
+                    ),
+                    "risk": shock,
+                    "magnitudes": magnitudes,
+                    "mode": "additive" if shock == "interest" else "multiplicative",
+                }
+            )
+            detail: dict[str, object] = {
+                "parameter_overrides": planned.overrides,
+                "template_id": planned.template,
             }
-        )
-        await work.request_compute(
-            "submit_shock_ladder",
-            request,
-            f"Counterfactual {shock} ladder for {work.product} with the days-based floor off",
-            override_detail={"parameter_overrides": overrides, "template_id": template},
-        )
+            if planned.mechanism != "N1":
+                detail.update({"counterfactual_of": template, "switches_off": planned.mechanism})
+            await work.request_compute(
+                "submit_shock_ladder",
+                request,
+                f"Counterfactual {shock} ladder for {work.product} with "
+                f"{SWITCHES[planned.mechanism].what} off",
+                override_detail=detail,
+            )
         return
-    done = requests[-1]
+    floor_tested = False
+    for done in requests:
+        mechanism = _mechanism(done)
+        floor_tested = floor_tested or (mechanism == "N1" and done.status == "completed")
+        await _switched_off(work, done, mechanism, headline, ratio)
+    if floor_tested:
+        work.caveat(
+            "The counterfactual overrides a product parameter; the non-negativity floor itself "
+            "is code and cannot be switched off without an engine change."
+        )
+
+
+async def _switched_off(
+    work: Work,
+    done: ComputeRequest,
+    mechanism: str,
+    headline: str,
+    ratio: EvidenceItem | None,
+) -> None:
+    """One counterfactual ladder: the asymmetry ratio without the mechanism, and the
+    mechanism's one-at-a-time share `A_base - A_without` (plan 9.3, row 8)."""
+    switch = SWITCHES[mechanism]
     if done.status != "completed":
         work.caveat(
-            "The counterfactual was not approved, so the floor's share of the asymmetry is not "
-            "measured."
+            f"The counterfactual with {switch.what} off was not approved, so its share of the "
+            "asymmetry is not measured."
             if done.status == "rejected"
-            else f"The counterfactual did not complete ({done.status})."
+            else f"The counterfactual with {switch.what} off did not complete ({done.status})."
         )
         return
     runs = [str(ref["run_id"]) for ref in done.completed_runs]
     base, minus, plus = runs[0], runs[1], runs[-1]
     official = _official_closing(work)
     if official is not None:
-        # Materialised from the same template with one stated parameter override (A8).
+        # Materialised from the same template lineage with one stated switch (A8).
         work.fact(lineage([official, *runs]))
-    # Reviewer-approved override runs: they reproduce no official run, by design (A6).
+    # Reviewer-approved counterfactual runs: they reproduce no official run, by design (A6).
     work.fact({"counterfactual_run_ids": runs, "allowed_run_ids": runs})
     values: list[EvidenceItem] = []
     for run_id in (minus, plus):
@@ -335,32 +414,29 @@ async def asym_counterfactual(work: Work) -> None:
         evidence_ids=[ratio_without.evidence_id, ratio.evidence_id],
         params={},
     )
-    floor_share = scalar(analytic_one(share))
-    if floor_share is None or floor_share.value is None:
+    part = scalar(analytic_one(share))
+    if part is None or part.value is None:
         return
     scale = scale_of((ratio_without.value, ratio.value))
-    if within("value", floor_share.value, 0.0, scale, monetary=False):
-        statement = (
-            "Switching the days-based floor off leaves the asymmetry ratio within parity "
-            "tolerance of the original, so the days-based floor parameter does not drive the "
-            "asymmetry at the tested shocks."
+    if within("value", part.value, 0.0, scale, monetary=False):
+        work.finding(
+            f"Switching {switch.what} off leaves the asymmetry ratio within parity tolerance of "
+            f"the original, so {switch.subject} does not drive the asymmetry at the tested "
+            "shocks.",
+            items=(ratio_without, part, ratio),
+            kind="mechanism",
+            topic=switch.topic,
+            ruled_out=True,
         )
-    else:
-        statement = (
-            f"With the days-based floor switched off, the asymmetry ratio becomes "
-            f"{ph(ratio_without, 'ratio')}; switching only this mechanism, the floor accounts for "
-            f"{ph(floor_share, 'ratio')} of the ratio, and its interactions with other mechanisms "
-            "are not separated."
-        )
+        return
     work.finding(
-        statement,
-        items=(ratio_without, floor_share, ratio),
+        f"With {switch.what} switched off, the asymmetry ratio becomes "
+        f"{ph(ratio_without, 'ratio')}; switching only this mechanism, {switch.short} accounts "
+        f"for {ph(part, 'ratio')} of the ratio, and its interactions with other mechanisms "
+        "are not separated.",
+        items=(ratio_without, part, ratio),
         kind="mechanism",
-        topic="floor",
-    )
-    work.caveat(
-        "The counterfactual overrides a product parameter; the non-negativity floor itself is "
-        "code and cannot be switched off without an engine change."
+        topic=switch.topic,
     )
 
 

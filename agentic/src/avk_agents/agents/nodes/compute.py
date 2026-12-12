@@ -209,6 +209,9 @@ async def await_approval(state: AnalysisState, runtime: Runtime[AgentRuntime]) -
             )
         if decision == "edit":
             return await _edit(state, run, ctx, request, reply, kind, card_value)
+        # The issuance and the token-bearing resubmission follow a human decision on the card,
+        # so they are outside the question's tool-call budget (plan 8.4, like job polls); the
+        # specialist's own first submission, which created the request, was counted.
         approval: ApprovalRecord = await run.call(
             ctx,
             ENGINE,
@@ -218,6 +221,7 @@ async def await_approval(state: AnalysisState, runtime: Runtime[AgentRuntime]) -
                 "decision": "approve",
                 "note": reply["note"] or f"approved for task {request.task_id}",
             },
+            counted=False,
         )
         ticket: JobTicket = await run.call(
             ctx,
@@ -228,6 +232,7 @@ async def await_approval(state: AnalysisState, runtime: Runtime[AgentRuntime]) -
                 "purpose": request.purpose,
                 "approval_token": approval.approval_token,
             },
+            counted=False,
         )
     except BudgetExhausted:
         return run.update(

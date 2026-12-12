@@ -17,6 +17,8 @@ Two targets:
 A `RecordingGateway` logs every `submit_*` and `issue_approval` call with its arguments, its
 result and the principals it ran as: the job log the no-compute-without-approval evaluator
 reads. On the workspace the job queue itself is read before and after each example as well.
+While a `traces.TraceRecorder` is set in `TRACES`, every tool call and every example is also
+traced through the redacting exporter (WP12; plan sections 12 and 14, exported-trace privacy).
 """
 
 from __future__ import annotations
@@ -27,6 +29,7 @@ import tempfile
 import time
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -35,6 +38,7 @@ from pydantic import BaseModel, ValidationError
 
 from avk_agents.agents.facts import scope_fields
 from avk_agents.agents.fixtures.world import DemoWorld, WorldGateway, passage_id
+from avk_agents.agents.gateway import loggable
 from avk_agents.agents.nodes.answer import cited_runs
 from avk_agents.agents.offline.synthesiser import attach_citations
 from avk_agents.agents.state import current_findings
@@ -64,6 +68,10 @@ from avk_agents.service.wiring import (
 )
 
 from .datasets import Example, Expect, Target
+from .traces import TraceRecorder
+
+# The evaluation run's trace recorder; sessions created while it is set trace into it.
+TRACES: ContextVar[TraceRecorder | None] = ContextVar("avk_eval_traces", default=None)
 
 EVAL_REVIEWER = Principal(user_id="eval-reviewer", role="reviewer")
 EVAL_REQUESTER = Principal(user_id="demo-analyst", role="requester")
@@ -117,12 +125,22 @@ class ToolCall:
 class RecordingGateway:
     """A service gateway that logs `submit_*` and `issue_approval` calls (the job log)."""
 
-    def __init__(self, inner: ServiceGateway) -> None:
+    def __init__(self, inner: ServiceGateway, traces: TraceRecorder | None = None) -> None:
         self.inner = inner
         self.calls: list[ToolCall] = []
+        self.traces = traces
 
     async def call(self, server: str, tool: str, arguments: dict[str, Any]) -> Any:
         result = await self.inner.call(server, tool, arguments)
+        if self.traces is not None:
+            acting = ACTING.get()
+            self.traces.tool_call(
+                server,
+                tool,
+                jsonable(loggable(arguments)),
+                jsonable(result),
+                acting.user_id if acting else None,
+            )
         if tool.startswith("submit_") or tool == "issue_approval":
             acting, approver = ACTING.get(), APPROVER.get()
             self.calls.append(
@@ -271,7 +289,7 @@ class Session:
         self.settings = settings
         self.target = target
         self.wiring = Wiring(settings, worker=worker, tools=tools)
-        self.gateway = RecordingGateway(self.wiring.gateway)
+        self.gateway = RecordingGateway(self.wiring.gateway, traces=TRACES.get())
         self.wiring.gateway = self.gateway
         self.manager = ThreadManager(self.wiring)
 
@@ -334,6 +352,8 @@ class Session:
         if view.answer is not None and view.draft is not None:
             run.inputs = self.audit_inputs(thread_id, state, requester)
             run.reaudit = await run.inputs.audit()
+        if self.gateway.traces is not None:
+            self.gateway.traces.example(run)
         return run
 
     def audit_inputs(

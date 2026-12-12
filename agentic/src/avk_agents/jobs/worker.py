@@ -22,7 +22,8 @@ for another session's run does not count. A job's soft budget is its estimate x 
 recorded); its hard timeout is estimate x 3 + 600 s, summed over its runs.
 
 **Warm kernels (G-10).** Before each run the worker re-checks `warmup.refusal`, because a job
-validated in the evening may start in business hours.
+validated in the evening may start in business hours, and logs the kernel cache state the run
+starts on (`warmup.log_kernel_cache`): a miss is a cold compile (plan section 11, M2).
 """
 
 from __future__ import annotations
@@ -200,6 +201,13 @@ class EngineWorker:
             if refusal is not None:
                 self.queue.update_run(job.job_id, row.position, state="failed", error=refusal)
                 return self._finish(job, "failed", refusal)
+            warmup.log_kernel_cache(
+                self.settings,
+                job_id=job.job_id,
+                position=row.position,
+                run_id=row.run_id,
+                product=str(row.spec["product"]),
+            )
             outcome, seconds = self._run_one(job, row, used, soft, hard)
             used += seconds
             if outcome != "completed":

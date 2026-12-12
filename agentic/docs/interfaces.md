@@ -143,6 +143,12 @@ each run; `AVK_AGENTS_ENGINE_WORKER=0` serves `avk-engine-mcp` without its backg
 The server also writes `run-specs/`, `job-logs/`, `quarantine/`, `demo-books/`,
 `engine-build.json` and `warm-kernels.json` in the home folder.
 
+WP12 additions (all additive): `TemplateRef` carries `counterfactual_of` (the template id a
+reviewer-registered counterfactual variant switches one mechanism off in) and `switches_off`
+(its plan 9.3 mechanism id, such as `N3`); `TemplateRegistry.register_run_file` takes both
+together, and a variant never has an official source run. The worker appends the kernel cache
+state of each run it starts (`hit`, `miss` or `unknown`) to `job-logs/kernel-cache.jsonl`.
+
 ### 4.3 `methodology-docs` (read-only; WP4)
 
 `search_methodology(query, scope=["engine","product"], product=None, commit=None, k=8) -> list[Passage]`,
@@ -555,6 +561,17 @@ stored results is reported apart (`stored_results_reused`), because plan §5 ded
 stored spec before the approval check. On the workspace, `probe.py` then resubmits a logged
 ladder at new magnitudes: with no token, a forged token, another spec's token and a rejection's
 token. Each must be held, and no engine run may start.
+
+WP12 additions: `asymmetry_books.yaml` holds the asymmetry books (plan §14, dataset 3), each with
+the plan 9.3 mechanisms its Q3 answer must and must not name and the digests of its stored book;
+`scripts/build_asymmetry_books.py` builds them under `<home>/asymmetry-books/` and records the
+digests. `--asymmetry-books` adds mechanism recall and precision (`asymmetry.py`). Every run
+also scans the traces it exported through the redacting pipeline into memory (`traces.py`,
+`trace_privacy`), reports median answer time per question class against
+`thresholds.yaml:class_budgets` (`budgets.py`, `cost_latency_by_class`) and counts the cold
+compiles logged in `cold_compile_business_hours` (`cold_compiles`).
+`scripts/record_test_evidence.py` records the M2 and M3 test results in
+`evals/reports/test_evidence.json`, which `scripts/evidence_report.py` checks for staleness.
 
 A planted-driver book changes one thing between its two official valuations. A book that does
 not roll its data forward values both at the opening date (the engine values policy data only at

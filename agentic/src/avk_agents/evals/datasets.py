@@ -1,5 +1,6 @@
 """The evaluation datasets (plan section 14): golden questions, adversarial cases, planted-driver
-books and the release thresholds, read from `agentic/evals/`."""
+books, asymmetry books, the release thresholds and the question-class budgets, read from
+`agentic/evals/`."""
 
 from __future__ import annotations
 
@@ -7,7 +8,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from avk_agents.schemas.provenance import Frozen
 
@@ -61,6 +62,66 @@ class PlantedBooks(Frozen):
     books: tuple[PlantedBook, ...]
 
 
+Mechanism = Literal["N1", "N2", "N3", "N4", "N5", "N6", "N7"]
+
+
+class BookDigests(Frozen):
+    """What a stored asymmetry book must still hash to (gap G12: store, don't regenerate)."""
+
+    policies: str  # SHA-256 of the book's policy data file
+    official: str  # the official template's content digest (settings and every input)
+    variants: dict[Mechanism, str] = Field(default_factory=dict)  # counterfactual templates
+
+
+class AsymmetryBook(Frozen):
+    """One invented book with the asymmetry levers set one at a time (plan section 14,
+    dataset 3), labelled with the mechanisms a Q3 answer must and must not name (plan 9.3)."""
+
+    name: str
+    description: str
+    guarantee: Literal["demo", "off", "all"]  # the maturity guarantee: as generated, none, all
+    dynamic_lapse: Literal["off", "mc", "reserving"]  # off, MC basis only, reserving and BE
+    capital: bool = False  # an official StressCapital run is in scope (mechanism N2)
+    must: tuple[Mechanism, ...]
+    must_not: tuple[Mechanism, ...]
+    digests: BookDigests | None = None
+
+    @model_validator(mode="after")
+    def disjoint(self) -> AsymmetryBook:
+        if set(self.must) & set(self.must_not):
+            raise ValueError(f"{self.name}: a mechanism is labelled both must and must not")
+        return self
+
+
+class AsymmetryBooks(Frozen):
+    product: str
+    policies: int = Field(ge=1, le=1000)
+    seed: int
+    question: str
+    mechanisms: dict[Mechanism, str]
+    unscored: tuple[Mechanism, ...] = ()  # present in every book; naming it is not scored
+    books: tuple[AsymmetryBook, ...]
+
+    @model_validator(mode="after")
+    def labelled(self) -> AsymmetryBooks:
+        scored = set(self.mechanisms) - set(self.unscored)
+        names = [book.name for book in self.books]
+        if len(names) != len(set(names)):
+            raise ValueError("asymmetry book names must be unique")
+        for book in self.books:
+            labels = set(book.must) | set(book.must_not)
+            if labels != scored:
+                raise ValueError(f"{book.name}: label every scored mechanism exactly once")
+        return self
+
+
+class ClassBudget(Frozen):
+    """The budget of one question class (plan section 14, cost and latency)."""
+
+    median_seconds: float = Field(gt=0)
+    median_model_tokens: int | None = Field(default=None, ge=0)  # checked where recorded
+
+
 def _load(path: Path) -> Any:
     return yaml.safe_load(path.read_text(encoding="utf-8"))
 
@@ -81,5 +142,29 @@ def planted_books(root: Path = DATASETS) -> PlantedBooks:
     return PlantedBooks.model_validate(_load(root / "planted_books.yaml"))
 
 
+ASYMMETRY_BOOKS = DATASETS / "asymmetry_books.yaml"
+
+
+def asymmetry_books(path: Path = ASYMMETRY_BOOKS) -> AsymmetryBooks:
+    return AsymmetryBooks.model_validate(_load(path))
+
+
 def thresholds(path: Path = THRESHOLDS) -> dict[str, float]:
-    return {str(key): float(value) for key, value in _load(path).items()}
+    """The scalar release thresholds (the class budgets and windows are read apart)."""
+    return {
+        str(key): float(value)
+        for key, value in _load(path).items()
+        if isinstance(value, (int, float)) and not isinstance(value, bool)
+    }
+
+
+def class_budgets(path: Path = THRESHOLDS) -> dict[str, ClassBudget]:
+    """Budgets per question class (`class_budgets` in the thresholds file)."""
+    raw = _load(path).get("class_budgets") or {}
+    return {str(name): ClassBudget.model_validate(value) for name, value in raw.items()}
+
+
+def business_hours(path: Path = THRESHOLDS) -> tuple[int, int]:
+    """Local hours, Monday to Friday, in which no cold compile may happen (plan section 11)."""
+    start, end = _load(path).get("cold_compile_business_hours", (9, 18))
+    return int(start), int(end)

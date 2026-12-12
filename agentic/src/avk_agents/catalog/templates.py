@@ -109,7 +109,11 @@ class TemplateRecord(Frozen):
     # The series of comparable official runs this template belongs to (A8, interfaces.md 4.1):
     # the opening and closing templates of one book share it. None: the slug.
     lineage: str | None = None
-    digest: str  # content address: settings, input digests and lineage
+    # A counterfactual variant of an official template (plan 9.3, row 8): the template it varies
+    # and the candidate mechanism it switches off. Both None for an official template.
+    counterfactual_of: str | None = None
+    switches_off: str | None = None
+    digest: str  # content address: settings, input digests, lineage and counterfactual role
 
     @property
     def template_lineage(self) -> str:
@@ -126,6 +130,8 @@ class TemplateRecord(Frozen):
             input_digests={name: item.sha256 for name, item in sorted(self.inputs.items())},
             source_run_id=source_run_id,
             description=self.description,
+            counterfactual_of=self.counterfactual_of,
+            switches_off=self.switches_off,
         )
 
 
@@ -191,15 +197,27 @@ class TemplateRegistry:
         return relative
 
     def register_run_file(
-        self, run_file: Path, slug: str, *, description: str = "", lineage: str | None = None
+        self,
+        run_file: Path,
+        slug: str,
+        *,
+        description: str = "",
+        lineage: str | None = None,
+        counterfactual_of: str | None = None,
+        switches_off: str | None = None,
     ) -> TemplateRecord:
         """Register an official run file; idempotent for identical content under `slug`.
 
-        `lineage` names the series of comparable templates (default: the slug)."""
+        `lineage` names the series of comparable templates (default: the slug). A
+        counterfactual variant (plan 9.3, row 8) names the official template it varies and the
+        mechanism it switches off; it shares that template's lineage, so its runs stay
+        comparable (A8), and it never has an official run of its own."""
         if not _slug_ok(slug):
             raise TemplateError(f"invalid template slug {slug!r}")
         if lineage is not None and not _slug_ok(lineage):
             raise TemplateError(f"invalid template lineage {lineage!r}")
+        if (counterfactual_of is None) != (switches_off is None):
+            raise TemplateError("a counterfactual variant names its template and its mechanism")
         run_file = run_file.resolve()
         raw = json.loads(run_file.read_bytes())
         if not isinstance(raw, dict):
@@ -247,17 +265,14 @@ class TemplateRegistry:
             if item is None:
                 raise TemplateError(f"{info.code}: the run file names no {info.policy_table}")
             policies[info.code] = _row_count(self.root / item.blob)
-        digest = sha256_hex(
-            canonical_json(
-                {
-                    "settings": settings,
-                    "inputs": {
-                        n: [i.sha256, i.format, i.source, i.file_name] for n, i in inputs.items()
-                    },
-                    "lineage": lineage,
-                }
-            )
-        )
+        content: dict[str, Any] = {
+            "settings": settings,
+            "inputs": {n: [i.sha256, i.format, i.source, i.file_name] for n, i in inputs.items()},
+            "lineage": lineage,
+        }
+        if counterfactual_of is not None:  # an official template's digest is unchanged
+            content["counterfactual"] = [counterfactual_of, switches_off]
+        digest = sha256_hex(canonical_json(content))
         folder = self.root / slug
         while True:
             existing = sorted(folder.glob("*.json"), key=lambda p: int(p.stem))
@@ -279,6 +294,8 @@ class TemplateRegistry:
                 policies=policies,
                 description=description,
                 lineage=lineage,
+                counterfactual_of=counterfactual_of,
+                switches_off=switches_off,
                 digest=digest,
             )
             if create_exclusive(folder / f"{version}.json", record.model_dump_json(indent=2)):

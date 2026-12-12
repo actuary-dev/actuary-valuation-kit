@@ -160,7 +160,7 @@ async def lineage_asymmetry(work: Work) -> None:
         "Floors, guarantees and dynamic lapse bounds make the response to a shock "
         "depend on its direction",
         passage,
-        "floor-ladder-n3",
+        "floor-ladder-n3-n4",
     )
     floors = [
         m
