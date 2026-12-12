@@ -53,9 +53,15 @@ class NodeRun:
         return ctx
 
     async def call(
-        self, ctx: ToolContext, server: str, tool: str, arguments: Mapping[str, Any]
+        self,
+        ctx: ToolContext,
+        server: str,
+        tool: str,
+        arguments: Mapping[str, Any],
+        *,
+        counted: bool = True,
     ) -> Any:
-        return await self.guard.call(ctx, server, tool, arguments)
+        return await self.guard.call(ctx, server, tool, arguments, counted=counted)
 
     def emit(self, kind: str, message: str, payload: Mapping[str, Any] | None = None) -> None:
         self.runtime.log.emit(self.thread_id, kind, message, node=self.node, payload=payload)

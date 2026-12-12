@@ -377,18 +377,21 @@ class ToolResultGuard:
         arguments: Mapping[str, Any] | None = None,
         *,
         retries: int | None = None,
+        counted: bool = True,
     ) -> Any:
         """Call a tool and return its validated result, retrying retryable errors.
 
         `retries` caps the retries for this call; a task never uses more than
-        `Budget.max_retries_per_task` across its calls.
+        `Budget.max_retries_per_task` across its calls. `counted=False` leaves the call out
+        of the question's tool-call budget: the approval gate's issuance and token-bearing
+        resubmission, which a human decision on a card bounds (plan 8.4, like job polls).
         """
         budget = self.runtime.budget
         allowed = budget.max_retries_per_task if retries is None else retries
         args = _jsonable(dict(arguments or {}))
         while True:
             try:
-                return await self._once(ctx, server, tool, args)
+                return await self._once(ctx, server, tool, args, counted=counted)
             except ToolCallFailed as failed:
                 retry = (
                     failed.error.retryable
@@ -401,10 +404,16 @@ class ToolResultGuard:
                 allowed -= 1
 
     async def _once(
-        self, ctx: ToolContext, server: str, tool: str, arguments: dict[str, Any]
+        self,
+        ctx: ToolContext,
+        server: str,
+        tool: str,
+        arguments: dict[str, Any],
+        *,
+        counted: bool = True,
     ) -> Any:
         runtime = self.runtime
-        if (server, tool) not in UNCOUNTED_TOOLS:
+        if counted and (server, tool) not in UNCOUNTED_TOOLS:
             try:
                 runtime.budget.take_call(ctx.thread_id)
             except BudgetExhausted:

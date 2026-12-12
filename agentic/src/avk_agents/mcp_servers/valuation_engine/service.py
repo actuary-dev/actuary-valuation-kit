@@ -216,13 +216,14 @@ class ValuationEngineService:
 
     def list_templates(self, product: str | None = None) -> list[TemplateRef]:
         """Registered official run templates; `source_run_id` names the template's official
-        run when it has been executed and stored."""
+        run when it has been executed and stored. A counterfactual variant (plan 9.3, row 8)
+        never has an official run: its unshocked run is a counterfactual, not an official one."""
         refs = []
         for record in self.templates.records(product):
             if not any(self.principal.may_see(p) for p in record.products):
                 continue
             source = None
-            if len(record.products) == 1:
+            if len(record.products) == 1 and record.counterfactual_of is None:
                 resolution = self.builder.resolve(
                     RunSpec(
                         template_id=record.template_id,

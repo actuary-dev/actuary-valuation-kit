@@ -67,6 +67,10 @@ class TemplateRef(Frozen):
     input_digests: dict[str, str]  # logical name -> sha256
     source_run_id: str | None  # catalogued run produced from this template, if any
     description: str = ""
+    # A reviewer-registered counterfactual variant (plan 9.3, row 8): the official template it
+    # varies, and the candidate mechanism it switches off ("N3" guarantees, "N4" dynamic lapse).
+    counterfactual_of: str | None = None
+    switches_off: str | None = None
 
 
 class ColumnInfo(Frozen):

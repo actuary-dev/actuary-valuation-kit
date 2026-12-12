@@ -226,15 +226,22 @@ def valuation_values(leaves: Mapping[str, float]) -> dict[str, float]:
 
 
 def ladder_values(
-    base: Mapping[str, float], shock: float, *, floor: bool = True
+    base: Mapping[str, float],
+    shock: float,
+    *,
+    floor: bool = True,
+    curvature: float | None = None,
 ) -> dict[str, float]:
     """An invented convex response to an additive rate shock: falling rates raise liabilities
     more than rising rates lower them, and the days-based floor binds once rates rise (a kink).
-    Switching the floor off (`floor=False`) is the counterfactual of plan 9.3."""
+    Switching the floor off (`floor=False`) is the counterfactual of plan 9.3; `curvature`
+    replaces the liabilities' quadratic coefficient for a counterfactual template variant."""
     leaves = {key: base[key] for key in VALUATION_LEAVES["closing"]}
     # Liabilities respond less to falling rates than to rising ones while the floors bind
     # (concave); with the floor switched off the response is nearly symmetric.
-    factor = 1 - 2.5 * shock - (45.0 if floor else 10.0) * shock * shock
+    if curvature is None:
+        curvature = 45.0 if floor else 10.0
+    factor = 1 - 2.5 * shock - curvature * shock * shock
     for key in ("ul.unit_reserve", "ul.be_reserve", "ul.mc_bel"):
         leaves[key] = base[key] * factor
     dcf = base["ul.gf_reserve_dcf"] * (1 - 9.0 * shock + 140.0 * shock * shock)
@@ -345,6 +352,9 @@ class DemoWorld:
     approvals: dict[str, str] = field(default_factory=dict)
     pending: dict[str, WorldRun] = field(default_factory=dict)  # runs of submitted jobs
     passages: dict[str, Passage] = field(default_factory=dict)
+    # Counterfactual variants of the closing template (plan 9.3, row 8): mechanism id -> the
+    # liabilities' quadratic coefficient with that mechanism switched off (45 leaves it as is).
+    variants: Mapping[str, float] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         for side, when in (("opening", OPENING_DATE), ("closing", CLOSING_DATE)):
@@ -763,7 +773,27 @@ class DemoWorld:
                     description="Invented demo template",
                 )
             )
+        for mechanism in sorted(self.variants):
+            out.append(
+                TemplateRef(
+                    template_id=self.variant_template(mechanism),
+                    run_type="Valuation",
+                    products=(PRODUCT,),
+                    valuation_date=CLOSING_DATE,
+                    assumption_set_id="ul-demo@1",
+                    run_file_sha256=digest(f"template variant {mechanism}"),
+                    input_digests={"policy_data": digest("policies valuation-closing")},
+                    source_run_id=None,
+                    description=f"Invented counterfactual variant without {mechanism}",
+                    counterfactual_of="ul-valuation-closing@v",
+                    switches_off=mechanism,
+                )
+            )
         return out
+
+    @staticmethod
+    def variant_template(mechanism: str) -> str:
+        return f"ul-valuation-closing-cf-{mechanism.lower()}@v"
 
     def _estimate(self, compute_class: str) -> CostEstimate:
         return CostEstimate.model_validate(
@@ -883,9 +913,15 @@ class DemoWorld:
         base = valuation_values(VALUATION_LEAVES["closing"])
         shocks = ((0.0,) if ladder.include_base else ()) + tuple(ladder.magnitudes)
         floor = not any("floor" in key for key in ladder.base.parameter_overrides)
+        variant = next(
+            (m for m in self.variants if self.variant_template(m) == ladder.base.template_id),
+            None,
+        )
+        curvature = None if variant is None else self.variants[variant]
+        suffix = ("" if floor else "-nofloor") + ("" if variant is None else f"-cf-{variant}")
         refs: list[RunRef] = []
         for shock in shocks:
-            label = f"ladder-{ladder.risk}-{shock:+.4f}" + ("" if floor else "-nofloor")
+            label = f"ladder-{ladder.risk}-{shock:+.4f}{suffix}"
             # As the engine plans a ladder, each shocked point is a child of the base point.
             ref = _ref(
                 label,
@@ -894,7 +930,10 @@ class DemoWorld:
                 parents=(refs[0].run_id,) if refs else (),
                 purpose=f"Shock ladder point {shock:+.4f}",
             )
-            values = ladder_values(base, shock, floor=floor)
+            if curvature is None:
+                values = ladder_values(base, shock, floor=floor)
+            else:
+                values = ladder_values(base, shock, floor=floor, curvature=curvature)
             self.pending[ref.run_id] = WorldRun(label, ref, "ladder", values)
             refs.append(ref)
         compute = "standard" if floor else "heavy"

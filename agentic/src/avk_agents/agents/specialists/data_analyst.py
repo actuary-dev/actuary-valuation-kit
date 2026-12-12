@@ -3,7 +3,9 @@
 - `crossbasis.settings`: run settings of the IFRS 17 and capital runs; mechanism X3 (discount
   curves), the risk-adjustment method (X4) and the transition note (X7).
 - `asym.analytics`: directional changes, asymmetry ratio, convexity, effective duration, the
-  kink location and the floor bite at each side of the ladder, all from `run_analytic`.
+  kink location and the floor bite at each side of the ladder, all from `run_analytic`. The
+  floors are named as a mechanism (N1) only when they hold back different amounts on the two
+  shocks; equal bites under parity are listed as ruled out.
 """
 
 from __future__ import annotations
@@ -13,6 +15,7 @@ from avk_agents.agents.specialists.base import Work
 from avk_agents.agents.specialists.sensitivity import describe_asymmetry
 from avk_agents.agents.text import cite
 from avk_agents.agents.text import placeholder as ph
+from avk_agents.analytics.tolerance import scale_of, within
 from avk_agents.schemas.docs import SettingExplanation
 from avk_agents.schemas.provenance import EvidenceItem
 from avk_agents.schemas.tools import AnalyticResult
@@ -227,6 +230,24 @@ async def _floors(work: Work, evidence: list[EvidenceItem], down_run: str, up_ru
         if bite is None:
             return
         bites.append(bite)
+    down, up = bites[0].value, bites[1].value
+    if (
+        down is not None
+        and up is not None
+        and within("value", down, up, scale_of((down, up)), monetary=True)
+    ):
+        # The floors hold back the same amount in both directions: they mute the response
+        # but do not make it asymmetric (plan 9.3, N1), so the mechanism is ruled out.
+        work.finding(
+            f"The general-fund floors hold back {ph(bites[0])} under the downward shock and "
+            f"{ph(bites[1])} under the upward shock, the same within parity tolerance, so they "
+            "do not make the response asymmetric.",
+            items=tuple(bites),
+            kind="mechanism",
+            topic="floor",
+            ruled_out=True,
+        )
+        return
     work.finding(
         f"The general-fund floors hold back {ph(bites[0])} under the downward shock and "
         f"{ph(bites[1])} under the upward shock; a policy held at a floor does not respond to "
