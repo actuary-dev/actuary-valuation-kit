@@ -1,7 +1,7 @@
 {
   "recorded": {
     "source": "avk-agents read-only HTTP views on the demo workspace",
-    "recorded_at": "2026-12-12T12:38:11+00:00"
+    "recorded_at": "2026-12-12T15:52:10+00:00"
   },
   "bases": [
     {
@@ -11,25 +11,1375 @@
       "rows": [
         {
           "basis": "Statutory / reserving",
-          "measure": "reserving",
-          "label": "Headline reserve",
-          "column": null,
-          "opening": null,
-          "closing": null,
-          "movement": null,
-          "percentage": null,
-          "note": "Unavailable in the measure registry"
+          "measure": "protection.net_reserve_pp",
+          "label": "Net reserve per policy (book ratio), reserving basis",
+          "column": "cashflows_net_reserve_pp_reserving",
+          "opening": {
+            "evidence_id": "ev_bbede589e326",
+            "label": "Net reserve per policy (book ratio), reserving basis (TERM, Base), step 1",
+            "measure": "protection.net_reserve_pp",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "currency",
+            "sign_convention": "book_ratio",
+            "shape": "scalar",
+            "value": 353.7768586841689,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_164feaf8a6ddf160"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_164feaf8a6ddf160/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
+                }
+              ],
+              "query_sql": "SELECT \"cashflows_net_reserve_pp_reserving\" FROM \"r_164feaf8a6ddf160__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sha256": "2ea46b12e239f354944a9ed061e2af293d2d6475c96ecb2a0e7590ec088f8404",
+              "function": null,
+              "function_version": null,
+              "arguments_sha256": null,
+              "parents": [],
+              "arguments": null,
+              "tool": "actuarial-data/get_measure@1.0.0",
+              "computed_at": "2026-12-12T15:50:47.340835Z",
+              "result_sha256": "10a6a79db44fff1ab12ed36cc2be5d6ac804e958b52c4a24adc53d63e7904142"
+            }
+          },
+          "closing": {
+            "evidence_id": "ev_6a065e084d48",
+            "label": "Net reserve per policy (book ratio), reserving basis (TERM, Base), step 1",
+            "measure": "protection.net_reserve_pp",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "currency",
+            "sign_convention": "book_ratio",
+            "shape": "scalar",
+            "value": 297.8765543877873,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_639d00cf0706f442"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_639d00cf0706f442/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
+                }
+              ],
+              "query_sql": "SELECT \"cashflows_net_reserve_pp_reserving\" FROM \"r_639d00cf0706f442__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sha256": "341514de00afd094829e2b02f9226fb5484a96ed1ef3d7d7c6329ff29cc931ef",
+              "function": null,
+              "function_version": null,
+              "arguments_sha256": null,
+              "parents": [],
+              "arguments": null,
+              "tool": "actuarial-data/get_measure@1.0.0",
+              "computed_at": "2026-12-12T15:50:47.450029Z",
+              "result_sha256": "742cb9ca993a2eee8c92ceba098234a9b72d30469e20f49c34d7a1eb88d9628d"
+            }
+          },
+          "movement": {
+            "evidence_id": "ev_3fa275909410",
+            "label": "Change in Net reserve per policy (book ratio), reserving basis (TERM, Base), step 1",
+            "measure": "protection.net_reserve_pp",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "currency",
+            "sign_convention": "signed_movement",
+            "shape": "scalar",
+            "value": -55.90030429638159,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_164feaf8a6ddf160",
+                "run_639d00cf0706f442"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_164feaf8a6ddf160/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
+                },
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_639d00cf0706f442/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
+                }
+              ],
+              "query_sql": null,
+              "query_sha256": null,
+              "function": "avk_agents.analytics.attribution.delta",
+              "function_version": "0.0.1",
+              "arguments_sha256": "82469c41e74e57849aed7889644344856dbfa09f346c519eda8f748a262f115f",
+              "parents": [
+                "ev_bbede589e326",
+                "ev_6a065e084d48"
+              ],
+              "arguments": {
+                "evidence_ids": [
+                  "ev_bbede589e326",
+                  "ev_6a065e084d48"
+                ],
+                "params": {},
+                "output": ""
+              },
+              "tool": "actuarial-data/compare_runs@1.0.0",
+              "computed_at": "2026-12-12T15:50:47.503683Z",
+              "result_sha256": "8e87d4eba42096655ff120ec216fa6048afdcb2d684814632930667079a52f6c"
+            }
+          },
+          "percentage": {
+            "evidence_id": "ev_198f68bed593",
+            "label": "attribution.pct_change (Net reserve per policy (book ratio), reserving basis (TERM, Base), step 1)",
+            "measure": "protection.net_reserve_pp",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "percent_points",
+            "sign_convention": "signed_movement",
+            "shape": "scalar",
+            "value": -15.801006460483638,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_164feaf8a6ddf160",
+                "run_639d00cf0706f442"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_164feaf8a6ddf160/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
+                },
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_639d00cf0706f442/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
+                }
+              ],
+              "query_sql": null,
+              "query_sha256": null,
+              "function": "avk_agents.analytics.attribution.pct_change",
+              "function_version": "0.0.1",
+              "arguments_sha256": "82469c41e74e57849aed7889644344856dbfa09f346c519eda8f748a262f115f",
+              "parents": [
+                "ev_bbede589e326",
+                "ev_6a065e084d48"
+              ],
+              "arguments": {
+                "evidence_ids": [
+                  "ev_bbede589e326",
+                  "ev_6a065e084d48"
+                ],
+                "params": {},
+                "output": ""
+              },
+              "tool": "actuarial-data/run_analytic@1.0.0",
+              "computed_at": "2026-12-12T15:50:47.721591Z",
+              "result_sha256": "31c0ce173fb51437b6275d7059e3840027ad07873982345da647d9fa616d17d9"
+            }
+          },
+          "note": null,
+          "per_policy": true
+        },
+        {
+          "basis": "Statutory / reserving",
+          "measure": "protection.unfloored_net_reserve",
+          "label": "Net discounted reserve before floors, reserving basis",
+          "column": "cashflows_discounted_cf_with_reins_reserving",
+          "opening": {
+            "evidence_id": "ev_595af8651282",
+            "label": "Net discounted reserve before floors, reserving basis (TERM, Base), step 1",
+            "measure": "protection.unfloored_net_reserve",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "currency",
+            "sign_convention": "unfloored_reserve",
+            "shape": "scalar",
+            "value": -2579577.4870989677,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_164feaf8a6ddf160"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_164feaf8a6ddf160/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
+                }
+              ],
+              "query_sql": "SELECT \"cashflows_discounted_cf_with_reins_reserving\" FROM \"r_164feaf8a6ddf160__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sha256": "475c086f060bcedc87b7a254b396afa964b1a90b2f40a1e2c302369ed1c7d342",
+              "function": null,
+              "function_version": null,
+              "arguments_sha256": null,
+              "parents": [],
+              "arguments": null,
+              "tool": "actuarial-data/get_measure@1.0.0",
+              "computed_at": "2026-12-12T15:50:47.844673Z",
+              "result_sha256": "5e47ae79a0a8d227919df0035020fb5bc43c0a5cd0fc02ffc07d144dfd1ac4c3"
+            }
+          },
+          "closing": {
+            "evidence_id": "ev_56bc22384484",
+            "label": "Net discounted reserve before floors, reserving basis (TERM, Base), step 1",
+            "measure": "protection.unfloored_net_reserve",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "currency",
+            "sign_convention": "unfloored_reserve",
+            "shape": "scalar",
+            "value": -2095465.4363526036,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_639d00cf0706f442"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_639d00cf0706f442/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
+                }
+              ],
+              "query_sql": "SELECT \"cashflows_discounted_cf_with_reins_reserving\" FROM \"r_639d00cf0706f442__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sha256": "ce3005f9628629bdf3e70100604c71868fd78964bcd67ff3f88f74f09c7ec4e7",
+              "function": null,
+              "function_version": null,
+              "arguments_sha256": null,
+              "parents": [],
+              "arguments": null,
+              "tool": "actuarial-data/get_measure@1.0.0",
+              "computed_at": "2026-12-12T15:50:47.936423Z",
+              "result_sha256": "18362640acf6275b2e04609410bcf5b46e12a789a77444cd58bf25cb20802bcb"
+            }
+          },
+          "movement": {
+            "evidence_id": "ev_8d72a9b8ee52",
+            "label": "Change in Net discounted reserve before floors, reserving basis (TERM, Base), step 1",
+            "measure": "protection.unfloored_net_reserve",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "currency",
+            "sign_convention": "signed_movement",
+            "shape": "scalar",
+            "value": 484112.05074636405,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_164feaf8a6ddf160",
+                "run_639d00cf0706f442"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_164feaf8a6ddf160/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
+                },
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_639d00cf0706f442/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
+                }
+              ],
+              "query_sql": null,
+              "query_sha256": null,
+              "function": "avk_agents.analytics.attribution.delta",
+              "function_version": "0.0.1",
+              "arguments_sha256": "03586b823aff92945f4c7bb2e6f4a5e413e2a8bd26e07a90d81e6a5ee1848445",
+              "parents": [
+                "ev_595af8651282",
+                "ev_56bc22384484"
+              ],
+              "arguments": {
+                "evidence_ids": [
+                  "ev_595af8651282",
+                  "ev_56bc22384484"
+                ],
+                "params": {},
+                "output": ""
+              },
+              "tool": "actuarial-data/compare_runs@1.0.0",
+              "computed_at": "2026-12-12T15:50:47.987853Z",
+              "result_sha256": "4878406314c562cabf3368567b9e8b4e2a42b1dd198ee9a57e08eac59e525389"
+            }
+          },
+          "percentage": {
+            "evidence_id": "ev_b0e0cc81bcf1",
+            "label": "attribution.pct_change (Net discounted reserve before floors, reserving basis (TERM, Base), step 1)",
+            "measure": "protection.unfloored_net_reserve",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "percent_points",
+            "sign_convention": "signed_movement",
+            "shape": "scalar",
+            "value": -18.76710636402723,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_164feaf8a6ddf160",
+                "run_639d00cf0706f442"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_164feaf8a6ddf160/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
+                },
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_639d00cf0706f442/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
+                }
+              ],
+              "query_sql": null,
+              "query_sha256": null,
+              "function": "avk_agents.analytics.attribution.pct_change",
+              "function_version": "0.0.1",
+              "arguments_sha256": "03586b823aff92945f4c7bb2e6f4a5e413e2a8bd26e07a90d81e6a5ee1848445",
+              "parents": [
+                "ev_595af8651282",
+                "ev_56bc22384484"
+              ],
+              "arguments": {
+                "evidence_ids": [
+                  "ev_595af8651282",
+                  "ev_56bc22384484"
+                ],
+                "params": {},
+                "output": ""
+              },
+              "tool": "actuarial-data/run_analytic@1.0.0",
+              "computed_at": "2026-12-12T15:50:48.186635Z",
+              "result_sha256": "73006f6b35f90851a571dcb5d46eb23823669a371dc7b69304be8524076b9374"
+            }
+          },
+          "note": null,
+          "per_policy": false
+        },
+        {
+          "basis": "Statutory / reserving",
+          "measure": "term.unfloored_gross_reserve",
+          "label": "Gross discounted reserve before floors, reserving basis",
+          "column": "cashflows_discounted_net_cf_reserving",
+          "opening": {
+            "evidence_id": "ev_ff7faf3720db",
+            "label": "Gross discounted reserve before floors, reserving basis (TERM, Base), step 1",
+            "measure": "term.unfloored_gross_reserve",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "currency",
+            "sign_convention": "unfloored_reserve",
+            "shape": "scalar",
+            "value": -2495202.987364714,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_164feaf8a6ddf160"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_164feaf8a6ddf160/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
+                }
+              ],
+              "query_sql": "SELECT \"cashflows_discounted_net_cf_reserving\" FROM \"r_164feaf8a6ddf160__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sha256": "4837e4d2f770d62da715bf29bf0a1ff67d2b0be02bdc4fd2a51bf590383e910a",
+              "function": null,
+              "function_version": null,
+              "arguments_sha256": null,
+              "parents": [],
+              "arguments": null,
+              "tool": "actuarial-data/get_measure@1.0.0",
+              "computed_at": "2026-12-12T15:50:48.309735Z",
+              "result_sha256": "6970900f7d918651dd8a380f20cb526492e337b5af7ac72dbbe8f82f31ddae0a"
+            }
+          },
+          "closing": {
+            "evidence_id": "ev_52d982ab2925",
+            "label": "Gross discounted reserve before floors, reserving basis (TERM, Base), step 1",
+            "measure": "term.unfloored_gross_reserve",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "currency",
+            "sign_convention": "unfloored_reserve",
+            "shape": "scalar",
+            "value": -2034810.03647407,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_639d00cf0706f442"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_639d00cf0706f442/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
+                }
+              ],
+              "query_sql": "SELECT \"cashflows_discounted_net_cf_reserving\" FROM \"r_639d00cf0706f442__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sha256": "56027b0c714215202762c2e192b95e7c9d9629f2caa4e91d83b58c869e4f655a",
+              "function": null,
+              "function_version": null,
+              "arguments_sha256": null,
+              "parents": [],
+              "arguments": null,
+              "tool": "actuarial-data/get_measure@1.0.0",
+              "computed_at": "2026-12-12T15:50:48.401276Z",
+              "result_sha256": "b269ab67754c42913d6456228a23eb28a185551b60480a3ff9ac0fc4418ac3b7"
+            }
+          },
+          "movement": {
+            "evidence_id": "ev_960833bdfdca",
+            "label": "Change in Gross discounted reserve before floors, reserving basis (TERM, Base), step 1",
+            "measure": "term.unfloored_gross_reserve",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "currency",
+            "sign_convention": "signed_movement",
+            "shape": "scalar",
+            "value": 460392.950890644,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_164feaf8a6ddf160",
+                "run_639d00cf0706f442"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_164feaf8a6ddf160/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
+                },
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_639d00cf0706f442/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
+                }
+              ],
+              "query_sql": null,
+              "query_sha256": null,
+              "function": "avk_agents.analytics.attribution.delta",
+              "function_version": "0.0.1",
+              "arguments_sha256": "81ca82302b0761281410bab6665d57aa71b70ceffc7eeffd8e71dd12add044d8",
+              "parents": [
+                "ev_ff7faf3720db",
+                "ev_52d982ab2925"
+              ],
+              "arguments": {
+                "evidence_ids": [
+                  "ev_ff7faf3720db",
+                  "ev_52d982ab2925"
+                ],
+                "params": {},
+                "output": ""
+              },
+              "tool": "actuarial-data/compare_runs@1.0.0",
+              "computed_at": "2026-12-12T15:50:48.455971Z",
+              "result_sha256": "db27d76b613b8060cf58aa8affa51ba10a4e8114a09354f03acde8873a4c6257"
+            }
+          },
+          "percentage": {
+            "evidence_id": "ev_caf492c65f9c",
+            "label": "attribution.pct_change (Gross discounted reserve before floors, reserving basis (TERM, Base), step 1)",
+            "measure": "term.unfloored_gross_reserve",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "percent_points",
+            "sign_convention": "signed_movement",
+            "shape": "scalar",
+            "value": -18.451122142046,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_164feaf8a6ddf160",
+                "run_639d00cf0706f442"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_164feaf8a6ddf160/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
+                },
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_639d00cf0706f442/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
+                }
+              ],
+              "query_sql": null,
+              "query_sha256": null,
+              "function": "avk_agents.analytics.attribution.pct_change",
+              "function_version": "0.0.1",
+              "arguments_sha256": "81ca82302b0761281410bab6665d57aa71b70ceffc7eeffd8e71dd12add044d8",
+              "parents": [
+                "ev_ff7faf3720db",
+                "ev_52d982ab2925"
+              ],
+              "arguments": {
+                "evidence_ids": [
+                  "ev_ff7faf3720db",
+                  "ev_52d982ab2925"
+                ],
+                "params": {},
+                "output": ""
+              },
+              "tool": "actuarial-data/run_analytic@1.0.0",
+              "computed_at": "2026-12-12T15:50:48.650079Z",
+              "result_sha256": "0a9852130a4703dccb2257ef0b0945dd4fb460552136520234fea4d9d2ad4c91"
+            }
+          },
+          "note": null,
+          "per_policy": false
+        },
+        {
+          "basis": "Statutory / reserving",
+          "measure": "protection.gross_reserve_pp",
+          "label": "Gross reserve per policy (book ratio), reserving basis",
+          "column": "cashflows_gross_reserve_pp_reserving",
+          "opening": {
+            "evidence_id": "ev_6a70b0ae57a3",
+            "label": "Gross reserve per policy (book ratio), reserving basis (TERM, Base), step 1",
+            "measure": "protection.gross_reserve_pp",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "currency",
+            "sign_convention": "book_ratio",
+            "shape": "scalar",
+            "value": 388.56127438584133,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_164feaf8a6ddf160"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_164feaf8a6ddf160/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
+                }
+              ],
+              "query_sql": "SELECT \"cashflows_gross_reserve_pp_reserving\" FROM \"r_164feaf8a6ddf160__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sha256": "4a3d0871c3a52adb434dc622afcb4f304aa7176ba4290c1374e0c1bbcee5ae43",
+              "function": null,
+              "function_version": null,
+              "arguments_sha256": null,
+              "parents": [],
+              "arguments": null,
+              "tool": "actuarial-data/get_measure@1.0.0",
+              "computed_at": "2026-12-12T15:50:48.772206Z",
+              "result_sha256": "dada2f69f54a766532891a9da5a50c37e9026bb85e3f2e889d36c79640101138"
+            }
+          },
+          "closing": {
+            "evidence_id": "ev_e35198a9a75c",
+            "label": "Gross reserve per policy (book ratio), reserving basis (TERM, Base), step 1",
+            "measure": "protection.gross_reserve_pp",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "currency",
+            "sign_convention": "book_ratio",
+            "shape": "scalar",
+            "value": 325.8495873639834,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_639d00cf0706f442"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_639d00cf0706f442/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
+                }
+              ],
+              "query_sql": "SELECT \"cashflows_gross_reserve_pp_reserving\" FROM \"r_639d00cf0706f442__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sha256": "2118287a8ff196c1e466a57c43efc63e3dcd01cf6260501eb915ee424aa1a192",
+              "function": null,
+              "function_version": null,
+              "arguments_sha256": null,
+              "parents": [],
+              "arguments": null,
+              "tool": "actuarial-data/get_measure@1.0.0",
+              "computed_at": "2026-12-12T15:50:48.864775Z",
+              "result_sha256": "2521af415b0332010364144a51d43ff030414f863143b763e7221563b1c3921a"
+            }
+          },
+          "movement": {
+            "evidence_id": "ev_95ff8815803c",
+            "label": "Change in Gross reserve per policy (book ratio), reserving basis (TERM, Base), step 1",
+            "measure": "protection.gross_reserve_pp",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "currency",
+            "sign_convention": "signed_movement",
+            "shape": "scalar",
+            "value": -62.71168702185793,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_164feaf8a6ddf160",
+                "run_639d00cf0706f442"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_164feaf8a6ddf160/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
+                },
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_639d00cf0706f442/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
+                }
+              ],
+              "query_sql": null,
+              "query_sha256": null,
+              "function": "avk_agents.analytics.attribution.delta",
+              "function_version": "0.0.1",
+              "arguments_sha256": "bdb72292f1c7860c5ab6736c88fd24cb90c3b3d79fe394a86ea9114102473770",
+              "parents": [
+                "ev_6a70b0ae57a3",
+                "ev_e35198a9a75c"
+              ],
+              "arguments": {
+                "evidence_ids": [
+                  "ev_6a70b0ae57a3",
+                  "ev_e35198a9a75c"
+                ],
+                "params": {},
+                "output": ""
+              },
+              "tool": "actuarial-data/compare_runs@1.0.0",
+              "computed_at": "2026-12-12T15:50:48.913860Z",
+              "result_sha256": "306d2b7354cd6c70e8766e6e6359023265568ef1019924b7373f4b1bfcb65f69"
+            }
+          },
+          "percentage": {
+            "evidence_id": "ev_f7eb049f5b2c",
+            "label": "attribution.pct_change (Gross reserve per policy (book ratio), reserving basis (TERM, Base), step 1)",
+            "measure": "protection.gross_reserve_pp",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "percent_points",
+            "sign_convention": "signed_movement",
+            "shape": "scalar",
+            "value": -16.13945885908981,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_164feaf8a6ddf160",
+                "run_639d00cf0706f442"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_164feaf8a6ddf160/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
+                },
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_639d00cf0706f442/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
+                }
+              ],
+              "query_sql": null,
+              "query_sha256": null,
+              "function": "avk_agents.analytics.attribution.pct_change",
+              "function_version": "0.0.1",
+              "arguments_sha256": "bdb72292f1c7860c5ab6736c88fd24cb90c3b3d79fe394a86ea9114102473770",
+              "parents": [
+                "ev_6a70b0ae57a3",
+                "ev_e35198a9a75c"
+              ],
+              "arguments": {
+                "evidence_ids": [
+                  "ev_6a70b0ae57a3",
+                  "ev_e35198a9a75c"
+                ],
+                "params": {},
+                "output": ""
+              },
+              "tool": "actuarial-data/run_analytic@1.0.0",
+              "computed_at": "2026-12-12T15:50:49.106894Z",
+              "result_sha256": "1b48df007f057d05f71fe38048e6c485602cf5a84d2f7514e6c6c1ba2bafd326"
+            }
+          },
+          "note": null,
+          "per_policy": true
         },
         {
           "basis": "Best estimate",
-          "measure": "be",
-          "label": "Headline reserve",
-          "column": null,
-          "opening": null,
-          "closing": null,
-          "movement": null,
-          "percentage": null,
-          "note": "Unavailable in the measure registry"
+          "measure": "protection.be_reserve",
+          "label": "Held reserve on best-estimate lives, net of reinsurance",
+          "column": "cashflows_be_reserves_BE",
+          "opening": {
+            "evidence_id": "ev_f331c77a9a2b",
+            "label": "Held reserve on best-estimate lives, net of reinsurance (TERM, Base), step 1",
+            "measure": "protection.be_reserve",
+            "basis": "be",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "currency",
+            "sign_convention": "liability_positive",
+            "shape": "scalar",
+            "value": 176877.9458253788,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_164feaf8a6ddf160"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_164feaf8a6ddf160/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
+                }
+              ],
+              "query_sql": "SELECT \"cashflows_be_reserves_BE\" FROM \"r_164feaf8a6ddf160__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sha256": "4b669e6111d6a862547d8c48a69d53422bd6f13678a8f681e0bbbdabcee3f939",
+              "function": null,
+              "function_version": null,
+              "arguments_sha256": null,
+              "parents": [],
+              "arguments": null,
+              "tool": "actuarial-data/get_measure@1.0.0",
+              "computed_at": "2026-12-12T15:50:49.229822Z",
+              "result_sha256": "dfee7b8200ddd404de28d5a990ce1ddd4387e6e00c4cee7bc76c9dab2d99b464"
+            }
+          },
+          "closing": {
+            "evidence_id": "ev_73f6f5fca7d7",
+            "label": "Held reserve on best-estimate lives, net of reinsurance (TERM, Base), step 1",
+            "measure": "protection.be_reserve",
+            "basis": "be",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "currency",
+            "sign_convention": "liability_positive",
+            "shape": "scalar",
+            "value": 114606.51244621647,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_639d00cf0706f442"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_639d00cf0706f442/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
+                }
+              ],
+              "query_sql": "SELECT \"cashflows_be_reserves_BE\" FROM \"r_639d00cf0706f442__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sha256": "01a983c1283340a270f88ddd49e4d6f8f99fc5e9bde145fd2deb2ddef7ce0702",
+              "function": null,
+              "function_version": null,
+              "arguments_sha256": null,
+              "parents": [],
+              "arguments": null,
+              "tool": "actuarial-data/get_measure@1.0.0",
+              "computed_at": "2026-12-12T15:50:49.317772Z",
+              "result_sha256": "08b49c2995423a7325ff152150a13d4e436213eb092321082757bbe0a322a3f0"
+            }
+          },
+          "movement": {
+            "evidence_id": "ev_f573b3a1fea4",
+            "label": "Change in Held reserve on best-estimate lives, net of reinsurance (TERM, Base), step 1",
+            "measure": "protection.be_reserve",
+            "basis": "be",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "currency",
+            "sign_convention": "signed_movement",
+            "shape": "scalar",
+            "value": -62271.43337916232,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_164feaf8a6ddf160",
+                "run_639d00cf0706f442"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_164feaf8a6ddf160/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
+                },
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_639d00cf0706f442/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
+                }
+              ],
+              "query_sql": null,
+              "query_sha256": null,
+              "function": "avk_agents.analytics.attribution.delta",
+              "function_version": "0.0.1",
+              "arguments_sha256": "16b3aa02c23a268ed09cebdec0632a3a849950b64835366a89610f1de60fa376",
+              "parents": [
+                "ev_f331c77a9a2b",
+                "ev_73f6f5fca7d7"
+              ],
+              "arguments": {
+                "evidence_ids": [
+                  "ev_f331c77a9a2b",
+                  "ev_73f6f5fca7d7"
+                ],
+                "params": {},
+                "output": ""
+              },
+              "tool": "actuarial-data/compare_runs@1.0.0",
+              "computed_at": "2026-12-12T15:50:49.367635Z",
+              "result_sha256": "51ae79068b97e9c8230a86ddf2b1b3abf888ae22752311cbb1574a8d29afbffb"
+            }
+          },
+          "percentage": {
+            "evidence_id": "ev_314bbabbc5f4",
+            "label": "attribution.pct_change (Held reserve on best-estimate lives, net of reinsurance (TERM, Base), step 1)",
+            "measure": "protection.be_reserve",
+            "basis": "be",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "percent_points",
+            "sign_convention": "signed_movement",
+            "shape": "scalar",
+            "value": -35.20587775292192,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_164feaf8a6ddf160",
+                "run_639d00cf0706f442"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_164feaf8a6ddf160/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
+                },
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_639d00cf0706f442/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
+                }
+              ],
+              "query_sql": null,
+              "query_sha256": null,
+              "function": "avk_agents.analytics.attribution.pct_change",
+              "function_version": "0.0.1",
+              "arguments_sha256": "16b3aa02c23a268ed09cebdec0632a3a849950b64835366a89610f1de60fa376",
+              "parents": [
+                "ev_f331c77a9a2b",
+                "ev_73f6f5fca7d7"
+              ],
+              "arguments": {
+                "evidence_ids": [
+                  "ev_f331c77a9a2b",
+                  "ev_73f6f5fca7d7"
+                ],
+                "params": {},
+                "output": ""
+              },
+              "tool": "actuarial-data/run_analytic@1.0.0",
+              "computed_at": "2026-12-12T15:50:49.563438Z",
+              "result_sha256": "f29dbe92782234ff8ef122cd5ce6b4952e8fb5dd649971f6f36ffd9d4020b7a5"
+            }
+          },
+          "note": null,
+          "per_policy": false
+        },
+        {
+          "basis": "Best estimate",
+          "measure": "protection.be_mcev_bel",
+          "label": "MCEV best-estimate liability on the best-estimate basis",
+          "column": "MCEV_bel_BE",
+          "opening": {
+            "evidence_id": "ev_32bbe46857f3",
+            "label": "MCEV best-estimate liability on the best-estimate basis (TERM, Base), step 1",
+            "measure": "protection.be_mcev_bel",
+            "basis": "be",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "currency",
+            "sign_convention": "be_pv_cashflow",
+            "shape": "scalar",
+            "value": 2582363.096737253,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_164feaf8a6ddf160"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_164feaf8a6ddf160/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
+                }
+              ],
+              "query_sql": "SELECT \"MCEV_bel_BE\" FROM \"r_164feaf8a6ddf160__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sha256": "f746c5bbdd7e65e1a9f6ea74614f95f84e63f4478945702ec6506cd2dab69268",
+              "function": null,
+              "function_version": null,
+              "arguments_sha256": null,
+              "parents": [],
+              "arguments": null,
+              "tool": "actuarial-data/get_measure@1.0.0",
+              "computed_at": "2026-12-12T15:50:49.686027Z",
+              "result_sha256": "d1781d6f83c2f59750ffb7857fc1c779b5d0d1de91fd8618299c0fd5b54f070f"
+            }
+          },
+          "closing": {
+            "evidence_id": "ev_c19eb65f9cc2",
+            "label": "MCEV best-estimate liability on the best-estimate basis (TERM, Base), step 1",
+            "measure": "protection.be_mcev_bel",
+            "basis": "be",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "currency",
+            "sign_convention": "be_pv_cashflow",
+            "shape": "scalar",
+            "value": 2093248.5205653978,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_639d00cf0706f442"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_639d00cf0706f442/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
+                }
+              ],
+              "query_sql": "SELECT \"MCEV_bel_BE\" FROM \"r_639d00cf0706f442__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sha256": "07d116d9ea8b32ef553470578f213ccffd9745da5f1464953548668779a70524",
+              "function": null,
+              "function_version": null,
+              "arguments_sha256": null,
+              "parents": [],
+              "arguments": null,
+              "tool": "actuarial-data/get_measure@1.0.0",
+              "computed_at": "2026-12-12T15:50:49.775339Z",
+              "result_sha256": "6a9f7af042160eabb7eb530212349ca9210358fcf43b570a8665794b9a3ca59e"
+            }
+          },
+          "movement": {
+            "evidence_id": "ev_8bd8a2530f06",
+            "label": "Change in MCEV best-estimate liability on the best-estimate basis (TERM, Base), step 1",
+            "measure": "protection.be_mcev_bel",
+            "basis": "be",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "currency",
+            "sign_convention": "signed_movement",
+            "shape": "scalar",
+            "value": -489114.5761718552,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_164feaf8a6ddf160",
+                "run_639d00cf0706f442"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_164feaf8a6ddf160/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
+                },
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_639d00cf0706f442/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
+                }
+              ],
+              "query_sql": null,
+              "query_sha256": null,
+              "function": "avk_agents.analytics.attribution.delta",
+              "function_version": "0.0.1",
+              "arguments_sha256": "3bdd0161c8f7938fa89349ebb5c384c34bc02cb5a3eb69a64b693724364eb57a",
+              "parents": [
+                "ev_32bbe46857f3",
+                "ev_c19eb65f9cc2"
+              ],
+              "arguments": {
+                "evidence_ids": [
+                  "ev_32bbe46857f3",
+                  "ev_c19eb65f9cc2"
+                ],
+                "params": {},
+                "output": ""
+              },
+              "tool": "actuarial-data/compare_runs@1.0.0",
+              "computed_at": "2026-12-12T15:50:49.821632Z",
+              "result_sha256": "3cc9b5538a07156d67348e89bd44fa5a760dc3708076ac1efee96cba73354232"
+            }
+          },
+          "percentage": {
+            "evidence_id": "ev_7e3fb571a514",
+            "label": "attribution.pct_change (MCEV best-estimate liability on the best-estimate basis (TERM, Base), step 1)",
+            "measure": "protection.be_mcev_bel",
+            "basis": "be",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "percent_points",
+            "sign_convention": "signed_movement",
+            "shape": "scalar",
+            "value": -18.940581082104156,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_164feaf8a6ddf160",
+                "run_639d00cf0706f442"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_164feaf8a6ddf160/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
+                },
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_639d00cf0706f442/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
+                }
+              ],
+              "query_sql": null,
+              "query_sha256": null,
+              "function": "avk_agents.analytics.attribution.pct_change",
+              "function_version": "0.0.1",
+              "arguments_sha256": "3bdd0161c8f7938fa89349ebb5c384c34bc02cb5a3eb69a64b693724364eb57a",
+              "parents": [
+                "ev_32bbe46857f3",
+                "ev_c19eb65f9cc2"
+              ],
+              "arguments": {
+                "evidence_ids": [
+                  "ev_32bbe46857f3",
+                  "ev_c19eb65f9cc2"
+                ],
+                "params": {},
+                "output": ""
+              },
+              "tool": "actuarial-data/run_analytic@1.0.0",
+              "computed_at": "2026-12-12T15:50:50.016920Z",
+              "result_sha256": "041a9f2b29cfa39f891081a6593b978b8274ec209dd8118beaca45ce3b28472b"
+            }
+          },
+          "note": null,
+          "per_policy": false
+        },
+        {
+          "basis": "Best estimate",
+          "measure": "protection.required_solvency_capital",
+          "label": "Required solvency capital stock, best-estimate basis",
+          "column": "cashflows_required_solvency_capital_BE",
+          "opening": {
+            "evidence_id": "ev_e1204a0f78f0",
+            "label": "Required solvency capital stock, best-estimate basis (TERM, Base), step 1",
+            "measure": "protection.required_solvency_capital",
+            "basis": "be",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "currency",
+            "sign_convention": "required_capital_stock",
+            "shape": "scalar",
+            "value": 132566.00883060473,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_164feaf8a6ddf160"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_164feaf8a6ddf160/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
+                }
+              ],
+              "query_sql": "SELECT \"cashflows_required_solvency_capital_BE\" FROM \"r_164feaf8a6ddf160__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sha256": "a7aae93e9a9b73f11f8778865eb1daf5553de501ab5a542e18231954c435971a",
+              "function": null,
+              "function_version": null,
+              "arguments_sha256": null,
+              "parents": [],
+              "arguments": null,
+              "tool": "actuarial-data/get_measure@1.0.0",
+              "computed_at": "2026-12-12T15:50:50.138638Z",
+              "result_sha256": "0123708caaa9d3df550af18f5ccfc036736c274f56a0de049a9de97adcb8e9f4"
+            }
+          },
+          "closing": {
+            "evidence_id": "ev_7fea75bda39c",
+            "label": "Required solvency capital stock, best-estimate basis (TERM, Base), step 1",
+            "measure": "protection.required_solvency_capital",
+            "basis": "be",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "currency",
+            "sign_convention": "required_capital_stock",
+            "shape": "scalar",
+            "value": 100117.76058313304,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_639d00cf0706f442"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_639d00cf0706f442/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
+                }
+              ],
+              "query_sql": "SELECT \"cashflows_required_solvency_capital_BE\" FROM \"r_639d00cf0706f442__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sha256": "14ab358533eb7a611323f6b222f870df1729426a3460074d98111ba01b2358a4",
+              "function": null,
+              "function_version": null,
+              "arguments_sha256": null,
+              "parents": [],
+              "arguments": null,
+              "tool": "actuarial-data/get_measure@1.0.0",
+              "computed_at": "2026-12-12T15:50:50.234189Z",
+              "result_sha256": "b2a547a71b7b6cd6295b3165316b21dba67c054168c8c6087fe195a6fbc0cdf4"
+            }
+          },
+          "movement": {
+            "evidence_id": "ev_086b28c421df",
+            "label": "Change in Required solvency capital stock, best-estimate basis (TERM, Base), step 1",
+            "measure": "protection.required_solvency_capital",
+            "basis": "be",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "currency",
+            "sign_convention": "signed_movement",
+            "shape": "scalar",
+            "value": -32448.24824747168,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_164feaf8a6ddf160",
+                "run_639d00cf0706f442"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_164feaf8a6ddf160/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
+                },
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_639d00cf0706f442/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
+                }
+              ],
+              "query_sql": null,
+              "query_sha256": null,
+              "function": "avk_agents.analytics.attribution.delta",
+              "function_version": "0.0.1",
+              "arguments_sha256": "e3330fe3c4625e6f86bc065e513117317694f48e3ea0c38f39240b2a1c737b73",
+              "parents": [
+                "ev_e1204a0f78f0",
+                "ev_7fea75bda39c"
+              ],
+              "arguments": {
+                "evidence_ids": [
+                  "ev_e1204a0f78f0",
+                  "ev_7fea75bda39c"
+                ],
+                "params": {},
+                "output": ""
+              },
+              "tool": "actuarial-data/compare_runs@1.0.0",
+              "computed_at": "2026-12-12T15:50:50.284618Z",
+              "result_sha256": "a66499777f15535ed595456793b223e477216052618e0833d469d3ae3b9eaf40"
+            }
+          },
+          "percentage": {
+            "evidence_id": "ev_3abc727ae039",
+            "label": "attribution.pct_change (Required solvency capital stock, best-estimate basis (TERM, Base), step 1)",
+            "measure": "protection.required_solvency_capital",
+            "basis": "be",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "percent_points",
+            "sign_convention": "signed_movement",
+            "shape": "scalar",
+            "value": -24.47704998717631,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_164feaf8a6ddf160",
+                "run_639d00cf0706f442"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_164feaf8a6ddf160/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
+                },
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_639d00cf0706f442/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
+                }
+              ],
+              "query_sql": null,
+              "query_sha256": null,
+              "function": "avk_agents.analytics.attribution.pct_change",
+              "function_version": "0.0.1",
+              "arguments_sha256": "e3330fe3c4625e6f86bc065e513117317694f48e3ea0c38f39240b2a1c737b73",
+              "parents": [
+                "ev_e1204a0f78f0",
+                "ev_7fea75bda39c"
+              ],
+              "arguments": {
+                "evidence_ids": [
+                  "ev_e1204a0f78f0",
+                  "ev_7fea75bda39c"
+                ],
+                "params": {},
+                "output": ""
+              },
+              "tool": "actuarial-data/run_analytic@1.0.0",
+              "computed_at": "2026-12-12T15:50:50.472314Z",
+              "result_sha256": "1892fd25332452bdc2aa3aac11d93f24d1706faec71cb22df5a1d6b4833e8ac9"
+            }
+          },
+          "note": null,
+          "per_policy": false
         },
         {
           "basis": "Market-consistent",
@@ -40,7 +1390,8 @@
           "closing": null,
           "movement": null,
           "percentage": null,
-          "note": "Unavailable in the measure registry"
+          "note": "Unavailable in the measure registry",
+          "per_policy": false
         },
         {
           "basis": "IFRS 17",
@@ -51,7 +1402,8 @@
           "closing": null,
           "movement": null,
           "percentage": null,
-          "note": "No evidence for one or both valuations"
+          "note": "No evidence for one or both valuations",
+          "per_policy": false
         },
         {
           "basis": "IFRS 17",
@@ -62,7 +1414,8 @@
           "closing": null,
           "movement": null,
           "percentage": null,
-          "note": "No evidence for one or both valuations"
+          "note": "No evidence for one or both valuations",
+          "per_policy": false
         },
         {
           "basis": "IFRS 17",
@@ -73,18 +1426,20 @@
           "closing": null,
           "movement": null,
           "percentage": null,
-          "note": "No evidence for one or both valuations"
+          "note": "No evidence for one or both valuations",
+          "per_policy": false
         },
         {
           "basis": "Solvency II",
           "measure": "sii.technical_provisions",
-          "label": "Technical provisions",
-          "column": null,
+          "label": "Illustrative technical provisions",
+          "column": "Amount",
           "opening": null,
           "closing": null,
           "movement": null,
           "percentage": null,
-          "note": "Unavailable in the measure registry"
+          "note": "No evidence for one or both valuations",
+          "per_policy": false
         },
         {
           "basis": "Solvency II",
@@ -95,7 +1450,8 @@
           "closing": null,
           "movement": null,
           "percentage": null,
-          "note": "No evidence for one or both valuations"
+          "note": "No evidence for one or both valuations",
+          "per_policy": false
         },
         {
           "basis": "Solvency II",
@@ -106,7 +1462,56 @@
           "closing": null,
           "movement": null,
           "percentage": null,
-          "note": "No evidence for one or both valuations"
+          "note": "No evidence for one or both valuations",
+          "per_policy": false
+        },
+        {
+          "basis": "Solvency II",
+          "measure": "sii.gross_best_estimate",
+          "label": "Illustrative technical provisions gross best estimate",
+          "column": "Amount",
+          "opening": null,
+          "closing": null,
+          "movement": null,
+          "percentage": null,
+          "note": "No evidence for one or both valuations",
+          "per_policy": false
+        },
+        {
+          "basis": "Solvency II",
+          "measure": "sii.reinsurance_recoverables",
+          "label": "Illustrative technical provisions reinsurance recoverables",
+          "column": "Amount",
+          "opening": null,
+          "closing": null,
+          "movement": null,
+          "percentage": null,
+          "note": "No evidence for one or both valuations",
+          "per_policy": false
+        },
+        {
+          "basis": "Solvency II",
+          "measure": "sii.risk_margin",
+          "label": "Illustrative cost-of-capital risk margin",
+          "column": "Amount",
+          "opening": null,
+          "closing": null,
+          "movement": null,
+          "percentage": null,
+          "note": "No evidence for one or both valuations",
+          "per_policy": false
+        },
+        {
+          "basis": "Solvency II",
+          "measure": "sii.net_technical_provisions",
+          "label": "Illustrative net technical provisions",
+          "column": "Amount",
+          "opening": null,
+          "closing": null,
+          "movement": null,
+          "percentage": null,
+          "note": "No evidence for one or both valuations",
+          "per_policy": false
         }
       ]
     },
@@ -117,25 +1522,1375 @@
       "rows": [
         {
           "basis": "Statutory / reserving",
-          "measure": "reserving",
-          "label": "Headline reserve",
-          "column": null,
-          "opening": null,
-          "closing": null,
-          "movement": null,
-          "percentage": null,
-          "note": "Unavailable in the measure registry"
+          "measure": "protection.net_reserve_pp",
+          "label": "Net reserve per policy (book ratio), reserving basis",
+          "column": "cashflows_net_reserve_pp_reserving",
+          "opening": {
+            "evidence_id": "ev_6a065e084d48",
+            "label": "Net reserve per policy (book ratio), reserving basis (TERM, Base), step 1",
+            "measure": "protection.net_reserve_pp",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "currency",
+            "sign_convention": "book_ratio",
+            "shape": "scalar",
+            "value": 297.8765543877873,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_639d00cf0706f442"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_639d00cf0706f442/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
+                }
+              ],
+              "query_sql": "SELECT \"cashflows_net_reserve_pp_reserving\" FROM \"r_639d00cf0706f442__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sha256": "341514de00afd094829e2b02f9226fb5484a96ed1ef3d7d7c6329ff29cc931ef",
+              "function": null,
+              "function_version": null,
+              "arguments_sha256": null,
+              "parents": [],
+              "arguments": null,
+              "tool": "actuarial-data/get_measure@1.0.0",
+              "computed_at": "2026-12-12T15:50:47.450029Z",
+              "result_sha256": "742cb9ca993a2eee8c92ceba098234a9b72d30469e20f49c34d7a1eb88d9628d"
+            }
+          },
+          "closing": {
+            "evidence_id": "ev_bbede589e326",
+            "label": "Net reserve per policy (book ratio), reserving basis (TERM, Base), step 1",
+            "measure": "protection.net_reserve_pp",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "currency",
+            "sign_convention": "book_ratio",
+            "shape": "scalar",
+            "value": 353.7768586841689,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_164feaf8a6ddf160"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_164feaf8a6ddf160/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
+                }
+              ],
+              "query_sql": "SELECT \"cashflows_net_reserve_pp_reserving\" FROM \"r_164feaf8a6ddf160__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sha256": "2ea46b12e239f354944a9ed061e2af293d2d6475c96ecb2a0e7590ec088f8404",
+              "function": null,
+              "function_version": null,
+              "arguments_sha256": null,
+              "parents": [],
+              "arguments": null,
+              "tool": "actuarial-data/get_measure@1.0.0",
+              "computed_at": "2026-12-12T15:50:47.340835Z",
+              "result_sha256": "10a6a79db44fff1ab12ed36cc2be5d6ac804e958b52c4a24adc53d63e7904142"
+            }
+          },
+          "movement": {
+            "evidence_id": "ev_2effda7f94db",
+            "label": "Change in Net reserve per policy (book ratio), reserving basis (TERM, Base), step 1",
+            "measure": "protection.net_reserve_pp",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "currency",
+            "sign_convention": "signed_movement",
+            "shape": "scalar",
+            "value": 55.90030429638159,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_164feaf8a6ddf160",
+                "run_639d00cf0706f442"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_164feaf8a6ddf160/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
+                },
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_639d00cf0706f442/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
+                }
+              ],
+              "query_sql": null,
+              "query_sha256": null,
+              "function": "avk_agents.analytics.attribution.delta",
+              "function_version": "0.0.1",
+              "arguments_sha256": "a7fee8df9c0f457014e50110f544056790f70ca694b6d0d2d68fded6cf49173f",
+              "parents": [
+                "ev_6a065e084d48",
+                "ev_bbede589e326"
+              ],
+              "arguments": {
+                "evidence_ids": [
+                  "ev_6a065e084d48",
+                  "ev_bbede589e326"
+                ],
+                "params": {},
+                "output": ""
+              },
+              "tool": "actuarial-data/compare_runs@1.0.0",
+              "computed_at": "2026-12-12T15:50:50.792498Z",
+              "result_sha256": "9189a4f706018f512ca008728c5de65011018e89458d5866d60b082ff9e29a6b"
+            }
+          },
+          "percentage": {
+            "evidence_id": "ev_58c01afec189",
+            "label": "attribution.pct_change (Net reserve per policy (book ratio), reserving basis (TERM, Base), step 1)",
+            "measure": "protection.net_reserve_pp",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "percent_points",
+            "sign_convention": "signed_movement",
+            "shape": "scalar",
+            "value": 18.766265244094505,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_164feaf8a6ddf160",
+                "run_639d00cf0706f442"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_164feaf8a6ddf160/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
+                },
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_639d00cf0706f442/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
+                }
+              ],
+              "query_sql": null,
+              "query_sha256": null,
+              "function": "avk_agents.analytics.attribution.pct_change",
+              "function_version": "0.0.1",
+              "arguments_sha256": "a7fee8df9c0f457014e50110f544056790f70ca694b6d0d2d68fded6cf49173f",
+              "parents": [
+                "ev_6a065e084d48",
+                "ev_bbede589e326"
+              ],
+              "arguments": {
+                "evidence_ids": [
+                  "ev_6a065e084d48",
+                  "ev_bbede589e326"
+                ],
+                "params": {},
+                "output": ""
+              },
+              "tool": "actuarial-data/run_analytic@1.0.0",
+              "computed_at": "2026-12-12T15:50:50.976080Z",
+              "result_sha256": "10ca1f7c39b24cfca09f808d8c70f20580380fea24002c0eb84cda687d8d038e"
+            }
+          },
+          "note": null,
+          "per_policy": true
+        },
+        {
+          "basis": "Statutory / reserving",
+          "measure": "protection.unfloored_net_reserve",
+          "label": "Net discounted reserve before floors, reserving basis",
+          "column": "cashflows_discounted_cf_with_reins_reserving",
+          "opening": {
+            "evidence_id": "ev_56bc22384484",
+            "label": "Net discounted reserve before floors, reserving basis (TERM, Base), step 1",
+            "measure": "protection.unfloored_net_reserve",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "currency",
+            "sign_convention": "unfloored_reserve",
+            "shape": "scalar",
+            "value": -2095465.4363526036,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_639d00cf0706f442"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_639d00cf0706f442/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
+                }
+              ],
+              "query_sql": "SELECT \"cashflows_discounted_cf_with_reins_reserving\" FROM \"r_639d00cf0706f442__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sha256": "ce3005f9628629bdf3e70100604c71868fd78964bcd67ff3f88f74f09c7ec4e7",
+              "function": null,
+              "function_version": null,
+              "arguments_sha256": null,
+              "parents": [],
+              "arguments": null,
+              "tool": "actuarial-data/get_measure@1.0.0",
+              "computed_at": "2026-12-12T15:50:47.936423Z",
+              "result_sha256": "18362640acf6275b2e04609410bcf5b46e12a789a77444cd58bf25cb20802bcb"
+            }
+          },
+          "closing": {
+            "evidence_id": "ev_595af8651282",
+            "label": "Net discounted reserve before floors, reserving basis (TERM, Base), step 1",
+            "measure": "protection.unfloored_net_reserve",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "currency",
+            "sign_convention": "unfloored_reserve",
+            "shape": "scalar",
+            "value": -2579577.4870989677,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_164feaf8a6ddf160"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_164feaf8a6ddf160/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
+                }
+              ],
+              "query_sql": "SELECT \"cashflows_discounted_cf_with_reins_reserving\" FROM \"r_164feaf8a6ddf160__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sha256": "475c086f060bcedc87b7a254b396afa964b1a90b2f40a1e2c302369ed1c7d342",
+              "function": null,
+              "function_version": null,
+              "arguments_sha256": null,
+              "parents": [],
+              "arguments": null,
+              "tool": "actuarial-data/get_measure@1.0.0",
+              "computed_at": "2026-12-12T15:50:47.844673Z",
+              "result_sha256": "5e47ae79a0a8d227919df0035020fb5bc43c0a5cd0fc02ffc07d144dfd1ac4c3"
+            }
+          },
+          "movement": {
+            "evidence_id": "ev_17f1c3151baa",
+            "label": "Change in Net discounted reserve before floors, reserving basis (TERM, Base), step 1",
+            "measure": "protection.unfloored_net_reserve",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "currency",
+            "sign_convention": "signed_movement",
+            "shape": "scalar",
+            "value": -484112.05074636405,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_164feaf8a6ddf160",
+                "run_639d00cf0706f442"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_164feaf8a6ddf160/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
+                },
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_639d00cf0706f442/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
+                }
+              ],
+              "query_sql": null,
+              "query_sha256": null,
+              "function": "avk_agents.analytics.attribution.delta",
+              "function_version": "0.0.1",
+              "arguments_sha256": "f0a0e881f9a1588533ba2569a492cc021c19bf75db3317ce5e97b9d947655e8a",
+              "parents": [
+                "ev_56bc22384484",
+                "ev_595af8651282"
+              ],
+              "arguments": {
+                "evidence_ids": [
+                  "ev_56bc22384484",
+                  "ev_595af8651282"
+                ],
+                "params": {},
+                "output": ""
+              },
+              "tool": "actuarial-data/compare_runs@1.0.0",
+              "computed_at": "2026-12-12T15:50:51.196438Z",
+              "result_sha256": "dada126ff609985a00a56ea206c696ec155202ee7c0343375ec8c4e88b281f16"
+            }
+          },
+          "percentage": {
+            "evidence_id": "ev_7d6a8ea497a1",
+            "label": "attribution.pct_change (Net discounted reserve before floors, reserving basis (TERM, Base), step 1)",
+            "measure": "protection.unfloored_net_reserve",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "percent_points",
+            "sign_convention": "signed_movement",
+            "shape": "scalar",
+            "value": 23.102841132470132,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_164feaf8a6ddf160",
+                "run_639d00cf0706f442"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_164feaf8a6ddf160/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
+                },
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_639d00cf0706f442/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
+                }
+              ],
+              "query_sql": null,
+              "query_sha256": null,
+              "function": "avk_agents.analytics.attribution.pct_change",
+              "function_version": "0.0.1",
+              "arguments_sha256": "f0a0e881f9a1588533ba2569a492cc021c19bf75db3317ce5e97b9d947655e8a",
+              "parents": [
+                "ev_56bc22384484",
+                "ev_595af8651282"
+              ],
+              "arguments": {
+                "evidence_ids": [
+                  "ev_56bc22384484",
+                  "ev_595af8651282"
+                ],
+                "params": {},
+                "output": ""
+              },
+              "tool": "actuarial-data/run_analytic@1.0.0",
+              "computed_at": "2026-12-12T15:50:51.378023Z",
+              "result_sha256": "7e776887a8c71dc5d4c49bbd5d3050aaa2707f9379008138693275149555a62d"
+            }
+          },
+          "note": null,
+          "per_policy": false
+        },
+        {
+          "basis": "Statutory / reserving",
+          "measure": "term.unfloored_gross_reserve",
+          "label": "Gross discounted reserve before floors, reserving basis",
+          "column": "cashflows_discounted_net_cf_reserving",
+          "opening": {
+            "evidence_id": "ev_52d982ab2925",
+            "label": "Gross discounted reserve before floors, reserving basis (TERM, Base), step 1",
+            "measure": "term.unfloored_gross_reserve",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "currency",
+            "sign_convention": "unfloored_reserve",
+            "shape": "scalar",
+            "value": -2034810.03647407,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_639d00cf0706f442"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_639d00cf0706f442/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
+                }
+              ],
+              "query_sql": "SELECT \"cashflows_discounted_net_cf_reserving\" FROM \"r_639d00cf0706f442__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sha256": "56027b0c714215202762c2e192b95e7c9d9629f2caa4e91d83b58c869e4f655a",
+              "function": null,
+              "function_version": null,
+              "arguments_sha256": null,
+              "parents": [],
+              "arguments": null,
+              "tool": "actuarial-data/get_measure@1.0.0",
+              "computed_at": "2026-12-12T15:50:48.401276Z",
+              "result_sha256": "b269ab67754c42913d6456228a23eb28a185551b60480a3ff9ac0fc4418ac3b7"
+            }
+          },
+          "closing": {
+            "evidence_id": "ev_ff7faf3720db",
+            "label": "Gross discounted reserve before floors, reserving basis (TERM, Base), step 1",
+            "measure": "term.unfloored_gross_reserve",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "currency",
+            "sign_convention": "unfloored_reserve",
+            "shape": "scalar",
+            "value": -2495202.987364714,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_164feaf8a6ddf160"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_164feaf8a6ddf160/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
+                }
+              ],
+              "query_sql": "SELECT \"cashflows_discounted_net_cf_reserving\" FROM \"r_164feaf8a6ddf160__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sha256": "4837e4d2f770d62da715bf29bf0a1ff67d2b0be02bdc4fd2a51bf590383e910a",
+              "function": null,
+              "function_version": null,
+              "arguments_sha256": null,
+              "parents": [],
+              "arguments": null,
+              "tool": "actuarial-data/get_measure@1.0.0",
+              "computed_at": "2026-12-12T15:50:48.309735Z",
+              "result_sha256": "6970900f7d918651dd8a380f20cb526492e337b5af7ac72dbbe8f82f31ddae0a"
+            }
+          },
+          "movement": {
+            "evidence_id": "ev_10f0307a000e",
+            "label": "Change in Gross discounted reserve before floors, reserving basis (TERM, Base), step 1",
+            "measure": "term.unfloored_gross_reserve",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "currency",
+            "sign_convention": "signed_movement",
+            "shape": "scalar",
+            "value": -460392.950890644,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_164feaf8a6ddf160",
+                "run_639d00cf0706f442"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_164feaf8a6ddf160/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
+                },
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_639d00cf0706f442/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
+                }
+              ],
+              "query_sql": null,
+              "query_sha256": null,
+              "function": "avk_agents.analytics.attribution.delta",
+              "function_version": "0.0.1",
+              "arguments_sha256": "a23a098d7208e0cfa4f0b9d320238a4ccd9d123996d875bb5771aa1ed315d723",
+              "parents": [
+                "ev_52d982ab2925",
+                "ev_ff7faf3720db"
+              ],
+              "arguments": {
+                "evidence_ids": [
+                  "ev_52d982ab2925",
+                  "ev_ff7faf3720db"
+                ],
+                "params": {},
+                "output": ""
+              },
+              "tool": "actuarial-data/compare_runs@1.0.0",
+              "computed_at": "2026-12-12T15:50:51.593450Z",
+              "result_sha256": "8aea0855f93e09d89dda6f841ef6c861b998869bcbf34d59fd49118aceb3dc4d"
+            }
+          },
+          "percentage": {
+            "evidence_id": "ev_2575ebf93296",
+            "label": "attribution.pct_change (Gross discounted reserve before floors, reserving basis (TERM, Base), step 1)",
+            "measure": "term.unfloored_gross_reserve",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "percent_points",
+            "sign_convention": "signed_movement",
+            "shape": "scalar",
+            "value": 22.625844311659453,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_164feaf8a6ddf160",
+                "run_639d00cf0706f442"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_164feaf8a6ddf160/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
+                },
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_639d00cf0706f442/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
+                }
+              ],
+              "query_sql": null,
+              "query_sha256": null,
+              "function": "avk_agents.analytics.attribution.pct_change",
+              "function_version": "0.0.1",
+              "arguments_sha256": "a23a098d7208e0cfa4f0b9d320238a4ccd9d123996d875bb5771aa1ed315d723",
+              "parents": [
+                "ev_52d982ab2925",
+                "ev_ff7faf3720db"
+              ],
+              "arguments": {
+                "evidence_ids": [
+                  "ev_52d982ab2925",
+                  "ev_ff7faf3720db"
+                ],
+                "params": {},
+                "output": ""
+              },
+              "tool": "actuarial-data/run_analytic@1.0.0",
+              "computed_at": "2026-12-12T15:50:51.780699Z",
+              "result_sha256": "203d86866ae3cc42c8b3f972805e4a8af2c09b9845e3ef7287b5f8b77044f669"
+            }
+          },
+          "note": null,
+          "per_policy": false
+        },
+        {
+          "basis": "Statutory / reserving",
+          "measure": "protection.gross_reserve_pp",
+          "label": "Gross reserve per policy (book ratio), reserving basis",
+          "column": "cashflows_gross_reserve_pp_reserving",
+          "opening": {
+            "evidence_id": "ev_e35198a9a75c",
+            "label": "Gross reserve per policy (book ratio), reserving basis (TERM, Base), step 1",
+            "measure": "protection.gross_reserve_pp",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "currency",
+            "sign_convention": "book_ratio",
+            "shape": "scalar",
+            "value": 325.8495873639834,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_639d00cf0706f442"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_639d00cf0706f442/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
+                }
+              ],
+              "query_sql": "SELECT \"cashflows_gross_reserve_pp_reserving\" FROM \"r_639d00cf0706f442__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sha256": "2118287a8ff196c1e466a57c43efc63e3dcd01cf6260501eb915ee424aa1a192",
+              "function": null,
+              "function_version": null,
+              "arguments_sha256": null,
+              "parents": [],
+              "arguments": null,
+              "tool": "actuarial-data/get_measure@1.0.0",
+              "computed_at": "2026-12-12T15:50:48.864775Z",
+              "result_sha256": "2521af415b0332010364144a51d43ff030414f863143b763e7221563b1c3921a"
+            }
+          },
+          "closing": {
+            "evidence_id": "ev_6a70b0ae57a3",
+            "label": "Gross reserve per policy (book ratio), reserving basis (TERM, Base), step 1",
+            "measure": "protection.gross_reserve_pp",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "currency",
+            "sign_convention": "book_ratio",
+            "shape": "scalar",
+            "value": 388.56127438584133,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_164feaf8a6ddf160"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_164feaf8a6ddf160/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
+                }
+              ],
+              "query_sql": "SELECT \"cashflows_gross_reserve_pp_reserving\" FROM \"r_164feaf8a6ddf160__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sha256": "4a3d0871c3a52adb434dc622afcb4f304aa7176ba4290c1374e0c1bbcee5ae43",
+              "function": null,
+              "function_version": null,
+              "arguments_sha256": null,
+              "parents": [],
+              "arguments": null,
+              "tool": "actuarial-data/get_measure@1.0.0",
+              "computed_at": "2026-12-12T15:50:48.772206Z",
+              "result_sha256": "dada2f69f54a766532891a9da5a50c37e9026bb85e3f2e889d36c79640101138"
+            }
+          },
+          "movement": {
+            "evidence_id": "ev_b577a9c54ff8",
+            "label": "Change in Gross reserve per policy (book ratio), reserving basis (TERM, Base), step 1",
+            "measure": "protection.gross_reserve_pp",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "currency",
+            "sign_convention": "signed_movement",
+            "shape": "scalar",
+            "value": 62.71168702185793,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_164feaf8a6ddf160",
+                "run_639d00cf0706f442"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_164feaf8a6ddf160/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
+                },
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_639d00cf0706f442/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
+                }
+              ],
+              "query_sql": null,
+              "query_sha256": null,
+              "function": "avk_agents.analytics.attribution.delta",
+              "function_version": "0.0.1",
+              "arguments_sha256": "ea98fabaa9819a3a9e6c74c3e7f56a519becf49e60d469c0abca5de399c02191",
+              "parents": [
+                "ev_e35198a9a75c",
+                "ev_6a70b0ae57a3"
+              ],
+              "arguments": {
+                "evidence_ids": [
+                  "ev_e35198a9a75c",
+                  "ev_6a70b0ae57a3"
+                ],
+                "params": {},
+                "output": ""
+              },
+              "tool": "actuarial-data/compare_runs@1.0.0",
+              "computed_at": "2026-12-12T15:50:51.999205Z",
+              "result_sha256": "6c1428d0d67c0fa6bdae22b95ac322cd37c582495b2348693ef60fe400117737"
+            }
+          },
+          "percentage": {
+            "evidence_id": "ev_84ca73eaa374",
+            "label": "attribution.pct_change (Gross reserve per policy (book ratio), reserving basis (TERM, Base), step 1)",
+            "measure": "protection.gross_reserve_pp",
+            "basis": "reserving",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "percent_points",
+            "sign_convention": "signed_movement",
+            "shape": "scalar",
+            "value": 19.245593505020203,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_164feaf8a6ddf160",
+                "run_639d00cf0706f442"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_164feaf8a6ddf160/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
+                },
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_639d00cf0706f442/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
+                }
+              ],
+              "query_sql": null,
+              "query_sha256": null,
+              "function": "avk_agents.analytics.attribution.pct_change",
+              "function_version": "0.0.1",
+              "arguments_sha256": "ea98fabaa9819a3a9e6c74c3e7f56a519becf49e60d469c0abca5de399c02191",
+              "parents": [
+                "ev_e35198a9a75c",
+                "ev_6a70b0ae57a3"
+              ],
+              "arguments": {
+                "evidence_ids": [
+                  "ev_e35198a9a75c",
+                  "ev_6a70b0ae57a3"
+                ],
+                "params": {},
+                "output": ""
+              },
+              "tool": "actuarial-data/run_analytic@1.0.0",
+              "computed_at": "2026-12-12T15:50:52.184869Z",
+              "result_sha256": "46712f0ced5c2ccbe34b2d5f1c62706ba70d57ce66afae92eeac2984ee6cba81"
+            }
+          },
+          "note": null,
+          "per_policy": true
         },
         {
           "basis": "Best estimate",
-          "measure": "be",
-          "label": "Headline reserve",
-          "column": null,
-          "opening": null,
-          "closing": null,
-          "movement": null,
-          "percentage": null,
-          "note": "Unavailable in the measure registry"
+          "measure": "protection.be_reserve",
+          "label": "Held reserve on best-estimate lives, net of reinsurance",
+          "column": "cashflows_be_reserves_BE",
+          "opening": {
+            "evidence_id": "ev_73f6f5fca7d7",
+            "label": "Held reserve on best-estimate lives, net of reinsurance (TERM, Base), step 1",
+            "measure": "protection.be_reserve",
+            "basis": "be",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "currency",
+            "sign_convention": "liability_positive",
+            "shape": "scalar",
+            "value": 114606.51244621647,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_639d00cf0706f442"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_639d00cf0706f442/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
+                }
+              ],
+              "query_sql": "SELECT \"cashflows_be_reserves_BE\" FROM \"r_639d00cf0706f442__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sha256": "01a983c1283340a270f88ddd49e4d6f8f99fc5e9bde145fd2deb2ddef7ce0702",
+              "function": null,
+              "function_version": null,
+              "arguments_sha256": null,
+              "parents": [],
+              "arguments": null,
+              "tool": "actuarial-data/get_measure@1.0.0",
+              "computed_at": "2026-12-12T15:50:49.317772Z",
+              "result_sha256": "08b49c2995423a7325ff152150a13d4e436213eb092321082757bbe0a322a3f0"
+            }
+          },
+          "closing": {
+            "evidence_id": "ev_f331c77a9a2b",
+            "label": "Held reserve on best-estimate lives, net of reinsurance (TERM, Base), step 1",
+            "measure": "protection.be_reserve",
+            "basis": "be",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "currency",
+            "sign_convention": "liability_positive",
+            "shape": "scalar",
+            "value": 176877.9458253788,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_164feaf8a6ddf160"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_164feaf8a6ddf160/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
+                }
+              ],
+              "query_sql": "SELECT \"cashflows_be_reserves_BE\" FROM \"r_164feaf8a6ddf160__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sha256": "4b669e6111d6a862547d8c48a69d53422bd6f13678a8f681e0bbbdabcee3f939",
+              "function": null,
+              "function_version": null,
+              "arguments_sha256": null,
+              "parents": [],
+              "arguments": null,
+              "tool": "actuarial-data/get_measure@1.0.0",
+              "computed_at": "2026-12-12T15:50:49.229822Z",
+              "result_sha256": "dfee7b8200ddd404de28d5a990ce1ddd4387e6e00c4cee7bc76c9dab2d99b464"
+            }
+          },
+          "movement": {
+            "evidence_id": "ev_c38e5ee1a718",
+            "label": "Change in Held reserve on best-estimate lives, net of reinsurance (TERM, Base), step 1",
+            "measure": "protection.be_reserve",
+            "basis": "be",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "currency",
+            "sign_convention": "signed_movement",
+            "shape": "scalar",
+            "value": 62271.43337916232,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_164feaf8a6ddf160",
+                "run_639d00cf0706f442"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_164feaf8a6ddf160/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
+                },
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_639d00cf0706f442/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
+                }
+              ],
+              "query_sql": null,
+              "query_sha256": null,
+              "function": "avk_agents.analytics.attribution.delta",
+              "function_version": "0.0.1",
+              "arguments_sha256": "266e9c63b7905b24b30b4f8f129e9a8704945e7034309ab953c3bc53fe326d6e",
+              "parents": [
+                "ev_73f6f5fca7d7",
+                "ev_f331c77a9a2b"
+              ],
+              "arguments": {
+                "evidence_ids": [
+                  "ev_73f6f5fca7d7",
+                  "ev_f331c77a9a2b"
+                ],
+                "params": {},
+                "output": ""
+              },
+              "tool": "actuarial-data/compare_runs@1.0.0",
+              "computed_at": "2026-12-12T15:50:52.411058Z",
+              "result_sha256": "c35866cd17fc0fd9fdaca143aedbaae1b91f12f22fcd6cfc65f643bf350585af"
+            }
+          },
+          "percentage": {
+            "evidence_id": "ev_40737b455d1d",
+            "label": "attribution.pct_change (Held reserve on best-estimate lives, net of reinsurance (TERM, Base), step 1)",
+            "measure": "protection.be_reserve",
+            "basis": "be",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "percent_points",
+            "sign_convention": "signed_movement",
+            "shape": "scalar",
+            "value": 54.33498677344849,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_164feaf8a6ddf160",
+                "run_639d00cf0706f442"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_164feaf8a6ddf160/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
+                },
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_639d00cf0706f442/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
+                }
+              ],
+              "query_sql": null,
+              "query_sha256": null,
+              "function": "avk_agents.analytics.attribution.pct_change",
+              "function_version": "0.0.1",
+              "arguments_sha256": "266e9c63b7905b24b30b4f8f129e9a8704945e7034309ab953c3bc53fe326d6e",
+              "parents": [
+                "ev_73f6f5fca7d7",
+                "ev_f331c77a9a2b"
+              ],
+              "arguments": {
+                "evidence_ids": [
+                  "ev_73f6f5fca7d7",
+                  "ev_f331c77a9a2b"
+                ],
+                "params": {},
+                "output": ""
+              },
+              "tool": "actuarial-data/run_analytic@1.0.0",
+              "computed_at": "2026-12-12T15:50:52.602654Z",
+              "result_sha256": "4d0f658ebcc611567ca9e121990468244d96eea6a34133ccb82c03a5c4854cfd"
+            }
+          },
+          "note": null,
+          "per_policy": false
+        },
+        {
+          "basis": "Best estimate",
+          "measure": "protection.be_mcev_bel",
+          "label": "MCEV best-estimate liability on the best-estimate basis",
+          "column": "MCEV_bel_BE",
+          "opening": {
+            "evidence_id": "ev_c19eb65f9cc2",
+            "label": "MCEV best-estimate liability on the best-estimate basis (TERM, Base), step 1",
+            "measure": "protection.be_mcev_bel",
+            "basis": "be",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "currency",
+            "sign_convention": "be_pv_cashflow",
+            "shape": "scalar",
+            "value": 2093248.5205653978,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_639d00cf0706f442"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_639d00cf0706f442/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
+                }
+              ],
+              "query_sql": "SELECT \"MCEV_bel_BE\" FROM \"r_639d00cf0706f442__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sha256": "07d116d9ea8b32ef553470578f213ccffd9745da5f1464953548668779a70524",
+              "function": null,
+              "function_version": null,
+              "arguments_sha256": null,
+              "parents": [],
+              "arguments": null,
+              "tool": "actuarial-data/get_measure@1.0.0",
+              "computed_at": "2026-12-12T15:50:49.775339Z",
+              "result_sha256": "6a9f7af042160eabb7eb530212349ca9210358fcf43b570a8665794b9a3ca59e"
+            }
+          },
+          "closing": {
+            "evidence_id": "ev_32bbe46857f3",
+            "label": "MCEV best-estimate liability on the best-estimate basis (TERM, Base), step 1",
+            "measure": "protection.be_mcev_bel",
+            "basis": "be",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "currency",
+            "sign_convention": "be_pv_cashflow",
+            "shape": "scalar",
+            "value": 2582363.096737253,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_164feaf8a6ddf160"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_164feaf8a6ddf160/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
+                }
+              ],
+              "query_sql": "SELECT \"MCEV_bel_BE\" FROM \"r_164feaf8a6ddf160__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sha256": "f746c5bbdd7e65e1a9f6ea74614f95f84e63f4478945702ec6506cd2dab69268",
+              "function": null,
+              "function_version": null,
+              "arguments_sha256": null,
+              "parents": [],
+              "arguments": null,
+              "tool": "actuarial-data/get_measure@1.0.0",
+              "computed_at": "2026-12-12T15:50:49.686027Z",
+              "result_sha256": "d1781d6f83c2f59750ffb7857fc1c779b5d0d1de91fd8618299c0fd5b54f070f"
+            }
+          },
+          "movement": {
+            "evidence_id": "ev_c57ba0ffd610",
+            "label": "Change in MCEV best-estimate liability on the best-estimate basis (TERM, Base), step 1",
+            "measure": "protection.be_mcev_bel",
+            "basis": "be",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "currency",
+            "sign_convention": "signed_movement",
+            "shape": "scalar",
+            "value": 489114.5761718552,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_164feaf8a6ddf160",
+                "run_639d00cf0706f442"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_164feaf8a6ddf160/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
+                },
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_639d00cf0706f442/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
+                }
+              ],
+              "query_sql": null,
+              "query_sha256": null,
+              "function": "avk_agents.analytics.attribution.delta",
+              "function_version": "0.0.1",
+              "arguments_sha256": "acfd5a5b68869377b7b790054782c5e583ed334e8e8a1987ef1762e1479d4c90",
+              "parents": [
+                "ev_c19eb65f9cc2",
+                "ev_32bbe46857f3"
+              ],
+              "arguments": {
+                "evidence_ids": [
+                  "ev_c19eb65f9cc2",
+                  "ev_32bbe46857f3"
+                ],
+                "params": {},
+                "output": ""
+              },
+              "tool": "actuarial-data/compare_runs@1.0.0",
+              "computed_at": "2026-12-12T15:50:52.849859Z",
+              "result_sha256": "e0d373241ce1c12e90968003fe4ed2d4281db482cfcfd8ca09ab96a9784c3680"
+            }
+          },
+          "percentage": {
+            "evidence_id": "ev_73c4fa3f5232",
+            "label": "attribution.pct_change (MCEV best-estimate liability on the best-estimate basis (TERM, Base), step 1)",
+            "measure": "protection.be_mcev_bel",
+            "basis": "be",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "percent_points",
+            "sign_convention": "signed_movement",
+            "shape": "scalar",
+            "value": 23.3662926960886,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_164feaf8a6ddf160",
+                "run_639d00cf0706f442"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_164feaf8a6ddf160/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
+                },
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_639d00cf0706f442/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
+                }
+              ],
+              "query_sql": null,
+              "query_sha256": null,
+              "function": "avk_agents.analytics.attribution.pct_change",
+              "function_version": "0.0.1",
+              "arguments_sha256": "acfd5a5b68869377b7b790054782c5e583ed334e8e8a1987ef1762e1479d4c90",
+              "parents": [
+                "ev_c19eb65f9cc2",
+                "ev_32bbe46857f3"
+              ],
+              "arguments": {
+                "evidence_ids": [
+                  "ev_c19eb65f9cc2",
+                  "ev_32bbe46857f3"
+                ],
+                "params": {},
+                "output": ""
+              },
+              "tool": "actuarial-data/run_analytic@1.0.0",
+              "computed_at": "2026-12-12T15:50:53.039307Z",
+              "result_sha256": "a607a27aee6aedb4e170db5b656df9637e9d04a4b22c23f0451eb414da2b7b45"
+            }
+          },
+          "note": null,
+          "per_policy": false
+        },
+        {
+          "basis": "Best estimate",
+          "measure": "protection.required_solvency_capital",
+          "label": "Required solvency capital stock, best-estimate basis",
+          "column": "cashflows_required_solvency_capital_BE",
+          "opening": {
+            "evidence_id": "ev_7fea75bda39c",
+            "label": "Required solvency capital stock, best-estimate basis (TERM, Base), step 1",
+            "measure": "protection.required_solvency_capital",
+            "basis": "be",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "currency",
+            "sign_convention": "required_capital_stock",
+            "shape": "scalar",
+            "value": 100117.76058313304,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_639d00cf0706f442"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_639d00cf0706f442/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
+                }
+              ],
+              "query_sql": "SELECT \"cashflows_required_solvency_capital_BE\" FROM \"r_639d00cf0706f442__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sha256": "14ab358533eb7a611323f6b222f870df1729426a3460074d98111ba01b2358a4",
+              "function": null,
+              "function_version": null,
+              "arguments_sha256": null,
+              "parents": [],
+              "arguments": null,
+              "tool": "actuarial-data/get_measure@1.0.0",
+              "computed_at": "2026-12-12T15:50:50.234189Z",
+              "result_sha256": "b2a547a71b7b6cd6295b3165316b21dba67c054168c8c6087fe195a6fbc0cdf4"
+            }
+          },
+          "closing": {
+            "evidence_id": "ev_e1204a0f78f0",
+            "label": "Required solvency capital stock, best-estimate basis (TERM, Base), step 1",
+            "measure": "protection.required_solvency_capital",
+            "basis": "be",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "currency",
+            "sign_convention": "required_capital_stock",
+            "shape": "scalar",
+            "value": 132566.00883060473,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_164feaf8a6ddf160"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_164feaf8a6ddf160/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
+                }
+              ],
+              "query_sql": "SELECT \"cashflows_required_solvency_capital_BE\" FROM \"r_164feaf8a6ddf160__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sha256": "a7aae93e9a9b73f11f8778865eb1daf5553de501ab5a542e18231954c435971a",
+              "function": null,
+              "function_version": null,
+              "arguments_sha256": null,
+              "parents": [],
+              "arguments": null,
+              "tool": "actuarial-data/get_measure@1.0.0",
+              "computed_at": "2026-12-12T15:50:50.138638Z",
+              "result_sha256": "0123708caaa9d3df550af18f5ccfc036736c274f56a0de049a9de97adcb8e9f4"
+            }
+          },
+          "movement": {
+            "evidence_id": "ev_39285bbeee56",
+            "label": "Change in Required solvency capital stock, best-estimate basis (TERM, Base), step 1",
+            "measure": "protection.required_solvency_capital",
+            "basis": "be",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "currency",
+            "sign_convention": "signed_movement",
+            "shape": "scalar",
+            "value": 32448.24824747168,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_164feaf8a6ddf160",
+                "run_639d00cf0706f442"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_164feaf8a6ddf160/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
+                },
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_639d00cf0706f442/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
+                }
+              ],
+              "query_sql": null,
+              "query_sha256": null,
+              "function": "avk_agents.analytics.attribution.delta",
+              "function_version": "0.0.1",
+              "arguments_sha256": "8884b75138f3f0ae7f00a4a09b1499157c5bce3a9c9abb99e8e965d5506893ed",
+              "parents": [
+                "ev_7fea75bda39c",
+                "ev_e1204a0f78f0"
+              ],
+              "arguments": {
+                "evidence_ids": [
+                  "ev_7fea75bda39c",
+                  "ev_e1204a0f78f0"
+                ],
+                "params": {},
+                "output": ""
+              },
+              "tool": "actuarial-data/compare_runs@1.0.0",
+              "computed_at": "2026-12-12T15:50:53.276956Z",
+              "result_sha256": "e067839efdce6c23f4399b39198c10af4b1259812390ca1a00df4f089fd0c2c7"
+            }
+          },
+          "percentage": {
+            "evidence_id": "ev_42ef7030d928",
+            "label": "attribution.pct_change (Required solvency capital stock, best-estimate basis (TERM, Base), step 1)",
+            "measure": "protection.required_solvency_capital",
+            "basis": "be",
+            "step": 1,
+            "filters": {
+              "product": "TERM",
+              "case": "Base"
+            },
+            "unit": "percent_points",
+            "sign_convention": "signed_movement",
+            "shape": "scalar",
+            "value": 32.410081945978206,
+            "vector": null,
+            "table_ref": null,
+            "provenance": {
+              "run_ids": [
+                "run_164feaf8a6ddf160",
+                "run_639d00cf0706f442"
+              ],
+              "source_files": [
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_164feaf8a6ddf160/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
+                },
+                {
+                  "logical_name": "TERM_Base_aggregate_output",
+                  "path": "runs/run_639d00cf0706f442/tables/TERM_Base_aggregate_output.parquet",
+                  "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
+                }
+              ],
+              "query_sql": null,
+              "query_sha256": null,
+              "function": "avk_agents.analytics.attribution.pct_change",
+              "function_version": "0.0.1",
+              "arguments_sha256": "8884b75138f3f0ae7f00a4a09b1499157c5bce3a9c9abb99e8e965d5506893ed",
+              "parents": [
+                "ev_7fea75bda39c",
+                "ev_e1204a0f78f0"
+              ],
+              "arguments": {
+                "evidence_ids": [
+                  "ev_7fea75bda39c",
+                  "ev_e1204a0f78f0"
+                ],
+                "params": {},
+                "output": ""
+              },
+              "tool": "actuarial-data/run_analytic@1.0.0",
+              "computed_at": "2026-12-12T15:50:53.465302Z",
+              "result_sha256": "c98c11a8a7ddd0bdaa1f95d5b8124a9e08e8539e9c5fcfded611a2ac1f8d59ad"
+            }
+          },
+          "note": null,
+          "per_policy": false
         },
         {
           "basis": "Market-consistent",
@@ -146,7 +2901,8 @@
           "closing": null,
           "movement": null,
           "percentage": null,
-          "note": "Unavailable in the measure registry"
+          "note": "Unavailable in the measure registry",
+          "per_policy": false
         },
         {
           "basis": "IFRS 17",
@@ -157,7 +2913,8 @@
           "closing": null,
           "movement": null,
           "percentage": null,
-          "note": "No evidence for one or both valuations"
+          "note": "No evidence for one or both valuations",
+          "per_policy": false
         },
         {
           "basis": "IFRS 17",
@@ -168,7 +2925,8 @@
           "closing": null,
           "movement": null,
           "percentage": null,
-          "note": "No evidence for one or both valuations"
+          "note": "No evidence for one or both valuations",
+          "per_policy": false
         },
         {
           "basis": "IFRS 17",
@@ -179,18 +2937,20 @@
           "closing": null,
           "movement": null,
           "percentage": null,
-          "note": "No evidence for one or both valuations"
+          "note": "No evidence for one or both valuations",
+          "per_policy": false
         },
         {
           "basis": "Solvency II",
           "measure": "sii.technical_provisions",
-          "label": "Technical provisions",
-          "column": null,
+          "label": "Illustrative technical provisions",
+          "column": "Amount",
           "opening": null,
           "closing": null,
           "movement": null,
           "percentage": null,
-          "note": "Unavailable in the measure registry"
+          "note": "No evidence for one or both valuations",
+          "per_policy": false
         },
         {
           "basis": "Solvency II",
@@ -201,7 +2961,8 @@
           "closing": null,
           "movement": null,
           "percentage": null,
-          "note": "No evidence for one or both valuations"
+          "note": "No evidence for one or both valuations",
+          "per_policy": false
         },
         {
           "basis": "Solvency II",
@@ -212,7 +2973,56 @@
           "closing": null,
           "movement": null,
           "percentage": null,
-          "note": "No evidence for one or both valuations"
+          "note": "No evidence for one or both valuations",
+          "per_policy": false
+        },
+        {
+          "basis": "Solvency II",
+          "measure": "sii.gross_best_estimate",
+          "label": "Illustrative technical provisions gross best estimate",
+          "column": "Amount",
+          "opening": null,
+          "closing": null,
+          "movement": null,
+          "percentage": null,
+          "note": "No evidence for one or both valuations",
+          "per_policy": false
+        },
+        {
+          "basis": "Solvency II",
+          "measure": "sii.reinsurance_recoverables",
+          "label": "Illustrative technical provisions reinsurance recoverables",
+          "column": "Amount",
+          "opening": null,
+          "closing": null,
+          "movement": null,
+          "percentage": null,
+          "note": "No evidence for one or both valuations",
+          "per_policy": false
+        },
+        {
+          "basis": "Solvency II",
+          "measure": "sii.risk_margin",
+          "label": "Illustrative cost-of-capital risk margin",
+          "column": "Amount",
+          "opening": null,
+          "closing": null,
+          "movement": null,
+          "percentage": null,
+          "note": "No evidence for one or both valuations",
+          "per_policy": false
+        },
+        {
+          "basis": "Solvency II",
+          "measure": "sii.net_technical_provisions",
+          "label": "Illustrative net technical provisions",
+          "column": "Amount",
+          "opening": null,
+          "closing": null,
+          "movement": null,
+          "percentage": null,
+          "note": "No evidence for one or both valuations",
+          "per_policy": false
         }
       ]
     },
@@ -414,7 +3224,8 @@
               "result_sha256": "ee4aa4b2c57fc1730a1610a4dab49ec826b913adc5c8f73beb4fd0b01038833c"
             }
           },
-          "note": null
+          "note": null,
+          "per_policy": false
         },
         {
           "basis": "Statutory / reserving",
@@ -609,7 +3420,8 @@
               "result_sha256": "00b259dcfcd9c9b41545539bc62179acb4ecc41ebd126ba03e7e2f6628aee5c8"
             }
           },
-          "note": null
+          "note": null,
+          "per_policy": false
         },
         {
           "basis": "Statutory / reserving",
@@ -804,7 +3616,8 @@
               "result_sha256": "50b07ff70900350893b8f497f80a227718f04d5e4133387924b2820607d64512"
             }
           },
-          "note": null
+          "note": null,
+          "per_policy": false
         },
         {
           "basis": "Statutory / reserving",
@@ -999,7 +3812,8 @@
               "result_sha256": "eef69e7d9946993d4d48750a4780a6ab753483fa48a5a4284a079445127cc85f"
             }
           },
-          "note": null
+          "note": null,
+          "per_policy": false
         },
         {
           "basis": "Statutory / reserving",
@@ -1194,7 +4008,8 @@
               "result_sha256": "578422e7e5f7d9a9e2e68c51ef8e87f24e40e092b5fd831d69c442cfc57857fe"
             }
           },
-          "note": null
+          "note": null,
+          "per_policy": false
         },
         {
           "basis": "Statutory / reserving",
@@ -1389,7 +4204,8 @@
               "result_sha256": "7578b91014793b8849a420860a783447039bd07d5a473d65dce725be64495f01"
             }
           },
-          "note": null
+          "note": null,
+          "per_policy": false
         },
         {
           "basis": "Statutory / reserving",
@@ -1584,7 +4400,8 @@
               "result_sha256": "a13e7b816b71d8c7c28b189824902ff69924f4d91afbb98695a56f8c73f4fb32"
             }
           },
-          "note": null
+          "note": null,
+          "per_policy": false
         },
         {
           "basis": "Statutory / reserving",
@@ -1779,7 +4596,8 @@
               "result_sha256": "d9785e16858cb7d3b71c620f58576aaae8b3d0657e27e977b8c425db26242d14"
             }
           },
-          "note": null
+          "note": null,
+          "per_policy": false
         },
         {
           "basis": "Statutory / reserving",
@@ -1974,7 +4792,8 @@
               "result_sha256": "95d69c822491a13786975cc430c8a65696641ce90a5fe48691ee8a2c86c2c31b"
             }
           },
-          "note": null
+          "note": null,
+          "per_policy": true
         },
         {
           "basis": "Best estimate",
@@ -2169,7 +4988,8 @@
               "result_sha256": "5e11f2afb635afb3700888c7fa84383f0ab263ba9a0a6ab37cebfb800cc0bbfd"
             }
           },
-          "note": null
+          "note": null,
+          "per_policy": false
         },
         {
           "basis": "Best estimate",
@@ -2364,7 +5184,8 @@
               "result_sha256": "ae2ea777d4f2aff1590eb5480f0f1425c2bac138f6a95b0e690969935b9f1d60"
             }
           },
-          "note": null
+          "note": null,
+          "per_policy": false
         },
         {
           "basis": "Best estimate",
@@ -2375,7 +5196,8 @@
           "closing": null,
           "movement": null,
           "percentage": null,
-          "note": "A series by projection step, not a single figure"
+          "note": "A series by projection step, not a single figure",
+          "per_policy": false
         },
         {
           "basis": "Best estimate",
@@ -2386,7 +5208,8 @@
           "closing": null,
           "movement": null,
           "percentage": null,
-          "note": "A series by projection step, not a single figure"
+          "note": "A series by projection step, not a single figure",
+          "per_policy": false
         },
         {
           "basis": "Market-consistent",
@@ -2581,7 +5404,8 @@
               "result_sha256": "be8873e500e38ed024e765f262be25aa1504f9ebebb9fef7314c831648ad28db"
             }
           },
-          "note": null
+          "note": null,
+          "per_policy": false
         },
         {
           "basis": "Market-consistent",
@@ -2776,7 +5600,8 @@
               "result_sha256": "a5df095b348db5f81b3f8336e7346c19a75624113f5e9fdf39b12f04c835ae89"
             }
           },
-          "note": null
+          "note": null,
+          "per_policy": false
         },
         {
           "basis": "Market-consistent",
@@ -2971,7 +5796,8 @@
               "result_sha256": "c6022e0dcc39bc8f9636f0ddb45c24e62f24f1a586490c9c7a128aedeeb54f5f"
             }
           },
-          "note": null
+          "note": null,
+          "per_policy": false
         },
         {
           "basis": "Market-consistent",
@@ -3166,7 +5992,8 @@
               "result_sha256": "4275cb93dccdc855068ec64f1cafad705ad074508d1243b2473ad0862018664d"
             }
           },
-          "note": null
+          "note": null,
+          "per_policy": false
         },
         {
           "basis": "IFRS 17",
@@ -3215,7 +6042,8 @@
           "closing": null,
           "movement": null,
           "percentage": null,
-          "note": "No evidence for one or both valuations"
+          "note": "No evidence for one or both valuations",
+          "per_policy": false
         },
         {
           "basis": "IFRS 17",
@@ -3264,7 +6092,8 @@
           "closing": null,
           "movement": null,
           "percentage": null,
-          "note": "No evidence for one or both valuations"
+          "note": "No evidence for one or both valuations",
+          "per_policy": false
         },
         {
           "basis": "IFRS 17",
@@ -3312,18 +6141,20 @@
           "closing": null,
           "movement": null,
           "percentage": null,
-          "note": "No evidence for one or both valuations"
+          "note": "No evidence for one or both valuations",
+          "per_policy": false
         },
         {
           "basis": "Solvency II",
           "measure": "sii.technical_provisions",
-          "label": "Technical provisions",
-          "column": null,
+          "label": "Illustrative technical provisions",
+          "column": "Amount",
           "opening": null,
           "closing": null,
           "movement": null,
           "percentage": null,
-          "note": "Unavailable in the measure registry"
+          "note": "Unavailable in the measure registry",
+          "per_policy": false
         },
         {
           "basis": "Solvency II",
@@ -3518,7 +6349,8 @@
               "result_sha256": "1fc2d86f577b8cc988969eab29c1082569c59be2de2722cb05a20ab736e386a6"
             }
           },
-          "note": null
+          "note": null,
+          "per_policy": false
         },
         {
           "basis": "Solvency II",
@@ -3713,7 +6545,8 @@
               "result_sha256": "de740aa65f294decba7618e23c6001340aab52f15a40b79a780de3a668e25536"
             }
           },
-          "note": null
+          "note": null,
+          "per_policy": false
         }
       ]
     },
@@ -3915,7 +6748,8 @@
               "result_sha256": "b6b4c568eee1daeb01fd254fe56a6748888165f3c28399dd00d7735963aae2ba"
             }
           },
-          "note": null
+          "note": null,
+          "per_policy": false
         },
         {
           "basis": "Statutory / reserving",
@@ -4110,7 +6944,8 @@
               "result_sha256": "292d8a1a508302253b857faab36836a9699295e2cb05ee58fa27b6fdf9814131"
             }
           },
-          "note": null
+          "note": null,
+          "per_policy": false
         },
         {
           "basis": "Statutory / reserving",
@@ -4305,7 +7140,8 @@
               "result_sha256": "c5c7d9d6eacfb35f065e76b433a6e358d5838f51b1d8227de2aca08f9c85db3b"
             }
           },
-          "note": null
+          "note": null,
+          "per_policy": false
         },
         {
           "basis": "Statutory / reserving",
@@ -4500,7 +7336,8 @@
               "result_sha256": "f90a20ed7fd7bc3245137d0aac3f84e8b841b78c1cc7c772f5d5af1f3c673d49"
             }
           },
-          "note": null
+          "note": null,
+          "per_policy": false
         },
         {
           "basis": "Statutory / reserving",
@@ -4695,7 +7532,8 @@
               "result_sha256": "f15cc761aa7d39237b88b33e3b4dfac04603605e4e5705615e8f5c36db8f3b74"
             }
           },
-          "note": null
+          "note": null,
+          "per_policy": false
         },
         {
           "basis": "Statutory / reserving",
@@ -4890,7 +7728,8 @@
               "result_sha256": "9277204a980d699c1285c463814642fe0586c48939d3772e3ad1ff2e5a8ceee7"
             }
           },
-          "note": null
+          "note": null,
+          "per_policy": false
         },
         {
           "basis": "Statutory / reserving",
@@ -5085,7 +7924,8 @@
               "result_sha256": "5684a2488e9d2fdff689813be06c230486b21b989486147b1cca56af3c369d91"
             }
           },
-          "note": null
+          "note": null,
+          "per_policy": false
         },
         {
           "basis": "Statutory / reserving",
@@ -5280,7 +8120,8 @@
               "result_sha256": "a1fa1e0c0b2e997760cd21ef43e4bd8fc3acd02f3bc38bd9ab10dc9993d3805a"
             }
           },
-          "note": null
+          "note": null,
+          "per_policy": false
         },
         {
           "basis": "Statutory / reserving",
@@ -5475,7 +8316,8 @@
               "result_sha256": "3d739248963fbdbc38bf90f7ab1071bb32693228e6e45214e681596bc5efc5db"
             }
           },
-          "note": null
+          "note": null,
+          "per_policy": true
         },
         {
           "basis": "Best estimate",
@@ -5670,7 +8512,8 @@
               "result_sha256": "7c31b8bf1651c3dbdc783f1b4af33fc639d63601729c653f1ec1e9431a668043"
             }
           },
-          "note": null
+          "note": null,
+          "per_policy": false
         },
         {
           "basis": "Best estimate",
@@ -5865,7 +8708,8 @@
               "result_sha256": "ccb5173aef436a638c6fabcca48f85e700e310e35bf20db85bbdd1af9a85d557"
             }
           },
-          "note": null
+          "note": null,
+          "per_policy": false
         },
         {
           "basis": "Best estimate",
@@ -5876,7 +8720,8 @@
           "closing": null,
           "movement": null,
           "percentage": null,
-          "note": "A series by projection step, not a single figure"
+          "note": "A series by projection step, not a single figure",
+          "per_policy": false
         },
         {
           "basis": "Best estimate",
@@ -5887,7 +8732,8 @@
           "closing": null,
           "movement": null,
           "percentage": null,
-          "note": "A series by projection step, not a single figure"
+          "note": "A series by projection step, not a single figure",
+          "per_policy": false
         },
         {
           "basis": "Market-consistent",
@@ -6082,7 +8928,8 @@
               "result_sha256": "bb03ef9995863b4d4c227b1d808f992d0629040370397988727ba43ac47f91fc"
             }
           },
-          "note": null
+          "note": null,
+          "per_policy": false
         },
         {
           "basis": "Market-consistent",
@@ -6277,7 +9124,8 @@
               "result_sha256": "3712e3be57a4fbd1f6d8a4f26aa6ad53cd1c5fbbd3673f57ed476f8ef3de4b6e"
             }
           },
-          "note": null
+          "note": null,
+          "per_policy": false
         },
         {
           "basis": "Market-consistent",
@@ -6472,7 +9320,8 @@
               "result_sha256": "62bc8f81842bfeb666d9e2c10158bc8801ff089c180e8edb339aab56f34390f3"
             }
           },
-          "note": null
+          "note": null,
+          "per_policy": false
         },
         {
           "basis": "Market-consistent",
@@ -6667,7 +9516,8 @@
               "result_sha256": "295b7d464610a51e4b15c4856b839a324406b7c21b359b676497c2a7db05c549"
             }
           },
-          "note": null
+          "note": null,
+          "per_policy": false
         },
         {
           "basis": "IFRS 17",
@@ -6716,7 +9566,8 @@
           },
           "movement": null,
           "percentage": null,
-          "note": "No evidence for one or both valuations"
+          "note": "No evidence for one or both valuations",
+          "per_policy": false
         },
         {
           "basis": "IFRS 17",
@@ -6765,7 +9616,8 @@
           },
           "movement": null,
           "percentage": null,
-          "note": "No evidence for one or both valuations"
+          "note": "No evidence for one or both valuations",
+          "per_policy": false
         },
         {
           "basis": "IFRS 17",
@@ -6944,18 +9796,20 @@
               "result_sha256": "183f4de709ccf93a1e7839877552352ae8972fbd1b65102e109b97935726bb09"
             }
           },
-          "note": "Opening CSM from the closing run’s roll-forward"
+          "note": "Opening CSM from the closing run’s roll-forward",
+          "per_policy": false
         },
         {
           "basis": "Solvency II",
           "measure": "sii.technical_provisions",
-          "label": "Technical provisions",
-          "column": null,
+          "label": "Illustrative technical provisions",
+          "column": "Amount",
           "opening": null,
           "closing": null,
           "movement": null,
           "percentage": null,
-          "note": "Unavailable in the measure registry"
+          "note": "Unavailable in the measure registry",
+          "per_policy": false
         },
         {
           "basis": "Solvency II",
@@ -7150,7 +10004,8 @@
               "result_sha256": "718b354fb0fbbd34892b957020cde9c249c7adcf3586f081cdb29cf353dbee10"
             }
           },
-          "note": null
+          "note": null,
+          "per_policy": false
         },
         {
           "basis": "Solvency II",
@@ -7345,7 +10200,8 @@
               "result_sha256": "4754d3d8b38dfc7cc034057d7c12a091d165c98ceeb6493a9f7cb34124af14a6"
             }
           },
-          "note": null
+          "note": null,
+          "per_policy": false
         }
       ]
     }

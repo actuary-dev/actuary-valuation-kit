@@ -1426,21 +1426,21 @@
       "items": [
         {
           "name": "Measures",
-          "value": 65,
+          "value": 94,
           "source": "src/avk_agents/semantic/measures.yaml",
           "affects": "Semantic measures and their output definitions.",
           "plan_section": "6.2"
         },
         {
           "name": "Sign conventions",
-          "value": 21,
+          "value": 24,
           "source": "src/avk_agents/semantic/sign_conventions.yaml",
           "affects": "Sign and aggregation definitions.",
           "plan_section": "6.2"
         },
         {
           "name": "Column classes",
-          "value": 14,
+          "value": 21,
           "source": "src/avk_agents/semantic/column_classes.yaml",
           "affects": "Explicit identifier and text column entries used in parity checks.",
           "plan_section": "8.6"
@@ -1571,7 +1571,7 @@
         },
         {
           "name": "Golden",
-          "value": 9,
+          "value": 14,
           "source": "evals/datasets/golden.yaml",
           "affects": "Number of evaluation examples.",
           "plan_section": "14"
