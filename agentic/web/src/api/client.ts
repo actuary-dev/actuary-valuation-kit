@@ -1,8 +1,8 @@
 /** Typed client for the HTTP endpoints in interfaces §7. */
 import { streamEvents, type StreamOptions } from "./events";
 import type {
-  AnswerRecord, AskRequest, CapabilityMatrix, ComparisonRequest, ComparisonResult, EvidenceDetail,
-  EvidenceItem, Identity, JobView, Measure, Passage, PendingInterrupt, ResumeRequest, Run,
+  AnswerRecord, AskRequest, BasesView, CapabilityMatrix, ComparisonRequest, ComparisonResult, EvidenceDetail,
+  EvidenceItem, ExplorerPair, Identity, JobView, LaddersView, Measure, MovementView, Passage, PendingInterrupt, ResumeRequest, Run,
   RunDescription, RunFilters, Scope, ServiceInfo, ThreadEvent, ThreadSummary, ThreadView, Waterfall,
 } from "./types";
 
@@ -19,13 +19,16 @@ export interface AgentApi {
   interrupts(): Promise<PendingInterrupt[]>;
   answers(): Promise<AnswerRecord[]>;
   answer(id: string): Promise<AnswerRecord>;
-  evidence(thread: string, id: string): Promise<EvidenceDetail>;
+  evidence(thread: string | undefined, id: string): Promise<EvidenceDetail>;
   runs(filters?: RunFilters): Promise<Run[]>;
   run(id: string): Promise<RunDescription>;
   runMeasure(run: string, measure: string, filters?: MeasureFilters): Promise<EvidenceItem[]>;
   rollforward(run: string, balance?: string): Promise<Waterfall>;
   compare(request: ComparisonRequest): Promise<ComparisonResult>;
   measures(product?: string): Promise<Measure[]>;
+  bases(pair: ExplorerPair): Promise<BasesView | null>;
+  ladders(product: string): Promise<LaddersView | null>;
+  movement(pair: ExplorerPair): Promise<MovementView | null>;
   capabilities(): Promise<CapabilityMatrix>;
   jobs(): Promise<JobView[]>;
   search(request: DocsSearch): Promise<Passage[]>;
@@ -101,6 +104,9 @@ export function createHttpClient(identity: Identity, fetcher: typeof fetch = fet
     rollforward: (id, balance = "csm") => request(withQuery(`${runPath(id)}/rollforward`, { balance })),
     compare: (body) => request("/compare", body),
     measures: (product) => request(withQuery("/measures", { product })),
+    bases: (params) => request(withQuery("/views/bases", params)),
+    ladders: (product) => request(withQuery("/views/ladders", { product })),
+    movement: (params) => request(withQuery("/views/movement", params)),
     capabilities: () => request("/capabilities"),
     jobs: () => request("/jobs"),
     search: (params) => request(withQuery("/docs/search", params)),

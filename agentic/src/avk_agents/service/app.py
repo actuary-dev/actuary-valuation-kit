@@ -46,6 +46,7 @@ from avk_agents.schemas.service import (
 )
 from avk_agents.schemas.tools import ComparisonResult, Principal, RunDescription, ToolError
 
+from .explorer import BasesView, Explorer, LaddersView, MovementView, is_valuation
 from .threads import ThreadError, ThreadManager
 from .wiring import ServiceGateway, Transport, Wiring, acting_as
 
@@ -101,6 +102,7 @@ def create_app(
     static: Path | None = STATIC,
     tools: ServiceGateway | None = None,
     models: ModelFactory | None = None,
+    start_threads: bool = True,
 ) -> FastAPI:
     """The service app; its lifespan opens the wiring and resumes interrupted threads.
 
@@ -112,7 +114,10 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        await threads.start()
+        if start_threads:
+            await threads.start()
+        else:
+            await wiring.start()
         try:
             yield
         finally:
@@ -239,13 +244,18 @@ def create_app(
 
     @app.get("/api/evidence/{evidence_id}", response_model=EvidenceDetail)
     async def evidence(
-        evidence_id: str, thread_id: str, x_user: User = None, x_role: Role = None
+        evidence_id: str, thread_id: str | None = None, x_user: User = None, x_role: Role = None
     ) -> EvidenceDetail:
-        threads.events(thread_id, 0)  # 404 for an unknown thread
-        item = wiring.ledger.get(thread_id, evidence_id)
-        if item is None:
-            raise ThreadError(404, "The thread has no evidence with this id.")
         principal = caller(x_user, x_role)
+        if thread_id is None:
+            item: EvidenceItem | None = await tool(
+                principal, DATA, "get_evidence", evidence_id=evidence_id
+            )
+        else:
+            threads.events(thread_id, 0)  # 404 for an unknown thread
+            item = wiring.ledger.get(thread_id, evidence_id)
+        if item is None:
+            raise ThreadError(404, "No evidence with this id in the requested source.")
         refs: dict[str, RunRef | SavedRunRef] = {}
         for run_id in item.provenance.run_ids:
             try:
@@ -336,6 +346,57 @@ def create_app(
     @app.get("/api/measures")
     async def measures(product: str | None = None, x_user: User = None, x_role: Role = None) -> Any:
         return await tool(caller(x_user, x_role), DATA, "list_measures", product=product)
+
+    def explorer(product: str, user: str | None, role: str | None) -> Explorer:
+        principal = caller(user, role)
+        if not principal.may_see(product):
+            raise ThreadError(403, "The selected product is outside your scope.")
+
+        async def read(server: str, name: str, **arguments: Any) -> Any:
+            try:
+                return await tool(principal, server, name, **arguments)
+            except ToolFailure as failure:
+                if name != "list_runs" and failure.error.code in {
+                    "not_found",
+                    "capability",
+                    "invalid_argument",
+                }:
+                    return None
+                raise
+
+        return Explorer(read)
+
+    async def valuation_pair(
+        views: Explorer, product: str, run_a: str, run_b: str
+    ) -> tuple[list[RunRef], RunRef, RunRef]:
+        runs = await views.runs(product)
+        found = {run.run_id: run for run in runs if is_valuation(run)}
+        if run_a not in found or run_b not in found:
+            raise ThreadError(404, "Select two accessible valuations for the product.")
+        return runs, found[run_a], found[run_b]
+
+    @app.get("/api/views/bases", response_model=BasesView)
+    async def bases_view(
+        product: str, run_a: str, run_b: str, x_user: User = None, x_role: Role = None
+    ) -> BasesView:
+        """Compare registry measures for the selected valuation pair (plan sections 9 and 12)."""
+        views = explorer(product, x_user, x_role)
+        runs, a, b = await valuation_pair(views, product, run_a, run_b)
+        return await views.bases(product, runs, a, b)
+
+    @app.get("/api/views/ladders", response_model=LaddersView)
+    async def ladders_view(product: str, x_user: User = None, x_role: Role = None) -> LaddersView:
+        """Read available shock ladders and official scenarios (plan sections 9.3 and 12)."""
+        return await explorer(product, x_user, x_role).ladders(product)
+
+    @app.get("/api/views/movement", response_model=MovementView)
+    async def movement_view(
+        product: str, run_a: str, run_b: str, x_user: User = None, x_role: Role = None
+    ) -> MovementView:
+        """Read the existing chains and roll-forwards for the pair (plan sections 9.1 and 12)."""
+        views = explorer(product, x_user, x_role)
+        runs, a, b = await valuation_pair(views, product, run_a, run_b)
+        return await views.movement(product, runs, a, b)
 
     @app.get("/api/capabilities", response_model=CapabilityMatrix)
     async def capabilities(x_user: User = None, x_role: Role = None) -> Any:

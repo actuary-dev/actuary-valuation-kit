@@ -397,7 +397,7 @@ date.
 
 ## 7. Service API (integration; consumed by WP7)
 
-FastAPI app `service.app:create_app(settings, *, transport, worker, static, tools, models)`, run with
+FastAPI app `service.app:create_app(settings, *, transport, worker, static, tools, models, start_threads)`, run with
 `avk-agents serve` on `127.0.0.1:8770`. Development identity comes from headers `X-AVK-User` and
 `X-AVK-Role` (default `Settings.principal`). Models are in `schemas/service.py`.
 `scripts/export_openapi.py` writes `docs/openapi.json`, and `--check` fails when the file is stale.
@@ -412,12 +412,15 @@ FastAPI app `service.app:create_app(settings, *, transport, worker, static, tool
 | `POST /api/threads/{id}/resume` | `ResumeRequest` | `ThreadSummary` |
 | `GET /api/interrupts` | | `list[PendingInterrupt]` (approvals inbox) |
 | `GET /api/answers`, `GET /api/answers/{answer_id}` | | `AnswerRecord`s |
-| `GET /api/evidence/{evidence_id}` | `thread_id` | `{item: EvidenceItem, appendix: EvidenceAppendixRow}` |
+| `GET /api/evidence/{evidence_id}` | optional `thread_id` | `{item: EvidenceItem, appendix: EvidenceAppendixRow}` |
 | `GET /api/runs`, `GET /api/runs/{run_id}` | `list_runs` filters | `RunRef \| SavedRunRef` list, `RunDescription` |
 | `GET /api/runs/{run_id}/measures/{measure}` | `group_by`, `case` | `list[EvidenceItem]` |
 | `GET /api/runs/{run_id}/rollforward` | `balance=csm` | `Waterfall` |
 | `POST /api/compare` | `{run_a, run_b, measures, group_by}` | `ComparisonResult` |
 | `GET /api/measures` | `product` | measure catalogue |
+| `GET /api/views/bases` | `product, run_a, run_b` | `BasesView` with registry rows and four evidence cells per row |
+| `GET /api/views/ladders` | `product` | `LaddersView` with recorded cases, shock points, and paired analytics by measure |
+| `GET /api/views/movement` | `product, run_a, run_b` | `MovementView` with ordered evidence steps and residual evidence by basis |
 | `GET /api/capabilities` | | `CapabilityMatrix` |
 | `GET /api/jobs` | | `list[JobView]` |
 | `GET /api/docs/search` | `q, scope, product` | `list[Passage]` |
@@ -457,6 +460,26 @@ token.
 of the stored ledger items. Its steps are the opening run's value, each step's movement and the
 closing run's value. `closes` comes from the sequential attribution's `telescopes` label.
 
+**Results explorer (WP10).** The read-only views in `service/explorer.py` use catalogue tools as the
+caller. Omitting `thread_id` on the evidence route resolves catalogue and analytics evidence through
+`actuarial-data/get_evidence`, which checks access to all of its run IDs. Supplying `thread_id`
+continues to resolve the thread ledger.
+
+- Bases accepts two completed single-product valuations. Capital and IFRS runs are matched by
+  valuation date and template where available. Ambiguous reporting runs are left unavailable.
+  An IFRS CSM roll-forward can supply the opening CSM
+  when the stored opening date matches. Changes and percentage changes carry their own evidence.
+  A null cell means unavailable, including an undefined percentage when the opening amount is zero.
+- Ladders reads completed stored ladder runs and native Sensitivities cases. The exact shock size
+  comes from the completed job manifest and is signed relative to the neutral case. If the manifest
+  is unavailable, the scenario is identified by its catalogue label and has a null shock size.
+  Changes use the base and shocked observations as evidence parents. Ratios and convexities use
+  eligible equal and opposite pairs. Duration is reported for interest shocks.
+- Movement resolves the chain step order from completed AoC job results and reads the registered
+  measures through actuarial-data. A closing IFRS roll-forward is included if its opening date
+  matches. The analytics tool issues residual evidence independently of the movement steps.
+- View endpoints read stored runs and may cache evidence. They submit no jobs and start no threads.
+
 ## 8. Frontend (WP7)
 
 `agentic/web/`: Vite + React 18 + TypeScript + Tailwind 4, pinned to the same versions as `studio/`.
@@ -481,8 +504,17 @@ passage in them is a recorded response, with two exceptions, both listed under `
 The demo transport and its recordings are a separate chunk, loaded only when no service answers
 (`VITE_MOCK=1`, the showcase, or an unreachable `/api`). The console names a measure by its
 `label`, else its `description`, else its key: the live semantic layer sends no label.
+Once the demo transport is active, identity changes stay on that transport until the page reloads.
 `browser/live.spec.ts` (`AVK_LIVE=1`) drives the console against `avk-agents serve` with no
 mocked routes.
+
+`#/explore` combines the thread and answer APIs with the explorer views. A full fixture recording
+also writes `web/src/mocks/fixtures/views.json`. To record only those responses from an existing
+demo workspace, run `uv run python web/scripts/record_fixtures.py --views-only --home PATH`.
+This mode uses `worker=False` and `start_threads=False`. It skips thread startup and recovery.
+`--check` validates the optional file when present. The demo and single-file showcase can open
+existing threads and display "No recorded view" for scopes missing from that file. Rebuild the web
+bundle after refreshing it.
 
 ## 9. Evaluation suite (WP8; plan §14)
 
