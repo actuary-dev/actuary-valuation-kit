@@ -57,6 +57,7 @@ class Measure(Frozen):
     movement_sign: str | None = None
     release_sign: str | None = None
     note: str | None = None
+    selectors: dict[str, str] = {}  # fixed dimensions of a long-form output item
 
     @model_validator(mode="after")
     def complete(self) -> Measure:
@@ -81,6 +82,10 @@ class Measure(Frozen):
             raise ValueError(f"{self.key}: a ratio with a denominator needs its numerator")
         if self.identity_subtract and not self.identity:
             raise ValueError(f"{self.key}: an identity subtracts from at least one added measure")
+        if self.selectors and (self.kind != "column" or "Product" in self.selectors):
+            raise ValueError(
+                f"{self.key}: selectors require a column measure and cannot set Product"
+            )
         return self
 
     def applies_to(self, product: str) -> bool:

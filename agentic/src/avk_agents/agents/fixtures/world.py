@@ -89,6 +89,23 @@ BUILD = digest("demo world engine build")
 COMMIT = digest("demo world engine commit", 40)
 KERNELS = {PRODUCT: digest("demo world kernel UNIT_LINKED")}
 
+# Invented valuation pairs for read-only questions (plan sections 9 and 14).
+OTHER_VALUATIONS: dict[str, dict[str, tuple[float, float]]] = {
+    "TERM": {
+        "protection.net_reserve_pp": (320, 362),
+        "protection.gross_reserve_pp": (350, 398),
+        "protection.be_reserve": (3_200_000, 3_572_000),
+    },
+    "CREDIT_LIFE": {"protection.be_reserve": (18_000_000, 20_100_000)},
+    "CRITICAL_ILLNESS_RIDER": {"protection.be_reserve": (10_800_000, 10_000_000)},
+    "PARTICIPATING": {
+        "participating.reserve": (25_000_000, 25_500_000),
+        "participating.unfloored_reserve": (24_800_000, 25_150_000),
+        "participating.reserve_floor_adjustment": (200_000, 350_000),
+    },
+    "IMMEDIATE_ANNUITY": {"immediate_annuity.reserve": (11_000_000, 11_200_000)},
+}
+
 # Invented aggregate values. The identities of the semantic layer hold exactly: the total
 # reserve is the unit plus the non-unit reserve, and the non-unit reserve is the general-fund
 # reserve held plus the revival provision (the world sums them below, as the engine does).
@@ -187,6 +204,7 @@ def _ref(
     run_type: str,
     valuation_date: date,
     *,
+    product: str = PRODUCT,
     parents: Sequence[str] = (),
     cases: Sequence[str] = ("Base",),
     purpose: str = "Invented demo world run",
@@ -196,16 +214,16 @@ def _ref(
         {
             "run_id": rid,
             "run_type": run_type,
-            "products": (PRODUCT,),
+            "products": (product,),
             "valuation_date": valuation_date,
             "status": "completed",
             "engine_version": "demo",
             "engine_build": BUILD,
             "engine_commit": COMMIT,
-            "kernel_identities": KERNELS,
+            "kernel_identities": {product: digest(f"demo world kernel {product}")},
             "spec_sha256": digest(f"spec {name}"),
             "config_sha256": digest(f"config {name}"),
-            "assumption_set_id": "ul-demo@1",
+            "assumption_set_id": "ul-demo@1" if product == PRODUCT else f"{product.lower()}-demo@1",
             "inputs": (InputDigest(logical_name=None, path=f"{rid}/run.json", sha256=digest(rid)),),
             "cases": tuple(cases),
             "stresses": (),
@@ -366,6 +384,17 @@ class DemoWorld:
             "ifrs",
             {**IFRS_VALUES, **{f"ifrs.step.{name}": value for name, value in IFRS_STEPS}},
         )
+        for product, measures in OTHER_VALUATIONS.items():
+            for index, (side, when) in enumerate(
+                (("opening", OPENING_DATE), ("closing", CLOSING_DATE))
+            ):
+                name = f"{product.lower()}-valuation-{side}"
+                self._add(
+                    name,
+                    _ref(name, "Valuation", when, product=product),
+                    "valuation",
+                    {key: float(amounts[index]) for key, amounts in measures.items()},
+                )
 
     def _add(self, name: str, ref: RunRef, kind: str, values: Mapping[str, float]) -> WorldRun:
         world_run = WorldRun(name, ref, kind, dict(values))
@@ -395,9 +424,10 @@ class DemoWorld:
     ) -> EvidenceItem:
         known = self.semantic.measures.get(measure)
         rid = world_run.ref.run_id
-        table = f"{PRODUCT}_Base_aggregate_output"
+        (product,) = world_run.ref.products
+        table = f"{product}_Base_aggregate_output"
         if world_run.kind == "capital":
-            table = f"{PRODUCT}_StressCapital_aggregate_output"
+            table = f"{product}_StressCapital_aggregate_output"
         elif world_run.kind == "ifrs":
             table = "IFRS17_rollforward"
         column = known.column if known and known.column else measure.rsplit(".", 1)[-1]
@@ -417,7 +447,7 @@ class DemoWorld:
             measure=measure,
             basis=known.basis if known else "none",
             step=resolved_step,
-            filters={"product": PRODUCT, "case": "Base", **dict(filters or {})},
+            filters={"product": product, "case": "Base", **dict(filters or {})},
             unit=known.unit if known else "currency",
             sign_convention=sign or (known.sign if known else "signed_movement"),
             shape="scalar",
@@ -507,8 +537,14 @@ class DemoWorld:
         limit: int = 50,
         **_: Any,
     ) -> list[RunRef | SavedRunRef]:
+        """The unscoped graph walkthroughs use the flagship unit-linked book.
+
+        The other invented books are available by product and in the explorer's catalogue.
+        """
         if kind == "saved_reference":
             return []
+        if product is None and kind is None and run_type is not None:
+            product = PRODUCT
         found: list[RunRef | SavedRunRef] = [
             r.ref
             for r in self.runs.values()
@@ -608,6 +644,8 @@ class DemoWorld:
         cells = ATTRIBUTION.get(dimension)
         if a_run is None or b_run is None or cells is None:
             return ToolError(code="invalid_argument", message="unknown run or dimension")
+        if a_run.ref.products != (PRODUCT,) or b_run.ref.products != (PRODUCT,):
+            return ToolError(code="not_found", message="no seriatim attribution for this demo pair")
         va, vb = self._value(a_run, measure), self._value(b_run, measure)
         if va is None or vb is None:
             return ToolError(code="not_found", message="measure not on both runs")

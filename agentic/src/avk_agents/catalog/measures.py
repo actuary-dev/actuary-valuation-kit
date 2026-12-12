@@ -191,13 +191,26 @@ class Resolver:
             raise MeasureError(f"{table.name} has no column {measure.column}")
         view, column = _identifier(table.view), _identifier(measure.column)
         step = self._step(measure, product)
-        filters = {"product": product, "case": case, **({"folder": folder} if folder else {})}
+        selectors = dict(measure.selectors)
+        if selectors.keys() - table.classes.keys():
+            raise MeasureError(f"{table.name} is missing a selector column for {key}")
+        filters = {
+            "product": product,
+            "case": case,
+            **({"folder": folder} if folder else {}),
+            **selectors,
+        }
         label = f"{measure.label} ({product}, {case})"
+        predicate = " AND ".join(
+            f"{_identifier(name)} = {_literal(value)}" for name, value in selectors.items()
+        )
         if STEP in table.columns:
             if step is not None:
                 sql = (
                     f"SELECT {column} FROM {view} WHERE {_identifier(STEP)} = {_literal(str(step))}"
                 )
+                if predicate:
+                    sql += f" AND {predicate}"
                 rows = self._select(sql)
                 if len(rows) != 1:
                     raise MeasureError(f"{table.name}: {len(rows)} rows at step {step}")
@@ -214,7 +227,10 @@ class Resolver:
                     sql=sql,
                     value=value,
                 )
-            sql = f"SELECT {column} FROM {view} ORDER BY CAST({_identifier(STEP)} AS BIGINT)"
+            sql = f"SELECT {column} FROM {view}"
+            if predicate:
+                sql += f" WHERE {predicate}"
+            sql += f" ORDER BY CAST({_identifier(STEP)} AS BIGINT)"
             vector = tuple(
                 None if row[0] is None or math.isnan(row[0]) else float(row[0])
                 for row in self._select(sql)
@@ -232,11 +248,10 @@ class Resolver:
                 vector=vector,
             )
         # A group table (no projection step): sum the product's rows exactly.
-        where = (
-            f" WHERE {_identifier('Product')} = {_literal(product)}"
-            if ("Product" in table.columns)
-            else ""
-        )
+        if "Product" in table.columns:
+            product_predicate = f"{_identifier('Product')} = {_literal(product)}"
+            predicate = f"{product_predicate} AND {predicate}" if predicate else product_predicate
+        where = f" WHERE {predicate}" if predicate else ""
         order = [c for c in table.columns if table.classes[c] in ("identifier", "text")]
         sql = f"SELECT {column} FROM {view}{where} ORDER BY " + ", ".join(
             _identifier(c) for c in order

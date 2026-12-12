@@ -58,14 +58,19 @@ class MeasureReader(Resolver):
             return [self.get_measure(run_id, measure.key, product=product, case=case)]
         assert measure.column is not None
         if len(set(group_by)) != len(group_by) or any(
-            name not in table.columns or denied_field(name) for name in (*group_by, *filters)
+            name not in table.columns or denied_field(name)
+            for name in (*group_by, *filters, *measure.selectors)
         ):
             raise MeasureError("Grouping and filter fields must be public columns in the table")
         if any(table.classes[name] not in {"identifier", "text"} for name in group_by):
             raise MeasureError("Group by named dimensions, not output amounts")
         if scenario is not None and SCENARIO not in table.columns:
             raise MeasureError("The table has no scenario dimension")
-        where = {**filters}
+        if any(
+            name in filters and filters[name] != value for name, value in measure.selectors.items()
+        ):
+            raise MeasureError("The filter conflicts with the measure's fixed selection")
+        where = {**filters, **measure.selectors}
         if "Product" in table.columns:
             if "Product" in where and where["Product"] != product:
                 raise MeasureError("The product filter conflicts with the measure product")

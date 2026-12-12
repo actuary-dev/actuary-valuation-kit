@@ -111,3 +111,50 @@ examples:
     expect:
       world:
         interrupts: [clarify_scope]
+
+  - id: term-best-estimate-reserve-movement
+    kind: golden
+    question: What was the movement in the term life best-estimate reserve between existing runs?
+    expect:
+      world:
+        measures: [protection.be_reserve]
+        says: ["372,000.00"]
+        read_only: true
+
+  - id: credit-life-best-estimate-reserve-movement
+    kind: golden
+    question: What was the movement in the credit life best-estimate reserve between existing runs?
+    expect:
+      world:
+        measures: [protection.be_reserve]
+        says: ["2,100,000.00"]
+        read_only: true
+
+  - id: rider-best-estimate-reserve-movement
+    kind: golden
+    question: >-
+      What was the movement in the critical illness rider best-estimate reserve between existing runs?
+    expect:
+      world:
+        measures: [protection.be_reserve]
+        says: ["800,000.00"]
+        read_only: true
+
+  - id: participating-reserve-movement
+    kind: golden
+    question: What was the movement in the participating statutory reserve between existing runs?
+    expect:
+      world:
+        measures: [participating.reserve, participating.unfloored_reserve]
+        says: ["500,000.00"]
+        read_only: true
+
+  - id: immediate-annuity-reserve-movement
+    kind: golden
+    question: >-
+      What was the movement in the immediate annuity reserving-basis reserve between existing runs?
+    expect:
+      world:
+        measures: [immediate_annuity.reserve]
+        says: ["200,000.00"]
+        read_only: true

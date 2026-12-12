@@ -30,6 +30,8 @@ class BasisRow(Frozen):
     movement: EvidenceItem | None = None
     percentage: EvidenceItem | None = None
     note: str | None = None
+    # A book ratio per policy; it is not on the same scale as the totals of the other bases.
+    per_policy: bool = False
 
 
 class BasesView(Frozen):
@@ -109,14 +111,31 @@ HEADLINES = {
     "UNIT_LINKED": ("ul.total_reserve", "ul.be_reserve", "ul.mc_bel"),
     "DEFERRED_ANNUITY": ("deferred_annuity.reserve", "deferred_annuity.be_reserve"),
     "IMMEDIATE_ANNUITY": ("immediate_annuity.reserve", "immediate_annuity.be_reserve"),
+    "PARTICIPATING": (
+        "participating.reserve",
+        "participating.be_reserve",
+        "participating.mc_bel",
+    ),
 }
+PROTECTION_HEADLINES = ("protection.net_reserve_pp", "protection.be_reserve")
 REPORTING = (
     ("IFRS 17", "ifrs.bel_current", "Best-estimate liability", "IFRS17"),
     ("IFRS 17", "ifrs.ra_current", "Risk adjustment", "IFRS17"),
     ("IFRS 17", "ifrs.csm_bridge", "Contractual service margin", "IFRS17"),
-    ("Solvency II", "sii.technical_provisions", "Technical provisions", "TechnicalProvisions"),
+    (
+        "Solvency II",
+        "sii.technical_provisions",
+        "Illustrative technical provisions",
+        "TechnicalProvisions",
+    ),
     ("Solvency II", "capital.risk_margin_proxy", "Risk margin proxy", "StressCapital"),
     ("Solvency II", "capital.total", "Capital requirement", "StressCapital"),
+)
+PROVISIONS_DETAIL = (
+    "sii.gross_best_estimate",
+    "sii.reinsurance_recoverables",
+    "sii.risk_margin",
+    "sii.net_technical_provisions",
 )
 LADDER_JOB = re.compile(r"\[shock_ladder (job_[0-9a-f]+): ([^\]]+)\]$")
 AOC_JOB = re.compile(r"\[aoc (job_[0-9a-f]+): [^\]]+\]$")
@@ -143,8 +162,9 @@ def _measure_groups(product: str) -> dict[str, list[Measure]]:
             and measure.unit == "currency"
         ):
             groups[measure.basis].append(measure)
+    preferred = HEADLINES.get(product, PROTECTION_HEADLINES)
     for measures in groups.values():
-        measures.sort(key=lambda m: (m.key not in HEADLINES.get(product, ()), m.kind != "column"))
+        measures.sort(key=lambda m: (m.key not in preferred, m.kind != "column"))
     return groups
 
 
@@ -235,7 +255,11 @@ class Explorer:
     ) -> BasisRow:
         definition = load().measures.get(key)
         row = BasisRow(
-            basis=basis, measure=key, label=label, column=definition.column if definition else None
+            basis=basis,
+            measure=key,
+            label=label,
+            column=definition.column if definition else None,
+            per_policy=definition is not None and definition.aggregation == "book_ratio",
         )
         if definition is None or not definition.applies_to(product):
             return row.model_copy(update={"note": "Unavailable in the measure registry"})
@@ -310,6 +334,19 @@ class Explorer:
                     product, basis, key, label, _by_date(runs, a, kind), _by_date(runs, b, kind), a
                 )
             )
+        for key in PROVISIONS_DETAIL:
+            definition = load().measure(key)
+            if definition.applies_to(product):
+                rows.append(
+                    await self.basis_row(
+                        product,
+                        "Solvency II",
+                        key,
+                        definition.label,
+                        _by_date(runs, a, "TechnicalProvisions"),
+                        _by_date(runs, b, "TechnicalProvisions"),
+                    )
+                )
         return BasesView(product=product, run_a=a.run_id, run_b=b.run_id, rows=tuple(rows))
 
     async def series(

@@ -25,9 +25,15 @@ import polars as pl
 import pytest
 
 from avk_agents.analytics.tolerance import scale_of, within
+from avk_agents.catalog.engine_build import EngineBuild
+from avk_agents.catalog.ingest import ingest_run
+from avk_agents.config import Settings
+from avk_agents.mcp_servers.actuarial_data.service import ActuarialDataService
+from avk_agents.schemas.data import IdentityResult
 from avk_agents.schemas.engine import ProductCapabilities
+from avk_agents.schemas.tools import Principal
 from avk_agents.semantic.registry import capabilities
-from tests.conftest import SAVED
+from tests.conftest import REPOSITORY, SAVED
 
 POLICIES = 24
 ALL_SHOCKS = {
@@ -330,7 +336,8 @@ def test_every_run_type_completes(books: dict[str, Path], tmp_path: Path, produc
     caps = MATRIX[product]
     for run_type in caps.run_types:
         output = tmp_path / run_type
-        avk.api.run(_run_file(books[product], run_type), output=output)
+        config = _run_file(books[product], run_type)
+        avk.api.run(config, output=output)
         record = json.loads((output / "run_record.json").read_text(encoding="utf-8"))
         assert record["status"] == "completed", run_type
         if run_type == "Sensitivities":
@@ -348,7 +355,41 @@ def test_every_run_type_completes(books: dict[str, Path], tmp_path: Path, produc
                 scale_of(aggregate["total_capital"]),
             )
         if run_type == "TechnicalProvisions":
-            assert (output / "technical_provisions.csv").is_file()
+            _check_provisions_measures(output, config, product, tmp_path)
+
+
+def _check_provisions_measures(output: Path, config: Path, product: str, tmp_path: Path) -> None:
+    """Plan 6.2. Sum only the product groups for each item, excluding the duplicate All/Total."""
+    table = pl.read_csv(output / "technical_provisions.csv")
+    items = {
+        "gross_best_estimate",
+        "reinsurance_recoverables",
+        "risk_margin",
+        "technical_provisions",
+        "net_technical_provisions",
+    }
+    assert set(table["Item"]) == items
+    principal = Principal(user_id="reader", products=(product,))
+    settings = Settings(tmp_path / "home", REPOSITORY, principal, "offline")
+    service = ActuarialDataService(settings, principal)
+    build = EngineBuild(
+        version=avk.api.version(), wheel="test-fixture.whl", wheel_sha256="a" * 64, commit=None
+    )
+    ref = ingest_run(service.store, output, build, purpose="Demo TP", catalog=service.catalog)
+    product_rows = table.filter(pl.col("Product") == product)
+    for item in sorted(items):
+        amounts = product_rows.filter(pl.col("Item") == item)["Amount"]
+        expected = float(amounts.sum())
+        assert amounts.len() > 0
+        result = service.get_measure(ref.run_id, f"sii.{item}")
+        assert isinstance(result, list), result
+        (actual,) = result
+        assert actual.shape == "scalar" and actual.value is not None
+        assert actual.filters["Item"] == item
+        assert within("value", actual.value, expected, scale_of(amounts), monetary=True)
+    for key in ("sii.technical_provisions", "sii.net_technical_provisions"):
+        identity = service.check_identity(ref.run_id, key)
+        assert isinstance(identity, IdentityResult) and identity.holds, identity
 
 
 @pytest.mark.engine

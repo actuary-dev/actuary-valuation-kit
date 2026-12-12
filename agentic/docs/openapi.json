@@ -473,6 +473,11 @@
               }
             ]
           },
+          "per_policy": {
+            "default": false,
+            "title": "Per Policy",
+            "type": "boolean"
+          },
           "percentage": {
             "anyOf": [
               {

@@ -7,10 +7,12 @@ import re
 
 import polars as pl
 import pytest
+from avk import api
 from avk.testing.parity import ToleranceClass
 
 from avk_agents.semantic.classes import classes_for, column_class
-from avk_agents.semantic.registry import capabilities, load
+from avk_agents.semantic.registry import Measure, capabilities, load
+from avk_agents.service.explorer import BASIS_LABELS, _measure_groups
 from tests.conftest import MANIFEST, REPOSITORY, SAVED
 
 # Which saved mode holds a run type's tables in the demo (a Sensitivities run writes the
@@ -21,7 +23,48 @@ MODES = {
     "StressCapital": "capital",
     "IFRS17": "measurement",
 }
-NEW_PRODUCTS = ("UNIVERSAL_LIFE", "NONPAR_SAVINGS", "DEFERRED_ANNUITY", "IMMEDIATE_ANNUITY")
+PROJECTION_TABLE = "{product}_{case}_aggregate_output"
+WRITER_TABLES = {
+    "{product}_StressCapital_aggregate_output",
+    "{product}_IFRS17_group_output",
+    "IFRS17_rollforward",
+    "technical_provisions",
+}
+
+
+@pytest.fixture(scope="module")
+def aggregate_columns() -> dict[tuple[str, str], set[str]]:
+    """The formula output dictionary's aggregate columns, without running a projection."""
+    columns: dict[tuple[str, str], set[str]] = {}
+    for run_type in {r for caps in capabilities().products.values() for r in caps.run_types}:
+        products = [p for p, caps in capabilities().products.items() if run_type in caps.run_types]
+        rows = api.output_dictionary(products, run_type=run_type).filter(
+            pl.col("Table").str.contains("aggregate")
+        )
+        for (product,), group in rows.group_by("Product"):
+            columns[(product, run_type)] = set(group["Output"])
+    return columns
+
+
+@pytest.mark.parametrize("measure", load().measures.values(), ids=lambda m: m.key)
+def test_measure_columns_match_engine_listing(
+    measure: Measure, aggregate_columns: dict[tuple[str, str], set[str]]
+) -> None:
+    """Plan 6.2. Writer-produced tables have separate saved-output or engine coverage."""
+    if measure.kind == "derived":
+        assert all(key in load().measures for key in measure.inputs)
+        return
+    if measure.table in WRITER_TABLES:
+        return
+    assert measure.table == PROJECTION_TABLE
+    for product in capabilities().products:
+        if measure.applies_to(product):
+            for run_type in measure.run_types:
+                assert set(measure.columns()) <= aggregate_columns[(product, run_type)], (
+                    product,
+                    run_type,
+                    measure.key,
+                )
 
 
 def test_column_classes_reproduce_the_saved_manifest() -> None:
@@ -97,6 +140,10 @@ def test_measure_columns_exist_in_saved_outputs(key: str) -> None:
     if measure.kind == "derived":
         assert all(k in load().measures for k in measure.inputs)
         return
+    if measure.run_types == ("TechnicalProvisions",):
+        # The runtime-writer contract is exercised by the TechnicalProvisions engine test.
+        assert measure.table == "technical_provisions"
+        return
     assert measure.table is not None
     checked = 0
     for product in capabilities().products:
@@ -125,19 +172,42 @@ def test_measure_docs_exist(key: str) -> None:
         assert anchor in headings, f"{path} has no heading #{anchor}"
 
 
-@pytest.mark.parametrize("product", NEW_PRODUCTS)
-def test_new_products_have_reserves_on_each_basis(product: str) -> None:
-    """Each new product has a reserve measure on every basis it reports, read from a Valuation
-    run; capital and IFRS 17 measures apply only where the product has those run types."""
-    layer, caps = load(), capabilities().product(product)
-    mine = [m for m in layer.measures.values() if m.applies_to(product) and m.products != "any"]
+@pytest.mark.parametrize("product", capabilities().products)
+def test_product_bases_have_explorer_measures(product: str) -> None:
+    """Plan 6.2 and 9. Each supported valuation basis has a labelled currency measure."""
+    caps = capabilities().product(product)
+    groups = _measure_groups(product)
     for basis in caps.bases:
+        assert basis in BASIS_LABELS, (product, basis)
         assert any(
-            m.basis == basis and "Valuation" in m.run_types and "reserve" in m.key for m in mine
-        ), basis
-    for measure in layer.measures.values():
+            "reserve" in measure.key or (basis == "mc" and "bel" in measure.key)
+            for measure in groups[basis]
+        ), (product, basis)
+    for measure in load().measures.values():
         if measure.applies_to(product):
             assert set(measure.run_types) <= set(caps.run_types), measure.key
+
+
+@pytest.mark.parametrize("product", capabilities().products)
+def test_product_reporting_run_types_have_measures(product: str) -> None:
+    """Plan 6.2 and 9.2. Run-specific measures cover the supported reporting frameworks."""
+    run_types = capabilities().product(product).run_types
+    layer = load()
+    required = {
+        "IFRS17": (
+            "ifrs.bel_current",
+            "ifrs.ra_current",
+            "ifrs.csm_at_recognition",
+            "ifrs.csm_bridge",
+        ),
+        "StressCapital": ("capital.total", "capital.risk_margin_proxy"),
+        "TechnicalProvisions": ("sii.technical_provisions", "sii.risk_margin"),
+    }
+    for run_type, keys in required.items():
+        for key in keys:
+            measure = layer.measure(key)
+            assert measure.applies_to(product) == (run_type in run_types), (product, key)
+            assert run_type in measure.run_types
 
 
 def test_identities_name_known_measures_and_close_over_one_table() -> None:
