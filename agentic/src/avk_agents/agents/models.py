@@ -41,6 +41,8 @@ ROLE_TIERS: dict[str, Tier] = {
     "synthesiser": "strong",
     "critic": "strong",
 }
+TEMPERATURE = 0.0
+MAX_TOKENS = 4096
 
 
 class StructuredOutputError(ValueError):
@@ -63,6 +65,7 @@ class ModelFactory:
         )
         self._ids = dict(model_ids or (settings.models if settings is not None else {}))
         self._models: dict[str, BaseChatModel] = dict(chat_models or {})
+        self._injected_tiers = frozenset(self._models)
 
     @property
     def offline(self) -> bool:
@@ -74,6 +77,31 @@ class ModelFactory:
             return True
         return ROLE_TIERS[role] in self._models
 
+    def provider_for_role(self, role: str) -> ModelProvider | Literal["scripted"]:
+        """The effective provider, accounting for injected chat models (plan 8.3)."""
+        if not self.uses_llm(role):
+            return "offline"
+        return "scripted" if ROLE_TIERS[role] in self._injected_tiers else self.provider
+
+    def configured_id(self, tier: Tier) -> str | None:
+        """The configured model for a tier, even if the offline path is active (plan 8.3)."""
+        return self._ids.get(tier)
+
+    def generation_settings(self, role: str) -> tuple[float | None, int | None]:
+        """Temperature and output-token limit without constructing a model (plan 8.3)."""
+        provider = self.provider_for_role(role)
+        if provider == "anthropic":
+            return TEMPERATURE, MAX_TOKENS
+        if provider == "scripted":
+            model = self._models[ROLE_TIERS[role]]
+            temperature = getattr(model, "temperature", None)
+            max_tokens = getattr(model, "max_tokens", None)
+            return (
+                temperature if isinstance(temperature, (int, float)) else None,
+                max_tokens if isinstance(max_tokens, int) else None,
+            )
+        return None, None
+
     def chat(self, tier: Tier) -> BaseChatModel:
         if tier in self._models:
             return self._models[tier]
@@ -81,11 +109,11 @@ class ModelFactory:
             raise RuntimeError("no chat model in the offline deterministic mode")
         from langchain_anthropic import ChatAnthropic
 
-        model_id = self._ids.get(tier)
+        model_id = self.configured_id(tier)
         if not model_id:
             raise RuntimeError(f"no model id configured for tier {tier!r}")
         model = ChatAnthropic.model_validate(
-            {"model": model_id, "temperature": 0.0, "max_tokens": 4096}
+            {"model": model_id, "temperature": TEMPERATURE, "max_tokens": MAX_TOKENS}
         )
         self._models[tier] = model
         return model

@@ -14,12 +14,13 @@ from avk_agents.config import Settings
 from .redaction import _find_policy_numbers
 
 _KEY_SIZE = 32
+KEY_FILE = "policy-pseudonyms.key"
 
 
 def _key(settings: Settings) -> bytes:
     directory = settings.keys
     directory.mkdir(parents=True, exist_ok=True)
-    path = directory / "policy-pseudonyms.key"
+    path = directory / KEY_FILE
     if not path.exists():
         # Publish a completely written key in one step. Concurrent writers keep the winner.
         pending = None

@@ -1,0 +1,24 @@
+.tuning > .field { max-width: 30rem; }
+.tuning-summary {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  padding: .85rem 1rem;
+  cursor: pointer;
+  list-style: none;
+}
+.tuning-summary::-webkit-details-marker { display: none; }
+.tuning-summary h2 { margin: 0; }
+.tuning details[open] > .tuning-summary > svg { transform: rotate(90deg); }
+.tuning .grid-table { min-width: 42rem; }
+.tuning .grid-table :is(th, td) { vertical-align: top; }
+.tuning-value, .tuning-source { overflow-wrap: anywhere; }
+.tuning-source {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 10rem;
+  gap: .25rem;
+}
+.tuning-source .button { margin-inline-start: -.45rem; }
+.tuning-source .input { width: 100%; }

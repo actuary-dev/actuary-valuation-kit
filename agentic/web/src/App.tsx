@@ -1,6 +1,6 @@
 import {
   Activity, ArrowUpRight, BookOpen, ChartNoAxesCombined, ChevronDown, Database, Files, Info, LayoutGrid,
-  MessageSquareText, Moon, Network, ShieldCheck, Sun, UserRound, ClipboardCheck,
+  MessageSquareText, Moon, Network, ShieldCheck, SlidersHorizontal, Sun, UserRound, ClipboardCheck,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ApiProvider, useConnection } from "@/api/provider";
@@ -15,6 +15,7 @@ import { Approvals } from "@/screens/Approvals";
 import { AuditScreen, Records } from "@/screens/Records";
 import { Runs, Measures } from "@/screens/Runs";
 import { About, Capabilities, Jobs, Methodology } from "@/screens/Reference";
+import { Tuning } from "@/screens/Tuning";
 
 const nav = [
   { title: "Workspace", items: [
@@ -23,6 +24,7 @@ const nav = [
     { id: "approvals", label: "Approvals", icon: ClipboardCheck, screen: Approvals },
     { id: "audit", label: "Audit reports", icon: ShieldCheck, screen: AuditScreen },
     { id: "records", label: "Evidence records", icon: Files, screen: Records },
+    { id: "tuning", label: "Tuning", icon: SlidersHorizontal, screen: Tuning },
   ] },
   { title: "Catalogue", items: [
     { id: "runs", label: "Runs", icon: Database, screen: Runs },

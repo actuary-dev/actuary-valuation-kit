@@ -269,6 +269,7 @@ def test_openapi_document_is_current_and_lists_every_endpoint() -> None:
     paths = set(json.loads(module.DEFAULT.read_text(encoding="utf-8"))["paths"])
     assert paths == {
         "/api/info",
+        "/api/tuning",
         "/api/threads",
         "/api/threads/{thread_id}",
         "/api/threads/{thread_id}/events",

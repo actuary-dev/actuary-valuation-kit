@@ -405,6 +405,7 @@ FastAPI app `service.app:create_app(settings, *, transport, worker, static, tool
 | Method and path | Body / query | Returns |
 |---|---|---|
 | `GET /api/info` | | `ServiceInfo` |
+| `GET /api/tuning` | | `TuningView` |
 | `GET /api/threads` | | `list[ThreadSummary]` |
 | `POST /api/threads` | `AskRequest` | `ThreadSummary` (graph runs in the background) |
 | `GET /api/threads/{id}` | | `ThreadView` |
@@ -427,6 +428,14 @@ FastAPI app `service.app:create_app(settings, *, transport, worker, static, tool
 | `GET /` | | the built frontend (`service/static/index.html`) |
 
 As built (WP8):
+
+**Tuning (WP13; plan §§8, 12, 14, 15).** `GET /api/tuning` returns a frozen, ordered
+`TuningView` from `schemas/tuning.py`. Each group contains items with `name`, `value`,
+`source`, `affects` and `plan_section`. A value is a JSON scalar or an ordered array of
+scalars. Sources name environment variables, settings fields, module symbols, or paths
+relative to `agentic/`. A source ending in `#symbol` points to the named definition in the
+file. Credentials are reported as `set` or `not set`. The endpoint reads settings and source
+metadata without calling an engine, model or MCP tool.
 
 **Wiring** (`service/wiring.py`). The three servers run in process, or over stdio with
 `transport="stdio"`. There is one FastMCP gateway per principal: tools run as the thread's owner,
@@ -515,6 +524,12 @@ This mode uses `worker=False` and `start_threads=False`. It skips thread startup
 `--check` validates the optional file when present. The demo and single-file showcase can open
 existing threads and display "No recorded view" for scopes missing from that file. Rebuild the web
 bundle after refreshing it.
+
+`#/tuning` shows the tuning inventory with searchable, collapsible tables and copyable
+sources. Run `uv run python web/scripts/record_fixtures.py --tuning-only` to record
+`web/src/mocks/fixtures/tuning.json` in process from the offline demo world. The recorder
+uses a temporary home and disables the engine worker and thread startup. This fixture
+also supplies the single-file showcase.
 
 ## 9. Evaluation suite (WP8; plan §14)
 

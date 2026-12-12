@@ -120,3 +120,22 @@ for (const theme of ["light", "dark"] as const) {
     assertQuiet();
   });
 }
+
+test("shows recorded tuning and offers a selectable path in a sandbox", async ({ page }) => {
+  const assertQuiet = monitor(page);
+  await page.goto(showcase.href);
+  await expect(page.getByText("Demo data", { exact: true })).toBeVisible();
+  const html = readFileSync(showcase, "utf8");
+  await page.setContent('<iframe title="Showcase" sandbox="allow-scripts" width="1280" height="820"></iframe>');
+  await page.locator("iframe").evaluate((frame: HTMLIFrameElement, source) => { frame.srcdoc = source; }, html);
+  const frame = page.frameLocator("iframe");
+  await frame.getByRole("link", { name: "Tuning", exact: true }).click();
+  await expect(frame.getByRole("heading", { name: "Tuning", exact: true })).toBeVisible();
+  await frame.getByRole("searchbox", { name: "Search tuning settings" }).fill("critic.md");
+  await expect(frame.getByRole("rowheader", { name: "critic.md" })).toBeVisible();
+  await frame.getByRole("button", { name: "Copy path for critic.md" }).click();
+  const path = frame.getByRole("textbox", { name: "Path for critic.md" });
+  await expect(path).toBeFocused();
+  await expect(path).toHaveValue("src/avk_agents/agents/prompts/critic.md");
+  assertQuiet();
+});
