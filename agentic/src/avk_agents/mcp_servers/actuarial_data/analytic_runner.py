@@ -215,10 +215,8 @@ def _bound(
             ]
             if len(endpoints) == 2:
                 labels[endpoints[0]], labels[endpoints[1]] = "opening", "closing"
-        aliases = {
-            "capital.equity": "market_equity",
-            "capital.interest": "market_interest",
-        }
+        # Measure keys name their bridge line key (crossbasis_map.yaml `sii_keys`).
+        aliases = crossbasis.mapping_registry().sii_keys
         entries = [
             (aliases.get(label, label.removeprefix("ifrs.csm_bridge.")), _scalar(item))
             for label, item in zip(labels, items, strict=True)
@@ -227,6 +225,10 @@ def _bound(
         if sum(map(len, sides)) != len(entries):
             raise ValueError("Name each bridge line uniquely within its basis")
         return sides, options
+    if name == "crossbasis.diversification":
+        if len(items) < 2:
+            raise ValueError("Supply the combined capital, then every module capital")
+        return [_scalar(items[0]), [_scalar(item) for item in items[1:]]], options
     if name in {"attribution.rank_drivers", "attribution.sequential"}:
         if len(set(labels)) != len(labels):
             raise ValueError("Movement labels must be unique")

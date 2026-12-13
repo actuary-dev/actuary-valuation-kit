@@ -41,10 +41,19 @@ class MeasureError(ValueError):
 @dataclass(frozen=True)
 class DerivedRule:
     parameters: tuple[str, ...]  # analytic keyword for each input measure, in order
-    select: str  # result field that becomes the evidence value
+    select: str | None  # result field that becomes the evidence value (None: the result)
+    # The keyword that takes every input after `parameters` as one sequence (WP17: the module
+    # capitals of `crossbasis.diversification`). With it, each named input is passed as a
+    # scalar item, not wrapped in a one-element series.
+    rest: str | None = None
 
 
-DERIVED = {"floors.bite": DerivedRule(parameters=("held", "unfloored"), select="bite")}
+DERIVED = {
+    "floors.bite": DerivedRule(parameters=("held", "unfloored"), select="bite"),
+    "crossbasis.diversification": DerivedRule(
+        parameters=("combined",), select=None, rest="modules"
+    ),
+}
 
 
 def _identifier(name: str) -> str:
@@ -277,7 +286,10 @@ class Resolver:
     ) -> EvidenceItem:
         assert measure.function is not None
         rule = DERIVED.get(measure.function)
-        if rule is None or len(rule.parameters) != len(measure.inputs):
+        named = len(rule.parameters) if rule is not None else 0
+        if rule is None or (
+            len(measure.inputs) <= named if rule.rest else len(measure.inputs) != named
+        ):
             raise MeasureError(f"{measure.key}: no rule to derive {measure.function}")
         inputs = [
             self.get_measure(run_id, key, product=product, case=case, folder=folder)
@@ -286,9 +298,15 @@ class Resolver:
         step = inputs[0].step
         if any(item.step != step for item in inputs):
             raise MeasureError(f"{measure.key}: inputs are at different steps")
+        arguments: dict[str, Any]
+        if rule.rest is None:
+            arguments = {name: [item] for name, item in zip(rule.parameters, inputs, strict=True)}
+        else:
+            arguments = dict(zip(rule.parameters, inputs[:named], strict=True))
+            arguments[rule.rest] = inputs[named:]
         item, _ = derive(
             measure.function,
-            {name: [item] for name, item in zip(rule.parameters, inputs, strict=True)},
+            arguments,
             label=f"{measure.label} ({product}, {case})" + (f", step {step}" if step else ""),
             unit=measure.unit,
             sign_convention=measure.sign,

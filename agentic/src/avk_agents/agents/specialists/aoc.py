@@ -410,7 +410,13 @@ async def analyse_chain(work: Work, runs: list[str], names: list[str] | None = N
             return
     distinct = list(dict.fromkeys(runs))
     work.fact(
-        chain("aoc", distinct, {"official_opening": opening, "official_closing": closing}, proofs)
+        chain(
+            "aoc",
+            distinct,
+            {"official_opening": opening, "official_closing": closing},
+            proofs,
+            product=work.product,
+        )
     )
     # The chain is materialised from the official runs' templates: one lineage (A8).
     work.fact(lineage([opening, closing, *distinct]))
@@ -502,7 +508,14 @@ async def capital_movement(work: Work) -> None:
             kind="movement",
             direction=direction(delta),
         )
-    modules = [key for key in measures if key not in ("capital.total", "capital.diversified")]
+    # The aggregates of the modules are not modules (WP17: combined and undiversified too).
+    aggregates = (
+        "capital.total",
+        "capital.diversified",
+        "capital.combined",
+        "capital.undiversified",
+    )
+    modules = [key for key in measures if key not in aggregates]
     found = [(key, row(comparison, key)) for key in modules]
     pairs = [(key, r[2]) for key, r in found if r is not None]
     if len(pairs) >= 2:

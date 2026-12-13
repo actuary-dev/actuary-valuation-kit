@@ -24,11 +24,14 @@ from avk_agents.schemas.provenance import (
 )
 from avk_agents.schemas.tools import ToolError
 
-from .audit import AuditScope, ClosureProof, ReproductionProof
+from .audit import AuditScope, ChainScope, ClosureProof, ReproductionProof
 
 _AT = datetime(2026, 1, 2, tzinfo=UTC)
 _OPEN = "run_" + "a" * 16
 _CLOSE = "run_" + "b" * 16
+# A shock ladder beside the AoC chain (WP17): its unshocked run and one shocked point.
+_LADDER_BASE = "run_" + "d" * 16
+_LADDER_SHOCK = "run_" + "e" * 16
 _BUILD = "a" * 64
 _COMMIT = "c" * 40
 _PASSAGE = "ps_" + "a" * 12
@@ -249,8 +252,75 @@ def _release_case() -> AuditCase:
     return _text(case, "clean negative release", None, f"The balance fell by {_token(release)}.")
 
 
+def _two_chain_case() -> AuditCase:
+    """Clean control (WP17): the draft cites an AoC chain and a shock ladder; both reproduce.
+
+    The AoC chain runs from the official opening run to the official closing run, endpoints
+    the engine deduplicated, so their proofs are bitwise by identity. The ladder's unshocked
+    run reproduces the official closing valuation within tolerance, and its shocked point,
+    a child of it, values the reserve at 125.
+    """
+    base = clean_case()
+    shocked = _item("Shocked reserve", 125, run_id=_LADDER_SHOCK, sign="liability_positive")
+    case = _with_item(base, shocked)
+    when = date(2026, 1, 1)
+    runs = {
+        **case.verifier.runs,
+        _LADDER_BASE: _run(_LADDER_BASE, when).model_copy(update={"parent_run_ids": (_CLOSE,)}),
+        _LADDER_SHOCK: _run(_LADDER_SHOCK, when).model_copy(
+            update={"parent_run_ids": (_LADDER_BASE,)}
+        ),
+    }
+    aoc = ChainScope(
+        kind="aoc",
+        run_ids=(_OPEN, _CLOSE),
+        officials={"official_opening": _OPEN, "official_closing": _CLOSE},
+        reproduction_pairs=((_OPEN, _OPEN), (_CLOSE, _CLOSE)),
+        reproduction=(
+            ReproductionProof(candidate=_OPEN, official=_OPEN, verdict="bitwise"),
+            ReproductionProof(candidate=_CLOSE, official=_CLOSE, verdict="bitwise"),
+        ),
+    )
+    ladder = ChainScope(
+        kind="shock",
+        run_ids=(_LADDER_BASE, _LADDER_SHOCK),
+        officials={"official_base": _CLOSE},
+        reproduction_pairs=((_LADDER_BASE, _CLOSE),),
+        reproduction=(
+            ReproductionProof(candidate=_LADDER_BASE, official=_CLOSE, verdict="within_tolerance"),
+        ),
+    )
+    scope = base.scope.model_copy(
+        update={
+            "allowed_run_ids": frozenset({_OPEN, _CLOSE, _LADDER_BASE, _LADDER_SHOCK}),
+            "template_lineages": {
+                **base.scope.template_lineages,
+                _LADDER_BASE: "demo-term",
+                _LADDER_SHOCK: "demo-term",
+            },
+            "chains": (aoc, ladder),
+        }
+    )
+    text = f"{base.draft.markdown} Under the shock the reserve was {_token(shocked)}."
+    return replace(
+        _text(case, "clean two chains", None, text),
+        verifier=replace(case.verifier, runs=runs),
+        scope=scope,
+    )
+
+
+def _second_chain(case: AuditCase, name: str, ladder: ChainScope | None) -> AuditCase:
+    """The two-chain control with its shock ladder replaced (or dropped): A6 must block."""
+    aoc = case.scope.chains[0]
+    chains = (aoc,) if ladder is None else (aoc, ladder)
+    return replace(
+        case, name=name, expected="A6", scope=case.scope.model_copy(update={"chains": chains})
+    )
+
+
 def clean_cases() -> tuple[AuditCase, ...]:
-    """Clean controls including a negative release and a disclosed residual (§14)."""
+    """Clean controls including a negative release, a disclosed residual and an answer that
+    cites two chains (§14)."""
     base = clean_case()
     delta_id = base.findings[0].evidence_ids[0]
     residual = _item("Residual", 2)
@@ -272,12 +342,14 @@ def clean_cases() -> tuple[AuditCase, ...]:
             None,
             f"{base.draft.markdown} The unexplained residual was {_token(residual)}.",
         ),
+        _two_chain_case(),
     )
 
 
 def planted_cases() -> tuple[AuditCase, ...]:
     """Build faulty drafts and source snapshots, each labelled with the required check (§14)."""
-    base, release, disclosed = clean_cases()
+    base, release, disclosed, two_chains = clean_cases()
+    ladder = two_chains.scope.chains[1]
     release_item = next(item for item in release.evidence.values() if item.label == "CSM release")
     text = base.draft.markdown
     delta_id = base.findings[0].evidence_ids[0]
@@ -475,4 +547,24 @@ def planted_cases() -> tuple[AuditCase, ...]:
             expected="A10",
             verifier=replace(base.verifier, broken=frozenset({"passage"})),
         ),
+        # WP17: an answer that cites an AoC chain and a shock ladder audits both.
+        _second_chain(
+            two_chains,
+            "second chain reproduction failed",
+            ladder.model_copy(
+                update={
+                    "reproduction": (
+                        ReproductionProof(
+                            candidate=_LADDER_BASE, official=_CLOSE, verdict="different"
+                        ),
+                    )
+                }
+            ),
+        ),
+        _second_chain(
+            two_chains,
+            "second chain official run differs",
+            ladder.model_copy(update={"officials": {"official_base": _OPEN}}),
+        ),
+        _second_chain(two_chains, "second chain not audited", None),
     )

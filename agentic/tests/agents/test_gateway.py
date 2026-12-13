@@ -10,7 +10,15 @@ from typing import Any
 import pytest
 from fastmcp import FastMCP
 
-from avk_agents.agents.facts import audit_scope, closure, from_result, lineage, merge_facts
+from avk_agents.agents.facts import (
+    audit_scope,
+    chain,
+    closure,
+    from_result,
+    lineage,
+    merge_facts,
+    scope_fields,
+)
 from avk_agents.agents.fixtures.world import DATA, DOCS, ENGINE, DemoWorld, WorldGateway, run_id
 from avk_agents.agents.gateway import (
     FakeGateway,
@@ -25,6 +33,7 @@ from avk_agents.agents.gateway import (
 from avk_agents.agents.runtime import Budget, BudgetExhausted
 from avk_agents.agents.specialists.cross_basis import csm_steps
 from avk_agents.agents.verifier import GatewayVerifier
+from avk_agents.governance.audit import AuditScope
 from avk_agents.schemas.docs import Passage
 from avk_agents.schemas.provenance import RunRef
 from avk_agents.schemas.tools import ComparisonResult, ToolError
@@ -166,6 +175,37 @@ def test_facts_merge_and_build_the_audit_scope() -> None:
     assert scope.driver_ranks == {"ev_m": 1}
 
 
+def test_scope_audits_every_cited_chain() -> None:
+    """WP17 (plan 8.6 A6): an AoC chain and a shock ladder are both audited when the draft
+    cites a run of each; the chains of two products no longer overwrite each other, and a
+    chain whose runs the draft does not cite is left out."""
+    s0, s1, s2, opening, closing = (run_id(f"chain-{n}") for n in range(5))
+    base, up, other_base = run_id("ladder-base"), run_id("ladder-up"), run_id("other-base")
+    officials = {"official_opening": opening, "official_closing": closing}
+    facts = merge_facts(
+        chain("aoc", [s0, s1, s2], officials, [(s0, opening, "bitwise")], product="UNIT_LINKED"),
+        chain("shock", [base, up], {"official_base": closing}, [(base, closing, "bitwise")],
+              product="UNIT_LINKED"),
+    )  # fmt: skip
+    facts = merge_facts(
+        facts,
+        chain("shock", [other_base], {"official_base": opening}, [], product="TERM"),
+    )
+    assert set(facts["chains"]) == {"aoc:UNIT_LINKED", "shock:UNIT_LINKED", "shock:TERM"}
+    fields = scope_fields({"products": ["UNIT_LINKED"]}, facts, cited_runs={s1, up})
+    scope = AuditScope.model_validate(fields)
+    assert [c.kind for c in scope.chains] == ["aoc", "shock"]
+    aoc, ladder = scope.chains
+    assert aoc.reproduction_pairs == ((s0, opening), (s2, closing))
+    assert ladder.reproduction_pairs == ((base, closing),)
+    # The single-chain fields repeat the first (AoC) chain for older readers.
+    assert scope.reproduction_kind == "aoc" and scope.chain_run_ids == (s0, s1, s2)
+    assert scope.allowed_run_ids is not None
+    assert {s0, s1, s2, base, up, opening, closing} <= scope.allowed_run_ids
+    # The uncited TERM ladder is not audited (its runs stay allowed, as every chain's are).
+    assert all(other_base not in c.run_ids for c in scope.chains)
+
+
 def test_rank_facts_skip_tied_drivers() -> None:
     world = DemoWorld()
     gateway = WorldGateway(world)
@@ -203,6 +243,33 @@ def test_gateway_verifier_reissues_the_producing_call(tmp_path: Path) -> None:
     assert asyncio.run(verifier.run_ref("run_" + "0" * 16)) is None
     unknown = asyncio.run(GatewayVerifier(gateway).refetch(row.a))
     assert isinstance(unknown, ToolError) and unknown.code == "not_found"
+
+
+def test_bound_verifier_reissues_each_producing_call_once(tmp_path: Path) -> None:
+    """WP17: the three items of one compare_runs row (a, b and the delta) are checked from
+    one fresh re-issue per audit; a new binding (a new audit) re-issues the call again."""
+    world = DemoWorld()
+    gateway = WorldGateway(world)
+    guard, _ = _guard(tmp_path, gateway)
+    ctx = ToolContext(thread_id="t", node="n")
+    arguments = {"run_a": OPENING, "run_b": CLOSING, "measures": ["ul.total_reserve"]}
+    (row,) = asyncio.run(guard.call(ctx, DATA, "compare_runs", arguments)).rows
+    calls: list[str] = []
+    original = gateway.call
+
+    async def counting(server: str, tool: str, arguments: dict[str, Any]) -> Any:
+        calls.append(tool)
+        return await original(server, tool, arguments)
+
+    gateway.call = counting  # type: ignore[method-assign]
+    verifier = GatewayVerifier(gateway).bind(ctx.origins)
+    for item in (row.a, row.b):
+        assert asyncio.run(verifier.refetch(item)) == item
+    assert asyncio.run(verifier.recompute(row.delta, {})) == row.delta
+    assert calls == ["compare_runs"]
+    again = GatewayVerifier(gateway).bind(ctx.origins)
+    assert asyncio.run(again.refetch(row.a)) == row.a
+    assert calls == ["compare_runs", "compare_runs"]
 
 
 def test_bridge_facts_pair_only_the_runs_it_reconciles() -> None:

@@ -139,20 +139,34 @@ VALUATION_LEAVES: dict[str, dict[str, float]] = {
         "ul.total_reserve_pp": 92_185.8,
     },
 }
+# Capital by module (WP17). Total = combined + operational risk, as the engine writes it; the
+# combined capital equals the diversified capital (no diversification floor). Diversification
+# is combined less the six modules: 24,850,000 - 37,100,000 = -12,250,000 at the opening and
+# 27,700,000 - 40,200,000 = -12,500,000 at the closing.
 CAPITAL_VALUES: dict[str, dict[str, float]] = {
     "opening": {
+        "capital.mortality": 1_200_000.0,
+        "capital.lapse": 6_000_000.0,
+        "capital.expense": 1_500_000.0,
+        "capital.life_catastrophe": 800_000.0,
         "capital.interest": 6_200_000.0,
         "capital.equity": 21_400_000.0,
         "capital.operational_risk": 3_100_000.0,
         "capital.diversified": 24_850_000.0,
+        "capital.combined": 24_850_000.0,
         "capital.total": 27_950_000.0,
         "capital.risk_margin_proxy": 9_600_000.0,
     },
     "closing": {
+        "capital.mortality": 1_250_000.0,
+        "capital.lapse": 5_600_000.0,
+        "capital.expense": 1_550_000.0,
+        "capital.life_catastrophe": 800_000.0,
         "capital.interest": 6_900_000.0,
         "capital.equity": 24_100_000.0,
         "capital.operational_risk": 3_300_000.0,
         "capital.diversified": 27_700_000.0,
+        "capital.combined": 27_700_000.0,
         "capital.total": 31_000_000.0,
         "capital.risk_margin_proxy": 10_400_000.0,
     },
@@ -1436,6 +1450,32 @@ def _bridge(
     return out
 
 
+def _diversification(
+    world: DemoWorld, items: list[EvidenceItem], params: dict[str, Any]
+) -> list[EvidenceItem]:
+    """`crossbasis.diversification`: combined capital less the modules, named by the semantic
+    derived measure whose inputs these are (as the data server names it)."""
+    combined, *modules = items
+    inputs = tuple(item.measure for item in items)
+    known = next(
+        (
+            m
+            for m in world.semantic.measures.values()
+            if m.function == "crossbasis.diversification" and m.inputs == inputs
+        ),
+        None,
+    )
+    item, _ = world.derived(
+        "crossbasis.diversification",
+        {"combined": combined, "modules": modules},
+        label=known.label if known else "Diversification",
+        unit=combined.unit,
+        sign=known.sign if known else "signed_movement",
+        measure=known.key if known else "crossbasis.diversification",
+    )
+    return [item]
+
+
 def _field_of_row(index: int, name: str) -> Callable[[Any], float | None]:
     def pick(result: Any) -> float | None:
         value = getattr(result[index], name)
@@ -1446,6 +1486,7 @@ def _field_of_row(index: int, name: str) -> Callable[[Any], float | None]:
 
 ANALYTIC_ADAPTERS: dict[str, Adapter] = {
     "crossbasis.bridge": _bridge,
+    "crossbasis.diversification": _diversification,
     "attribution.delta": _delta,
     "attribution.pct_change": _pct,
     "identities.check_sum": _check_sum,

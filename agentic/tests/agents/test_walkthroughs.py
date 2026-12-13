@@ -34,11 +34,20 @@ FIGURES = {
     # moves the reserve by 48,000,000, the largest step (the primary driver).
     "q1_movement": ("64,423,000.00", "7.51%", "48,000,000.00", "**Economic**"),
     # Q2: the CSM movements 7,800,000 + 2,950,000 - 1,450,000 + 3,900,000 - 13,600,000 sum to
-    # -400,000 (a fall); the release, -13,600,000, is the largest of them. The bridge maps
-    # equity (24,100,000 - 21,400,000 = 2,700,000) plus interest (6,900,000 - 6,200,000 =
-    # 700,000) capital, 3,400,000, against the capital movement 31,000,000 - 27,950,000 =
-    # 3,050,000: -350,000 is left unexplained on the Solvency II side.
-    "q2_cross_basis": ("CSM fell by 400,000.00", "-13,600,000.00", "3,400,000.00", "-350,000.00"),
+    # -400,000 (a fall); the release, -13,600,000, is the largest of them. On the Solvency II
+    # side the bridge maps market risk, equity (24,100,000 - 21,400,000 = 2,700,000) plus
+    # interest (6,900,000 - 6,200,000 = 700,000), 3,400,000; life underwriting, mortality
+    # +50,000, lapse -400,000, expense +50,000 and catastrophe 0, -300,000; diversification,
+    # (27,700,000 - 40,200,000) - (24,850,000 - 37,100,000) = -250,000; operational risk
+    # 3,300,000 - 3,100,000 = 200,000. They add to 3,050,000, the capital movement
+    # 31,000,000 - 27,950,000, so nothing is unexplained; market risk is the largest line.
+    "q2_cross_basis": (
+        "CSM fell by 400,000.00",
+        "-13,600,000.00",
+        "life underwriting risk -300,000.00, market risk 3,400,000.00, diversification "
+        "-250,000.00 and operational risk 200,000.00, with 0.00 unexplained",
+        "The largest Solvency II line of the bridge is market risk, 3,400,000.00",
+    ),
     # Q3: the market-consistent BEL of 893,640,000 moves by the factor
     # 1 - 2.5 s - 45 s^2: at s = -0.01 by +2.05 % (+18,319,620) and at s = +0.01 by -2.95 %
     # (-26,362,380); the asymmetry ratio |down| / |up| is 18,319,620 / 26,362,380 = 0.69.

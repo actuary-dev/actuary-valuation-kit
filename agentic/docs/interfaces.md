@@ -104,6 +104,24 @@ optional `split_at` gives the number of IFRS items. The optional `labels` name
 the mapped lines per input when semantic measure keys do not identify a line
 (for example, `opening` and `closing` for two observations of `capital.total`).
 The mapping argument, when supplied, is `"semantic/crossbasis_map.yaml"`.
+
+WP17 (plan 9.2): the Solvency II side maps the capital movement by module. The map's `sii_keys`
+name the bridge key of each capital measure (`capital.lapse` -> `life_lapse`, `capital.equity` ->
+`market_equity`, `capital.diversification_ul` -> `diversification`,
+`capital.operational_risk` -> `operational`, and so on); the data server applies them to
+labels, and the specialist labels its inputs with them. The lines are `Life underwriting risk`
+and `Market risk` (`match: any`: the sum of the product's modules present, null when none is),
+`Diversification` and `Operational risk`. `crossbasis.diversification(combined, modules)` is the
+combined capital less the sum of the module capitals: the engine correlates the modules (square
+root of m' C m, then any diversification floor), which is not additive, so diversification is
+stated as that difference. The semantic layer's derived `capital.diversification_*` measure for
+a product names every module its stress set correlates. With every line present the side's
+`Unexplained` is the residual of the engine's exact identity `capital.total = capital.combined +
+capital.operational_risk` (a `check_identity` identity). The Q2 specialist ranks the Solvency II
+lines with `attribution.rank_drivers` and checks them against the capital movement with
+`identities.check_sum`, whose residual it states as unexplained (with its cause when it does not
+close). The Solvency II side measure is `capital.total`, which holds no risk margin, so the
+bridge has no risk-margin line.
 Analytic table evidence includes a bounded preview in `AnalyticResult.tables`.
 Movement attribution returns its step-matched aggregate inputs so clients can
 record the delta's parent evidence. Its private drill-down evidence can be
@@ -259,6 +277,7 @@ the audit reads them.
 | roll-forward waterfall steps | `{"step": <name>}` |
 | `attribute_movement` contributions | `{<dimension>: <key>, "status": ...}` |
 | `crossbasis.bridge` | `{"step": <line>, "basis": "ifrs"/"sii"}` per line, with each basis's own `Unexplained` line |
+| `crossbasis.diversification` | no filters; named by the product's `capital.diversification_*` measure when its inputs are that measure's inputs |
 
 As built in WP8, the data server writes these labels itself (`analytic_runner._labels`):
 
@@ -295,16 +314,24 @@ The tool-result guard derives facts from validated results only. They accumulate
 | `identities.check_sum` | closure proof keyed by the residual and the total (A7) |
 | `attribution.sequential` | closure proof with the `Unexplained` residual (A7), `aoc_step_names` (A1) |
 | `attribution.rank_drivers` | `driver_ranks` by the ranked parent ID; tied drivers get none (A5) |
-| a specialist's chain or ladder | `chains[kind] = {runs, officials, proofs}` from its two `compare_runs` reproductions (A6) and one lineage for the chain and its official runs (A8) |
+| a specialist's chain or ladder | `chains["<kind>:<product>"] = {kind, runs, officials, proofs}` from its `compare_runs` reproductions (A6) and one lineage for the chain and its official runs (A8) |
 
 | `crossbasis.bridge` with an `Unexplained` row for both `ifrs` and `sii` | `cross_basis_pairs` for the runs the bridge reconciles (A8) |
 | a reviewer-approved counterfactual (`approve_override`) | `counterfactual_run_ids`: declared runs outside the audited ladder (A6) |
 | the AoC chain's sequential attribution | `aoc_bridges[product] = {run_id, measure, opening, steps, closing, residual, runs}` as ledger IDs; the renderer shows it as `extra.aoc_waterfall` (§7) |
 
-**One chain per answer (WP8 seam 4, kept).** One chain is audited per answer: the AoC chain if the
-draft cites one of its runs, otherwise the shock ladder if cited. A chain that no cited item uses is
-left out. An answer that needed both an AoC chain and a ladder would have only one of them audited
-by A6. No walkthrough needs both, so the scope keeps one `reproduction_kind`.
+**Every cited chain is audited (WP17; replaces WP8 seam 4).** `Work.fact(chain(kind, runs,
+officials, proofs, product=...))` keys a chain `<kind>:<product>`, so an AoC chain, a shock ladder
+and the chains of several products are all kept. `scope_fields` puts every chain whose runs the
+draft cites into `AuditScope.chains` (`ChainScope`: `kind`, `run_ids` in execution order,
+`officials`, `reproduction_pairs`, `reproduction`), AoC chains first; a chain that no cited item
+uses is left out. A6 checks each chain on its own (provenance, endpoints and proof verdicts), and a
+failure in any of them blocks. A cited run with a parent must belong to an audited chain unless it
+is a declared counterfactual run, and a cited sequential attribution needs an audited AoC chain.
+The single-chain fields (`reproduction_kind`, `chain_run_ids`, `reproduction_pairs`,
+`reproduction`) repeat the first chain for older readers; when `chains` is empty, A6 reads them
+as before. The planted gate cases `second chain reproduction failed`, `second chain official run
+differs` and `second chain not audited` block at A6 beside the clean control `clean two chains`.
 
 Runs of different run types share a claim only through `cross_basis_pairs`. The Q2 mechanisms
 recipe reconciles each basis with `crossbasis.bridge`, and each side keeps its own unexplained line.

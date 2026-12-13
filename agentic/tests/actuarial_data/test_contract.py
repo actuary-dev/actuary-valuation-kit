@@ -19,6 +19,7 @@ from avk_agents.schemas.tools import (
     QueryResult,
     ToolError,
 )
+from avk_agents.semantic.registry import load
 from tests.conftest import REPOSITORY, SavedStore
 
 
@@ -135,3 +136,44 @@ def test_saved_bridge_is_readable_via_the_tool(tmp_path: Path, saved_store: Save
         if item.filters.get("step") == "Unexplained" and item.filters.get("basis") == "sii"
     )
     assert residual.value == 0.0
+
+
+def test_saved_capital_identity_and_diversification(
+    tmp_path: Path, saved_store: SavedStore
+) -> None:
+    """Plan 6.2 and 9.2 (WP17), the saved UNIT_LINKED capital row at step 1.
+
+    total_capital 700,351,292.85 = combined 700,351,292.85 + operational risk 0, exactly.
+    Modules: mortality 7,662,150.65 + lapse 514,667,757.62 + expense 33,967,798.21 +
+    catastrophe 13,695,564.79 + equity 316,027,111.16 + interest 20,665,433.63 =
+    906,685,816.05, so diversification is 700,351,292.85 - 906,685,816.05 = -206,334,523.20.
+    PARTICIPATING at step 0: its five modules add to its undiversified 1,728,006,329.18.
+    """
+    settings = Settings(tmp_path, REPOSITORY, Principal(user_id="viewer"), "offline")
+    service = ActuarialDataService(settings, settings.principal, catalog=saved_store.catalog)
+    capital = saved_store.run_id("UNIT_LINKED", "capital")
+    identity = service.check_identity(capital, "capital.total")
+    assert isinstance(identity, IdentityResult) and identity.holds
+    assert [c.measure for c in identity.components] == [
+        "capital.combined",
+        "capital.operational_risk",
+    ]
+    found = service.get_measure(capital, "capital.diversification_ul")
+    assert isinstance(found, list), found
+    (derived,) = found
+    assert derived.measure == "capital.diversification_ul"
+    assert derived.sign_convention == "diversification_effect"
+    assert derived.value == pytest.approx(-206_334_523.20, abs=0.01)
+    inputs = []
+    for key in load().measure("capital.diversification_ul").inputs:
+        items = service.get_measure(capital, key)
+        assert isinstance(items, list), items
+        inputs.append(items[0])
+    result = service.run_analytic("crossbasis.diversification", [i.evidence_id for i in inputs])
+    assert isinstance(result, AnalyticResult), result
+    (item,) = result.evidence
+    assert item.measure == "capital.diversification_ul" and item.value == derived.value
+    par = saved_store.run_id("PARTICIPATING", "capital")
+    undiversified = service.check_identity(par, "capital.undiversified")
+    assert isinstance(undiversified, IdentityResult) and undiversified.holds
+    assert undiversified.total.value == pytest.approx(1_728_006_329.18, abs=0.01)

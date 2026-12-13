@@ -266,7 +266,12 @@ capital.total:
   unit: currency
   sign: capital_requirement
   aggregation: none
+  identity: [capital.combined, capital.operational_risk]
   doc: docs/output-conventions.md#capital-and-ifrs-group-tables
+  note: >-
+    Exact by the engine's aggregation: total = combined + operational risk. The modules reach
+    the combined capital through the correlation matrix, which is not additive; the
+    capital.diversification_* measures state the difference.
 capital.diversified:
   kind: column
   label: Diversified capital
@@ -359,6 +364,225 @@ capital.risk_margin_proxy:
   aggregation: none
   doc: docs/output-conventions.md#capital-and-ifrs-group-tables
   note: "CoC present value on the run's Discount_Curve; not a regulatory risk margin."
+
+# Capital modules and aggregation (WP17; plan 6.2 and 9.2). The engine correlates the
+# module capitals (square root of m' C m), applies any diversification floor (combined),
+# then adds operational risk (total). Columns as the demo stress sets write them.
+capital.combined:
+  kind: column
+  label: Combined capital
+  products: any
+  run_types: [StressCapital]
+  table: "{product}_StressCapital_aggregate_output"
+  column: combined_capital
+  step: capital_step
+  basis: none
+  unit: currency
+  sign: capital_requirement
+  aggregation: none
+  doc: docs/output-conventions.md#capital-and-ifrs-group-tables
+  note: "max(diversified capital, Diversification_Floor x sum of the module capitals)"
+capital.mortality:
+  kind: column
+  label: Mortality capital
+  products: [TERM, CREDIT_LIFE, ACCIDENTAL_DEATH_RIDER, CRITICAL_ILLNESS_RIDER, DISABILITY_RIDER, UNIT_LINKED]
+  run_types: [StressCapital]
+  table: "{product}_StressCapital_aggregate_output"
+  column: capital_mortality
+  step: capital_step
+  basis: none
+  unit: currency
+  sign: capital_requirement
+  aggregation: none
+  doc: docs/output-conventions.md#capital-and-ifrs-group-tables
+capital.morbidity:
+  kind: column
+  label: Morbidity capital
+  products: [ACCIDENTAL_DEATH_RIDER, CRITICAL_ILLNESS_RIDER, DISABILITY_RIDER]
+  run_types: [StressCapital]
+  table: "{product}_StressCapital_aggregate_output"
+  column: capital_morbidity
+  step: capital_step
+  basis: none
+  unit: currency
+  sign: capital_requirement
+  aggregation: none
+  doc: docs/output-conventions.md#capital-and-ifrs-group-tables
+capital.lapse:
+  kind: column
+  label: Lapse capital
+  products: [TERM, CREDIT_LIFE, ACCIDENTAL_DEATH_RIDER, CRITICAL_ILLNESS_RIDER, DISABILITY_RIDER, UNIT_LINKED]
+  run_types: [StressCapital]
+  table: "{product}_StressCapital_aggregate_output"
+  column: capital_lapse
+  step: capital_step
+  basis: none
+  unit: currency
+  sign: capital_requirement
+  aggregation: none
+  doc: docs/output-conventions.md#capital-and-ifrs-group-tables
+  note: "Per policy, the largest of the lapse up, lapse down and mass lapse capitals."
+capital.expense:
+  kind: column
+  label: Expense capital
+  products: [TERM, CREDIT_LIFE, ACCIDENTAL_DEATH_RIDER, CRITICAL_ILLNESS_RIDER, DISABILITY_RIDER, UNIT_LINKED]
+  run_types: [StressCapital]
+  table: "{product}_StressCapital_aggregate_output"
+  column: capital_expense
+  step: capital_step
+  basis: none
+  unit: currency
+  sign: capital_requirement
+  aggregation: none
+  doc: docs/output-conventions.md#capital-and-ifrs-group-tables
+capital.life_catastrophe:
+  kind: column
+  label: Life catastrophe capital
+  products: [TERM, CREDIT_LIFE, ACCIDENTAL_DEATH_RIDER, CRITICAL_ILLNESS_RIDER, DISABILITY_RIDER, UNIT_LINKED]
+  run_types: [StressCapital]
+  table: "{product}_StressCapital_aggregate_output"
+  column: "capital_life catastrophe"
+  step: capital_step
+  basis: none
+  unit: currency
+  sign: capital_requirement
+  aggregation: none
+  doc: docs/output-conventions.md#capital-and-ifrs-group-tables
+capital.module_mortality:
+  kind: column
+  label: PARTICIPATING mortality module capital (root sum of squares of level and catastrophe)
+  products: [PARTICIPATING]
+  run_types: [StressCapital]
+  table: "{product}_StressCapital_aggregate_output"
+  column: capital_module_mortality
+  step: capital_step
+  basis: none
+  unit: currency
+  sign: capital_requirement
+  aggregation: none
+  doc: docs/products/participating.md#stress-capital
+capital.module_discontinuance:
+  kind: column
+  label: PARTICIPATING discontinuance module capital (larger of lapse up and lapse down)
+  products: [PARTICIPATING]
+  run_types: [StressCapital]
+  table: "{product}_StressCapital_aggregate_output"
+  column: capital_module_discontinuance
+  step: capital_step
+  basis: none
+  unit: currency
+  sign: capital_requirement
+  aggregation: none
+  doc: docs/products/participating.md#stress-capital
+capital.module_expense:
+  kind: column
+  label: PARTICIPATING expense module capital (level plus inflation)
+  products: [PARTICIPATING]
+  run_types: [StressCapital]
+  table: "{product}_StressCapital_aggregate_output"
+  column: capital_module_expense
+  step: capital_step
+  basis: none
+  unit: currency
+  sign: capital_requirement
+  aggregation: none
+  doc: docs/products/participating.md#stress-capital
+capital.module_equity:
+  kind: column
+  label: PARTICIPATING equity module capital
+  products: [PARTICIPATING]
+  run_types: [StressCapital]
+  table: "{product}_StressCapital_aggregate_output"
+  column: capital_module_equity
+  step: capital_step
+  basis: none
+  unit: currency
+  sign: capital_requirement
+  aggregation: none
+  doc: docs/products/participating.md#stress-capital
+capital.module_interest:
+  kind: column
+  label: PARTICIPATING interest-rate module capital (larger of the up and down stresses)
+  products: [PARTICIPATING]
+  run_types: [StressCapital]
+  table: "{product}_StressCapital_aggregate_output"
+  column: capital_module_interest
+  step: capital_step
+  basis: none
+  unit: currency
+  sign: capital_requirement
+  aggregation: none
+  doc: docs/products/participating.md#stress-capital
+capital.undiversified:
+  kind: column
+  label: PARTICIPATING undiversified capital (sum of the module capitals)
+  products: [PARTICIPATING]
+  run_types: [StressCapital]
+  table: "{product}_StressCapital_aggregate_output"
+  column: capital_undiversified_full
+  step: capital_step
+  basis: none
+  unit: currency
+  sign: capital_requirement
+  aggregation: none
+  identity: [capital.module_mortality, capital.module_discontinuance, capital.module_expense, capital.module_equity, capital.module_interest]
+  doc: docs/products/participating.md#stress-capital
+capital.diversification_protection:
+  kind: derived
+  label: Diversification (combined capital less the sum of the module capitals)
+  products: [TERM, CREDIT_LIFE]
+  run_types: [StressCapital]
+  function: crossbasis.diversification
+  inputs: [capital.combined, capital.mortality, capital.lapse, capital.expense, capital.life_catastrophe]
+  step: capital_step
+  basis: none
+  unit: currency
+  sign: diversification_effect
+  aggregation: none
+  doc: docs/output-conventions.md#capital-and-ifrs-group-tables
+  note: "The correlation aggregation is not additive, so diversification is the difference: the inputs after capital.combined are every module the stress set correlates for these products."
+capital.diversification_rider:
+  kind: derived
+  label: Diversification (combined capital less the sum of the module capitals)
+  products: [ACCIDENTAL_DEATH_RIDER, CRITICAL_ILLNESS_RIDER, DISABILITY_RIDER]
+  run_types: [StressCapital]
+  function: crossbasis.diversification
+  inputs: [capital.combined, capital.mortality, capital.morbidity, capital.lapse, capital.expense, capital.life_catastrophe]
+  step: capital_step
+  basis: none
+  unit: currency
+  sign: diversification_effect
+  aggregation: none
+  doc: docs/output-conventions.md#capital-and-ifrs-group-tables
+  note: "The correlation aggregation is not additive, so diversification is the difference: the inputs after capital.combined are every module the stress set correlates for these products."
+capital.diversification_ul:
+  kind: derived
+  label: Diversification (combined capital less the sum of the module capitals)
+  products: [UNIT_LINKED]
+  run_types: [StressCapital]
+  function: crossbasis.diversification
+  inputs: [capital.combined, capital.mortality, capital.lapse, capital.expense, capital.life_catastrophe, capital.equity, capital.interest]
+  step: capital_step
+  basis: none
+  unit: currency
+  sign: diversification_effect
+  aggregation: none
+  doc: docs/output-conventions.md#capital-and-ifrs-group-tables
+  note: "The correlation aggregation is not additive, so diversification is the difference: the inputs after capital.combined are every module the stress set correlates for these products."
+capital.diversification_par:
+  kind: derived
+  label: Diversification (combined capital less the sum of the module capitals)
+  products: [PARTICIPATING]
+  run_types: [StressCapital]
+  function: crossbasis.diversification
+  inputs: [capital.combined, capital.module_mortality, capital.module_discontinuance, capital.module_expense, capital.module_equity, capital.module_interest]
+  step: capital_step
+  basis: none
+  unit: currency
+  sign: diversification_effect
+  aggregation: none
+  doc: docs/products/participating.md#stress-capital
+  note: "The correlation aggregation is not additive, so diversification is the difference: the inputs after capital.combined are every module the stress set correlates for these products."
 
 # IFRS 17 roll-forward (section 9.2); one bridge per balance, every product ------------------
 ifrs.csm_bridge:

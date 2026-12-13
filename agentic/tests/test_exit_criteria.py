@@ -221,7 +221,13 @@ def test_every_identity_closes_on_the_saved_demo(
         for run, _, case in _saved_runs(saved_store, product, measure.run_types):
             result = resolver.check_identity(run, key, product=product, case=case)
             assert result.holds, (product, case, result.residual, result.allowed)
-            assert result.total.step == measure.step
+            # Capital measures name the product's capital step (WP17: capital.total).
+            step = (
+                capabilities().product(product).capital_step
+                if measure.step == "capital_step"
+                else measure.step
+            )
+            assert result.total.step == step
             checked += 1
     assert checked > 0
 
