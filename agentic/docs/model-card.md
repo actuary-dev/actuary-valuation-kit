@@ -76,7 +76,7 @@ The model inventory decision is recorded separately in the evidence report's
 | Evidence | Pass | Fail |
 |---|---:|---:|
 | M1 | 4 | 1 |
-| M2 | 2 | 3 |
+| M2 | 4 | 1 |
 | M3 | 1 | 1 |
 | §14 | 14 | 2 |
 
