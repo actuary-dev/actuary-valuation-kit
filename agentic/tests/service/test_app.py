@@ -270,6 +270,8 @@ def test_openapi_document_is_current_and_lists_every_endpoint() -> None:
     assert paths == {
         "/api/info",
         "/api/tuning",
+        "/api/experiments",
+        "/api/experiments/{id}",
         "/api/threads",
         "/api/threads/{thread_id}",
         "/api/threads/{thread_id}/events",
