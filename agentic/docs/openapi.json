@@ -988,6 +988,237 @@
         "title": "EvidenceItem",
         "type": "object"
       },
+      "ExampleComparison": {
+        "additionalProperties": false,
+        "properties": {
+          "baseline": {
+            "$ref": "#/components/schemas/Observation"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "target": {
+            "enum": [
+              "world",
+              "workspace",
+              "planted_books",
+              "asymmetry_books"
+            ],
+            "title": "Target",
+            "type": "string"
+          },
+          "variant": {
+            "$ref": "#/components/schemas/Observation"
+          }
+        },
+        "required": [
+          "id",
+          "target",
+          "baseline",
+          "variant"
+        ],
+        "title": "ExampleComparison",
+        "type": "object"
+      },
+      "ExperimentCatalog": {
+        "additionalProperties": false,
+        "properties": {
+          "experiments": {
+            "items": {
+              "$ref": "#/components/schemas/ExperimentSummary"
+            },
+            "title": "Experiments",
+            "type": "array"
+          },
+          "settings": {
+            "items": {
+              "$ref": "#/components/schemas/SettingOption"
+            },
+            "title": "Settings",
+            "type": "array"
+          },
+          "targets": {
+            "default": [
+              "world"
+            ],
+            "items": {
+              "enum": [
+                "world",
+                "workspace",
+                "planted_books",
+                "asymmetry_books"
+              ],
+              "type": "string"
+            },
+            "title": "Targets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "experiments",
+          "settings"
+        ],
+        "title": "ExperimentCatalog",
+        "type": "object"
+      },
+      "ExperimentDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "pairwise": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PairwiseReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "promotion": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Promotion"
+            },
+            "title": "Promotion",
+            "type": "array"
+          },
+          "spec": {
+            "$ref": "#/components/schemas/ExperimentSpec"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/ExperimentSummary"
+          }
+        },
+        "required": [
+          "summary",
+          "spec"
+        ],
+        "title": "ExperimentDetail",
+        "type": "object"
+      },
+      "ExperimentRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "prompt_files": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PromptFile"
+            },
+            "maxItems": 9,
+            "title": "Prompt Files",
+            "type": "array"
+          },
+          "spec": {
+            "$ref": "#/components/schemas/ExperimentSpec"
+          }
+        },
+        "required": [
+          "spec"
+        ],
+        "title": "ExperimentRequest",
+        "type": "object"
+      },
+      "ExperimentSpec": {
+        "additionalProperties": false,
+        "description": "The persisted YAML spec (plan section 14).",
+        "properties": {
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Name",
+            "type": "string"
+          },
+          "overrides": {
+            "items": {
+              "$ref": "#/components/schemas/Override"
+            },
+            "maxItems": 48,
+            "minItems": 1,
+            "title": "Overrides",
+            "type": "array"
+          },
+          "targets": {
+            "default": [
+              "world"
+            ],
+            "items": {
+              "enum": [
+                "world",
+                "workspace",
+                "planted_books",
+                "asymmetry_books"
+              ],
+              "type": "string"
+            },
+            "maxItems": 4,
+            "minItems": 1,
+            "title": "Targets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "overrides"
+        ],
+        "title": "ExperimentSpec",
+        "type": "object"
+      },
+      "ExperimentSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "running",
+              "completed",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "targets": {
+            "items": {
+              "enum": [
+                "world",
+                "workspace",
+                "planted_books",
+                "asymmetry_books"
+              ],
+              "type": "string"
+            },
+            "title": "Targets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "status",
+          "targets"
+        ],
+        "title": "ExperimentSummary",
+        "type": "object"
+      },
       "Finding": {
         "additionalProperties": false,
         "description": "A claim. Numbers appear only as evidence ids; `statement` uses {{E:...}} placeholders.",
@@ -1276,6 +1507,89 @@
         "title": "LaddersView",
         "type": "object"
       },
+      "MetricComparison": {
+        "additionalProperties": false,
+        "properties": {
+          "baseline": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "no_regression": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "No Regression"
+          },
+          "rule": {
+            "enum": [
+              ">=",
+              "<=",
+              "<"
+            ],
+            "title": "Rule",
+            "type": "string"
+          },
+          "threshold": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold"
+          },
+          "unit": {
+            "enum": [
+              "rate",
+              "seconds",
+              "count",
+              "tokens"
+            ],
+            "title": "Unit",
+            "type": "string"
+          },
+          "variant": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant"
+          }
+        },
+        "required": [
+          "name",
+          "unit",
+          "baseline",
+          "variant",
+          "threshold",
+          "rule",
+          "no_regression"
+        ],
+        "title": "MetricComparison",
+        "type": "object"
+      },
       "MovementBridge": {
         "additionalProperties": false,
         "properties": {
@@ -1390,6 +1704,168 @@
           "bridges"
         ],
         "title": "MovementView",
+        "type": "object"
+      },
+      "Observation": {
+        "additionalProperties": false,
+        "properties": {
+          "audit_verdict": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audit Verdict"
+          },
+          "expectation_met": {
+            "title": "Expectation Met",
+            "type": "boolean"
+          },
+          "problems": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "seconds": {
+            "title": "Seconds",
+            "type": "number"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tokens"
+          }
+        },
+        "required": [
+          "status",
+          "expectation_met",
+          "audit_verdict",
+          "seconds"
+        ],
+        "title": "Observation",
+        "type": "object"
+      },
+      "Override": {
+        "additionalProperties": false,
+        "description": "One explicitly allowed change (plan section 14).",
+        "properties": {
+          "setting": {
+            "title": "Setting",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "setting",
+          "value"
+        ],
+        "title": "Override",
+        "type": "object"
+      },
+      "PairwiseReport": {
+        "additionalProperties": false,
+        "properties": {
+          "commit": {
+            "title": "Commit",
+            "type": "string"
+          },
+          "dataset_digest": {
+            "title": "Dataset Digest",
+            "type": "string"
+          },
+          "examples": {
+            "items": {
+              "$ref": "#/components/schemas/ExampleComparison"
+            },
+            "title": "Examples",
+            "type": "array"
+          },
+          "inactive_settings": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Inactive Settings",
+            "type": "array"
+          },
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/MetricComparison"
+            },
+            "title": "Metrics",
+            "type": "array"
+          },
+          "narrative_quality": {
+            "enum": [
+              "not judged offline",
+              "not judged"
+            ],
+            "title": "Narrative Quality",
+            "type": "string"
+          },
+          "no_regression": {
+            "title": "No Regression",
+            "type": "boolean"
+          },
+          "targets": {
+            "items": {
+              "enum": [
+                "world",
+                "workspace",
+                "planted_books",
+                "asymmetry_books"
+              ],
+              "type": "string"
+            },
+            "title": "Targets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "commit",
+          "dataset_digest",
+          "targets",
+          "metrics",
+          "examples",
+          "no_regression",
+          "narrative_quality"
+        ],
+        "title": "PairwiseReport",
         "type": "object"
       },
       "ParityVerdict": {
@@ -1783,6 +2259,47 @@
           "case_impact_metrics"
         ],
         "title": "ProductCapabilities",
+        "type": "object"
+      },
+      "Promotion": {
+        "additionalProperties": false,
+        "properties": {
+          "diff": {
+            "title": "Diff",
+            "type": "string"
+          },
+          "file": {
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "diff"
+        ],
+        "title": "Promotion",
+        "type": "object"
+      },
+      "PromptFile": {
+        "additionalProperties": false,
+        "properties": {
+          "filename": {
+            "pattern": "[A-Za-z0-9][A-Za-z0-9_-]{0,79}\\.md",
+            "title": "Filename",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 65536,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "filename",
+          "text"
+        ],
+        "title": "PromptFile",
         "type": "object"
       },
       "Provenance": {
@@ -2505,6 +3022,67 @@
           "runs"
         ],
         "title": "ServiceInfo",
+        "type": "object"
+      },
+      "SettingOption": {
+        "additionalProperties": false,
+        "properties": {
+          "choices": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Choices",
+            "type": "array"
+          },
+          "kind": {
+            "enum": [
+              "integer",
+              "number",
+              "text",
+              "prompt",
+              "subset"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "maximum": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maximum"
+          },
+          "minimum": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum"
+          },
+          "setting": {
+            "title": "Setting",
+            "type": "string"
+          }
+        },
+        "required": [
+          "setting",
+          "label",
+          "kind"
+        ],
+        "title": "SettingOption",
         "type": "object"
       },
       "ShockPoint": {
@@ -3571,6 +4149,133 @@
           }
         },
         "summary": "Evidence"
+      }
+    },
+    "/api/experiments": {
+      "get": {
+        "operationId": "list_experiments_api_experiments_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentCatalog"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Experiments"
+      },
+      "post": {
+        "operationId": "start_experiment_api_experiments_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-AVK-User",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Avk-User"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-AVK-Role",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Avk-Role"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExperimentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Experiment"
+      }
+    },
+    "/api/experiments/{id}": {
+      "get": {
+        "operationId": "get_experiment_api_experiments__id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Experiment"
       }
     },
     "/api/info": {
