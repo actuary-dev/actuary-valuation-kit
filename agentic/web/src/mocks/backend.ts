@@ -92,6 +92,9 @@ export function createDemoStore() {
     return {
       info: async () => ({ ...catalog.info, user: { user_id: identity.user, role: identity.role } }),
       tuning: async () => structuredClone(tuningView),
+      experiments: async () => ({ experiments: [], settings: [], targets: [] }),
+      experiment: async () => { throw new Error("Experiment unavailable in demo mode."); },
+      startExperiment: async () => { throw new Error("Experiments require the live service."); },
       threads: async () => [...views.values()].map((view) => view.summary),
       thread: async (id) => current(id),
       ask: async (request) => {

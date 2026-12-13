@@ -212,3 +212,73 @@ export interface MovementBridge {
   residual: EvidenceItem | null; closes: boolean | null;
 }
 export interface MovementView extends ExplorerPair { bridges: MovementBridge[] }
+
+export type ExperimentTarget = "world" | "workspace" | "planted_books" | "asymmetry_books";
+export interface ExperimentSpec {
+  name: string;
+  targets: ExperimentTarget[];
+  overrides: { setting: string; value: string | number | string[] }[];
+}
+export interface ExperimentRequest {
+  spec: ExperimentSpec;
+  prompt_files: { filename: string; text: string }[];
+}
+export interface ExperimentSummary {
+  id: string;
+  name: string;
+  status: "running" | "completed" | "failed";
+  targets: ExperimentTarget[];
+  error: string | null;
+}
+export interface ExperimentOption {
+  setting: string;
+  label: string;
+  kind: "integer" | "number" | "text" | "prompt" | "subset";
+  minimum: number | null;
+  maximum: number | null;
+  choices: string[];
+}
+export interface ExperimentCatalog {
+  experiments: ExperimentSummary[];
+  settings: ExperimentOption[];
+  targets: ExperimentTarget[];
+}
+export interface ExperimentMetric {
+  name: string;
+  unit: "rate" | "seconds" | "count" | "tokens";
+  baseline: number | null;
+  variant: number | null;
+  threshold: number | null;
+  rule: ">=" | "<=" | "<";
+  no_regression: boolean | null;
+}
+export interface ExperimentObservation {
+  status: string;
+  expectation_met: boolean;
+  audit_verdict: string | null;
+  seconds: number;
+  tokens: number | null;
+  problems: string[];
+}
+export interface PairwiseReport {
+  commit: string;
+  dataset_digest: string;
+  targets: ExperimentTarget[];
+  metrics: ExperimentMetric[];
+  examples: {
+    id: string;
+    target: ExperimentTarget;
+    baseline: ExperimentObservation;
+    variant: ExperimentObservation;
+  }[];
+  no_regression: boolean;
+  narrative_quality: "not judged offline" | "not judged";
+  inactive_settings: string[];
+}
+export interface Promotion { file: string; diff: string }
+export interface ExperimentDetail {
+  summary: ExperimentSummary;
+  spec: ExperimentSpec;
+  pairwise: PairwiseReport | null;
+  promotion: Promotion[];
+}

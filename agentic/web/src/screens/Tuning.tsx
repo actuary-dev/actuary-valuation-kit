@@ -4,6 +4,7 @@ import { useApiQuery } from "@/api/provider";
 import type { TuningItem } from "@/api/types";
 import { Button, Empty, ErrorMessage, Field, PageTitle, Panel, Table, Waiting } from "@/components/ui";
 import { filterTuning, tuningValue } from "@/lib/tuning";
+import { TryChange } from "./TryChange";
 import "./tuning.css";
 
 function Source({ item }: { item: TuningItem }) {
@@ -47,6 +48,7 @@ export function Tuning() {
   const searching = Boolean(query.trim());
   return <div className="page tuning">
     <PageTitle title="Tuning">Inspect the agent layer’s current settings and where to change them.</PageTitle>
+    <TryChange />
     <Field label="Search tuning settings"><input className="input" type="search"
       value={query} onChange={(event) => setQuery(event.target.value)} /></Field>
     <ErrorMessage error={inventory.error} />
