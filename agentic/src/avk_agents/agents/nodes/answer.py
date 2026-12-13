@@ -34,7 +34,7 @@ from avk_agents.agents.interrupts import answer, pending
 from avk_agents.agents.models import StructuredOutputError, system_and_user
 from avk_agents.agents.nodes.compute import REVIEWER_ROLES
 from avk_agents.agents.offline.synthesiser import attach_citations, synthesise
-from avk_agents.agents.prompts import PROMPT_NAMES, load, prompt_hashes, system_prompt
+from avk_agents.agents.prompts import PROMPT_NAMES, load_for, prompt_hashes, system_prompt
 from avk_agents.agents.runtime import AgentRuntime, BudgetExhausted
 from avk_agents.agents.state import AnalysisState, current_findings, current_results
 from avk_agents.agents.text import CITATION, EVIDENCE, evidence_ids
@@ -96,6 +96,7 @@ async def synthesiser(state: AnalysisState, runtime: Runtime[AgentRuntime]) -> d
             capabilities=rt.capabilities,
             products=list(scope.get("products", [])),
             response_model=Draft,
+            overrides=rt.settings.prompt_text,
         )
         body = {
             "question": state["question"],
@@ -124,7 +125,7 @@ def route_synthesiser(state: AnalysisState) -> str:
 
 async def _critic(run: NodeRun, draft: Draft, findings: Sequence[Finding]) -> CriticReview:
     rt = run.runtime
-    text, _ = load("critic")
+    text, _ = load_for("critic", rt.settings.prompt_text)
     messages = system_and_user(
         text,
         json.dumps(
@@ -369,7 +370,7 @@ def _common(state: AnalysisState, run: NodeRun) -> dict[str, Any]:
         "question": state["question"],
         "user_id": str(user.get("user_id") or user.get("id") or "unknown"),
         "approvals": tuple(state.get("approvals", [])),
-        "prompt_hashes": prompt_hashes(PROMPT_NAMES),
+        "prompt_hashes": prompt_hashes(PROMPT_NAMES, rt.settings.prompt_text),
         "models": rt.models.model_ids(),
         "extra": {
             "attempts": state.get("attempts", 1),

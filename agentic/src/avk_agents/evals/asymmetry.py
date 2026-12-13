@@ -297,7 +297,7 @@ def mechanism_scores(
 
 
 async def mechanism_accuracy(
-    base: Settings, books: AsymmetryBooks, echo: Echo
+    base: Settings, books: AsymmetryBooks, echo: Echo, *, live_model: bool = False
 ) -> tuple[Score, Score, list[ExampleRun]]:
     """Ask Q3 on every stored book and score the mechanisms its answer names."""
     results: list[tuple[AsymmetryBook, frozenset[str], str]] = []
@@ -310,7 +310,9 @@ async def mechanism_accuracy(
             question=books.question,
             expect={"workspace": Expect()},
         )
-        async with Session(requester_settings(settings), "workspace") as session:
+        async with Session(
+            requester_settings(settings, live_model=live_model), "workspace"
+        ) as session:
             run = await session.run(example)
         runs.append(run)
         named = named_mechanisms(run)

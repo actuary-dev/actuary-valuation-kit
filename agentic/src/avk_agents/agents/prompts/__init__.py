@@ -54,9 +54,19 @@ def load(name: str) -> tuple[str, str]:
     return data.decode("utf-8"), hashlib.sha256(data).hexdigest()
 
 
-def prompt_hashes(names: Iterable[str]) -> dict[str, str]:
+def load_for(name: str, overrides: tuple[tuple[str, str], ...]) -> tuple[str, str]:
+    """Read the prompt selected by the runtime (plan sections 8.3 and 14)."""
+    for role, text in overrides:
+        if role == name and role != "common":
+            return text, hashlib.sha256(text.encode("utf-8")).hexdigest()
+    return load(name)
+
+
+def prompt_hashes(
+    names: Iterable[str], overrides: tuple[tuple[str, str], ...] = ()
+) -> dict[str, str]:
     """`{"<name>.md": sha256}` for the AnswerRecord's `prompt_hashes`."""
-    return {f"{name}.md": load(name)[1] for name in names}
+    return {f"{name}.md": load_for(name, overrides)[1] for name in names}
 
 
 @dataclass(frozen=True)
@@ -112,9 +122,10 @@ def system_prompt(
     products: Iterable[str],
     response_model: type[BaseModel] | None = None,
     extra: Mapping[str, str] | None = None,
+    overrides: tuple[tuple[str, str], ...] = (),
 ) -> SystemPrompt:
     """Assemble an agent's system prompt in the order of plan section 8.3."""
-    role, _ = load(agent)
+    role, _ = load_for(agent, overrides)
     common, _ = load("common")
     scoped = tuple(products)
     parts = [
@@ -127,4 +138,4 @@ def system_prompt(
         parts.append(schema_section(response_model))
     for heading, body in (extra or {}).items():
         parts.append(f"## {heading}\n\n{body}")
-    return SystemPrompt(text="\n\n".join(parts), hashes=prompt_hashes((agent, "common")))
+    return SystemPrompt(text="\n\n".join(parts), hashes=prompt_hashes((agent, "common"), overrides))

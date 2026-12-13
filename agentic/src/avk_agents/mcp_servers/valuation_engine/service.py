@@ -168,7 +168,7 @@ class ValuationEngineService:
         self.settings = settings.ensure()
         self.principal = principal or settings.principal
         self._engine = engine
-        self.limits = limits or Limits()
+        self.limits = limits or Limits.from_settings(settings)
         self.estimator = estimator or Estimator()
         self.gate = gate or engine_gate
         self.cold_products = cold_products or (

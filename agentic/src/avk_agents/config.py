@@ -14,9 +14,28 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Literal
 
+import yaml
+from pydantic import TypeAdapter
+
+from .schemas.experiments import OPTIONS, Override, OverrideValue
 from .schemas.tools import Principal, Role
 
 ModelProvider = Literal["anthropic", "offline"]
+TUNING_FILE = Path("agentic/tuning.yaml")
+
+
+def tuning_defaults(repo: Path) -> tuple[Override, ...]:
+    """Read the promoted settings from the checkout (plan sections 14 and 15 R11)."""
+    path = repo / TUNING_FILE
+    if not path.is_file():
+        return ()
+    items = TypeAdapter(tuple[Override, ...]).validate_python(yaml.safe_load(path.read_bytes()))
+    if any(OPTIONS[item.setting].kind == "prompt" for item in items):
+        raise ValueError("Promote prompts in the versioned Markdown files")
+    if len({item.setting for item in items}) != len(items):
+        raise ValueError("Promoted tuning settings must be unique")
+    return items
+
 
 DEFAULT_MODELS: dict[str, str] = {
     "strong": "claude-opus-5-5",  # planner, synthesiser, cross-basis agent, critic
@@ -56,6 +75,19 @@ class Settings:
     # around each engine run (msvcrt on Windows, flock on POSIX). None: no in-process lock,
     # for a caller that already holds it around the whole process.
     engine_lock: Path | None = None
+    tuning: tuple[Override, ...] = ()
+    prompt_text: tuple[tuple[str, str], ...] = ()
+
+    def tuning_value(self, setting: str) -> OverrideValue | None:
+        return next((item.value for item in self.tuning if item.setting == setting), None)
+
+    def graph_int(self, name: str, default: int) -> int:
+        value = self.tuning_value(f"graph.{name}")
+        return value if isinstance(value, int) else default
+
+    def graph_number(self, name: str, default: float) -> float:
+        value = self.tuning_value(f"graph.{name}")
+        return float(value) if isinstance(value, (int, float)) else default
 
     # Fixed layout inside the home folder.
     @property
@@ -132,11 +164,13 @@ class Settings:
         corpus = env.get("AVK_AGENTS_REGULATORY_CORPUS")
         governance = env.get("AVK_AGENTS_GOVERNANCE_STORE")
         lock = env.get("AVK_AGENTS_ENGINE_LOCK")
+        repo = (
+            Path(env["AVK_AGENTS_REPO"]).resolve() if env.get("AVK_AGENTS_REPO") else _repo_root()
+        )
         return cls(
             home=(home or Path(env.get("AVK_AGENTS_HOME", ".avk-agents"))).resolve(),
-            repo_root=Path(env["AVK_AGENTS_REPO"]).resolve()
-            if env.get("AVK_AGENTS_REPO")
-            else _repo_root(),
+            repo_root=repo,
+            tuning=tuning_defaults(repo),
             principal=principal,
             model_provider=provider,  # type: ignore[arg-type]
             models=models,

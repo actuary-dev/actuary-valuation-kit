@@ -578,3 +578,61 @@ not roll its data forward values both at the opening date (the engine values pol
 its own date). The scope pairs such a same-date restatement when no earlier-dated run exists:
 the latest run opens against an earlier-created run of the same template lineage
 (`agents.nodes.scope.pair`).
+
+## Tuning experiments (WP15)
+
+An experiment compares the checkout's configured release with a variant on the same examples.
+The spec is a frozen YAML document. The CLI takes a spec file and a workspace.
+
+```yaml
+name: Try a smaller graph
+targets: [world]
+overrides:
+  - setting: graph.step_limit
+    value: 80
+  - setting: dataset.golden
+    value: [q1-plan, q2-plan]
+```
+
+`targets` defaults to `[world]`, the deterministic invented demo. The CLI also accepts
+`workspace`, `planted_books` and `asymmetry_books` in any combination. Each engine target
+uses the configured shared engine lock. Workspace runs initialise a fresh invented demo on
+each side. Asymmetry runs can reuse the verified invented book sources under
+`<home>/asymmetry-books/<name>/book`. The CLI can use the configured language model provider
+with `--live-model`. Console runs use `world` in deterministic mode.
+
+| Override | Allowed values |
+|---|---|
+| `graph.step_limit`, `graph.max_clarifications`, `graph.max_rejections`, `graph.max_compute_tasks` | Bounded integer step, clarification, rejection and compute-task limits |
+| `graph.max_audit_replans`, `graph.max_retries_per_task`, `graph.max_tool_calls` | Bounded integer re-plan, retry and call limits |
+| `graph.max_model_seconds`, `graph.poll_seconds`, `graph.long_job_seconds` | Bounded time budgets; poll seconds is an integer from 1 to 25 |
+| `model.<role>` | Model ID for one role |
+| `prompt.<role>` | Sibling UTF-8 Markdown file, up to 64 KiB, for one role |
+| `guardrail.<role>.<cap>` | Positive integer for `max_policies`, `max_projections`, `max_paths` or `max_active_jobs_per_user` for viewer, requester, reviewer or admin |
+| `dataset.golden`, `dataset.adversarial`, `dataset.planted_books`, `dataset.asymmetry_books` | Nonempty list of IDs from that dataset. Both sides use the selected IDs. Other datasets in the target keep their configured selections. |
+
+Model and prompt roles are `intake`, `planner`, `aoc`, `cross_basis`, `sensitivity`,
+`data_analyst`, `methodology`, `synthesiser` and `critic`. The common system prompt is fixed.
+The allow-list excludes audit activation and severity, tolerance classes, approval requirements and
+roles (including light-job approval classification), privacy rules and entitlements, redaction and
+evaluation thresholds.
+
+Run files live under `<home>/experiments/<id>/`. `spec.yaml` and any alternate prompts record the
+inputs, `report.json` contains the variant's evaluation and `pairwise.json` contains the paired
+metric and example results. `detail.json` is the console record. Baselines are cached in
+`<home>/experiments/baseline/` by checkout commit, target and dataset digest, with configuration
+and provider in the cache key. Rate metrics must meet the release threshold and preserve the
+baseline rate. Latency and recorded tokens are checked against their release budgets. Null
+observations denote unavailable measurements. The report shows `not judged offline` for narrative
+quality and names overrides the selected targets could not exercise.
+
+| Method and path | Contract |
+|---|---|
+| `GET /api/experiments` | `ExperimentCatalog` with recent run summaries, supported settings and offline targets |
+| `GET /api/experiments/{id}` | `ExperimentDetail` with status, spec, completed comparison and promotion diffs; 404 for an unknown ID |
+| `POST /api/experiments` | Admin only. Accepts `{"spec": {...}, "prompt_files": [{"filename": "...", "text": "..."}]}`. Omit `prompt_files` when the spec has no prompt override. Returns 202 and an `ExperimentSummary` while the offline run proceeds. |
+
+The console's **Promote** action displays a unified diff for `agentic/tuning.yaml` or the
+versioned role prompt. Copying the diff leaves the checkout untouched. Applied by a maintainer,
+`agentic/tuning.yaml` holds the list of promoted overrides and is loaded by the service and
+evaluation CLI at startup.

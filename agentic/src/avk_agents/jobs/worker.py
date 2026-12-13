@@ -135,7 +135,7 @@ class EngineWorker:
         self.store = store
         self.catalog = catalog
         self.engine = engine
-        self.limits = limits or Limits()
+        self.limits = limits or Limits.from_settings(settings)
         self.poll_seconds = poll_seconds
         self.cancel_grace_seconds = cancel_grace_seconds
         self.child_command = child_command or self._default_command

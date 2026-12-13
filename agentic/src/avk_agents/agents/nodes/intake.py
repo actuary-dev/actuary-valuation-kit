@@ -20,7 +20,7 @@ from avk_agents.agents.context import NodeRun, agent_runtime
 from avk_agents.agents.interrupts import answer, pending
 from avk_agents.agents.models import StructuredOutputError, system_and_user
 from avk_agents.agents.offline.intake import apply_choice, classify, default_choice
-from avk_agents.agents.prompts import load
+from avk_agents.agents.prompts import load, load_for
 from avk_agents.agents.runtime import AgentRuntime, BudgetExhausted
 from avk_agents.agents.state import AnalysisState, IntakeResult, Scope
 from avk_agents.schemas.plan import ApprovalRecord
@@ -147,7 +147,7 @@ def scope_from(result: IntakeResult, question: str) -> Scope:
 
 
 async def _llm_intake(run: NodeRun, question: str, user: dict[str, Any]) -> IntakeResult:
-    text, _ = load("intake")
+    text, _ = load_for("intake", run.runtime.settings.prompt_text)
     common, _ = load("common")
     messages = system_and_user(
         f"{text}\n\n{common}",
@@ -185,7 +185,9 @@ async def intake(state: AnalysisState, runtime: Runtime[AgentRuntime]) -> dict[s
             scope=scope_from(result, question),
         )
     if needs_clarification(result):
-        if clarifications < MAX_CLARIFICATIONS:
+        if clarifications < run.runtime.settings.graph_int(
+            "max_clarifications", MAX_CLARIFICATIONS
+        ):
             card = pending(
                 "clarify_scope",
                 "Which reading of the question?",

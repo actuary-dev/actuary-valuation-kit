@@ -184,6 +184,7 @@ async def run_llm(work: Work) -> None:
         capabilities=runtime.capabilities,
         products=[work.product] if work.product else [],
         response_model=SpecialistReport,
+        overrides=runtime.settings.prompt_text,
     )
     middleware = [
         HumanInTheLoopMiddleware(

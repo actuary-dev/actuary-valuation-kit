@@ -27,7 +27,9 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
+from avk_agents.config import Settings
 from avk_agents.schemas.engine import CostEstimate
+from avk_agents.schemas.experiments import RESOURCE_CAPS
 from avk_agents.schemas.provenance import Frozen
 from avk_agents.schemas.tools import Principal
 
@@ -62,6 +64,22 @@ DEFAULT_LIMITS: dict[str, RoleLimits] = {
 @dataclass(frozen=True)
 class Limits:
     by_role: Mapping[str, RoleLimits] = field(default_factory=lambda: dict(DEFAULT_LIMITS))
+
+    @classmethod
+    def from_settings(cls, settings: Settings) -> Limits:
+        """Apply resource caps while preserving approval rules (plan sections 6.1 and 14)."""
+        return cls(
+            {
+                role: limits.model_copy(
+                    update={
+                        cap: value
+                        for cap in RESOURCE_CAPS
+                        if (value := settings.tuning_value(f"guardrail.{role}.{cap}")) is not None
+                    }
+                )
+                for role, limits in DEFAULT_LIMITS.items()
+            }
+        )
 
     def for_role(self, role: str) -> RoleLimits:
         return self.by_role.get(role, DEFAULT_LIMITS["viewer"])

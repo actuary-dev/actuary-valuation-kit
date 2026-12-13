@@ -136,9 +136,9 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-def _config(record: ThreadRecord) -> dict[str, Any]:
+def _config(record: ThreadRecord, recursion_limit: int = RECURSION_LIMIT) -> dict[str, Any]:
     key = record.thread_id if record.turn == 1 else f"{record.thread_id}:{record.turn}"
-    return {"configurable": {"thread_id": key}, "recursion_limit": RECURSION_LIMIT}
+    return {"configurable": {"thread_id": key}, "recursion_limit": recursion_limit}
 
 
 def job_views(compute: Mapping[str, ComputeRequest]) -> tuple[JobView, ...]:
@@ -166,6 +166,7 @@ class ThreadManager:
         self.wiring = wiring
         self._store: ThreadStore | None = None
         self.runtime = wiring.runtime(self._sink)
+        self.recursion_limit = wiring.settings.graph_int("step_limit", RECURSION_LIMIT)
         self.graph: Any = None
         self._tasks: dict[str, asyncio.Task[None]] = {}
         self._waiters: dict[str, set[asyncio.Queue[ThreadEvent]]] = {}
@@ -370,7 +371,7 @@ class ThreadManager:
         try:
             with acting_as(record.owner, approver):
                 result: dict[str, Any] = await self.graph.ainvoke(
-                    payload, _config(record), context=self.runtime
+                    payload, _config(record, self.recursion_limit), context=self.runtime
                 )
         except asyncio.CancelledError:
             raise
@@ -407,7 +408,7 @@ class ThreadManager:
         return answers[-1] if answers else None
 
     async def _snapshot(self, record: ThreadRecord) -> Any:
-        return await self.graph.aget_state(_config(record))
+        return await self.graph.aget_state(_config(record, self.recursion_limit))
 
     async def state(self, thread_id: str) -> dict[str, Any]:
         """The thread's latest graph state (the evaluation suite re-audits from it)."""
