@@ -4,7 +4,7 @@
     uv run python scripts/build_review_sample.py --home PATH --target workspace   # demo workspace
     uv run python scripts/build_review_sample.py --home PATH --limit 5
 
-Asks the questions of `evals/datasets/review_sample.yaml` with the offline models, one thread
+Asks the questions of `evals/review_sample.yaml` with the offline models, one thread
 each, and leaves the released answers in the home's ledger. `world` (the default) uses the
 invented demo world and never starts the engine; serve it with `avk-agents serve --world`.
 `workspace` needs a demo workspace (`avk-agents demo init`) and runs any compute under

@@ -625,7 +625,8 @@ milestone rows they feed. Models are in `schemas/review.py`.
   reviewer who is not the requester) and its "Narrative quality" row (the mean current overall
   score; passes at 4.0 or above once 30 answers are scored, otherwise unverified with the count).
   The committed `reviews.json` holds no review.
-- **Review sample.** `evals/datasets/review_sample.yaml` lists 30 unit-linked questions;
+- **Review sample.** `evals/review_sample.yaml` lists 30 unit-linked questions (questions only,
+  so it sits outside `evals/datasets/`);
   `scripts/build_review_sample.py --home DIR [--target world|workspace]` asks them with the
   offline models through `evals.driver.Session` into one workspace and refuses a home that
   already holds answers. `avk-agents serve --world` serves such a world home with the invented

@@ -1,6 +1,6 @@
 """Build a review workspace of released answers for an actuarial reviewer (plan §§11 M1 and 14).
 
-`evals/datasets/review_sample.yaml` lists 30 questions. `build_sample` asks each in turn as a
+`evals/review_sample.yaml` lists 30 questions. `build_sample` asks each in turn as a
 service thread with the offline models (`evals.driver.Session`), decides every card as the
 evaluation does (a reviewer releases, the example's policy approves or rejects compute), and
 leaves the threads and released answers in the workspace's ledger. A reviewer then serves the
@@ -26,10 +26,10 @@ from avk_agents.config import Settings
 from avk_agents.schemas.provenance import Frozen
 from avk_agents.service.wiring import ServiceGateway
 
-from .datasets import DATASETS, Example, examples
+from .datasets import DATASETS, EVALS, Example, examples
 from .driver import Session
 
-SAMPLE = DATASETS / "review_sample.yaml"
+SAMPLE = EVALS / "review_sample.yaml"
 SAMPLE_SIZE = 30  # plan §11 M1: an actuarial reviewer signs off 30 answers
 
 

@@ -3,9 +3,10 @@
 #
 # scripts/build_review_sample.py asks these 30 questions with the offline models, one thread
 # each, in this order, in one review workspace, so a reviewer has 30 released answers to review
-# in the console (#/review). An entry names either an evaluation example (`example`, an id in
-# golden.yaml or adversarial.yaml, whose question and card policy it reuses) or its own
-# `question` (a phrasing variant). Every question is about the unit-linked block, which both the
+# in the console (#/review). It lives outside evals/datasets/ because it holds questions only.
+# An entry names either an evaluation example (`example`, an id in golden.yaml or
+# adversarial.yaml, whose question and card policy it reuses) or its own `question` (a
+# phrasing variant). Every question is about the unit-linked block, which both the
 # invented demo world and the demo workspace hold.
 #
 # The sample contains questions only: no expected answer, verdict, sign-off or score.
