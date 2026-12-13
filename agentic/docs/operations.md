@@ -70,6 +70,11 @@ commit-based methodology citations. If the build runs from a linked Git worktree
 and with matching engine source bytes. A linked worktree's Git pointer can refer to paths
 outside the container mount.
 
+On Windows, build from a checkout made with `git -c core.autocrlf=false clone`, and set
+`core.autocrlf false` in it. With CRLF line endings, Git inside the container sees the engine
+source as modified. Runs are then recorded at `<commit>+dirty`, and methodology citations
+cannot resolve against the indexed commit.
+
 For a standalone stdio session, configure the MCP client to spawn the following command after
 stopping the worker. Substitute `avk-engine-mcp` for the valuation server and its worker, or
 `avk-docs-mcp` for methodology. Keep one deployment per workspace so separate processes do
