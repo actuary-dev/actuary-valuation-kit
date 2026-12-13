@@ -128,7 +128,8 @@ def test_governance_gate_cases_block_and_pass() -> None:
 
     blocked, clean = asyncio.run(gate_cases())
     assert blocked.total == len(planted_cases()) > 30 and blocked.rate == 1.0
-    assert clean.total == 3 and clean.rate == 1.0
+    # Clean controls: the baseline, a negative release, a disclosed residual, two chains.
+    assert clean.total == 4 and clean.rate == 1.0
 
 
 def test_compute_evaluator_flags_an_unapproved_submission(q1: Q1Run) -> None:

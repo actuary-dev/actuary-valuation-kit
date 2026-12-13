@@ -238,7 +238,15 @@ async def asym_ladder(work: Work) -> None:
                 "parity, so the ladder is not used."
             )
             return
-        work.fact(chain("shock", runs, {"official_base": official}, [(base, official, verdict)]))
+        work.fact(
+            chain(
+                "shock",
+                runs,
+                {"official_base": official},
+                [(base, official, verdict)],
+                product=work.product,
+            )
+        )
         work.fact(lineage([official, *runs]))
     for run_id in shocked:
         await work.data(

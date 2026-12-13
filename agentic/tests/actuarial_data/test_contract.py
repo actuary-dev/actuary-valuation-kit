@@ -158,14 +158,17 @@ def test_saved_capital_identity_and_diversification(
         "capital.combined",
         "capital.operational_risk",
     ]
-    (derived,) = service.get_measure(capital, "capital.diversification_ul")
+    found = service.get_measure(capital, "capital.diversification_ul")
+    assert isinstance(found, list), found
+    (derived,) = found
     assert derived.measure == "capital.diversification_ul"
     assert derived.sign_convention == "diversification_effect"
     assert derived.value == pytest.approx(-206_334_523.20, abs=0.01)
-    inputs = [
-        service.get_measure(capital, key)[0]
-        for key in load().measure("capital.diversification_ul").inputs
-    ]
+    inputs = []
+    for key in load().measure("capital.diversification_ul").inputs:
+        items = service.get_measure(capital, key)
+        assert isinstance(items, list), items
+        inputs.append(items[0])
     result = service.run_analytic("crossbasis.diversification", [i.evidence_id for i in inputs])
     assert isinstance(result, AnalyticResult), result
     (item,) = result.evidence

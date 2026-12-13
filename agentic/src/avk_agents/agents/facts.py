@@ -90,13 +90,19 @@ def chain(
     runs: Sequence[str],
     officials: Mapping[str, str],
     proofs: Sequence[tuple[str, str, str]],
+    *,
+    product: str | None = None,
 ) -> Facts:
     """An agent-built AoC chain or shock ladder: its runs in execution order, the official runs
     its endpoints must reproduce (`official_opening` and `official_closing`, or
-    `official_base`), and the parity verdict of each (candidate, official) pair (A6)."""
+    `official_base`), and the parity verdict of each (candidate, official) pair (A6).
+
+    Chains are keyed `<kind>:<product>` when the product is given (WP17), so the chains of
+    several products, and an AoC chain beside a shock ladder, are all kept for the audit."""
     return {
         "chains": {
-            kind: {
+            kind if product is None else f"{kind}:{product}": {
+                "kind": kind,
                 "runs": list(runs),
                 "officials": dict(officials),
                 "proofs": [list(proof) for proof in proofs],
@@ -221,6 +227,29 @@ def audit_scope(scope: Mapping[str, Any], facts: Mapping[str, Any]) -> AuditScop
     return AuditScope.model_validate(scope_fields(scope, facts))
 
 
+def _chain_scope(kind: str, entry: Mapping[str, Any]) -> dict[str, Any]:
+    """One chain's `ChainScope` fields: the endpoint pairs its kind requires (§8.6 A6)."""
+    officials: Mapping[str, str] = entry.get("officials", {})
+    runs = tuple(entry.get("runs", ()))
+    pairs: tuple[tuple[str, str], ...] = ()
+    if kind == "aoc" and runs and {"official_opening", "official_closing"} <= set(officials):
+        pairs = (
+            (runs[0], officials["official_opening"]),
+            (runs[-1], officials["official_closing"]),
+        )
+    elif kind == "shock" and runs and "official_base" in officials:
+        pairs = ((runs[0], officials["official_base"]),)
+    return {
+        "kind": kind,
+        "run_ids": runs,
+        "officials": dict(officials),
+        "reproduction_pairs": pairs,
+        "reproduction": tuple(
+            {"candidate": c, "official": o, "verdict": v} for c, o, v in entry.get("proofs", ())
+        ),
+    }
+
+
 def scope_fields(
     scope: Mapping[str, Any],
     facts: Mapping[str, Any],
@@ -228,40 +257,38 @@ def scope_fields(
 ) -> dict[str, Any]:
     """The fields of `AuditScope`, from the thread scope and the collected facts (§8.6).
 
-    One agent-built chain is audited per answer: when several were built (several products),
-    the AoC chain wins over a shock ladder, as A6 checks one chain per scope. With
+    Every agent-built chain the draft cites is audited (WP17): an AoC chain and a shock
+    ladder, or the chains of several products, each go to `chains`, AoC chains first. With
     `cited_runs` (the runs the draft's evidence uses), a chain none of whose runs is cited is
     left out: its reproduction proofs say nothing about the answer, and A6 would otherwise
-    require the draft to use it. The audit gate passes these fields to the audit as a mapping
-    when they do not validate, so the audit reports an invalid scope instead of the node
-    failing.
+    require the draft to use it. The single-chain fields repeat the first chain for older
+    readers. The audit gate passes these fields to the audit as a mapping when they do not
+    validate, so the audit reports an invalid scope instead of the node failing.
     """
     run_ids = _roles(scope.get("run_ids", {}))
     chains: Mapping[str, Any] = facts.get("chains", {})
     cited = None if cited_runs is None else set(cited_runs)
-    usable = [
-        key
-        for key in ("aoc", "shock")
-        if key in chains and (cited is None or cited.intersection(chains[key].get("runs", ())))
-    ]
-    kind = usable[0] if usable else None
-    chosen: Mapping[str, Any] = chains.get(kind, {}) if kind else {}
-    officials: Mapping[str, str] = chosen.get("officials", {})
-    run_ids.update(officials)
-    chain_runs = tuple(chosen.get("runs", ()))
-    proofs = [tuple(p) for p in chosen.get("proofs", ())]
-    pairs: tuple[tuple[str, str], ...] = ()
-    if kind == "aoc" and chain_runs and {"official_opening", "official_closing"} <= set(officials):
-        pairs = (
-            (chain_runs[0], officials["official_opening"]),
-            (chain_runs[-1], officials["official_closing"]),
-        )
-    elif kind == "shock" and chain_runs and "official_base" in officials:
-        pairs = ((chain_runs[0], officials["official_base"]),)
+    usable = sorted(
+        (
+            (str(entry.get("kind") or key.split(":", 1)[0]), entry)
+            for key, entry in chains.items()
+            if cited is None or cited.intersection(entry.get("runs", ()))
+        ),
+        key=lambda pair: pair[0] != "aoc",
+    )
+    audited = [_chain_scope(kind, entry) for kind, entry in usable if kind in ("aoc", "shock")]
+    chosen = audited[0] if audited else None
+    kind = chosen["kind"] if chosen else None
+    if chosen:
+        run_ids.update(chosen["officials"])
+    chain_runs = tuple(chosen["run_ids"]) if chosen else ()
+    pairs = chosen["reproduction_pairs"] if chosen else ()
+    proofs = chosen["reproduction"] if chosen else ()
     allowed = {
         *run_ids.values(),
         *facts.get("allowed_run_ids", ()),
-        *chain_runs,
+        *(run for entry in audited for run in entry["run_ids"]),
+        *(run for entry in audited for run in entry["officials"].values()),
     }
     return {
         "products": tuple(scope.get("products", ())),
@@ -274,7 +301,8 @@ def scope_fields(
         "chain_run_ids": chain_runs,
         "counterfactual_run_ids": frozenset(facts.get("counterfactual_run_ids", ())),
         "reproduction_pairs": pairs,
-        "reproduction": tuple({"candidate": c, "official": o, "verdict": v} for c, o, v in proofs),
+        "reproduction": proofs,
+        "chains": tuple(audited),
         "closure": {key: dict(proof) for key, proof in facts.get("closure", {}).items()},
         "template_lineages": _lineages(facts.get("lineage_groups", ())),
         "run_document_commits": dict(facts.get("run_document_commits", {})),

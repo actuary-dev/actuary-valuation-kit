@@ -262,7 +262,7 @@ def a6_reproduction(runs: Iterable[ExampleRun]) -> Score:
     score = Score("a6_reproduction")
     for run in _answered(runs):
         scope = run.inputs.scope if run.inputs is not None else None
-        chained = bool(getattr(scope, "chain_run_ids", ()))
+        chained = bool(getattr(scope, "chains", ()) or getattr(scope, "chain_run_ids", ()))
         if not chained:
             continue
         passed, offending = _checks(run.view.audit).get("A6", (False, ()))

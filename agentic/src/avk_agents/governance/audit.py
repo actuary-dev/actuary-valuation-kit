@@ -52,6 +52,22 @@ class ReproductionProof(Frozen):
     verdict: Literal["bitwise", "within_tolerance", "different"]
 
 
+class ChainScope(Frozen):
+    """One agent-built AoC chain or shock ladder that the draft cites (§8.6 A6, WP17).
+
+    `run_ids` are the chain's runs in execution order. `officials` maps `official_opening`
+    and `official_closing` (an AoC chain) or `official_base` (a shock ladder) to the official
+    runs its endpoints must reproduce, and `reproduction` holds a parity verdict for each
+    required (candidate, official) pair.
+    """
+
+    kind: Literal["aoc", "shock"]
+    run_ids: tuple[RunId, ...]
+    officials: dict[str, RunId] = {}
+    reproduction_pairs: tuple[tuple[RunId, RunId], ...] = ()
+    reproduction: tuple[ReproductionProof, ...] = ()
+
+
 class ClosureProof(Frozen):
     """The runtime's closure verdict from check_rollforward, check_sum or sequential (§8.6 A7)."""
 
@@ -75,6 +91,9 @@ class AuditScope(Frozen):
     counterfactual_run_ids: frozenset[RunId] = frozenset()
     reproduction_pairs: tuple[tuple[RunId, RunId], ...] = ()
     reproduction: tuple[ReproductionProof, ...] = ()
+    # Every chain the draft cites (WP17). When set, A6 audits each of them and ignores the
+    # single-chain fields above, which then describe only the first for older readers.
+    chains: tuple[ChainScope, ...] = ()
     closure: dict[str, ClosureProof] = {}
     template_lineages: dict[RunId, str] = {}
     run_document_commits: dict[RunId, str] = {}
@@ -439,55 +458,64 @@ def _check_a5(
     return _check("A5", "Units, signs and ranking agree", detail, (*errors, *unpaired_magnitudes))
 
 
-def _check_a6(
-    items: Mapping[str, EvidenceItem],
-    runs: Mapping[str, Run | None],
-    scope: AuditScope,
-) -> AuditCheck:
-    kind = scope.reproduction_kind
-    if kind is None and any(analytic_name(i) == "attribution.sequential" for i in items.values()):
-        kind = "aoc"
-    used = {run_id for item in items.values() for run_id in item.provenance.run_ids}
-    children = {
-        key for key in used if isinstance(run := runs.get(key), RunRef) and run.parent_run_ids
-    }
-    chain = scope.chain_run_ids
-    counterfactual = scope.counterfactual_run_ids
-    children -= counterfactual - set(chain)
-    required = set(scope.reproduction_pairs)
-    proofs = {(proof.candidate, proof.official): proof.verdict for proof in scope.reproduction}
-    errors: list[str] = []
-    if counterfactual & set(chain):
-        errors.append("chain provenance")
+def _audited_chains(scope: AuditScope, sequential: bool) -> tuple[list[ChainScope], bool]:
+    """(chains A6 audits, whether chain facts were given without a kind).
+
+    `scope.chains` lists every cited chain (WP17). Without it the single-chain fields describe
+    at most one: its kind is `reproduction_kind`, or an AoC chain when the draft cites a
+    sequential attribution, and its official runs are the scope roles.
+    """
+    if scope.chains:
+        return list(scope.chains), False
+    kind = scope.reproduction_kind or ("aoc" if sequential else None)
     if kind is None:
-        if children or chain or required or proofs:
-            errors.append("chain provenance")
-    else:
+        declared = bool(scope.chain_run_ids or scope.reproduction_pairs or scope.reproduction)
+        return [], declared
+    officials = {
+        f"official_{role}": run
+        for role in ("opening", "closing", "base")
+        if (run := _official(scope, role)) is not None
+    }
+    legacy = ChainScope.model_construct(
+        kind=kind,
+        run_ids=scope.chain_run_ids,
+        officials=officials,
+        reproduction_pairs=scope.reproduction_pairs,
+        reproduction=scope.reproduction,
+    )
+    return [legacy], False
+
+
+def _chain_errors(chain: ChainScope, used: set[str], runs: Mapping[str, Run | None]) -> list[str]:
+    """One chain's provenance, endpoints and reproduction proofs (§8.6 A6)."""
+    members = chain.run_ids
+    required = set(chain.reproduction_pairs)
+    proofs = {(proof.candidate, proof.official): proof.verdict for proof in chain.reproduction}
+    errors: list[str] = []
+    if (
+        not members
+        or not used.intersection(members)
+        or len(set(members)) != len(members)
+        or any(not runs.get(key) for key in members)
+    ):
+        errors.append(f"{chain.kind} chain provenance")
+    elif chain.kind == "aoc":
+        opening = chain.officials.get("official_opening")
+        closing = chain.officials.get("official_closing")
         if (
-            not chain
-            or not used.intersection(chain)
-            or not children <= set(chain)
-            or len(set(chain)) != len(chain)
-            or any(not runs.get(key) for key in chain)
+            len(members) < 2
+            or opening is None
+            or closing is None
+            or opening == closing
+            or required != {(members[0], opening), (members[-1], closing)}
         ):
-            errors.append("chain provenance")
-        elif kind == "aoc":
-            opening = _official(scope, "opening")
-            closing = _official(scope, "closing")
-            if (
-                len(chain) < 2
-                or opening is None
-                or closing is None
-                or opening == closing
-                or required != {(chain[0], opening), (chain[-1], closing)}
-            ):
-                errors.append("reproduction endpoints")
-        else:
-            base = _official(scope, "base")
-            if base is None or required != {(chain[0], base)}:
-                errors.append("reproduction endpoints")
-    if len(proofs) != len(scope.reproduction) or proofs.keys() != required:
-        errors.append("reproduction proof coverage")
+            errors.append("aoc reproduction endpoints")
+    else:
+        base = chain.officials.get("official_base")
+        if base is None or required != {(members[0], base)}:
+            errors.append("shock reproduction endpoints")
+    if len(proofs) != len(chain.reproduction) or proofs.keys() != required:
+        errors.append(f"{chain.kind} reproduction proof coverage")
     for candidate, official in required | proofs.keys():
         # An endpoint the engine deduplicated to the official run is the same content-addressed
         # computation (run id = digest of spec, inputs and engine build), so it reproduces the
@@ -499,6 +527,38 @@ def _check_a6(
             or proofs.get((candidate, official)) not in verdicts
         ):
             errors.append(candidate)
+    return errors
+
+
+def _check_a6(
+    items: Mapping[str, EvidenceItem],
+    runs: Mapping[str, Run | None],
+    scope: AuditScope,
+) -> AuditCheck:
+    """Every chain a cited item uses reproduces its official runs (§8.6 A6, WP17).
+
+    Each chain is audited on its own, and a failure in any of them blocks. A cited run with a
+    parent must belong to an audited chain unless it is a declared counterfactual run, and a
+    cited sequential attribution needs an audited AoC chain.
+    """
+    sequential = any(analytic_name(i) == "attribution.sequential" for i in items.values())
+    used = {run_id for item in items.values() for run_id in item.provenance.run_ids}
+    children = {
+        key for key in used if isinstance(run := runs.get(key), RunRef) and run.parent_run_ids
+    }
+    chains, kindless = _audited_chains(scope, sequential)
+    members = {run for chain in chains for run in chain.run_ids}
+    counterfactual = scope.counterfactual_run_ids
+    children -= counterfactual - members
+    errors: list[str] = []
+    if kindless or counterfactual & members:
+        errors.append("chain provenance")
+    if not children <= members:
+        errors.append("chain provenance")
+    if sequential and not any(chain.kind == "aoc" for chain in chains):
+        errors.append("chain provenance")
+    for chain in chains:
+        errors.extend(_chain_errors(chain, used, runs))
     return _check(
         "A6", "Required endpoints reproduce", "Endpoint parity failed or is missing", errors
     )
@@ -848,6 +908,15 @@ async def audit(
             *facts.chain_run_ids,
             *(key for pair in facts.reproduction_pairs for key in pair),
             *(key for proof in facts.reproduction for key in (proof.candidate, proof.official)),
+            *(key for chain in facts.chains for key in chain.run_ids),
+            *(key for chain in facts.chains for key in chain.officials.values()),
+            *(key for chain in facts.chains for pair in chain.reproduction_pairs for key in pair),
+            *(
+                key
+                for chain in facts.chains
+                for proof in chain.reproduction
+                for key in (proof.candidate, proof.official)
+            ),
         )
     )
     runs: dict[str, Run | None] = {}

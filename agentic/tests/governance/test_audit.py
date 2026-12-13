@@ -369,3 +369,21 @@ def test_counterfactual_children_need_a_declaration() -> None:
     )
     failure = asyncio.run(audit(*args, in_chain))
     assert any(check.check == "A6" and not check.passed for check in failure.checks)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "second chain reproduction failed",
+        "second chain official run differs",
+        "second chain not audited",
+    ],
+)
+def test_a6_audits_the_second_chain(name: str) -> None:
+    """WP17 (plan §8.6 A6): with an AoC chain and a shock ladder cited, a fault in the
+    ladder alone blocks at A6, and nothing else fails: the AoC chain still reproduces."""
+    case = next(case for case in planted_cases() if case.name == name)
+    report = asyncio.run(
+        audit(case.draft, case.findings, case.evidence, case.passages, case.verifier, case.scope)
+    )
+    assert [check.check for check in report.checks if not check.passed] == ["A6"]
