@@ -18,6 +18,12 @@ SAVED = REPOSITORY / "tests" / "saved" / "demo" / "10000"
 MANIFEST = SAVED.parent / "MANIFEST.json"
 
 
+@pytest.fixture(autouse=True)
+def code_default_tuning(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests run on the code defaults, whatever `agentic/tuning.yaml` the checkout promotes."""
+    monkeypatch.setattr("avk_agents.config.tuning_defaults", lambda repo: ())
+
+
 @dataclass(frozen=True)
 class SavedStore:
     store: RunStore
