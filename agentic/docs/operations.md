@@ -153,6 +153,46 @@ Review the audit checks and evidence before releasing a qualified or external an
 interrupted session, reopen the same thread and decision after restart and inspect its events
 and job status before deciding again. Keep the thread ID, run IDs and job ID with an investigation.
 
+## Reviewing answers
+
+Plan §11 (M1) needs 30 answers signed off by an actuarial reviewer, and plan §14 a mean
+narrative score of at least 4 of 5. The console's **Review** screen (`#/review`) records both.
+From `agentic/`:
+
+1. Build a review workspace of 30 released answers with the offline models. The default
+   target is the invented demo world and never starts the engine. `--target workspace` asks
+   the same questions on a demo workspace (`avk-agents demo init`) under the engine lock.
+
+   ```sh
+   uv run python scripts/build_review_sample.py --home PATH
+   ```
+
+2. Serve it with `AVK_AGENTS_HOME=PATH uv run avk-agents serve --world` (drop `--world` for a
+   demo workspace) and open `#/review`.
+3. Switch identity to the reviewer role, as a user who did not ask the questions. The sample
+   asks as `demo-analyst`. The service refuses any other role and the answer's requester
+   (four-eyes rule), and refuses a review of an answer that changed since it was opened.
+4. Work the queue: unreviewed answers first, then the annotation queue (answers the
+   deterministic evaluators flag), then reviewed answers. Score clarity, caveats, no
+   over-claiming and overall from 1 to 5 (keys `1`–`5`, `↑`/`↓` to change criterion), choose
+   a verdict (`S` sign off, `C` with comments, `R` reject with a failure category) and record
+   it (`Ctrl+Enter`). A later review supersedes an earlier one; nothing is deleted.
+5. Stop the service, then export the pseudonymised reviews and refresh the evidence:
+
+   ```sh
+   uv run python scripts/export_reviews.py --home PATH
+   uv run python scripts/evidence_report.py
+   ```
+
+   `evals/reports/reviews.json` holds pseudonymous ids, verdicts, scores and answer digests,
+   never comment text. Review it before committing it.
+6. Turn confirmed failures (current rejections) into draft evaluation examples with
+   `uv run python scripts/export_review_examples.py --home PATH`. It writes
+   `<home>/review-examples.yaml`; complete each example and copy it into a dataset by hand.
+
+Reviews live in `<home>/reviews.duckdb`, append-only and hash-chained beside the answer
+ledger. Back them up with the ledger.
+
 ## Back up and recover
 
 1. Stop the service, standalone MCP processes and any commands writing to the workspace. Let

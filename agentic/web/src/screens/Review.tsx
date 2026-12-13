@@ -22,7 +22,8 @@ function QueuePanel({ items, selected }: { items: ReturnType<typeof queueGroups>
   return <Panel className="review-queue">
     <div className="panel-head"><div className="line"><Inbox size={17} /><h2>Queue</h2></div></div>
     {items.map((group) => <section key={group.key} aria-label={group.label} className="review-group">
-      <h3 className="overline review-group-title">{group.label}<span>{group.items.length}</span></h3>
+      <h3 className="overline review-group-title">{group.label}<span aria-hidden="true">{group.items.length}</span>
+        <span className="sr-only">, {group.items.length} {group.items.length === 1 ? "answer" : "answers"}</span></h3>
       {group.items.length ? <ul className="thread-list">
         {group.items.map((item) => <li key={item.answer_id}>
           <a className="thread-link" href={href("review", item.answer_id)}

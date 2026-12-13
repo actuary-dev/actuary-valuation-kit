@@ -578,3 +578,59 @@ not roll its data forward values both at the opening date (the engine values pol
 its own date). The scope pairs such a same-date restatement when no earlier-dated run exists:
 the latest run opens against an earlier-created run of the same template lineage
 (`agents.nodes.scope.pair`).
+
+## 10. Reviewer workbench (WP14; plan §§8.5, 11 M1, 14 and 15 R12)
+
+A reviewer's sign-off and rubric scores of released answers, the §14 annotation queue, and the
+milestone rows they feed. Models are in `schemas/review.py`.
+
+| Method and path | Body / query | Returns |
+|---|---|---|
+| `GET /api/reviews/queue` | | `ReviewQueue` |
+| `GET /api/reviews` | optional `answer_id` | `list[ReviewRecord]` in append order, superseded ones included |
+| `POST /api/reviews` | `ReviewRequest` | `ReviewRecord` (201) |
+
+- **Record.** `ReviewRecord` is frozen: `review_id` (`rev_` and 24 hex of its content digest),
+  `answer_id`, `answer_sha256`, `thread_id`, `requester_id` (the answer's `user_id`),
+  `reviewer_id`, `role`, `created_at`, `verdict` (`sign_off`, `sign_off_with_comments`,
+  `reject`), `scores` (`clarity`, `caveats`, `no_over_claiming`, `overall`, each 1 to 5),
+  `comment` (scrubbed like questions; required with comments), `failure` (only and always for
+  a rejection: `wrong_number`, `wrong_driver`, `missing_caveat`, `over_claim`,
+  `misread_question`, `other`) and `supersedes` (the answer's current review when recorded).
+- **Digest.** `governance.reviews.answer_sha256(answer)` is the SHA-256 of the canonical JSON of
+  the whole `AnswerRecord`. A review is *current* when it is the latest review of the answer's
+  current digest, so a re-run or changed answer needs a new review.
+- **Rules, server-side** (`governance.reviews.build_review`): only the `reviewer` role may
+  record (403 for any other role, admins included); never the answer's requester, comparing
+  trimmed, case-insensitive user ids (403); unknown answer 404; an answer that is not
+  `answered` 422; a digest that no longer matches 409.
+- **Storage.** `DuckDBReviewStore` keeps one append-only table in `<home>/reviews.duckdb`, next
+  to `ledger.duckdb`, with a hash chain over rows (`verify_chain`). Retrying an identical record
+  is a no-op; a different record under the same id is refused. Nothing is updated or deleted.
+- **Queue.** Released (`answered`) answers in three sections: `review` (no current review, no
+  flag), `annotation` (no current review, flagged by `service.reviews.review_flags`:
+  `audit_qualified`, `critic_downgrade`, `privacy_warning` from the `evals.evaluators` privacy
+  scanner, `citation_warning` when A10 did not pass cleanly), both oldest first, then
+  `reviewed`, most recently reviewed first. `ReviewQueue` also counts released, reviewed and
+  signed-off answers.
+- **Exports.** `scripts/export_reviews.py --home DIR` writes `evals/reports/reviews.json`
+  (`format: 1`): the released answers' ids, digests and pseudonymised requesters, and every
+  review with pseudonymised reviewer and requester (`person_` and 12 hex of an HMAC under the
+  workspace pseudonym key), role, verdict, scores, failure, digest and supersession; no comment
+  or question text. `scripts/export_review_examples.py --home DIR` writes each current rejection
+  as a draft example in the datasets' format to `<home>/review-examples.yaml` (never into
+  `evals/datasets/`). Both read the workspace's DuckDB files, so stop the service first.
+- **Evidence.** `evals.review_evidence.review_rows` gives `scripts/evidence_report.py` its
+  "Actuarial reviewer sign-off" row (passes at 30 distinct answers with a current sign-off by a
+  reviewer who is not the requester) and its "Narrative quality" row (the mean current overall
+  score; passes at 4.0 or above once 30 answers are scored, otherwise unverified with the count).
+  The committed `reviews.json` holds no review.
+- **Review sample.** `evals/datasets/review_sample.yaml` lists 30 unit-linked questions;
+  `scripts/build_review_sample.py --home DIR [--target world|workspace]` asks them with the
+  offline models through `evals.driver.Session` into one workspace and refuses a home that
+  already holds answers. `avk-agents serve --world` serves such a world home with the invented
+  demo world in place of the MCP servers (no engine, no worker).
+- **Console.** `#/review` (`web/src/screens/Review.tsx`, logic in `web/src/lib/review.ts`) shows
+  the queue, the answer with its evidence appendix and audit result, the rubric form with
+  keyboard shortcuts, and the answer's review history. The demo transport applies the same
+  four-eyes and digest rules with a stand-in digest.

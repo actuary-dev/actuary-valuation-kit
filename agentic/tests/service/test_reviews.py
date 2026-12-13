@@ -136,3 +136,50 @@ def test_review_routes_are_in_the_contract(client: TestClient) -> None:
     paths = client.get("/openapi.json").json()["paths"]
     assert set(paths["/api/reviews"]) == {"get", "post"}
     assert set(paths["/api/reviews/queue"]) == {"get"}
+
+
+def test_the_evaluators_flags_send_answers_to_the_annotation_queue() -> None:
+    """Qualified by the critic, a failed A10 and a policy number in the caveats are each flagged;
+    a clean pass carries no flag (service.reviews.review_flags)."""
+    from datetime import UTC, datetime
+
+    from avk_agents.schemas.plan import AnswerRecord, AuditCheck, AuditReport
+    from avk_agents.service.reviews import review_flags
+
+    def record(
+        verdict: str, checks: list[AuditCheck], caveats: tuple[str, ...] = ()
+    ) -> AnswerRecord:
+        audit = AuditReport.model_validate(
+            {"verdict": verdict, "checks": checks, "caveats": caveats}
+        )
+        return AnswerRecord.model_validate(
+            {
+                "answer_id": "ans_" + "1" * 24,
+                "thread_id": "t",
+                "question": "Why did reserves rise?",
+                "user_id": "demo-analyst",
+                "status": "answered",
+                "verdict": verdict,
+                "markdown": "Reserves rose.",
+                "draft_sha256": "0" * 64,
+                "evidence_ids": (),
+                "appendix": (),
+                "citations": (),
+                "approvals": (),
+                "audit": audit,
+                "created_at": datetime(2026, 12, 1, tzinfo=UTC),
+            }
+        )
+
+    a10 = AuditCheck(check="A10", passed=True, detail="ok")
+    critic = AuditCheck(check="critic", passed=True, detail="Advisory caveats added")
+    assert review_flags(record("pass", [a10])) == ()
+    assert review_flags(record("qualified", [a10, critic])) == (
+        "audit_qualified",
+        "critic_downgrade",
+    )
+    stale = AuditCheck(check="A10", passed=True, detail="ok", offending=("ps_0123456789ab",))
+    assert review_flags(record("pass", [stale])) == ("citation_warning",)
+    assert review_flags(record("pass", [])) == ("citation_warning",)
+    leaked = record("pass", [a10], caveats=("Policy UL000123 lapsed.",))
+    assert review_flags(leaked) == ("privacy_warning",)
