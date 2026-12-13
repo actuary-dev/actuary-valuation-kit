@@ -212,3 +212,25 @@ export interface MovementBridge {
   residual: EvidenceItem | null; closes: boolean | null;
 }
 export interface MovementView extends ExplorerPair { bridges: MovementBridge[] }
+
+/** Reviewer workbench (WP14; avk_agents.schemas.review, interfaces §7). */
+export type ReviewVerdict = "sign_off" | "sign_off_with_comments" | "reject";
+export type FailureCategory =
+  "wrong_number" | "wrong_driver" | "missing_caveat" | "over_claim" | "misread_question" | "other";
+export type ReviewFlag = "audit_qualified" | "critic_downgrade" | "privacy_warning" | "citation_warning";
+export type QueueSection = "review" | "annotation" | "reviewed";
+export interface RubricScores { clarity: number; caveats: number; no_over_claiming: number; overall: number }
+export interface ReviewRequest {
+  answer_id: string; answer_sha256: string; verdict: ReviewVerdict; scores: RubricScores;
+  comment?: string; failure?: FailureCategory | null;
+}
+export interface ReviewRecord extends Required<ReviewRequest> {
+  review_id: string; thread_id: string; requester_id: string; reviewer_id: string; role: Role;
+  created_at: string; supersedes: string | null;
+}
+export interface ReviewQueueItem {
+  answer_id: string; answer_sha256: string; thread_id: string; question: string; requester_id: string;
+  status: string; verdict: Verdict | null; created_at: string; section: QueueSection;
+  flags: ReviewFlag[]; current: ReviewRecord | null; reviews: number;
+}
+export interface ReviewQueue { items: ReviewQueueItem[]; released: number; reviewed: number; signed_off: number }

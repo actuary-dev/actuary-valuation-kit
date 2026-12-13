@@ -6,6 +6,7 @@ import type {
   AnswerRecord, Appendix, BasesView, ComparisonResult, EvidenceItem, ExplorerPair, Identity, JobView,
   LaddersView, Measure, MovementView, Passage, PendingInterrupt, Run, RunDescription, ServiceInfo,
   ThreadEvent, ThreadView, TuningView, Waterfall,
+  ReviewFlag, ReviewQueueItem, ReviewRecord,
 } from "@/api/types";
 import catalogue from "./fixtures/catalogue.json";
 import passages from "./fixtures/passages.json";
@@ -48,6 +49,27 @@ function uuid() {
     byte.toString(16).padStart(2, "0")).join("");
 }
 
+/** A stand-in for the service's SHA-256 content digest (governance/reviews.py), 64 hex digits:
+ * eight FNV-1a 32-bit hashes of the record's JSON with different seeds. */
+function demoDigest(value: unknown) {
+  const text = JSON.stringify(value);
+  return Array.from({ length: 8 }, (_, seed) => {
+    let hash = (0x811c9dc5 ^ (seed * 0x9e3779b1)) >>> 0;
+    for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193) >>> 0;
+    return hash.toString(16).padStart(8, "0");
+  }).join("");
+}
+
+/** The deterministic evaluators' flags the demo can read from a record (service/reviews.py). */
+function reviewFlags(answer: AnswerRecord): ReviewFlag[] {
+  const flags: ReviewFlag[] = [];
+  const a10 = answer.audit?.checks.find((check) => check.check === "A10");
+  if (answer.verdict === "qualified") flags.push("audit_qualified");
+  if (answer.audit?.checks.some((check) => check.check === "critic")) flags.push("critic_downgrade");
+  if (!a10 || !a10.passed || a10.offending?.length) flags.push("citation_warning");
+  return flags;
+}
+
 function notFound<T>(value: T | undefined | null, name: string): T {
   if (value == null) throw new HttpError(404, `${name} is unavailable in the demo.`);
   return value;
@@ -59,6 +81,7 @@ export function createDemoStore() {
   const ledger = new Map<string, Map<string, EvidenceItem>>();
   const timelines = new Map(Object.entries(seeds.events).map(([id, events]) => [id, structuredClone(events)]));
   const releaseQueue = new Map<string, ThreadView>();
+  const reviewLog: ReviewRecord[] = [];
   const current = (id: string) => notFound(views.get(id), "Thread");
   const answers = () => [...records.values()];
   function remember(view: ThreadView) {
@@ -85,6 +108,34 @@ export function createDemoStore() {
       markdown, draft_sha256: "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
       evidence_ids: [], appendix: [], citations: [], approvals: view.approvals ?? [],
       audit: null, created_at: new Date().toISOString(),
+    };
+  }
+
+  function reviewQueue() {
+    const released = answers().filter((answer) => answer.status === "answered");
+    const digests = new Map(released.map((answer) => [answer.answer_id, demoDigest(answer)]));
+    const current = new Map<string, ReviewRecord>();
+    for (const record of reviewLog) {
+      if (digests.get(record.answer_id) === record.answer_sha256) current.set(record.answer_id, record);
+    }
+    const order = { review: 0, annotation: 1, reviewed: 2 } as const;
+    const items: ReviewQueueItem[] = released.map((answer) => {
+      const flags = reviewFlags(answer);
+      const review = current.get(answer.answer_id) ?? null;
+      return {
+        answer_id: answer.answer_id, answer_sha256: digests.get(answer.answer_id)!, thread_id: answer.thread_id,
+        question: answer.question, requester_id: answer.user_id, status: answer.status, verdict: answer.verdict,
+        created_at: answer.created_at, section: review ? "reviewed" : flags.length ? "annotation" : "review",
+        flags, current: review, reviews: reviewLog.filter((record) => record.answer_id === answer.answer_id).length,
+      };
+    });
+    const waiting = items.filter((item) => !item.current)
+      .sort((a, b) => order[a.section] - order[b.section] || a.created_at.localeCompare(b.created_at));
+    const reviewed = items.filter((item) => item.current)
+      .sort((a, b) => b.current!.created_at.localeCompare(a.current!.created_at));
+    return {
+      items: [...waiting, ...reviewed], released: released.length, reviewed: current.size,
+      signed_off: [...current.values()].filter((record) => record.verdict !== "reject").length,
     };
   }
 
@@ -265,6 +316,33 @@ export function createDemoStore() {
         const text = [passage.passage_id, passage.path, passage.anchor, passage.heading, passage.text].join(" ").toLowerCase();
         return q.toLowerCase().split(/\s+/).some((word) => word && text.includes(word));
       }),
+      reviewQueue: async () => structuredClone(reviewQueue()),
+      reviews: async (answerId) => reviewLog.filter((record) => !answerId || record.answer_id === answerId),
+      review: async (request) => {
+        if (identity.role !== "reviewer") throw new HttpError(403, "Only a reviewer can review an answer.");
+        const answer = notFound(answers().find((entry) => entry.answer_id === request.answer_id), "Answer");
+        if (answer.user_id.trim().toLowerCase() === identity.user.trim().toLowerCase()) {
+          throw new HttpError(403, "The requester of an answer cannot review it (four-eyes rule).");
+        }
+        if (answer.status !== "answered") throw new HttpError(422, "Only released answers are reviewed.");
+        if (demoDigest(answer) !== request.answer_sha256) {
+          throw new HttpError(409, "The answer changed since it was opened. Reload it before reviewing.");
+        }
+        const comment = request.comment?.trim() ?? "";
+        const failure = request.failure ?? null;
+        if ((request.verdict === "reject") !== (failure !== null) ||
+          (request.verdict === "sign_off_with_comments" && !comment)) {
+          throw new HttpError(422, "The request does not fit the contract.");
+        }
+        const supersedes = reviewQueue().items.find((item) => item.answer_id === answer.answer_id)?.current;
+        const record: ReviewRecord = {
+          ...request, comment, failure, review_id: `rev_${uuid()}`, thread_id: answer.thread_id,
+          requester_id: answer.user_id, reviewer_id: identity.user, role: identity.role,
+          created_at: new Date().toISOString(), supersedes: supersedes?.review_id ?? null,
+        };
+        reviewLog.push(record);
+        return record;
+      },
     };
   }
   return { client };
