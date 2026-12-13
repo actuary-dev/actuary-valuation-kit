@@ -207,6 +207,19 @@ class AgentRuntime:
     log: EventLog = field(init=False)
 
     def __post_init__(self) -> None:
+        settings = self.settings
+        self.budget.max_tool_calls = settings.graph_int(
+            "max_tool_calls", self.budget.max_tool_calls
+        )
+        self.budget.max_model_seconds = settings.graph_number(
+            "max_model_seconds", self.budget.max_model_seconds
+        )
+        self.budget.max_retries_per_task = settings.graph_int(
+            "max_retries_per_task", self.budget.max_retries_per_task
+        )
+        self.max_audit_replans = settings.graph_int("max_audit_replans", self.max_audit_replans)
+        self.poll_seconds = settings.graph_int("poll_seconds", self.poll_seconds)
+        self.long_job_seconds = settings.graph_number("long_job_seconds", self.long_job_seconds)
         if not 1 <= self.poll_seconds <= MAX_WAIT_SECONDS:
             raise ValueError(f"poll_seconds must be between 1 and {MAX_WAIT_SECONDS}")
         self.log = EventLog(self.events, self.clock)

@@ -28,11 +28,20 @@ from avk_agents.agents.gateway import ToolCallFailed, validate
 from avk_agents.agents.models import ModelFactory
 from avk_agents.agents.tools import DATA, DOCS, ENGINE
 from avk_agents.config import Settings
+from avk_agents.evals import datasets
+from avk_agents.evals.experiments import ExperimentStore
 from avk_agents.governance.render import appendix_row, format_value
 from avk_agents.jobs.limits import Limits
 from avk_agents.schemas.data import Waterfall
 from avk_agents.schemas.docs import Passage
 from avk_agents.schemas.engine import CapabilityMatrix
+from avk_agents.schemas.experiments import (
+    OPTIONS,
+    ExperimentCatalog,
+    ExperimentDetail,
+    ExperimentRequest,
+    ExperimentSummary,
+)
 from avk_agents.schemas.plan import AnswerRecord, EvidenceAppendixRow
 from avk_agents.schemas.provenance import EvidenceItem, RunRef, SavedRunRef
 from avk_agents.schemas.service import (
@@ -114,6 +123,9 @@ def create_app(
     """
     wiring = Wiring(settings, transport=transport, worker=worker, tools=tools, models=models)
     threads = ThreadManager(wiring)
+    experiments = ExperimentStore(settings)
+    experiment_tasks: set[asyncio.Task[ExperimentDetail]] = set()
+    experiment_slot = asyncio.Semaphore(1)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -124,6 +136,8 @@ def create_app(
         try:
             yield
         finally:
+            if experiment_tasks:
+                await asyncio.gather(*experiment_tasks, return_exceptions=True)
             await threads.close()
             await wiring.close()
 
@@ -174,6 +188,54 @@ def create_app(
         engine = services.get(ENGINE)
         nodes = tuple(threads.graph.builder.nodes) if threads.graph is not None else None
         return tuning_view(threads.runtime, engine.limits if engine else Limits(), nodes=nodes)
+
+    @app.get("/api/experiments", response_model=ExperimentCatalog)
+    def list_experiments() -> ExperimentCatalog:
+        subsets = {
+            f"dataset.{name}": tuple(
+                item.id for item in datasets.examples(name) if "world" in item.expect
+            )
+            for name in ("golden", "adversarial")
+            if (datasets.DATASETS / f"{name}.yaml").is_file()
+        }
+        return ExperimentCatalog(
+            experiments=experiments.list(),
+            settings=tuple(
+                option.model_copy(update={"choices": subsets.get(key, ())})
+                for key, option in OPTIONS.items()
+                if option.kind != "subset" or key in subsets
+            ),
+        )
+
+    @app.get("/api/experiments/{id}", response_model=ExperimentDetail)
+    def get_experiment(id: str) -> ExperimentDetail:
+        detail = experiments.get(id)
+        if detail is None:
+            raise ThreadError(404, "Experiment not found")
+        return detail
+
+    @app.post("/api/experiments", response_model=ExperimentSummary, status_code=202)
+    async def start_experiment(
+        body: ExperimentRequest, x_user: User = None, x_role: Role = None
+    ) -> ExperimentSummary:
+        if caller(x_user, x_role).role != "admin":
+            raise ThreadError(403, "An admin must start the experiment")
+        files = {file.filename: file.text for file in body.prompt_files}
+        if len(files) != len(body.prompt_files):
+            raise ThreadError(422, "Prompt filenames must be unique")
+        try:
+            experiment = await asyncio.to_thread(experiments.prepare, body.spec, files)
+        except ValueError as error:
+            raise ThreadError(422, str(error)) from error
+
+        async def run() -> ExperimentDetail:
+            async with experiment_slot:
+                return await asyncio.to_thread(experiments.run, experiment)
+
+        task = asyncio.create_task(run())
+        experiment_tasks.add(task)
+        task.add_done_callback(experiment_tasks.discard)
+        return experiment.detail.summary
 
     @app.get("/api/info", response_model=ServiceInfo)
     async def info(x_user: User = None, x_role: Role = None) -> ServiceInfo:

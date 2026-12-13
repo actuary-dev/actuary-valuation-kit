@@ -322,3 +322,27 @@ and scripts, and runs fully inside the frame. The host can set `data-theme="ligh
 The JSON controls offer a Copy button and show selectable text when clipboard access is blocked.
 The browser spec checks both themes, zero network requests, and the artifact limits of under
 16 MiB and fewer than 300 distinct `data:` URIs. Leave `dist-showcase/` out of version control.
+
+## Trying a change
+
+Open **Tuning → Try a change** on the live console as an admin. Select a setting, enter its
+trial value, choose **World (offline)** and start the experiment. Open the completed comparison
+to see the baseline and variant next to each other. Expand **Example comparison** for changes
+to expectation verdicts, audit verdicts, latency and recorded tokens. **Promote** displays
+the exact patch to copy into a normal review.
+
+From `agentic/`, run the same comparison from a YAML spec:
+
+```sh
+uv run avk-agents experiment run /path/to/spec.yaml --home /path/to/workspace
+```
+
+The command prints the experiment directory. It returns 0 for no regression, 1 for a
+regression and 2 for a rejected or failed run. Keep alternate prompt files beside the spec.
+Offline runs exercise the deterministic graph; use `--live-model` on an invented demo to
+exercise prompt and model overrides, and check the narrative with a reviewer. To try compute
+resource caps, select a CLI engine target and set `AVK_AGENTS_ENGINE_LOCK` to the shared lock
+file. Keep the kernel cache outside the checkout as for other engine runs.
+
+See [Tuning experiments](interfaces.md#tuning-experiments-wp15) for the YAML schema, supported
+overrides and report fields.

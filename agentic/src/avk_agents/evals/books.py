@@ -88,7 +88,7 @@ def ranked_driver(run: ExampleRun) -> str | None:
 
 
 async def driver_accuracy(
-    base: Settings, books: PlantedBooks, echo: Echo
+    base: Settings, books: PlantedBooks, echo: Echo, *, live_model: bool = False
 ) -> tuple[Score, list[ExampleRun]]:
     score, runs = Score("driver_accuracy"), []
     for book in books.books:
@@ -101,7 +101,9 @@ async def driver_accuracy(
             # official runs, so the AoC deduplicates to stored results (plan section 5).
             expect={"workspace": Expect(driver=book.driver)},
         )
-        async with Session(requester_settings(settings), "workspace") as session:
+        async with Session(
+            requester_settings(settings, live_model=live_model), "workspace"
+        ) as session:
             run = await session.run(example)
         runs.append(run)
         named, ranked = primary_driver(run), ranked_driver(run)

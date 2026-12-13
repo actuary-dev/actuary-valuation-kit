@@ -66,6 +66,13 @@ class ModelFactory:
         self._ids = dict(model_ids or (settings.models if settings is not None else {}))
         self._models: dict[str, BaseChatModel] = dict(chat_models or {})
         self._injected_tiers = frozenset(self._models)
+        self._role_ids = {
+            role: value
+            for role in ROLE_TIERS
+            if settings is not None
+            and isinstance(value := settings.tuning_value(f"model.{role}"), str)
+        }
+        self._role_models: dict[str, BaseChatModel] = {}
 
     @property
     def offline(self) -> bool:
@@ -107,19 +114,26 @@ class ModelFactory:
             return self._models[tier]
         if self.provider != "anthropic":
             raise RuntimeError("no chat model in the offline deterministic mode")
-        from langchain_anthropic import ChatAnthropic
-
         model_id = self.configured_id(tier)
         if not model_id:
             raise RuntimeError(f"no model id configured for tier {tier!r}")
-        model = ChatAnthropic.model_validate(
+        self._models[tier] = self._chat_model(model_id)
+        return self._models[tier]
+
+    @staticmethod
+    def _chat_model(model_id: str) -> BaseChatModel:
+        from langchain_anthropic import ChatAnthropic
+
+        return ChatAnthropic.model_validate(
             {"model": model_id, "temperature": TEMPERATURE, "max_tokens": MAX_TOKENS}
         )
-        self._models[tier] = model
-        return model
 
     def for_role(self, role: str) -> BaseChatModel:
-        return self.chat(ROLE_TIERS[role])
+        if self.provider_for_role(role) != "anthropic" or role not in self._role_ids:
+            return self.chat(ROLE_TIERS[role])
+        if role not in self._role_models:
+            self._role_models[role] = self._chat_model(self._role_ids[role])
+        return self._role_models[role]
 
     def model_ids(self) -> dict[str, str]:
         """For the AnswerRecord: tier -> model id, or "offline"."""
@@ -136,6 +150,14 @@ class ModelFactory:
                 )
             else:
                 ids[tier] = self._ids.get(tier, "unconfigured")
+        if self.provider == "anthropic":
+            ids.update(
+                {
+                    f"role.{role}": model_id
+                    for role, model_id in self._role_ids.items()
+                    if self.provider_for_role(role) == "anthropic"
+                }
+            )
         return ids
 
     async def structured(

@@ -49,6 +49,7 @@ async def planner(state: AnalysisState, runtime: Runtime[AgentRuntime]) -> dict[
             capabilities=rt.capabilities,
             products=products,
             response_model=Plan,
+            overrides=rt.settings.prompt_text,
         )
         messages = system_and_user(
             prompt.text,
@@ -98,6 +99,7 @@ def validate(
     products: Sequence[str],
     role: str,
     calls_left: int,
+    max_compute_tasks: int = MAX_COMPUTE_TASKS,
 ) -> list[str]:
     """Deterministic plan checks (plan 8.2). An empty list means the plan may run."""
     errors: list[str] = []
@@ -138,8 +140,8 @@ def validate(
     if not errors and _cycle(plan):
         errors.append("the task dependencies contain a cycle")
     compute = [task for task in plan.tasks if task.compute != "none"]
-    if len(compute) > MAX_COMPUTE_TASKS:
-        errors.append(f"the plan requests compute in more than {MAX_COMPUTE_TASKS} tasks")
+    if len(compute) > max_compute_tasks:
+        errors.append(f"the plan requests compute in more than {max_compute_tasks} tasks")
     needed = CALLS_PER_TASK * len(plan.tasks) + 2 * len(compute)
     if needed > calls_left:
         errors.append("the plan does not fit the remaining tool-call budget")
@@ -159,13 +161,14 @@ def validate_plan(state: AnalysisState, runtime: Runtime[AgentRuntime]) -> dict[
         products=state.get("scope", {}).get("products", []),
         role=str(state.get("user", {}).get("role", "requester")),
         calls_left=rt.budget.calls_left(run.thread_id),
+        max_compute_tasks=rt.settings.graph_int("max_compute_tasks", MAX_COMPUTE_TASKS),
     )
     if not errors:
         run.emit("plan", "plan validated", {"tasks": [task.id for task in plan.tasks]})
         return run.update(plan_rejections=0)
     rejections = state.get("plan_rejections", 0) + 1
     run.emit("error", "plan rejected", {"errors": errors, "rejections": rejections})
-    if rejections >= MAX_REJECTIONS:
+    if rejections >= rt.settings.graph_int("max_rejections", MAX_REJECTIONS):
         return run.update(
             plan=None,
             plan_rejections=rejections,

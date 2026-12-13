@@ -56,14 +56,19 @@ def class_costs(runs: Sequence[ExampleRun], budgets: Mapping[str, ClassBudget]) 
         chosen = workspace or members
         seconds = [r.seconds for r in chosen]
         median = statistics.median(seconds) if seconds else None
+        tokens = [total for run in chosen if isinstance(total := getattr(run, "tokens", None), int)]
+        median_tokens = statistics.median(tokens) if tokens else None
         budget = budgets.get(name)
         met = None if median is None or budget is None else median <= budget.median_seconds
+        if met and median_tokens is not None and budget is not None:
+            if budget.median_model_tokens is not None:
+                met = median_tokens <= budget.median_model_tokens
         classes[name] = {
             "count": len(chosen),
             "target": ("workspace" if workspace else "world") if chosen else None,
             "median_seconds": None if median is None else round(median, 2),
             "budget_seconds": None if budget is None else budget.median_seconds,
-            "median_model_tokens": None,  # the offline models record no tokens
+            "median_model_tokens": median_tokens,
             "budget_model_tokens": None if budget is None else budget.median_model_tokens,
             "met": met,
             "examples": [r.example.id for r in chosen],

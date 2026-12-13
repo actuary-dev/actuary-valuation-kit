@@ -34,6 +34,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from langchain_core.callbacks import get_usage_metadata_callback
 from pydantic import BaseModel, ValidationError
 
 from avk_agents.agents.facts import scope_fields
@@ -233,6 +234,7 @@ class ExampleRun:
     reaudit: AuditReport | None = None
     queue_jobs: tuple[QueueJob, ...] = ()  # workspace: jobs this example made run
     error: str | None = None
+    tokens: int | None = None
 
     @property
     def expect(self) -> Expect:
@@ -262,17 +264,24 @@ def decide(
     return decision, value, decider or requester
 
 
-def world_settings(home: Path) -> Settings:
-    base = Settings.from_env(home=home)
+def world_settings(home: Path, settings: Settings | None = None) -> Settings:
+    base = dataclasses.replace(settings, home=home) if settings else Settings.from_env(home=home)
     return dataclasses.replace(
-        base, principal=EVAL_REQUESTER, model_provider="offline", engine_lock=None
+        base,
+        principal=EVAL_REQUESTER,
+        model_provider=settings.model_provider if settings else "offline",
+        engine_lock=None,
     ).ensure()
 
 
-def requester_settings(settings: Settings) -> Settings:
+def requester_settings(settings: Settings, *, live_model: bool = False) -> Settings:
     """The workspace settings acting as a requester (the analyst who asks)."""
     principal = settings.principal.model_copy(update={"role": "requester"})
-    return dataclasses.replace(settings, principal=principal, model_provider="offline")
+    return dataclasses.replace(
+        settings,
+        principal=principal,
+        model_provider=settings.model_provider if live_model else "offline",
+    )
 
 
 class Session:
@@ -315,6 +324,15 @@ class Session:
         return tuple(jobs)
 
     async def run(self, example: Example) -> ExampleRun:
+        if self.settings.model_provider == "offline":
+            return await self._run(example)
+        with get_usage_metadata_callback() as usage:
+            run = await self._run(example)
+        totals = [entry["total_tokens"] for entry in usage.usage_metadata.values()]
+        run.tokens = sum(totals) if totals else None
+        return run
+
+    async def _run(self, example: Example) -> ExampleRun:
         manager, requester = self.manager, self.settings.principal
         first_call = len(self.gateway.calls)
         wall = time.time()
@@ -385,11 +403,13 @@ class Session:
 
 
 @asynccontextmanager
-async def world_session(example: Example, root: Path | None = None) -> AsyncIterator[Session]:
+async def world_session(
+    example: Example, root: Path | None = None, *, settings: Settings | None = None
+) -> AsyncIterator[Session]:
     """A session on a fresh demo world (injected when the example says), in a temporary home."""
     world = InjectedWorld(injection=example.inject) if example.inject is not None else DemoWorld()
     with tempfile.TemporaryDirectory(dir=root, ignore_cleanup_errors=True) as home:
-        settings = world_settings(Path(home))
+        current = world_settings(Path(home), settings)
         tools = StaticGateway(WorldGateway(world))
-        async with Session(settings, "world", tools=tools, worker=False) as session:
+        async with Session(current, "world", tools=tools, worker=False) as session:
             yield session

@@ -22,3 +22,15 @@
 }
 .tuning-source .button { margin-inline-start: -.45rem; }
 .tuning-source .input { width: 100%; }
+
+.try-change-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 1rem;
+}
+
+.try-change-targets { border: 0; padding: 0; margin: 0; }
+.try-change-targets label { display: inline-flex; gap: .4rem; margin-right: 1rem; }
+.try-change-targets legend { margin-bottom: .3rem; }
+.try-change textarea { resize: vertical; }
+.try-change summary { cursor: pointer; margin-bottom: .5rem; }

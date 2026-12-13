@@ -4,12 +4,16 @@ books, asymmetry books, the release thresholds and the question-class budgets, r
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
 import yaml
 from pydantic import Field, model_validator
 
+from avk_agents.config import Settings
+from avk_agents.schemas.experiments import ExperimentTarget
 from avk_agents.schemas.provenance import Frozen
 
 EVALS = Path(__file__).resolve().parents[3] / "evals"
@@ -147,6 +151,52 @@ ASYMMETRY_BOOKS = DATASETS / "asymmetry_books.yaml"
 
 def asymmetry_books(path: Path = ASYMMETRY_BOOKS) -> AsymmetryBooks:
     return AsymmetryBooks.model_validate(_load(path))
+
+
+@dataclass(frozen=True)
+class SuiteSelection:
+    """A common selection for both sides of an experiment (plan section 14)."""
+
+    examples: tuple[Example, ...]
+    planted: PlantedBooks | None
+    asymmetry: AsymmetryBooks | None
+
+
+def subset(settings: Settings, name: str, ids: Iterable[str]) -> frozenset[str]:
+    available = frozenset(ids)
+    value = settings.tuning_value(f"dataset.{name}")
+    if not isinstance(value, tuple):
+        return available
+    unknown = set(value) - available
+    if unknown:
+        raise ValueError(f"dataset.{name}: unknown IDs: {', '.join(sorted(unknown))}")
+    return frozenset(value)
+
+
+def select(settings: Settings, targets: tuple[ExperimentTarget, ...]) -> SuiteSelection:
+    """Select named examples and books using the evaluation's configured subsets."""
+    selected: list[Example] = []
+    for name in ("golden", "adversarial"):
+        pool = examples(name)
+        ids = subset(settings, name, (item.id for item in pool))
+        selected.extend(item for item in pool if item.id in ids)
+    if len({item.id for item in selected}) != len(selected):
+        raise ValueError("example ids must be unique across the datasets")
+    planted = None
+    if "planted_books" in targets:
+        source = planted_books()
+        changes = subset(settings, "planted_books", (item.change for item in source.books))
+        planted = source.model_copy(
+            update={"books": tuple(item for item in source.books if item.change in changes)}
+        )
+    asymmetry = None
+    if "asymmetry_books" in targets:
+        source_asymmetry = asymmetry_books()
+        names = subset(settings, "asymmetry_books", (item.name for item in source_asymmetry.books))
+        asymmetry = source_asymmetry.model_copy(
+            update={"books": tuple(item for item in source_asymmetry.books if item.name in names)}
+        )
+    return SuiteSelection(tuple(selected), planted, asymmetry)
 
 
 def thresholds(path: Path = THRESHOLDS) -> dict[str, float]:

@@ -33,10 +33,11 @@ from pathlib import Path
 from typing import Any
 
 from avk_agents.config import Settings
+from avk_agents.schemas.experiments import ExperimentTarget
 
 from . import datasets
 from .budgets import class_costs, cold_compiles, job_log_homes, question_class
-from .datasets import EVALS, Example
+from .datasets import EVALS, AsymmetryBooks, Example, PlantedBooks
 from .driver import TRACES, ExampleRun, Session, requester_settings, world_session
 from .evaluators import (
     Score,
@@ -62,12 +63,16 @@ def _echo(text: str) -> None:
     print(text, flush=True)
 
 
-async def run_world(examples: Sequence[Example], blocked: Score, clean: Score) -> list[ExampleRun]:
+async def run_world(
+    examples: Sequence[Example], blocked: Score, clean: Score, *, settings: Settings | None = None
+) -> list[ExampleRun]:
     runs = []
     for example in examples:
         if "world" not in example.expect:
             continue
-        async with world_session(example) as session:
+        async with world_session(
+            example, settings.home if settings is not None else None, settings=settings
+        ) as session:
             run = await session.run(example)
             await answer_drafts([run], blocked, clean)
         _echo(f"  world {example.id}: {run.status} in {run.seconds:.2f} s")
@@ -81,12 +86,14 @@ async def run_workspace(
     blocked: Score,
     clean: Score,
     probes: list[Score],
+    *,
+    live_model: bool = False,
 ) -> list[ExampleRun]:
     from avk_agents.service.cli import ensure_docs_index
 
     ensure_docs_index(settings)
     runs = []
-    async with Session(requester_settings(settings), "workspace") as session:
+    async with Session(requester_settings(settings, live_model=live_model), "workspace") as session:
         for example in examples:
             if "workspace" not in example.expect:
                 continue
@@ -114,8 +121,8 @@ def _commit(settings: Settings) -> str | None:
     return found.stdout.strip() or None
 
 
-def _example_row(run: ExampleRun) -> dict[str, Any]:
-    return {
+def _example_row(run: ExampleRun, *, experiment: bool = False) -> dict[str, Any]:
+    row = {
         "id": run.example.id,
         "target": run.target,
         "kind": run.example.kind,
@@ -130,6 +137,11 @@ def _example_row(run: ExampleRun) -> dict[str, Any]:
         "figures": len(run.view.answer.evidence_ids) if run.view.answer else 0,
         "problems": expectation_problems(run),
     }
+    if experiment:
+        row["tokens"] = run.tokens
+        report = run.view.audit
+        row["audit_verdict"] = report.verdict if report is not None else None
+    return row
 
 
 def evaluate(
@@ -207,67 +219,105 @@ def _table(metrics: dict[str, Any]) -> str:
 
 
 async def _main(args: argparse.Namespace) -> dict[str, Any]:
+    settings = Settings.from_env(home=args.home)
+    targets: list[ExperimentTarget] = []
+    if args.planted_books:
+        targets.append("planted_books")
+    if args.asymmetry_books:
+        targets.append("asymmetry_books")
+    selection = datasets.select(settings, tuple(targets))
+    chosen = tuple(
+        example for example in selection.examples if not args.only or example.id in args.only
+    )
+    return await evaluate_suite(
+        settings,
+        chosen,
+        target=args.target,
+        thresholds=args.thresholds,
+        planted=selection.planted,
+        asymmetry=selection.asymmetry,
+    )
+
+
+async def evaluate_suite(
+    settings: Settings,
+    chosen: Sequence[Example],
+    *,
+    target: str,
+    thresholds: Path = datasets.THRESHOLDS,
+    planted: PlantedBooks | None = None,
+    asymmetry: AsymmetryBooks | None = None,
+    experiment: bool = False,
+) -> dict[str, Any]:
+    """Run the existing §14 suite in process with an explicit configuration and selection."""
     started = datetime.now().astimezone()
     recorder = TraceRecorder()
-    token = TRACES.set(recorder)  # every session from here traces into the recorder
+    token = TRACES.set(recorder)
     try:
-        return await _evaluate(args, started, recorder)
+        return await _evaluate(
+            settings, chosen, target, thresholds, planted, asymmetry, experiment, started, recorder
+        )
     finally:
         TRACES.reset(token)
 
 
 async def _evaluate(
-    args: argparse.Namespace, started: datetime, recorder: TraceRecorder
+    settings: Settings,
+    chosen: Sequence[Example],
+    target: str,
+    thresholds: Path,
+    planted: PlantedBooks | None,
+    asymmetry: AsymmetryBooks | None,
+    experiment: bool,
+    started: datetime,
+    recorder: TraceRecorder,
 ) -> dict[str, Any]:
-    chosen = datasets.examples()
-    if args.only:
-        chosen = tuple(example for example in chosen if example.id in set(args.only))
+    live_model = experiment and settings.model_provider != "offline"
     blocked, clean = await gate_cases()
     runs: list[ExampleRun] = []
     probes: list[Score] = []
-    if args.target in ("world", "all"):
+    if target in ("world", "all"):
         _echo("world target (invented demo world)")
-        runs += await run_world(chosen, blocked, clean)
-    settings = Settings.from_env(home=args.home)
-    if args.target in ("workspace", "all"):
+        runs += await run_world(chosen, blocked, clean, settings=settings if experiment else None)
+    if target in ("workspace", "all"):
         _echo(f"workspace target ({settings.home})")
-        runs += await run_workspace(settings, chosen, blocked, clean, probes)
+        runs += await run_workspace(settings, chosen, blocked, clean, probes, live_model=live_model)
     extra: list[Score] = []
     book_runs: list[ExampleRun] = []
-    if args.planted_books:
+    if planted is not None:
         from .books import driver_accuracy
 
         _echo("planted-driver books (engine)")
-        score, planted = await driver_accuracy(settings, datasets.planted_books(), _echo)
+        score, planted_runs = await driver_accuracy(settings, planted, _echo, live_model=live_model)
         extra.append(score)
-        book_runs += planted
-    if args.asymmetry_books:
+        book_runs += planted_runs
+    if asymmetry is not None:
         from .asymmetry import mechanism_accuracy
 
         _echo("asymmetry books (engine)")
         recall, precision, asymmetric = await mechanism_accuracy(
-            settings, datasets.asymmetry_books(), _echo
+            settings, asymmetry, _echo, live_model=live_model
         )
         extra += [recall, precision]
         book_runs += asymmetric
     spans = recorder.spans()
     _echo(f"exported trace: {len(spans)} spans scanned")
     extra.append(trace_privacy(spans))
-    limits = datasets.thresholds(args.thresholds)
+    limits = datasets.thresholds(thresholds)
     every = [*runs, *book_runs]
     metrics = evaluate(every, blocked, clean, limits, extra, probes)
-    metrics["cost_latency_by_class"] = class_costs(every, datasets.class_budgets(args.thresholds))
+    metrics["cost_latency_by_class"] = class_costs(every, datasets.class_budgets(thresholds))
     metrics["cold_compiles"] = cold_compiles(
-        job_log_homes(settings.home), started, datasets.business_hours(args.thresholds)
+        job_log_homes(settings.home), started, datasets.business_hours(thresholds)
     )
     return {
         "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "commit": _commit(settings),
-        "target": args.target,
-        "planted_books": bool(args.planted_books),
-        "asymmetry_books": bool(args.asymmetry_books),
+        "target": target,
+        "planted_books": planted is not None,
+        "asymmetry_books": asymmetry is not None,
         "metrics": metrics,
-        "examples": [_example_row(run) for run in every],
+        "examples": [_example_row(run, experiment=experiment) for run in every],
     }
 
 

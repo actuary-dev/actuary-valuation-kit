@@ -22,6 +22,7 @@ import asyncio
 import json
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Any
 
 from avk_agents.config import Settings
@@ -199,6 +200,27 @@ def evals(argv: Sequence[str]) -> int:
     return run_evals(list(argv))
 
 
+def run_experiment(spec_path: Path, home: Path, *, live_model: bool) -> int:
+    from yaml import YAMLError
+
+    from avk_agents.evals.experiments import ExperimentStore, read_spec
+
+    try:
+        store = ExperimentStore(Settings.from_env(home=home))
+        spec, files = read_spec(spec_path)
+        prepared = store.prepare(spec, files, allow_engine=True, live_model=live_model)
+    except (OSError, ValueError, YAMLError) as error:
+        print(f"Experiment rejected: {error}", file=sys.stderr)
+        return 2
+    detail = store.run(prepared)
+    print(prepared.directory)
+    if detail.pairwise is None:
+        print(detail.summary.error, file=sys.stderr)
+        return 2
+    print("No regression" if detail.pairwise.no_regression else "Regression")
+    return 0 if detail.pairwise.no_regression else 1
+
+
 def mcp(name: str, transport: str, host: str, port: int) -> int:
     settings = Settings.from_env()
     server: Any
@@ -253,6 +275,13 @@ def parser() -> argparse.ArgumentParser:
 
     commands.add_parser("evals", help="run the evaluation suite", add_help=False)
 
+    experiment = commands.add_parser("experiment", help="compare a tuning change")
+    actions = experiment.add_subparsers(dest="experiment_command", required=True)
+    p = actions.add_parser("run", help="run a tuning experiment from YAML")
+    p.add_argument("spec", type=Path)
+    p.add_argument("--home", type=Path, required=True)
+    p.add_argument("--live-model", action="store_true", help="use the configured model provider")
+
     p = commands.add_parser("mcp", help="serve one MCP server")
     p.add_argument("server", choices=SERVERS)
     p.add_argument("--transport", choices=("stdio", "http"), default="stdio")
@@ -268,6 +297,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser().parse_args(arguments)
     if args.command == "mcp":
         return mcp(args.server, args.transport, args.host, args.port)
+    if args.command == "experiment":
+        return run_experiment(args.spec, args.home, live_model=args.live_model)
     settings = Settings.from_env()
     if args.command == "serve":
         return serve(settings, args.host, args.port, args.transport)

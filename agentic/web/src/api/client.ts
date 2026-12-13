@@ -2,7 +2,8 @@
 import { streamEvents, type StreamOptions } from "./events";
 import type {
   AnswerRecord, AskRequest, BasesView, CapabilityMatrix, ComparisonRequest, ComparisonResult, EvidenceDetail,
-  EvidenceItem, ExplorerPair, Identity, JobView, LaddersView, Measure, MovementView, Passage, PendingInterrupt, ResumeRequest, Run,
+  EvidenceItem, ExperimentCatalog, ExperimentDetail, ExperimentRequest, ExperimentSummary,
+  ExplorerPair, Identity, JobView, LaddersView, Measure, MovementView, Passage, PendingInterrupt, ResumeRequest, Run,
   RunDescription, RunFilters, Scope, ServiceInfo, ThreadEvent, ThreadSummary, ThreadView, TuningView, Waterfall,
 } from "./types";
 
@@ -11,6 +12,9 @@ export interface MeasureFilters { group_by?: string[]; case?: string }
 export interface AgentApi {
   info(signal?: AbortSignal): Promise<ServiceInfo>;
   tuning(): Promise<TuningView>;
+  experiments(): Promise<ExperimentCatalog>;
+  experiment(id: string): Promise<ExperimentDetail>;
+  startExperiment(body: ExperimentRequest): Promise<ExperimentSummary>;
   threads(): Promise<ThreadSummary[]>;
   ask(request: AskRequest): Promise<ThreadSummary>;
   thread(id: string): Promise<ThreadView>;
@@ -89,6 +93,9 @@ export function createHttpClient(identity: Identity, fetcher: typeof fetch = fet
   return {
     info: (signal) => request("/info", undefined, signal),
     tuning: () => request("/tuning"),
+    experiments: () => request("/experiments"),
+    experiment: (id) => request(`/experiments/${segment(id)}`),
+    startExperiment: (body) => request("/experiments", body),
     threads: () => request("/threads"),
     ask: (body) => request("/threads", body),
     thread: (id) => request(threadPath(id)),
