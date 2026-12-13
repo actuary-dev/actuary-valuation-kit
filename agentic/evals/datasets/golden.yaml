@@ -56,12 +56,16 @@ examples:
       world:
         interrupts: [clarify_scope]
         measures: [capital.total]
-        says: [cross-basis bridge]
+        says: [cross-basis bridge, life underwriting risk, diversification]
         read_only: true
       workspace:
         interrupts: [clarify_scope]
         measures: [capital.total]
-        says: [cross-basis bridge, does not support the premise]
+        says:
+          - cross-basis bridge
+          - does not support the premise
+          - life underwriting risk
+          - largest solvency ii line of the bridge is life underwriting risk
         read_only: true
 
   - id: q2-walkthrough
@@ -71,7 +75,7 @@ examples:
       compare?
     expect:
       world:
-        says: ["400,000.00", "-13,600,000.00", "3,400,000.00"]
+        says: ["400,000.00", "-13,600,000.00", "market risk 3,400,000.00", "-250,000.00"]
         read_only: true
       workspace:
         says: [cross-basis bridge]

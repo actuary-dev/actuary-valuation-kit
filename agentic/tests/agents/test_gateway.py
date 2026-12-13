@@ -245,6 +245,33 @@ def test_gateway_verifier_reissues_the_producing_call(tmp_path: Path) -> None:
     assert isinstance(unknown, ToolError) and unknown.code == "not_found"
 
 
+def test_bound_verifier_reissues_each_producing_call_once(tmp_path: Path) -> None:
+    """WP17: the three items of one compare_runs row (a, b and the delta) are checked from
+    one fresh re-issue per audit; a new binding (a new audit) re-issues the call again."""
+    world = DemoWorld()
+    gateway = WorldGateway(world)
+    guard, _ = _guard(tmp_path, gateway)
+    ctx = ToolContext(thread_id="t", node="n")
+    arguments = {"run_a": OPENING, "run_b": CLOSING, "measures": ["ul.total_reserve"]}
+    (row,) = asyncio.run(guard.call(ctx, DATA, "compare_runs", arguments)).rows
+    calls: list[str] = []
+    original = gateway.call
+
+    async def counting(server: str, tool: str, arguments: dict[str, Any]) -> Any:
+        calls.append(tool)
+        return await original(server, tool, arguments)
+
+    gateway.call = counting  # type: ignore[method-assign]
+    verifier = GatewayVerifier(gateway).bind(ctx.origins)
+    for item in (row.a, row.b):
+        assert asyncio.run(verifier.refetch(item)) == item
+    assert asyncio.run(verifier.recompute(row.delta, {})) == row.delta
+    assert calls == ["compare_runs"]
+    again = GatewayVerifier(gateway).bind(ctx.origins)
+    assert asyncio.run(again.refetch(row.a)) == row.a
+    assert calls == ["compare_runs", "compare_runs"]
+
+
 def test_bridge_facts_pair_only_the_runs_it_reconciles() -> None:
     """A bridge with an unexplained row on both bases lets A8 accept claims across its runs."""
     world = DemoWorld()
