@@ -1,6 +1,6 @@
 """`avk-agents`: the agent service's command line (WP8; plan sections 12 and 14).
 
-    avk-agents serve [--host 127.0.0.1] [--port 8770] [--transport in_process|stdio]
+    avk-agents serve [--host 127.0.0.1] [--port 8770] [--transport in_process|stdio] [--world]
     avk-agents ask "question" [--yes] [--external] [--json]
     avk-agents demo init [--policies 500] [--seed 209] [--product UNIT_LINKED ...]
     avk-agents index-docs [--commit REV]
@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import dataclasses
 import json
 import sys
 from collections.abc import Sequence
@@ -56,11 +57,23 @@ def ensure_docs_index(settings: Settings) -> str | None:
 # serve -------------------------------------------------------------------------------------
 
 
-def serve(settings: Settings, host: str, port: int, transport: str) -> int:
+def serve(settings: Settings, host: str, port: int, transport: str, *, world: bool = False) -> int:
     import uvicorn
 
     from .app import create_app
 
+    if world:
+        # The invented demo world of the agent tests instead of the MCP servers: no engine, no
+        # network (a review sample built with `scripts/build_review_sample.py`; WP14).
+        from avk_agents.agents.fixtures.world import DemoWorld, WorldGateway
+
+        from .wiring import StaticGateway
+
+        offline = dataclasses.replace(settings, model_provider="offline", engine_lock=None)
+        tools = StaticGateway(WorldGateway(DemoWorld()))
+        app = create_app(offline, worker=False, tools=tools)
+        uvicorn.run(app, host=host, port=port, log_level="info")
+        return 0
     ensure_docs_index(settings)
     app = create_app(settings, transport="stdio" if transport == "stdio" else "in_process")
     uvicorn.run(app, host=host, port=port, log_level="info")
@@ -251,6 +264,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--host", default=DEFAULT_HOST)
     p.add_argument("--port", type=int, default=DEFAULT_PORT)
     p.add_argument("--transport", choices=("in_process", "stdio"), default="in_process")
+    p.add_argument("--world", action="store_true", help="serve the invented demo world")
 
     p = commands.add_parser("ask", help="answer one question and print it with its audit")
     p.add_argument("question")
@@ -301,7 +315,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return run_experiment(args.spec, args.home, live_model=args.live_model)
     settings = Settings.from_env()
     if args.command == "serve":
-        return serve(settings, args.host, args.port, args.transport)
+        return serve(settings, args.host, args.port, args.transport, world=args.world)
     if args.command == "ask":
         return ask(settings, args.question, args.yes, args.external, args.json)
     if args.command == "demo":

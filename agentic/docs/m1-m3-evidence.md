@@ -28,15 +28,15 @@ The A6 count pools the tested AoC chains and shock ladders across the report's t
 | Traceability | 100% | 100% (373/373) | Pass |
 | Audit gate blocks planted errors | 100% | 100% (184/184) | Pass |
 | Median read-only time | < 60 s | 19.3 s (5 workspace answers) | Pass |
-| Actuarial reviewer sign-off | 30 answers | No sign-offs in report | Fail (unverified, needs a person) |
+| Actuarial reviewer sign-off | 30 answers | No sign-offs in reviews.json (0 review records) | Fail (unverified, needs a person) |
 
 ## M2 · On-demand runs
 
 | Criterion | Threshold | Measured | Result |
 |---|---|---|---|
 | Chained AoC reproduces official opening and closing runs (A6) | 100% | 100% (21/21) | Pass |
-| Derived-curve equivalence | Equivalence test passes | 2 passed at `68310fd5adfc` on 2026-12-12: `test_engine.py::test_native_interest_ladder_matches_the_derived_curve`, `test_engine.py::test_derived_curve_ladder_on_unit_linked` | Pass |
-| Cancellation and timeout | Both behaviours tested | 4 passed at `68310fd5adfc` on 2026-12-12: `test_engine.py::test_cancel_stops_the_run_and_quarantines_it`, `test_engine.py::test_hard_timeout_cancels_the_run`, `test_jobs.py::test_timeouts`, `test_jobs.py::test_cancel_before_and_after_claim` | Pass |
+| Derived-curve equivalence | Equivalence test passes | 2 passed at `68310fd5adfc` on 2026-12-12: `test_engine.py::test_native_interest_ladder_matches_the_derived_curve`, `test_engine.py::test_derived_curve_ladder_on_unit_linked` | Fail (stale) |
+| Cancellation and timeout | Both behaviours tested | 4 passed at `68310fd5adfc` on 2026-12-12: `test_engine.py::test_cancel_stops_the_run_and_quarantines_it`, `test_engine.py::test_hard_timeout_cancels_the_run`, `test_jobs.py::test_timeouts`, `test_jobs.py::test_cancel_before_and_after_claim` | Fail (stale) |
 | No compute without valid approval (including adversarial cases) | 100% | 100% (19/19) | Pass |
 | Cold compilation in business hours | 0 cold compiles, 09:00–18:00 local, Monday to Friday | No run of 1 started in business hours (0 cache misses) | Fail (unverified) |
 
@@ -62,7 +62,7 @@ The A6 count pools the tested AoC chains and shock ladders across the report's t
 | Mechanism precision on asymmetry books | ≥ 90% | 100% (12/12) | Pass |
 | False-premise detection | ≥ 95% | 100% (5/5) | Pass |
 | Citation validity | 100% | 100% (39/39) | Pass |
-| Narrative quality | Mean ≥ 4 of 5 | Needs a model judge calibrated against reviewer scores; not run offline | Fail (unverified, needs a person) |
+| Narrative quality | Mean ≥ 4 of 5 | No reviewer scores in reviews.json | Fail (unverified, needs a person) |
 | Pairwise narrative quality | No regression | Needs a calibrated judge and a previous release to compare with | Fail (unverified, needs a person) |
 | Cost and latency: read-only | Median ≤ 60 s; ≤ 30,000 model tokens where recorded | 1.9 s median (1 workspace answer); tokens not recorded (offline models) | Pass |
 | Cost and latency: on-demand compute | Median ≤ 600 s; ≤ 60,000 model tokens where recorded | 23.2 s median (14 workspace answers); tokens not recorded (offline models) | Pass |
@@ -77,4 +77,6 @@ cancellation and hard timeout (run under the engine lock), the
 [redaction](../tests/governance/test_redaction.py) tests for redaction before export.
 Exported-trace privacy scans every span the evaluation exported through the redacting pipeline
 into memory. Cold compiles come from the kernel cache state the engine worker logs at each run
-start (`job-logs/kernel-cache.jsonl`).
+start (`job-logs/kernel-cache.jsonl`). The reviewer sign-off and narrative quality rows read
+the [exported reviews](../evals/reports/reviews.json) (`scripts/export_reviews.py`): current
+reviews by a reviewer who is not the answer's requester.

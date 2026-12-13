@@ -56,8 +56,8 @@ def test_generate_and_check_evidence(tmp_path: Path) -> None:
     assert "| Median read-only time | < 60 s | 60.0 s (3 workspace answers) | Fail |" in generated
     assert "| Citation validity | 100% | No observations | Fail (unverified) |" in generated
     assert (
-        "| Actuarial reviewer sign-off | 30 answers | No sign-offs in report "
-        "| Fail (unverified, needs a person) |" in generated
+        "| Actuarial reviewer sign-off | 30 answers | No sign-offs in reviews.json "
+        "(0 review records) | Fail (unverified, needs a person) |" in generated
     )
     assert (
         "| Derived-curve equivalence | Equivalence test passes | No recorded test result "

@@ -31,6 +31,7 @@ from avk_agents.config import Settings
 from avk_agents.evals import datasets
 from avk_agents.evals.experiments import ExperimentStore
 from avk_agents.governance.render import appendix_row, format_value
+from avk_agents.governance.reviews import reviews_path
 from avk_agents.jobs.limits import Limits
 from avk_agents.schemas.data import Waterfall
 from avk_agents.schemas.docs import Passage
@@ -44,6 +45,7 @@ from avk_agents.schemas.experiments import (
 )
 from avk_agents.schemas.plan import AnswerRecord, EvidenceAppendixRow
 from avk_agents.schemas.provenance import EvidenceItem, RunRef, SavedRunRef
+from avk_agents.schemas.review import ReviewQueue, ReviewRecord, ReviewRequest
 from avk_agents.schemas.service import (
     AskRequest,
     JobView,
@@ -58,6 +60,7 @@ from avk_agents.schemas.tools import ComparisonResult, Principal, RunDescription
 from avk_agents.schemas.tuning import TuningView
 
 from .explorer import BasesView, Explorer, LaddersView, MovementView, is_valuation
+from .reviews import STATUS_OF_REFUSAL, ReviewDesk, ReviewRefused
 from .threads import ThreadError, ThreadManager
 from .tuning import tuning_view
 from .wiring import ServiceGateway, Transport, Wiring, acting_as
@@ -126,6 +129,7 @@ def create_app(
     experiments = ExperimentStore(settings)
     experiment_tasks: set[asyncio.Task[ExperimentDetail]] = set()
     experiment_slot = asyncio.Semaphore(1)
+    desk = ReviewDesk(reviews_path(settings), lambda: wiring.ledger.answers())
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -140,10 +144,12 @@ def create_app(
                 await asyncio.gather(*experiment_tasks, return_exceptions=True)
             await threads.close()
             await wiring.close()
+            desk.close()
 
     app = FastAPI(title="AVK agent service", version=VERSION, lifespan=lifespan)
     app.state.wiring = wiring
     app.state.threads = threads
+    app.state.reviews = desk
 
     def caller(user: str | None, role: str | None) -> Principal:
         default = settings.principal
@@ -313,6 +319,26 @@ def create_app(
         if found is None:
             raise ThreadError(404, "No released answer has this id.")
         return found
+
+    # Reviews (WP14; plan 8.5, 11 M1 and 14) ------------------------------------------------
+
+    @app.get("/api/reviews/queue", response_model=ReviewQueue)
+    async def review_queue() -> ReviewQueue:
+        """Unreviewed answers, then the annotation queue, then reviewed answers (plan 14)."""
+        return desk.queue()
+
+    @app.get("/api/reviews", response_model=list[ReviewRecord])
+    async def reviews(answer_id: str | None = None) -> list[ReviewRecord]:
+        """Review records in append order, superseded ones included (plan 8.5)."""
+        return desk.history(answer_id)
+
+    @app.post("/api/reviews", response_model=ReviewRecord, status_code=201)
+    async def review(body: ReviewRequest, x_user: User = None, x_role: Role = None) -> ReviewRecord:
+        """Record a review: reviewer role only, never the requester, at the read digest."""
+        try:
+            return desk.submit(body, caller(x_user, x_role))
+        except ReviewRefused as refused:
+            raise ThreadError(STATUS_OF_REFUSAL[refused.code], refused.message) from refused
 
     @app.get("/api/evidence/{evidence_id}", response_model=EvidenceDetail)
     async def evidence(

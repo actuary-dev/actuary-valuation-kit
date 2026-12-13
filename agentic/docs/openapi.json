@@ -2466,6 +2466,350 @@
         "title": "ResumeRequest",
         "type": "object"
       },
+      "ReviewQueue": {
+        "additionalProperties": false,
+        "description": "`GET /api/reviews/queue`: unreviewed answers, then the annotation queue, then the rest.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewQueueItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "released": {
+            "title": "Released",
+            "type": "integer"
+          },
+          "reviewed": {
+            "title": "Reviewed",
+            "type": "integer"
+          },
+          "signed_off": {
+            "title": "Signed Off",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "released",
+          "reviewed",
+          "signed_off"
+        ],
+        "title": "ReviewQueue",
+        "type": "object"
+      },
+      "ReviewQueueItem": {
+        "additionalProperties": false,
+        "description": "A released answer and its review state, with the evaluator flags that queue it.",
+        "properties": {
+          "answer_id": {
+            "title": "Answer Id",
+            "type": "string"
+          },
+          "answer_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Answer Sha256",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "current": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewRecord"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "flags": {
+            "default": [],
+            "items": {
+              "enum": [
+                "audit_qualified",
+                "critic_downgrade",
+                "privacy_warning",
+                "citation_warning"
+              ],
+              "type": "string"
+            },
+            "title": "Flags",
+            "type": "array"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "requester_id": {
+            "title": "Requester Id",
+            "type": "string"
+          },
+          "reviews": {
+            "default": 0,
+            "title": "Reviews",
+            "type": "integer"
+          },
+          "section": {
+            "enum": [
+              "review",
+              "annotation",
+              "reviewed"
+            ],
+            "title": "Section",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "thread_id": {
+            "title": "Thread Id",
+            "type": "string"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "enum": [
+                  "pass",
+                  "qualified",
+                  "fail"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict"
+          }
+        },
+        "required": [
+          "answer_id",
+          "answer_sha256",
+          "thread_id",
+          "question",
+          "requester_id",
+          "status",
+          "verdict",
+          "created_at",
+          "section"
+        ],
+        "title": "ReviewQueueItem",
+        "type": "object"
+      },
+      "ReviewRecord": {
+        "additionalProperties": false,
+        "description": "One immutable review; `review_id` is `rev_` and 24 hex of its content digest.",
+        "properties": {
+          "answer_id": {
+            "title": "Answer Id",
+            "type": "string"
+          },
+          "answer_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Answer Sha256",
+            "type": "string"
+          },
+          "comment": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Comment",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "enum": [
+                  "wrong_number",
+                  "wrong_driver",
+                  "missing_caveat",
+                  "over_claim",
+                  "misread_question",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure"
+          },
+          "requester_id": {
+            "title": "Requester Id",
+            "type": "string"
+          },
+          "review_id": {
+            "title": "Review Id",
+            "type": "string"
+          },
+          "reviewer_id": {
+            "title": "Reviewer Id",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "viewer",
+              "requester",
+              "reviewer",
+              "admin"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "scores": {
+            "$ref": "#/components/schemas/RubricScores"
+          },
+          "supersedes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supersedes"
+          },
+          "thread_id": {
+            "title": "Thread Id",
+            "type": "string"
+          },
+          "verdict": {
+            "enum": [
+              "sign_off",
+              "sign_off_with_comments",
+              "reject"
+            ],
+            "title": "Verdict",
+            "type": "string"
+          }
+        },
+        "required": [
+          "verdict",
+          "scores",
+          "review_id",
+          "answer_id",
+          "answer_sha256",
+          "thread_id",
+          "requester_id",
+          "reviewer_id",
+          "role",
+          "created_at"
+        ],
+        "title": "ReviewRecord",
+        "type": "object"
+      },
+      "ReviewRequest": {
+        "additionalProperties": false,
+        "description": "`POST /api/reviews`: the digest is the one the reviewer read (`ReviewQueueItem`).",
+        "properties": {
+          "answer_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Answer Id",
+            "type": "string"
+          },
+          "answer_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Answer Sha256",
+            "type": "string"
+          },
+          "comment": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Comment",
+            "type": "string"
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "enum": [
+                  "wrong_number",
+                  "wrong_driver",
+                  "missing_caveat",
+                  "over_claim",
+                  "misread_question",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure"
+          },
+          "scores": {
+            "$ref": "#/components/schemas/RubricScores"
+          },
+          "verdict": {
+            "enum": [
+              "sign_off",
+              "sign_off_with_comments",
+              "reject"
+            ],
+            "title": "Verdict",
+            "type": "string"
+          }
+        },
+        "required": [
+          "verdict",
+          "scores",
+          "answer_id",
+          "answer_sha256"
+        ],
+        "title": "ReviewRequest",
+        "type": "object"
+      },
+      "RubricScores": {
+        "additionalProperties": false,
+        "description": "The \u00a714 narrative rubric, each 1 (poor) to 5 (excellent).",
+        "properties": {
+          "caveats": {
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Caveats",
+            "type": "integer"
+          },
+          "clarity": {
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Clarity",
+            "type": "integer"
+          },
+          "no_over_claiming": {
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "No Over Claiming",
+            "type": "integer"
+          },
+          "overall": {
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Overall",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "clarity",
+          "caveats",
+          "no_over_claiming",
+          "overall"
+        ],
+        "title": "RubricScores",
+        "type": "object"
+      },
       "RunDescription": {
         "additionalProperties": false,
         "properties": {
@@ -4504,6 +4848,147 @@
           }
         },
         "summary": "Measures"
+      }
+    },
+    "/api/reviews": {
+      "get": {
+        "description": "Review records in append order, superseded ones included (plan 8.5).",
+        "operationId": "reviews_api_reviews_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "answer_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Answer Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ReviewRecord"
+                  },
+                  "title": "Response Reviews Api Reviews Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reviews"
+      },
+      "post": {
+        "description": "Record a review: reviewer role only, never the requester, at the read digest.",
+        "operationId": "review_api_reviews_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-AVK-User",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Avk-User"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-AVK-Role",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Avk-Role"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewRecord"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Review"
+      }
+    },
+    "/api/reviews/queue": {
+      "get": {
+        "description": "Unreviewed answers, then the annotation queue, then reviewed answers (plan 14).",
+        "operationId": "review_queue_api_reviews_queue_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewQueue"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Review Queue"
       }
     },
     "/api/runs": {
