@@ -611,6 +611,13 @@
           "plan_section": "8.6"
         },
         {
+          "name": "A4 crossbasis.diversification",
+          "value": "value",
+          "source": "src/avk_agents/analytics/crossbasis.py#diversification",
+          "affects": "Registered parity class for derived evidence produced by this analytic.",
+          "plan_section": "8.6"
+        },
+        {
           "name": "A4 floors.bite",
           "value": "value",
           "source": "src/avk_agents/analytics/floors.py#bite",
@@ -1426,14 +1433,14 @@
       "items": [
         {
           "name": "Measures",
-          "value": 94,
+          "value": 110,
           "source": "src/avk_agents/semantic/measures.yaml",
           "affects": "Semantic measures and their output definitions.",
           "plan_section": "6.2"
         },
         {
           "name": "Sign conventions",
-          "value": 24,
+          "value": 25,
           "source": "src/avk_agents/semantic/sign_conventions.yaml",
           "affects": "Sign and aggregation definitions.",
           "plan_section": "6.2"
@@ -1447,7 +1454,7 @@
         },
         {
           "name": "Cross-basis map",
-          "value": 25,
+          "value": 28,
           "source": "src/avk_agents/semantic/crossbasis_map.yaml",
           "affects": "Count of mechanism entries, product maps and bridge lines.",
           "plan_section": "6.2"
