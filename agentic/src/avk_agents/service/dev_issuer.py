@@ -245,14 +245,20 @@ def run(settings: Settings, *, serve: bool, host: str, port: int, credentials: P
     try:
         issuer = DevIssuer(settings, credentials)
     except ValueError as error:
-        print(str(error))
+        print(str(error), flush=True)
         return 2
-    print("Development only: signing key, JWKS and client credentials are set.")
-    print(f"Development only: JWKS file {issuer.folder / 'jwks.json'}")
+    print("Development only: signing key, JWKS and client credentials are set.", flush=True)
+    print(f"Development only: JWKS file {issuer.folder / 'jwks.json'}", flush=True)
     if serve:
-        print(f"Development only: serving {issuer.issuer}/jwks.json and {issuer.issuer}/token")
+        print(
+            f"Development only: serving {issuer.issuer}/jwks.json and {issuer.issuer}/token",
+            flush=True,
+        )
         uvicorn.run(issuer.app(), host=host, port=port, access_log=False)
     else:
         path = issuer.write_tokens()
-        print(f"Development only: token file {path} is set; the tokens expire in five minutes.")
+        print(
+            f"Development only: token file {path} is set; the tokens expire in five minutes.",
+            flush=True,
+        )
     return 0
