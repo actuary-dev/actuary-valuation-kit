@@ -1,4 +1,4 @@
-"""Redacted online scores and reviewer read models (plan §§14 and 15 R9)."""
+"""Online scores of released answers and their read models (plan §14 and §15 R9)."""
 
 from __future__ import annotations
 
@@ -35,7 +35,12 @@ DEFAULT_ONLINE_WINDOW = 100
 
 
 class OnlineScore(Frozen):
-    """One observation keyed by answer id, including unselected or unavailable observations."""
+    """The online evaluation of one answer, keyed by its AnswerRecord id (plan §14).
+
+    Every released or refused answer gets one: `scored`, `not_sampled` when the sample left
+    it out, or `not_scored` when the scorer failed. A check is true (passed), false (failed)
+    or null (not applicable, as the figure checks are to a refusal).
+    """
 
     answer_id: str = Field(pattern=r"^ans_[0-9a-f]{24}$")
     released_at: datetime
@@ -50,23 +55,33 @@ class OnlineScore(Frozen):
 
 
 class OnlineMetricRate(Frozen):
-    passed: int
-    total: int
-    rate: float | None
-    threshold: float | None  # cost and latency use per-class limits
+    """One metric over the window: answers checked, passes and the §14 target."""
+
+    passed: int = Field(ge=0)
+    total: int = Field(ge=0)
+    rate: float | None  # null when no answer in the window was checked
+    threshold: float | None  # the release threshold; null for the class-budget metrics
+    # Latency and model tokens: whether each class's median meets its budget (null: unjudged).
+    within_budget: bool | None = None
 
 
 class OnlineScores(Frozen):
+    """Pass rates over the last `window` scored answers (`GET /api/online/scores`)."""
+
     window: int
-    scored: int
-    not_scored: int
+    scored: int  # scored answers in the window
+    not_scored: int  # scorer failures in the whole ledger
     metrics: dict[OnlineMetric, OnlineMetricRate]
 
 
 class OnlineQueueItem(ReviewQueueItem):
+    """A review queue item flagged by online evaluation, with its reasons (plan §14)."""
+
     reasons: tuple[OnlineReason, ...]
 
 
 class OnlineQueue(Frozen):
+    """Flagged answers without a current review, oldest first (`GET /api/online/queue`)."""
+
     waiting: int
     items: tuple[OnlineQueueItem, ...]

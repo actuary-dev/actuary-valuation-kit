@@ -870,7 +870,6 @@ async def audit(
     attempt: int = 1,
     *,
     critic: Critic | None = None,
-    release_only: bool = False,
 ) -> AuditReport:
     """Return the deterministic verdict and any safe advisory caveats (plan §8.6)."""
     try:
@@ -953,7 +952,7 @@ async def audit(
         )
     )
     fetched = {key: await _call(verifier.passage, key) for key in citation_ids}
-    trace_checks = (
+    checks: tuple[AuditCheck, ...] = (
         _check_a1(text, selected, facts),
         _check_a2(
             (*keys, *items),
@@ -963,24 +962,12 @@ async def audit(
         ),
         _check_a3(items, runs, fresh),
         _check_a4(items, recomputed),
-    )
-    citation = _check_a10(text, selected, items, passages, fetched, runs, facts)
-    if release_only:
-        # The online evaluator replays only the label-free release checks (§14).
-        replay = (*trace_checks, citation)
-        return AuditReport(
-            verdict="pass" if all(check.passed for check in replay) else "fail",
-            checks=replay,
-            attempt=attempt,
-        )
-    checks: tuple[AuditCheck, ...] = (
-        *trace_checks,
         _check_a5(text, selected, items, facts),
         _check_a6(items, runs, facts),
         _check_a7(text, selected, items, facts),
         _check_a8(text, selected, items, runs, facts),
         _check_a9(text, selected, items, runs, facts),
-        citation,
+        _check_a10(text, selected, items, passages, fetched, runs, facts),
     )
     if any(not check.passed for check in checks):
         return AuditReport(verdict="fail", checks=checks, attempt=attempt)

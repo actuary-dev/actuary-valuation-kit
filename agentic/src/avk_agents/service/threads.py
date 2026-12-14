@@ -58,6 +58,7 @@ from .wiring import Wiring, acting_as
 log = logging.getLogger(__name__)
 
 RECURSION_LIMIT = 300
+SCORE_DRAIN_SECONDS = 30.0  # online scores still pending at shutdown (plan §14)
 FINISHED: frozenset[str] = frozenset({"answered", "insufficient_evidence", "refused", "failed"})
 DECIDERS = {"requester": {"requester", "reviewer", "admin"}, "reviewer": {"reviewer", "admin"}}
 
@@ -210,7 +211,10 @@ class ThreadManager:
                 pass
         self._tasks.clear()
         if self._scores:
-            await asyncio.gather(*self._scores.values())
+            # Drain pending online scores, bounded: a stuck scorer must not hold the shutdown.
+            _, stuck = await asyncio.wait(self._scores.values(), timeout=SCORE_DRAIN_SECONDS)
+            for task in stuck:
+                task.cancel()
         if self._store is not None:
             self._store.close()
             self._store = None
@@ -436,10 +440,12 @@ class ThreadManager:
         status: ThreadStatus = result.get("status") or "failed"
         if status in ("running", "awaiting_human"):
             status = "failed"
-        answer_id = result.get("answer_id")
-        answer = self._answer(record.thread_id, answer_id) if answer_id else None
+        answer = self._answer(record.thread_id, result.get("answer_id"))
         audit = result.get("audit")
         verdict = answer.verdict if answer is not None else audit.verdict if audit else None
+        # Only the answer this step recorded is scored, never an earlier turn's.
+        if answer is not None and answer.answer_id != result.get("answer_id"):
+            answer = None
         return status, verdict, answer, result
 
     async def wait(self, thread_id: str) -> ThreadSummary:

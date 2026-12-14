@@ -1,4 +1,5 @@
-"""Post-release quality and the §14 annotation-to-example workflow."""
+"""Online evaluation through the service: scoring after release, the annotation queue and the
+export of a rejected answer as a draft example (plan §14 and §15 R9)."""
 
 from __future__ import annotations
 
@@ -18,7 +19,7 @@ from fastapi.testclient import TestClient
 from avk_agents.agents.fixtures.world import DemoWorld, WorldGateway
 from avk_agents.config import Settings
 from avk_agents.governance.ledger_store import DuckDBLedger
-from avk_agents.service import online
+from avk_agents.service import online, threads
 from avk_agents.service.app import create_app
 from avk_agents.service.wiring import StaticGateway, Wiring
 from tests.agents import support
@@ -57,12 +58,16 @@ def test_online_routes_require_reviewer_or_admin(tmp_path: Path) -> None:
             for headers in (REVIEWER, ADMIN):
                 assert client.get(route, headers=headers).status_code == 200
         empty = client.get("/api/online/scores", headers=REVIEWER).json()
+        assert (empty["window"], empty["scored"], empty["not_scored"]) == (100, 0, 0)
         assert empty["metrics"]["privacy"] == {
             "passed": 0,
             "total": 0,
             "rate": None,
             "threshold": 1.0,
+            "within_budget": None,
         }
+        # Latency is judged by the class medians, so it has no scalar threshold.
+        assert empty["metrics"]["latency"]["threshold"] is None
 
 
 def test_release_completes_before_scoring_and_errors_are_recorded(
@@ -134,6 +139,7 @@ def test_demo_replay_and_flagged_answer_rejection_export(
             "total": 2,
             "rate": 0.5,
             "threshold": 1.0,
+            "within_budget": None,
         }
         latest = client.get("/api/online/scores?window=1", headers=REVIEWER).json()
         assert latest["scored"] == 1 and latest["metrics"]["numeric_fidelity"]["rate"] == 0
@@ -236,3 +242,27 @@ def test_audit_warning_overrides_zero_sample_rate(
         (forced,) = ledger.online_scores(warned["answer_id"])
         assert skipped.status == "not_sampled"
         assert forced.status == "scored" and forced.audit_warning
+
+
+def test_a_stuck_scorer_does_not_hold_the_shutdown(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    entered = Event()
+
+    async def stuck(*args: Any, **kwargs: Any) -> Any:
+        entered.set()
+        await asyncio.Event().wait()  # never set: only cancellation ends it
+
+    monkeypatch.setattr(online, "score_answer", stuck)
+    monkeypatch.setattr(threads, "SCORE_DRAIN_SECONDS", 0.2)
+    home = tmp_path / "home"
+    with client_for(home) as client:
+        answer = answered(client, support.Q1)
+        assert entered.wait(5)
+        assert client.get(f"/api/answers/{answer['answer_id']}").json() == answer
+        closing = time.monotonic()
+    # The shutdown waited 0.2 s for the score, then cancelled it; it stores no observation.
+    assert time.monotonic() - closing < 10
+    with DuckDBLedger(home / "ledger.duckdb") as ledger:
+        assert ledger.online_scores() == ()
+        assert [a.answer_id for a in ledger.answers()] == [answer["answer_id"]]
