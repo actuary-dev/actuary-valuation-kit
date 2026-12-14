@@ -1,21 +1,37 @@
-"""The service's side of row-level security on answers (WP18; plan section 12).
+"""The service's storage choices: entitled reads, the thread store and the replica id.
 
-`EntitledReads` is ASGI middleware that names, for each HTTP request, the products the caller
-may see (`governance.entitlement.reading_as`); the Postgres ledger turns that into the
-`avk.products` session setting of every read transaction, which the answers policy checks.
-Thread tasks started by a request inherit the scope. Today every caller's products are
-`Settings.principal.products` (interfaces.md section 7: the development identity carries no
-products of its own), so this is the one place to change when callers bring their own.
-The file-backed ledger ignores the scope.
+**Entitled reads (WP18; plan section 12).** `EntitledReads` is ASGI middleware that names, for
+each HTTP request, the products the caller may see (`governance.entitlement.reading_as`); the
+Postgres ledger and thread store turn that into the `avk.products` session setting of every
+read transaction, which their row-level policies check. Thread tasks started by a request
+inherit the scope. Today every caller's products are `Settings.principal.products`
+(interfaces.md section 7: the development identity carries no products of its own), so this is
+the one place to change when callers bring their own. The file-backed stores ignore the scope.
+
+**Thread store (WP21; plan sections 8.5 and 12).** `open_thread_store` is the one factory of the
+thread summaries and leases: `storage.threads.PostgresThreadStore` when
+`Settings.database_url` is set, else the WP8 file `<home>/threads.sqlite`.
+
+**Replica id (WP21).** `replica_id` names this process in thread leases and logs:
+`Settings.replica_id` (`AVK_AGENTS_REPLICA_ID`, for example a pod name), else one id generated
+per process from the host name, the process id and a random suffix.
 """
 
 from __future__ import annotations
 
+import os
+import socket
+import uuid
 from typing import Any
 
+from avk_agents.config import Settings
 from avk_agents.governance.entitlement import reading_as
+from avk_agents.storage.threads import SQLiteThreadStore, ThreadStorage
 
 Scope = dict[str, Any]
+
+THREADS_FILE = "threads.sqlite"
+PROCESS_REPLICA = f"{socket.gethostname()[:40]}-{os.getpid()}-{uuid.uuid4().hex[:6]}"
 
 
 class EntitledReads:
@@ -31,3 +47,17 @@ class EntitledReads:
             return
         with reading_as(self.products):
             await self.app(scope, receive, send)
+
+
+def open_thread_store(settings: Settings) -> ThreadStorage:
+    """Thread summaries and leases: Postgres when `database_url` is set, else the SQLite file."""
+    if settings.database_url:
+        from avk_agents.storage.threads import PostgresThreadStore
+
+        return PostgresThreadStore(settings.database_url)
+    return SQLiteThreadStore(settings.home / THREADS_FILE)
+
+
+def replica_id(settings: Settings) -> str:
+    """This process's replica id: the configured one, else the per-process default."""
+    return settings.replica_id or PROCESS_REPLICA

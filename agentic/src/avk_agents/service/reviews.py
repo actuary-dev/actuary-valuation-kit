@@ -10,7 +10,8 @@ workspace's review store (`governance.reviews`). Its queue lists, in order:
    look again and supersede a review.
 
 Recording goes through `governance.reviews.build_review`, which enforces the four-eyes rule
-and the digest check server-side.
+and the digest check server-side. The records live in the workspace's DuckDB file, or in
+Postgres for every replica when `AVK_AGENTS_DATABASE_URL` is set (`open_review_store`, WP21).
 
 `online_queue` lists the answers online evaluation flagged (`service.online`, plan §14) that
 have no current review, oldest first; it includes flagged refusals and insufficient-evidence
@@ -23,6 +24,7 @@ from collections import Counter
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from threading import RLock
+from typing import TYPE_CHECKING
 
 from avk_agents.evals.evaluators import private_leaves
 from avk_agents.governance.redaction import contains_private_text
@@ -44,6 +46,11 @@ from avk_agents.schemas.review import (
     ReviewRequest,
 )
 from avk_agents.schemas.tools import Principal
+
+if TYPE_CHECKING:
+    from avk_agents.governance.reviews_postgres import PostgresReviewStore
+
+    ReviewBackend = DuckDBReviewStore | PostgresReviewStore
 
 STATUS_OF_REFUSAL = {"forbidden": 403, "not_found": 404, "invalid": 422, "conflict": 409}
 
@@ -79,25 +86,31 @@ def review_flags(answer: AnswerRecord) -> tuple[ReviewFlag, ...]:
 
 
 class ReviewDesk:
-    """Queue, history and recording of reviews over one workspace (plan 8.5)."""
+    """Queue, history and recording of reviews over one workspace (plan 8.5).
+
+    `path` is the workspace's DuckDB review file, or a function opening the review store
+    (`governance.reviews.open_review_store`, which picks Postgres when the URL is set).
+    """
 
     def __init__(
         self,
-        path: Path,
+        path: Path | Callable[[], ReviewBackend],
         answers: Callable[[], Sequence[AnswerRecord]],
         online_scores: Callable[[str | None], Sequence[OnlineScore]] | None = None,
     ) -> None:
-        self._path = path
+        self._open: Callable[[], ReviewBackend] = (
+            (lambda: DuckDBReviewStore(path)) if isinstance(path, Path) else path
+        )
         self._answers = answers
         self._online_scores = online_scores
-        self._store: DuckDBReviewStore | None = None
+        self._store: ReviewBackend | None = None
         self._lock = RLock()
 
     @property
-    def store(self) -> DuckDBReviewStore:
+    def store(self) -> ReviewBackend:
         with self._lock:
             if self._store is None:
-                self._store = DuckDBReviewStore(self._path)
+                self._store = self._open()
             return self._store
 
     def close(self) -> None:
