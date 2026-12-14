@@ -317,11 +317,10 @@ managed separately from the audit and restart records.
 
 ## Running on Postgres
 
-A team deployment keeps the checkpoints, the evidence ledger with its released answers, and the
-job queue in Postgres, so several service replicas and engine workers share them (plan
-section 12). One setting selects it: `AVK_AGENTS_DATABASE_URL`, a `postgresql://` URL. Unset,
-every store stays a file in the workspace and nothing changes. The run store, catalogue,
-templates, keys, review records and thread summaries stay in the workspace either way.
+A team deployment keeps checkpoints, the evidence ledger with its released answers, the job
+queue, thread summaries and leases, and review records in Postgres (plan section 12). Set
+`AVK_AGENTS_DATABASE_URL` to a `postgresql://` URL to share these stores. With the URL unset,
+the service uses its workspace files.
 
 1. Install the extra: `uv sync --locked --extra postgres` (the Compose override below builds
    it into the worker image).
@@ -332,18 +331,19 @@ templates, keys, review records and thread summaries stay in the workspace eithe
    uv run avk-agents db init [--grant <service-login>]
    ```
 
-   It creates the schema `avk_agents`, the role `avk_agents_app`, the ledger and queue tables
-   and the checkpoint tables, and prints what it did. Run it as a user that may create roles
+   It creates the schema `avk_agents`, the role `avk_agents_app`, and the tables listed above,
+   and prints what it did. Run it as a user that may create roles
    and schemas. `--grant` lets another login role act as `avk_agents_app`.
-3. Start the service with the same variable set. On start it checks the role and the tables and
-   refuses with "run `avk-agents db init`" if either is missing.
+3. Start the service with the same URL and a mounted `AVK_AGENTS_SIGNING_KEY_FILE`. On start it
+   checks the role and the tables and refuses with "run `avk-agents db init`" if either is
+   missing. See [Running several service replicas](#running-several-service-replicas) for the key.
 
 The URL's password never appears in logs or command output; commands show the database as
 `user@host:port/database (password set)`. Keep it in the secret store, not in files.
 
-In the database, the service runs ledger and queue statements as `avk_agents_app`. That role may
-only `INSERT` and `SELECT` the ledger tables, and a trigger refuses `UPDATE`, `DELETE` and
-`TRUNCATE` on them for every role, the owner included. Answers carry row-level security by
+In the database, the service runs ledger, review, thread and queue statements as `avk_agents_app`.
+That role may only `INSERT` and `SELECT` on the ledger and review tables. Statement triggers refuse
+`UPDATE`, `DELETE` and `TRUNCATE` on them for every role, the owner included. Answers carry row-level security by
 entitlement: the service names the caller's products for each request, and a caller sees an
 answer only when it may see every product of the evidence recorded for the answer's thread. In production,
 connect the service with a login that is a member of `avk_agents_app` and owns nothing: the
@@ -355,28 +355,31 @@ URL is set; the `stdio` transport needs the default loop, so serve the in-proces
 
 ### Move a workspace into Postgres
 
-Stop the service for the workspace, then copy its ledger and job history:
+Finish any running or paused threads and stop the source service. Initialise the target with
+`avk-agents db init`, then copy the workspace:
 
 ```sh
 uv run avk-agents db copy --from-home /path/to/workspace
 ```
 
-The ledger moves row for row with its sequence numbers and hashes unchanged. The command verifies
-every hash chain end to end and against the source, and exits 1 unless all of them match. A
-repeated or interrupted copy continues where it stopped. A schema holding a different chain is
-refused rather than merged. Job ids are reused; jobs that were still active are listed, because
-no worker owns them any more. Checkpoints and thread summaries stay behind, so finish or
-abandon paused threads first. Released answers, evidence and events move with the ledger.
+The ledger and review records move row for row with their sequence numbers and hashes unchanged.
+The command verifies the chains end to end, compares the copied summaries to the source, and
+checks that every source job is present. Exit 1 means a verification failed or the target already
+holds a different chain. A repeated or interrupted copy can continue from a matching prefix.
+The report lists active jobs and unfinished threads. Checkpoints and leases stay in the source,
+so unfinished threads cannot pick up their work from Postgres. Completed threads retain their
+summaries, released answers and events, and can accept a new question.
 
 ### Run in Compose with Postgres
 
 The override `agentic/docker/compose.postgres.yaml` adds a pinned `postgres:17.12` service
 with a health check, builds the worker image with the `postgres` extra, runs `db init` before
-`serve`, and sets the URL for the service and the MCP image. Supply the password from the
-environment; Compose refuses to start without it.
+`serve`, and mounts the approval signing key on the service and the MCP image. Supply the
+database password and the path to a key file from the environment.
 
 ```sh
 export AVK_POSTGRES_PASSWORD=<a generated secret>
+export AVK_AGENTS_SIGNING_KEY_FILE=/absolute/path/to/approval-signing.key
 docker compose -f agentic/docker/compose.yaml -f agentic/docker/compose.postgres.yaml up -d worker
 ```
 
@@ -384,7 +387,53 @@ docker compose -f agentic/docker/compose.yaml -f agentic/docker/compose.postgres
 
 Take the workspace snapshot described above and a `pg_dump` of the database at the same time,
 with the service stopped. After a restore, check the chains with
-`PostgresLedger(url).verify_chain()` and reopen a thread as for a file workspace.
+`PostgresLedger(url).verify_chain()` and `PostgresReviewStore(url).verify_chain()`, then reopen a
+thread. Back up the approval key through the secret store.
+
+## Running several service replicas
+
+Point all replicas to the same Postgres database and schema. Give each live service process a
+unique `AVK_AGENTS_REPLICA_ID`, such as a pod name for a one-process pod, or let the service
+generate one. The service logs the replica ID when it starts the lease keeper. Clients can list
+and reopen threads, stream events, decide cards, and submit follow-up questions through any
+replica. The load balancer can route each request independently. Preserve `text/event-stream`
+responses and disable proxy buffering for the event endpoint.
+
+While a graph runs, its replica renews the lease every third of its TTL. The default TTL is 30
+seconds (`AVK_AGENTS_THREAD_LEASE_SECONDS`). After a crash, the lease expires and a live replica
+claims it on its next lease sweep, then continues from the shared checkpoint. A graceful stop
+cancels local graph tasks before releasing their leases. An old owner that loses its lease
+cancels its graph task and cannot append more stream events under that lease. A waiting card
+releases the lease, so the replica receiving the decision takes it. SSE readers reconnect with
+the last event ID as `after`. Notifications wake readers on other replicas, and cursor reads
+recover events missed during a dropped connection.
+
+Provision one random 32-byte approval signing key for the deployment. With Vault Agent, render
+the secret as hex or base64 text into a read-only volume for the service account. With
+Kubernetes, mount the same Secret as a file in each pod, for example
+`/run/secrets/avk/approval-signing.key`, and set `AVK_AGENTS_SIGNING_KEY_FILE` to that path. Mount
+the same key on any separate valuation-engine MCP server that signs or verifies approvals.
+The file accepts 32 raw bytes, 64 hex digits, or base64 encoding of 32 bytes. Every service
+process requires a readable valid file when the database URL is set. Coordinate rotation across
+replicas because outstanding tokens depend on the old key. Keep the file readable only by the
+workload that uses it.
+
+Postgres shares reviews and the ledger's online-evaluation scores, so sign-offs and queue flags
+are visible across the deployment. The following still use replica-local state or configured
+workspace paths:
+
+- Tool-client connections and their caches are process-local. Kernel caches are deployment
+  infrastructure and can use a volume keyed by engine build.
+- The methodology docs index is built from the replica's checkout. Deploy the same commit and
+  index on each docs replica so graph requests resolve the same corpus.
+- Tuning experiments retain their workspace store and execution slot. Run and inspect an
+  experiment against the same workspace.
+- The development issuer keeps its keys and generated client files in its own workspace.
+  Production replicas use the organisation's issuer.
+- Review exports use the workspace pseudonym key. Export from the same workspace when
+  comparing pseudonymised reviewer IDs across reports.
+- Templates and governance inputs are deployed configuration. Use the same versions everywhere.
+  The run store, catalogue and artefacts are configured independently of shared service state.
 
 ## Storing runs in object storage
 

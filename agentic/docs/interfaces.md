@@ -935,6 +935,43 @@ bucket attached when the URL is set. The three MCP services and the service's wo
   names a disposable bucket created with object lock). Cases that need the manifest also carry `postgres`.
   `tests/conftest.py` clears the object-store settings for every other test.
 
+## Shared service state (WP21, plan sections 8.5, 12 and 15)
+
+With `AVK_AGENTS_DATABASE_URL` set, the following stores join the three WP18 stores above.
+The service routes in section 7 and the reviewer workbench in section 11 keep their API shapes.
+
+| Store | Workspace backend | Postgres backend | Selected by |
+|---|---|---|---|
+| Thread summaries and leases | `SQLiteThreadStore`, `threads.sqlite` | `PostgresThreadStore`, `threads` and `thread_leases` | `service.storage.open_thread_store(settings)` |
+| Review records | `DuckDBReviewStore`, `reviews.duckdb` | `PostgresReviewStore`, `reviews` | `governance.reviews.open_review_store(settings)` |
+
+- Thread summaries use the same stored record on both backends. On Postgres the thread read
+  policy applies the request's `avk.products` scope to listing, opening, streaming and resolving
+  cards. Scope follows the products of the thread's evidence and its parents. An evidence
+  append updates the thread's scope in the same transaction.
+- A Postgres runner acquires a lease before starting a turn or accepting a card decision.
+  The lease records the replica ID and expiry on the database clock. Recovery locks eligible
+  running summaries with `FOR UPDATE SKIP LOCKED` and claims only missing or expired leases.
+  The service retains an accepted decision until the graph step completes, so a replacement can
+  apply it if the checkpoint still shows that card. Terminal summary and stream event writes
+  check lease ownership in the database. SQLite service startup follows its single-process
+  recovery path.
+- The `/events?after=<seq>` cursor is exclusive and spans all turns of a thread. SSE `id` is
+  the same per-thread sequence as JSON `seq`. The running replica can deliver committed events
+  through its in-memory queue. Other replicas read the ledger on `LISTEN/NOTIFY` wake-ups and
+  periodically from the cursor. They finish the stream after the current step ends and the
+  runner releases the lease. Clients reconnect with `after` to read subsequent events.
+- Postgres reviews use the same canonical payloads, sequence, hash chain, and four-eyes and
+  answer-digest rules as DuckDB. The application role may insert and select. A statement trigger
+  rejects update, delete and truncate. WP20 online-evaluation flags continue to come from
+  `online_scores` in the shared ledger.
+- `AVK_AGENTS_SIGNING_KEY_FILE` names the approval key mounted on all replicas, including any
+  engine server that signs or verifies approvals. It is required for service startup with
+  Postgres. A local workspace with the setting unset uses `<home>/keys/approval-signing.key`.
+- `db init` creates the added tables, policies and triggers. `db copy` also imports and verifies
+  thread summaries and the review hash chain. The copy leaves checkpoints and leases in the
+  source workspace. See [Running several service replicas](operations.md#running-several-service-replicas).
+
 ## Online evaluation (WP20; plan §§14 and 15 R9)
 
 Plan §14: "Online evaluators score a redacted sample of production traces. Low scores go to an

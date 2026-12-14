@@ -142,9 +142,9 @@ class EventLog:
     _seq: dict[str, int] = field(default_factory=dict)
     _lock: threading.Lock = field(default_factory=threading.Lock)
 
-    def seed(self, thread_id: str, seq: int) -> None:
+    def seed(self, thread_id: str, seq: int, *, replace: bool = False) -> None:
         with self._lock:
-            self._seq[thread_id] = max(self._seq.get(thread_id, 0), seq)
+            self._seq[thread_id] = seq if replace else max(self._seq.get(thread_id, 0), seq)
 
     def seq(self, thread_id: str) -> int:
         with self._lock:
@@ -161,17 +161,17 @@ class EventLog:
     ) -> ThreadEvent:
         with self._lock:
             seq = self._seq.get(thread_id, 0) + 1
+            event = ThreadEvent(
+                seq=seq,
+                thread_id=thread_id,
+                at=self.clock(),
+                kind=kind,
+                node=node,
+                message=message,
+                payload=dict(payload or {}),
+            )
+            self.sink(event.model_dump(mode="json"))
             self._seq[thread_id] = seq
-        event = ThreadEvent(
-            seq=seq,
-            thread_id=thread_id,
-            at=self.clock(),
-            kind=kind,
-            node=node,
-            message=message,
-            payload=dict(payload or {}),
-        )
-        self.sink(event.model_dump(mode="json"))
         return event
 
 

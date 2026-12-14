@@ -14,7 +14,9 @@ service and the command line:
 - the `ModelFactory` (offline deterministic mode unless a provider is configured);
 - the engine worker (one thread, one run at a time under `Settings.engine_lock`);
 - the checkpointer: `AsyncSqliteSaver` at `Settings.checkpoints_db`, or `AsyncPostgresSaver`
-  when `Settings.database_url` is set; the worker's job queue follows the same setting.
+  when `Settings.database_url` is set; the worker's job queue follows the same setting. With
+  the URL set, `start` refuses to run without `AVK_AGENTS_SIGNING_KEY_FILE`, the approval key
+  every replica shares (WP21, `jobs.approvals.require_shared_key`).
 
 The verifier is the graph's default `GatewayVerifier` over the same gateway, so A3 and A4
 re-read and recompute through the servers as the thread's requester.
@@ -111,6 +113,8 @@ def principal_environment(settings: Settings, principal: Principal) -> dict[str,
         env["AVK_AGENTS_GOVERNANCE_STORE"] = str(settings.governance_store)
     if settings.engine_lock is not None:
         env["AVK_AGENTS_ENGINE_LOCK"] = str(settings.engine_lock)
+    if settings.signing_key_file is not None:
+        env["AVK_AGENTS_SIGNING_KEY_FILE"] = str(settings.signing_key_file)
     return env
 
 
@@ -431,6 +435,9 @@ class Wiring:
     async def start(self) -> None:
         if self._stack is not None:
             return
+        from avk_agents.jobs.approvals import require_shared_key
+
+        require_shared_key(self.settings)  # replicas must verify each other's approvals
         stack = AsyncExitStack()
         self.checkpointer = await stack.enter_async_context(checkpointer_for(self.settings))
         try:

@@ -96,7 +96,7 @@ def test_db_commands_need_the_url(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit):
         cli.main(["db", "copy", "--help"])
     shown = capsys.readouterr().out
-    assert "Checkpoints and thread summaries stay behind" in shown and "--from-home" in shown
+    assert "Checkpoints stay behind" in shown and "--from-home" in shown
 
 
 # With a database ------------------------------------------------------------------------------

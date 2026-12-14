@@ -7,18 +7,20 @@ answer as it stands. `build_review` enforces the four-eyes rule: only a reviewer
 review, and never of an answer they requested.
 
 `DuckDBReviewStore` keeps the records in `<home>/reviews.duckdb`, next to the answer ledger
-(`ledger.duckdb`), with the ledger's hash chain over rows (`verify_chain`).
+(`ledger.duckdb`), with the ledger's hash chain over rows (`verify_chain`). When
+`AVK_AGENTS_DATABASE_URL` is set, `reviews_postgres.PostgresReviewStore` keeps the same rows and
+hashes in Postgres, append-only, for every service replica (WP21); `open_review_store` chooses.
 """
 
 from __future__ import annotations
 
 import hmac
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import RLock
 from types import TracebackType
-from typing import Literal, Protocol, Self
+from typing import TYPE_CHECKING, Any, Literal, Protocol, Self
 
 import duckdb
 
@@ -31,6 +33,9 @@ from avk_agents.schemas.tools import Principal
 from .ledger_store import open_ledger
 from .pseudonymise import _key
 from .redaction import scrub_text
+
+if TYPE_CHECKING:
+    from .reviews_postgres import PostgresReviewStore
 
 REVIEWS_FILE = "reviews.duckdb"
 _GENESIS = "0" * 64
@@ -174,6 +179,35 @@ def _row_hash(seq: int, review_id: str, answer_id: str, payload: str, previous: 
     return sha256_hex(canonical_json(["reviews", seq, review_id, answer_id, payload, previous]))
 
 
+# (seq, review_id, answer_id, payload, prev_hash, row_hash), as both stores keep them
+ReviewRow = tuple[int, str, str, str, str, str]
+
+
+def _next_row(tail: tuple[int, str] | None, review: ReviewRecord) -> ReviewRow:
+    """The row appending `review` after the chain's last (seq, row_hash)."""
+    seq, previous = tail if tail else (0, _GENESIS)
+    seq += 1
+    payload = _payload(review)
+    digest = _row_hash(seq, review.review_id, review.answer_id, payload, previous)
+    return (seq, review.review_id, review.answer_id, payload, previous, digest)
+
+
+def review_chain_valid(rows: Iterable[Sequence[Any]], tail: tuple[int, str] | None = None) -> bool:
+    """Whether `rows` (in seq order) continue the review chain from `tail` (None: genesis)."""
+    expected, previous = tail if tail else (0, _GENESIS)
+    for seq, review_id, answer_id, payload, prev_hash, digest in rows:
+        expected += 1
+        if seq != expected or prev_hash != previous:
+            return False
+        if digest != _row_hash(seq, review_id, answer_id, payload, previous):
+            return False
+        record = ReviewRecord.model_validate_json(payload)
+        if (record.review_id, record.answer_id) != (review_id, answer_id):
+            return False
+        previous = digest
+    return True
+
+
 class WorkspaceBusy(Exception):
     """Another process (usually `avk-agents serve`) holds the workspace's DuckDB files."""
 
@@ -191,7 +225,12 @@ def workspace_records(
             with open_ledger(settings) as ledger:
                 answers = ledger.answers()
         reviews: tuple[ReviewRecord, ...] = ()
-        if reviews_path(settings).is_file():
+        if settings.database_url:  # Postgres: WP21
+            with open_review_store(settings) as stored:
+                if not stored.verify_chain():
+                    raise ValueError("the Postgres review records fail their hash chain")
+                reviews = stored.reviews()
+        elif reviews_path(settings).is_file():
             with DuckDBReviewStore(reviews_path(settings), read_only=True) as store:
                 if not store.verify_chain():
                     raise ValueError(f"{reviews_path(settings)} fails its hash chain")
@@ -247,7 +286,6 @@ class DuckDBReviewStore:
             self._db.close()
 
     def record(self, review: ReviewRecord) -> None:
-        payload = _payload(review)
         with self._lock:
             self._db.begin()
             try:
@@ -259,13 +297,8 @@ class DuckDBReviewStore:
                     tail = self._db.execute(
                         "SELECT seq, row_hash FROM reviews ORDER BY seq DESC LIMIT 1"
                     ).fetchone()
-                    seq, previous = tail if tail else (0, _GENESIS)
-                    seq += 1
-                    digest = _row_hash(seq, review.review_id, review.answer_id, payload, previous)
-                    self._db.execute(
-                        "INSERT INTO reviews VALUES (?, ?, ?, ?, ?, ?)",
-                        [seq, review.review_id, review.answer_id, payload, previous, digest],
-                    )
+                    row = _next_row(tail, review)
+                    self._db.execute("INSERT INTO reviews VALUES (?, ?, ?, ?, ?, ?)", list(row))
                 self._db.commit()
             except BaseException:
                 self._db.rollback()
@@ -289,23 +322,25 @@ class DuckDBReviewStore:
 
     def verify_chain(self) -> bool:
         """Detect edited, removed or reordered rows. A valid prefix needs an external head."""
+        return review_chain_valid(self.chain_rows())
+
+    def chain_rows(self) -> list[ReviewRow]:
+        """Every row in seq order with its links (copies into Postgres and audits)."""
         with self._lock:
             if not self._has_table():
-                return True
-            rows = self._db.execute(
+                return []
+            rows: list[ReviewRow] = self._db.execute(
                 "SELECT seq, review_id, answer_id, payload, prev_hash, row_hash "
                 "FROM reviews ORDER BY seq"
             ).fetchall()
-        previous = _GENESIS
-        for expected, (seq, review_id, answer_id, payload, prev_hash, digest) in enumerate(
-            rows, start=1
-        ):
-            if seq != expected or prev_hash != previous:
-                return False
-            if digest != _row_hash(seq, review_id, answer_id, payload, previous):
-                return False
-            record = ReviewRecord.model_validate_json(payload)
-            if (record.review_id, record.answer_id) != (review_id, answer_id):
-                return False
-            previous = digest
-        return True
+        return rows
+
+
+def open_review_store(settings: Settings) -> DuckDBReviewStore | PostgresReviewStore:
+    """The workspace's review records: Postgres when `Settings.database_url` is set (WP21),
+    else `<home>/reviews.duckdb`."""
+    if settings.database_url:
+        from .reviews_postgres import PostgresReviewStore
+
+        return PostgresReviewStore(settings.database_url)
+    return DuckDBReviewStore(reviews_path(settings))

@@ -31,7 +31,7 @@ from avk_agents.config import Settings
 from avk_agents.evals import datasets
 from avk_agents.evals.experiments import ExperimentStore
 from avk_agents.governance.render import appendix_row, format_value
-from avk_agents.governance.reviews import reviews_path
+from avk_agents.governance.reviews import open_review_store
 from avk_agents.jobs.limits import Limits
 from avk_agents.schemas.data import Waterfall
 from avk_agents.schemas.docs import Passage
@@ -133,18 +133,18 @@ def create_app(
     experiment_tasks: set[asyncio.Task[ExperimentDetail]] = set()
     experiment_slot = asyncio.Semaphore(1)
     desk = ReviewDesk(
-        reviews_path(settings),
+        lambda: open_review_store(settings),  # the workspace file, or Postgres (WP21)
         lambda: wiring.ledger.answers(),
         wiring.ledger.online_scores,
     )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        if start_threads:
-            await threads.start()
-        else:
-            await wiring.start()
         try:
+            if start_threads:
+                await threads.start()
+            else:
+                await wiring.start()
             yield
         finally:
             if experiment_tasks:

@@ -5,7 +5,11 @@ An approval is bound to one job spec hash, one requester, the approver's role an
     token = base64url(payload) "." hex(HMAC-SHA256(key, "spec_sha256|user_id|role|expiry"))
 
 where `payload` is the canonical JSON of those four fields. The key is 32 random bytes in
-`Settings.keys/approval-signing.key`, created once per workspace. Verification recomputes the
+`Settings.keys/approval-signing.key`, created once per workspace, or, when
+`AVK_AGENTS_SIGNING_KEY_FILE` names a mounted secret, that file's key, shared by every service
+replica so a token signed on one verifies on another (WP21; required with
+`AVK_AGENTS_DATABASE_URL`, see `require_shared_key`). The key never leaves this module: it is
+not logged, traced, stored in the database or rendered. Verification recomputes the
 MAC from the payload and compares it in constant time (`hmac.compare_digest`) before reading
 any field, then checks the spec hash, the user, the role and the expiry. A server that checks
 tokens itself means a client calling MCP directly cannot skip the approval interrupt.
@@ -53,8 +57,56 @@ def request_digest(tool: str, request: Mapping[str, Any]) -> str:
     return sha256_hex(canonical_json({"tool": tool, "request": dict(request)}))
 
 
+def read_key_file(path: Path) -> bytes:
+    """A shared key file: 32 raw bytes, or the same as 64 hex digits or base64 text.
+
+    Surrounding whitespace (a trailing newline from `openssl rand -hex 32 > key`, a secret
+    store's template) is ignored. Errors name the file, never its content.
+    """
+    try:
+        data = path.read_bytes()
+    except OSError as error:
+        raise ApprovalError(f"the approval signing key file {path} cannot be read") from error
+    if len(data) == KEY_SIZE:
+        return data
+    text = data.strip()
+    key = b""
+    try:
+        if len(text) == 2 * KEY_SIZE:
+            key = bytes.fromhex(text.decode("ascii"))
+        else:
+            key = base64.b64decode(text + b"=" * (-len(text) % 4), altchars=b"-_", validate=True)
+    except (ValueError, binascii.Error, UnicodeDecodeError):
+        key = b""
+    if len(key) != KEY_SIZE:
+        raise ApprovalError(
+            f"the approval signing key file {path} does not hold a {KEY_SIZE}-byte key"
+        )
+    return key
+
+
+def _key_file(settings: Settings) -> Path | None:
+    if settings.database_url and settings.signing_key_file is None:
+        raise ApprovalError(
+            "AVK_AGENTS_SIGNING_KEY_FILE must name the approval signing key shared by every "
+            "replica when AVK_AGENTS_DATABASE_URL is set"
+        )
+    return settings.signing_key_file
+
+
+def require_shared_key(settings: Settings) -> None:
+    """Refuse a service on a shared database without one key file for every replica (WP21)."""
+    if settings.database_url:
+        path = _key_file(settings)
+        assert path is not None
+        read_key_file(path)
+
+
 def signing_key(settings: Settings) -> bytes:
-    """The workspace key; created on first use, never replaced."""
+    """The shared key file's key when set, else the workspace key (created on first use, never
+    replaced)."""
+    if (path := _key_file(settings)) is not None:
+        return read_key_file(path)
     folder = settings.keys
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / KEY_FILE
@@ -160,4 +212,4 @@ def expiry(settings: Settings, now: datetime | None = None) -> datetime:
 
 
 def key_path(settings: Settings) -> Path:
-    return settings.keys / KEY_FILE
+    return settings.signing_key_file or settings.keys / KEY_FILE

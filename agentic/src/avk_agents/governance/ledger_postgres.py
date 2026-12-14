@@ -33,6 +33,7 @@ from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
 
+from avk_agents.schemas.service import ThreadEvent
 from avk_agents.storage.postgres import (
     APP_ROLE,
     PRODUCTS_SETTING,
@@ -49,7 +50,7 @@ from .entitlement import (
     reader_products,
     setting_value,
 )
-from .ledger import _TABLES, _Entry, _pending, _Table
+from .ledger import _TABLES, _Entry, _payload, _pending, _Table
 from .ledger_store import ChainRow, LedgerStore, _chain, _chain_valid
 
 if TYPE_CHECKING:
@@ -125,6 +126,42 @@ def ddl(schema: str = SCHEMA) -> list[str]:
     return statements
 
 
+def evidence_scope(db: Connection[Any], thread_id: str, cited: Sequence[str] = ()) -> list[str]:
+    """The products of a thread's evidence, of the `cited` ids and of all their parents.
+
+    An answer's row-level scope (`cited` are its citations) and, with nothing cited, a thread's
+    scope in the thread store (WP21): every item recorded for the thread and what it derives
+    from, read in the caller's transaction.
+    """
+    rows = db.execute(
+        f"SELECT record_id, payload FROM {identifier('evidence')} WHERE thread_id = %s",
+        [thread_id],
+    ).fetchall()
+    lookup: dict[str, dict[str, Any]] = {
+        row["record_id"]: json.loads(row["payload"]) for row in rows
+    }
+    cited = (*cited, *lookup)
+    asked: set[str] = set(lookup)
+    wanted = set(cited) - asked
+    for body in lookup.values():
+        wanted |= set((body.get("provenance") or {}).get("parents") or ()) - asked
+    while wanted:  # one query per generation of parents
+        asked |= wanted
+        rows = db.execute(
+            f"SELECT DISTINCT ON (record_id) record_id, payload FROM {identifier('evidence')}"
+            " WHERE record_id = ANY(%s) ORDER BY record_id, seq",
+            [sorted(wanted)],
+        ).fetchall()
+        found = {row["record_id"]: json.loads(row["payload"]) for row in rows}
+        lookup.update(found)
+        wanted = {
+            parent
+            for body in found.values()
+            for parent in (body.get("provenance") or {}).get("parents") or ()
+        } - asked
+    return list(evidence_products(cited, lookup))
+
+
 class PostgresLedger(LedgerStore):
     """The ledger in schema `schema` of the database at `url` (see the module docstring)."""
 
@@ -189,33 +226,7 @@ class PostgresLedger(LedgerStore):
 
     def _products(self, db: Connection[Any], thread_id: str, payload: str) -> list[str]:
         """The products of an answer: of its thread's evidence, its citations and their parents."""
-        rows = db.execute(
-            f"SELECT record_id, payload FROM {identifier('evidence')} WHERE thread_id = %s",
-            [thread_id],
-        ).fetchall()
-        lookup: dict[str, dict[str, Any]] = {
-            row["record_id"]: json.loads(row["payload"]) for row in rows
-        }
-        cited = (*answer_citations(json.loads(payload)), *lookup)
-        asked: set[str] = set(lookup)
-        wanted = set(cited) - asked
-        for body in lookup.values():
-            wanted |= set((body.get("provenance") or {}).get("parents") or ()) - asked
-        while wanted:  # one query per generation of parents
-            asked |= wanted
-            rows = db.execute(
-                f"SELECT DISTINCT ON (record_id) record_id, payload FROM {identifier('evidence')}"
-                " WHERE record_id = ANY(%s) ORDER BY record_id, seq",
-                [sorted(wanted)],
-            ).fetchall()
-            found = {row["record_id"]: json.loads(row["payload"]) for row in rows}
-            lookup.update(found)
-            wanted = {
-                parent
-                for body in found.values()
-                for parent in (body.get("provenance") or {}).get("parents") or ()
-            } - asked
-        return list(evidence_products(cited, lookup))
+        return evidence_scope(db, thread_id, answer_citations(json.loads(payload)))
 
     def _insert(self, db: Connection[Any], table: _Table, rows: Sequence[ChainRow]) -> None:
         if not rows:
@@ -232,10 +243,30 @@ class PostgresLedger(LedgerStore):
             )
 
     def _append(self, table: _Table, entries: Sequence[_Entry]) -> None:
+        self._append_entries(table, entries)
+
+    def record_leased_event(self, event: ThreadEvent, owner: str) -> bool:
+        """Append a stream event only if the appending replica holds the lease (WP21)."""
+        entry = _Entry(event.thread_id, str(event.seq), _payload(event))
+        return self._append_entries("events", [entry], owner=owner)
+
+    def _append_entries(
+        self, table: _Table, entries: Sequence[_Entry], *, owner: str | None = None
+    ) -> bool:
         if not entries:
-            return
+            return True
         with self._transaction(EVERY_PRODUCT) as db:
             self._lock(db, table)
+            if (
+                owner is not None
+                and db.execute(
+                    "SELECT 1 FROM thread_leases WHERE thread_id = %s AND owner = %s "
+                    "AND expires_at > clock_timestamp() FOR SHARE",
+                    [entries[0].thread_id, owner],
+                ).fetchone()
+                is None
+            ):
+                return False
             if table == "events":
                 existing = self._select(db, table, entries[0].thread_id, None)
             else:
@@ -248,6 +279,30 @@ class PostgresLedger(LedgerStore):
             pending = _pending(table, entries, existing)
             if pending:
                 self._insert(db, table, _chain(table, self._tail(db, table), pending))
+                if table == "evidence":
+                    # Publish the scope with the evidence so readers cannot observe stale grants.
+                    for thread_id in sorted({entry.thread_id for entry in pending}):
+                        db.execute(
+                            "UPDATE threads SET products = %s WHERE thread_id = %s",
+                            [evidence_scope(db, thread_id), thread_id],
+                        )
+        return True
+
+    def events(self, thread_id: str, after_seq: int = 0) -> tuple[ThreadEvent, ...]:
+        """Read the persisted cursor suffix, using the thread policy for scoped readers."""
+        products = reader_products()
+        visible = (
+            "AND EXISTS (SELECT 1 FROM threads WHERE threads.thread_id = events.thread_id) "
+            if products is not None
+            else ""
+        )
+        with self._transaction(setting_value(products), read_only=True) as db:
+            rows = db.execute(
+                "SELECT payload FROM events WHERE thread_id = %s AND record_id::bigint > %s "
+                f"{visible}ORDER BY seq",
+                [thread_id, after_seq],
+            ).fetchall()
+        return tuple(ThreadEvent.model_validate_json(row["payload"]) for row in rows)
 
     def _read(self, table: _Table, thread_id: str | None, key: str | None = None) -> list[_Entry]:
         with self._transaction(setting_value(reader_products()), read_only=True) as db:

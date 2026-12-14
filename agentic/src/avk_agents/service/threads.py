@@ -15,6 +15,30 @@ graph in an asyncio task on the service's event loop:
 A follow-up question on a finished thread starts a new turn: the same public thread id and
 event sequence, a fresh graph state under the checkpoint key `<thread>:<turn>`.
 
+**Several replicas (WP21; plan sections 8.5 and 12).** With `AVK_AGENTS_DATABASE_URL` set the
+thread store is shared (`service.storage.open_thread_store`) and one replica at a time runs a
+thread's graph, under a lease (`storage.threads`):
+
+- `ask`, `resume` and the restart path take the thread's lease before they write or run; the
+  replica that takes it runs the graph from the shared checkpoint, so a card raised on one
+  replica can be decided on any other, and a follow-up question too;
+- a lease keeper renews the leases of the local tasks every third of `thread_lease_seconds`
+  and claims `running` threads whose lease expired (a
+  replica that crashed), resuming them from their checkpoints; `start` resumes only those;
+- a replica that loses a lease (it expired, or another replica took it) cancels the task and
+  writes nothing more for it: `_sink` drops the thread's events once the lease's safe window
+  (renewal time plus five sixths of the lease) has passed, and the final record write is fenced
+  by the lease in the store;
+- a stream served by a replica that does not run the thread tails the ledger from its cursor,
+  woken by `LISTEN/NOTIFY` (`storage.events`) and re-reading at least every
+  `STREAM_POLL_SECONDS`, so it sees every event once and in order; the local queue stays the
+  fast path for streams on the running replica. A stream ends once the thread is no longer
+  `running` and no replica holds its lease: the runner releases the lease only after its last
+  event, so the final read misses nothing.
+
+With the URL unset nothing of this runs: one process serves the workspace's files, and `start`
+resumes every `running` thread, as before.
+
 Tool calls run as the thread's owner (entitlements and G-9 bind to them); an approval card's
 `issue_approval` runs as the person who decided it (`wiring.acting_as`).
 """
@@ -24,13 +48,11 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import sqlite3
-import threading
 import time
 import uuid
 from collections.abc import AsyncIterator, Mapping
+from contextlib import AbstractContextManager, nullcontext, suppress
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import Any
 
 from langchain_core.callbacks import get_usage_metadata_callback
@@ -39,8 +61,9 @@ from langgraph.types import Command
 from avk_agents.agents.graph import build_graph
 from avk_agents.agents.interrupts import is_hitl, pending_from, resume_for
 from avk_agents.agents.state import AnalysisState, ComputeRequest, initial_state
+from avk_agents.governance.entitlement import reading_as
+from avk_agents.governance.ledger_postgres import PostgresLedger
 from avk_agents.schemas.plan import AnswerRecord, ThreadStatus, Verdict
-from avk_agents.schemas.provenance import Frozen
 from avk_agents.schemas.service import (
     AskRequest,
     JobView,
@@ -50,9 +73,13 @@ from avk_agents.schemas.service import (
     ThreadSummary,
     ThreadView,
 )
+from avk_agents.schemas.threads import PendingDecision, ThreadRecord
 from avk_agents.schemas.tools import Principal
+from avk_agents.storage.events import EventNotices
+from avk_agents.storage.threads import PostgresThreadStore, SQLiteThreadStore, ThreadStorage
 
 from .online import record_score
+from .storage import open_thread_store, replica_id
 from .wiring import Wiring, acting_as
 
 log = logging.getLogger(__name__)
@@ -61,6 +88,14 @@ RECURSION_LIMIT = 300
 SCORE_DRAIN_SECONDS = 30.0  # online scores still pending at shutdown (plan §14)
 FINISHED: frozenset[str] = frozenset({"answered", "insufficient_evidence", "refused", "failed"})
 DECIDERS = {"requester": {"requester", "reviewer", "admin"}, "reviewer": {"reviewer", "admin"}}
+STREAM_POLL_SECONDS = 2.0  # a stream of another replica's thread re-reads at least this often
+SAFE_SHARE = 5 / 6  # of a lease, from the renewal's start: the window in which a replica writes
+HANDOVER_SECONDS = 2.0  # how long ask or resume waits for a finishing runner's lease
+
+__all__ = ["ThreadError", "ThreadManager", "ThreadRecord", "ThreadStore", "job_views"]
+
+# The WP8 name of the file store (`<home>/threads.sqlite`).
+ThreadStore = SQLiteThreadStore
 
 
 class ThreadError(Exception):
@@ -70,73 +105,6 @@ class ThreadError(Exception):
         super().__init__(message)
         self.status = status
         self.message = message
-
-
-class ThreadRecord(Frozen):
-    """One row of the thread table: the summary plus what a restart needs."""
-
-    thread_id: str
-    question: str
-    status: ThreadStatus
-    verdict: Verdict | None = None
-    created_at: datetime
-    updated_at: datetime
-    owner: Principal
-    tags: tuple[str, ...] = ()
-    turn: int = 1
-    turn_after_seq: int = 0
-    active_seconds: float = 0.0
-    model_tokens: int | None = None
-
-    def summary(self) -> ThreadSummary:
-        return ThreadSummary(
-            thread_id=self.thread_id,
-            question=self.question,
-            status=self.status,
-            verdict=self.verdict,
-            created_at=self.created_at,
-            updated_at=self.updated_at,
-            user_id=self.owner.user_id,
-        )
-
-
-class ThreadStore:
-    """Thread summaries in SQLite (`<home>/threads.sqlite`), one JSON record per thread."""
-
-    def __init__(self, path: Path) -> None:
-        self._lock = threading.Lock()
-        self._db = sqlite3.connect(path, check_same_thread=False)
-        with self._lock, self._db:
-            self._db.execute(
-                "CREATE TABLE IF NOT EXISTS threads ("
-                "thread_id TEXT PRIMARY KEY, updated_at TEXT NOT NULL, record TEXT NOT NULL)"
-            )
-
-    def put(self, record: ThreadRecord) -> None:
-        with self._lock, self._db:
-            self._db.execute(
-                "INSERT INTO threads VALUES (?, ?, ?) ON CONFLICT(thread_id) DO UPDATE SET "
-                "updated_at = excluded.updated_at, record = excluded.record",
-                [record.thread_id, record.updated_at.isoformat(), record.model_dump_json()],
-            )
-
-    def get(self, thread_id: str) -> ThreadRecord | None:
-        with self._lock:
-            row = self._db.execute(
-                "SELECT record FROM threads WHERE thread_id = ?", [thread_id]
-            ).fetchone()
-        return ThreadRecord.model_validate_json(row[0]) if row else None
-
-    def all(self) -> list[ThreadRecord]:
-        with self._lock:
-            rows = self._db.execute(
-                "SELECT record FROM threads ORDER BY updated_at DESC"
-            ).fetchall()
-        return [ThreadRecord.model_validate_json(row[0]) for row in rows]
-
-    def close(self) -> None:
-        with self._lock:
-            self._db.close()
 
 
 def _now() -> datetime:
@@ -167,26 +135,50 @@ def job_views(compute: Mapping[str, ComputeRequest]) -> tuple[JobView, ...]:
 
 
 class ThreadManager:
-    """Start, resume, recover and observe analysis threads (interfaces.md section 7)."""
+    """Start, resume, recover and observe analysis threads (interfaces.md section 7).
 
-    def __init__(self, wiring: Wiring, *, online_evaluation: bool = False) -> None:
+    `leases` turns the replica rules on (module docstring); None follows the store, which is
+    shared on Postgres. `lease_seconds` overrides `Settings.thread_lease_seconds`.
+    """
+
+    def __init__(
+        self,
+        wiring: Wiring,
+        *,
+        online_evaluation: bool = False,
+        leases: bool | None = None,
+        lease_seconds: float | None = None,
+    ) -> None:
         self.wiring = wiring
-        self._store: ThreadStore | None = None
+        self._store: ThreadStorage | None = None
         self.runtime = wiring.runtime(self._sink)
         self.recursion_limit = wiring.settings.graph_int("step_limit", RECURSION_LIMIT)
         self.graph: Any = None
         self._tasks: dict[str, asyncio.Task[None]] = {}
+        self._resuming: set[str] = set()
         self._online_evaluation = online_evaluation
         self._scores: dict[str, asyncio.Task[None]] = {}
         self._waiters: dict[str, set[asyncio.Queue[ThreadEvent]]] = {}
         self._loop: asyncio.AbstractEventLoop | None = None
+        self.replica = replica_id(wiring.settings)
+        self.lease_seconds = lease_seconds or wiring.settings.thread_lease_seconds
+        self._leases = leases
+        self._deadlines: dict[str, float] = {}  # monotonic end of each held lease's safe window
+        self._fenced: set[str] = set()  # threads whose lease this replica lost
+        self._keeper: asyncio.Task[None] | None = None
+        self._notices: EventNotices | None = None
 
     @property
-    def store(self) -> ThreadStore:
+    def store(self) -> ThreadStorage:
         """The thread table, opened on first use (building the app touches no file)."""
         if self._store is None:
-            self._store = ThreadStore(self.wiring.settings.home / "threads.sqlite")
+            self._store = open_thread_store(self.wiring.settings)
         return self._store
+
+    @property
+    def leases(self) -> bool:
+        """Whether this manager takes thread leases (several replicas may share the store)."""
+        return self.store.shared if self._leases is None else self._leases
 
     # Lifecycle ----------------------------------------------------------------------------
 
@@ -195,13 +187,29 @@ class ThreadManager:
         self._loop = asyncio.get_running_loop()
         await self.wiring.start()
         self.graph = build_graph(self.wiring.checkpointer)
-        for record in self.store.all():
-            self._seed(record.thread_id)
-            if record.status == "running":
-                log.info("resuming thread %s from its checkpoint", record.thread_id)
-                self._launch(record, None)
+        if not self.leases:
+            for record in self.store.all():
+                self._seed(record.thread_id)
+                if record.status == "running":
+                    log.info("resuming thread %s from its checkpoint", record.thread_id)
+                    self._launch(record, None)
+            return
+        log.info(
+            "replica %s runs threads under %.0f-second leases", self.replica, self.lease_seconds
+        )
+        store = self.store
+        if isinstance(store, PostgresThreadStore):
+            self._notices = EventNotices(store.url, schema=store.schema)
+            await self._notices.start()
+        self._claim()
+        self._keeper = asyncio.create_task(self._keep_leases(), name=f"leases-{self.replica}")
 
     async def close(self) -> None:
+        if self._keeper is not None:
+            self._keeper.cancel()
+            await asyncio.gather(self._keeper, return_exceptions=True)
+            self._keeper = None
+        stopped = list(self._tasks)
         for task in list(self._tasks.values()):
             task.cancel()
         for task in list(self._tasks.values()):
@@ -210,6 +218,14 @@ class ThreadManager:
             except BaseException:  # cancelled; the checkpoint keeps its progress
                 pass
         self._tasks.clear()
+        if stopped and self.leases:
+            # The tasks have stopped: hand their threads over now rather than at expiry.
+            for thread_id in stopped:
+                if thread_id not in self._fenced:
+                    self._release(thread_id)
+        if self._notices is not None:
+            await self._notices.close()
+            self._notices = None
         if self._scores:
             # Drain pending online scores, bounded: a stuck scorer must not hold the shutdown.
             _, stuck = await asyncio.wait(self._scores.values(), timeout=SCORE_DRAIN_SECONDS)
@@ -220,15 +236,130 @@ class ThreadManager:
             self._store = None
 
     def _seed(self, thread_id: str) -> None:
-        events = self.wiring.ledger.events(thread_id)
-        if events:
-            self.runtime.log.seed(thread_id, events[-1].seq)
+        with reading_as(None):
+            events = self.wiring.ledger.events(thread_id)
+        self.runtime.log.seed(thread_id, events[-1].seq if events else 0, replace=self.leases)
+
+    # Leases (WP21) ------------------------------------------------------------------------
+
+    def _take(self, thread_id: str) -> bool:
+        """Take the thread's lease for this replica; False while another replica holds it."""
+        sent = time.monotonic()
+        if not self.store.acquire(thread_id, self.replica, self.lease_seconds):
+            return False
+        self._hold(thread_id, sent)
+        return True
+
+    async def _take_soon(self, thread_id: str) -> bool:
+        """`_take`, waiting briefly for a runner that has finished its step to release it."""
+        deadline = time.monotonic() + HANDOVER_SECONDS
+        while True:
+            if self._take(thread_id):
+                return True
+            with reading_as(None):
+                current = self.store.get(thread_id)
+            if (current is not None and current.status == "running") or (
+                time.monotonic() >= deadline
+            ):
+                return False
+            await asyncio.sleep(0.05)
+
+    def _hold(self, thread_id: str, sent: float) -> None:
+        self._deadlines[thread_id] = sent + self.lease_seconds * SAFE_SHARE
+        self._fenced.discard(thread_id)
+
+    def _release(self, thread_id: str) -> None:
+        self._deadlines.pop(thread_id, None)
+        if self.leases:
+            self.store.release(thread_id, self.replica)
+
+    def _put(self, record: ThreadRecord) -> bool:
+        """Write the record; with leases only while this replica still holds the thread's."""
+        if not self.leases:
+            self.store.put(record)
+            return True
+        return self.store.put(record, owner=self.replica)
+
+    def _may_write(self, thread_id: str) -> bool:
+        """Whether this replica may still write for the thread (no lease rules: always)."""
+        if thread_id in self._fenced:
+            return False
+        deadline = self._deadlines.get(thread_id)
+        return not self.leases or (deadline is not None and time.monotonic() < deadline)
+
+    def _lose(self, thread_id: str, why: str) -> None:
+        """Stop a thread whose lease this replica lost; nothing more is written for it."""
+        self._fenced.add(thread_id)
+        self._deadlines.pop(thread_id, None)
+        task = self._tasks.get(thread_id)
+        log.warning("replica %s lost the lease of thread %s (%s)", self.replica, thread_id, why)
+        if task is not None and not task.done():
+            task.cancel()
+
+    def _claim(self) -> None:
+        """Claim the running threads whose lease expired and resume them here."""
+        sent = time.monotonic()
+        claimed = self.store.claim(
+            self.replica, self.lease_seconds, exclude=tuple(self._tasks.keys() | self._resuming)
+        )
+        for record in claimed:
+            self._hold(record.thread_id, sent)
+            self._seed(record.thread_id)
+            log.info(
+                "replica %s resumes thread %s from its checkpoint", self.replica, record.thread_id
+            )
+            self._launch(record, None)
+
+    async def _keep_leases(self) -> None:
+        """Renew the local leases and claim expired threads."""
+        while True:
+            await asyncio.sleep(self.lease_seconds / 3)
+            try:
+                with reading_as(None):
+                    self._upkeep()
+            except Exception:  # the store is unreachable: the safe windows run out on their own
+                log.exception("replica %s could not renew its thread leases", self.replica)
+            now = time.monotonic()
+            for thread_id, deadline in list(self._deadlines.items()):
+                if now >= deadline:
+                    self._lose(thread_id, "its lease could not be renewed in time")
+
+    def _upkeep(self) -> None:
+        for thread_id in list(self._deadlines):
+            if thread_id not in self._tasks and thread_id not in self._resuming:
+                continue  # a request or task died before releasing its lease
+            sent = time.monotonic()
+            if self.store.renew(thread_id, self.replica, self.lease_seconds):
+                self._hold(thread_id, sent)
+            else:
+                self._lose(thread_id, "it expired or another replica took it")
+        self._claim()
+
+    def _active_elsewhere(self, thread_id: str) -> bool:
+        """Whether another replica runs, or is about to resume, the thread."""
+        record = self.store.get(thread_id)
+        if record is not None and record.status == "running":
+            return True
+        lease = self.store.lease(thread_id)
+        return lease is not None and lease.live
 
     # Events -------------------------------------------------------------------------------
 
     def _sink(self, payload: dict[str, Any]) -> None:
         event = ThreadEvent.model_validate(payload)
-        self.wiring.ledger.record_event(event.thread_id, event)
+        ledger = self.wiring.ledger
+        allowed = self._may_write(event.thread_id)
+        if allowed:
+            if self.leases and isinstance(ledger, PostgresLedger):
+                allowed = ledger.record_leased_event(event, self.replica)
+            else:
+                ledger.record_event(event.thread_id, event)
+        if not allowed:
+            if event.thread_id not in self._fenced and self._loop is not None:
+                self._loop.call_soon_threadsafe(
+                    self._lose, event.thread_id, "its lease no longer allows writes"
+                )
+            return  # a replica without the lease writes nothing more for the thread
         loop = self._loop
         for queue in tuple(self._waiters.get(event.thread_id, ())):
             if loop is not None and loop.is_running():
@@ -248,23 +379,58 @@ class ThreadManager:
         self._record(thread_id)
         queue: asyncio.Queue[ThreadEvent] = asyncio.Queue()
         self._waiters.setdefault(thread_id, set()).add(queue)
+        watching: AbstractContextManager[asyncio.Event | None] = (
+            self._notices.watch(thread_id) if self._notices is not None else nullcontext(None)
+        )
         try:
-            cursor = after
-            for event in self.wiring.ledger.events(thread_id, cursor):
-                cursor = event.seq
-                yield event
-            while True:
-                if thread_id not in self._tasks and queue.empty():
-                    return
-                try:
-                    event = await asyncio.wait_for(queue.get(), timeout=15.0)
-                except TimeoutError:
-                    continue
-                if event.seq > cursor:
+            with watching as signal:
+                cursor = after
+                for event in self.wiring.ledger.events(thread_id, cursor):
                     cursor = event.seq
                     yield event
+                while True:
+                    if self.leases and self.store.get(thread_id) is None:
+                        return  # evidence can narrow eligibility during a live stream
+                    if thread_id in self._tasks or not queue.empty():
+                        try:
+                            timeout = STREAM_POLL_SECONDS if self.leases else 15.0
+                            event = await asyncio.wait_for(queue.get(), timeout=timeout)
+                        except TimeoutError:
+                            continue
+                        if event.seq > cursor + 1:  # appended meanwhile by another replica
+                            for missed in self.wiring.ledger.events(thread_id, cursor):
+                                if missed.seq >= event.seq:
+                                    break
+                                cursor = missed.seq
+                                yield missed
+                        if self.leases and self.store.get(thread_id) is None:
+                            return
+                        if event.seq > cursor:
+                            cursor = event.seq
+                            yield event
+                        continue
+                    if not self.leases:
+                        return
+                    # Another replica runs the thread, or none does: tail the ledger.
+                    if signal is not None:
+                        signal.clear()
+                    with reading_as(None):
+                        active = self._active_elsewhere(thread_id)
+                    for event in self.wiring.ledger.events(thread_id, cursor):
+                        cursor = event.seq
+                        yield event
+                    if not active and thread_id not in self._tasks and queue.empty():
+                        return
+                    if signal is not None:
+                        with suppress(TimeoutError):
+                            await asyncio.wait_for(signal.wait(), STREAM_POLL_SECONDS)
+                    else:
+                        await asyncio.sleep(STREAM_POLL_SECONDS / 4)
         finally:
-            self._waiters.get(thread_id, set()).discard(queue)
+            waiters = self._waiters[thread_id]
+            waiters.discard(queue)
+            if not waiters:
+                del self._waiters[thread_id]
 
     # Questions and decisions ----------------------------------------------------------------
 
@@ -284,6 +450,20 @@ class ThreadManager:
                 raise ThreadError(409, "The thread is already running.")
             if previous.status == "awaiting_human":
                 raise ThreadError(409, "Resolve the pending decision before continuing.")
+        thread_id = request.thread_id or f"thr_{uuid.uuid4().hex[:16]}"
+        if self.leases:
+            with reading_as(None):
+                if previous is None and self.store.get(thread_id) is not None:
+                    raise ThreadError(409, "This thread id is in use.")  # outside your scope
+            if not await self._take_soon(thread_id):
+                raise ThreadError(409, "The thread is already running.")
+            with reading_as(None):
+                current = self.store.get(thread_id)  # under the lease: nobody changes it now
+            if current != previous:
+                self._release(thread_id)
+                raise ThreadError(409, "The thread changed; reload it and ask again.")
+            self._seed(thread_id)
+        if previous is not None:
             record = previous.model_copy(
                 update={
                     "question": request.question,
@@ -296,20 +476,25 @@ class ThreadManager:
                     "turn_after_seq": self.runtime.log.seq(previous.thread_id),
                     "active_seconds": 0.0,
                     "model_tokens": None,
+                    "start_pending": self.leases,
                 }
             )
         else:
             record = ThreadRecord(
-                thread_id=request.thread_id or f"thr_{uuid.uuid4().hex[:16]}",
+                thread_id=thread_id,
                 question=request.question,
                 status="running",
                 created_at=now,
                 updated_at=now,
                 owner=principal,
                 tags=request.tags,
+                start_pending=self.leases,
             )
-        self.store.put(record)
-        self._seed(record.thread_id)
+        if not self._put(record):
+            self._release(thread_id)
+            raise ThreadError(409, "The thread is already running.")
+        if not self.leases:
+            self._seed(record.thread_id)
         self._emit(record.thread_id, "status", "Question received", turn=record.turn)
         state = initial_state(
             request.question,
@@ -324,8 +509,48 @@ class ThreadManager:
         self, thread_id: str, request: ResumeRequest, principal: Principal
     ) -> ThreadSummary:
         record = self._record(thread_id)
-        if thread_id in self._tasks:
+        if thread_id in self._tasks or thread_id in self._resuming:
             raise ThreadError(409, "The thread is running; wait for its decision card.")
+        if self.leases:
+            if not await self._take_soon(thread_id):
+                raise ThreadError(409, "The thread is running; wait for its decision card.")
+            self._resuming.add(thread_id)
+        try:
+            if self.leases:
+                record = self._record(thread_id)  # still entitled to this revision under the lease
+            if self.leases and record.status == "running":
+                raise ThreadError(409, "The thread is running; wait for its decision card.")
+            value = await self._decision(record, request, principal)
+        except BaseException:
+            if self.leases:
+                self._release(thread_id)
+            raise
+        finally:
+            self._resuming.discard(thread_id)
+        decision = PendingDecision(
+            interrupt_id=request.interrupt_id, value=value, approver=principal
+        )
+        updated = record.model_copy(
+            update={
+                "status": "running",
+                "updated_at": _now(),
+                "decision": decision if self.leases else None,
+            }
+        )
+        if not self._may_write(thread_id) or not self._put(updated):
+            self._release(thread_id)
+            raise ThreadError(409, "The thread is running; wait for its decision card.")
+        if self.leases:
+            self._seed(thread_id)
+        self._emit(thread_id, "status", f"Decision received: {request.decision}")
+        self._launch(updated, Command(resume=value), approver=principal)
+        return updated.summary()
+
+    async def _decision(
+        self, record: ThreadRecord, request: ResumeRequest, principal: Principal
+    ) -> Any:
+        """The resume value for a pending card, after checking the decision and the decider."""
+        thread_id = record.thread_id
         raw = await self._raw_interrupts(record)
         found = next((value for key, value in raw if key == request.interrupt_id), None)
         if found is None:
@@ -343,21 +568,14 @@ class ThreadManager:
         ):
             raise ThreadError(403, "Only the person who asked, or a reviewer, can decide this.")
         user = principal.model_dump(mode="json")
-        value: Any
         if is_hitl(found):
-            value = resume_for(found, request.decision, choice=request.value, note=request.note)
-        else:
-            value = {
-                "decision": request.decision,
-                "value": dict(request.value),
-                "note": request.note,
-                "user": user,
-            }
-        updated = record.model_copy(update={"status": "running", "updated_at": _now()})
-        self.store.put(updated)
-        self._emit(thread_id, "status", f"Decision received: {request.decision}")
-        self._launch(updated, Command(resume=value), approver=principal)
-        return updated.summary()
+            return resume_for(found, request.decision, choice=request.value, note=request.note)
+        return {
+            "decision": request.decision,
+            "value": dict(request.value),
+            "note": request.note,
+            "user": user,
+        }
 
     def _launch(
         self, record: ThreadRecord, payload: Any, *, approver: Principal | None = None
@@ -366,6 +584,15 @@ class ThreadManager:
             self._drive(record, payload, approver), name=f"thread-{record.thread_id}"
         )
         self._tasks[record.thread_id] = task
+        task.add_done_callback(lambda done: self._task_done(record.thread_id, done))
+
+    def _task_done(self, thread_id: str, task: asyncio.Task[None]) -> None:
+        if self._tasks.get(thread_id) is task:
+            del self._tasks[thread_id]
+        if not task.cancelled() and (error := task.exception()) is not None:
+            log.error(
+                "replica %s thread %s stopped (%s)", self.replica, thread_id, type(error).__name__
+            )
 
     async def _drive(self, record: ThreadRecord, payload: Any, approver: Principal | None) -> None:
         started = time.perf_counter()
@@ -388,13 +615,20 @@ class ThreadManager:
                 "model_tokens": (record.model_tokens or 0) + sum(totals)
                 if totals
                 else record.model_tokens,
+                "start_pending": False,
+                "decision": None,
             }
         )
-        self.store.put(finished)
+        if not self._may_write(record.thread_id) or not self._put(finished):
+            if record.thread_id not in self._fenced:
+                self._lose(record.thread_id, "it ended before the step could be recorded")
+            return  # another replica owns the thread now
         # Removed before the last event, so a stream that sees it knows the step is over.
         if self._tasks.get(record.thread_id) is asyncio.current_task():
             del self._tasks[record.thread_id]
         self._emit(record.thread_id, "status", f"Thread {status.replace('_', ' ')}", status=status)
+        if self.leases:
+            self._release(record.thread_id)  # after the last event: remote streams end here
         if (
             self._online_evaluation
             and answer is not None
@@ -425,6 +659,8 @@ class ThreadManager:
     ) -> tuple[ThreadStatus, Verdict | None, AnswerRecord | None, AnalysisState]:
         """Run the graph to its next interrupt or end and retain the final scoring inputs."""
         try:
+            if self.leases and payload is None:
+                payload, approver = await self._recovery_input(record)
             with acting_as(record.owner, approver):
                 result: AnalysisState = await self.graph.ainvoke(
                     payload, _config(record, self.recursion_limit), context=self.runtime
@@ -447,6 +683,22 @@ class ThreadManager:
         if answer is not None and answer.answer_id != result.get("answer_id"):
             answer = None
         return status, verdict, answer, result
+
+    async def _recovery_input(self, record: ThreadRecord) -> tuple[Any, Principal | None]:
+        snapshot = await self._snapshot(record)
+        if record.start_pending and not snapshot.values:
+            return initial_state(
+                record.question,
+                thread_id=record.thread_id,
+                user=record.owner.model_dump(mode="json"),
+                tags=record.tags,
+            ), None
+        decision = record.decision
+        if decision is None:
+            return None, None
+        if any(found.id == decision.interrupt_id for found in snapshot.interrupts):
+            return Command(resume=decision.value), decision.approver
+        return None, decision.approver
 
     async def wait(self, thread_id: str) -> ThreadSummary:
         """The thread's summary once its current step stops (for the CLI and tests)."""
@@ -479,8 +731,8 @@ class ThreadManager:
         return [(found.id, found.value) for found in getattr(snapshot, "interrupts", ())]
 
     async def pending(self, record: ThreadRecord) -> tuple[PendingInterrupt, ...]:
-        if record.thread_id in self._tasks:
-            return ()
+        if record.thread_id in self._tasks or (self.leases and record.status == "running"):
+            return ()  # running here, or on another replica (its checkpoint is in flux)
         cards = []
         for key, value in await self._raw_interrupts(record):
             card = pending_from(value, thread_id=record.thread_id, interrupt_id=key)
@@ -498,7 +750,18 @@ class ThreadManager:
     async def view(self, thread_id: str) -> ThreadView:
         record = self._record(thread_id)
         snapshot = await self._snapshot(record)
+        if self.leases:
+            self._record(thread_id)  # entitlement may have narrowed while loading the checkpoint
         state: AnalysisState = snapshot.values if snapshot is not None else {}
+        answer_id = state.get("answer_id")
+        answer = self._answer(thread_id, answer_id) if answer_id else None
+        if (
+            self.leases
+            and not state
+            and record.status in ("answered", "refused", "insufficient_evidence")
+        ):
+            # db copy brings over the released answer but does not copy its graph state.
+            answer = self._answer(thread_id, None)
         return ThreadView(
             summary=record.summary(),
             scope=dict(state.get("scope") or {}),
@@ -513,9 +776,7 @@ class ThreadManager:
             jobs=job_views(state.get("compute") or {}),
             draft=state.get("draft"),
             audit=state.get("audit"),
-            answer=self._answer(thread_id, state.get("answer_id"))
-            if state.get("answer_id")
-            else None,
+            answer=answer,
             pending=await self.pending(record),
         )
 
