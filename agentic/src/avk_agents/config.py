@@ -112,6 +112,16 @@ def _repo_root() -> Path:
         return Path.cwd()
 
 
+def _lease_seconds(name: str, default: float) -> float:
+    try:
+        seconds = float(os.environ.get(name, default))
+        if seconds >= 1:
+            return seconds
+    except ValueError:
+        pass
+    raise ValueError(f"{name} must be a number of seconds, at least 1")
+
+
 def _sample_rate(name: str, default: float) -> float:
     try:
         rate = float(os.environ.get(name, default))
@@ -147,6 +157,15 @@ class Settings:
     database_url: str | None = field(default=None, repr=False)
     online_sample_rate: float = 1.0
     online_review_sample_rate: float = 0.0
+    # Several service replicas on one database (WP21, plan sections 8.5 and 12).
+    # AVK_AGENTS_SIGNING_KEY_FILE: the approval signing key as a mounted secret file, shared by
+    # every replica (required when `database_url` is set); unset, `<home>/keys` keeps its own.
+    signing_key_file: Path | None = None
+    # AVK_AGENTS_REPLICA_ID: this process's name in thread leases and logs; None: generated.
+    replica_id: str | None = None
+    # AVK_AGENTS_THREAD_LEASE_SECONDS: how long a replica's claim on a running thread lasts
+    # without a heartbeat (renewed every third of it).
+    thread_lease_seconds: float = 30.0
 
     def tuning_value(self, setting: str) -> OverrideValue | None:
         return next((item.value for item in self.tuning if item.setting == setting), None)
@@ -235,6 +254,8 @@ class Settings:
         governance = env.get("AVK_AGENTS_GOVERNANCE_STORE")
         lock = env.get("AVK_AGENTS_ENGINE_LOCK")
         database = env.get("AVK_AGENTS_DATABASE_URL", "").strip()
+        signing_key_file = env.get("AVK_AGENTS_SIGNING_KEY_FILE", "").strip()
+        replica = env.get("AVK_AGENTS_REPLICA_ID", "").strip()
         repo = (
             Path(env["AVK_AGENTS_REPO"]).resolve() if env.get("AVK_AGENTS_REPO") else _repo_root()
         )
@@ -253,4 +274,7 @@ class Settings:
             database_url=database or None,
             online_sample_rate=_sample_rate("AVK_AGENTS_ONLINE_SAMPLE_RATE", 1.0),
             online_review_sample_rate=_sample_rate("AVK_AGENTS_ONLINE_REVIEW_SAMPLE_RATE", 0.0),
+            signing_key_file=Path(signing_key_file) if signing_key_file else None,
+            replica_id=replica or None,
+            thread_lease_seconds=_lease_seconds("AVK_AGENTS_THREAD_LEASE_SECONDS", 30.0),
         )

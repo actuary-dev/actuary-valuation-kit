@@ -384,7 +384,7 @@ def _guardrails(settings: Settings, compute_limits: limits.Limits) -> tuple[Tuni
         ),
         _item(
             "Approval signing key",
-            _presence((settings.keys / approvals.KEY_FILE).is_file()),
+            _presence(approvals.key_path(settings).is_file()),
             f"{jobs}/approvals.py#KEY_FILE",
             "Signs and verifies job approval tokens.",
             "12",
