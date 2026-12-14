@@ -81,7 +81,11 @@ def build_review(
     created_at: datetime | None = None,
     online_annotation: bool = False,
 ) -> ReviewRecord:
-    """The record of one review, refused unless the four-eyes and digest checks hold (§8.5)."""
+    """The record of one review, refused unless the four-eyes and digest checks hold (§8.5).
+
+    Only released answers are reviewed, except that `online_annotation` admits a refusal or an
+    insufficient-evidence ending that online evaluation flagged for the annotation queue (§14).
+    """
     if reviewer.role != "reviewer":
         raise ReviewRefused("forbidden", "Only a reviewer can review an answer.")
     if answer is None or answer.answer_id != request.answer_id:

@@ -11,6 +11,10 @@ workspace's review store (`governance.reviews`). Its queue lists, in order:
 
 Recording goes through `governance.reviews.build_review`, which enforces the four-eyes rule
 and the digest check server-side.
+
+`online_queue` lists the answers online evaluation flagged (`service.online`, plan §14) that
+have no current review, oldest first; it includes flagged refusals and insufficient-evidence
+endings, which only appear in `queue` once reviewed.
 """
 
 from __future__ import annotations

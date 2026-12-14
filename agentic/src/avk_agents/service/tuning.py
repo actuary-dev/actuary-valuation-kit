@@ -659,14 +659,14 @@ def _evaluation(settings: Settings) -> tuple[TuningItem, ...]:
                 "Online score sample rate",
                 settings.online_sample_rate,
                 "AVK_AGENTS_ONLINE_SAMPLE_RATE",
-                "Share of outcomes selected for online scoring.",
+                "Share of answers scored online; 0.1 in production.",
                 "14",
             ),
             _item(
                 "Online review sample rate",
                 settings.online_review_sample_rate,
                 "AVK_AGENTS_ONLINE_REVIEW_SAMPLE_RATE",
-                "Independent share sent for actuarial review.",
+                "Share of answers sent to the annotation queue for review, drawn independently.",
                 "14",
             ),
         )

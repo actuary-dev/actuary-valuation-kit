@@ -10,8 +10,10 @@ with what its failure category implies as a first expectation:
 - `wrong_number`, `wrong_driver`, `other`: no expectation can be derived; the comments carry
   the reviewer's note and the answer's stated driver for the person completing the example.
 
-The output is a file for a person to review and complete before copying any example into a
-dataset; it is never written into `evals/datasets/` by this code.
+A rejected refusal or insufficient-evidence ending (reviewable when online evaluation flagged
+it, plan §14) is exported the same way. The output is a file for a person to review and complete
+before copying any example into a dataset; it is never written into `evals/datasets/` by this
+code.
 """
 
 from __future__ import annotations
