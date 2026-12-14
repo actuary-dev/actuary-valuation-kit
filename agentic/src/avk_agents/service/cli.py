@@ -10,6 +10,8 @@
     avk-agents mcp actuarial-data|valuation-engine|methodology-docs [--transport stdio|http]
     avk-agents db init [--grant LOGIN_ROLE ...]
     avk-agents db copy --from-home DIR
+    avk-agents runstore push --from-home DIR
+    avk-agents runstore verify
 
 Settings come from the environment (`Settings.from_env`: `AVK_AGENTS_HOME`, `AVK_AGENTS_REPO`,
 `AVK_AGENTS_ENGINE_LOCK`, `AVK_AGENTS_MODEL_PROVIDER`, ...). `ask` runs the graph in process
@@ -247,6 +249,39 @@ def db(settings: Settings, args: argparse.Namespace) -> int:
     return 0 if ok else 1
 
 
+RUNSTORE_HELP = """Object storage for stored runs (WP22; plan section 12).
+
+Both commands read the bucket from AVK_AGENTS_OBJECT_STORE_URL (s3://bucket/prefix), the
+endpoint from AVK_AGENTS_OBJECT_STORE_ENDPOINT or AWS_ENDPOINT_URL, and credentials from the
+usual S3 variables, which they never print. `push` uploads a local workspace's runs (with
+their captured inputs), derived artefacts and run specs write-once, announces the runs in the
+run manifest when AVK_AGENTS_DATABASE_URL is set, then re-hashes what it pushed. `verify`
+re-hashes everything committed in the bucket. Each exits 1 on any refusal or mismatch."""
+
+
+def runstore(settings: Settings, args: argparse.Namespace) -> int:
+    if not settings.object_store_url:
+        print("AVK_AGENTS_OBJECT_STORE_URL is not set.", file=sys.stderr)
+        return 2
+    from avk_agents.catalog.object_store import describe
+    from avk_agents.catalog.transfer import push_workspace, verify_bucket
+
+    try:
+        if args.runstore_command == "push":
+            report = push_workspace(settings, args.from_home.resolve())
+        else:
+            report = verify_bucket(settings)
+    except Exception as error:  # a client error can quote its request; print the class only
+        print(
+            f"runstore {args.runstore_command} failed against {describe(settings)}: "
+            f"{type(error).__name__}",
+            file=sys.stderr,
+        )
+        return 1
+    print(json.dumps(report.as_dict(), indent=2))
+    return 0 if report.ok else 1
+
+
 # demo, docs, warmup, evals, mcp ----------------------------------------------------------
 
 
@@ -411,6 +446,21 @@ def parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--from-home", type=Path, required=True, metavar="DIR")
 
+    stored = commands.add_parser(
+        "runstore",
+        help="object storage: push a workspace's runs, verify the bucket",
+        description=RUNSTORE_HELP,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    runstore_commands = stored.add_subparsers(dest="runstore_command", required=True)
+    p = runstore_commands.add_parser(
+        "push", help="upload a workspace's runs, artefacts and run specs, then verify them"
+    )
+    p.add_argument("--from-home", type=Path, required=True, metavar="DIR")
+    runstore_commands.add_parser(
+        "verify", help="re-hash every committed run in the bucket against its digests"
+    )
+
     p = commands.add_parser("mcp", help="serve one MCP server")
     p.add_argument("server", choices=SERVERS)
     p.add_argument("--transport", choices=("stdio", "http"), default="stdio")
@@ -468,6 +518,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return warmup(settings, args.product or ())
     if args.command == "db":
         return db(settings, args)
+    if args.command == "runstore":
+        return runstore(settings, args)
     return 2
 
 

@@ -9,7 +9,9 @@ Run it with a user that may create roles and schemas (the database owner). It cr
 - the schema `avk_agents`;
 - the ledger tables, append-only trigger and answers policy (`governance.ledger_postgres.ddl`),
   one per table in `ledger._TABLES`;
-- the job queue tables and grants (`jobs.queue_postgres.ddl`).
+- the job queue tables and grants (`jobs.queue_postgres.ddl`);
+- the run manifest table and grants (`storage.run_manifest.ddl`; WP22), which tells replicas
+  about runs stored in object storage.
 
 The command line also sets up the checkpoint tables (`AsyncPostgresSaver.setup`) after this.
 """
@@ -25,6 +27,8 @@ from avk_agents.jobs.queue_postgres import TABLES as QUEUE_TABLES
 from avk_agents.jobs.queue_postgres import ddl as queue_ddl
 
 from .postgres import APP_ROLE, SCHEMA, close_pools, connect, describe, identifier
+from .run_manifest import TABLE as MANIFEST_TABLE
+from .run_manifest import ddl as manifest_ddl
 
 
 @dataclass(frozen=True)
@@ -36,6 +40,7 @@ class InitReport:
     ledger_tables: tuple[str, ...]
     queue_tables: tuple[str, ...]
     members: tuple[str, ...]  # login roles that may act as `role`
+    manifest_tables: tuple[str, ...] = (MANIFEST_TABLE,)  # WP22: the run manifest
 
 
 def init_database(url: str, *, schema: str = SCHEMA, grant: Sequence[str] = ()) -> InitReport:
@@ -50,7 +55,7 @@ def init_database(url: str, *, schema: str = SCHEMA, grant: Sequence[str] = ()) 
             db.execute(f"CREATE ROLE {role} NOLOGIN NOSUPERUSER NOBYPASSRLS NOINHERIT")
         db.execute(f"CREATE SCHEMA IF NOT EXISTS {s}")
         db.execute(f"GRANT USAGE ON SCHEMA {s} TO {role}")
-        for statement in [*ledger_ddl(schema), *queue_ddl(schema)]:
+        for statement in [*ledger_ddl(schema), *queue_ddl(schema), *manifest_ddl(schema)]:
             db.execute(statement)
         me = db.execute("SELECT current_user AS name").fetchone()
         assert me is not None

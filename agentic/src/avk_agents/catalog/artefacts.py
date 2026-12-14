@@ -14,6 +14,13 @@ Layout under `Settings.artefacts`::
 
 A folder appears only complete: it is built under `.staging` and renamed into place, and
 `approval.json` is created exclusively, so of two approvers exactly one is recorded.
+
+With object storage (WP22; plan section 12) the bucket holds the same layout under
+`artefacts/`, written once: the content first, then `artefact.json` as the commit marker, and
+`approval.json` with a create-only put, so of two replicas' approvers exactly one is recorded
+there too. This folder is then the replica's mirror: an artefact stored by another replica is
+fetched on first use and its id and content digest are checked before it is visible, and an
+approval recorded elsewhere is picked up when the local copy has none.
 """
 
 from __future__ import annotations
@@ -24,10 +31,13 @@ import shutil
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from avk_agents.schemas.engine import ArtefactKind, ArtefactRef
 from avk_agents.schemas.provenance import Frozen, canonical_json, sha256_hex
+
+if TYPE_CHECKING:
+    from avk_agents.catalog.object_store import Bucket
 
 ID_PREFIX = "art_"
 
@@ -47,9 +57,24 @@ def artefact_id_for(body: dict[str, Any]) -> str:
     return ID_PREFIX + sha256_hex(canonical_json(body))[:16]
 
 
+BODY_FIELDS = (
+    "kind",
+    "logical_name",
+    "product",
+    "file_name",
+    "sha256",
+    "rows",
+    "transform",
+    "transform_version",
+    "inputs",
+    "parameters",
+)
+
+
 class ArtefactStore:
-    def __init__(self, root: Path) -> None:
+    def __init__(self, root: Path, bucket: Bucket | None = None) -> None:
         self.root = root.resolve()
+        self.bucket = bucket  # WP22: the bucket this folder mirrors; None for a local store
 
     # Reading -------------------------------------------------------------------------------
 
@@ -60,13 +85,15 @@ class ArtefactStore:
 
     def exists(self, artefact_id: str) -> bool:
         try:
-            return (self.folder(artefact_id) / "artefact.json").is_file()
+            return (self.folder(artefact_id) / "artefact.json").is_file() or self._fetch(
+                artefact_id
+            )
         except ArtefactError:
             return False
 
     def get(self, artefact_id: str) -> ArtefactRef:
         path = self.folder(artefact_id) / "artefact.json"
-        if not path.is_file():
+        if not path.is_file() and not self._fetch(artefact_id):
             raise ArtefactError(f"unknown artefact {artefact_id}")
         ref = ArtefactRef.model_validate_json(path.read_bytes())
         approval = self._approval(artefact_id)
@@ -85,6 +112,12 @@ class ArtefactStore:
         return path
 
     def list(self, product: str | None = None) -> list[ArtefactRef]:
+        if self.bucket is not None:
+            from avk_agents.catalog.object_store import ARTEFACTS
+
+            for name in self.bucket.folders(ARTEFACTS):
+                if name.startswith(ID_PREFIX) and not (self.root / name).is_dir():
+                    self.exists(name)
         if not self.root.is_dir():
             return []
         refs = [
@@ -96,9 +129,74 @@ class ArtefactStore:
 
     def _approval(self, artefact_id: str) -> _Approval | None:
         path = self.folder(artefact_id) / "approval.json"
+        if not path.is_file() and self.bucket is not None:
+            stored = self.bucket.read(self.key(artefact_id, "approval.json"))
+            if stored is not None:
+                _Approval.model_validate_json(stored)  # refuse an unreadable record
+                create_exclusive(path, stored.decode("utf-8").rstrip("\n"))
         if not path.is_file():
             return None
         return _Approval.model_validate_json(path.read_bytes())
+
+    # The bucket (WP22) ------------------------------------------------------------------------
+
+    @staticmethod
+    def key(artefact_id: str, name: str) -> str:
+        from avk_agents.catalog.object_store import ARTEFACTS
+
+        return f"{ARTEFACTS}/{artefact_id}/{name}"
+
+    def _fetch(self, artefact_id: str) -> bool:
+        """Mirror an artefact stored in the bucket, after checking its id and digest."""
+        if self.bucket is None:
+            return False
+        folder = self.folder(artefact_id)
+        data = self.bucket.read(self.key(artefact_id, "artefact.json"))
+        if data is None:
+            return False
+        ref = ArtefactRef.model_validate_json(data)
+        body = ref.model_dump(mode="json", include=set(BODY_FIELDS))
+        if ref.artefact_id != artefact_id or artefact_id_for(body) != artefact_id:
+            raise ArtefactError(f"stored artefact {artefact_id} does not match its id; refused")
+        if Path(ref.file_name).name != ref.file_name or not ref.file_name:
+            raise ArtefactError(f"stored artefact {artefact_id} names an unsafe file")
+        staging = self.root / ".staging" / uuid.uuid4().hex
+        staging.mkdir(parents=True)
+        try:
+            for _ in range(3):
+                got = self.bucket.download(
+                    self.key(artefact_id, ref.file_name), staging / ref.file_name
+                )
+                if got == ref.sha256:
+                    break
+            else:
+                raise ArtefactError(f"stored artefact {artefact_id} failed verification; refused")
+            (staging / "artefact.json").write_bytes(data)
+            try:
+                os.replace(staging, folder)
+            except OSError:
+                if not (folder / "artefact.json").is_file():
+                    raise
+        finally:
+            shutil.rmtree(staging, ignore_errors=True)
+        return True
+
+    def publish(self, artefact_id: str) -> None:
+        """Store a local artefact in the bucket write-once: content, marker, then approval."""
+        if self.bucket is None:
+            return
+        from avk_agents.catalog.object_store import ObjectConflict, put_once
+
+        folder = self.folder(artefact_id)
+        ref = ArtefactRef.model_validate_json((folder / "artefact.json").read_bytes())
+        try:
+            put_once(self.bucket, self.key(artefact_id, ref.file_name), folder / ref.file_name)
+            put_once(self.bucket, self.key(artefact_id, "artefact.json"), folder / "artefact.json")
+        except ObjectConflict as error:
+            raise ArtefactError(f"artefact {artefact_id}: {error}") from error
+        approval = folder / "approval.json"
+        if approval.is_file():
+            self.bucket.create(self.key(artefact_id, "approval.json"), approval)
 
     # Writing -------------------------------------------------------------------------------
 
@@ -153,6 +251,7 @@ class ArtefactStore:
                     raise
         finally:
             shutil.rmtree(staging, ignore_errors=True)
+        self.publish(artefact_id)
         return self.get(artefact_id)
 
     def approve(self, artefact_id: str, *, by: str, role: str) -> ArtefactRef:
@@ -163,7 +262,13 @@ class ArtefactStore:
         record = _Approval(
             approved_by=by, role=role, approved_at=datetime.now(UTC), sha256=ref.sha256
         )
-        create_exclusive(self.folder(artefact_id) / "approval.json", record.model_dump_json())
+        text = record.model_dump_json()
+        if self.bucket is not None:
+            # The bucket decides between replicas: a create-only put keeps the first approval.
+            data = (text + "\n").encode("utf-8")
+            if not self.bucket.create(self.key(artefact_id, "approval.json"), data):
+                return self.get(artefact_id)  # approved elsewhere: mirrored by `_approval`
+        create_exclusive(self.folder(artefact_id) / "approval.json", text)
         return self.get(artefact_id)
 
 

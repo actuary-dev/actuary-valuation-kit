@@ -41,6 +41,14 @@ postgres = [
     "langgraph-checkpoint-postgres>=3.2,<3.3",
     "psycopg[binary,pool]>=3.2,<4",
 ]
+# Plan section 12, production column (WP22): the run store, artefacts and run specs on
+# S3-compatible object storage (`AVK_AGENTS_OBJECT_STORE_URL`). obstore is one compiled wheel
+# with no Python dependencies, ships its own type hints, sends `If-None-Match: *` for a
+# create-only put, and has an in-memory store with the same semantics for the contract suite.
+# Imported lazily; the default install needs none of it.
+objectstore = [
+    "obstore>=0.12.1,<0.13",
+]
 
 [project.scripts]
 avk-agents = "avk_agents.service.cli:main"
@@ -59,6 +67,8 @@ dev = [
     # The `postgres` extra, so mypy and the opt-in Postgres tests see it in development.
     "langgraph-checkpoint-postgres>=3.2,<3.3",
     "psycopg[binary,pool]>=3.2,<4",
+    # The `objectstore` extra, for mypy and the run-store contract suite in development.
+    "obstore>=0.12.1,<0.13",
 ]
 
 [tool.uv.sources]
@@ -70,12 +80,13 @@ module-name = "avk_agents"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = '-m "not engine and not live_model and not postgres"'
+addopts = '-m "not engine and not live_model and not postgres and not objectstore"'
 markers = [
     "engine: runs the engine through avk.api (needs a warm AVK_CACHE_DIR to be quick)",
     "integration: spawns MCP servers over stdio or runs the whole graph",
     "live_model: calls a real model API (needs ANTHROPIC_API_KEY); never run in CI",
     "postgres: needs a disposable Postgres database at AVK_AGENTS_TEST_POSTGRES_URL",
+    "objectstore: needs a disposable S3 bucket at AVK_AGENTS_TEST_OBJECT_STORE_URL (MinIO)",
 ]
 
 [tool.ruff]
@@ -123,6 +134,8 @@ forbidden_modules = [
     "avk_agents.governance.ledger_postgres",
     "avk_agents.storage.bootstrap",
     "avk_agents.storage.copy",
+    "avk_agents.storage.run_manifest",
+    "obstore",
     "duckdb",
     "sqlglot",
 ]
@@ -150,6 +163,14 @@ name = "Storage never imports the graph, the service or the evaluation suite"
 type = "forbidden"
 source_modules = ["avk_agents.storage"]
 forbidden_modules = ["avk_agents.agents", "avk_agents.service", "avk_agents.evals"]
+
+[[tool.importlinter.contracts]]
+name = "Only the object-store adapter imports the S3 client"
+type = "forbidden"
+source_modules = ["avk_agents"]
+forbidden_modules = ["obstore"]
+allow_indirect_imports = true  # through catalog.object_store, which every store uses
+ignore_imports = ["avk_agents.catalog.object_store -> obstore"]
 
 [[tool.importlinter.contracts]]
 name = "MCP servers are independent of each other"

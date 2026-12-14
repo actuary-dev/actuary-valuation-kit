@@ -7,10 +7,17 @@ data: `rebuild` recreates it from the run store at any time.
 Reads go through `connect_readonly`, which opens the file read-only with one thread, allows
 exactly the stored Parquet files, then disables all other file and network access and locks
 the configuration, so a query can neither write (COPY is refused) nor reach another file.
+
+With object storage (WP22; plan section 12, "DuckDB per MCP replica over a read-only Parquet
+mirror; refreshed on ingest") each replica's catalogue covers its own mirror. `ensure` fetches
+and registers a run committed elsewhere before a tool answers about it, and `refresh` mirrors
+and registers every newly committed run (on a manifest notification, `catalog.refresh`).
+Without a bucket both do nothing.
 """
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
@@ -55,6 +62,7 @@ CREATE TABLE IF NOT EXISTS run_columns (
     tolerance_class VARCHAR
 );
 """
+log = logging.getLogger(__name__)
 METADATA = (
     "run_columns",
     "run_tables",
@@ -90,6 +98,55 @@ class Catalog:
     def __init__(self, store: RunStore) -> None:
         self.store = store
         self.path = store.catalog_path
+        self._known: set[str] = set()  # runs confirmed registered (WP22 `ensure`)
+
+    # Mirror refresh (WP22) -------------------------------------------------------------------
+
+    def registered(self) -> set[str]:
+        """The run ids the catalogue holds."""
+        if not self.path.is_file():
+            return set()
+        with self._writer() as connection:
+            rows = connection.execute("SELECT run_id FROM runs").fetchall()
+        return {str(row[0]) for row in rows}
+
+    def ensure(self, run_id: str) -> None:
+        """Register a run committed by another replica before answering about it.
+
+        Fetches it (verified) into the mirror when needed. Without a bucket it does nothing:
+        a local store registers every run it ingests."""
+        if self.store.remote is None:
+            return
+        if run_id in self._known and self.path.is_file():
+            return
+        if not self.path.is_file():
+            self._known.clear()  # the mirror was deleted: every run is fetched again
+        if self.path.is_file() and run_id in self.registered():
+            self._known.add(run_id)
+            return
+        if self.store.exists(run_id):
+            self.register(run_id)
+            self._known.add(run_id)
+
+    def refresh(self) -> list[str]:
+        """Mirror every newly committed run and register what the catalogue lacks; the runs
+        registered. A run that fails verification is logged and left out."""
+        if self.store.remote is None:
+            return []
+        self.store.sync()
+        held = self.registered()
+        added = []
+        for run_id in self.store.run_ids():
+            if run_id in held:
+                continue
+            try:
+                self.register(run_id)
+            except CatalogError as error:
+                log.warning("run %s is not catalogued: %s", run_id, error)
+                continue
+            added.append(run_id)
+        self._known |= held | set(added)
+        return added
 
     # Writing (one writer at a time; DuckDB locks the file) ---------------------------------
 
@@ -117,6 +174,7 @@ class Catalog:
 
     def rebuild(self) -> None:
         """Recreate the catalogue from the run store."""
+        self._known.clear()
         self.path.unlink(missing_ok=True)
         Path(str(self.path) + ".wal").unlink(missing_ok=True)
         for run_id in self.store.run_ids():

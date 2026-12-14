@@ -40,10 +40,16 @@ from avk_agents.analytics import attribution as _attribution  # noqa: F401  (reg
 from avk_agents.analytics.attribution import rank_drivers
 from avk_agents.analytics.evidence import derive
 from avk_agents.analytics.parity_bridge import reproduces
-from avk_agents.catalog.artefacts import ArtefactStore
-from avk_agents.catalog.duckdb_catalog import Catalog
+from avk_agents.catalog.duckdb_catalog import CatalogError
 from avk_agents.catalog.engine_build import EngineBuild
-from avk_agents.catalog.run_store import RunStore, RunStoreError
+from avk_agents.catalog.run_specs import RunSpecError
+from avk_agents.catalog.run_store import RunStoreError
+from avk_agents.catalog.stores import (
+    open_artefact_store,
+    open_catalog,
+    open_run_store,
+    open_spec_store,
+)
 from avk_agents.catalog.templates import TemplateRegistry
 from avk_agents.config import Settings
 from avk_agents.governance.pseudonymise import pseudonymise
@@ -179,15 +185,17 @@ class ValuationEngineService:
         self.cold_products = cold_products or (
             lambda products: warmup.cold_products(self.settings, products)
         )
-        self.store = RunStore(settings.runstore)
-        self.catalog = Catalog(self.store)
+        # WP22: with object storage these mirror the bucket (catalog.stores); else the workspace.
+        self.store = open_run_store(settings)
+        self.catalog = open_catalog(settings, self.store)
         self.templates = TemplateRegistry(settings.templates)
-        self.artefacts = ArtefactStore(settings.artefacts)
+        self.artefacts = open_artefact_store(settings)
         self.capability_matrix: CapabilityMatrix = capability_matrix.load()
         self.builder = SpecBuilder(self.templates, self.artefacts, self.capability_matrix)
         self.queue = queue or open_queue(settings)
         self.evidence = EvidenceCache(settings.home / "engine-evidence.sqlite")
         self.specs = settings.home / "run-specs"
+        self.spec_store = open_spec_store(settings)  # WP22: run files stored with the runs
 
     # Collaborators --------------------------------------------------------------------------
 
@@ -379,6 +387,13 @@ class ValuationEngineService:
         violations: list[str] = []
         checks: list[str] = []
         code: ErrorCode | None = None
+        for made in materialised:
+            try:
+                self.spec_store.publish(made.run_id, made.path)
+            except RunSpecError as error:
+                violations.append(str(error))
+            except OSError as error:
+                violations.append(f"the run file could not be stored: {type(error).__name__}")
         for run_id, (planned, made) in unique.items():
             if self.store.exists(run_id):
                 checks.append(f"{planned.label}: stored run {run_id} (no check needed)")
@@ -753,8 +768,13 @@ class ValuationEngineService:
         """A stored engine run's reference."""
         try:
             ref = self.store.ref(run_id)
+            self.catalog.ensure(run_id)  # WP22: a run stored by another replica
         except RunStoreError:
             return self._error("get_run", "not_found", f"unknown run {run_id}")
+        except (CatalogError, OSError) as error:
+            return self._error(
+                "get_run", "unavailable", f"run {run_id} could not be read: {type(error).__name__}"
+            )
         if isinstance(ref, SavedRunRef):
             return self._error(
                 "get_run", "not_found", f"{run_id} is a saved reference; use actuarial-data"

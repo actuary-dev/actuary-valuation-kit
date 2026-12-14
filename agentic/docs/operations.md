@@ -386,6 +386,140 @@ Take the workspace snapshot described above and a `pg_dump` of the database at t
 with the service stopped. After a restore, check the chains with
 `PostgresLedger(url).verify_chain()` and reopen a thread as for a file workspace.
 
+## Storing runs in object storage
+
+Stored results are the audit trail: once a run is stored it never changes. A team deployment
+keeps them in an S3-compatible bucket, written once, so that one engine worker can ingest a
+run and every data-server and engine-server replica can read it (plan section 12). The bucket
+holds the stored runs (Parquet, the original CSV files and `run_record.json`, with their
+digests), the run inputs captured at ingest, the derived artefacts and their approvals, and the
+run specs (the run files the engine executed), so any replica can reproduce and audit a run.
+Templates, keys, approvals, the documentation index and the governance records stay in the
+workspace.
+
+One setting selects it: `AVK_AGENTS_OBJECT_STORE_URL=s3://<bucket>/<prefix>`. Unset, everything
+stays in the workspace folders and nothing changes.
+
+Use a store that supports object lock and conditional writes (`If-None-Match: *`). Suitable
+production choices are AWS S3 with object lock, MinIO AIStor, and Ceph RGW (Reef or later, with
+object lock enabled on the bucket). The official community `minio/minio` image is no longer
+published, so no MinIO image is pinned in this repository.
+
+1. Install the extra: `uv sync --locked --extra objectstore` (the Compose override below builds
+   it into the worker image).
+2. Create the bucket with **object lock**, which also turns on versioning; object lock can only
+   be enabled when the bucket is created. Give it a default retention: **compliance** mode if no
+   one, not even an administrator, may remove a stored result before the retention period ends;
+   **governance** mode if administrators holding the bypass permission may. For example, on AWS:
+
+   ```sh
+   aws s3api create-bucket --bucket <bucket> --object-lock-enabled-for-bucket
+   aws s3api put-object-lock-configuration --bucket <bucket> --object-lock-configuration \
+     '{"ObjectLockEnabled":"Enabled","Rule":{"DefaultRetention":{"Mode":"COMPLIANCE","Years":7}}}'
+   ```
+
+   With MinIO: `mc mb --with-lock <alias>/<bucket>` and
+   `mc retention set --default COMPLIANCE 7y <alias>/<bucket>`. Choose the retention period your
+   record-keeping policy requires.
+3. Grant the service's credentials `s3:GetObject`, `s3:PutObject` and `s3:ListBucket` on the
+   bucket and nothing else: the agent layer never deletes, and every write it makes is a
+   create-only put.
+4. Set the endpoint and credentials with the usual S3 variables: `AWS_ACCESS_KEY_ID`,
+   `AWS_SECRET_ACCESS_KEY` (or the platform's workload identity), `AWS_REGION`, and for a
+   non-AWS endpoint `AVK_AGENTS_OBJECT_STORE_ENDPOINT` or `AWS_ENDPOINT_URL`. Commands show the
+   bucket as `s3://<bucket>/<prefix> at <endpoint> (credentials set)`; the credentials never
+   appear in logs, traces or command output. Keep them in the secret store.
+5. With Postgres (`AVK_AGENTS_DATABASE_URL`), run `avk-agents db init` again: it adds the run
+   manifest table that tells replicas about new runs.
+
+**Write once.** A run is uploaded under its content-addressed id, every object with
+`If-None-Match: *`, and its `run_ref.json` last: a run without that commit marker does not exist
+to readers. Ingesting a run that is already stored with the same digests changes nothing; the
+same run id with other content is refused with an error that says so. Every upload also carries
+its SHA-256, which the server checks. If an upload stops before the marker (a worker killed
+mid-upload), retrying the same ingest completes it. If the refused content is an abandoned upload
+of *other* files for the same run id, the run cannot be stored until those objects are
+removed, which governance mode lets an administrator do with the bypass permission.
+
+**Each replica reads a mirror.** The catalogue stays DuckDB over local Parquet. Each replica
+keeps a mirror of the runs it has used under its own `AVK_AGENTS_HOME` (`runstore/`,
+`artefacts/`, `run-specs/`). A run is fetched the first time a tool names it, and every file is
+checked against the run's `files.json` (and the metadata against the run manifest) before the
+run becomes visible; a corrupted download is retried and finally refused. Mirrors are caches:
+deleting one is always safe, and the next use fetches the runs again and rebuilds the
+catalogue. The evidence caches (`evidence-cache.duckdb` and `engine-evidence.sqlite`, with
+`evidence-tables/`) also stay per replica. They are derived data: a tool call recomputes an
+item from the mirror under the same content-addressed evidence id. An evidence id is cached only
+on the replica that computed it, so route one thread's tool calls to one data-server replica
+(sticky sessions) or expect it to be recomputed. Replicas use one home path, as the container
+images do, because a run file names its inputs by path.
+
+**Refreshed on ingest.** With `AVK_AGENTS_DATABASE_URL` set, the writer adds the run to the run
+manifest after its marker, and every replica's catalogue listens for that notification and
+fetches and registers the run within a second or two. Without Postgres, replicas list the
+bucket's commit markers every `AVK_AGENTS_OBJECT_STORE_REFRESH_SECONDS` (default 60, at least
+30). Either way, a tool that names a run this replica has not seen fetches it first.
+
+### Move a workspace into object storage
+
+```sh
+uv run avk-agents runstore push --from-home /path/to/workspace
+```
+
+The command uploads the workspace's stored runs with their captured inputs, its derived
+artefacts with their approvals, and its run specs, with the write-once rules above. A run whose
+local copy fails its own verification is not pushed. It then re-hashes everything it pushed in
+the bucket and prints a summary as JSON. A repeated or interrupted push continues where it
+stopped. It exits 1 on any refusal or mismatch. With Postgres configured, each pushed run is
+also recorded in the run manifest. The source workspace is only read.
+
+### Check the bucket
+
+```sh
+uv run avk-agents runstore verify
+```
+
+Re-hashes every committed run in the bucket against its `files.json` (and the run manifest,
+when Postgres is configured), every captured input against its recorded digest, and every
+derived artefact against its id. It exits 1 on any mismatch. Run it after a restore and on a
+schedule.
+
+### Run in Compose with object storage
+
+The override `agentic/docker/compose.objectstore.yaml` adds an S3 server, a one-shot container
+that creates the bucket with object lock, versioning and a 30-day default retention in governance
+mode, and the settings for the service, the worker and the MCP servers. The override pins no
+server image: set `AVK_S3_IMAGE` to a MinIO-compatible server image and `AVK_S3_CLIENT_IMAGE` to
+an image with the MinIO client `mc`, both from your registry and pinned by digest, for example
+MinIO AIStor. Supply the password from the environment. Compose refuses to start until all three
+are set.
+
+```sh
+export AVK_S3_IMAGE=<registry>/<server image>@sha256:<digest>
+export AVK_S3_CLIENT_IMAGE=<registry>/<mc image>@sha256:<digest>
+export AVK_S3_PASSWORD=<a generated secret>
+docker compose -f agentic/docker/compose.yaml -f agentic/docker/compose.objectstore.yaml up -d worker
+```
+
+To keep the run manifest in Postgres as well, add `-f agentic/docker/compose.postgres.yaml` before
+the object-store override, set `AVK_POSTGRES_PASSWORD`, and build both extras with
+`export AVK_EXTRAS="postgres objectstore"`. Against AWS S3 or Ceph RGW, skip the override and set
+the variables of its `x-objectstore` block on each service instead.
+
+### Test against a bucket
+
+The contract suite (`tests/runstore`) always runs on the local folder and an in-process bucket.
+The `objectstore` marker runs it against a real S3-compatible store: AWS S3, MinIO AIStor or
+Ceph RGW. Use a disposable bucket created with object lock. Tests write under a fresh prefix and
+never delete, so throw the bucket away afterwards.
+
+```sh
+export AVK_AGENTS_TEST_OBJECT_STORE_URL=s3://<test bucket>
+export AVK_AGENTS_TEST_OBJECT_STORE_ENDPOINT=<endpoint, unless AWS>
+export AWS_ACCESS_KEY_ID=<key> AWS_SECRET_ACCESS_KEY=<secret>
+uv run pytest -m objectstore           # add AVK_AGENTS_TEST_POSTGRES_URL and -m "objectstore or postgres"
+```
+
 ## Inspect traces
 
 Start with the console's thread events, audit checks and evidence drawer. Follow a figure's

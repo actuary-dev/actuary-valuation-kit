@@ -26,8 +26,11 @@ def code_default_tuning(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture(autouse=True)
 def file_storage(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Tests use the file stores unless they ask for Postgres (`tests/storage`, WP18)."""
+    """Tests use the file stores unless they ask for Postgres (`tests/storage`, WP18) or object
+    storage (`tests/runstore`, WP22)."""
     monkeypatch.delenv("AVK_AGENTS_DATABASE_URL", raising=False)
+    monkeypatch.delenv("AVK_AGENTS_OBJECT_STORE_URL", raising=False)
+    monkeypatch.delenv("AVK_AGENTS_OBJECT_STORE_ENDPOINT", raising=False)
 
 
 @dataclass(frozen=True)

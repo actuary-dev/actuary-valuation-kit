@@ -10,31 +10,47 @@ Layout under the store root::
 
 A run folder appears only complete: ingestion builds it under .staging and renames it into
 place. Nothing in runs/ is modified afterwards; the same run identity ingested again returns
-the stored run.
+the stored run. Committing a run that is already stored is a no-op when every digest in
+files.json is the same, and is refused with `RunStoreConflict` otherwise.
+
+With object storage (WP22, `catalog.remote_runs`), the bucket is the store and this folder is
+the replica's mirror of it: `commit` uploads the run write-once before it appears here, and a
+run committed by another replica is fetched, verified, on first use (`exists`, `ref`,
+`files`) or by `sync`. `run_ids` lists the mirror.
 """
 
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 import shutil
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from pydantic import TypeAdapter
 
 from avk_agents.schemas.catalog import RunFiles, StoredTable
 from avk_agents.schemas.provenance import RunRef, SavedRunRef
 
+if TYPE_CHECKING:
+    from avk_agents.catalog.remote_runs import RemoteRuns
+
 AnyRunRef = RunRef | SavedRunRef
 _REF: TypeAdapter[AnyRunRef] = TypeAdapter(AnyRunRef)
 CHUNK = 1 << 20
+_log = logging.getLogger(__name__)
 
 
 class RunStoreError(RuntimeError):
     pass
+
+
+class RunStoreConflict(RunStoreError):
+    """A run id is stored with other content: a stored run never changes (WP22)."""
 
 
 def file_sha256(path: Path) -> str:
@@ -46,11 +62,12 @@ def file_sha256(path: Path) -> str:
 
 
 class RunStore:
-    def __init__(self, root: Path) -> None:
+    def __init__(self, root: Path, remote: RemoteRuns | None = None) -> None:
         self.root = root.resolve()
         self.runs = self.root / "runs"
         self.artefacts = self.root / "artefacts"
         self.catalog_path = self.root / "catalog.duckdb"
+        self.remote = remote  # WP22: the bucket this folder mirrors; None for a local store
 
     # Reading -------------------------------------------------------------------------------
 
@@ -58,16 +75,48 @@ class RunStore:
         return self.runs / run_id
 
     def exists(self, run_id: str) -> bool:
-        return (self.run_dir(run_id) / "run_ref.json").is_file()
+        if (self.run_dir(run_id) / "run_ref.json").is_file():
+            return True
+        return self._fetch(run_id)
+
+    def _fetch(self, run_id: str) -> bool:
+        """Mirror a run committed to the bucket (verified); False when it is not committed."""
+        from avk_agents.catalog.object_store import is_run_id
+        from avk_agents.catalog.remote_runs import RemoteRunError
+
+        if self.remote is None or not is_run_id(run_id):
+            return False
+        try:
+            return self.remote.fetch(run_id, self.runs)
+        except RemoteRunError as error:
+            raise RunStoreError(str(error)) from error
 
     def ref(self, run_id: str) -> AnyRunRef:
         path = self.run_dir(run_id) / "run_ref.json"
-        if not path.is_file():
+        if not path.is_file() and not self._fetch(run_id):
             raise RunStoreError(f"unknown run {run_id}")
         return _REF.validate_json(path.read_bytes())
 
     def files(self, run_id: str) -> RunFiles:
-        return RunFiles.model_validate_json((self.run_dir(run_id) / "files.json").read_bytes())
+        path = self.run_dir(run_id) / "files.json"
+        if not path.is_file():
+            self._fetch(run_id)
+        return RunFiles.model_validate_json(path.read_bytes())
+
+    def sync(self) -> list[str]:
+        """Mirror every run committed to the bucket and missing here; the runs fetched.
+
+        A run that fails verification is logged and skipped (it stays invisible here)."""
+        if self.remote is None:
+            return []
+        fetched = []
+        for run_id in self.remote.run_ids(known=self.run_ids()):
+            try:
+                if self._fetch(run_id):
+                    fetched.append(run_id)
+            except RunStoreError as error:
+                _log.warning("run %s is not mirrored: %s", run_id, error)
+        return fetched
 
     def run_ids(self) -> list[str]:
         if not self.runs.is_dir():
@@ -112,7 +161,17 @@ class RunStore:
             target.parent.mkdir(parents=True, exist_ok=True)
             partial = target.with_name(f".{uuid.uuid4().hex}.partial")
             shutil.copyfile(source, partial)
-            os.replace(partial, target)
+            try:
+                os.replace(partial, target)
+            except OSError:
+                # Windows refuses to replace a file another worker holds open; that worker
+                # captured the same digest first, so the stored copy is the same content.
+                if not target.is_file():
+                    raise
+            finally:
+                partial.unlink(missing_ok=True)
+        if self.remote is not None:
+            self.remote.put_input(relative, target)
         return relative
 
     @contextmanager
@@ -124,10 +183,43 @@ class RunStore:
         finally:
             shutil.rmtree(folder, ignore_errors=True)
 
-    def commit(self, staged: Path, run_id: str) -> None:
-        """Move a complete staged run into place; an existing run is never replaced."""
+    def commit(self, staged: Path, run_id: str) -> bool:
+        """Move a complete staged run into place; True if this call stored it.
+
+        An existing run is never replaced: the same digests make the commit a no-op (the
+        staged copy is discarded), other digests raise `RunStoreConflict`. With a bucket the
+        run is uploaded write-once first (its marker last), then mirrored here."""
         target = self.run_dir(run_id)
-        if target.exists():
-            raise RunStoreError(f"run {run_id} already exists")
+        if self.remote is not None:
+            from avk_agents.catalog.remote_runs import RemoteRunError
+
+            try:
+                committed = self.remote.commit(staged, run_id)
+            except RemoteRunError as error:
+                raise RunStoreConflict(str(error)) from error
+            if not committed:
+                self._fetch(run_id)  # the mirror holds what the bucket holds
+                return False
+        elif (target / "run_ref.json").is_file():
+            return self._unchanged(staged, run_id)
         target.parent.mkdir(parents=True, exist_ok=True)
-        os.replace(staged, target)
+        try:
+            os.replace(staged, target)
+        except OSError:
+            if not (target / "run_ref.json").is_file():
+                raise
+            if self.remote is None:  # a concurrent local commit of the same run won
+                return self._unchanged(staged, run_id)
+            # Committed to the bucket by this call; a reader mirrored it first.
+        return True
+
+    def _unchanged(self, staged: Path, run_id: str) -> bool:
+        from avk_agents.catalog.remote_runs import payload
+
+        mine = RunFiles.model_validate_json((staged / "files.json").read_bytes())
+        if payload(self.files(run_id)) != payload(mine):
+            raise RunStoreConflict(
+                f"run {run_id} is already stored with other content; refused (a stored run "
+                "never changes)"
+            )
+        return False

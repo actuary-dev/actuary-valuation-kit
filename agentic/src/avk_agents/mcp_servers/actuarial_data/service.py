@@ -19,6 +19,7 @@ from avk_agents.catalog.duckdb_catalog import Catalog, CatalogError
 from avk_agents.catalog.evidence_cache import EvidenceCache
 from avk_agents.catalog.measures import Resolver
 from avk_agents.catalog.run_store import AnyRunRef, RunStore, RunStoreError, file_sha256
+from avk_agents.catalog.stores import open_catalog
 from avk_agents.config import Settings
 from avk_agents.governance.redaction import (
     contains_private_data,
@@ -167,8 +168,11 @@ class ActuarialDataService:
         # HTTP deployments (WP19): the principal comes from a token; whole-run results are
         # withheld from a caller restricted to legal entities (runs carry no entity coverage).
         self.enforce_run_entitlements = enforce_run_entitlements
+        # WP22: without an injected store, the factory's (a bucket mirror when configured).
         self.catalog = catalog or (
-            resolver.catalog if resolver else Catalog(store or RunStore(settings.runstore))
+            resolver.catalog
+            if resolver
+            else (Catalog(store) if store is not None else open_catalog(settings))
         )
         self.store = self.catalog.store
         self.resolver = resolver or Resolver(self.catalog)
@@ -187,6 +191,7 @@ class ActuarialDataService:
     def _run(self, run_id: str) -> AnyRunRef:
         if not _RUN_ID.fullmatch(run_id):
             raise KeyError("Unknown run")
+        self.catalog.ensure(run_id)  # WP22: a run stored by another replica is fetched first
         ref = self.store.ref(run_id)
         if not self._visible(ref.products):
             raise Rejected("not_entitled", "The run is outside your product entitlements")

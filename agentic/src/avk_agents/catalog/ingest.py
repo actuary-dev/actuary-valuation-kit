@@ -363,8 +363,12 @@ def ingest_run(
         _write_entry(
             staged, ref, RunFiles(run_id=run_id, kind="engine_run", files=files, tables=tables)
         )
-        store.commit(staged, run_id)
+        stored = store.commit(staged, run_id)
     (catalog or Catalog(store)).register(run_id)
+    if not stored:  # committed meanwhile with the same digests (WP22): the first ref stands
+        existing = store.ref(run_id)
+        assert isinstance(existing, RunRef)
+        return existing
     return ref
 
 
@@ -433,8 +437,12 @@ def ingest_saved(
         _write_entry(
             staged, ref, RunFiles(run_id=run_id, kind="saved_reference", files=files, tables=tables)
         )
-        store.commit(staged, run_id)
+        stored = store.commit(staged, run_id)
     (catalog or Catalog(store)).register(run_id)
+    if not stored:  # committed meanwhile with the same digests (WP22): the first ref stands
+        existing = store.ref(run_id)
+        assert isinstance(existing, SavedRunRef)
+        return existing
     return ref
 
 

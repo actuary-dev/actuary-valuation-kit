@@ -120,13 +120,19 @@ def ingest_engine_result(
             json.dumps(dict(lineage or {}), indent=2, sort_keys=True, default=str) + "\n",
             encoding="utf-8",
         )
-        store.commit(staged, run_id)
+        stored = store.commit(staged, run_id)
     catalog.register(run_id)
+    if not stored:  # another worker committed the same digests first (WP22): its ref stands
+        existing = store.ref(run_id)
+        assert isinstance(existing, RunRef)
+        return existing
     return ref
 
 
 def lineage(store: RunStore, run_id: str) -> dict[str, Any]:
     path = store.run_dir(run_id) / "lineage.json"
+    if not path.is_file() and store.remote is not None:
+        store.exists(run_id)  # mirror a run stored by another replica (WP22)
     if not path.is_file():
         return {}
     data: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))

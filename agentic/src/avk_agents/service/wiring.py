@@ -445,13 +445,13 @@ class Wiring:
 
     def _start_worker(self) -> Any:
         from avk_agents.catalog.duckdb_catalog import Catalog
-        from avk_agents.catalog.run_store import RunStore
+        from avk_agents.catalog.stores import open_run_store
         from avk_agents.jobs.queue import open_queue
         from avk_agents.jobs.worker import EngineWorker
         from avk_agents.mcp_servers.valuation_engine.service import ValuationEngineService
 
         engine = ValuationEngineService(self.settings, self.settings.principal)
-        store = RunStore(self.settings.runstore)
+        store = open_run_store(self.settings)  # WP22: a bucket mirror when configured
         worker = EngineWorker(
             self.settings,
             queue=open_queue(self.settings),
@@ -459,6 +459,8 @@ class Wiring:
             catalog=Catalog(store),
             engine=engine.engine,
             limits=engine.limits,
+            specs=engine.spec_store,
+            artefacts=engine.artefacts,
         )
         worker.start()
         return worker
