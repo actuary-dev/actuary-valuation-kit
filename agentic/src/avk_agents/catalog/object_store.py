@@ -36,7 +36,7 @@ from typing import TYPE_CHECKING, Literal
 from urllib.parse import urlsplit, urlunsplit
 
 if TYPE_CHECKING:
-    from obstore.store import ObjectStore
+    from obstore.store import ClientConfig, ObjectStore, S3Config
 
     from avk_agents.config import Settings
 
@@ -287,7 +287,7 @@ def open_bucket(settings: Settings) -> Bucket | None:
 
 
 def _s3_bucket(url: str, endpoint: str | None, description: str) -> Bucket:
-    from obstore.store import ClientConfig, S3Config, S3Store
+    from obstore.store import S3Store  # its config types exist for type checking only
 
     bucket, prefix = location(url)
     config: S3Config = {}
