@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import logging
-from typing import get_type_hints
+from collections.abc import Callable, Sequence
+from typing import Any, get_type_hints
 
 import duckdb
 from fastmcp import FastMCP
+from fastmcp.server.http import StarletteWithLifespan
 from mcp.types import ToolAnnotations
 from pydantic import TypeAdapter
 
 from avk_agents.config import Settings
+from avk_agents.mcp_servers.http import http_app, run_http, scoped_tools, server_args
 from avk_agents.schemas.tools import Principal
 
 from .indexer import DocsIndexError, resolve_commit
@@ -30,17 +33,14 @@ def build_server(
     principal: Principal | None = None,
     *,
     service: MethodologyDocsService | None = None,
+    bind: Callable[[Callable[..., Any]], Callable[..., Any]] | None = None,
 ) -> FastMCP:
     """Expose the eight tools in interfaces §4.3 (`service`: an existing service instance)."""
     if service is None:
-        try:
-            default_commit = resolve_commit(settings.repo_root)
-        except DocsIndexError:
-            default_commit = None
         service = MethodologyDocsService(
             settings,
             principal or settings.principal,
-            default_commit=default_commit,
+            default_commit=_default_commit(settings),
         )
     server = FastMCP(
         "methodology-docs",
@@ -51,7 +51,11 @@ def build_server(
         service.get_run_settings_explained,
         service.get_governance_record,
     ):
-        server.tool(list_tool, annotations=_ANNOTATIONS, meta={"version": "1.0.0"})
+        server.tool(
+            bind(list_tool) if bind else list_tool,
+            annotations=_ANNOTATIONS,
+            meta={"version": "1.0.0"},
+        )
     for tool in (
         service.get_section,
         service.get_passage,
@@ -63,12 +67,41 @@ def build_server(
         # object results and ToolError pass through without a transport envelope.
         schema = TypeAdapter(get_type_hints(tool)["return"]).json_schema(mode="serialization")
         schema["type"] = "object"
-        server.tool(tool, annotations=_ANNOTATIONS, output_schema=schema, meta={"version": "1.0.0"})
+        server.tool(
+            bind(tool) if bind else tool,
+            annotations=_ANNOTATIONS,
+            output_schema=schema,
+            meta={"version": "1.0.0"},
+        )
     return server
 
 
-def main() -> None:
-    """Prepare the current snapshot and serve read-only MCP tools over stdio (§6.3)."""
+def _default_commit(settings: Settings) -> str | None:
+    try:
+        return resolve_commit(settings.repo_root)
+    except DocsIndexError:
+        return None
+
+
+def build_http_app(
+    settings: Settings, *, path: str = "/mcp", resource: str | None = None
+) -> StarletteWithLifespan:
+    """Serve methodology-docs as an HTTP resource server (plan sections 6.0 and 12)."""
+    commit = _default_commit(settings)
+
+    def service(principal: Principal) -> MethodologyDocsService:
+        return MethodologyDocsService(
+            settings.with_principal(principal), principal, default_commit=commit
+        )
+
+    bound = scoped_tools("docs", service)
+    server = build_server(settings, service=service(settings.principal), bind=bound)
+    return http_app(server, settings, "docs", path, resource)
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    """Prepare the current snapshot and serve methodology-docs (plan sections 6.3 and 12)."""
+    args = server_args("avk-docs-mcp", "docs", argv)
     settings = Settings.from_env()
     try:
         build_index(settings)
@@ -76,7 +109,10 @@ def main() -> None:
         logging.getLogger(__name__).warning(
             "The current methodology snapshot could not be indexed."
         )
-    build_server(settings).run(transport="stdio", show_banner=False)
+    if args.transport == "http":
+        run_http(args, build_http_app, settings)
+    else:
+        build_server(settings).run(transport="stdio", show_banner=False)
 
 
 if __name__ == "__main__":

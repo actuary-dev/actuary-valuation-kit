@@ -12,15 +12,17 @@ engine lock.
 from __future__ import annotations
 
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any, get_type_hints
 
 from fastmcp import FastMCP
+from fastmcp.server.http import StarletteWithLifespan
 from mcp.types import ToolAnnotations
 from pydantic import TypeAdapter
 
 from avk_agents.config import Settings
 from avk_agents.jobs.worker import EngineWorker
+from avk_agents.mcp_servers.http import http_app, run_http, scoped_tools, server_args
 from avk_agents.schemas.tools import Principal
 
 from .service import ValuationEngineService
@@ -44,16 +46,24 @@ SANDBOX = ToolAnnotations(
 
 
 def _register(
-    server: FastMCP, tool: Callable[..., Any], annotations: ToolAnnotations, *, union: bool
+    server: FastMCP,
+    tool: Callable[..., Any],
+    annotations: ToolAnnotations,
+    *,
+    union: bool,
+    bind: Callable[[Callable[..., Any]], Callable[..., Any]] | None,
 ) -> None:
+    registered = bind(tool) if bind else tool
     if union:
         # Each member of the result union is an object; say so at the root, so a result or a
         # ToolError passes through without a transport envelope.
         schema = TypeAdapter(get_type_hints(tool)["return"]).json_schema(mode="serialization")
         schema["type"] = "object"
-        server.tool(tool, annotations=annotations, output_schema=schema, meta={"version": VERSION})
+        server.tool(
+            registered, annotations=annotations, output_schema=schema, meta={"version": VERSION}
+        )
     else:
-        server.tool(tool, annotations=annotations, meta={"version": VERSION})
+        server.tool(registered, annotations=annotations, meta={"version": VERSION})
 
 
 def build_server(
@@ -61,6 +71,7 @@ def build_server(
     principal: Principal | None = None,
     *,
     service: ValuationEngineService | None = None,
+    bind: Callable[[Callable[..., Any]], Callable[..., Any]] | None = None,
 ) -> FastMCP:
     """Expose the tools of interfaces.md section 4.2."""
     service = service or ValuationEngineService(settings, principal or settings.principal)
@@ -80,7 +91,7 @@ def build_server(
         service.get_cashflow_vectors,
     )
     for tool in plain:
-        _register(server, tool, READ, union=False)
+        _register(server, tool, READ, union=False, bind=bind)
     reads: tuple[Callable[..., Any], ...] = (
         service.estimate_cost,
         service.get_job,
@@ -90,7 +101,7 @@ def build_server(
         service.get_ladder_result,
     )
     for tool in reads:
-        _register(server, tool, READ, union=True)
+        _register(server, tool, READ, union=True, bind=bind)
     submits: tuple[Callable[..., Any], ...] = (
         service.submit_run,
         service.submit_shock_ladder,
@@ -98,15 +109,34 @@ def build_server(
         service.submit_cohort_rerun,
     )
     for tool in submits:
-        _register(server, tool, WRITE, union=True)
-    _register(server, service.cancel_job, CANCEL, union=True)
-    _register(server, service.issue_approval, APPROVE, union=True)
-    _register(server, service.run_sandboxed_script, SANDBOX, union=True)
+        _register(server, tool, WRITE, union=True, bind=bind)
+    _register(server, service.cancel_job, CANCEL, union=True, bind=bind)
+    _register(server, service.issue_approval, APPROVE, union=True, bind=bind)
+    _register(server, service.run_sandboxed_script, SANDBOX, union=True, bind=bind)
     return server
 
 
-def main() -> None:
-    """Serve valuation-engine over stdio, with the engine worker in the background."""
+def build_http_app(
+    settings: Settings,
+    *,
+    path: str = "/mcp",
+    resource: str | None = None,
+    service_factory: Callable[[Principal], ValuationEngineService] | None = None,
+) -> StarletteWithLifespan:
+    """Serve valuation-engine as an HTTP resource server (plan sections 6.0 and 12)."""
+
+    def service(principal: Principal) -> ValuationEngineService:
+        return ValuationEngineService(
+            settings.with_principal(principal), principal, enforce_run_entitlements=True
+        )
+
+    bound = scoped_tools("engine", service_factory or service)
+    return http_app(build_server(settings, bind=bound), settings, "engine", path, resource)
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    """Serve valuation-engine with its optional background worker (plan sections 6.1 and 12)."""
+    args = server_args("avk-engine-mcp", "engine", argv)
     settings = Settings.from_env()
     service = ValuationEngineService(settings, settings.principal)
     worker: EngineWorker | None = None
@@ -121,7 +151,10 @@ def main() -> None:
         )
         worker.start()
     try:
-        build_server(settings, service=service).run(transport="stdio", show_banner=False)
+        if args.transport == "http":
+            run_http(args, build_http_app, settings)
+        else:
+            build_server(settings, service=service).run(transport="stdio", show_banner=False)
     finally:
         if worker is not None:
             worker.stop()

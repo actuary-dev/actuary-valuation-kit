@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import subprocess
 import sys
 import time
@@ -164,9 +165,13 @@ class ValuationEngineService:
         gate: Callable[[Path], GateResult] | None = None,
         cold_products: Callable[[Iterable[str]], list[str]] | None = None,
         queue: JobQueue | None = None,
+        enforce_run_entitlements: bool = False,
     ) -> None:
         self.settings = settings.ensure()
         self.principal = principal or settings.principal
+        # HTTP deployments (WP19): the principal comes from a token, so jobs are also filtered by
+        # product, and runs and jobs are withheld from a caller restricted to legal entities.
+        self.enforce_run_entitlements = enforce_run_entitlements
         self._engine = engine
         self.limits = limits or Limits.from_settings(settings)
         self.estimator = estimator or Estimator()
@@ -220,7 +225,8 @@ class ValuationEngineService:
         never has an official run: its unshocked run is a counterfactual, not an official one."""
         refs = []
         for record in self.templates.records(product):
-            if not any(self.principal.may_see(p) for p in record.products):
+            entitled = (self.principal.may_see(p) for p in record.products)
+            if not (all(entitled) if self.enforce_run_entitlements else any(entitled)):
                 continue
             source = None
             if len(record.products) == 1 and record.counterfactual_of is None:
@@ -231,7 +237,9 @@ class ValuationEngineService:
                         product=record.products[0],
                     )
                 )
-                if resolution.run is not None:
+                if resolution.run is not None and (
+                    not self.enforce_run_entitlements or self.principal.legal_entities is None
+                ):
                     run_id = resolution.run.run_id(self.engine.wheel_sha256)
                     source = run_id if self.store.exists(run_id) else None
             refs.append(record.ref(source))
@@ -424,6 +432,15 @@ class ValuationEngineService:
             return self._error(
                 tool, "not_entitled", f"role {self.principal.role} may not submit engine runs"
             )
+        if self.enforce_run_entitlements and self.principal.legal_entities is not None:
+            # Over HTTP (WP19) runs and jobs are withheld from entity-restricted callers, since
+            # they carry no legal-entity coverage; a job they could never read is not started.
+            return self._error(
+                tool,
+                "not_entitled",
+                "engine runs carry no legal-entity coverage, so a caller restricted to legal "
+                "entities cannot submit them",
+            )
         if not purpose.strip():
             return self._error(tool, "invalid_argument", "a purpose is required")
         assessment = self._assess(plan)
@@ -526,13 +543,18 @@ class ValuationEngineService:
         )
 
     def _token_ok(self, token: str | None, assessment: Assessment) -> tuple[bool, str]:
-        return approvals.verify(
+        valid, reason = approvals.verify(
             self.settings,
             token,
             spec_sha256=assessment.spec_sha256,
             user_id=self.principal.user_id,
             required=assessment.estimate.requires_approval_by,
         )
+        if token and not valid:
+            logging.getLogger(__name__).warning(
+                "Compute approval refused for spec %s: %s", assessment.spec_sha256, reason
+            )
+        return valid, reason
 
     def _approve_artefacts(self, plan: Plan, token: str | None) -> None:
         """G-5: the approved job approves the digests of the artefacts it reads."""
@@ -579,7 +601,7 @@ class ValuationEngineService:
         resolved = self.queue.resolve_request(spec_sha256)
         job_spec, submitters = resolved if resolved is not None else (spec_sha256, ())
         job = self.queue.latest_for_spec(job_spec)
-        if job is None:
+        if job is None or (self.enforce_run_entitlements and not self._visible(job)):
             return self._error(
                 "issue_approval",
                 "not_found",
@@ -671,6 +693,15 @@ class ValuationEngineService:
     def _visible(self, job: JobRow) -> bool:
         """Reviewers and admins see every job; anyone else sees the jobs they own and the jobs
         their own submissions joined, a deduplicated spec included (plan section 5)."""
+        if self.enforce_run_entitlements:
+            if self.principal.legal_entities is not None:
+                return False  # The queue has no verified entity coverage for historical jobs.
+            if self.principal.products is not None:
+                runs = self.queue.runs(job.job_id)
+                if not runs or not all(
+                    self.principal.may_see(row.spec.get("product", "")) for row in runs
+                ):
+                    return False
         return (
             self.principal.role in ("reviewer", "admin")
             or job.user_id == self.principal.user_id
@@ -712,7 +743,11 @@ class ValuationEngineService:
     def list_jobs(self, limit: int = 50) -> list[JobStatus]:
         """Recent jobs: every job for reviewers, else the caller's own and those they joined."""
         mine = None if self.principal.role in ("reviewer", "admin") else self.principal.user_id
-        return [self._status(j) for j in self.queue.list_jobs(limit=min(limit, 500), user_id=mine)]
+        return [
+            self._status(job)
+            for job in self.queue.list_jobs(limit=min(limit, 500), user_id=mine)
+            if not self.enforce_run_entitlements or self._visible(job)
+        ]
 
     def get_run(self, run_id: str) -> RunRef | ToolError:
         """A stored engine run's reference."""
@@ -725,6 +760,8 @@ class ValuationEngineService:
                 "get_run", "not_found", f"{run_id} is a saved reference; use actuarial-data"
             )
         if not all(self.principal.may_see(p) for p in ref.products):
+            return self._error("get_run", "not_entitled", f"not entitled to {run_id}")
+        if self.enforce_run_entitlements and self.principal.legal_entities is not None:
             return self._error("get_run", "not_entitled", f"not entitled to {run_id}")
         return ref
 
@@ -1075,6 +1112,18 @@ class ValuationEngineService:
                     "run_sandboxed_script",
                     "not_found",
                     f"evidence {evidence_id} was not produced by this server",
+                )
+            if self.enforce_run_entitlements and (
+                not item.provenance.run_ids
+                or any(
+                    isinstance(self.get_run(run_id), ToolError)
+                    for run_id in item.provenance.run_ids
+                )
+            ):
+                return self._error(
+                    "run_sandboxed_script",
+                    "not_entitled",
+                    "Evidence sources are outside your access",
                 )
             items.append(item)
         inputs: dict[str, Any] = {}

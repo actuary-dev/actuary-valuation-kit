@@ -1,4 +1,8 @@
-# Plan section 12. Local, single-user stack with an optional standalone MCP image.
+# Plan section 12. The default is the single-container stack (`worker`, plus the optional stdio
+# `mcp` image). The `remote` profile (WP19) runs each tool server as its own Streamable HTTP
+# service behind bearer-token checks, the development issuer, and an agent service
+# (`worker-remote`) that reaches the servers by URL. DEVELOPMENT ONLY: the issuer's keys and
+# client secrets are generated into named volumes; use the organisation's issuer elsewhere.
 x-runtime: &runtime
   init: true
   environment:
@@ -13,9 +17,39 @@ x-runtime: &runtime
     - workspace:/var/lib/avk-agents
     - kernel-cache:/var/cache/avk
 
+x-http-env: &http-env
+  AVK_AGENTS_REPO: /repo
+  AVK_AGENTS_ENV: dev
+  AVK_AGENTS_AUTH_ISSUER: http://dev-issuer:8774
+  AVK_AGENTS_AUTH_JWKS: http://dev-issuer:8774/jwks.json
+  AVK_AGENTS_AUTH_AUDIENCE_DATA: http://mcp-data:8771/mcp
+  AVK_AGENTS_AUTH_AUDIENCE_ENGINE: http://mcp-engine:8771/mcp
+  AVK_AGENTS_AUTH_AUDIENCE_DOCS: http://mcp-docs:8771/mcp
+  AVK_AGENTS_AUTH_RESOURCE_DATA: http://mcp-data:8771/mcp
+  AVK_AGENTS_AUTH_RESOURCE_ENGINE: http://mcp-engine:8771/mcp
+  AVK_AGENTS_AUTH_RESOURCE_DOCS: http://mcp-docs:8771/mcp
+
+x-mcp-health: &mcp-health
+  test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8771/health', timeout=2).close()"]
+  interval: 5s
+  timeout: 3s
+  retries: 12
+  start_period: 15s
+
+x-http-mcp: &http-mcp
+  <<: *runtime
+  image: avk-agents-local
+  profiles: [remote]
+  environment: *http-env
+  healthcheck: *mcp-health
+  depends_on:
+    dev-issuer:
+      condition: service_healthy
+
 services:
   worker:
     <<: *runtime
+    image: avk-agents-local
     build:
       context: ../..
       dockerfile: agentic/docker/worker.Dockerfile
@@ -32,6 +66,70 @@ services:
         avk-worker: service:worker
     stdin_open: true
 
+  dev-issuer:
+    init: true
+    image: avk-agents-local
+    profiles: [remote]
+    command: ["avk-agents", "dev-issuer", "--serve", "--host", "0.0.0.0"]
+    environment:
+      <<: *http-env
+      AVK_AGENTS_HOME: /var/cache/avk
+      AVK_AGENTS_MCP_CLIENT_CREDENTIALS_FILE: /var/lib/avk-agents/clients.json
+    volumes:
+      - dev-signing:/var/cache/avk
+      - dev-clients:/var/lib/avk-agents
+    healthcheck:
+      <<: *mcp-health
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8774/jwks.json', timeout=2).close()"]
+
+  mcp-data:
+    <<: *http-mcp
+    command: ["avk-data-mcp", "--transport", "http", "--host", "0.0.0.0", "--port", "8771"]
+
+  mcp-engine:
+    <<: *http-mcp
+    command: ["avk-engine-mcp", "--transport", "http", "--host", "0.0.0.0", "--port", "8771"]
+
+  mcp-docs:
+    <<: *http-mcp
+    command: ["avk-docs-mcp", "--transport", "http", "--host", "0.0.0.0", "--port", "8771"]
+
+  worker-remote:
+    <<: *runtime
+    image: avk-agents-local
+    profiles: [remote]
+    environment:
+      <<: *http-env
+      AVK_AGENTS_MCP_DATA_URL: http://mcp-data:8771/mcp
+      AVK_AGENTS_MCP_ENGINE_URL: http://mcp-engine:8771/mcp
+      AVK_AGENTS_MCP_DOCS_URL: http://mcp-docs:8771/mcp
+      AVK_AGENTS_MCP_TOKEN_ENDPOINT: http://dev-issuer:8774/token
+      AVK_AGENTS_MCP_CLIENT_CREDENTIALS_FILE: /run/avk-issuer/clients.json
+    volumes:
+      - type: bind
+        source: ${AVK_AGENTS_CHECKOUT:-../..}
+        target: /repo
+        read_only: true
+        bind:
+          create_host_path: false
+      - workspace:/var/lib/avk-agents
+      - kernel-cache:/var/cache/avk
+      - dev-clients:/run/avk-issuer:ro
+    ports:
+      - "127.0.0.1:8770:8770"
+    depends_on:
+      mcp-data:
+        condition: service_healthy
+      mcp-engine:
+        condition: service_healthy
+      mcp-docs:
+        condition: service_healthy
+    healthcheck:
+      <<: *mcp-health
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8770/api/info', timeout=2).close()"]
+
 volumes:
   workspace:
   kernel-cache:
+  dev-signing:
+  dev-clients:

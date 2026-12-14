@@ -44,8 +44,19 @@ from avk_agents.schemas.provenance import canonical_json
 from avk_agents.schemas.service import ServerInfo
 from avk_agents.schemas.tools import Principal, ToolError
 
-Transport = Literal["in_process", "stdio"]
+from .mcp_tokens import (
+    PrincipalAuth,
+    TokenProvider,
+    TransportFactory,
+    default_transport,
+    mcp_client_factory,
+    token_provider,
+    tool_error,
+)
+
+Transport = Literal["in_process", "stdio", "http"]
 SERVERS: tuple[str, ...] = (DATA, ENGINE, DOCS)
+HTTP_KEYS = {DATA: "data", ENGINE: "engine", DOCS: "docs"}
 SERVER_VERSION = "1.0.0"
 
 # Who the current task acts for. The thread manager sets both around every graph step.
@@ -78,6 +89,8 @@ def principal_environment(settings: Settings, principal: Principal) -> dict[str,
         if key.startswith(("AVK_", "NUMBA_", "SYSTEMROOT", "PATH", "TEMP", "TMP", "USERPROFILE"))
         or key in ("HOME", "LOCALAPPDATA", "APPDATA", "UV_LINK_MODE")
     }
+    for key in ("AVK_AGENTS_MCP_TOKEN_FILE", "AVK_AGENTS_MCP_CLIENT_CREDENTIALS_FILE"):
+        env.pop(key, None)
     env.update(
         {
             "AVK_AGENTS_HOME": str(settings.home),
@@ -171,11 +184,23 @@ class PrincipalGateway:
         *,
         default: Principal | None = None,
         timeout: float = 120.0,
+        http_transport: TransportFactory = default_transport,
     ) -> None:
         self.settings = settings
         self.transport = transport
         self.default = default or settings.principal
         self.timeout = timeout
+        self.http_transport = http_transport
+        self.http_urls = {
+            name: settings.remote_mcp.urls[key]
+            for name, key in HTTP_KEYS.items()
+            if key in settings.remote_mcp.urls
+        }
+        if transport == "http" and len(self.http_urls) != len(SERVERS):
+            raise ValueError("explicit HTTP transport requires URLs for all three MCP servers")
+        self.tokens: TokenProvider | None = (
+            token_provider(settings.remote_mcp, http_transport) if self.http_urls else None
+        )
         self._held: dict[str, _Held] = {}
         self._opening: dict[str, asyncio.Future[_Held]] = {}
 
@@ -204,22 +229,61 @@ class PrincipalGateway:
     async def _open(self, principal: Principal) -> _Held:
         local: InProcessServers | None = None
         targets: Mapping[str, Any]
-        if self.transport == "stdio":
+        if self.transport == "stdio" and not self.http_urls:
             targets = stdio_servers(self.settings, principal)
-        else:
+        elif not self.http_urls:
             local = in_process_servers(self.settings, principal)
             targets = local.servers
+        else:
+            targets = self._remote_targets(principal)
         gateway = FastMCPGateway(targets, timeout=self.timeout)
         ready: asyncio.Future[None] = asyncio.get_running_loop().create_future()
         stop = asyncio.Event()
         task = asyncio.create_task(
             self._hold(gateway, ready, stop), name=f"mcp-{principal.user_id}"
         )
-        await ready
+        try:
+            await ready
+        except BaseException:
+            task.cancel()  # a cancelled open must not leave the holding task behind
+            await asyncio.gather(task, return_exceptions=True)
+            raise
         return _Held(gateway=gateway, task=task, stop=stop, local=local)
+
+    def _remote_targets(self, principal: Principal) -> dict[str, Any]:
+        """Streamable HTTP clients for the servers with a URL, each request carrying a token for
+        `principal`; the servers without one use the selected local transport (plan 12)."""
+        from fastmcp import Client
+        from fastmcp.client.transports import StreamableHttpTransport
+
+        assert self.tokens is not None
+        targets: dict[str, Any] = {}
+        local = [name for name in SERVERS if name not in self.http_urls]
+        if local and self.transport == "stdio":
+            stdio = stdio_servers(self.settings, principal)
+            targets.update((name, stdio[name]) for name in local)
+        elif local:
+            servers = in_process_servers(self.settings, principal).servers
+            targets.update((name, servers[name]) for name in local)
+        for name, url in self.http_urls.items():
+            targets[name] = Client(
+                StreamableHttpTransport(
+                    url,
+                    auth=PrincipalAuth(self.tokens, HTTP_KEYS[name], principal),
+                    httpx_client_factory=mcp_client_factory(self.http_transport, self.timeout),
+                ),
+                timeout=self.timeout,
+            )
+        return targets
 
     async def held(self, principal: Principal) -> _Held:
         key = principal_key(principal)
+        current = self._held.get(key)
+        if current is not None and self.http_urls and not current.gateway.connected():
+            # A remote server restarted or the network dropped: reopen this principal's clients.
+            if self._held.pop(key, None) is current:
+                current.stop.set()
+                await asyncio.gather(current.task, return_exceptions=True)
         if key in self._held:
             return self._held[key]
         pending = self._opening.get(key)
@@ -230,13 +294,14 @@ class PrincipalGateway:
                 held = await self._open(principal)
             except BaseException as error:
                 pending.set_exception(error)
+                pending.exception()  # the waiters, if any, re-raise it; none is not an error
                 del self._opening[key]
                 raise
             self._held[key] = held
             pending.set_result(held)
             del self._opening[key]
             return held
-        return await pending
+        return await asyncio.shield(pending)  # one waiter's cancellation must not cancel it
 
     async def gateway_for(self, principal: Principal) -> FastMCPGateway:
         return (await self.held(principal)).gateway
@@ -248,18 +313,36 @@ class PrincipalGateway:
 
     async def call(self, server: str, tool: str, arguments: dict[str, Any]) -> Any:
         principal = self.principal_for(server, tool)
+        remote = server in self.http_urls
         try:
             gateway = await self.gateway_for(principal)
         except Exception as error:
+            refusal = tool_error(server, tool, error) if self.http_urls else None
             raise ToolCallFailed(
-                ToolError(
+                refusal
+                or ToolError(
                     code="unavailable",
                     message=f"the {server} server could not be reached: {type(error).__name__}",
                     retryable=True,
                     tool=f"{server}/{tool}",
                 )
-            ) from error
-        return await gateway.call(server, tool, arguments)
+            ) from (None if self.http_urls else error)
+        if not remote:
+            return await gateway.call(server, tool, arguments)
+        try:
+            return await gateway.call(server, tool, arguments)
+        except ToolCallFailed:
+            raise
+        except Exception as error:
+            raise ToolCallFailed(
+                tool_error(server, tool, error)
+                or ToolError(
+                    code="unavailable",
+                    message=f"the {server} server failed the call: {type(error).__name__}",
+                    retryable=True,
+                    tool=f"{server}/{tool}",
+                )
+            ) from None
 
     def list_tools(self, server: str) -> list[str]:
         held = self._held.get(principal_key(self.default))
@@ -350,9 +433,14 @@ class Wiring:
             return
         stack = AsyncExitStack()
         self.checkpointer = await stack.enter_async_context(checkpointer_for(self.settings))
-        await self.gateway.start()
-        if self.worker:
-            self._worker = self._start_worker()
+        try:
+            await self.gateway.start()
+            if self.worker and "engine" not in self.settings.remote_mcp.urls:
+                self._worker = self._start_worker()
+        except BaseException:
+            await self.gateway.close()
+            await stack.aclose()
+            raise
         self._stack = stack
 
     def _start_worker(self) -> Any:
@@ -398,13 +486,16 @@ class Wiring:
         return AgentRuntime(**{**fields, **overrides})
 
     def server_info(self) -> tuple[ServerInfo, ...]:
-        transport: Literal["in_process", "stdio", "http"] = self.transport
         return tuple(
             ServerInfo(
                 name=name,
                 version=SERVER_VERSION,
                 tools=tuple(self.gateway.list_tools(name)),
-                transport=transport,
+                transport=(
+                    "http"
+                    if isinstance(self.gateway, PrincipalGateway) and name in self.gateway.http_urls
+                    else self.transport
+                ),
             )
             for name in SERVERS
         )

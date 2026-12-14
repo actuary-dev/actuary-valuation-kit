@@ -44,6 +44,59 @@ DEFAULT_MODELS: dict[str, str] = {
 }
 
 
+@dataclass(frozen=True)
+class RemoteMCP:
+    """The tool servers over Streamable HTTP with OAuth 2.1 (WP19; plan sections 6.0 and 12).
+
+    Server side (`--transport http`): `AVK_AGENTS_AUTH_ISSUER`, `AVK_AGENTS_AUTH_JWKS` (a JWKS URL
+    or a local file), `AVK_AGENTS_AUTH_AUDIENCE_<DATA|ENGINE|DOCS>`, optionally
+    `AVK_AGENTS_AUTH_RESOURCE_<...>` (the public resource URL) and the claim names
+    `AVK_AGENTS_AUTH_{ROLE,PRODUCTS,LEGAL_ENTITIES}_CLAIM`. Agent side:
+    `AVK_AGENTS_MCP_<DATA|ENGINE|DOCS>_URL`, and either `AVK_AGENTS_MCP_TOKEN_ENDPOINT` with
+    `AVK_AGENTS_MCP_CLIENT_CREDENTIALS_FILE` or, in development, `AVK_AGENTS_MCP_TOKEN_FILE`.
+    Holds locations only, never a credential. Server keys: "data", "engine", "docs".
+    """
+
+    urls: dict[str, str] = field(default_factory=dict)
+    audiences: dict[str, str] = field(default_factory=dict)
+    resources: dict[str, str] = field(default_factory=dict)
+    issuer: str | None = None
+    jwks: str | None = None
+    role_claim: str = "role"
+    products_claim: str = "products"
+    legal_entities_claim: str = "legal_entities"
+    token_endpoint: str | None = None
+    credentials_file: Path | None = None
+    token_file: Path | None = None
+
+    @classmethod
+    def from_env(cls) -> RemoteMCP:
+        env = os.environ
+
+        def servers(pattern: str) -> dict[str, str]:
+            return {
+                name: value
+                for name in ("data", "engine", "docs")
+                if (value := env.get(pattern.format(name.upper())))
+            }
+
+        credentials = env.get("AVK_AGENTS_MCP_CLIENT_CREDENTIALS_FILE")
+        tokens = env.get("AVK_AGENTS_MCP_TOKEN_FILE")
+        return cls(
+            urls=servers("AVK_AGENTS_MCP_{}_URL"),
+            audiences=servers("AVK_AGENTS_AUTH_AUDIENCE_{}"),
+            resources=servers("AVK_AGENTS_AUTH_RESOURCE_{}"),
+            issuer=env.get("AVK_AGENTS_AUTH_ISSUER"),
+            jwks=env.get("AVK_AGENTS_AUTH_JWKS"),
+            role_claim=env.get("AVK_AGENTS_AUTH_ROLE_CLAIM", "role"),
+            products_claim=env.get("AVK_AGENTS_AUTH_PRODUCTS_CLAIM", "products"),
+            legal_entities_claim=env.get("AVK_AGENTS_AUTH_LEGAL_ENTITIES_CLAIM", "legal_entities"),
+            token_endpoint=env.get("AVK_AGENTS_MCP_TOKEN_ENDPOINT"),
+            credentials_file=Path(credentials) if credentials else None,
+            token_file=Path(tokens) if tokens else None,
+        )
+
+
 def _repo_root() -> Path:
     """The engine repository (the parent of `agentic/`), for the documentation corpus."""
     here = Path(__file__).resolve()
@@ -85,6 +138,7 @@ class Settings:
     # around each engine run (msvcrt on Windows, flock on POSIX). None: no in-process lock,
     # for a caller that already holds it around the whole process.
     engine_lock: Path | None = None
+    remote_mcp: RemoteMCP = field(default_factory=RemoteMCP)  # WP19: tool servers over HTTP
     tuning: tuple[Override, ...] = ()
     prompt_text: tuple[tuple[str, str], ...] = ()
     # AVK_AGENTS_DATABASE_URL (WP18, plan sections 8.5 and 12): set, the checkpoints, the evidence
@@ -192,6 +246,7 @@ class Settings:
             model_provider=provider,  # type: ignore[arg-type]
             models=models,
             kernel_cache=Path(cache) if cache else None,
+            remote_mcp=RemoteMCP.from_env(),
             regulatory_corpus=Path(corpus) if corpus else None,
             governance_store=Path(governance) if governance else None,
             engine_lock=Path(lock) if lock else None,
