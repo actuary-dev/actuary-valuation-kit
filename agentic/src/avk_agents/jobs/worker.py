@@ -54,7 +54,7 @@ from avk_agents.jobs import warmup
 from avk_agents.jobs.ingest import ingest_engine_result
 from avk_agents.jobs.limits import Limits, timeouts
 from avk_agents.jobs.lock import engine_lock
-from avk_agents.jobs.queue import JobQueue, JobRow, RunRow
+from avk_agents.jobs.queue import JobQueue, JobRow, RunRow, open_queue
 
 STAGE_STATES = (
     ("compil", "compiling"),
@@ -262,7 +262,7 @@ class EngineWorker:
                 stdin=subprocess.DEVNULL,
                 stdout=log,
                 stderr=log,
-                env={**os.environ, "AVK_AGENTS_HOME": str(self.settings.home)},
+                env=child_environment(self.settings),
             )
             noted = False
             while child.poll() is None:
@@ -406,9 +406,19 @@ class EngineWorker:
 # Child process -------------------------------------------------------------------------------
 
 
+def child_environment(settings: Settings) -> dict[str, str]:
+    """The child's environment: this workspace, and this worker's queue (file or Postgres)."""
+    env = {**os.environ, "AVK_AGENTS_HOME": str(settings.home)}
+    if settings.database_url:
+        env["AVK_AGENTS_DATABASE_URL"] = settings.database_url
+    else:
+        env.pop("AVK_AGENTS_DATABASE_URL", None)
+    return env
+
+
 def run_one(settings: Settings, job_id: str, position: int) -> int:
     """Run one queued run through the engine's job API under the engine lock."""
-    queue = JobQueue(settings.jobs_db)
+    queue = open_queue(settings)
     row = queue.run(job_id, position)
     config = Path(row.spec["config_path"])
     if file_sha256(config) != row.spec["config_sha256"]:

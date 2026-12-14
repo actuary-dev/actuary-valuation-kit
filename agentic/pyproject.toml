@@ -32,6 +32,16 @@ dependencies = [
     "opentelemetry-sdk>=1.46.1",
 ]
 
+[project.optional-dependencies]
+# Plan section 12, production column: checkpoints, the evidence ledger and the job queue on
+# Postgres (`AVK_AGENTS_DATABASE_URL`). Imported lazily; the default install needs none of it.
+postgres = [
+    # 3.3.0 (December 2026) swapped orjson for a days-old JSON library; stay on the release line
+    # whose dependencies are already in this lock until that one has a track record.
+    "langgraph-checkpoint-postgres>=3.2,<3.3",
+    "psycopg[binary,pool]>=3.2,<4",
+]
+
 [project.scripts]
 avk-agents = "avk_agents.service.cli:main"
 avk-data-mcp = "avk_agents.mcp_servers.actuarial_data.server:main"
@@ -46,6 +56,9 @@ dev = [
     "import-linter==2.15",
     "types-pyyaml>=6,<7",
     "httpx>=0.29.0",
+    # The `postgres` extra, so mypy and the opt-in Postgres tests see it in development.
+    "langgraph-checkpoint-postgres>=3.2,<3.3",
+    "psycopg[binary,pool]>=3.2,<4",
 ]
 
 [tool.uv.sources]
@@ -57,11 +70,12 @@ module-name = "avk_agents"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = '-m "not engine and not live_model"'
+addopts = '-m "not engine and not live_model and not postgres"'
 markers = [
     "engine: runs the engine through avk.api (needs a warm AVK_CACHE_DIR to be quick)",
     "integration: spawns MCP servers over stdio or runs the whole graph",
     "live_model: calls a real model API (needs ANTHROPIC_API_KEY); never run in CI",
+    "postgres: needs a disposable Postgres database at AVK_AGENTS_TEST_POSTGRES_URL",
 ]
 
 [tool.ruff]
@@ -106,6 +120,9 @@ forbidden_modules = [
     "avk_agents.service",
     "avk_agents.evals",
     "avk_agents.governance.ledger_store",
+    "avk_agents.governance.ledger_postgres",
+    "avk_agents.storage.bootstrap",
+    "avk_agents.storage.copy",
     "duckdb",
     "sqlglot",
 ]
@@ -126,6 +143,12 @@ source_modules = [
     "avk_agents.governance",
     "avk_agents.observability",
 ]
+forbidden_modules = ["avk_agents.agents", "avk_agents.service", "avk_agents.evals"]
+
+[[tool.importlinter.contracts]]
+name = "Storage never imports the graph, the service or the evaluation suite"
+type = "forbidden"
+source_modules = ["avk_agents.storage"]
 forbidden_modules = ["avk_agents.agents", "avk_agents.service", "avk_agents.evals"]
 
 [[tool.importlinter.contracts]]

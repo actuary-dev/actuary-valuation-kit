@@ -628,7 +628,7 @@ each side. Asymmetry runs can reuse the verified invented book sources under
 `<home>/asymmetry-books/<name>/book`. The CLI can use the configured language model provider
 with `--live-model`. Console runs use `world` in deterministic mode.
 `ExperimentStore.prepare(..., variant_provider=...)` (CLI only) runs just the variant with
-another model provider; the nightly experiment uses it (section 12). A spec without overrides is
+another model provider; the nightly experiment uses it (see Online evaluation). A spec without overrides is
 accepted only with that override.
 
 | Override | Allowed values |
@@ -692,7 +692,7 @@ milestone rows they feed. Models are in `schemas/review.py`.
   record (403 for any other role, admins included); never the answer's requester, comparing
   trimmed, case-insensitive user ids (403); unknown answer 404; an answer that is not
   `answered` 422 (except a refusal or insufficient-evidence ending flagged by online
-  evaluation, section 12); a digest that no longer matches 409.
+  evaluation, see Online evaluation); a digest that no longer matches 409.
 - **Storage.** `DuckDBReviewStore` keeps one append-only table in `<home>/reviews.duckdb`, next
   to `ledger.duckdb`, with a hash chain over rows (`verify_chain`). Retrying an identical record
   is a no-op; a different record under the same id is refused. Nothing is updated or deleted.
@@ -725,7 +725,61 @@ milestone rows they feed. Models are in `schemas/review.py`.
   keyboard shortcuts, and the answer's review history. The demo transport applies the same
   four-eyes and digest rules with a stand-in digest.
 
-## 12. Online evaluation (WP20; plan §§14 and 15 R9)
+## Storage on Postgres (WP18; plan §§8.5 and 12)
+
+`Settings.database_url` (`AVK_AGENTS_DATABASE_URL`, optional) selects the backend of three
+stores together. Unset, they are the workspace files of section 3. Set, they live in Postgres,
+in the schema `avk_agents`. Never log or render the URL: `storage.postgres.describe(url)`
+shows it as `user@host:port/db (password set|not set)`, and `Settings` leaves it out of `repr`.
+psycopg is imported lazily, only when the URL is set (the `postgres` extra).
+
+| Store | Files (unset) | Postgres (set) | Chosen by |
+|---|---|---|---|
+| Checkpoints | `AsyncSqliteSaver`, `checkpoints.sqlite` | `AsyncPostgresSaver` over a pool, `setup()` on start; same serializer and msgpack allowlist | `agents.checkpoint.checkpointer_for(settings)` |
+| Ledger and answers | `DuckDBLedger`, `ledger.duckdb` | `governance.ledger_postgres.PostgresLedger` | `governance.ledger_store.open_ledger(settings)` |
+| Job queue | `JobQueue`, `jobs.sqlite` | `jobs.queue_postgres.PostgresJobQueue` | `jobs.queue.open_queue(settings)` |
+
+- **Ledger.** `LedgerStore` is the stored ledger's type: `EvidenceLedger` plus `close()`,
+  `verify_chain()` and `chain_rows(table)`. Both stores cover every table in
+  `governance.ledger._TABLES`, so a new table needs no Postgres code, only `db init` again. Row
+  `seq` of table `t` hashes the canonical JSON `[t, seq, thread_id, record_id, payload, node,
+  agent, prev_hash]`; one sequence of entries gives identical rows and hashes in both stores.
+  An append takes a transaction advisory lock per table, so concurrent appends keep every chain
+  valid.
+- **Append-only.** The role `avk_agents_app` holds `INSERT` and `SELECT` on ledger tables;
+  statement triggers refuse `UPDATE`, `DELETE` and `TRUNCATE` for every role. The ledger and the
+  queue run as that role (`SET ROLE`); `db init` lets the connecting user (and `--grant` logins)
+  assume it.
+- **Row-level security on answers.** The answers table stores `products TEXT[]`, outside the
+  hash: the products (`filters["product"]`) of the evidence the answer's text may draw on. That
+  is every cited item and every item recorded for its thread, following `provenance.parents`
+  (`governance.entitlement.evidence_products`). An answer that stops for insufficient evidence
+  cites nothing but still reports what was found. Policy `answers_entitled`
+  lets the role read a row when the transaction setting `avk.products` is `*`, or a text array
+  holding all of the row's products. Unset or empty shows nothing. The ledger sets it at the
+  start of each read from `governance.entitlement.reader_products()`. The service sets that
+  per HTTP request (`service.storage.EntitledReads`, from `Settings.principal.products`), and
+  thread tasks inherit it. Outside a request, appends and `verify_chain` read as `*`. The
+  setting is the service's choice, so the policy guards against a read path that forgets to
+  filter. It does not guard against a holder of the application credential. DuckDB ignores
+  the scope.
+- **Queue.** `PostgresJobQueue` subclasses `JobQueue`: the same SQL, job ids, idempotency and
+  state machine. It overrides the connection, `_BEGIN` (`BEGIN`), `_lock_spec` (an advisory lock
+  on the spec hash in `create`) and `_CLAIM_LOCK` (`FOR UPDATE SKIP LOCKED` in `claim_next`).
+  The tables are `jobs.queue.SCHEMA` with `REAL` as `DOUBLE PRECISION`. The role may `SELECT`,
+  `INSERT` and `UPDATE` them; `approval_records` is `SELECT` and `INSERT` only. An engine
+  worker's child process gets the worker's URL (`jobs.worker.child_environment`).
+- **Operations.** `avk-agents db init [--grant LOGIN]` (`storage.bootstrap.init_database`, plus
+  the checkpointer's `setup()`) and `avk-agents db copy --from-home DIR`
+  (`storage.copy.copy_workspace`: ledger rows verbatim, then the job history, then verification;
+  checkpoints stay behind). `storage.postgres.loop_factory` and `uvicorn_loop` give the selector
+  event loop that psycopg needs on Windows.
+- **Tests.** `tests/storage` runs the queue and ledger contract suites on the file stores
+  always, and on Postgres under the `postgres` marker (deselected by default). Those cases skip
+  unless `AVK_AGENTS_TEST_POSTGRES_URL` names a disposable database whose user may create roles
+  and schemas. `tests/conftest.py` clears `AVK_AGENTS_DATABASE_URL`, so other tests stay on files.
+
+## Online evaluation (WP20; plan §§14 and 15 R9)
 
 Plan §14: "Online evaluators score a redacted sample of production traces. Low scores go to an
 annotation queue for actuarial reviewers, and confirmed failures become new dataset examples."

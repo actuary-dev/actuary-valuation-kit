@@ -214,6 +214,77 @@ ledger. Back them up with the ledger.
 Keep backups encrypted and access-controlled. The compiler cache is rebuildable and can be
 managed separately from the audit and restart records.
 
+## Running on Postgres
+
+A team deployment keeps the checkpoints, the evidence ledger with its released answers, and the
+job queue in Postgres, so several service replicas and engine workers share them (plan
+section 12). One setting selects it: `AVK_AGENTS_DATABASE_URL`, a `postgresql://` URL. Unset,
+every store stays a file in the workspace and nothing changes. The run store, catalogue,
+templates, keys, review records and thread summaries stay in the workspace either way.
+
+1. Install the extra: `uv sync --locked --extra postgres` (the Compose override below builds
+   it into the worker image).
+2. Create the schema once per database, and again after an upgrade. The command is idempotent.
+
+   ```sh
+   export AVK_AGENTS_DATABASE_URL=postgresql://<owner>@<host>:5432/<database>
+   uv run avk-agents db init [--grant <service-login>]
+   ```
+
+   It creates the schema `avk_agents`, the role `avk_agents_app`, the ledger and queue tables
+   and the checkpoint tables, and prints what it did. Run it as a user that may create roles
+   and schemas. `--grant` lets another login role act as `avk_agents_app`.
+3. Start the service with the same variable set. On start it checks the role and the tables and
+   refuses with "run `avk-agents db init`" if either is missing.
+
+The URL's password never appears in logs or command output; commands show the database as
+`user@host:port/database (password set)`. Keep it in the secret store, not in files.
+
+In the database, the service runs ledger and queue statements as `avk_agents_app`. That role may
+only `INSERT` and `SELECT` the ledger tables, and a trigger refuses `UPDATE`, `DELETE` and
+`TRUNCATE` on them for every role, the owner included. Answers carry row-level security by
+entitlement: the service names the caller's products for each request, and a caller sees an
+answer only when it may see every product of the evidence recorded for the answer's thread. In production,
+connect the service with a login that is a member of `avk_agents_app` and owns nothing: the
+owner can disable a trigger. The checkpointer connects as the login itself, because it creates
+or migrates its tables on start.
+
+On Windows, psycopg needs the selector event loop. `serve`, `ask` and `db` select it when the
+URL is set; the `stdio` transport needs the default loop, so serve the in-process transport.
+
+### Move a workspace into Postgres
+
+Stop the service for the workspace, then copy its ledger and job history:
+
+```sh
+uv run avk-agents db copy --from-home /path/to/workspace
+```
+
+The ledger moves row for row with its sequence numbers and hashes unchanged. The command verifies
+every hash chain end to end and against the source, and exits 1 unless all of them match. A
+repeated or interrupted copy continues where it stopped. A schema holding a different chain is
+refused rather than merged. Job ids are reused; jobs that were still active are listed, because
+no worker owns them any more. Checkpoints and thread summaries stay behind, so finish or
+abandon paused threads first. Released answers, evidence and events move with the ledger.
+
+### Run in Compose with Postgres
+
+The override `agentic/docker/compose.postgres.yaml` adds a pinned `postgres:17.12` service
+with a health check, builds the worker image with the `postgres` extra, runs `db init` before
+`serve`, and sets the URL for the service and the MCP image. Supply the password from the
+environment; Compose refuses to start without it.
+
+```sh
+export AVK_POSTGRES_PASSWORD=<a generated secret>
+docker compose -f agentic/docker/compose.yaml -f agentic/docker/compose.postgres.yaml up -d worker
+```
+
+### Back up Postgres
+
+Take the workspace snapshot described above and a `pg_dump` of the database at the same time,
+with the service stopped. After a restore, check the chains with
+`PostgresLedger(url).verify_chain()` and reopen a thread as for a file workspace.
+
 ## Inspect traces
 
 Start with the console's thread events, audit checks and evidence drawer. Follow a figure's
@@ -399,7 +470,7 @@ label-free checks: numeric fidelity and traceability (A1 to A4 replayed from the
 answer re-rendered), privacy, citation validity (A10), and latency and model tokens against the
 question class's budget in `evals/thresholds.yaml`. Scoring runs after the answer is published
 and never delays or changes it. Each answer gets one record in the ledger table
-`online_scores`; the [interfaces](interfaces.md#12-online-evaluation-wp20-plan-14-and-15-r9)
+`online_scores`; the [interfaces](interfaces.md#online-evaluation-wp20-plan-14-and-15-r9)
 describe the fields.
 
 Set the sample rates in the service environment before starting it. Both take a decimal from 0

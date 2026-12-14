@@ -63,6 +63,7 @@ from avk_agents.schemas.tuning import TuningView
 from .explorer import BasesView, Explorer, LaddersView, MovementView, is_valuation
 from .online import score_rates
 from .reviews import STATUS_OF_REFUSAL, ReviewDesk, ReviewRefused
+from .storage import EntitledReads
 from .threads import ThreadError, ThreadManager
 from .tuning import tuning_view
 from .wiring import ServiceGateway, Transport, Wiring, acting_as
@@ -153,6 +154,8 @@ def create_app(
             desk.close()
 
     app = FastAPI(title="AVK agent service", version=VERSION, lifespan=lifespan)
+    # Answers are read by entitlement on Postgres (row-level security; WP18).
+    app.add_middleware(EntitledReads, products=settings.principal.products)
     app.state.wiring = wiring
     app.state.threads = threads
     app.state.reviews = desk

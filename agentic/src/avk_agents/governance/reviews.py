@@ -28,7 +28,7 @@ from avk_agents.schemas.provenance import canonical_json, sha256_hex
 from avk_agents.schemas.review import ReviewRecord, ReviewRequest
 from avk_agents.schemas.tools import Principal
 
-from .ledger_store import DuckDBLedger
+from .ledger_store import open_ledger
 from .pseudonymise import _key
 from .redaction import scrub_text
 
@@ -187,8 +187,8 @@ def workspace_records(
     """
     try:
         answers: tuple[AnswerRecord, ...] = ()
-        if settings.ledger_db.is_file():
-            with DuckDBLedger(settings.ledger_db) as ledger:
+        if settings.database_url or settings.ledger_db.is_file():  # Postgres: WP18
+            with open_ledger(settings) as ledger:
                 answers = ledger.answers()
         reviews: tuple[ReviewRecord, ...] = ()
         if reviews_path(settings).is_file():

@@ -7,6 +7,8 @@
     avk-agents warmup [--product UNIT_LINKED ...]
     avk-agents evals [--suite all|numeric|gates|latency] [--out report.json]
     avk-agents mcp actuarial-data|valuation-engine|methodology-docs [--transport stdio|http]
+    avk-agents db init [--grant LOGIN_ROLE ...]
+    avk-agents db copy --from-home DIR
 
 Settings come from the environment (`Settings.from_env`: `AVK_AGENTS_HOME`, `AVK_AGENTS_REPO`,
 `AVK_AGENTS_ENGINE_LOCK`, `AVK_AGENTS_MODEL_PROVIDER`, ...). `ask` runs the graph in process
@@ -76,8 +78,17 @@ def serve(settings: Settings, host: str, port: int, transport: str, *, world: bo
         return 0
     ensure_docs_index(settings)
     app = create_app(settings, transport="stdio" if transport == "stdio" else "in_process")
-    uvicorn.run(app, host=host, port=port, log_level="info")
+    uvicorn.run(app, host=host, port=port, log_level="info", loop=_uvicorn_loop(settings))
     return 0
+
+
+def _uvicorn_loop(settings: Settings) -> str:
+    """The selector loop on Windows when the stores are in Postgres (psycopg needs it)."""
+    if not settings.database_url:
+        return "auto"
+    from avk_agents.storage.postgres import uvicorn_loop
+
+    return uvicorn_loop(settings.database_url)
 
 
 # ask ---------------------------------------------------------------------------------------
@@ -158,12 +169,78 @@ async def ask_async(
 
 def ask(settings: Settings, question: str, yes: bool, external: bool, as_json: bool) -> int:
     ensure_docs_index(settings)
-    view = asyncio.run(ask_async(settings, question, yes=yes, external=external))
+    view = asyncio.run(
+        ask_async(settings, question, yes=yes, external=external),
+        loop_factory=_loop_factory(settings),
+    )
     if as_json:
         print(view.model_dump_json(indent=2))
     else:
         print(render_view(view))
     return 0 if view.summary.status in ("answered", "awaiting_human") else 1
+
+
+def _loop_factory(settings: Settings) -> Any:
+    """`asyncio.run`'s loop factory: the selector loop on Windows with Postgres, else None."""
+    if not settings.database_url:
+        return None
+    from avk_agents.storage.postgres import loop_factory
+
+    return loop_factory(settings.database_url)
+
+
+# db (WP18; plan sections 8.5 and 12) -------------------------------------------------------
+
+DB_HELP = """Postgres storage for the checkpoints, the evidence ledger and the job queue.
+
+Both commands read the database from AVK_AGENTS_DATABASE_URL and never print its password.
+`init` creates the schema, the application role and every table; run it again after an upgrade.
+`copy` moves a local workspace's ledger (row for row, hashes unchanged) and job history into
+Postgres, then verifies every hash chain. Checkpoints and thread summaries stay behind: a
+thread paused in the workspace cannot resume from Postgres."""
+
+
+def db(settings: Settings, args: argparse.Namespace) -> int:
+    if not settings.database_url:
+        print("AVK_AGENTS_DATABASE_URL is not set.", file=sys.stderr)
+        return 2
+    from avk_agents.storage.postgres import DatabaseNotReady, describe
+
+    url = settings.database_url
+    try:
+        if args.db_command == "init":
+            from avk_agents.agents.checkpoint import postgres_checkpointer
+            from avk_agents.storage.bootstrap import init_database
+
+            report: Any = init_database(url, grant=tuple(args.grant or ()))
+
+            async def checkpoints() -> None:
+                async with postgres_checkpointer(url):
+                    pass
+
+            asyncio.run(checkpoints(), loop_factory=_loop_factory(settings))
+            print(json.dumps({**dataclasses.asdict(report), "checkpoints": "ready"}, indent=2))
+            return 0
+        from avk_agents.storage.copy import CopyRefused, copy_workspace
+
+        source = Settings.from_env(home=args.from_home)
+        try:
+            report = copy_workspace(source.ledger_db, source.jobs_db, url)
+        except CopyRefused as refused:
+            print(f"db copy refused: {refused}", file=sys.stderr)
+            return 1
+    except DatabaseNotReady as error:
+        print(f"db {args.db_command} failed: {error}", file=sys.stderr)
+        return 1
+    except Exception as error:  # a driver error can quote its connection string
+        print(
+            f"db {args.db_command} failed against {describe(url)}: {type(error).__name__}",
+            file=sys.stderr,
+        )
+        return 1
+    print(json.dumps(dataclasses.asdict(report), indent=2))
+    ok = report.chains_verified and report.hashes_identical and report.jobs_present
+    return 0 if ok else 1
 
 
 # demo, docs, warmup, evals, mcp ----------------------------------------------------------
@@ -296,6 +373,30 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--home", type=Path, required=True)
     p.add_argument("--live-model", action="store_true", help="use the configured model provider")
 
+    database = commands.add_parser(
+        "db",
+        help="Postgres storage: create the schema, copy a workspace",
+        description=DB_HELP,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    db_commands = database.add_subparsers(dest="db_command", required=True)
+    p = db_commands.add_parser(
+        "init", help="create the schema, the role and every table (idempotent)"
+    )
+    p.add_argument(
+        "--grant",
+        action="append",
+        metavar="LOGIN_ROLE",
+        help="also let this login role act as the application role (repeatable)",
+    )
+    p = db_commands.add_parser(
+        "copy",
+        help="copy a workspace's ledger and job history (checkpoints stay behind)",
+        description=DB_HELP,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument("--from-home", type=Path, required=True, metavar="DIR")
+
     p = commands.add_parser("mcp", help="serve one MCP server")
     p.add_argument("server", choices=SERVERS)
     p.add_argument("--transport", choices=("stdio", "http"), default="stdio")
@@ -324,6 +425,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return index_docs(settings, args.commit)
     if args.command == "warmup":
         return warmup(settings, args.product or ())
+    if args.command == "db":
+        return db(settings, args)
     return 2
 
 
