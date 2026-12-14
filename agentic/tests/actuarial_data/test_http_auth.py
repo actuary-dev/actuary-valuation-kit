@@ -96,7 +96,7 @@ def test_invalid_bearer_is_challenged(
         if failure == "hs256":
             signed = jwt.encode(claims, "a shared secret of 32 bytes or more", algorithm="HS256")
         else:
-            signed = jwt.encode(claims, None, algorithm="none")
+            signed = jwt.encode(claims, "", algorithm="none")
 
     async def exercise() -> None:
         app = server.build_http_app(app_settings, path="/tools")
