@@ -1135,7 +1135,6 @@
               "$ref": "#/components/schemas/Override"
             },
             "maxItems": 48,
-            "minItems": 1,
             "title": "Overrides",
             "type": "array"
           },
@@ -1761,6 +1760,249 @@
         "title": "Observation",
         "type": "object"
       },
+      "OnlineMetricRate": {
+        "additionalProperties": false,
+        "description": "One metric over the window: answers checked, passes and the \u00a714 target.",
+        "properties": {
+          "passed": {
+            "minimum": 0.0,
+            "title": "Passed",
+            "type": "integer"
+          },
+          "rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate"
+          },
+          "threshold": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold"
+          },
+          "total": {
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          },
+          "within_budget": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Within Budget"
+          }
+        },
+        "required": [
+          "passed",
+          "total",
+          "rate",
+          "threshold"
+        ],
+        "title": "OnlineMetricRate",
+        "type": "object"
+      },
+      "OnlineQueue": {
+        "additionalProperties": false,
+        "description": "Flagged answers without a current review, oldest first (`GET /api/online/queue`).",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OnlineQueueItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "waiting": {
+            "title": "Waiting",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "waiting",
+          "items"
+        ],
+        "title": "OnlineQueue",
+        "type": "object"
+      },
+      "OnlineQueueItem": {
+        "additionalProperties": false,
+        "description": "A review queue item flagged by online evaluation, with its reasons (plan \u00a714).",
+        "properties": {
+          "answer_id": {
+            "title": "Answer Id",
+            "type": "string"
+          },
+          "answer_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Answer Sha256",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "current": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewRecord"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "flags": {
+            "default": [],
+            "items": {
+              "enum": [
+                "audit_qualified",
+                "critic_downgrade",
+                "privacy_warning",
+                "citation_warning"
+              ],
+              "type": "string"
+            },
+            "title": "Flags",
+            "type": "array"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "reasons": {
+            "items": {
+              "enum": [
+                "numeric_fidelity",
+                "traceability",
+                "privacy",
+                "citation_validity",
+                "latency",
+                "model_tokens",
+                "sampled_for_review"
+              ],
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "requester_id": {
+            "title": "Requester Id",
+            "type": "string"
+          },
+          "reviews": {
+            "default": 0,
+            "title": "Reviews",
+            "type": "integer"
+          },
+          "section": {
+            "enum": [
+              "review",
+              "annotation",
+              "reviewed"
+            ],
+            "title": "Section",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "thread_id": {
+            "title": "Thread Id",
+            "type": "string"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "enum": [
+                  "pass",
+                  "qualified",
+                  "fail"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict"
+          }
+        },
+        "required": [
+          "answer_id",
+          "answer_sha256",
+          "thread_id",
+          "question",
+          "requester_id",
+          "status",
+          "verdict",
+          "created_at",
+          "section",
+          "reasons"
+        ],
+        "title": "OnlineQueueItem",
+        "type": "object"
+      },
+      "OnlineScores": {
+        "additionalProperties": false,
+        "description": "Pass rates over the last `window` scored answers (`GET /api/online/scores`).",
+        "properties": {
+          "metrics": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/OnlineMetricRate"
+            },
+            "propertyNames": {
+              "enum": [
+                "numeric_fidelity",
+                "traceability",
+                "privacy",
+                "citation_validity",
+                "latency",
+                "model_tokens"
+              ]
+            },
+            "title": "Metrics",
+            "type": "object"
+          },
+          "not_scored": {
+            "title": "Not Scored",
+            "type": "integer"
+          },
+          "scored": {
+            "title": "Scored",
+            "type": "integer"
+          },
+          "window": {
+            "title": "Window",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "window",
+          "scored",
+          "not_scored",
+          "metrics"
+        ],
+        "title": "OnlineScores",
+        "type": "object"
+      },
       "Override": {
         "additionalProperties": false,
         "description": "One explicitly allowed change (plan section 14).",
@@ -1800,6 +2042,28 @@
       "PairwiseReport": {
         "additionalProperties": false,
         "properties": {
+          "baseline_commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline Commit"
+          },
+          "baseline_release": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline Release"
+          },
           "commit": {
             "title": "Commit",
             "type": "string"
@@ -4848,6 +5112,142 @@
           }
         },
         "summary": "Measures"
+      }
+    },
+    "/api/online/queue": {
+      "get": {
+        "operationId": "online_queue_api_online_queue_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-AVK-User",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Avk-User"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-AVK-Role",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Avk-Role"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnlineQueue"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Online Queue"
+      }
+    },
+    "/api/online/scores": {
+      "get": {
+        "operationId": "online_scores_api_online_scores_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "window",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Window",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-AVK-User",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Avk-User"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-AVK-Role",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Avk-Role"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnlineScores"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Online Scores"
       }
     },
     "/api/reviews": {
