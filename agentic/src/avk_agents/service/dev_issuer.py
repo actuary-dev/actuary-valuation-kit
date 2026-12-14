@@ -26,7 +26,7 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 
 from avk_agents.config import Settings
-from avk_agents.mcp_servers.scopes import TOOL_ACCESS
+from avk_agents.mcp_servers.scopes import TOOL_ACCESS, granted_scopes
 from avk_agents.schemas.tools import Principal
 
 TTL = 300
@@ -121,14 +121,7 @@ class DevIssuer:
         self.clients = json.loads(self.credentials_path.read_text(encoding="utf-8"))
 
     def _scopes(self, principal: Principal, server: str) -> set[str]:
-        allowed = {
-            rule.scope
-            for rule in TOOL_ACCESS[server].values()
-            if rule.role is None or rule.role == principal.role
-        }
-        if principal.role == "viewer":
-            allowed.discard("avk:compute")
-        return allowed
+        return set(granted_scopes(principal.role, server))
 
     def mint(self, principal: Principal, server: str, allowed: set[str]) -> str:
         return self.key.create_token(

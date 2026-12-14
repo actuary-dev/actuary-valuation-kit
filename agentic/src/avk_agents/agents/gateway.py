@@ -135,6 +135,11 @@ class FastMCPGateway:
             await self._stack.aclose()
             self._stack = None
 
+    def connected(self) -> bool:
+        """Whether every client is still connected: a remote server's restart or a dropped
+        network ends a Streamable HTTP connection (WP19, plan section 12)."""
+        return self._stack is not None and all(c.is_connected() for c in self._clients.values())
+
     def list_tools(self, server: str) -> list[str]:
         return list(self._tools.get(server, ()))
 

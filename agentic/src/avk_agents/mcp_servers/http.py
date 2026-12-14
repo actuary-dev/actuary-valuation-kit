@@ -1,4 +1,17 @@
-"""Resource-server authentication and request dispatch (plan sections 6.0, 12 and 15)."""
+"""Streamable HTTP with OAuth 2.1 resource-server checks for the three MCP servers.
+
+Plan sections 6.0 (every request carries the user's identity and entitlements, and each server
+applies them), 12 (Streamable HTTP, one deployment per server) and 15 (R7, R8, R9).
+
+- `BearerVerifier` checks an RS256 bearer JWT on every request: signature against a JWKS URL or
+  a local JWKS file, issuer, the server's audience, and expiry (which must be present).
+- `ResourceAuth` answers a missing or invalid token with 401 and a `WWW-Authenticate: Bearer`
+  challenge naming the protected-resource metadata (RFC 9728, as the MCP authorization
+  specification requires), and a `tools/call` without the scope of `scopes.TOOL_ACCESS` with 403
+  `insufficient_scope`. It strips the bearer before FastMCP sees the request.
+- `scoped_tools` binds each tool to a service built for the request's principal (cached per
+  principal), so one request can never read through another principal's service.
+"""
 
 from __future__ import annotations
 
@@ -27,10 +40,12 @@ from starlette.responses import JSONResponse, Response
 from avk_agents.config import RemoteMCP, Settings
 from avk_agents.schemas.tools import Principal
 
-from .scopes import TOOL_ACCESS, Access
+from .scopes import TOOL_ACCESS, Access, server_scopes
 
 METADATA = "/.well-known/oauth-protected-resource"
 HEALTH = "/health"
+# Distinct defaults, so the three servers and the development issuer (8774) share one host.
+DEFAULT_PORTS = {"data": 8771, "engine": 8772, "docs": 8773}
 
 
 def jwt_principal(claims: Mapping[str, Any], config: RemoteMCP) -> Principal:
@@ -239,6 +254,8 @@ def scoped_tools(
 def http_app(
     server: FastMCP, settings: Settings, name: str, path: str, resource: str | None
 ) -> StarletteWithLifespan:
+    """Stateless Streamable HTTP (JSON responses) at `path`, behind `ResourceAuth`, plus the
+    public metadata document (at the root and at the resource-path form) and `/health`."""
     config = settings.remote_mcp
     resource = config.resources.get(name) or config.urls.get(name) or resource
     if not resource:
@@ -270,7 +287,7 @@ def http_app(
             {
                 "resource": resource,
                 "authorization_servers": [config.issuer],
-                "scopes_supported": sorted({rule.scope for rule in rules.values()}),
+                "scopes_supported": server_scopes(name),
                 "bearer_methods_supported": ["header"],
             }
         )
@@ -299,11 +316,15 @@ def http_app(
     return app
 
 
-def server_args(program: str, argv: Sequence[str] | None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(prog=program)
+def server_args(program: str, server: str, argv: Sequence[str] | None) -> argparse.Namespace:
+    """`--transport stdio|http` (stdio by default, unchanged), `--host`, `--port`, `--path`."""
+    parser = argparse.ArgumentParser(
+        prog=program,
+        description="Serve over stdio (the default) or Streamable HTTP with bearer-token checks.",
+    )
     parser.add_argument("--transport", choices=("stdio", "http"), default="stdio")
     parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=8771)
+    parser.add_argument("--port", type=int, default=DEFAULT_PORTS[server])
     parser.add_argument("--path", default="/mcp")
     return parser.parse_args(argv)
 
@@ -313,6 +334,8 @@ def run_http(
     build: Callable[..., StarletteWithLifespan],
     settings: Settings,
 ) -> None:
+    """Serve `build(settings, ...)` with uvicorn. The resource URL defaults to the bind address;
+    set `AVK_AGENTS_AUTH_RESOURCE_<SERVER>` when clients reach the server by another URL."""
     host = "127.0.0.1" if args.host == "0.0.0.0" else args.host
     if ":" in host:
         host = f"[{host}]"

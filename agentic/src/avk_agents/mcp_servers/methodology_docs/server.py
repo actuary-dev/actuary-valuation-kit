@@ -101,7 +101,7 @@ def build_http_app(
 
 def main(argv: Sequence[str] | None = None) -> None:
     """Prepare the current snapshot and serve methodology-docs (plan sections 6.3 and 12)."""
-    args = server_args("avk-docs-mcp", argv)
+    args = server_args("avk-docs-mcp", "docs", argv)
     settings = Settings.from_env()
     try:
         build_index(settings)

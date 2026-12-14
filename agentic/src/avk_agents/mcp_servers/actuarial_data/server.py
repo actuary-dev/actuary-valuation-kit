@@ -85,7 +85,7 @@ def build_http_app(
 
 def main(argv: Sequence[str] | None = None) -> None:
     """Serve actuarial-data (plan sections 6.0 and 12)."""
-    args = server_args("avk-data-mcp", argv)
+    args = server_args("avk-data-mcp", "data", argv)
     settings = Settings.from_env()
     if args.transport == "http":
         run_http(args, build_http_app, settings)

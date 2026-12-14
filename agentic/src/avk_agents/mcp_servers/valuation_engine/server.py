@@ -136,7 +136,7 @@ def build_http_app(
 
 def main(argv: Sequence[str] | None = None) -> None:
     """Serve valuation-engine with its optional background worker (plan sections 6.1 and 12)."""
-    args = server_args("avk-engine-mcp", argv)
+    args = server_args("avk-engine-mcp", "engine", argv)
     settings = Settings.from_env()
     service = ValuationEngineService(settings, settings.principal)
     worker: EngineWorker | None = None
