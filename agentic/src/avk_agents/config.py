@@ -44,6 +44,50 @@ DEFAULT_MODELS: dict[str, str] = {
 }
 
 
+@dataclass(frozen=True)
+class RemoteMCP:
+    """Streamable HTTP settings (plan sections 6.0 and 12)."""
+
+    urls: dict[str, str] = field(default_factory=dict)
+    audiences: dict[str, str] = field(default_factory=dict)
+    resources: dict[str, str] = field(default_factory=dict)
+    issuer: str | None = None
+    jwks: str | None = None
+    role_claim: str = "role"
+    products_claim: str = "products"
+    legal_entities_claim: str = "legal_entities"
+    token_endpoint: str | None = None
+    credentials_file: Path | None = None
+    token_file: Path | None = None
+
+    @classmethod
+    def from_env(cls) -> RemoteMCP:
+        env = os.environ
+
+        def servers(pattern: str) -> dict[str, str]:
+            return {
+                name: value
+                for name in ("data", "engine", "docs")
+                if (value := env.get(pattern.format(name.upper())))
+            }
+
+        credentials = env.get("AVK_AGENTS_MCP_CLIENT_CREDENTIALS_FILE")
+        tokens = env.get("AVK_AGENTS_MCP_TOKEN_FILE")
+        return cls(
+            urls=servers("AVK_AGENTS_MCP_{}_URL"),
+            audiences=servers("AVK_AGENTS_AUTH_AUDIENCE_{}"),
+            resources=servers("AVK_AGENTS_AUTH_RESOURCE_{}"),
+            issuer=env.get("AVK_AGENTS_AUTH_ISSUER"),
+            jwks=env.get("AVK_AGENTS_AUTH_JWKS"),
+            role_claim=env.get("AVK_AGENTS_AUTH_ROLE_CLAIM", "role"),
+            products_claim=env.get("AVK_AGENTS_AUTH_PRODUCTS_CLAIM", "products"),
+            legal_entities_claim=env.get("AVK_AGENTS_AUTH_LEGAL_ENTITIES_CLAIM", "legal_entities"),
+            token_endpoint=env.get("AVK_AGENTS_MCP_TOKEN_ENDPOINT"),
+            credentials_file=Path(credentials) if credentials else None,
+            token_file=Path(tokens) if tokens else None,
+        )
+
+
 def _repo_root() -> Path:
     """The engine repository (the parent of `agentic/`), for the documentation corpus."""
     here = Path(__file__).resolve()
@@ -77,6 +121,7 @@ class Settings:
     engine_lock: Path | None = None
     tuning: tuple[Override, ...] = ()
     prompt_text: tuple[tuple[str, str], ...] = ()
+    remote_mcp: RemoteMCP = field(default_factory=RemoteMCP)
 
     def tuning_value(self, setting: str) -> OverrideValue | None:
         return next((item.value for item in self.tuning if item.setting == setting), None)
@@ -178,4 +223,5 @@ class Settings:
             regulatory_corpus=Path(corpus) if corpus else None,
             governance_store=Path(governance) if governance else None,
             engine_lock=Path(lock) if lock else None,
+            remote_mcp=RemoteMCP.from_env(),
         )

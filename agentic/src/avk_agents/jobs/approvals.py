@@ -142,7 +142,7 @@ def verify(
         return False, "approval token signature invalid"
     if not hmac.compare_digest(claims.spec_sha256, spec_sha256):
         return False, "approval token is for another spec"
-    if not hmac.compare_digest(claims.user_id, user_id):
+    if not hmac.compare_digest(claims.user_id.encode(), user_id.encode()):
         return False, "approval token is for another user"
     if ROLE_RANK.get(claims.role, -1) < ROLE_RANK[required]:
         return False, f"approval needs role {required}, token carries {claims.role}"

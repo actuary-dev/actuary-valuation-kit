@@ -177,6 +177,40 @@ state of each run it starts (`hit`, `miss` or `unknown`) to `job-logs/kernel-cac
 corpus at `Settings.regulatory_corpus` has it), `get_governance_record(subject, as_of) -> list[GovernanceRecord]`.
 `get_run_settings_explained` reads the run's `run_record.json` from the RunStore (read-only).
 
+### 4.4 Streamable HTTP and OAuth (WP19, plan §§6.0, 12 and 15)
+
+`avk-data-mcp`, `avk-engine-mcp` and `avk-docs-mcp` each accept
+`--transport stdio|http`, `--host`, `--port` and `--path`. Stdio is the default. HTTP
+defaults to `127.0.0.1:8771/mcp` and uses stateless Streamable HTTP with JSON responses.
+Each protected request carries `Authorization: Bearer <access-token>`.
+
+The server verifies an RS256 signature against the configured JWKS URL or local file and checks
+the configured issuer, server audience and token expiry. It maps `sub` to `Principal.user_id`
+and requires the `role`, `products` and `legal_entities` claims. These three claim names are
+configurable. An entitlement array is an allowlist. An empty array grants no entries and
+an explicit JSON null grants all entries. The issuer must set them from its own account records.
+Whole-run results with no verified entity coverage are withheld from entity-restricted HTTP
+callers. Compute input validation continues to check legal entities.
+
+The [tool access table](../src/avk_agents/mcp_servers/scopes.py) defines the required scope for
+every tool and drives the HTTP checks and metadata. Read tools require `avk:read`, engine
+submission and cancellation require `avk:compute`, and `issue_approval` requires
+`avk:approve` and the reviewer role. The engine signs approval for the requesting subject and
+records refusals of mismatched approvals without recording the credential.
+
+The protected-resource metadata is public at `/.well-known/oauth-protected-resource` and its
+resource-path-specific equivalent. It advertises the canonical resource URL, issuer and
+supported scopes. A missing or invalid bearer gets HTTP 401 with a `WWW-Authenticate: Bearer`
+challenge linking to that metadata. A scope or reviewer-role denial gets HTTP 403
+`insufficient_scope` with the required scope. Authorised tool calls retain the normal
+`ToolError` contract. The unauthenticated `GET /health` reports process readiness.
+[MCP authorisation](https://py.sdk.modelcontextprotocol.io/run/authorization/)
+
+The agent service uses HTTP for each configured MCP URL. It obtains credentials per resource
+and subject, using the thread requester for tool calls and the approving reviewer for
+`issue_approval`. Credentials belong in the configured provider and are omitted from tool
+arguments, status views and the audit trail.
+
 ## 5. Graph runtime (WP6)
 
 The graph never imports servers. It receives an `AgentRuntime` (defined in `agents/runtime.py`) through

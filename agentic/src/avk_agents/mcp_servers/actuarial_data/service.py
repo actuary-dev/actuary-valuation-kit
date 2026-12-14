@@ -161,8 +161,10 @@ class ActuarialDataService:
         resolver: Resolver | None = None,
         cache: EvidenceCache | None = None,
         assumptions: AssumptionRegistry | None = None,
+        enforce_run_entitlements: bool = False,
     ) -> None:
         self.principal = principal
+        self.enforce_run_entitlements = enforce_run_entitlements
         self.catalog = catalog or (
             resolver.catalog if resolver else Catalog(store or RunStore(settings.runstore))
         )
@@ -173,7 +175,12 @@ class ActuarialDataService:
         self.assumptions = assumptions or AssumptionRegistry(settings.approval_register)
 
     def _visible(self, products: Sequence[str]) -> bool:
-        return bool(products) and all(self.principal.may_see(p) for p in products)
+        # The stored tables and assumption snapshots have no verified legal-entity coverage.
+        return (
+            bool(products)
+            and all(self.principal.may_see(p) for p in products)
+            and (not self.enforce_run_entitlements or self.principal.legal_entities is None)
+        )
 
     def _run(self, run_id: str) -> AnyRunRef:
         if not _RUN_ID.fullmatch(run_id):
@@ -210,7 +217,10 @@ class ActuarialDataService:
             raise KeyError("Unknown evidence")
         for run_id in item.provenance.run_ids:
             self._run(run_id)
-        if not item.provenance.run_ids and self.principal.products is not None:
+        if not item.provenance.run_ids and (
+            self.principal.products is not None
+            or (self.enforce_run_entitlements and self.principal.legal_entities is not None)
+        ):
             raise Rejected("not_entitled", "The evidence has no entitled source run")
         return item
 
