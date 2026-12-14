@@ -161,7 +161,15 @@ class RunStore:
             target.parent.mkdir(parents=True, exist_ok=True)
             partial = target.with_name(f".{uuid.uuid4().hex}.partial")
             shutil.copyfile(source, partial)
-            os.replace(partial, target)
+            try:
+                os.replace(partial, target)
+            except OSError:
+                # Windows refuses to replace a file another worker holds open; that worker
+                # captured the same digest first, so the stored copy is the same content.
+                if not target.is_file():
+                    raise
+            finally:
+                partial.unlink(missing_ok=True)
         if self.remote is not None:
             self.remote.put_input(relative, target)
         return relative

@@ -1,6 +1,6 @@
 """The run-store contract on every backend (WP22; plan sections 6.1 P6 and 12).
 
-Parametrised over the local folder, an in-process bucket and MinIO (`objectstore` marker). A
+Parametrised over the local folder, an in-process bucket and a real one (`objectstore` marker). A
 second `RunStore` over the same bucket with another root is a second replica with its own
 mirror. The run is the invented TERM output of `conftest.engine_output`: aggregate reserves
 100.0 at step 0 and 90.5 at step 1, so a catalogue query summing them returns 190.5.

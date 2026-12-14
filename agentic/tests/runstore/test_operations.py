@@ -1,7 +1,7 @@
 """Settings, factories, `runstore push` / `runstore verify` and the run manifest (WP22).
 
 Plan sections 6.1 and 12. Push and verify run on an in-process bucket always, and from the
-command line against MinIO under the `objectstore` marker. The manifest's own cases need
+command line against a real bucket under the `objectstore` marker. The manifest's own cases need
 Postgres (`postgres` marker).
 """
 

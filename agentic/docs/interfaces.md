@@ -925,12 +925,14 @@ bucket attached when the URL is set. The three MCP services and the service's wo
   the bucket's commit markers.
 - **Operations.** `avk-agents runstore push --from-home DIR` (`catalog.transfer.push_workspace`)
   and `avk-agents runstore verify` (`catalog.transfer.verify_bucket`); both print a JSON
-  summary and exit 1 on a refusal or mismatch. `docker/compose.objectstore.yaml` adds MinIO
-  with an object-locked bucket.
+  summary and exit 1 on a refusal or mismatch. `docker/compose.objectstore.yaml` adds an
+  S3 server and an object-locked bucket; the operator supplies the images (`AVK_S3_IMAGE`,
+  `AVK_S3_CLIENT_IMAGE`), since no official MinIO image is published.
 - **Tests.** `tests/runstore` runs the contract suite on the local folder and an in-process
-  bucket always, and on MinIO under the `objectstore` marker (deselected by default; skipped
-  unless `AVK_AGENTS_TEST_OBJECT_STORE_URL` and `AVK_AGENTS_TEST_OBJECT_STORE_ENDPOINT` name a
-  disposable bucket). Cases that need the manifest also carry `postgres`.
+  bucket always, and on a real S3-compatible store (AWS S3, MinIO AIStor or Ceph RGW) under
+  the `objectstore` marker (deselected by default; skipped unless
+  `AVK_AGENTS_TEST_OBJECT_STORE_URL`, with `AVK_AGENTS_TEST_OBJECT_STORE_ENDPOINT` off AWS,
+  names a disposable bucket created with object lock). Cases that need the manifest also carry `postgres`.
   `tests/conftest.py` clears the object-store settings for every other test.
 
 ## Online evaluation (WP20; plan §§14 and 15 R9)

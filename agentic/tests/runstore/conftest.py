@@ -1,18 +1,19 @@
 """Backends for the run-store contract suite (WP22; plan sections 6.1 and 12).
 
 The local folder and an in-process bucket (obstore's memory store, with the same create-only
-puts) always run. The MinIO cases carry the `objectstore` marker (deselected by default) and
-skip unless `AVK_AGENTS_TEST_OBJECT_STORE_URL` names a disposable bucket, created with object
-lock, on a local MinIO:
+puts) always run. The real-bucket cases carry the `objectstore` marker (deselected by default)
+and skip unless `AVK_AGENTS_TEST_OBJECT_STORE_URL` names a disposable bucket, created with object
+lock, on an S3-compatible store (AWS S3, MinIO AIStor or Ceph RGW):
 
-    AVK_AGENTS_TEST_OBJECT_STORE_URL=s3://avk-test \
-    AVK_AGENTS_TEST_OBJECT_STORE_ENDPOINT=http://127.0.0.1:59000 \
-    AWS_ACCESS_KEY_ID=<user> AWS_SECRET_ACCESS_KEY=<password> \
-        uv run pytest -m objectstore
+    export AVK_AGENTS_TEST_OBJECT_STORE_URL=s3://<test bucket>
+    export AVK_AGENTS_TEST_OBJECT_STORE_ENDPOINT=<endpoint, unless AWS>
+    export AWS_ACCESS_KEY_ID=<key> AWS_SECRET_ACCESS_KEY=<secret>
+    uv run pytest -m objectstore
 
-Each MinIO test writes under its own prefix (`t<hex>`): objects under object lock cannot be
-removed, so the container is thrown away afterwards. Cases that also need Postgres carry the
-`postgres` marker as well and use `tests/storage`'s database fixtures.
+Each such test writes under its own prefix (`t<hex>`): objects under object lock cannot be
+removed, so the bucket is thrown away afterwards. Cases that also need Postgres carry the
+`postgres` marker as well and use `tests/storage`'s database fixtures. The fixture and
+parameter names say `minio` for the real bucket, whichever store it is.
 
 Every run here is invented: a minimal engine output folder in the layout the engine writes
 (two TERM policies, no projection), as in `tests/test_catalog.py`.

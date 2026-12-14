@@ -15,9 +15,10 @@ COPY src/ src/
 COPY agentic/pyproject.toml agentic/uv.lock agentic/README.md agentic/.python-version agentic/
 COPY agentic/src/ agentic/src/
 COPY agentic/demo/ agentic/demo/
-# Optional extras, e.g. `postgres` (compose.postgres.yaml; plan section 12).
+# Optional extras, space-separated, e.g. `postgres` (compose.postgres.yaml) or
+# `postgres objectstore` (with compose.objectstore.yaml; plan section 12).
 ARG AVK_EXTRAS=""
-RUN --mount=type=cache,target=/root/.cache/uv     uv sync --project agentic --locked --no-dev ${AVK_EXTRAS:+--extra $AVK_EXTRAS}
+RUN --mount=type=cache,target=/root/.cache/uv     uv sync --project agentic --locked --no-dev $(for extra in $AVK_EXTRAS; do printf -- '--extra %s ' "$extra"; done)
 
 FROM python:3.14-slim
 
