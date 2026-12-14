@@ -9,7 +9,10 @@ Run it with a user that may create roles and schemas (the database owner). It cr
 - the schema `avk_agents`;
 - the ledger tables, append-only trigger and answers policy (`governance.ledger_postgres.ddl`),
   one per table in `ledger._TABLES`;
-- the job queue tables and grants (`jobs.queue_postgres.ddl`).
+- the job queue tables and grants (`jobs.queue_postgres.ddl`);
+- the thread summaries and leases, with their entitlement policy (`storage.threads.ddl`), the
+  notify trigger on the ledger's events (`storage.events.ddl`) and the append-only review
+  records (`governance.reviews_postgres.ddl`), so several service replicas share them (WP21).
 
 The command line also sets up the checkpoint tables (`AsyncPostgresSaver.setup`) after this.
 """
@@ -21,10 +24,15 @@ from dataclasses import dataclass
 
 from avk_agents.governance.ledger import _TABLES
 from avk_agents.governance.ledger_postgres import ddl as ledger_ddl
+from avk_agents.governance.reviews_postgres import TABLES as REVIEW_TABLES
+from avk_agents.governance.reviews_postgres import ddl as reviews_ddl
 from avk_agents.jobs.queue_postgres import TABLES as QUEUE_TABLES
 from avk_agents.jobs.queue_postgres import ddl as queue_ddl
 
+from .events import ddl as events_ddl
 from .postgres import APP_ROLE, SCHEMA, close_pools, connect, describe, identifier
+from .threads import TABLES as THREAD_TABLES
+from .threads import ddl as threads_ddl
 
 
 @dataclass(frozen=True)
@@ -36,6 +44,8 @@ class InitReport:
     ledger_tables: tuple[str, ...]
     queue_tables: tuple[str, ...]
     members: tuple[str, ...]  # login roles that may act as `role`
+    thread_tables: tuple[str, ...] = THREAD_TABLES  # WP21: shared service state
+    review_tables: tuple[str, ...] = REVIEW_TABLES
 
 
 def init_database(url: str, *, schema: str = SCHEMA, grant: Sequence[str] = ()) -> InitReport:
@@ -50,7 +60,13 @@ def init_database(url: str, *, schema: str = SCHEMA, grant: Sequence[str] = ()) 
             db.execute(f"CREATE ROLE {role} NOLOGIN NOSUPERUSER NOBYPASSRLS NOINHERIT")
         db.execute(f"CREATE SCHEMA IF NOT EXISTS {s}")
         db.execute(f"GRANT USAGE ON SCHEMA {s} TO {role}")
-        for statement in [*ledger_ddl(schema), *queue_ddl(schema)]:
+        for statement in [
+            *ledger_ddl(schema),
+            *queue_ddl(schema),
+            *threads_ddl(schema),
+            *events_ddl(schema),
+            *reviews_ddl(schema),
+        ]:
             db.execute(statement)
         me = db.execute("SELECT current_user AS name").fetchone()
         assert me is not None

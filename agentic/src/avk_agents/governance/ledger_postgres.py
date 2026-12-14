@@ -125,6 +125,42 @@ def ddl(schema: str = SCHEMA) -> list[str]:
     return statements
 
 
+def evidence_scope(db: Connection[Any], thread_id: str, cited: Sequence[str] = ()) -> list[str]:
+    """The products of a thread's evidence, of the `cited` ids and of all their parents.
+
+    An answer's row-level scope (`cited` are its citations) and, with nothing cited, a thread's
+    scope in the thread store (WP21): every item recorded for the thread and what it derives
+    from, read in the caller's transaction.
+    """
+    rows = db.execute(
+        f"SELECT record_id, payload FROM {identifier('evidence')} WHERE thread_id = %s",
+        [thread_id],
+    ).fetchall()
+    lookup: dict[str, dict[str, Any]] = {
+        row["record_id"]: json.loads(row["payload"]) for row in rows
+    }
+    cited = (*cited, *lookup)
+    asked: set[str] = set(lookup)
+    wanted = set(cited) - asked
+    for body in lookup.values():
+        wanted |= set((body.get("provenance") or {}).get("parents") or ()) - asked
+    while wanted:  # one query per generation of parents
+        asked |= wanted
+        rows = db.execute(
+            f"SELECT DISTINCT ON (record_id) record_id, payload FROM {identifier('evidence')}"
+            " WHERE record_id = ANY(%s) ORDER BY record_id, seq",
+            [sorted(wanted)],
+        ).fetchall()
+        found = {row["record_id"]: json.loads(row["payload"]) for row in rows}
+        lookup.update(found)
+        wanted = {
+            parent
+            for body in found.values()
+            for parent in (body.get("provenance") or {}).get("parents") or ()
+        } - asked
+    return list(evidence_products(cited, lookup))
+
+
 class PostgresLedger(LedgerStore):
     """The ledger in schema `schema` of the database at `url` (see the module docstring)."""
 
@@ -189,33 +225,7 @@ class PostgresLedger(LedgerStore):
 
     def _products(self, db: Connection[Any], thread_id: str, payload: str) -> list[str]:
         """The products of an answer: of its thread's evidence, its citations and their parents."""
-        rows = db.execute(
-            f"SELECT record_id, payload FROM {identifier('evidence')} WHERE thread_id = %s",
-            [thread_id],
-        ).fetchall()
-        lookup: dict[str, dict[str, Any]] = {
-            row["record_id"]: json.loads(row["payload"]) for row in rows
-        }
-        cited = (*answer_citations(json.loads(payload)), *lookup)
-        asked: set[str] = set(lookup)
-        wanted = set(cited) - asked
-        for body in lookup.values():
-            wanted |= set((body.get("provenance") or {}).get("parents") or ()) - asked
-        while wanted:  # one query per generation of parents
-            asked |= wanted
-            rows = db.execute(
-                f"SELECT DISTINCT ON (record_id) record_id, payload FROM {identifier('evidence')}"
-                " WHERE record_id = ANY(%s) ORDER BY record_id, seq",
-                [sorted(wanted)],
-            ).fetchall()
-            found = {row["record_id"]: json.loads(row["payload"]) for row in rows}
-            lookup.update(found)
-            wanted = {
-                parent
-                for body in found.values()
-                for parent in (body.get("provenance") or {}).get("parents") or ()
-            } - asked
-        return list(evidence_products(cited, lookup))
+        return evidence_scope(db, thread_id, answer_citations(json.loads(payload)))
 
     def _insert(self, db: Connection[Any], table: _Table, rows: Sequence[ChainRow]) -> None:
         if not rows:
