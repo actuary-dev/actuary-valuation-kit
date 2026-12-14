@@ -56,7 +56,7 @@ from avk_agents.jobs.limits import (
     entitlement_violations,
     job_violations,
 )
-from avk_agents.jobs.queue import TERMINAL, JobQueue, JobRow, NewRun, StoredApproval
+from avk_agents.jobs.queue import TERMINAL, JobQueue, JobRow, NewRun, StoredApproval, open_queue
 from avk_agents.schemas.engine import (
     AocMeasureResult,
     AocRequest,
@@ -185,7 +185,7 @@ class ValuationEngineService:
         self.artefacts = ArtefactStore(settings.artefacts)
         self.capability_matrix: CapabilityMatrix = capability_matrix.load()
         self.builder = SpecBuilder(self.templates, self.artefacts, self.capability_matrix)
-        self.queue = queue or JobQueue(settings.jobs_db)
+        self.queue = queue or open_queue(settings)
         self.evidence = EvidenceCache(settings.home / "engine-evidence.sqlite")
         self.specs = settings.home / "run-specs"
 

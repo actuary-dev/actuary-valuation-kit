@@ -24,6 +24,12 @@ def code_default_tuning(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("avk_agents.config.tuning_defaults", lambda repo: ())
 
 
+@pytest.fixture(autouse=True)
+def file_storage(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests use the file stores unless they ask for Postgres (`tests/storage`, WP18)."""
+    monkeypatch.delenv("AVK_AGENTS_DATABASE_URL", raising=False)
+
+
 @dataclass(frozen=True)
 class SavedStore:
     store: RunStore

@@ -15,7 +15,9 @@ COPY src/ src/
 COPY agentic/pyproject.toml agentic/uv.lock agentic/README.md agentic/.python-version agentic/
 COPY agentic/src/ agentic/src/
 COPY agentic/demo/ agentic/demo/
-RUN --mount=type=cache,target=/root/.cache/uv uv sync --project agentic --locked --no-dev
+# Optional extras, e.g. `postgres` (compose.postgres.yaml; plan section 12).
+ARG AVK_EXTRAS=""
+RUN --mount=type=cache,target=/root/.cache/uv     uv sync --project agentic --locked --no-dev ${AVK_EXTRAS:+--extra $AVK_EXTRAS}
 
 FROM python:3.14-slim
 

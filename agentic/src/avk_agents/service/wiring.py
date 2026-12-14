@@ -9,10 +9,12 @@ service and the command line:
   the servers filter by their principal (entitlements, G-9) and approvals bind to it (5.2).
   Calls run as the thread's requester; `valuation-engine/issue_approval` runs as the person who
   decided the approval card, so a reviewer's approval is issued by a reviewer principal;
-- a `DuckDBLedger` at `Settings.ledger_db` (append-only, hash-chained);
+- the ledger (append-only, hash-chained): a `DuckDBLedger` at `Settings.ledger_db`, or a
+  `PostgresLedger` when `Settings.database_url` is set (WP18, plan section 12);
 - the `ModelFactory` (offline deterministic mode unless a provider is configured);
 - the engine worker (one thread, one run at a time under `Settings.engine_lock`);
-- the `AsyncSqliteSaver` checkpointer at `Settings.checkpoints_db`.
+- the checkpointer: `AsyncSqliteSaver` at `Settings.checkpoints_db`, or `AsyncPostgresSaver`
+  when `Settings.database_url` is set; the worker's job queue follows the same setting.
 
 The verifier is the graph's default `GatewayVerifier` over the same gateway, so A3 and A4
 re-read and recompute through the servers as the thread's requester.
@@ -30,13 +32,13 @@ from typing import Any, Literal, Protocol
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
 
-from avk_agents.agents.checkpoint import sqlite_checkpointer
+from avk_agents.agents.checkpoint import checkpointer_for
 from avk_agents.agents.gateway import FastMCPGateway, StdioServer, ToolCallFailed
 from avk_agents.agents.models import ModelFactory
 from avk_agents.agents.runtime import AgentRuntime, EventSink
 from avk_agents.agents.tools import DATA, DOCS, ENGINE
 from avk_agents.config import Settings
-from avk_agents.governance.ledger_store import DuckDBLedger
+from avk_agents.governance.ledger_store import LedgerStore, open_ledger
 from avk_agents.mcp_servers import SERVER_ENTRY_POINTS, entry_point
 from avk_agents.schemas.provenance import canonical_json
 from avk_agents.schemas.service import ServerInfo
@@ -408,7 +410,7 @@ class Wiring:
     models: ModelFactory | None = None
     tools: ServiceGateway | None = None
     gateway: ServiceGateway = field(init=False)
-    ledger: DuckDBLedger = field(init=False)
+    ledger: LedgerStore = field(init=False)
     checkpointer: BaseCheckpointSaver[Any] | None = field(init=False, default=None)
     _stack: AsyncExitStack | None = field(init=False, default=None)
     _worker: Any = field(init=False, default=None)
@@ -417,7 +419,7 @@ class Wiring:
         self.settings = self.settings.ensure()
         self.models = self.models or ModelFactory(self.settings)
         self.gateway = self.tools or PrincipalGateway(self.settings, self.transport)
-        self.ledger = DuckDBLedger(self.settings.ledger_db)
+        self.ledger = open_ledger(self.settings)
 
     async def __aenter__(self) -> Wiring:
         await self.start()
@@ -430,9 +432,7 @@ class Wiring:
         if self._stack is not None:
             return
         stack = AsyncExitStack()
-        self.checkpointer = await stack.enter_async_context(
-            sqlite_checkpointer(self.settings.checkpoints_db)
-        )
+        self.checkpointer = await stack.enter_async_context(checkpointer_for(self.settings))
         try:
             await self.gateway.start()
             if self.worker and "engine" not in self.settings.remote_mcp.urls:
@@ -446,7 +446,7 @@ class Wiring:
     def _start_worker(self) -> Any:
         from avk_agents.catalog.duckdb_catalog import Catalog
         from avk_agents.catalog.run_store import RunStore
-        from avk_agents.jobs.queue import JobQueue
+        from avk_agents.jobs.queue import open_queue
         from avk_agents.jobs.worker import EngineWorker
         from avk_agents.mcp_servers.valuation_engine.service import ValuationEngineService
 
@@ -454,7 +454,7 @@ class Wiring:
         store = RunStore(self.settings.runstore)
         worker = EngineWorker(
             self.settings,
-            queue=JobQueue(self.settings.jobs_db),
+            queue=open_queue(self.settings),
             store=store,
             catalog=Catalog(store),
             engine=engine.engine,
