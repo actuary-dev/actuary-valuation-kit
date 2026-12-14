@@ -14,12 +14,12 @@ from __future__ import annotations
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
+from threading import RLock
 from typing import Any
 
 import duckdb
 import polars as pl
 
-from avk_agents.catalog.evidence_cache import database_lock
 from avk_agents.catalog.run_store import RunStore
 from avk_agents.schemas.provenance import RunRef, SavedRunRef
 
@@ -78,20 +78,25 @@ def _quote_literal(text: str) -> str:
     return "'" + text.replace("'", "''") + "'"
 
 
+# DuckDB shares one database instance between the connections a process holds on a file, and
+# `allowed_paths`, `enable_external_access` and `lock_configuration` are settings of that
+# instance: a second reader opened while the first is locked could not set its allow-list, and
+# a writer cannot open the file while a reader holds it read-only. Connections to a catalogue
+# are therefore taken one at a time per process (servers called in parallel, WP8 wiring).
+_CONNECTIONS = RLock()
+
+
 class Catalog:
     def __init__(self, store: RunStore) -> None:
         self.store = store
         self.path = store.catalog_path
-        # DuckDB's access settings apply to the whole instance. Serialise connections even
-        # when the data server and the worker publishing new runs use separate processes.
-        self._lock_path = self.path.with_suffix(".lock")
 
     # Writing (one writer at a time; DuckDB locks the file) ---------------------------------
 
     @contextmanager
     def _writer(self) -> Iterator[duckdb.DuckDBPyConnection]:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        with database_lock(self._lock_path):
+        with _CONNECTIONS:
             connection = duckdb.connect(str(self.path), config={"threads": 1})
             try:
                 connection.execute(SCHEMA)
@@ -226,7 +231,7 @@ class Catalog:
     def connect_readonly(self) -> Iterator[duckdb.DuckDBPyConnection]:
         if not self.path.is_file():
             raise CatalogError("the catalogue has not been built")
-        with database_lock(self._lock_path):
+        with _CONNECTIONS:
             connection = duckdb.connect(str(self.path), read_only=True, config={"threads": 1})
             try:
                 # Order matters: the allow-list is fixed before external access is disabled,
