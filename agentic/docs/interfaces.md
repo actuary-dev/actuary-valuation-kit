@@ -863,6 +863,76 @@ psycopg is imported lazily, only when the URL is set (the `postgres` extra).
   unless `AVK_AGENTS_TEST_POSTGRES_URL` names a disposable database whose user may create roles
   and schemas. `tests/conftest.py` clears `AVK_AGENTS_DATABASE_URL`, so other tests stay on files.
 
+## Run store on object storage (WP22; plan §§2.4, 6.1 and 12)
+
+`Settings.object_store_url` (`AVK_AGENTS_OBJECT_STORE_URL`, `s3://bucket/prefix`, optional)
+moves the stored runs, the derived artefacts and the run specs into one S3-compatible bucket.
+Unset, they are the workspace folders of section 3 and nothing changes. Set, the bucket is the
+store and each replica's folders under its own home are a verified mirror. The endpoint is
+`Settings.object_store_endpoint` (`AVK_AGENTS_OBJECT_STORE_ENDPOINT`), else `AWS_ENDPOINT_URL`;
+credentials come only from the usual S3 variables, never from `Settings`, and are shown only as
+set or not set (`catalog.object_store.describe`). Both settings are left out of `repr`. The S3
+client is obstore (the `objectstore` extra), imported lazily and only by `catalog.object_store`
+(an import contract).
+
+**Factories.** Runtime code uses `catalog.stores`: `open_run_store(settings)`,
+`open_catalog(settings, store=None, *, refresh=True)`, `open_artefact_store(settings)`,
+`open_spec_store(settings)` and `open_manifest(settings)`, never the constructors. They return
+the same classes as before (`RunStore`, `Catalog`, `ArtefactStore`, `RunSpecStore`) with a
+bucket attached when the URL is set. The three MCP services and the service's worker use them.
+
+| Bucket key (under the prefix) | Holds | Commit marker |
+|---|---|---|
+| `runstore/runs/<run_id>/original/…`, `tables/…`, `files.json`, `lineage.json` | a stored run | `run_ref.json`, written last |
+| `runstore/artefacts/<sha256>/<name>` | inputs captured at ingest (`RunStore.capture`) | the key itself (content-addressed) |
+| `artefacts/<artefact_id>/<file>`, `approval.json` | derived artefacts (G-5) | `artefact.json`, after the content |
+| `run-specs/<run_id>/run.json` | the run file a job executes | the key itself |
+
+- **Write once.** Every put is create-only (`If-None-Match: *`) and carries a SHA-256
+  checksum. `object_store.put_once` accepts an existing object with the same digest and raises
+  `ObjectConflict` for other content. `RunStore.commit(staged, run_id) -> bool` is True when
+  this call stored the run and False when the run was already stored with the same `files.json`
+  digests (the staged copy is discarded; the first `run_ref.json` and `lineage.json` stand);
+  other digests raise `RunStoreConflict` (a `RunStoreError`). The local folder follows the same
+  rule (before WP22 it refused any second commit). The ingesters return the stored ref when
+  their commit was a no-op. A run without its marker is invisible; `files.json` must list
+  every file of the folder. The first approval of an artefact recorded in the bucket stands for
+  every replica. A run file stored with other bytes (another home path) is refused
+  (`RunSpecError`): replicas share one home path.
+- **Mirror.** `RunStore.exists`, `ref` and `files` fetch a committed run that is missing locally
+  (`remote_runs.RemoteRuns.fetch`): downloads go to `<runstore>/.staging/<uuid>`, every file is
+  checked against `files.json` and the metadata objects against the run manifest's digests
+  when there is one, three attempts, then `RunStoreError`; the folder is renamed into place
+  with its marker last. `RunStore.sync()` fetches every committed run the mirror lacks;
+  `run_ids()` lists the mirror. Artefacts are fetched the same way and checked against their
+  content-addressed id and digest. A worker fetches a run file that its job names but this
+  replica lacks, checked against the job's `config_sha256`, with the artefacts it reads
+  (`run_specs.ensure_inputs`).
+- **Catalogue.** `Catalog.ensure(run_id)` fetches and registers a run before a tool answers
+  about it (`ActuarialDataService._run`, `ValuationEngineService.get_run`); `Catalog.refresh()`
+  mirrors and registers every newly committed run. Both do nothing without a bucket.
+  `catalog.refresh.start_refresher` runs one daemon thread per process and catalogue file,
+  started by `open_catalog`: it refreshes on start, on each manifest notification and every
+  `Settings.object_store_refresh_seconds` (`AVK_AGENTS_OBJECT_STORE_REFRESH_SECONDS`, default
+  60, at least 30).
+- **Run manifest.** With `AVK_AGENTS_DATABASE_URL` also set, `storage.run_manifest.RunManifest`
+  is the table `avk_agents.run_manifest (seq, run_id PRIMARY KEY, kind, objects JSONB,
+  committed_at)`, created by `db init`; `avk_agents_app` may only `SELECT` and `INSERT` it. The
+  committing writer inserts a row after the marker (`ON CONFLICT DO NOTHING`, so a no-op
+  commit heals a missed row) with the SHA-256 of `run_ref.json`, `files.json` and
+  `lineage.json`, and `pg_notify('<schema>_run_manifest', run_id)` in the same transaction.
+  Readers hold a `LISTEN` connection (`run_manifest.Listener`). Without Postgres, readers list
+  the bucket's commit markers.
+- **Operations.** `avk-agents runstore push --from-home DIR` (`catalog.transfer.push_workspace`)
+  and `avk-agents runstore verify` (`catalog.transfer.verify_bucket`); both print a JSON
+  summary and exit 1 on a refusal or mismatch. `docker/compose.objectstore.yaml` adds MinIO
+  with an object-locked bucket.
+- **Tests.** `tests/runstore` runs the contract suite on the local folder and an in-process
+  bucket always, and on MinIO under the `objectstore` marker (deselected by default; skipped
+  unless `AVK_AGENTS_TEST_OBJECT_STORE_URL` and `AVK_AGENTS_TEST_OBJECT_STORE_ENDPOINT` name a
+  disposable bucket). Cases that need the manifest also carry `postgres`.
+  `tests/conftest.py` clears the object-store settings for every other test.
+
 ## Online evaluation (WP20; plan §§14 and 15 R9)
 
 Plan §14: "Online evaluators score a redacted sample of production traces. Low scores go to an

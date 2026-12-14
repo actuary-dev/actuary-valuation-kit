@@ -115,8 +115,12 @@ class Catalog:
 
         Fetches it (verified) into the mirror when needed. Without a bucket it does nothing:
         a local store registers every run it ingests."""
-        if self.store.remote is None or run_id in self._known:
+        if self.store.remote is None:
             return
+        if run_id in self._known and self.path.is_file():
+            return
+        if not self.path.is_file():
+            self._known.clear()  # the mirror was deleted: every run is fetched again
         if self.path.is_file() and run_id in self.registered():
             self._known.add(run_id)
             return
