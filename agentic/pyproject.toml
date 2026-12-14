@@ -32,6 +32,16 @@ dependencies = [
     "opentelemetry-sdk>=1.46.1",
 ]
 
+[project.optional-dependencies]
+# Plan section 12, production column: checkpoints, the evidence ledger and the job queue on
+# Postgres (`AVK_AGENTS_DATABASE_URL`). Imported lazily; the default install needs none of it.
+postgres = [
+    # 3.3.0 (December 2026) swapped orjson for a days-old JSON library; stay on the release line
+    # whose dependencies are already in this lock until that one has a track record.
+    "langgraph-checkpoint-postgres>=3.2,<3.3",
+    "psycopg[binary,pool]>=3.2,<4",
+]
+
 [project.scripts]
 avk-agents = "avk_agents.service.cli:main"
 avk-data-mcp = "avk_agents.mcp_servers.actuarial_data.server:main"
@@ -46,6 +56,9 @@ dev = [
     "import-linter==2.15",
     "types-pyyaml>=6,<7",
     "httpx>=0.29.0",
+    # The `postgres` extra, so mypy and the opt-in Postgres tests see it in development.
+    "langgraph-checkpoint-postgres>=3.2,<3.3",
+    "psycopg[binary,pool]>=3.2,<4",
 ]
 
 [tool.uv.sources]
