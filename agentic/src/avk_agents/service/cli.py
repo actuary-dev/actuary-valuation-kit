@@ -195,13 +195,15 @@ def _loop_factory(settings: Settings) -> Any:
 
 # db (WP18; plan sections 8.5 and 12) -------------------------------------------------------
 
-DB_HELP = """Postgres storage for the checkpoints, the evidence ledger and the job queue.
+DB_HELP = """Postgres storage for the checkpoints, the evidence ledger, the job queue, the thread
+summaries and the review records.
 
 Both commands read the database from AVK_AGENTS_DATABASE_URL and never print its password.
 `init` creates the schema, the application role and every table; run it again after an upgrade.
-`copy` moves a local workspace's ledger (row for row, hashes unchanged) and job history into
-Postgres, then verifies every hash chain. Checkpoints and thread summaries stay behind: a
-thread paused in the workspace cannot resume from Postgres."""
+`copy` moves a local workspace's ledger (row for row, hashes unchanged), job history, thread
+summaries and review records (hashes unchanged) into Postgres, then verifies every hash chain
+and every copied summary. Checkpoints stay behind: a thread paused in the workspace cannot
+resume from Postgres."""
 
 
 def db(settings: Settings, args: argparse.Namespace) -> int:
@@ -225,11 +227,20 @@ def db(settings: Settings, args: argparse.Namespace) -> int:
             asyncio.run(checkpoints(), loop_factory=_loop_factory(settings))
             print(json.dumps({**dataclasses.asdict(report), "checkpoints": "ready"}, indent=2))
             return 0
+        from avk_agents.governance.reviews import reviews_path
         from avk_agents.storage.copy import CopyRefused, copy_workspace
+
+        from .storage import THREADS_FILE
 
         source = Settings.from_env(home=args.from_home)
         try:
-            report = copy_workspace(source.ledger_db, source.jobs_db, url)
+            report = copy_workspace(
+                source.ledger_db,
+                source.jobs_db,
+                url,
+                threads_db=source.home / THREADS_FILE,
+                reviews_db=reviews_path(source),
+            )
         except CopyRefused as refused:
             print(f"db copy refused: {refused}", file=sys.stderr)
             return 1
@@ -243,8 +254,7 @@ def db(settings: Settings, args: argparse.Namespace) -> int:
         )
         return 1
     print(json.dumps(dataclasses.asdict(report), indent=2))
-    ok = report.chains_verified and report.hashes_identical and report.jobs_present
-    return 0 if ok else 1
+    return 0 if report.verified else 1
 
 
 # demo, docs, warmup, evals, mcp ----------------------------------------------------------
@@ -405,7 +415,7 @@ def parser() -> argparse.ArgumentParser:
     )
     p = db_commands.add_parser(
         "copy",
-        help="copy a workspace's ledger and job history (checkpoints stay behind)",
+        help="copy a workspace's ledger, jobs, threads and reviews (checkpoints stay behind)",
         description=DB_HELP,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
