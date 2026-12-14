@@ -20,6 +20,7 @@ from avk_agents.governance.entitlement import reading_as
 from avk_agents.governance.ledger import _TABLES, _Entry
 from avk_agents.governance.ledger_store import DuckDBLedger, LedgerStore
 from avk_agents.governance.planted import clean_case
+from avk_agents.schemas.online import OnlineScore
 from avk_agents.schemas.plan import AnswerRecord
 from avk_agents.schemas.provenance import (
     EvidenceItem,
@@ -103,6 +104,19 @@ def event(thread_id: str, seq: int) -> ThreadEvent:
     return ThreadEvent(seq=seq, thread_id=thread_id, at=NOW, kind="status", message=f"step {seq}")
 
 
+def online_score(answer_id: str) -> OnlineScore:
+    """The online evaluation of one answer (WP20), all checks passed."""
+    return OnlineScore(
+        answer_id=answer_id,
+        released_at=NOW,
+        scored_at=NOW,
+        status="scored",
+        question_class="read_only",
+        checks={"numeric_fidelity": True, "privacy": True, "latency": True},
+        seconds=1.5,
+    )
+
+
 def fill(ledger: LedgerStore) -> None:
     """One fixed sequence of entries touching every ledger table."""
     case = clean_case()
@@ -114,6 +128,7 @@ def fill(ledger: LedgerStore) -> None:
     for seq in (1, 2, 5):
         ledger.record_event("thread-a", event("thread-a", seq))
     ledger.record_event("thread-b", event("thread-b", 1))
+    ledger.record_online_score("thread-a", online_score("ans_" + "0" * 20 + "0001"))
 
 
 def test_entries_round_trip_and_conflicts_are_refused(ledgers: Factory) -> None:
@@ -127,6 +142,12 @@ def test_entries_round_trip_and_conflicts_are_refused(ledgers: Factory) -> None:
     assert [a.answer_id for a in ledger.answers()] == ["ans_0001"]
     assert ledger.answers("thread-b") == ()
     assert [e.seq for e in ledger.events("thread-a", after_seq=1)] == [2, 5]
+    score = online_score("ans_" + "0" * 20 + "0001")
+    assert ledger.online_scores() == (score,)
+    ledger.record_online_score("thread-a", score)  # one score per answer: a retry is a no-op
+    assert len(ledger.chain_rows("online_scores")) == 1
+    with pytest.raises(ValueError):
+        ledger.record_online_score("thread-a", score.model_copy(update={"seconds": 2.0}))
     # A retry of the same item (only computed_at differs) is accepted and stored once.
     retry = item.model_copy(
         update={
