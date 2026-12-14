@@ -164,6 +164,8 @@ class ActuarialDataService:
         enforce_run_entitlements: bool = False,
     ) -> None:
         self.principal = principal
+        # HTTP deployments (WP19): the principal comes from a token; whole-run results are
+        # withheld from a caller restricted to legal entities (runs carry no entity coverage).
         self.enforce_run_entitlements = enforce_run_entitlements
         self.catalog = catalog or (
             resolver.catalog if resolver else Catalog(store or RunStore(settings.runstore))

@@ -177,39 +177,89 @@ state of each run it starts (`hit`, `miss` or `unknown`) to `job-logs/kernel-cac
 corpus at `Settings.regulatory_corpus` has it), `get_governance_record(subject, as_of) -> list[GovernanceRecord]`.
 `get_run_settings_explained` reads the run's `run_record.json` from the RunStore (read-only).
 
-### 4.4 Streamable HTTP and OAuth (WP19, plan §§6.0, 12 and 15)
+### 4.4 Streamable HTTP and OAuth 2.1 (WP19, plan §§6.0, 12 and 15)
 
-`avk-data-mcp`, `avk-engine-mcp` and `avk-docs-mcp` each accept
-`--transport stdio|http`, `--host`, `--port` and `--path`. Stdio is the default. HTTP
-defaults to `127.0.0.1:8771/mcp` and uses stateless Streamable HTTP with JSON responses.
-Each protected request carries `Authorization: Bearer <access-token>`.
+**Transport.** `avk-data-mcp`, `avk-engine-mcp` and `avk-docs-mcp` (and `avk-agents mcp <server>`)
+accept `--transport stdio|http`, `--host` (default `127.0.0.1`), `--port` (default 8771 data,
+8772 engine, 8773 docs) and `--path` (default `/mcp`). Stdio stays the default and is unchanged:
+one fixed principal from the environment. Over HTTP each server is its own deployment serving
+stateless Streamable HTTP with JSON responses, and the principal comes from the bearer token of
+each request. The engine deployment also runs the job worker unless `AVK_AGENTS_ENGINE_WORKER=0`.
 
-The server verifies an RS256 signature against the configured JWKS URL or local file and checks
-the configured issuer, server audience and token expiry. It maps `sub` to `Principal.user_id`
-and requires the `role`, `products` and `legal_entities` claims. These three claim names are
-configurable. An entitlement array is an allowlist. An empty array grants no entries and
-an explicit JSON null grants all entries. The issuer must set them from its own account records.
-Whole-run results with no verified entity coverage are withheld from entity-restricted HTTP
-callers. Compute input validation continues to check legal entities.
+**Token checks** (`mcp_servers/http.py`). Every request except the metadata and `GET /health`
+needs `Authorization: Bearer <JWT>`. The server, an OAuth 2.1 resource server, verifies an RS256
+signature against `AVK_AGENTS_AUTH_JWKS` (a JWKS URL or a local JWKS file), the issuer
+(`AVK_AGENTS_AUTH_ISSUER`), its own audience (`AVK_AGENTS_AUTH_AUDIENCE_<DATA|ENGINE|DOCS>`)
+and the expiry, which must be present (`nbf` is honoured). It strips the header before the MCP
+layer sees the request, so no token reaches a tool, a log or a trace.
 
-The [tool access table](../src/avk_agents/mcp_servers/scopes.py) defines the required scope for
-every tool and drives the HTTP checks and metadata. Read tools require `avk:read`, engine
-submission and cancellation require `avk:compute`, and `issue_approval` requires
-`avk:approve` and the reviewer role. The engine signs approval for the requesting subject and
-records refusals of mismatched approvals without recording the credential.
+**Claims to principal.** `sub` becomes `Principal.user_id`; the `role`, `products` and
+`legal_entities` claims (names configurable: `AVK_AGENTS_AUTH_ROLE_CLAIM`,
+`AVK_AGENTS_AUTH_PRODUCTS_CLAIM`, `AVK_AGENTS_AUTH_LEGAL_ENTITIES_CLAIM`) must all be present.
+An entitlement claim is an array of allowed values, and an explicit JSON `null` grants every
+value; a missing claim, a non-array or an unknown role is an invalid token, so a missing
+entitlement never grants access. Each principal gets its own service instance (cached per
+principal), so one request never reads through another principal's service; G-9 filtering and
+approval binding (§5.2) therefore hold per request. Two rules apply over HTTP only, where the
+principal comes from a token rather than the workspace owner: jobs are also filtered by product
+(a reviewer sees every job of their products), and a caller restricted to legal entities gets no
+whole-run result (runs, jobs, template source runs, assumption sets, run-less evidence) and
+cannot submit runs, because runs carry no legal-entity coverage yet. Documentation passages
+still apply legal entities as in §4.3.
 
-The protected-resource metadata is public at `/.well-known/oauth-protected-resource` and its
-resource-path-specific equivalent. It advertises the canonical resource URL, issuer and
-supported scopes. A missing or invalid bearer gets HTTP 401 with a `WWW-Authenticate: Bearer`
-challenge linking to that metadata. A scope or reviewer-role denial gets HTTP 403
-`insufficient_scope` with the required scope. Authorised tool calls retain the normal
-`ToolError` contract. The unauthenticated `GET /health` reports process readiness.
-[MCP authorisation](https://py.sdk.modelcontextprotocol.io/run/authorization/)
+**Scopes.** One table, `mcp_servers/scopes.py` `TOOL_ACCESS`, drives the 403 checks, the
+metadata, the development issuer's grants and the agent's token requests; the table below is
+`access_table()` (a test keeps it in step). A grant needs both the scope in the token and the
+caller's role. A requester confirming their own request rides on `avk:compute`; the engine then
+applies §5.2 itself (a requester approves only their own requests, and only those that need no
+reviewer).
 
-The agent service uses HTTP for each configured MCP URL. It obtains credentials per resource
-and subject, using the thread requester for tool calls and the approving reviewer for
-`issue_approval`. Credentials belong in the configured provider and are omitted from tool
-arguments, status views and the audit trail.
+<!-- scope-table:start -->
+| Server | Tools | Needs |
+|---|---|---|
+| data | `list_runs`, `describe_run`, `list_measures`, `get_measure`, `compare_runs`, `get_rollforward`, `check_identity`, `attribute_movement`, `list_assumption_sets`, `diff_assumptions`, `get_assumption_table`, `run_analytic`, `get_evidence`, `query_sql` | `avk:read` with any role |
+| engine | `describe_capabilities`, `validate_run_spec`, `list_templates`, `list_jobs`, `get_cashflow_vectors`, `estimate_cost`, `get_job`, `wait_job`, `get_run`, `get_aoc_result`, `get_ladder_result`, `run_sandboxed_script` | `avk:read` with any role |
+| engine | `submit_run`, `submit_shock_ladder`, `submit_aoc`, `submit_cohort_rerun`, `cancel_job` | `avk:compute` with requester, reviewer, admin |
+| engine | `issue_approval` | `avk:approve` with reviewer, admin; or `avk:compute` with requester (own requests that need only requester approval) |
+| docs | `search_methodology`, `get_run_settings_explained`, `get_governance_record`, `get_section`, `get_passage`, `explain_formula`, `get_output_column`, `get_regulatory_reference` | `avk:read` with any role |
+<!-- scope-table:end -->
+
+**Errors.**
+
+| Case | Answer |
+|---|---|
+| No `Authorization` header | 401, `WWW-Authenticate: Bearer resource_metadata="<metadata URL>"` |
+| Malformed, expired, wrong issuer or audience, bad signature, missing claim | 401 with `error="invalid_token"` added |
+| `tools/call` without a grant of the table | 403 `{"error": "insufficient_scope"}`, the challenge naming `scope="<needed>"` |
+| Authorised call | the tool's normal result or `ToolError` |
+
+**Protected-resource metadata** (RFC 9728) is public at `/.well-known/oauth-protected-resource`
+and at the resource-path form (`/.well-known/oauth-protected-resource/mcp`): `resource` (the
+public URL: `AVK_AGENTS_AUTH_RESOURCE_<SERVER>`, else the agent URL, else the bind address),
+`authorization_servers` (the issuer), `scopes_supported` (the server's scopes in the table) and
+`bearer_methods_supported: ["header"]`.
+
+**Agent side** (`service/wiring.py`, `service/mcp_tokens.py`). `Wiring` reaches each server with
+an `AVK_AGENTS_MCP_<DATA|ENGINE|DOCS>_URL` over Streamable HTTP; the others stay in process or on
+stdio, and the service starts no local worker when the engine is remote. Tokens come from the
+client-credentials grant against `AVK_AGENTS_MCP_TOKEN_ENDPOINT`, with one client per subject in
+`AVK_AGENTS_MCP_CLIENT_CREDENTIALS_FILE` (`{user: {"client_id", "client_secret"}}`) and a
+`resource` parameter per server, or, in development only, from `AVK_AGENTS_MCP_TOKEN_FILE`
+(`{user: {"data"|"engine"|"docs": token}}`). The gateway keeps one connection per principal:
+each call carries a token for the thread's requester, and `issue_approval` one for the reviewer
+who decided the card. Before forwarding a token the agent checks that it names that principal
+and grants no wider entitlements. A refusal fails one call and keeps the connection: 403 becomes
+`ToolError(not_entitled)`, no credential for the principal `not_entitled`, a rejected token
+`unavailable` (retryable), and a dropped connection `unavailable` (retryable) and is reopened
+on the next call. Tokens are never logged, traced, rendered or put in a `ToolError`;
+credentials appear only as set or not set.
+
+**Development issuer.** `avk-agents dev-issuer` (development only; refused unless
+`AVK_AGENTS_ENV` is unset or `dev`) keeps a signing key and one client per demo user under
+`AVK_AGENTS_HOME/dev-issuer/`, writes `jwks.json`, and either writes five-minute tokens for the
+demo users (`tokens.json`, or `AVK_AGENTS_MCP_TOKEN_FILE`) or, with `--serve` (port 8774), serves
+`/jwks.json`, `/token` (client credentials, HTTP Basic, `resource` and `scope` checked against
+the table) and `/.well-known/oauth-authorization-server`.
 
 ## 5. Graph runtime (WP6)
 

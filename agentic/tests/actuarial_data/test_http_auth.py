@@ -6,6 +6,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import httpx
+import jwt
 import pytest
 from fastmcp.server.auth.providers.jwt import RSAKeyPair
 from jwt.algorithms import RSAAlgorithm
@@ -25,6 +26,9 @@ def keys() -> RSAKeyPair:
     return RSAKeyPair.generate()
 
 
+DROP = object()  # an override that leaves the claim out
+
+
 def token(keys: RSAKeyPair, **overrides: object) -> str:
     claims = {
         "role": "requester",
@@ -32,6 +36,7 @@ def token(keys: RSAKeyPair, **overrides: object) -> str:
         "legal_entities": None,
         **overrides,
     }
+    claims = {name: value for name, value in claims.items() if value is not DROP}
     return keys.create_token(
         subject="alice",
         issuer=ISSUER,
@@ -55,21 +60,43 @@ def app_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, keys: RSAKeyPa
 
 @pytest.mark.parametrize(
     "failure",
-    ["missing", "expired", "audience", "issuer", "signature", "missing_exp", "claims"],
+    [
+        "missing",
+        "expired",
+        "not_yet_valid",
+        "audience",
+        "issuer",
+        "signature",
+        "hs256",
+        "alg_none",
+        "missing_exp",
+        "claims",
+        "missing_entitlement",
+        "unknown_role",
+    ],
 )
 def test_invalid_bearer_is_challenged(
     failure: str, app_settings: Settings, keys: RSAKeyPair
 ) -> None:
     overrides: dict[str, dict[str, object]] = {
         "expired": {"exp": 1},
+        "not_yet_valid": {"nbf": 4_102_444_800},  # 2100-01-01
         "audience": {"aud": "https://engine.example/tools"},
         "issuer": {"iss": "https://other.example"},
         "missing_exp": {"exp": None},
         "claims": {"products": "TERM"},
+        "missing_entitlement": {"legal_entities": DROP},  # never read as "every entity"
+        "unknown_role": {"role": "superuser"},
     }
     signed = token(
         RSAKeyPair.generate() if failure == "signature" else keys, **overrides.get(failure, {})
     )
+    if failure in ("hs256", "alg_none"):  # the same claims under a non-RS256 algorithm
+        claims = jwt.decode(signed, options={"verify_signature": False})
+        if failure == "hs256":
+            signed = jwt.encode(claims, "a shared secret of 32 bytes or more", algorithm="HS256")
+        else:
+            signed = jwt.encode(claims, None, algorithm="none")
 
     async def exercise() -> None:
         app = server.build_http_app(app_settings, path="/tools")

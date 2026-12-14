@@ -169,6 +169,8 @@ class ValuationEngineService:
     ) -> None:
         self.settings = settings.ensure()
         self.principal = principal or settings.principal
+        # HTTP deployments (WP19): the principal comes from a token, so jobs are also filtered by
+        # product, and runs and jobs are withheld from a caller restricted to legal entities.
         self.enforce_run_entitlements = enforce_run_entitlements
         self._engine = engine
         self.limits = limits or Limits.from_settings(settings)
@@ -429,6 +431,15 @@ class ValuationEngineService:
         if not role.may_submit:
             return self._error(
                 tool, "not_entitled", f"role {self.principal.role} may not submit engine runs"
+            )
+        if self.enforce_run_entitlements and self.principal.legal_entities is not None:
+            # Over HTTP (WP19) runs and jobs are withheld from entity-restricted callers, since
+            # they carry no legal-entity coverage; a job they could never read is not started.
+            return self._error(
+                tool,
+                "not_entitled",
+                "engine runs carry no legal-entity coverage, so a caller restricted to legal "
+                "entities cannot submit them",
             )
         if not purpose.strip():
             return self._error(tool, "invalid_argument", "a purpose is required")
