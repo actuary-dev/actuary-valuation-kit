@@ -244,7 +244,7 @@ In the database, the service runs ledger and queue statements as `avk_agents_app
 only `INSERT` and `SELECT` the ledger tables, and a trigger refuses `UPDATE`, `DELETE` and
 `TRUNCATE` on them for every role, the owner included. Answers carry row-level security by
 entitlement: the service names the caller's products for each request, and a caller sees an
-answer only when it may see every product the answer's evidence draws on. In production,
+answer only when it may see every product of the evidence recorded for the answer's thread. In production,
 connect the service with a login that is a member of `avk_agents_app` and owns nothing: the
 owner can disable a trigger. The checkpointer connects as the login itself, because it creates
 or migrates its tables on start.

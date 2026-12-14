@@ -1,10 +1,12 @@
 """Who may read released answers: the entitlement scope of ledger reads (plan section 12).
 
 On Postgres the answers table carries row-level security by entitlement (see
-`ledger_postgres`). Every answer row holds the products its evidence draws on; a reader sees an
-answer when it may see every one of those products. The service names the reader for each
-request with `reading_as`; ledger reads outside any request (the graph resuming threads on
-start, chain verification, exports) read as the service itself, which sees every product.
+`ledger_postgres`). Every answer row holds the products of the evidence its text may draw on:
+the items it cites, every item recorded for its thread, and the items those derive from. A
+reader sees an answer when it may see every one of those products. The service names the
+reader for each request with `reading_as`; ledger reads outside any request (the graph
+resuming threads on start, chain verification, exports) read as the service itself, which sees
+every product.
 
 This module is pure: it holds the request's scope and the product rules, and imports no
 storage. The file-backed ledger ignores the scope, as it did before Postgres existed.

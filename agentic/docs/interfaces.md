@@ -747,8 +747,10 @@ psycopg is imported lazily, only when the URL is set (the `postgres` extra).
   queue run as that role (`SET ROLE`); `db init` lets the connecting user (and `--grant` logins)
   assume it.
 - **Row-level security on answers.** The answers table stores `products TEXT[]`, outside the
-  hash: the products of the answer's cited evidence (`filters["product"]`), following
-  `provenance.parents` (`governance.entitlement.evidence_products`). Policy `answers_entitled`
+  hash: the products (`filters["product"]`) of the evidence the answer's text may draw on. That
+  is every cited item and every item recorded for its thread, following `provenance.parents`
+  (`governance.entitlement.evidence_products`). An answer that stops for insufficient evidence
+  cites nothing but still reports what was found. Policy `answers_entitled`
   lets the role read a row when the transaction setting `avk.products` is `*`, or a text array
   holding all of the row's products. Unset or empty shows nothing. The ledger sets it at the
   start of each read from `governance.entitlement.reader_products()`. The service sets that

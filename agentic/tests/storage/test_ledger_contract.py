@@ -268,16 +268,19 @@ def test_answers_are_read_by_entitlement(database: Database) -> None:
     ledger.record_answer(answer("ans_unit", "t-unit", unit.evidence_id))
     ledger.record_answer(answer("ans_mixed", "t-mixed", mixed.evidence_id))
     ledger.record_answer(answer("ans_none", "t-none"))
+    # An answer that stopped for insufficient evidence cites nothing, but its text may report
+    # what its thread found: it takes the products of every item recorded for the thread.
+    ledger.record_answer(answer("ans_stopped", "t-unit"))
 
     def visible(products: tuple[str, ...] | None) -> set[str]:
         with reading_as(products):
             return {a.answer_id for a in ledger.answers()}
 
-    everything = {"ans_term", "ans_unit", "ans_mixed", "ans_none"}
+    everything = {"ans_term", "ans_unit", "ans_mixed", "ans_none", "ans_stopped"}
     assert visible(None) == everything  # the service itself
     assert visible(("TERM", "UNIT_LINKED")) == everything
     assert visible(("TERM",)) == {"ans_term", "ans_none"}
-    assert visible(("UNIT_LINKED", "CREDIT_LIFE")) == {"ans_unit", "ans_none"}
+    assert visible(("UNIT_LINKED", "CREDIT_LIFE")) == {"ans_unit", "ans_none", "ans_stopped"}
     assert visible(()) == {"ans_none"}
     with reading_as(("TERM",)):
         assert ledger.answers("t-mixed") == ()
@@ -289,6 +292,7 @@ def test_answers_are_read_by_entitlement(database: Database) -> None:
         "ans_unit": ["UNIT_LINKED"],
         "ans_mixed": ["TERM", "UNIT_LINKED"],
         "ans_none": [],
+        "ans_stopped": ["UNIT_LINKED"],
     }
     # Without the setting, or with an empty one, the application role reads no answer at all.
     with connect(database.url, schema=database.schema, role=APP_ROLE) as app:

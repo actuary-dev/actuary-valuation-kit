@@ -11,8 +11,11 @@ in `ledger._TABLES`: a table another package adds there needs no code here, only
 - **Ordered appends.** An append takes a transaction-scoped advisory lock on its table, reads
   the chain's tail and inserts the new rows, so appends from several connections, processes or
   replicas serialise per table and every chain stays valid.
-- **Row-level security on answers.** Each answer row stores, outside its hash, the products its
-  cited evidence draws on (`entitlement.evidence_products`). The policy `answers_entitled` lets
+- **Row-level security on answers.** Each answer row stores, outside its hash, the products of
+  the evidence its text may draw on: every item it cites, every item recorded for its thread
+  (an answer that stops for insufficient evidence cites nothing but still reports what was
+  found), and the items those derive from (`entitlement.evidence_products`). The policy
+  `answers_entitled` lets
   the application role read a row only when the transaction's `avk.products` setting is `*` or
   a text array containing every one of the row's products. An unset or empty setting shows
   nothing. The ledger sets it at the start of every read transaction from
@@ -184,12 +187,20 @@ class PostgresLedger(LedgerStore):
         ).fetchone()
         return (int(row["seq"]), str(row["row_hash"])) if row else None
 
-    def _products(self, db: Connection[Any], payload: str) -> list[str]:
-        """The products of an answer: those of its cited evidence and their parents."""
-        cited = answer_citations(json.loads(payload))
-        lookup: dict[str, dict[str, Any]] = {}
-        asked: set[str] = set()
-        wanted = set(cited)
+    def _products(self, db: Connection[Any], thread_id: str, payload: str) -> list[str]:
+        """The products of an answer: of its thread's evidence, its citations and their parents."""
+        rows = db.execute(
+            f"SELECT record_id, payload FROM {identifier('evidence')} WHERE thread_id = %s",
+            [thread_id],
+        ).fetchall()
+        lookup: dict[str, dict[str, Any]] = {
+            row["record_id"]: json.loads(row["payload"]) for row in rows
+        }
+        cited = (*answer_citations(json.loads(payload)), *lookup)
+        asked: set[str] = set(lookup)
+        wanted = set(cited) - asked
+        for body in lookup.values():
+            wanted |= set((body.get("provenance") or {}).get("parents") or ()) - asked
         while wanted:  # one query per generation of parents
             asked |= wanted
             rows = db.execute(
@@ -214,7 +225,7 @@ class PostgresLedger(LedgerStore):
         if table in SCOPED:
             columns += ", products"
             marks += ", %s"
-            values = [(*row, self._products(db, row[3])) for row in rows]
+            values = [(*row, self._products(db, row[1], row[3])) for row in rows]
         with db.cursor() as cursor:
             cursor.executemany(
                 f"INSERT INTO {identifier(table)} ({columns}) VALUES ({marks})", values

@@ -111,7 +111,9 @@ def workspace(home: Path) -> Settings:
         term = with_product(items[0], "TERM")
         unit = with_product(items[1], "UNIT_LINKED")
         ledger.record("thread-p", [term, unit, derived_from(items[2], term, unit)])
-        ledger.record_answer(answer("ans_term", "thread-p", term.evidence_id))
+        ledger.record_answer(answer("ans_mixed", "thread-p"))  # TERM and UNIT_LINKED
+        ledger.record("thread-t", [term])
+        ledger.record_answer(answer("ans_term", "thread-t", term.evidence_id))
     queue = JobQueue(settings.jobs_db)
     done, _ = submit(queue)
     queue.set_state(done.job_id, "completed")
