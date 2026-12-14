@@ -10,7 +10,8 @@ import avk.api
 import duckdb
 from pydantic import TypeAdapter, ValidationError
 
-from avk_agents.catalog.run_store import RunStore, RunStoreError
+from avk_agents.catalog.run_store import RunStoreError
+from avk_agents.catalog.stores import open_run_store
 from avk_agents.config import Settings
 from avk_agents.schemas.docs import (
     ColumnReference,
@@ -70,7 +71,7 @@ class MethodologyDocsService:
         self.settings = settings
         self.principal = principal
         self.index = PassageIndex(settings.docs_index)
-        self.runstore = RunStore(settings.runstore)
+        self.runstore = open_run_store(settings)  # WP22: a bucket mirror when configured
         self.lineage = lineage or Lineage()
         self.default_commit = default_commit
 

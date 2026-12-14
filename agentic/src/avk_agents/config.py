@@ -147,6 +147,16 @@ class Settings:
     database_url: str | None = field(default=None, repr=False)
     online_sample_rate: float = 1.0
     online_review_sample_rate: float = 0.0
+    # AVK_AGENTS_OBJECT_STORE_URL (WP22, plan sections 6.1 and 12), e.g. `s3://bucket/prefix`: set,
+    # the run store, the derived artefacts and the run specs are written once to that bucket and
+    # each replica reads a verified mirror under its own home; unset, the workspace folders
+    # below. AVK_AGENTS_OBJECT_STORE_ENDPOINT overrides the S3 endpoint; credentials come only
+    # from the usual S3 variables and are never held here. Both are left out of repr; show them
+    # with `catalog.object_store.describe`.
+    object_store_url: str | None = field(default=None, repr=False)
+    object_store_endpoint: str | None = field(default=None, repr=False)
+    # Seconds between catalogue refreshes when no manifest notification arrives (at least 30).
+    object_store_refresh_seconds: float = 60.0
 
     def tuning_value(self, setting: str) -> OverrideValue | None:
         return next((item.value for item in self.tuning if item.setting == setting), None)
@@ -253,4 +263,19 @@ class Settings:
             database_url=database or None,
             online_sample_rate=_sample_rate("AVK_AGENTS_ONLINE_SAMPLE_RATE", 1.0),
             online_review_sample_rate=_sample_rate("AVK_AGENTS_ONLINE_REVIEW_SAMPLE_RATE", 0.0),
+            object_store_url=env.get("AVK_AGENTS_OBJECT_STORE_URL", "").strip() or None,
+            object_store_endpoint=env.get("AVK_AGENTS_OBJECT_STORE_ENDPOINT", "").strip() or None,
+            object_store_refresh_seconds=_refresh_seconds(),
         )
+
+
+def _refresh_seconds() -> float:
+    """`AVK_AGENTS_OBJECT_STORE_REFRESH_SECONDS`: no catalogue polling loop shorter than 30 s."""
+    name = "AVK_AGENTS_OBJECT_STORE_REFRESH_SECONDS"
+    try:
+        seconds = float(os.environ.get(name, "60"))
+        if seconds >= 30:
+            return seconds
+    except ValueError:
+        pass
+    raise ValueError(f"{name} must be a number of seconds, at least 30")

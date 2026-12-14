@@ -21,6 +21,11 @@ result of a succeeded engine job (`avk.api.job_result`).
 for another session's run does not count. A job's soft budget is its estimate x 2 (a note is
 recorded); its hard timeout is estimate x 3 + 600 s, summed over its runs.
 
+**Run files on other replicas (WP22).** With object storage the run file a job was validated
+with is also in the bucket (`catalog.run_specs`). A worker that does not hold it fetches it
+there by run id, checked against the digest the job was queued with, and fetches the derived
+artefacts it reads, before the run starts.
+
 **Warm kernels (G-10).** Before each run the worker re-checks `warmup.refusal`, because a job
 validated in the evening may start in business hours, and logs the kernel cache state the run
 starts on (`warmup.log_kernel_cache`): a miss is a cold compile (plan section 11, M2).
@@ -45,8 +50,10 @@ from avk.api import job_result as engine_result
 from avk.api import job_status as engine_status
 from avk.api import submit_job as engine_submit
 
+from avk_agents.catalog.artefacts import ArtefactStore
 from avk_agents.catalog.duckdb_catalog import Catalog
 from avk_agents.catalog.engine_build import EngineBuild
+from avk_agents.catalog.run_specs import RunSpecError, RunSpecStore, ensure_inputs
 from avk_agents.catalog.run_store import RunStore, file_sha256
 from avk_agents.config import Settings
 from avk_agents.governance.pseudonymise import pseudonymise
@@ -129,8 +136,12 @@ class EngineWorker:
         poll_seconds: float = 0.25,
         cancel_grace_seconds: float = 10.0,
         child_command: Callable[[str, int], list[str]] | None = None,
+        specs: RunSpecStore | None = None,
+        artefacts: ArtefactStore | None = None,
     ) -> None:
         self.settings = settings
+        self.specs = specs  # WP22: run files stored in the bucket, fetched when not held here
+        self.artefacts = artefacts
         self.queue = queue
         self.store = store
         self.catalog = catalog
@@ -246,6 +257,13 @@ class EngineWorker:
         """Execute one run in a child; return (outcome, seconds charged to the job)."""
         position = row.position
         config = Path(row.spec["config_path"])
+        try:
+            self._fetch_run_file(row)
+        except (RunSpecError, OSError) as error:
+            self.queue.update_run(
+                job.job_id, position, state="failed", error=f"the run file is unavailable: {error}"
+            )
+            return "failed", 0.0
         if not config.is_file() or file_sha256(config) != row.spec["config_sha256"]:
             self.queue.update_run(
                 job.job_id, position, state="failed", error="the run file changed since validation"
@@ -309,6 +327,17 @@ class EngineWorker:
             )
             return stopped, seconds
         return self._complete(job, row, current, seconds, child.returncode), seconds
+
+    def _fetch_run_file(self, row: RunRow) -> None:
+        """Fetch a run file validated on another replica, and the artefacts it reads (WP22)."""
+        if self.specs is None or self.specs.bucket is None:
+            return
+        config = Path(row.spec["config_path"])
+        if config.is_file() or config.resolve() != self.specs.path(row.run_id):
+            return  # held here, or outside this workspace's run-specs folder
+        fetched = self.specs.fetch(row.run_id, row.spec["config_sha256"])
+        if fetched is not None and self.artefacts is not None:
+            ensure_inputs(fetched, self.artefacts)
 
     def _stop_child(self, child: subprocess.Popen[bytes], job_id: str, position: int) -> None:
         current = self.queue.run(job_id, position)

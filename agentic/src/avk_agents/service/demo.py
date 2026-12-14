@@ -252,6 +252,8 @@ def init_demo(
             catalog=service.catalog,
             engine=service.engine,
             limits=service.limits,
+            specs=service.spec_store,
+            artefacts=service.artefacts,
         )
         executed = 0
         for product, refs in templates.items():
