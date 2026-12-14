@@ -1,4 +1,8 @@
-# Plan section 12. Single-container default and opt-in local HTTP stack.
+# Plan section 12. The default is the single-container stack (`worker`, plus the optional stdio
+# `mcp` image). The `remote` profile (WP19) runs each tool server as its own Streamable HTTP
+# service behind bearer-token checks, the development issuer, and an agent service
+# (`worker-remote`) that reaches the servers by URL. DEVELOPMENT ONLY: the issuer's keys and
+# client secrets are generated into named volumes; use the organisation's issuer elsewhere.
 x-runtime: &runtime
   init: true
   environment:
@@ -80,15 +84,15 @@ services:
 
   mcp-data:
     <<: *http-mcp
-    command: ["avk-data-mcp", "--transport", "http", "--host", "0.0.0.0"]
+    command: ["avk-data-mcp", "--transport", "http", "--host", "0.0.0.0", "--port", "8771"]
 
   mcp-engine:
     <<: *http-mcp
-    command: ["avk-engine-mcp", "--transport", "http", "--host", "0.0.0.0"]
+    command: ["avk-engine-mcp", "--transport", "http", "--host", "0.0.0.0", "--port", "8771"]
 
   mcp-docs:
     <<: *http-mcp
-    command: ["avk-docs-mcp", "--transport", "http", "--host", "0.0.0.0"]
+    command: ["avk-docs-mcp", "--transport", "http", "--host", "0.0.0.0", "--port", "8771"]
 
   worker-remote:
     <<: *runtime

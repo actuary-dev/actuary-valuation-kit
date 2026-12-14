@@ -6,8 +6,8 @@
     avk-agents index-docs [--commit REV]
     avk-agents warmup [--product UNIT_LINKED ...]
     avk-agents evals [--suite all|numeric|gates|latency] [--out report.json]
+    avk-agents dev-issuer [--serve]  (development only: demo OAuth keys and tokens)
     avk-agents mcp actuarial-data|valuation-engine|methodology-docs [--transport stdio|http]
-    avk-agents dev-issuer [--serve]  (development only)
 
 Settings come from the environment (`Settings.from_env`: `AVK_AGENTS_HOME`, `AVK_AGENTS_REPO`,
 `AVK_AGENTS_ENGINE_LOCK`, `AVK_AGENTS_MODEL_PROVIDER`, ...). `ask` runs the graph in process
@@ -38,7 +38,10 @@ CLI_REVIEWER = Principal(user_id="cli-reviewer", role="reviewer")
 
 
 def ensure_docs_index(settings: Settings) -> str | None:
-    """Index the checkout's commit when it is not indexed yet (citations resolve against it)."""
+    """Index the checkout's commit when it is not indexed yet (citations resolve against it).
+    A remote docs server (`AVK_AGENTS_MCP_DOCS_URL`) indexes its own checkout (WP19)."""
+    if "docs" in settings.remote_mcp.urls:
+        return None
     from avk_agents.mcp_servers.methodology_docs.indexer import (
         DocsIndexError,
         PassageIndex,
@@ -75,8 +78,7 @@ def serve(settings: Settings, host: str, port: int, transport: str, *, world: bo
         app = create_app(offline, worker=False, tools=tools)
         uvicorn.run(app, host=host, port=port, log_level="info")
         return 0
-    if "docs" not in settings.remote_mcp.urls:
-        ensure_docs_index(settings)
+    ensure_docs_index(settings)
     app = create_app(settings, transport="stdio" if transport == "stdio" else "in_process")
     uvicorn.run(app, host=host, port=port, log_level="info")
     return 0
@@ -159,8 +161,7 @@ async def ask_async(
 
 
 def ask(settings: Settings, question: str, yes: bool, external: bool, as_json: bool) -> int:
-    if "docs" not in settings.remote_mcp.urls:
-        ensure_docs_index(settings)
+    ensure_docs_index(settings)
     view = asyncio.run(ask_async(settings, question, yes=yes, external=external))
     if as_json:
         print(view.model_dump_json(indent=2))
@@ -237,8 +238,9 @@ def run_experiment(spec_path: Path, home: Path, *, live_model: bool) -> int:
     return 0 if detail.pairwise.no_regression else 1
 
 
-def mcp(name: str, transport: str, host: str, port: int, path: str = "/mcp") -> int:
+def mcp(name: str, transport: str, host: str, port: int | None, path: str = "/mcp") -> int:
     if transport == "http":
+        # The server's own entry point: bearer checks and a principal per request (WP19).
         if name == "actuarial-data":
             from avk_agents.mcp_servers.actuarial_data.server import main as server_main
         elif name == "valuation-engine":
@@ -246,7 +248,8 @@ def mcp(name: str, transport: str, host: str, port: int, path: str = "/mcp") -> 
         else:
             from avk_agents.mcp_servers.methodology_docs.server import main as server_main
 
-        server_main(["--transport", "http", "--host", host, "--port", str(port), "--path", path])
+        argv = ["--transport", "http", "--host", host, "--path", path]
+        server_main(argv + (["--port", str(port)] if port is not None else []))
         return 0
 
     settings = Settings.from_env()
@@ -311,15 +314,22 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("server", choices=SERVERS)
     p.add_argument("--transport", choices=("stdio", "http"), default="stdio")
     p.add_argument("--host", default=DEFAULT_HOST)
-    p.add_argument("--port", type=int, default=8771)
-    p.add_argument("--path", default="/mcp")
+    p.add_argument(
+        "--port", type=int, help="HTTP port (default: data 8771, engine 8772, docs 8773)"
+    )
+    p.add_argument("--path", default="/mcp", help="HTTP path of the MCP endpoint")
 
     p = commands.add_parser(
         "dev-issuer",
-        help="development only: create demo OAuth credentials",
-        description="Development only. Write short-lived demo tokens or serve the local issuer.",
+        help="DEVELOPMENT ONLY: demo signing key, JWKS and short-lived tokens",
+        description=(
+            "Development only; refused unless AVK_AGENTS_ENV is unset or 'dev'. Creates a signing "
+            "key and one OAuth client per demo user under AVK_AGENTS_HOME/dev-issuer (never "
+            "commit it), then writes five-minute tokens for the demo users, or with --serve "
+            "serves the JWKS and a client-credentials token endpoint."
+        ),
     )
-    p.add_argument("--serve", action="store_true", help="serve JWKS and the token endpoint")
+    p.add_argument("--serve", action="store_true", help="serve the JWKS and the token endpoint")
     p.add_argument("--host", default=DEFAULT_HOST)
     p.add_argument("--port", type=int, default=8774)
     return root

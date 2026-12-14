@@ -1,4 +1,12 @@
-"""Development-only OAuth credentials and JWKS for the invented demo (plan 12 and 15)."""
+"""DEVELOPMENT ONLY: OAuth keys, JWKS and tokens for the invented demo users (plan 12, 15 R8).
+
+`avk-agents dev-issuer` stands in for an organisation's OAuth 2.1 authorization server on a
+laptop or in the local Compose stack. It keeps an RSA signing key and one confidential client
+per demo user under `AVK_AGENTS_HOME/dev-issuer/` (the workspace, never committed), publishes the
+public JWKS, and mints five-minute RS256 tokens carrying the user's role and entitlements and the
+scopes `scopes.granted_scopes` gives the role. It refuses to start unless `AVK_AGENTS_ENV` is
+unset or `dev`. Nothing it prints contains a key, a secret or a token.
+"""
 
 from __future__ import annotations
 
@@ -45,22 +53,24 @@ def require_dev() -> None:
 
 
 def _write(path: Path, data: str, *, replace: bool = False) -> None:
-    """Publish complete files with workspace-owner permissions, including on refresh."""
+    """Write a workspace-owner-only file: created once (`replace=False`: an existing file is
+    kept, so the key and the clients survive restarts) or replaced whole."""
     path.parent.mkdir(parents=True, exist_ok=True)
+    if not replace:
+        try:
+            descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            return
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            handle.write(data)
+        return
     descriptor, filename = tempfile.mkstemp(dir=path.parent)
-    pending = Path(filename)
     try:
         with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
             handle.write(data)
-        if replace:
-            pending.replace(path)
-        else:
-            try:
-                os.link(pending, path)
-            except FileExistsError:
-                pass
+        os.replace(filename, path)
     finally:
-        pending.unlink(missing_ok=True)
+        Path(filename).unlink(missing_ok=True)
 
 
 class DevIssuer:
@@ -237,10 +247,12 @@ def run(settings: Settings, *, serve: bool, host: str, port: int, credentials: P
     except ValueError as error:
         print(str(error))
         return 2
-    print("Development only: JWKS and client credentials are set in the workspace.")
+    print("Development only: signing key, JWKS and client credentials are set.")
+    print(f"Development only: JWKS file {issuer.folder / 'jwks.json'}")
     if serve:
+        print(f"Development only: serving {issuer.issuer}/jwks.json and {issuer.issuer}/token")
         uvicorn.run(issuer.app(), host=host, port=port, access_log=False)
     else:
-        issuer.write_tokens()
-        print("Development only: token file is set. Tokens expire in five minutes.")
+        path = issuer.write_tokens()
+        print(f"Development only: token file {path} is set; the tokens expire in five minutes.")
     return 0

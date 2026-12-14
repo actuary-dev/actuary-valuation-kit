@@ -46,7 +46,16 @@ DEFAULT_MODELS: dict[str, str] = {
 
 @dataclass(frozen=True)
 class RemoteMCP:
-    """Streamable HTTP settings (plan sections 6.0 and 12)."""
+    """The tool servers over Streamable HTTP with OAuth 2.1 (WP19; plan sections 6.0 and 12).
+
+    Server side (`--transport http`): `AVK_AGENTS_AUTH_ISSUER`, `AVK_AGENTS_AUTH_JWKS` (a JWKS URL
+    or a local file), `AVK_AGENTS_AUTH_AUDIENCE_<DATA|ENGINE|DOCS>`, optionally
+    `AVK_AGENTS_AUTH_RESOURCE_<...>` (the public resource URL) and the claim names
+    `AVK_AGENTS_AUTH_{ROLE,PRODUCTS,LEGAL_ENTITIES}_CLAIM`. Agent side:
+    `AVK_AGENTS_MCP_<DATA|ENGINE|DOCS>_URL`, and either `AVK_AGENTS_MCP_TOKEN_ENDPOINT` with
+    `AVK_AGENTS_MCP_CLIENT_CREDENTIALS_FILE` or, in development, `AVK_AGENTS_MCP_TOKEN_FILE`.
+    Holds locations only, never a credential. Server keys: "data", "engine", "docs".
+    """
 
     urls: dict[str, str] = field(default_factory=dict)
     audiences: dict[str, str] = field(default_factory=dict)
@@ -119,9 +128,9 @@ class Settings:
     # around each engine run (msvcrt on Windows, flock on POSIX). None: no in-process lock,
     # for a caller that already holds it around the whole process.
     engine_lock: Path | None = None
+    remote_mcp: RemoteMCP = field(default_factory=RemoteMCP)  # WP19: tool servers over HTTP
     tuning: tuple[Override, ...] = ()
     prompt_text: tuple[tuple[str, str], ...] = ()
-    remote_mcp: RemoteMCP = field(default_factory=RemoteMCP)
 
     def tuning_value(self, setting: str) -> OverrideValue | None:
         return next((item.value for item in self.tuning if item.setting == setting), None)
@@ -220,8 +229,8 @@ class Settings:
             model_provider=provider,  # type: ignore[arg-type]
             models=models,
             kernel_cache=Path(cache) if cache else None,
+            remote_mcp=RemoteMCP.from_env(),
             regulatory_corpus=Path(corpus) if corpus else None,
             governance_store=Path(governance) if governance else None,
             engine_lock=Path(lock) if lock else None,
-            remote_mcp=RemoteMCP.from_env(),
         )
