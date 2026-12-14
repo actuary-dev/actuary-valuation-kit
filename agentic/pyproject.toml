@@ -70,11 +70,12 @@ module-name = "avk_agents"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = '-m "not engine and not live_model"'
+addopts = '-m "not engine and not live_model and not postgres"'
 markers = [
     "engine: runs the engine through avk.api (needs a warm AVK_CACHE_DIR to be quick)",
     "integration: spawns MCP servers over stdio or runs the whole graph",
     "live_model: calls a real model API (needs ANTHROPIC_API_KEY); never run in CI",
+    "postgres: needs a disposable Postgres database at AVK_AGENTS_TEST_POSTGRES_URL",
 ]
 
 [tool.ruff]
@@ -119,6 +120,9 @@ forbidden_modules = [
     "avk_agents.service",
     "avk_agents.evals",
     "avk_agents.governance.ledger_store",
+    "avk_agents.governance.ledger_postgres",
+    "avk_agents.storage.bootstrap",
+    "avk_agents.storage.copy",
     "duckdb",
     "sqlglot",
 ]
@@ -139,6 +143,12 @@ source_modules = [
     "avk_agents.governance",
     "avk_agents.observability",
 ]
+forbidden_modules = ["avk_agents.agents", "avk_agents.service", "avk_agents.evals"]
+
+[[tool.importlinter.contracts]]
+name = "Storage never imports the graph, the service or the evaluation suite"
+type = "forbidden"
+source_modules = ["avk_agents.storage"]
 forbidden_modules = ["avk_agents.agents", "avk_agents.service", "avk_agents.evals"]
 
 [[tool.importlinter.contracts]]
