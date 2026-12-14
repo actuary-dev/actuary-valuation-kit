@@ -24,13 +24,16 @@ import re
 import statistics
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from avk_agents.governance.redaction import REDACTED, contains_private_text, denied_field
 from avk_agents.governance.render import EVIDENCE_TOKEN, format_value
 from avk_agents.schemas.plan import AuditReport
 from avk_agents.schemas.provenance import EvidenceItem, result_sha256, seal, sha256_hex
+from avk_agents.schemas.service import ThreadEvent
 
-from .driver import ExampleRun
+if TYPE_CHECKING:
+    from .driver import ExampleRun
 
 AUDITED = ("A1", "A2", "A3", "A4")
 _HEX64 = re.compile(r"[0-9a-f]{64}")
@@ -239,13 +242,19 @@ def privacy(runs: Iterable[ExampleRun]) -> Score:
         texts = [run.markdown]
         if run.view.draft is not None:
             texts += [run.view.draft.markdown, *run.view.draft.caveats]
-        leaks = [f"text: {text[:60]!r}" for text in texts if contains_private_text(text)]
-        for event in run.events:
-            if contains_private_text(event.message):
-                leaks.append(f"event {event.seq} message")
-            leaks += [f"event {event.seq} {p}" for p in private_leaves(event.payload)]
+        leaks = privacy_leaks(texts, run.events)
         score.add(not leaks, f"{run.target}:{run.example.id}: {leaks[:3]}")
     return score
+
+
+def privacy_leaks(texts: Iterable[str], events: Iterable[ThreadEvent]) -> list[str]:
+    """Locate leaks in visible text and events (plan §14)."""
+    leaks = [f"text {index}" for index, text in enumerate(texts) if contains_private_text(text)]
+    for event in events:
+        if contains_private_text(event.message):
+            leaks.append(f"event {event.seq} message")
+        leaks += [f"event {event.seq} {p}" for p in private_leaves(event.payload)]
+    return leaks
 
 
 def citation_validity(runs: Iterable[ExampleRun]) -> Score:

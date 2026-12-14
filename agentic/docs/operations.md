@@ -391,3 +391,56 @@ file. Keep the kernel cache outside the checkout as for other engine runs.
 
 See [Tuning experiments](interfaces.md#tuning-experiments-wp15) for the YAML schema, supported
 overrides and report fields.
+## Online evaluation
+
+Reviewers and admins can open **Review → Online quality** to see the observed pass rates,
+the release thresholds and the number waiting for annotation. For latency and tokens, a
+pass means the answer met its own question-class budget. The panel highlights any observed
+budget miss. Unavailable measurements have no pass rate.
+
+Set these service environment variables before starting the service. Both accept decimal
+rates from 0 to 1 and appear in the read-only **Tuning → Evaluation** catalogue.
+
+| Variable | Local default | Production |
+| --- | --- | --- |
+| `AVK_AGENTS_ONLINE_SAMPLE_RATE` | `1.0` | Set to `0.1` to score 10% of ordinary outcomes |
+| `AVK_AGENTS_ONLINE_REVIEW_SAMPLE_RATE` | `0.0` | Set to the fraction reviewers can handle in addition to failures |
+
+Audit warnings and sampled reviews are scored at any score sample rate. **Flagged by online
+evaluation** lists waiting items oldest first and provides a reason filter. A reviewer can
+reject an item with the existing rubric. Export its draft example from the review workspace
+with `uv run python scripts/export_review_examples.py --home /path/to/workspace` after
+stopping the service. Check the resulting draft before adding it to a dataset.
+
+A scorer exception records `not_scored` and logs the answer ID. A score storage error is
+logged separately. Graceful service shutdown drains pending scores. Abrupt termination can
+leave recent outcomes without an observation.
+
+### Nightly experiment on a self-hosted runner
+
+Use a dedicated evaluation home with invented demo data. Supply the provider credential
+through the runner's environment and configure the shared engine lock and kernel cache.
+The default run selects the world, workspace, planted-driver and asymmetry datasets, and
+the experiment runner acquires the engine lock for its engine operations.
+
+Example crontab entry for 02:00 runner local time, with the credential and cache settings
+already supplied in the runner environment.
+
+```cron
+0 2 * * * cd /srv/avk/agentic && AVK_AGENTS_ENGINE_LOCK=/srv/avk-work/engine.lock /usr/local/bin/uv run --locked python scripts/nightly_experiment.py --home /srv/avk-nightly
+```
+
+Use `--model-provider` to override the configured provider. To exercise the runner locally
+with the deterministic fake provider and no engine work, run:
+
+```sh
+uv run python scripts/nightly_experiment.py --model-provider offline --target world
+```
+
+The runner writes `report.json` and `pairwise.json` under `<home>/experiments/<id>/`.
+It uses the latest version in `evals/releases/` as the aggregate baseline and names the
+version and commit in the comparison. Snapshots carry aggregate metrics, so review paired
+examples from the current baseline when no release snapshot exists. Use the full dataset
+selection for a comparison with a full release. A run returns 0 for no regression or a
+credential skip, 1 for a regression and 2 for a failed experiment. With missing credentials,
+it prints `skipped: model provider credentials not set`.

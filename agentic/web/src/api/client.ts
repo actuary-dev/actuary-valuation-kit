@@ -5,7 +5,7 @@ import type {
   EvidenceItem, ExperimentCatalog, ExperimentDetail, ExperimentRequest, ExperimentSummary,
   ExplorerPair, Identity, JobView, LaddersView, Measure, MovementView, Passage, PendingInterrupt, ResumeRequest, Run,
   RunDescription, RunFilters, Scope, ServiceInfo, ThreadEvent, ThreadSummary, ThreadView, TuningView, Waterfall,
-  ReviewQueue, ReviewRecord, ReviewRequest,
+  OnlineQueue, OnlineScores, ReviewQueue, ReviewRecord, ReviewRequest,
 } from "./types";
 
 export interface DocsSearch { q: string; scope?: Scope[]; product?: string }
@@ -39,6 +39,8 @@ export interface AgentApi {
   jobs(): Promise<JobView[]>;
   search(request: DocsSearch): Promise<Passage[]>;
   reviewQueue(): Promise<ReviewQueue>;
+  onlineScores(window: number): Promise<OnlineScores>;
+  onlineQueue(): Promise<OnlineQueue>;
   reviews(answerId?: string): Promise<ReviewRecord[]>;
   review(request: ReviewRequest): Promise<ReviewRecord>;
 }
@@ -124,6 +126,8 @@ export function createHttpClient(identity: Identity, fetcher: typeof fetch = fet
     jobs: () => request("/jobs"),
     search: (params) => request(withQuery("/docs/search", params)),
     reviewQueue: () => request("/reviews/queue"),
+    onlineScores: (window) => request(withQuery("/online/scores", { window })),
+    onlineQueue: () => request("/online/queue"),
     reviews: (answer_id) => request(withQuery("/reviews", { answer_id })),
     review: (body) => request("/reviews", body),
   };

@@ -281,6 +281,8 @@ def test_openapi_document_is_current_and_lists_every_endpoint() -> None:
         "/api/answers/{answer_id}",
         "/api/reviews",
         "/api/reviews/queue",
+        "/api/online/scores",
+        "/api/online/queue",
         "/api/evidence/{evidence_id}",
         "/api/runs",
         "/api/runs/{run_id}",

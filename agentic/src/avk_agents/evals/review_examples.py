@@ -64,7 +64,11 @@ def failure_examples(
     generated_at: datetime | None = None,
 ) -> tuple[str, int]:
     """YAML text with one draft example per confirmed failure, and the number of examples."""
-    released = {a.answer_id: a for a in answers if a.status == "answered"}
+    released = {
+        a.answer_id: a
+        for a in answers
+        if a.status in ("answered", "refused", "insufficient_evidence")
+    }
     current = current_reviews(reviews, {key: answer_sha256(a) for key, a in released.items()})
     rejected = sorted(
         (review for review in current.values() if review.verdict == "reject"),

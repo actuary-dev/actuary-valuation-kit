@@ -36,6 +36,7 @@ from avk_agents.service.demo import init_demo
 
 from . import datasets
 from .pairwise import compare
+from .release_evidence import ReleaseSnapshot
 from .run import _commit, evaluate_suite
 
 LOGGER = logging.getLogger(__name__)
@@ -337,19 +338,25 @@ class ExperimentStore:
             )
         return report
 
-    def run(self, experiment: Experiment) -> ExperimentDetail:
+    def _baseline(self, experiment: Experiment) -> dict[str, Any]:
+        baseline_dir = self.root / "baseline"
+        key = experiment.cache_key
+        cache = baseline_dir / f"{key}.json"
+        with engine_lock(baseline_dir / f"{key}.lock"):
+            if cache.is_file():
+                baseline: dict[str, Any] = json.loads(cache.read_bytes())
+            else:
+                baseline = self._evaluate(experiment, baseline=True)
+                _json(cache, baseline)
+        return baseline
+
+    def run(
+        self, experiment: Experiment, *, release: ReleaseSnapshot | None = None
+    ) -> ExperimentDetail:
         """Evaluate and publish the terminal state; failures remain visible to the caller."""
         directory, detail = experiment.directory, experiment.detail
         try:
-            baseline_dir = self.root / "baseline"
-            key = experiment.cache_key
-            cache = baseline_dir / f"{key}.json"
-            with engine_lock(baseline_dir / f"{key}.lock"):
-                if cache.is_file():
-                    baseline = json.loads(cache.read_bytes())
-                else:
-                    baseline = self._evaluate(experiment, baseline=True)
-                    _json(cache, baseline)
+            baseline = self._baseline(experiment) if release is None else {}
             variant = self._evaluate(experiment, baseline=False)
             pair = compare(
                 baseline,
@@ -358,6 +365,7 @@ class ExperimentStore:
                 dataset_digest=experiment.dataset_digest,
                 targets=detail.spec.targets,
                 live_model=experiment.live_model,
+                release=release,
                 inactive_settings=tuple(
                     item.setting
                     for item in detail.spec.overrides

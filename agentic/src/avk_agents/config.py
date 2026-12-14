@@ -59,6 +59,16 @@ def _repo_root() -> Path:
         return Path.cwd()
 
 
+def _sample_rate(name: str, default: float) -> float:
+    try:
+        rate = float(os.environ.get(name, default))
+        if 0 <= rate <= 1:
+            return rate
+    except ValueError:
+        pass
+    raise ValueError(f"{name} must be a number between 0 and 1")
+
+
 @dataclass(frozen=True)
 class Settings:
     home: Path
@@ -77,6 +87,8 @@ class Settings:
     engine_lock: Path | None = None
     tuning: tuple[Override, ...] = ()
     prompt_text: tuple[tuple[str, str], ...] = ()
+    online_sample_rate: float = 1.0
+    online_review_sample_rate: float = 0.0
 
     def tuning_value(self, setting: str) -> OverrideValue | None:
         return next((item.value for item in self.tuning if item.setting == setting), None)
@@ -178,4 +190,6 @@ class Settings:
             regulatory_corpus=Path(corpus) if corpus else None,
             governance_store=Path(governance) if governance else None,
             engine_lock=Path(lock) if lock else None,
+            online_sample_rate=_sample_rate("AVK_AGENTS_ONLINE_SAMPLE_RATE", 1.0),
+            online_review_sample_rate=_sample_rate("AVK_AGENTS_ONLINE_REVIEW_SAMPLE_RATE", 0.0),
         )

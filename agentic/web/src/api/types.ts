@@ -303,3 +303,25 @@ export interface ReviewQueueItem {
   flags: ReviewFlag[]; current: ReviewRecord | null; reviews: number;
 }
 export interface ReviewQueue { items: ReviewQueueItem[]; released: number; reviewed: number; signed_off: number }
+export type OnlineMetric =
+  | "numeric_fidelity" | "traceability" | "privacy" | "citation_validity" | "latency" | "model_tokens";
+export type OnlineReason = OnlineMetric | "sampled_for_review";
+export interface OnlineMetricRate {
+  passed: number;
+  total: number;
+  rate: number | null;
+  threshold: number | null;
+}
+export interface OnlineScores {
+  window: number;
+  scored: number;
+  not_scored: number;
+  metrics: Record<OnlineMetric, OnlineMetricRate>;
+}
+export interface OnlineQueueItem extends ReviewQueueItem {
+  reasons: OnlineReason[];
+}
+export interface OnlineQueue {
+  waiting: number;
+  items: OnlineQueueItem[];
+}

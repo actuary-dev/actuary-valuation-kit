@@ -79,6 +79,7 @@ def build_review(
     *,
     current: ReviewRecord | None = None,
     created_at: datetime | None = None,
+    online_annotation: bool = False,
 ) -> ReviewRecord:
     """The record of one review, refused unless the four-eyes and digest checks hold (§8.5)."""
     if reviewer.role != "reviewer":
@@ -89,7 +90,9 @@ def build_review(
         raise ReviewRefused(
             "forbidden", "The requester of an answer cannot review it (four-eyes rule)."
         )
-    if answer.status != "answered":
+    if answer.status != "answered" and not (
+        online_annotation and answer.status in ("refused", "insufficient_evidence")
+    ):
         raise ReviewRefused("invalid", "Only released answers are reviewed.")
     if answer_sha256(answer) != request.answer_sha256:
         raise ReviewRefused(

@@ -720,3 +720,39 @@ milestone rows they feed. Models are in `schemas/review.py`.
   the queue, the answer with its evidence appendix and audit result, the rubric form with
   keyboard shortcuts, and the answer's review history. The demo transport applies the same
   four-eyes and digest rules with a stand-in digest.
+## 12. Online evaluation (WP20; plan §§14 and 15 R9)
+
+The HTTP service schedules scoring after persisting the terminal outcome and publishing the
+terminal event. Scoring has its own task and the answer and event stream can complete while
+it runs. The task uses the release turn's events, draft and ledger evidence. It replays A1–A4
+and A10 through the audit verifier, compares the rendered answer, scans for private data and
+checks latency and recorded model tokens. Latency sums the active graph steps across resumed
+turns, including graph work that waits for tools, and excludes time spent awaiting human input.
+Each observation uses the budget of its question class in `evals/thresholds.yaml`.
+
+The append-only ledger table `online_scores` stores one `OnlineScore` keyed by
+`AnswerRecord.answer_id`. The payload goes through governance redaction before append.
+
+| Field | Meaning |
+| --- | --- |
+| `answer_id`, `released_at`, `scored_at` | Answer key, release timestamp and observation timestamp |
+| `status` | `scored`, `not_sampled` for an unselected turn, or `not_scored` after a scorer error |
+| `question_class` | `read_only`, `on_demand_compute`, `cross_basis`, or `clarification_or_refusal`, when scored |
+| `audit_warning` | Whether the answer or a current-turn audit raised a warning |
+| `checks` | Pass, fail or null for each of `numeric_fidelity`, `traceability`, `privacy`, `citation_validity`, `latency`, `model_tokens` when scored |
+| `reasons` | Failed check names and, when selected for review, `sampled_for_review` |
+| `seconds`, `model_tokens` | Active elapsed seconds and the token total when available |
+
+Sampling uses independent, stable selections from the answer ID. An audit warning or review
+selection always triggers scoring. Failed checks and sampled reviews enter the online
+annotation queue. The queue includes terminal refusals and insufficient-evidence outcomes
+when flagged. A review on the current answer digest removes the item from the waiting queue.
+Review decisions use `POST /api/reviews` under the existing reviewer and four-eyes rules.
+`scripts/export_review_examples.py` uses a current rejection to produce a draft example.
+
+| Route | Response |
+| --- | --- |
+| `GET /api/online/scores?window=N` | `window` (default 100, range 1–10,000), `scored`, ledger-wide `not_scored` error count and `metrics` for the last N scored releases. Each metric contains `passed`, `total`, `rate` and `threshold`. Null check values are excluded from the denominator. A metric with zero observations has a null rate. Latency and token checks use per-class budgets and have a null scalar threshold. |
+| `GET /api/online/queue` | `waiting` and `items`, ordered by answer release time, oldest first. Each item has the review queue fields and its online `reasons`. |
+
+Both routes return HTTP 403 to callers outside the reviewer and admin roles.

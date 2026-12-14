@@ -29,6 +29,7 @@ from avk_agents.governance.reviews import (
     build_review,
     current_reviews,
 )
+from avk_agents.schemas.online import OnlineQueue, OnlineQueueItem, OnlineScore
 from avk_agents.schemas.plan import AnswerRecord
 from avk_agents.schemas.review import (
     SIGN_OFFS,
@@ -76,9 +77,15 @@ def review_flags(answer: AnswerRecord) -> tuple[ReviewFlag, ...]:
 class ReviewDesk:
     """Queue, history and recording of reviews over one workspace (plan 8.5)."""
 
-    def __init__(self, path: Path, answers: Callable[[], Sequence[AnswerRecord]]) -> None:
+    def __init__(
+        self,
+        path: Path,
+        answers: Callable[[], Sequence[AnswerRecord]],
+        online_scores: Callable[[str | None], Sequence[OnlineScore]] | None = None,
+    ) -> None:
         self._path = path
         self._answers = answers
+        self._online_scores = online_scores
         self._store: DuckDBReviewStore | None = None
         self._lock = RLock()
 
@@ -95,20 +102,39 @@ class ReviewDesk:
                 self._store.close()
                 self._store = None
 
-    def _released(self) -> list[AnswerRecord]:
-        return [answer for answer in self._answers() if answer.status == "answered"]
+    def _flagged(self, answer_id: str | None = None) -> dict[str, OnlineScore]:
+        return {
+            score.answer_id: score
+            for score in (self._online_scores(answer_id) if self._online_scores else ())
+            if score.reasons
+        }
 
     def queue(self) -> ReviewQueue:
-        released = self._released()
-        digests = {answer.answer_id: answer_sha256(answer) for answer in released}
+        return self._queue({})
+
+    def _queue(self, flagged: dict[str, OnlineScore]) -> ReviewQueue:
+        answers = [
+            a
+            for a in self._answers()
+            if a.status in ("answered", "refused", "insufficient_evidence")
+        ]
+        digests = {answer.answer_id: answer_sha256(answer) for answer in answers}
         records = self.store.reviews()
         current = current_reviews(records, digests)
         counts = Counter(record.answer_id for record in records)
         items = []
-        for answer in released:
+        for answer in answers:
             review = current.get(answer.answer_id)
-            flags = review_flags(answer)
-            section = "reviewed" if review else "annotation" if flags else "review"
+            if answer.status != "answered" and review is None and answer.answer_id not in flagged:
+                continue
+            flags = review_flags(answer) if answer.status == "answered" else ()
+            section = (
+                "reviewed"
+                if review
+                else "annotation"
+                if flags or answer.answer_id in flagged
+                else "review"
+            )
             items.append(
                 ReviewQueueItem(
                     answer_id=answer.answer_id,
@@ -133,12 +159,27 @@ class ReviewDesk:
             key=lambda item: item.current.created_at if item.current else item.created_at,
             reverse=True,
         )
+        released = [item for item in items if item.status == "answered"]
+        reviewed_releases = [item.current for item in released if item.current is not None]
         return ReviewQueue(
             items=(*waiting, *reviewed),
             released=len(released),
-            reviewed=len(current),
-            signed_off=sum(1 for review in current.values() if review.verdict in SIGN_OFFS),
+            reviewed=len(reviewed_releases),
+            signed_off=sum(review.verdict in SIGN_OFFS for review in reviewed_releases),
         )
+
+    def online_queue(self) -> OnlineQueue:
+        flagged = self._flagged()
+        if not flagged:
+            return OnlineQueue(waiting=0, items=())
+        items = tuple(
+            OnlineQueueItem(reasons=flagged[item.answer_id].reasons, **item.model_dump())
+            for item in sorted(
+                self._queue(flagged).items, key=lambda row: (row.created_at, row.answer_id)
+            )
+            if item.answer_id in flagged and item.current is None
+        )
+        return OnlineQueue(waiting=len(items), items=items)
 
     def history(self, answer_id: str | None = None) -> list[ReviewRecord]:
         """Every review in append order, optionally of one answer, superseded ones included."""
@@ -150,6 +191,14 @@ class ReviewDesk:
             answer = next((a for a in self._answers() if a.answer_id == request.answer_id), None)
             digests = {answer.answer_id: answer_sha256(answer)} if answer else {}
             current = current_reviews(self.store.reviews(request.answer_id), digests)
-            record = build_review(request, answer, reviewer, current=current.get(request.answer_id))
+            record = build_review(
+                request,
+                answer,
+                reviewer,
+                current=current.get(request.answer_id),
+                online_annotation=answer is not None
+                and answer.status != "answered"
+                and bool(self._flagged(request.answer_id)),
+            )
             self.store.record(record)
             return record

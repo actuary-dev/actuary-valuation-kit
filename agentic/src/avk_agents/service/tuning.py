@@ -617,7 +617,7 @@ def _registries(current: runtime.AgentRuntime) -> tuple[TuningItem, ...]:
     )
 
 
-def _evaluation() -> tuple[TuningItem, ...]:
+def _evaluation(settings: Settings) -> tuple[TuningItem, ...]:
     threshold_path = "evals/thresholds.yaml"
     items = [
         _item(name, value, threshold_path, "Threshold for the named release metric.", "14")
@@ -653,6 +653,24 @@ def _evaluation() -> tuple[TuningItem, ...]:
                 "14",
             )
         )
+    items.extend(
+        (
+            _item(
+                "Online score sample rate",
+                settings.online_sample_rate,
+                "AVK_AGENTS_ONLINE_SAMPLE_RATE",
+                "Share of outcomes selected for online scoring.",
+                "14",
+            ),
+            _item(
+                "Online review sample rate",
+                settings.online_review_sample_rate,
+                "AVK_AGENTS_ONLINE_REVIEW_SAMPLE_RATE",
+                "Independent share sent for actuarial review.",
+                "14",
+            ),
+        )
+    )
     return tuple(items)
 
 
@@ -673,6 +691,6 @@ def tuning_view(
             TuningGroup(name="Audit gate", items=_audit(current.models)),
             TuningGroup(name="Guardrails", items=_guardrails(current.settings, compute_limits)),
             TuningGroup(name="Data and semantics", items=_registries(current)),
-            TuningGroup(name="Evaluation", items=_evaluation()),
+            TuningGroup(name="Evaluation", items=_evaluation(current.settings)),
         )
     )

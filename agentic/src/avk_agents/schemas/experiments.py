@@ -151,7 +151,7 @@ class ExperimentSpec(Frozen):
     """The persisted YAML spec (plan section 14)."""
 
     name: str = Field(min_length=1, max_length=100, pattern=r"\S")
-    overrides: tuple[Override, ...] = Field(min_length=1, max_length=len(OPTIONS))
+    overrides: tuple[Override, ...] = Field(max_length=len(OPTIONS))
     targets: tuple[ExperimentTarget, ...] = Field(default=("world",), min_length=1, max_length=4)
 
     @model_validator(mode="after")
@@ -208,6 +208,8 @@ class PairwiseReport(Frozen):
     no_regression: bool
     narrative_quality: Literal["not judged offline", "not judged"]
     inactive_settings: tuple[str, ...] = ()
+    baseline_release: str | None = None
+    baseline_commit: str | None = None
 
 
 class Promotion(Frozen):

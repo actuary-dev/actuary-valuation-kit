@@ -14,6 +14,8 @@ from avk_agents.schemas.experiments import (
     PairwiseReport,
 )
 
+from .release_evidence import ReleaseSnapshot
+
 
 def _metrics(
     metrics: dict[str, Any],
@@ -91,22 +93,26 @@ def compare(
     targets: tuple[ExperimentTarget, ...],
     live_model: bool,
     inactive_settings: tuple[str, ...],
+    release: ReleaseSnapshot | None = None,
 ) -> PairwiseReport:
-    """Pair scores and observations on identical inputs (plan section 14)."""
-    before = {name: value for name, _, _, value, _ in _metrics(baseline["metrics"])}
+    """Compare aggregate scores and pair example observations where recorded (plan §14)."""
+    baseline_metrics = release.metrics if release is not None else baseline["metrics"]
+    before = {name: value for name, _, _, value, _ in _metrics(baseline_metrics)}
     metrics = tuple(
         MetricComparison(
             name=name,
-            baseline=before[name],
+            baseline=before.get(name) if release is not None else before[name],
             variant=value,
             threshold=threshold,
             unit=unit,
             rule=rule,
-            no_regression=_comparison(before[name], value, threshold, rule),
+            no_regression=_comparison(before.get(name), value, threshold, rule),
         )
         for name, unit, rule, value, threshold in _metrics(variant["metrics"])
     )
-    old, new = _observations(baseline), _observations(variant)
+    old, new = (
+        ({}, {}) if release is not None else (_observations(baseline), _observations(variant))
+    )
     if old.keys() != new.keys():
         raise ValueError("Baseline and variant did not run identical examples")
     examples = tuple(
@@ -121,6 +127,8 @@ def compare(
         examples=examples,
         narrative_quality="not judged" if live_model else "not judged offline",
         inactive_settings=inactive_settings,
+        baseline_release=release.version if release is not None else None,
+        baseline_commit=release.commit if release is not None else None,
         no_regression=(
             all(metric.no_regression is not False for metric in metrics)
             and all(
