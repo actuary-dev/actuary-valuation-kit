@@ -2,6 +2,7 @@
 # and the job queue. An override of compose.yaml; from the repository root:
 #
 #   export AVK_POSTGRES_PASSWORD=<a generated secret>
+#   export AVK_AGENTS_SIGNING_KEY_FILE=/absolute/path/to/approval-signing.key
 #   docker compose -f agentic/docker/compose.yaml -f agentic/docker/compose.postgres.yaml up -d worker
 #
 # The worker image gains the `postgres` extra, runs `avk-agents db init` (idempotent) and then
@@ -32,6 +33,8 @@ services:
         AVK_EXTRAS: postgres
     environment:
       <<: *postgres-url
+      AVK_AGENTS_SIGNING_KEY_FILE: /run/secrets/avk_approval_signing_key
+    secrets: [avk_approval_signing_key]
     depends_on:
       postgres:
         condition: service_healthy
@@ -40,9 +43,15 @@ services:
   mcp:
     environment:
       <<: *postgres-url
+      AVK_AGENTS_SIGNING_KEY_FILE: /run/secrets/avk_approval_signing_key
+    secrets: [avk_approval_signing_key]
     depends_on:
       postgres:
         condition: service_healthy
 
 volumes:
   postgres:
+
+secrets:
+  avk_approval_signing_key:
+    file: ${AVK_AGENTS_SIGNING_KEY_FILE:?set AVK_AGENTS_SIGNING_KEY_FILE to a host key file}
