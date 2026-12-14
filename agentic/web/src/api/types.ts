@@ -310,7 +310,10 @@ export interface OnlineMetricRate {
   passed: number;
   total: number;
   rate: number | null;
+  /** The release threshold; null for latency and model tokens, judged by class budgets. */
   threshold: number | null;
+  /** Latency and model tokens: every question class's median meets its §14 budget. */
+  within_budget: boolean | null;
 }
 export interface OnlineScores {
   window: number;

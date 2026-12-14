@@ -322,13 +322,14 @@ export function createDemoStore() {
       reviewQueue: async () => structuredClone(reviewQueue()),
       onlineScores: async (window) => ({
         window, scored: 0, not_scored: 0,
+        // The demo transport scores no answers: every metric is unobserved.
         metrics: {
-          numeric_fidelity: { passed: 0, total: 0, rate: null, threshold: 1 },
-          traceability: { passed: 0, total: 0, rate: null, threshold: 1 },
-          privacy: { passed: 0, total: 0, rate: null, threshold: 1 },
-          citation_validity: { passed: 0, total: 0, rate: null, threshold: 1 },
-          latency: { passed: 0, total: 0, rate: null, threshold: null },
-          model_tokens: { passed: 0, total: 0, rate: null, threshold: null },
+          numeric_fidelity: { passed: 0, total: 0, rate: null, threshold: 1, within_budget: null },
+          traceability: { passed: 0, total: 0, rate: null, threshold: 1, within_budget: null },
+          privacy: { passed: 0, total: 0, rate: null, threshold: 1, within_budget: null },
+          citation_validity: { passed: 0, total: 0, rate: null, threshold: 1, within_budget: null },
+          latency: { passed: 0, total: 0, rate: null, threshold: null, within_budget: null },
+          model_tokens: { passed: 0, total: 0, rate: null, threshold: null, within_budget: null },
         },
       }),
       onlineQueue: async () => ({ waiting: 0, items: [] }),

@@ -14,12 +14,13 @@ test("a reviewer checks online quality, filters the queue and rejects a flagged 
   });
   const older = makeItem(olderThread, "2026-12-10T00:00:00Z", "numeric_fidelity");
   const newer = makeItem(newerThread, "2026-12-11T00:00:00Z", "sampled_for_review");
-  const metric = { passed: 2, total: 2, rate: 1, threshold: 1 };
+  const metric = { passed: 2, total: 2, rate: 1, threshold: 1, within_budget: null };
   const metrics: OnlineScores["metrics"] = {
-    numeric_fidelity: { passed: 1, total: 2, rate: 0.5, threshold: 1 },
+    numeric_fidelity: { passed: 1, total: 2, rate: 0.5, threshold: 1, within_budget: null },
     traceability: metric, privacy: metric, citation_validity: metric,
-    latency: { ...metric, threshold: null },
-    model_tokens: { passed: 0, total: 0, rate: null, threshold: null },
+    // One answer over its own budget, but the class median within it: the budget is met.
+    latency: { passed: 1, total: 2, rate: 0.5, threshold: null, within_budget: true },
+    model_tokens: { passed: 0, total: 0, rate: null, threshold: null, within_budget: null },
   };
   let review: ReviewRecord | null = null;
   await page.route((url) => url.pathname.startsWith("/api/"), async (route) => {
@@ -68,6 +69,10 @@ test("a reviewer checks online quality, filters the queue and rejects a flagged 
   await expect(numeric).toContainText("50%");
   await expect(numeric).toContainText("100%");
   await expect(numeric).toContainText("Below target");
+  const latency = panel.getByRole("row", { name: /Latency budget/ });
+  await expect(latency).toContainText("Class median within budget");
+  await expect(latency).toContainText("Met");
+  await expect(panel.getByRole("row", { name: /Model token budget/ })).toContainText("No observations");
   const changeWindow = page.waitForRequest((request) => request.url().includes("/online/scores?window=25"));
   await panel.getByLabel("Scored answers to include").selectOption("25");
   await changeWindow;

@@ -1,8 +1,8 @@
-/** Online score rates and the §14 annotation queue. */
+/** The "Online quality" panel and the "Flagged by online evaluation" queue (plan §14). */
 import { useState } from "react";
 import type { OnlineMetric, OnlineQueueItem, OnlineReason, OnlineScores } from "@/api/types";
 import { Chip, ErrorMessage, Field, Select, Table, Waiting } from "@/components/ui";
-import { metricStatus, onlineItems, rateLabel, reasonLabels } from "@/lib/online";
+import { metricStatus, onlineItems, rateLabel, reasonLabels, thresholdLabel } from "@/lib/online";
 import { href } from "@/route";
 
 export function OnlineQuality({ scores, waiting, window, setWindow, error }: {
@@ -43,7 +43,7 @@ export function OnlineQuality({ scores, waiting, window, setWindow, error }: {
             <th scope="row">{reasonLabels[metric as OnlineMetric]}</th>
             <td className="num">{rateLabel(value.rate)}</td>
             <td className="num">{value.passed} / {value.total}</td>
-            <td>{value.threshold === null ? "Within each class budget" : rateLabel(value.threshold)}</td>
+            <td>{thresholdLabel(value)}</td>
             <td><Chip tone={result.tone}>{result.text}</Chip></td>
           </tr>;
         })}</tbody>
