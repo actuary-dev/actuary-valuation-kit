@@ -26,12 +26,14 @@ import json
 import logging
 import sqlite3
 import threading
+import time
 import uuid
 from collections.abc import AsyncIterator, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from langchain_core.callbacks import get_usage_metadata_callback
 from langgraph.types import Command
 
 from avk_agents.agents.graph import build_graph
@@ -50,11 +52,13 @@ from avk_agents.schemas.service import (
 )
 from avk_agents.schemas.tools import Principal
 
+from .online import record_score
 from .wiring import Wiring, acting_as
 
 log = logging.getLogger(__name__)
 
 RECURSION_LIMIT = 300
+SCORE_DRAIN_SECONDS = 30.0  # online scores still pending at shutdown (plan §14)
 FINISHED: frozenset[str] = frozenset({"answered", "insufficient_evidence", "refused", "failed"})
 DECIDERS = {"requester": {"requester", "reviewer", "admin"}, "reviewer": {"reviewer", "admin"}}
 
@@ -80,6 +84,9 @@ class ThreadRecord(Frozen):
     owner: Principal
     tags: tuple[str, ...] = ()
     turn: int = 1
+    turn_after_seq: int = 0
+    active_seconds: float = 0.0
+    model_tokens: int | None = None
 
     def summary(self) -> ThreadSummary:
         return ThreadSummary(
@@ -162,13 +169,15 @@ def job_views(compute: Mapping[str, ComputeRequest]) -> tuple[JobView, ...]:
 class ThreadManager:
     """Start, resume, recover and observe analysis threads (interfaces.md section 7)."""
 
-    def __init__(self, wiring: Wiring) -> None:
+    def __init__(self, wiring: Wiring, *, online_evaluation: bool = False) -> None:
         self.wiring = wiring
         self._store: ThreadStore | None = None
         self.runtime = wiring.runtime(self._sink)
         self.recursion_limit = wiring.settings.graph_int("step_limit", RECURSION_LIMIT)
         self.graph: Any = None
         self._tasks: dict[str, asyncio.Task[None]] = {}
+        self._online_evaluation = online_evaluation
+        self._scores: dict[str, asyncio.Task[None]] = {}
         self._waiters: dict[str, set[asyncio.Queue[ThreadEvent]]] = {}
         self._loop: asyncio.AbstractEventLoop | None = None
 
@@ -201,6 +210,11 @@ class ThreadManager:
             except BaseException:  # cancelled; the checkpoint keeps its progress
                 pass
         self._tasks.clear()
+        if self._scores:
+            # Drain pending online scores, bounded: a stuck scorer must not hold the shutdown.
+            _, stuck = await asyncio.wait(self._scores.values(), timeout=SCORE_DRAIN_SECONDS)
+            for task in stuck:
+                task.cancel()
         if self._store is not None:
             self._store.close()
             self._store = None
@@ -279,6 +293,9 @@ class ThreadManager:
                     "owner": principal,
                     "tags": request.tags,
                     "turn": previous.turn + 1,
+                    "turn_after_seq": self.runtime.log.seq(previous.thread_id),
+                    "active_seconds": 0.0,
+                    "model_tokens": None,
                 }
             )
         else:
@@ -351,26 +368,65 @@ class ThreadManager:
         self._tasks[record.thread_id] = task
 
     async def _drive(self, record: ThreadRecord, payload: Any, approver: Principal | None) -> None:
+        started = time.perf_counter()
         try:
-            status, verdict = await self._step(record, payload, approver)
+            if self._online_evaluation and not self.runtime.models.offline:
+                with get_usage_metadata_callback() as usage:
+                    status, verdict, answer, state = await self._step(record, payload, approver)
+                totals = [entry["total_tokens"] for entry in usage.usage_metadata.values()]
+            else:
+                status, verdict, answer, state = await self._step(record, payload, approver)
+                totals = []
         except asyncio.CancelledError:
             raise  # shutdown: the record stays `running` and `start` resumes it
         finished = record.model_copy(
-            update={"status": status, "verdict": verdict, "updated_at": _now()}
+            update={
+                "status": status,
+                "verdict": verdict,
+                "updated_at": _now(),
+                "active_seconds": record.active_seconds + time.perf_counter() - started,
+                "model_tokens": (record.model_tokens or 0) + sum(totals)
+                if totals
+                else record.model_tokens,
+            }
         )
         self.store.put(finished)
         # Removed before the last event, so a stream that sees it knows the step is over.
         if self._tasks.get(record.thread_id) is asyncio.current_task():
             del self._tasks[record.thread_id]
         self._emit(record.thread_id, "status", f"Thread {status.replace('_', ' ')}", status=status)
+        if (
+            self._online_evaluation
+            and answer is not None
+            and status in ("answered", "refused", "insufficient_evidence")
+            and answer.answer_id not in self._scores
+        ):
+            # The answer and terminal event are already published. Scoring owns a separate
+            # task, outside the thread's stream, wait(), and any subsequent turn.
+            key = answer.answer_id
+            task = asyncio.create_task(
+                record_score(
+                    self.runtime,
+                    answer,
+                    state,
+                    record.owner,
+                    record.turn_after_seq,
+                    self.runtime.log.seq(record.thread_id),
+                    finished.active_seconds,
+                    finished.model_tokens,
+                ),
+                name=f"online-{key}",
+            )
+            self._scores[key] = task
+            task.add_done_callback(lambda _: self._scores.pop(key, None))
 
     async def _step(
         self, record: ThreadRecord, payload: Any, approver: Principal | None
-    ) -> tuple[ThreadStatus, Verdict | None]:
-        """Run the graph to its next interrupt or its end: (status, verdict)."""
+    ) -> tuple[ThreadStatus, Verdict | None, AnswerRecord | None, AnalysisState]:
+        """Run the graph to its next interrupt or end and retain the final scoring inputs."""
         try:
             with acting_as(record.owner, approver):
-                result: dict[str, Any] = await self.graph.ainvoke(
+                result: AnalysisState = await self.graph.ainvoke(
                     payload, _config(record, self.recursion_limit), context=self.runtime
                 )
         except asyncio.CancelledError:
@@ -378,16 +434,19 @@ class ThreadManager:
         except Exception as error:  # the thread ends; the service keeps serving others
             log.exception("thread %s failed", record.thread_id)
             self._emit(record.thread_id, "error", f"The analysis stopped: {type(error).__name__}")
-            return "failed", None
+            return "failed", None, None, {}
         if result.get("__interrupt__"):
-            return "awaiting_human", None
+            return "awaiting_human", None, None, {}
         status: ThreadStatus = result.get("status") or "failed"
         if status in ("running", "awaiting_human"):
             status = "failed"
         answer = self._answer(record.thread_id, result.get("answer_id"))
         audit = result.get("audit")
         verdict = answer.verdict if answer is not None else audit.verdict if audit else None
-        return status, verdict
+        # Only the answer this step recorded is scored, never an earlier turn's.
+        if answer is not None and answer.answer_id != result.get("answer_id"):
+            answer = None
+        return status, verdict, answer, result
 
     async def wait(self, thread_id: str) -> ThreadSummary:
         """The thread's summary once its current step stops (for the CLI and tests)."""

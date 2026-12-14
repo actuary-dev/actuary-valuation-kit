@@ -43,6 +43,7 @@ from avk_agents.schemas.experiments import (
     ExperimentRequest,
     ExperimentSummary,
 )
+from avk_agents.schemas.online import DEFAULT_ONLINE_WINDOW, OnlineQueue, OnlineScores
 from avk_agents.schemas.plan import AnswerRecord, EvidenceAppendixRow
 from avk_agents.schemas.provenance import EvidenceItem, RunRef, SavedRunRef
 from avk_agents.schemas.review import ReviewQueue, ReviewRecord, ReviewRequest
@@ -60,6 +61,7 @@ from avk_agents.schemas.tools import ComparisonResult, Principal, RunDescription
 from avk_agents.schemas.tuning import TuningView
 
 from .explorer import BasesView, Explorer, LaddersView, MovementView, is_valuation
+from .online import score_rates
 from .reviews import STATUS_OF_REFUSAL, ReviewDesk, ReviewRefused
 from .storage import EntitledReads
 from .threads import ThreadError, ThreadManager
@@ -126,11 +128,15 @@ def create_app(
     replaces the configured model factory (the fixture recorder scripts an advisory critic).
     """
     wiring = Wiring(settings, transport=transport, worker=worker, tools=tools, models=models)
-    threads = ThreadManager(wiring)
+    threads = ThreadManager(wiring, online_evaluation=True)
     experiments = ExperimentStore(settings)
     experiment_tasks: set[asyncio.Task[ExperimentDetail]] = set()
     experiment_slot = asyncio.Semaphore(1)
-    desk = ReviewDesk(reviews_path(settings), lambda: wiring.ledger.answers())
+    desk = ReviewDesk(
+        reviews_path(settings),
+        lambda: wiring.ledger.answers(),
+        wiring.ledger.online_scores,
+    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -329,6 +335,24 @@ def create_app(
     async def review_queue() -> ReviewQueue:
         """Unreviewed answers, then the annotation queue, then reviewed answers (plan 14)."""
         return desk.queue()
+
+    def require_online_reviewer(user: str | None, role: str | None) -> None:
+        if caller(user, role).role not in ("reviewer", "admin"):
+            raise ThreadError(403, "Online evaluation is available to reviewers and admins.")
+
+    @app.get("/api/online/scores", response_model=OnlineScores)
+    def online_scores(
+        window: Annotated[int, Query(ge=1, le=10_000)] = DEFAULT_ONLINE_WINDOW,
+        x_user: User = None,
+        x_role: Role = None,
+    ) -> OnlineScores:
+        require_online_reviewer(x_user, x_role)
+        return score_rates(wiring.ledger.online_scores(), window)
+
+    @app.get("/api/online/queue", response_model=OnlineQueue)
+    def online_queue(x_user: User = None, x_role: Role = None) -> OnlineQueue:
+        require_online_reviewer(x_user, x_role)
+        return desk.online_queue()
 
     @app.get("/api/reviews", response_model=list[ReviewRecord])
     async def reviews(answer_id: str | None = None) -> list[ReviewRecord]:

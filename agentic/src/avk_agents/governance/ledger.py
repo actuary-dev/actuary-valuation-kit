@@ -9,9 +9,12 @@ from threading import RLock
 from typing import Literal, NamedTuple, Protocol
 
 from avk_agents.schemas.docs import Passage
+from avk_agents.schemas.online import OnlineScore
 from avk_agents.schemas.plan import AnswerRecord
 from avk_agents.schemas.provenance import EvidenceItem, Frozen, canonical_json
 from avk_agents.schemas.service import ThreadEvent
+
+from .redaction import redact, scrub_text
 
 
 class EvidenceLedger(Protocol):
@@ -31,10 +34,12 @@ class EvidenceLedger(Protocol):
     def answers(self, thread_id: str | None = None) -> tuple[AnswerRecord, ...]: ...
     def record_event(self, thread_id: str, event: ThreadEvent) -> None: ...
     def events(self, thread_id: str, after_seq: int = 0) -> tuple[ThreadEvent, ...]: ...
+    def record_online_score(self, thread_id: str, score: OnlineScore) -> None: ...
+    def online_scores(self, answer_id: str | None = None) -> tuple[OnlineScore, ...]: ...
 
 
-_Table = Literal["evidence", "passages", "answers", "events"]
-_TABLES: tuple[_Table, ...] = ("evidence", "passages", "answers", "events")
+_Table = Literal["evidence", "passages", "answers", "events", "online_scores"]
+_TABLES: tuple[_Table, ...] = ("evidence", "passages", "answers", "events", "online_scores")
 
 
 class _Entry(NamedTuple):
@@ -68,7 +73,7 @@ def _pending(table: _Table, entries: Sequence[_Entry], existing: Iterable[_Entry
         previous = by_thread.get(local_key) if table == "events" else by_id.get(entry.key)
         if previous and _content(table, previous.payload) != _content(table, entry.payload):
             raise ValueError(f"Conflicting content for {table} id {entry.key}")
-        if local_key in by_thread:
+        if local_key in by_thread or (table == "online_scores" and previous is not None):
             continue
         if table == "events" and any(
             thread == entry.thread_id and int(key) >= int(entry.key) for thread, key in by_thread
@@ -141,6 +146,18 @@ class _Ledger(ABC):
             ThreadEvent.model_validate_json(row.payload)
             for row in self._read("events", thread_id)
             if int(row.key) > after_seq
+        )
+
+    def record_online_score(self, thread_id: str, score: OnlineScore) -> None:
+        safe = OnlineScore.model_validate(redact(score.model_dump(mode="json")))
+        self._append(
+            "online_scores", [_Entry(scrub_text(thread_id), safe.answer_id, _payload(safe))]
+        )
+
+    def online_scores(self, answer_id: str | None = None) -> tuple[OnlineScore, ...]:
+        return tuple(
+            OnlineScore.model_validate_json(row.payload)
+            for row in self._read("online_scores", None, answer_id)
         )
 
 

@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, History, Inbox, Keyboard, ShieldAlert, UserCheck } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useApi, useApiQuery } from "@/api/provider";
-import type { AnswerRecord, EvidenceItem, ReviewQueueItem, ReviewRecord } from "@/api/types";
+import type { AnswerRecord, EvidenceItem, OnlineQueueItem, ReviewQueueItem, ReviewRecord } from "@/api/types";
 import { AuditReportView } from "@/components/Audit";
 import { AnswerText, EvidenceDrawer } from "@/components/Evidence";
 import {
@@ -16,11 +16,15 @@ import {
   type Criterion, type ReviewAction, type ReviewDraft,
 } from "@/lib/review";
 import { go, href } from "@/route";
+import { OnlineAnnotation, OnlineQuality } from "./OnlineQuality";
 import "./review.css";
 
-function QueuePanel({ items, selected }: { items: ReturnType<typeof queueGroups>; selected?: string }) {
+function QueuePanel({ items, selected, online }: {
+  items: ReturnType<typeof queueGroups>; selected?: string; online?: OnlineQueueItem[];
+}) {
   return <Panel className="review-queue">
     <div className="panel-head"><div className="line"><Inbox size={17} /><h2>Queue</h2></div></div>
+    {online && <OnlineAnnotation items={online} selected={selected} />}
     {items.map((group) => <section key={group.key} aria-label={group.label} className="review-group">
       <h3 className="overline review-group-title">{group.label}<span aria-hidden="true">{group.items.length}</span>
         <span className="sr-only">, {group.items.length} {group.items.length === 1 ? "answer" : "answers"}</span></h3>
@@ -46,7 +50,8 @@ function AnswerPanel({ item, answer, evidence }: {
   const [selected, setSelected] = useState<{ thread: string; id: string } | null>(null);
   return <Panel className="padded stack">
     <div className="section-heading wrap">
-      <div><div className="overline">Released answer</div><h2>{item.question}</h2></div>
+      <div><div className="overline">{item.status === "answered" ? "Released answer" : titleCase(item.status)}</div>
+        <h2>{item.question}</h2></div>
       <div className="line">{item.verdict && <Status value={item.verdict} />}
         {item.flags.map((flag) => <Chip key={flag} tone="warning">{flagLabels[flag]}</Chip>)}</div>
     </div>
@@ -89,7 +94,7 @@ function RubricPanel({ item, onRecorded }: { item: ReviewQueueItem; onRecorded: 
     mutationFn: () => api.review(reviewRequest(item, draft)),
     onSuccess: (record) => {
       void queryClient.invalidateQueries({
-        predicate: (query) => query.queryKey[3] === "review-queue" || query.queryKey[3] === "reviews",
+        predicate: (query) => ["review-queue", "reviews", "online-queue"].includes(String(query.queryKey[3])),
       });
       setDraft(emptyDraft);
       setActive("clarity");
@@ -193,16 +198,30 @@ function HistoryPanel({ item, records }: { item: ReviewQueueItem; records?: Revi
 }
 
 export function Review({ id }: { id?: string }) {
+  const { identity, mode } = useApi();
+  const canReadOnline = mode === "live" && (identity.role === "reviewer" || identity.role === "admin");
+  const [window, setWindow] = useState(100);
+  const scores = useApiQuery(["online-scores", window], (api) => api.onlineScores(window),
+    { enabled: canReadOnline, refetchInterval: 10_000 });
+  const annotations = useApiQuery(["online-queue"], (api) => api.onlineQueue(),
+    { enabled: canReadOnline, refetchInterval: 10_000 });
   const queue = useApiQuery(["review-queue"], (api) => api.reviewQueue());
-  const groups = queueGroups(queue.data);
-  const selectedId = id ?? queue.data?.items[0]?.answer_id;
-  const item = queue.data?.items.find((entry) => entry.answer_id === selectedId);
+  const online = annotations.data?.items;
+  const flagged = new Set(online?.map((entry) => entry.answer_id));
+  const groups = queueGroups(queue.data)
+    .map((group) => ({ ...group, items: group.items.filter((entry) => !flagged.has(entry.answer_id)) }));
+  const selectedId = id ?? online?.[0]?.answer_id ?? queue.data?.items[0]?.answer_id;
+  const item = online?.find((entry) => entry.answer_id === selectedId)
+    ?? queue.data?.items.find((entry) => entry.answer_id === selectedId);
   const answer = useApiQuery(["answer", selectedId], (api) => api.answer(selectedId!), { enabled: Boolean(item) });
   const thread = useApiQuery(["thread", answer.data?.thread_id], (api) => api.thread(answer.data!.thread_id),
     { enabled: Boolean(answer.data?.thread_id) });
   const history = useApiQuery(["reviews", selectedId], (api) => api.reviews(selectedId), { enabled: Boolean(item) });
   const [recorded, setRecorded] = useState<ReviewRecord | null>(null);
-  const next = recorded ? nextWaiting(queue.data, recorded.answer_id) : undefined;
+  const next = recorded
+    ? online?.find((entry) => entry.answer_id !== recorded.answer_id)?.answer_id
+      ?? nextWaiting(queue.data, recorded.answer_id)
+    : undefined;
   const data = queue.data;
   return <div className="page">
     <PageTitle title="Review">Sign off released answers and score their narrative against the actuarial rubric.</PageTitle>
@@ -211,17 +230,21 @@ export function Review({ id }: { id?: string }) {
       <span><strong>{data.reviewed}</strong> of <strong>{data.released}</strong> released answers reviewed</span>
       <span className="muted">The M1 exit criterion needs 30 answers signed off by a reviewer who did not ask them.</span>
     </div>}
+    {canReadOnline && <OnlineQuality scores={scores.data} waiting={annotations.data?.waiting}
+      window={window} setWindow={setWindow} error={scores.error} />}
     {recorded && <Notice tone="positive"><CheckCircle2 size={16} aria-hidden="true" />
       <span role="status">Review recorded: {verdictLabel(recorded.verdict)} ({recorded.review_id}).</span>
       {next && <Button tone="ghost" onClick={() => { setRecorded(null); go("review", next); }}>Next waiting answer</Button>}
     </Notice>}
-    <ErrorMessage error={queue.error} />
+    <ErrorMessage error={queue.error ?? annotations.error} />
     {queue.isPending && <Waiting>Loading the review queue…</Waiting>}
-    {data && !data.items.length && <Empty title="No released answers">Released answers appear here for review.</Empty>}
-    {data && data.items.length > 0 && <div className="review-grid">
-      <QueuePanel items={groups} selected={selectedId} />
+    {data && !data.items.length && !online?.length && !canReadOnline &&
+      <Empty title="No released answers">Released answers appear here for review.</Empty>}
+    {(online !== undefined || Boolean(data?.items.length)) && <div className="review-grid">
+      <QueuePanel items={groups} selected={selectedId} online={online} />
       {item ? <AnswerPanel item={item} answer={answer.data} evidence={thread.data?.evidence} />
-        : <Panel className="padded"><Empty title="Answer not in the queue">Choose an answer from the queue.</Empty></Panel>}
+        : selectedId && <Panel className="padded"><Empty title="Answer not in the queue">
+          Choose an answer from the queue.</Empty></Panel>}
       {item && <div className="stack">
         <RubricPanel key={`${item.answer_id}:${item.answer_sha256}`} item={item} onRecorded={(record) => {
           setRecorded(record);

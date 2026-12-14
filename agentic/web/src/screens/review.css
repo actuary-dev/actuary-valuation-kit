@@ -79,3 +79,6 @@
   .review-grid { display: flex; flex-direction: column; }
   .review-grid > * { width: 100%; }
 }
+.review-online-filter {
+  padding: var(--space-2, 8px) var(--space-3, 12px);
+}

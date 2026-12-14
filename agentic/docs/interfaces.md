@@ -627,6 +627,9 @@ uses the configured shared engine lock. Workspace runs initialise a fresh invent
 each side. Asymmetry runs can reuse the verified invented book sources under
 `<home>/asymmetry-books/<name>/book`. The CLI can use the configured language model provider
 with `--live-model`. Console runs use `world` in deterministic mode.
+`ExperimentStore.prepare(..., variant_provider=...)` (CLI only) runs just the variant with
+another model provider; the nightly experiment uses it (see Online evaluation). A spec without overrides is
+accepted only with that override.
 
 | Override | Allowed values |
 |---|---|
@@ -688,7 +691,8 @@ milestone rows they feed. Models are in `schemas/review.py`.
 - **Rules, server-side** (`governance.reviews.build_review`): only the `reviewer` role may
   record (403 for any other role, admins included); never the answer's requester, comparing
   trimmed, case-insensitive user ids (403); unknown answer 404; an answer that is not
-  `answered` 422; a digest that no longer matches 409.
+  `answered` 422 (except a refusal or insufficient-evidence ending flagged by online
+  evaluation, see Online evaluation); a digest that no longer matches 409.
 - **Storage.** `DuckDBReviewStore` keeps one append-only table in `<home>/reviews.duckdb`, next
   to `ledger.duckdb`, with a hash chain over rows (`verify_chain`). Retrying an identical record
   is a no-op; a different record under the same id is refused. Nothing is updated or deleted.
@@ -775,3 +779,73 @@ psycopg is imported lazily, only when the URL is set (the `postgres` extra).
   unless `AVK_AGENTS_TEST_POSTGRES_URL` names a disposable database whose user may create roles
   and schemas. `tests/conftest.py` clears `AVK_AGENTS_DATABASE_URL`, so other tests stay on files.
 
+## Online evaluation (WP20; plan §§14 and 15 R9)
+
+Plan §14: "Online evaluators score a redacted sample of production traces. Low scores go to an
+annotation queue for actuarial reviewers, and confirmed failures become new dataset examples."
+Code: `service/online.py`, models in `schemas/online.py`.
+
+- **When.** The HTTP service (`ThreadManager(online_evaluation=True)`) scores every answer that
+  ends `answered`, `refused` or `insufficient_evidence`, in a task of its own started after the
+  answer record, the thread status and its terminal event are published. Scoring never blocks,
+  delays or changes an answer. Service shutdown waits up to 30 seconds for pending scores, then
+  cancels them (such an answer has no score). The evaluation driver and `avk-agents ask` do not
+  score.
+- **Checks** (the offline evaluators' label-free checks, on one answer):
+  `numeric_fidelity` (A1 to A4 pass on a replay of the audit from the ledger, without the
+  critic, and re-rendering the audited draft reproduces the stored markdown exactly);
+  `traceability` (A2 to A4 pass, the re-rendered evidence appendix equals the stored one, and
+  every figure's evidence has complete provenance and an appendix row with runs);
+  `citation_validity` (A10 passed at the gate and on the replay, and the citation sources
+  match); `privacy` (the `evals.evaluators` scanner finds nothing in the question, answer,
+  caveats, drafts, `extra` or the turn's events); `latency` (active seconds of the turn's graph
+  steps, resumed steps included and time awaiting a person excluded, within the median budget
+  of the answer's question class in `evals/thresholds.yaml`); `model_tokens` (tokens recorded by
+  a live model within the class budget). The three figure checks are null for a refusal or an
+  insufficient-evidence ending, as the offline evaluators score answered runs only; tokens are
+  null with the offline models.
+- **Sampling.** `AVK_AGENTS_ONLINE_SAMPLE_RATE` (default 1.0; 0.1 in production) selects
+  answers to score, and `AVK_AGENTS_ONLINE_REVIEW_SAMPLE_RATE` (default 0.0) independently
+  selects answers for review. Both are stable functions of the answer id (SHA-256), so a
+  replayed release selects the same answers. An answer with an audit warning (a verdict other
+  than `pass` or a failed check, at the gate or on any audit of the turn) or selected for review
+  is always scored. Both rates appear read-only in the tuning view's Evaluation group.
+- **Storage.** The append-only ledger table `online_scores` (in `ledger._TABLES`, so every
+  backend creates it) holds one `OnlineScore` per `AnswerRecord.answer_id`, redacted with
+  `governance.redaction.redact` before it is appended. A replayed write of the same score is a
+  no-op; a different score for the same answer is refused. A scorer exception is logged with
+  the answer id only and stored as `not_scored`.
+
+| `OnlineScore` field | Meaning |
+| --- | --- |
+| `answer_id`, `released_at`, `scored_at` | The answer, its record time and the scoring time |
+| `status` | `scored`; `not_sampled` (left out by the sample); `not_scored` (the scorer failed) |
+| `question_class` | `read_only`, `on_demand_compute`, `cross_basis` or `clarification_or_refusal` (as `evals.budgets` classifies offline runs) |
+| `audit_warning` | Whether the answer's audit or any audit of the turn raised a warning |
+| `checks` | `true`, `false` or `null` (not applicable) for each of the six metrics |
+| `reasons` | The failed checks, then `sampled_for_review` when the review sample selected it |
+| `seconds`, `model_tokens` | Active seconds of the turn; tokens when a live model recorded them |
+
+- **Queue.** An answer with any reason and no current review waits in the online annotation
+  queue, oldest release first; refusals and insufficient-evidence endings included. A current
+  review (on the answer's current digest) removes it. Reviews use `POST /api/reviews` and the
+  section 11 rules, which accept a flagged refusal or insufficient-evidence ending as well as a
+  released answer. A current `reject` is exported by `scripts/export_review_examples.py` like
+  any other.
+- **Console.** `#/review` shows reviewers and admins an "Online quality" panel (pass rate,
+  passed and checked counts and the target of each metric over the last 25, 100 or 500 scored
+  answers, and the number waiting) and the "Flagged by online evaluation" group with each
+  item's reasons and a reason filter. The rate and threshold logic is in
+  `web/src/lib/online.ts`.
+
+| Method and path | Roles | Returns |
+| --- | --- | --- |
+| `GET /api/online/scores?window=N` | reviewer, admin (others 403) | `OnlineScores`: `window` (default 100, 1 to 10,000), `scored` (in the window), `not_scored` (in the whole ledger) and, per metric, `passed`, `total` (null checks excluded), `rate` (null when `total` is 0), `threshold` (from `evals/thresholds.yaml`; null for latency and tokens) and `within_budget` (latency and tokens: every question class's median in the window meets its budget; null when nothing was measured) |
+| `GET /api/online/queue` | reviewer, admin (others 403) | `OnlineQueue`: `waiting` and `items`, each a `ReviewQueueItem` with its `reasons`, oldest first |
+
+- **Nightly experiment.** `scripts/nightly_experiment.py` runs the datasets through the section
+  10 runner with `ExperimentStore.prepare(..., variant_provider=...)`: the variant uses the real
+  provider, the baseline the cached offline evaluation of the commit. The report pairs the
+  variant with the latest release snapshot in `evals/releases/` that is not blocked
+  (`baseline_release`, `baseline_commit`; aggregate metrics only), or with that offline
+  baseline (metrics and examples). See `docs/operations.md`, "Online evaluation".

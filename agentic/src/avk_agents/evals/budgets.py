@@ -26,25 +26,34 @@ import statistics
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from avk_agents.jobs.warmup import kernel_cache_log
+from avk_agents.schemas.online import QuestionClass
 
 from .datasets import ClassBudget
-from .driver import ExampleRun
+
+if TYPE_CHECKING:
+    from .driver import ExampleRun
 
 QUESTION_CLASSES = ("read_only", "on_demand_compute", "cross_basis", "clarification_or_refusal")
 
 
-def question_class(run: ExampleRun) -> str:
-    if run.status != "answered":
+def classify(status: str, family: str | None, submitted: bool) -> QuestionClass:
+    if status != "answered":
         return "clarification_or_refusal"
-    scope = run.state.get("scope") or {}
-    if scope.get("family") == "cross_basis":
+    if family == "cross_basis":
         return "cross_basis"
-    if any(call.tool.startswith("submit_") for call in run.calls):
+    if submitted:
         return "on_demand_compute"
     return "read_only"
+
+
+def question_class(run: ExampleRun) -> QuestionClass:
+    scope = run.state.get("scope") or {}
+    return classify(
+        run.status, scope.get("family"), any(call.tool.startswith("submit_") for call in run.calls)
+    )
 
 
 def class_costs(runs: Sequence[ExampleRun], budgets: Mapping[str, ClassBudget]) -> dict[str, Any]:

@@ -257,4 +257,6 @@ def test_registry_counts_and_evaluation_values(client: TestClient) -> None:
         "Adversarial": len(datasets.examples("adversarial")),
         "Planted books": len(datasets.planted_books().books),
         "Asymmetry books": len(datasets.asymmetry_books().books),
+        "Online score sample rate": 1.0,
+        "Online review sample rate": 0.0,
     }

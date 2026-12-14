@@ -21,7 +21,7 @@ import yaml
 from pydantic import BaseModel
 
 from avk_agents.agents.prompts import PROMPT_NAMES, prompt_hashes
-from avk_agents.config import TUNING_FILE, Settings
+from avk_agents.config import TUNING_FILE, ModelProvider, Settings
 from avk_agents.jobs.lock import engine_lock
 from avk_agents.schemas.experiments import (
     MAX_PROMPT_BYTES,
@@ -36,6 +36,7 @@ from avk_agents.service.demo import init_demo
 
 from . import datasets
 from .pairwise import compare
+from .release_evidence import ReleaseSnapshot
 from .run import _commit, evaluate_suite
 
 LOGGER = logging.getLogger(__name__)
@@ -155,7 +156,7 @@ class Experiment:
                 "commit": self.commit,
                 "dataset": self.dataset_digest,
                 "provider": base.model_provider,
-                "models": base.models if self.live_model else {},
+                "models": base.models if base.model_provider != "offline" else {},
                 "tuning": [
                     item.model_dump(mode="json")
                     for item in base.tuning
@@ -202,7 +203,17 @@ class ExperimentStore:
         *,
         allow_engine: bool = False,
         live_model: bool = False,
+        variant_provider: ModelProvider | None = None,
     ) -> Experiment:
+        """Validate a spec and create its experiment folder.
+
+        `variant_provider` runs only the variant with that model provider; the baseline keeps
+        the cached offline (or `live_model`) evaluation. The nightly experiment uses it (§14).
+        """
+        if variant_provider is not None and not allow_engine:
+            raise ValueError("A model-provider override is CLI-only")
+        if not spec.overrides and variant_provider is None:
+            raise ValueError("An experiment needs at least one override")
         engine = any(target != "world" for target in spec.targets)
         if engine and not allow_engine:
             raise ValueError("Engine targets are CLI-only; the console can run world")
@@ -237,6 +248,7 @@ class ExperimentStore:
             current,
             tuning=_merge(current.tuning, edits),
             prompt_text=(*prompts, *current.prompt_text),
+            model_provider=variant_provider or current.model_provider,
         )
         selection = datasets.select(variant, spec.targets)
         for name in ("world", "workspace"):
@@ -301,9 +313,8 @@ class ExperimentStore:
         for name, text in files.items():
             (directory / name).write_bytes(text.encode("utf-8"))
         _json(directory / "detail.json", detail)
-        return Experiment(
-            directory, current, variant, selection, detail, commit, digest, live_model
-        )
+        live = live_model or variant.model_provider != "offline"
+        return Experiment(directory, current, variant, selection, detail, commit, digest, live)
 
     def _evaluate(self, experiment: Experiment, *, baseline: bool) -> dict[str, Any]:
         targets = experiment.detail.spec.targets
@@ -337,19 +348,25 @@ class ExperimentStore:
             )
         return report
 
-    def run(self, experiment: Experiment) -> ExperimentDetail:
+    def _baseline(self, experiment: Experiment) -> dict[str, Any]:
+        baseline_dir = self.root / "baseline"
+        key = experiment.cache_key
+        cache = baseline_dir / f"{key}.json"
+        with engine_lock(baseline_dir / f"{key}.lock"):
+            if cache.is_file():
+                baseline: dict[str, Any] = json.loads(cache.read_bytes())
+            else:
+                baseline = self._evaluate(experiment, baseline=True)
+                _json(cache, baseline)
+        return baseline
+
+    def run(
+        self, experiment: Experiment, *, release: ReleaseSnapshot | None = None
+    ) -> ExperimentDetail:
         """Evaluate and publish the terminal state; failures remain visible to the caller."""
         directory, detail = experiment.directory, experiment.detail
         try:
-            baseline_dir = self.root / "baseline"
-            key = experiment.cache_key
-            cache = baseline_dir / f"{key}.json"
-            with engine_lock(baseline_dir / f"{key}.lock"):
-                if cache.is_file():
-                    baseline = json.loads(cache.read_bytes())
-                else:
-                    baseline = self._evaluate(experiment, baseline=True)
-                    _json(cache, baseline)
+            baseline = self._baseline(experiment) if release is None else {}
             variant = self._evaluate(experiment, baseline=False)
             pair = compare(
                 baseline,
@@ -358,6 +375,7 @@ class ExperimentStore:
                 dataset_digest=experiment.dataset_digest,
                 targets=detail.spec.targets,
                 live_model=experiment.live_model,
+                release=release,
                 inactive_settings=tuple(
                     item.setting
                     for item in detail.spec.overrides

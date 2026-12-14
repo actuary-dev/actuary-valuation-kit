@@ -10,8 +10,10 @@ with what its failure category implies as a first expectation:
 - `wrong_number`, `wrong_driver`, `other`: no expectation can be derived; the comments carry
   the reviewer's note and the answer's stated driver for the person completing the example.
 
-The output is a file for a person to review and complete before copying any example into a
-dataset; it is never written into `evals/datasets/` by this code.
+A rejected refusal or insufficient-evidence ending (reviewable when online evaluation flagged
+it, plan §14) is exported the same way. The output is a file for a person to review and complete
+before copying any example into a dataset; it is never written into `evals/datasets/` by this
+code.
 """
 
 from __future__ import annotations
@@ -64,7 +66,11 @@ def failure_examples(
     generated_at: datetime | None = None,
 ) -> tuple[str, int]:
     """YAML text with one draft example per confirmed failure, and the number of examples."""
-    released = {a.answer_id: a for a in answers if a.status == "answered"}
+    released = {
+        a.answer_id: a
+        for a in answers
+        if a.status in ("answered", "refused", "insufficient_evidence")
+    }
     current = current_reviews(reviews, {key: answer_sha256(a) for key, a in released.items()})
     rejected = sorted(
         (review for review in current.values() if review.verdict == "reject"),
