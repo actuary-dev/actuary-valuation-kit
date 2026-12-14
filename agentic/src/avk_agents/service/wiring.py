@@ -113,6 +113,8 @@ def principal_environment(settings: Settings, principal: Principal) -> dict[str,
         env["AVK_AGENTS_GOVERNANCE_STORE"] = str(settings.governance_store)
     if settings.engine_lock is not None:
         env["AVK_AGENTS_ENGINE_LOCK"] = str(settings.engine_lock)
+    if settings.signing_key_file is not None:
+        env["AVK_AGENTS_SIGNING_KEY_FILE"] = str(settings.signing_key_file)
     return env
 
 

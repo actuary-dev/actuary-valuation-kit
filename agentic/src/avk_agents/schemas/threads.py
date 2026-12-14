@@ -9,11 +9,20 @@ most one live lease per thread.
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
 from .plan import ThreadStatus, Verdict
 from .provenance import Frozen
 from .service import ThreadSummary
 from .tools import Principal
+
+
+class PendingDecision(Frozen):
+    """A decision accepted by the service that may still need to reach the checkpoint."""
+
+    interrupt_id: str
+    value: Any
+    approver: Principal
 
 
 class ThreadRecord(Frozen):
@@ -31,6 +40,8 @@ class ThreadRecord(Frozen):
     turn_after_seq: int = 0
     active_seconds: float = 0.0
     model_tokens: int | None = None
+    start_pending: bool = False
+    decision: PendingDecision | None = None
 
     def summary(self) -> ThreadSummary:
         return ThreadSummary(

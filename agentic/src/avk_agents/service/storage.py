@@ -22,6 +22,7 @@ from __future__ import annotations
 import os
 import socket
 import uuid
+from functools import cache
 from typing import Any
 
 from avk_agents.config import Settings
@@ -31,7 +32,11 @@ from avk_agents.storage.threads import SQLiteThreadStore, ThreadStorage
 Scope = dict[str, Any]
 
 THREADS_FILE = "threads.sqlite"
-PROCESS_REPLICA = f"{socket.gethostname()[:40]}-{os.getpid()}-{uuid.uuid4().hex[:6]}"
+
+
+@cache
+def _process_replica(pid: int) -> str:
+    return f"{socket.gethostname()[:40]}-{pid}-{uuid.uuid4().hex[:6]}"
 
 
 class EntitledReads:
@@ -60,4 +65,4 @@ def open_thread_store(settings: Settings) -> ThreadStorage:
 
 def replica_id(settings: Settings) -> str:
     """This process's replica id: the configured one, else the per-process default."""
-    return settings.replica_id or PROCESS_REPLICA
+    return settings.replica_id or _process_replica(os.getpid())

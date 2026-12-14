@@ -17,10 +17,10 @@ open_thread_store` picks the backend. Two stores implement it with the same rule
 **Leases** (one replica runs a thread's graph at a time). A lease row holds the replica id that
 runs the thread and an expiry on the store's clock:
 
-- `acquire` takes the lease when there is none, it expired, or the caller already holds it;
+- `acquire` takes the lease when there is none or it expired;
 - `renew` extends a live lease the caller holds; an expired lease is lost, even if no one took it;
-- `claim` takes, in one statement, every `running` thread whose lease expired or is missing (or
-  is the caller's own, for a replica restarted under the same id). Postgres locks the candidate
+- `claim` takes, in one statement, every `running` thread whose lease expired or is missing.
+  Postgres locks the candidate
   thread rows `FOR UPDATE SKIP LOCKED` and inserts the leases with an upsert that only replaces
   an expired lease, so two replicas claiming together get each thread exactly once and a live
   lease is never stolen;
@@ -32,6 +32,7 @@ SQLite takes `BEGIN IMMEDIATE` for the same steps, which serialises every writer
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import threading
 import time
@@ -64,9 +65,10 @@ class ThreadStorage(Protocol):
     def acquire(self, thread_id: str, owner: str, seconds: float) -> bool: ...
     def renew(self, thread_id: str, owner: str, seconds: float) -> bool: ...
     def release(self, thread_id: str, owner: str) -> None: ...
-    def claim(self, owner: str, seconds: float) -> list[ThreadRecord]: ...
+    def claim(
+        self, owner: str, seconds: float, *, exclude: tuple[str, ...] = ()
+    ) -> list[ThreadRecord]: ...
     def lease(self, thread_id: str) -> Lease | None: ...
-    def refresh(self, thread_id: str) -> None: ...
     def close(self) -> None: ...
 
 
@@ -145,12 +147,12 @@ class SQLiteThreadStore:
         return [ThreadRecord.model_validate_json(row[0]) for row in rows]
 
     def acquire(self, thread_id: str, owner: str, seconds: float) -> bool:
-        now = time.time()
         with self._immediate() as db:
+            now = time.time()
             row = db.execute(
-                "SELECT owner, expires_at FROM thread_leases WHERE thread_id = ?", [thread_id]
+                "SELECT expires_at FROM thread_leases WHERE thread_id = ?", [thread_id]
             ).fetchone()
-            if row is not None and row[1] > now and row[0] != owner:
+            if row is not None and row[0] > now:
                 return False
             db.execute(
                 "INSERT INTO thread_leases VALUES (?, ?, ?) ON CONFLICT(thread_id) DO UPDATE SET "
@@ -160,8 +162,8 @@ class SQLiteThreadStore:
         return True
 
     def renew(self, thread_id: str, owner: str, seconds: float) -> bool:
-        now = time.time()
         with self._immediate() as db:
+            now = time.time()
             changed = db.execute(
                 "UPDATE thread_leases SET expires_at = ? "
                 "WHERE thread_id = ? AND owner = ? AND expires_at > ?",
@@ -175,16 +177,19 @@ class SQLiteThreadStore:
                 "DELETE FROM thread_leases WHERE thread_id = ? AND owner = ?", [thread_id, owner]
             )
 
-    def claim(self, owner: str, seconds: float) -> list[ThreadRecord]:
-        now = time.time()
+    def claim(
+        self, owner: str, seconds: float, *, exclude: tuple[str, ...] = ()
+    ) -> list[ThreadRecord]:
         with self._immediate() as db:
+            now = time.time()
             rows = db.execute(
                 "SELECT t.record FROM threads t "
                 "LEFT JOIN thread_leases l ON l.thread_id = t.thread_id "
                 "WHERE json_extract(t.record, '$.status') = 'running' "
-                "AND (l.thread_id IS NULL OR l.expires_at <= ? OR l.owner = ?) "
+                "AND (l.thread_id IS NULL OR l.expires_at <= ?) "
+                "AND t.thread_id NOT IN (SELECT value FROM json_each(?)) "
                 "ORDER BY t.updated_at",
-                [now, owner],
+                [now, json.dumps(exclude)],
             ).fetchall()
             records = [ThreadRecord.model_validate_json(row[0]) for row in rows]
             db.executemany(
@@ -207,9 +212,6 @@ class SQLiteThreadStore:
             expires_at=datetime.fromtimestamp(row[1], UTC),
             live=row[1] > time.time(),
         )
-
-    def refresh(self, thread_id: str) -> None:
-        """Nothing to do: the file store reads without entitlement scopes (WP18)."""
 
     def close(self) -> None:
         with self._lock:
@@ -295,9 +297,15 @@ class PostgresThreadStore:
     def _record(row: dict[str, Any] | None) -> ThreadRecord | None:
         return ThreadRecord.model_validate_json(row["record"]) if row else None
 
-    def put(self, record: ThreadRecord, *, owner: str | None = None) -> bool:
+    def _write(
+        self, record: ThreadRecord, *, owner: str | None = None, insert_only: bool = False
+    ) -> bool:
         with self._transaction() as db:
             if owner is not None:
+                # Match claim's lock order, thread row then lease row.
+                db.execute(
+                    "SELECT 1 FROM threads WHERE thread_id = %s FOR UPDATE", [record.thread_id]
+                )
                 held = db.execute(
                     "SELECT 1 FROM thread_leases WHERE thread_id = %s AND owner = %s "
                     "AND expires_at > clock_timestamp() FOR SHARE",
@@ -305,11 +313,15 @@ class PostgresThreadStore:
                 ).fetchone()
                 if held is None:
                     return False
-            db.execute(
+            conflict = (
+                "DO NOTHING"
+                if insert_only
+                else "DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at, "
+                "record = excluded.record, products = excluded.products"
+            )
+            result = db.execute(
                 "INSERT INTO threads (thread_id, status, updated_at, record, products) "
-                "VALUES (%s, %s, %s, %s, %s) ON CONFLICT (thread_id) DO UPDATE SET "
-                "status = excluded.status, updated_at = excluded.updated_at, "
-                "record = excluded.record, products = excluded.products",
+                f"VALUES (%s, %s, %s, %s, %s) ON CONFLICT (thread_id) {conflict}",
                 [
                     record.thread_id,
                     record.status,
@@ -318,7 +330,14 @@ class PostgresThreadStore:
                     evidence_scope(db, record.thread_id),
                 ],
             )
-        return True
+        return result.rowcount == 1
+
+    def put(self, record: ThreadRecord, *, owner: str | None = None) -> bool:
+        return self._write(record, owner=owner)
+
+    def insert_missing(self, record: ThreadRecord) -> bool:
+        """Import a summary without overwriting a concurrent insert or an existing record."""
+        return self._write(record, insert_only=True)
 
     def get(self, thread_id: str) -> ThreadRecord | None:
         with self._transaction(setting_value(reader_products())) as db:
@@ -342,7 +361,6 @@ class PostgresThreadStore:
                 "ON CONFLICT (thread_id) DO UPDATE SET "
                 "owner = excluded.owner, expires_at = excluded.expires_at "
                 "WHERE thread_leases.expires_at <= clock_timestamp() "
-                "OR thread_leases.owner = excluded.owner "
                 "RETURNING thread_id",
                 [thread_id, owner, _interval(seconds)],
             ).fetchone()
@@ -364,16 +382,18 @@ class PostgresThreadStore:
                 "DELETE FROM thread_leases WHERE thread_id = %s AND owner = %s", [thread_id, owner]
             )
 
-    def claim(self, owner: str, seconds: float) -> list[ThreadRecord]:
+    def claim(
+        self, owner: str, seconds: float, *, exclude: tuple[str, ...] = ()
+    ) -> list[ThreadRecord]:
         with self._transaction() as db:
             rows = db.execute(
                 """
                 WITH candidates AS (
-                    SELECT t.thread_id FROM threads t
+                    SELECT t.thread_id, t.record, t.updated_at FROM threads t
                     LEFT JOIN thread_leases l ON l.thread_id = t.thread_id
                     WHERE t.status = 'running'
-                      AND (l.thread_id IS NULL OR l.expires_at <= clock_timestamp()
-                           OR l.owner = %(owner)s)
+                      AND (l.thread_id IS NULL OR l.expires_at <= clock_timestamp())
+                      AND t.thread_id <> ALL(%(exclude)s::text[])
                     FOR UPDATE OF t SKIP LOCKED
                 ), taken AS (
                     INSERT INTO thread_leases (thread_id, owner, expires_at)
@@ -382,13 +402,12 @@ class PostgresThreadStore:
                     ON CONFLICT (thread_id) DO UPDATE SET
                         owner = excluded.owner, expires_at = excluded.expires_at
                     WHERE thread_leases.expires_at <= clock_timestamp()
-                       OR thread_leases.owner = excluded.owner
                     RETURNING thread_id
                 )
-                SELECT t.record FROM threads t JOIN taken ON taken.thread_id = t.thread_id
-                ORDER BY t.updated_at, t.thread_id
+                SELECT candidates.record FROM candidates JOIN taken USING (thread_id)
+                ORDER BY candidates.updated_at, candidates.thread_id
                 """,
-                {"owner": owner, "ttl": _interval(seconds)},
+                {"owner": owner, "ttl": _interval(seconds), "exclude": list(exclude)},
             ).fetchall()
         return [ThreadRecord.model_validate_json(row["record"]) for row in rows]
 
@@ -404,14 +423,6 @@ class PostgresThreadStore:
         return Lease(
             thread_id=thread_id, owner=row["owner"], expires_at=row["expires_at"], live=row["live"]
         )
-
-    def refresh(self, thread_id: str) -> None:
-        """Re-derive a running thread's products from the evidence recorded so far."""
-        with self._transaction() as db:
-            db.execute(
-                "UPDATE threads SET products = %s WHERE thread_id = %s",
-                [evidence_scope(db, thread_id), thread_id],
-            )
 
     def close(self) -> None:
         """Nothing to release: connections belong to the process's pool (`storage.postgres`)."""

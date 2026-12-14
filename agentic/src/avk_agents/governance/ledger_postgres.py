@@ -33,6 +33,7 @@ from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
 
+from avk_agents.schemas.service import ThreadEvent
 from avk_agents.storage.postgres import (
     APP_ROLE,
     PRODUCTS_SETTING,
@@ -49,7 +50,7 @@ from .entitlement import (
     reader_products,
     setting_value,
 )
-from .ledger import _TABLES, _Entry, _pending, _Table
+from .ledger import _TABLES, _Entry, _payload, _pending, _Table
 from .ledger_store import ChainRow, LedgerStore, _chain, _chain_valid
 
 if TYPE_CHECKING:
@@ -242,10 +243,30 @@ class PostgresLedger(LedgerStore):
             )
 
     def _append(self, table: _Table, entries: Sequence[_Entry]) -> None:
+        self._append_entries(table, entries)
+
+    def record_leased_event(self, event: ThreadEvent, owner: str) -> bool:
+        """Append a stream event only if the appending replica holds the lease (WP21)."""
+        entry = _Entry(event.thread_id, str(event.seq), _payload(event))
+        return self._append_entries("events", [entry], owner=owner)
+
+    def _append_entries(
+        self, table: _Table, entries: Sequence[_Entry], *, owner: str | None = None
+    ) -> bool:
         if not entries:
-            return
+            return True
         with self._transaction(EVERY_PRODUCT) as db:
             self._lock(db, table)
+            if (
+                owner is not None
+                and db.execute(
+                    "SELECT 1 FROM thread_leases WHERE thread_id = %s AND owner = %s "
+                    "AND expires_at > clock_timestamp() FOR SHARE",
+                    [entries[0].thread_id, owner],
+                ).fetchone()
+                is None
+            ):
+                return False
             if table == "events":
                 existing = self._select(db, table, entries[0].thread_id, None)
             else:
@@ -258,6 +279,30 @@ class PostgresLedger(LedgerStore):
             pending = _pending(table, entries, existing)
             if pending:
                 self._insert(db, table, _chain(table, self._tail(db, table), pending))
+                if table == "evidence":
+                    # Publish the scope with the evidence so readers cannot observe stale grants.
+                    for thread_id in sorted({entry.thread_id for entry in pending}):
+                        db.execute(
+                            "UPDATE threads SET products = %s WHERE thread_id = %s",
+                            [evidence_scope(db, thread_id), thread_id],
+                        )
+        return True
+
+    def events(self, thread_id: str, after_seq: int = 0) -> tuple[ThreadEvent, ...]:
+        """Read the persisted cursor suffix, using the thread policy for scoped readers."""
+        products = reader_products()
+        visible = (
+            "AND EXISTS (SELECT 1 FROM threads WHERE threads.thread_id = events.thread_id) "
+            if products is not None
+            else ""
+        )
+        with self._transaction(setting_value(products), read_only=True) as db:
+            rows = db.execute(
+                "SELECT payload FROM events WHERE thread_id = %s AND record_id::bigint > %s "
+                f"{visible}ORDER BY seq",
+                [thread_id, after_seq],
+            ).fetchall()
+        return tuple(ThreadEvent.model_validate_json(row["payload"]) for row in rows)
 
     def _read(self, table: _Table, thread_id: str | None, key: str | None = None) -> list[_Entry]:
         with self._transaction(setting_value(reader_products()), read_only=True) as db:

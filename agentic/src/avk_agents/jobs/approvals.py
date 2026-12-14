@@ -75,7 +75,7 @@ def read_key_file(path: Path) -> bytes:
         if len(text) == 2 * KEY_SIZE:
             key = bytes.fromhex(text.decode("ascii"))
         else:
-            key = base64.b64decode(text.replace(b"-", b"+").replace(b"_", b"/") + b"==")
+            key = base64.b64decode(text + b"=" * (-len(text) % 4), altchars=b"-_", validate=True)
     except (ValueError, binascii.Error, UnicodeDecodeError):
         key = b""
     if len(key) != KEY_SIZE:
@@ -85,23 +85,28 @@ def read_key_file(path: Path) -> bytes:
     return key
 
 
-def require_shared_key(settings: Settings) -> None:
-    """Refuse a service on a shared database without one key file for every replica (WP21)."""
-    if not settings.database_url:
-        return
-    if settings.signing_key_file is None:
+def _key_file(settings: Settings) -> Path | None:
+    if settings.database_url and settings.signing_key_file is None:
         raise ApprovalError(
             "AVK_AGENTS_SIGNING_KEY_FILE must name the approval signing key shared by every "
             "replica when AVK_AGENTS_DATABASE_URL is set"
         )
-    read_key_file(settings.signing_key_file)
+    return settings.signing_key_file
+
+
+def require_shared_key(settings: Settings) -> None:
+    """Refuse a service on a shared database without one key file for every replica (WP21)."""
+    if settings.database_url:
+        path = _key_file(settings)
+        assert path is not None
+        read_key_file(path)
 
 
 def signing_key(settings: Settings) -> bytes:
     """The shared key file's key when set, else the workspace key (created on first use, never
     replaced)."""
-    if settings.signing_key_file is not None:
-        return read_key_file(settings.signing_key_file)
+    if (path := _key_file(settings)) is not None:
+        return read_key_file(path)
     folder = settings.keys
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / KEY_FILE

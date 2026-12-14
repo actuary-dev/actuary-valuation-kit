@@ -149,12 +149,9 @@ def _copy_threads(threads_db: Path, url: str, schema: str) -> tuple[TableCopy, b
         source.close()
     records = {thread_id: ThreadRecord.model_validate_json(raw) for thread_id, raw in rows}
     store = PostgresThreadStore(url, schema=schema)
-    present = thread_rows(store)
-    copied = 0
-    for thread_id, record in records.items():
-        if thread_id not in present:
-            store.put(record)  # no lease: a running thread is any replica's to claim
-            copied += 1
+    if any(thread_id != record.thread_id for thread_id, record in records.items()):
+        raise CopyRefused(f"{threads_db} contains a summary with a different thread id")
+    copied = sum(store.insert_missing(record) for record in records.values())
     after = thread_rows(store)
     identical = all(
         thread_id in after and ThreadRecord.model_validate_json(after[thread_id]) == record

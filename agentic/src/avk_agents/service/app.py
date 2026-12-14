@@ -140,11 +140,11 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        if start_threads:
-            await threads.start()
-        else:
-            await wiring.start()
         try:
+            if start_threads:
+                await threads.start()
+            else:
+                await wiring.start()
             yield
         finally:
             if experiment_tasks:
