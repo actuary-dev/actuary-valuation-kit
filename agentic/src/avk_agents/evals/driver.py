@@ -45,7 +45,7 @@ from avk_agents.agents.offline.synthesiser import attach_citations
 from avk_agents.agents.state import current_findings
 from avk_agents.config import Settings
 from avk_agents.governance.audit import AuditScope, Verifier, audit
-from avk_agents.jobs.queue import JobQueue
+from avk_agents.jobs.queue import open_queue
 from avk_agents.schemas.docs import Passage
 from avk_agents.schemas.plan import AuditReport, Draft, Finding
 from avk_agents.schemas.provenance import EvidenceItem
@@ -312,9 +312,11 @@ class Session:
 
     def ran_since(self, started: float) -> tuple[QueueJob, ...]:
         """Workspace jobs with an engine run that started at or after `started` (epoch s)."""
-        if self.target != "workspace" or not self.settings.jobs_db.is_file():
+        if self.target != "workspace" or not (
+            self.settings.database_url or self.settings.jobs_db.is_file()
+        ):
             return ()
-        queue, jobs = JobQueue(self.settings.jobs_db), []
+        queue, jobs = open_queue(self.settings), []
         for row in queue.list_jobs(limit=10_000):
             runs = queue.runs(row.job_id)
             if not any(r.started_at is not None and r.started_at >= started for r in runs):

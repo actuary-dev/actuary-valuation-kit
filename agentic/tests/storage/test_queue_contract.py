@@ -1,0 +1,252 @@
+"""The job queue's contract on SQLite and on Postgres (plan sections 6.1 and 12; WP18).
+
+One suite, two backends: the same job ids, idempotency rules and state machine. Job ids are
+`job_` plus the first 16 hex digits of sha256("<spec hash>#<attempt>"), so the first attempt of
+spec "a"*64 is `job_id_for("a"*64, 1)` in either store.
+"""
+
+from __future__ import annotations
+
+import threading
+from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+
+from avk_agents.config import Settings
+from avk_agents.jobs.estimator import Estimator
+from avk_agents.jobs.limits import DEFAULT_LIMITS, RunShape
+from avk_agents.jobs.queue import TERMINAL, JobQueue, JobRow, NewRun, StoredApproval, job_id_for
+from avk_agents.jobs.queue_postgres import PostgresJobQueue
+from avk_agents.schemas.engine import CostEstimate
+from avk_agents.schemas.plan import ApprovalRecord
+
+from .conftest import POSTGRES, Database
+
+SPEC = "a" * 64
+OTHER = "b" * 64
+NOW = datetime(2026, 12, 14, 12, 0, tzinfo=UTC)
+Factory = Callable[[], JobQueue]
+
+
+@pytest.fixture(params=["sqlite", pytest.param("postgres", marks=POSTGRES)])
+def queues(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[Factory]:
+    """Opens queue instances on one store: several instances stand for several workers."""
+    if request.param == "sqlite":
+        yield lambda: JobQueue(tmp_path / "jobs.sqlite")
+        return
+    database: Database = request.getfixturevalue("database")
+    yield lambda: PostgresJobQueue(database.url, schema=database.schema)
+
+
+def estimate() -> CostEstimate:
+    shape = RunShape(product="TERM", policies=29, months=372, cases=0)
+    return Estimator().estimate([shape], DEFAULT_LIMITS["requester"])
+
+
+def submit(
+    queue: JobQueue, spec: str = SPEC, *, state: str = "queued", user: str = "alice"
+) -> tuple[JobRow, bool]:
+    return queue.create(
+        kind="run",
+        spec_sha256=spec,
+        state=state,
+        user_id=user,
+        role="requester",
+        purpose="contract test",
+        request={"tool": "submit_run", "spec": spec[:8]},
+        estimate=estimate(),
+        runs=[
+            NewRun("run_0123456789abcdef", "run", {"label": "first"}),
+            NewRun("run_fedcba9876543210", "run", {"label": "second"}),
+        ],
+        notes=("submitted",),
+    )
+
+
+def test_submit_claim_and_complete(queues: Factory) -> None:
+    queue = queues()
+    job, created = submit(queue)
+    assert created and job.job_id == job_id_for(SPEC, 1) and job.state == "queued"
+    assert job.request == {"spec": "aaaaaaaa", "tool": "submit_run"} and job.notes == ("submitted",)
+    assert [(r.position, r.state) for r in queue.runs(job.job_id)] == [
+        (0, "pending"),
+        (1, "pending"),
+    ]
+    assert queue.active_count("alice") == 1
+
+    claimed = queue.claim_next()
+    assert claimed is not None and claimed.job_id == job.job_id
+    assert claimed.state == "validating" and claimed.started_at is not None
+    assert queue.claim_next() is None  # one queued job, claimed once
+
+    for position, seconds in ((0, 1.5), (1, 2.25)):
+        queue.update_run(job.job_id, position, state="completed", seconds=seconds)
+    queue.add_note(job.job_id, "ingested")
+    queue.add_note(job.job_id, "ingested")  # a note is kept once
+    queue.set_state(job.job_id, "completed", stage="completed")
+    done = queue.get(job.job_id)
+    assert done is not None and done.state in TERMINAL and done.finished_at is not None
+    assert done.notes == ("submitted", "ingested") and done.stage == "completed"
+    assert queue.active_count("alice") == 0
+    # Two observations for the estimator: 1.5 s and 2.25 s, ordered by run id.
+    assert [(r, s) for r, _, s in queue.completed_observations()] == [
+        ("run_0123456789abcdef", 1.5),
+        ("run_fedcba9876543210", 2.25),
+    ]
+    with pytest.raises(ValueError):
+        queue.update_run(job.job_id, 0, owner="mallory")
+    with pytest.raises(KeyError):
+        queue.run(job.job_id, 7)
+
+
+def test_resubmission_is_idempotent_until_a_terminal_failure(queues: Factory) -> None:
+    queue = queues()
+    first, created = submit(queue)
+    again, created_again = submit(queues())  # another instance (another worker) sees it too
+    assert created and not created_again and again.job_id == first.job_id
+    queue.set_state(first.job_id, "completed")
+    still, created_still = submit(queue)
+    assert not created_still and still.job_id == first.job_id  # completed jobs are reused
+    for attempt, ending in ((2, "failed"), (3, "cancelled"), (4, "timed_out")):
+        latest = queue.latest_for_spec(SPEC)
+        assert latest is not None
+        queue.set_state(latest.job_id, ending, error=f"{ending} in test")
+        retry, created_retry = submit(queue)
+        assert created_retry and retry.attempt == attempt
+        assert retry.job_id == job_id_for(SPEC, attempt)
+    assert queue.latest_for_spec(OTHER) is None
+
+
+def test_concurrent_submissions_of_one_spec_create_one_job(queues: Factory) -> None:
+    queues()  # the store exists before the workers open it
+    barrier = threading.Barrier(6)
+
+    def one(_: int) -> tuple[str, bool]:
+        queue = queues()
+        barrier.wait(10)
+        job, created = submit(queue)
+        return job.job_id, created
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        results = list(pool.map(one, range(6)))
+    assert {job for job, _ in results} == {job_id_for(SPEC, 1)}
+    assert sum(created for _, created in results) == 1
+
+
+def test_cancel_before_and_after_claim(queues: Factory) -> None:
+    queue = queues()
+    waiting, _ = submit(queue, OTHER, state="awaiting_approval")
+    cancelled = queue.request_cancel(waiting.job_id)
+    assert cancelled is not None and cancelled.state == "cancelled" and cancelled.cancel_requested
+    assert cancelled.finished_at is not None
+    assert {r.state for r in queue.runs(waiting.job_id)} == {"cancelled"}
+    assert not queue.release(waiting.job_id)  # a cancelled job never runs
+
+    running, _ = submit(queue)
+    assert queue.claim_next() is not None
+    flagged = queue.request_cancel(running.job_id)
+    # A claimed job keeps running until its worker sees the flag and stops it.
+    assert flagged is not None and flagged.state == "validating" and flagged.cancel_requested
+    assert queue.cancel_requested(running.job_id)
+    assert {r.state for r in queue.runs(running.job_id)} == {"pending"}
+    queue.set_state(running.job_id, "cancelled", stage="cancelled")
+    retry, created = submit(queue)
+    assert created and retry.attempt == 2
+
+
+def test_a_cancelled_queued_job_is_never_claimed(queues: Factory) -> None:
+    queue = queues()
+    job, _ = submit(queue)
+    queue.request_cancel(job.job_id)
+    assert queue.claim_next() is None
+
+
+def test_timeouts_end_the_attempt(queues: Factory) -> None:
+    queue = queues()
+    job, _ = submit(queue)
+    assert queue.claim_next() is not None
+    queue.set_state(job.job_id, "timed_out", stage="timed_out", error="hard limit 60 s")
+    ended = queue.get(job.job_id)
+    assert ended is not None and ended.state == "timed_out" and ended.error == "hard limit 60 s"
+    assert ended.finished_at is not None and ended.elapsed() >= 0.0
+    assert queue.active_count("alice") == 0
+    retry, created = submit(queue)
+    assert created and retry.job_id == job_id_for(SPEC, 2) and retry.state == "queued"
+
+
+def test_approval_gates_the_claim(queues: Factory) -> None:
+    queue = queues()
+    waiting, _ = submit(queue, OTHER, state="awaiting_approval")
+    queued, _ = submit(queue)
+    assert queue.active_count("alice") == 1  # awaiting approval does not count (G-9)
+    claimed = queue.claim_next()
+    assert claimed is not None and claimed.job_id == queued.job_id
+    assert queue.claim_next() is None
+    assert queue.release(waiting.job_id) and not queue.release(waiting.job_id)
+    released = queue.claim_next()
+    assert released is not None and released.job_id == waiting.job_id
+
+
+def test_two_workers_never_claim_the_same_job(queues: Factory) -> None:
+    """Twenty queued jobs, four workers claiming at once: each job is claimed exactly once."""
+    setup = queues()
+    specs = [f"{index:064x}" for index in range(20)]
+    for spec in specs:
+        submit(setup, spec)
+    barrier = threading.Barrier(4)
+
+    def worker(_: int) -> list[str]:
+        queue = queues()
+        barrier.wait(10)
+        claimed: list[str] = []
+        while (job := queue.claim_next()) is not None:
+            claimed.append(job.job_id)
+        return claimed
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        claims = [job for batch in pool.map(worker, range(4)) for job in batch]
+    assert sorted(claims) == sorted(job_id_for(spec, 1) for spec in specs)
+    assert len(claims) == len(set(claims)) == 20
+    assert all((job := setup.get(j)) is not None and job.state == "validating" for j in claims)
+
+
+def test_requests_and_approvals(queues: Factory) -> None:
+    queue = queues()
+    job, _ = submit(queue)
+    queue.record_request("r" * 64, "submit_run", SPEC, "alice")
+    queue.record_request("r" * 64, "submit_run", SPEC, "bob")  # bob's request joins the job
+    queue.record_request("r" * 64, "submit_run", SPEC, "bob")
+    assert queue.submitted(SPEC, "bob") and not queue.submitted(SPEC, "carol")
+    resolved = queue.resolve_request("r" * 64)
+    assert resolved is not None and resolved[0] == SPEC and set(resolved[1]) == {"alice", "bob"}
+    assert queue.resolve_request("x" * 64) is None
+    assert [j.job_id for j in queue.list_jobs(user_id="bob")] == [job.job_id]
+    assert queue.list_jobs(user_id="carol") == []
+
+    record = ApprovalRecord(
+        interrupt="approve_compute",
+        decision="approve",
+        decided_by="rita",
+        role="reviewer",
+        decided_at=NOW,
+        spec_sha256=SPEC,
+        approval_token="signed-token",
+    )
+    stored = StoredApproval("appr_0001", SPEC, "r" * 64, "alice", None, record)
+    queue.record_approval(stored)
+    queue.record_approval(stored)  # recorded once
+    (kept,) = queue.approvals(SPEC)
+    assert kept.approval_id == "appr_0001" and kept.request_sha256 == "r" * 64
+    assert kept.record.approval_token is None  # the token itself is never stored
+
+
+def test_the_service_opens_the_queue_its_settings_name(tmp_path: Path) -> None:
+    from avk_agents.jobs.queue import open_queue
+
+    settings = Settings.from_env(home=tmp_path / "home")
+    assert settings.database_url is None
+    queue = open_queue(settings)
+    assert type(queue) is JobQueue and queue.path == settings.jobs_db

@@ -9,6 +9,12 @@ store is never executed again, whichever job asks for it.
 
 The worker and its child processes write to the same file; WAL mode and a busy timeout let
 them interleave. Every state change is one statement.
+
+With `AVK_AGENTS_DATABASE_URL` set, `open_queue` returns `jobs.queue_postgres.PostgresJobQueue`
+instead: the same class with a Postgres connection, so job ids, idempotency and the state
+machine are this code. It overrides only how a connection opens, how a write transaction
+begins (`_BEGIN`), how a spec is serialised while its job is created (`_lock_spec`) and how the
+next job is claimed (`_CLAIM_LOCK`: `FOR UPDATE SKIP LOCKED`). Plan section 12.
 """
 
 from __future__ import annotations
@@ -20,11 +26,14 @@ from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 from avk_agents.schemas.engine import CostEstimate
 from avk_agents.schemas.plan import ApprovalRecord
 from avk_agents.schemas.provenance import sha256_hex
+
+if TYPE_CHECKING:
+    from avk_agents.config import Settings
 
 ACTIVE = ("queued", "awaiting_approval", "validating", "compiling", "projecting", "ingesting")
 RUNNING = ("validating", "compiling", "projecting", "ingesting")
@@ -156,15 +165,47 @@ def job_id_for(spec_sha256: str, attempt: int) -> str:
     return "job_" + sha256_hex(f"{spec_sha256}#{attempt}".encode())[:16]
 
 
+class _Row(Protocol):
+    def __getitem__(self, key: str, /) -> Any: ...
+
+
+class _Cursor(Protocol):
+    @property
+    def rowcount(self) -> int: ...
+    def fetchone(self) -> Any: ...
+    def fetchall(self) -> list[Any]: ...
+
+
+class Connection(Protocol):
+    """What the queue needs of a connection: `sqlite3.Connection` or the Postgres adapter."""
+
+    def execute(self, sql: str, parameters: Sequence[Any] = ..., /) -> _Cursor: ...
+    def executemany(self, sql: str, parameters: Sequence[Sequence[Any]], /) -> Any: ...
+
+
 class JobQueue:
+    """The SQLite queue; `PostgresJobQueue` subclasses it with a Postgres connection."""
+
+    _BEGIN = "BEGIN IMMEDIATE"  # SQLite: take the write lock at once (one writer at a time)
+    _CLAIM_LOCK = ""  # Postgres: " FOR UPDATE SKIP LOCKED"
+
     def __init__(self, path: Path) -> None:
         self.path = path
         path.parent.mkdir(parents=True, exist_ok=True)
-        with self._connect() as connection:
+        with self._sqlite() as connection:
             connection.executescript(SCHEMA)
 
+    def _lock_spec(self, connection: Connection, spec_sha256: str) -> None:
+        """Serialise creations of one spec; `BEGIN IMMEDIATE` already does it on SQLite."""
+        del connection, spec_sha256
+
     @contextmanager
-    def _connect(self) -> Iterator[sqlite3.Connection]:
+    def _connect(self) -> Iterator[Connection]:
+        with self._sqlite() as connection:
+            yield connection
+
+    @contextmanager
+    def _sqlite(self) -> Iterator[sqlite3.Connection]:
         connection = sqlite3.connect(self.path, timeout=60.0, isolation_level=None)
         try:
             connection.execute("PRAGMA journal_mode=WAL")
@@ -176,7 +217,7 @@ class JobQueue:
 
     # Jobs ----------------------------------------------------------------------------------
 
-    def _job(self, row: sqlite3.Row) -> JobRow:
+    def _job(self, row: _Row) -> JobRow:
         return JobRow(
             job_id=row["job_id"],
             kind=row["kind"],
@@ -229,11 +270,11 @@ class JobQueue:
         marks = ",".join("?" for _ in ACTIVE)
         with self._connect() as connection:
             row = connection.execute(
-                f"SELECT COUNT(*) FROM jobs WHERE user_id = ? AND state IN ({marks}) "
+                f"SELECT COUNT(*) AS active FROM jobs WHERE user_id = ? AND state IN ({marks}) "
                 "AND state != 'awaiting_approval'",
                 [user_id, *ACTIVE],
             ).fetchone()
-        return int(row[0])
+        return int(row["active"])
 
     def create(
         self,
@@ -251,8 +292,9 @@ class JobQueue:
     ) -> tuple[JobRow, bool]:
         """Create the job for a spec, or return the live one: (job, created)."""
         with self._connect() as connection:
-            connection.execute("BEGIN IMMEDIATE")
+            connection.execute(self._BEGIN)
             try:
+                self._lock_spec(connection, spec_sha256)
                 row = connection.execute(
                     "SELECT * FROM jobs WHERE spec_sha256 = ? ORDER BY attempt DESC LIMIT 1",
                     [spec_sha256],
@@ -309,11 +351,11 @@ class JobQueue:
     def claim_next(self) -> JobRow | None:
         """The oldest queued job, moved to `validating`; None when nothing is queued."""
         with self._connect() as connection:
-            connection.execute("BEGIN IMMEDIATE")
+            connection.execute(self._BEGIN)
             try:
                 row = connection.execute(
                     "SELECT job_id FROM jobs WHERE state = 'queued' AND cancel_requested = 0"
-                    " ORDER BY created_at, job_id LIMIT 1"
+                    " ORDER BY created_at, job_id LIMIT 1" + self._CLAIM_LOCK
                 ).fetchone()
                 if row is None:
                     connection.execute("COMMIT")
@@ -376,7 +418,7 @@ class JobQueue:
 
     # Runs ----------------------------------------------------------------------------------
 
-    def _run(self, row: sqlite3.Row) -> RunRow:
+    def _run(self, row: _Row) -> RunRow:
         return RunRow(
             job_id=row["job_id"],
             position=row["position"],
@@ -479,7 +521,7 @@ class JobQueue:
     def record_approval(self, approval: StoredApproval) -> None:
         with self._connect() as connection:
             connection.execute(
-                "INSERT OR IGNORE INTO approval_records VALUES (?, ?, ?, ?, ?, ?)",
+                "INSERT INTO approval_records VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
                 [
                     approval.approval_id,
                     approval.spec_sha256,
@@ -507,3 +549,12 @@ class JobQueue:
             )
             for r in rows
         ]
+
+
+def open_queue(settings: Settings) -> JobQueue:
+    """The workspace's queue: Postgres when `Settings.database_url` is set, else `jobs_db`."""
+    if settings.database_url:
+        from avk_agents.jobs.queue_postgres import PostgresJobQueue
+
+        return PostgresJobQueue(settings.database_url)
+    return JobQueue(settings.jobs_db)

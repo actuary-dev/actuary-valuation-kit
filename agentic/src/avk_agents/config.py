@@ -77,6 +77,10 @@ class Settings:
     engine_lock: Path | None = None
     tuning: tuple[Override, ...] = ()
     prompt_text: tuple[tuple[str, str], ...] = ()
+    # AVK_AGENTS_DATABASE_URL (WP18, plan sections 8.5 and 12): set, the checkpoints, the evidence
+    # ledger and the job queue live in Postgres; unset, in the files below. It may carry a
+    # password, so it is left out of repr; show it with `storage.postgres.describe`.
+    database_url: str | None = field(default=None, repr=False)
 
     def tuning_value(self, setting: str) -> OverrideValue | None:
         return next((item.value for item in self.tuning if item.setting == setting), None)
@@ -164,6 +168,7 @@ class Settings:
         corpus = env.get("AVK_AGENTS_REGULATORY_CORPUS")
         governance = env.get("AVK_AGENTS_GOVERNANCE_STORE")
         lock = env.get("AVK_AGENTS_ENGINE_LOCK")
+        database = env.get("AVK_AGENTS_DATABASE_URL", "").strip()
         repo = (
             Path(env["AVK_AGENTS_REPO"]).resolve() if env.get("AVK_AGENTS_REPO") else _repo_root()
         )
@@ -178,4 +183,5 @@ class Settings:
             regulatory_corpus=Path(corpus) if corpus else None,
             governance_store=Path(governance) if governance else None,
             engine_lock=Path(lock) if lock else None,
+            database_url=database or None,
         )
