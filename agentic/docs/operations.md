@@ -84,40 +84,99 @@ not contend for its DuckDB files.
 docker compose -f agentic/docker/compose.yaml run --rm -T mcp avk-data-mcp
 ```
 
-`avk-agents mcp <server> --transport http` serves one standalone MCP endpoint with the
-same OAuth checks as its dedicated server command.
+`avk-agents mcp <server> --transport http` serves one endpoint with the same token checks as
+the server's own command; the next section describes them.
 
 ## Serving the tool servers over HTTP
 
-Run one `avk-data-mcp`, one `avk-engine-mcp` and one `avk-docs-mcp` deployment, each
-with `--transport http --host <bind-address> --port <port> --path /mcp`. The engine
-deployment runs the job worker under the configured engine lock. Deploy behind an authenticated
-TLS gateway, with the tool servers verifying access tokens on each request. Restrict access
-to the agent API to a trusted gateway that supplies authenticated user and role headers.
-Set these variables as applicable for each process.
+In a team deployment each tool server is its own service, reached over Streamable HTTP behind
+TLS. Every request carries an OAuth 2.1 access token from the organisation's issuer, and each
+server checks it and takes the caller's identity, role and entitlements from it on every
+request. [Interfaces §4.4](interfaces.md) is the contract: claims, scopes, errors and metadata.
+Stdio and the in-process servers are unchanged and remain the default.
 
-| Variable | Purpose |
-|---|---|
-| `AVK_AGENTS_AUTH_ISSUER` | Exact issuer of the access token |
-| `AVK_AGENTS_AUTH_JWKS` | Issuer JWKS URL or path to a local public JWKS file |
-| `AVK_AGENTS_AUTH_AUDIENCE_{DATA,ENGINE,DOCS}` | JWT audience for each resource, preferably its canonical URL |
-| `AVK_AGENTS_AUTH_RESOURCE_{DATA,ENGINE,DOCS}` | Public resource URL for metadata and the token request. Set it when the gateway URL differs from the internal URL |
-| `AVK_AGENTS_AUTH_ROLE_CLAIM`, `AVK_AGENTS_AUTH_PRODUCTS_CLAIM`, `AVK_AGENTS_AUTH_LEGAL_ENTITIES_CLAIM` | Claim-name overrides for the default `role`, `products` and `legal_entities` |
-| `AVK_AGENTS_MCP_{DATA,ENGINE,DOCS}_URL` | Agent-side Streamable HTTP endpoints. Servers without a URL use the selected local transport |
-| `AVK_AGENTS_MCP_TOKEN_ENDPOINT` | OAuth token endpoint for the client-credentials grant, with HTTP Basic authentication and the `resource` parameter |
-| `AVK_AGENTS_MCP_CLIENT_CREDENTIALS_FILE` | Secret file keyed by subject, each value an object with `client_id` and `client_secret` |
-| `AVK_AGENTS_MCP_TOKEN_FILE` | Development-only alternative to the token endpoint and credentials file. JSON keyed by subject, then by `data`, `engine` or `docs` |
+| Variable | Where | Purpose |
+|---|---|---|
+| `AVK_AGENTS_AUTH_ISSUER` | servers, agent | Exact `iss` of the access tokens |
+| `AVK_AGENTS_AUTH_JWKS` | servers | The issuer's JWKS URL, or a local JWKS file (re-read at start only) |
+| `AVK_AGENTS_AUTH_AUDIENCE_{DATA,ENGINE,DOCS}` | servers, agent | The `aud` of each server's tokens, preferably its public URL |
+| `AVK_AGENTS_AUTH_RESOURCE_{DATA,ENGINE,DOCS}` | servers, agent | Public resource URL for the metadata and the token request, when clients reach a server by another URL than the agent does |
+| `AVK_AGENTS_AUTH_{ROLE,PRODUCTS,LEGAL_ENTITIES}_CLAIM` | servers, agent | Claim names, default `role`, `products`, `legal_entities` |
+| `AVK_AGENTS_MCP_{DATA,ENGINE,DOCS}_URL` | agent | Streamable HTTP endpoints; a server without one stays in process or on stdio |
+| `AVK_AGENTS_MCP_TOKEN_ENDPOINT` | agent | Token endpoint for the client-credentials grant (HTTP Basic, a `resource` per server) |
+| `AVK_AGENTS_MCP_CLIENT_CREDENTIALS_FILE` | agent | Secret file: `{"<subject>": {"client_id": ..., "client_secret": ...}}` |
+| `AVK_AGENTS_MCP_TOKEN_FILE` | agent | Development only, instead of the two above: `{"<subject>": {"data": token, "engine": token, "docs": token}}` |
 
-Provision an OAuth client for each permitted subject. The issuer binds each client to the
-subject, role and entitlements of that account. The agent checks the issued token's identity
-and entitlement bounds before forwarding it. Store credential files outside the checkout or
-in the ignored workspace. Restart each server after replacing a local JWKS file.
+Provision one OAuth client per person who may ask questions or decide approval cards, and have
+the issuer bind each client to that person's subject, role and entitlements. Each token must
+carry `role`, `products` and `legal_entities`: an array of allowed values, or JSON `null` for
+all of them; a token without them is refused. Grant scopes by role as the table in interfaces
+§4.4 says: `avk:read` to everyone, `avk:compute` to requesters, reviewers and admins, and
+`avk:approve` to reviewers and admins. The agent asks for exactly those scopes, refuses to
+forward a token that names another person or grants wider entitlements, and never logs one.
+Keep the credentials file outside the checkout, readable only by the service account.
+
+The engine deployment runs the job worker, so give it the machine's engine lock
+(`AVK_AGENTS_ENGINE_LOCK`) and the shared kernel cache; the agent service then starts no worker
+of its own. The documentation deployment indexes its checkout when it starts. Over HTTP a
+caller whose token restricts legal entities gets no run-based result and cannot start runs,
+because runs carry no legal-entity coverage yet; documentation still applies legal entities.
+
+When something is refused:
+
+- 401 at a server: the token's issuer, audience, expiry or signature does not match its
+  settings. The agent reports `unavailable` (retryable) and fetches a fresh token next time.
+- 403 `insufficient_scope`: the token lacks the scope named in the `WWW-Authenticate` header.
+  The agent reports `not_entitled`; the connection stays open.
+- "no credential is configured for this principal": the person is missing from the
+  credentials or token file.
+- A server restarted: the call in flight reports `unavailable` and the next one reconnects.
+
+### Run the HTTP servers on one machine (development)
+
+The development issuer stands in for the organisation's issuer. It refuses to start unless
+`AVK_AGENTS_ENV` is unset or `dev`, keeps its key and one client per demo user under
+`AVK_AGENTS_HOME/dev-issuer/`, and prints paths, never secrets. With a demo workspace built,
+set these in every terminal:
+
+```sh
+export AVK_AGENTS_HOME=$HOME/avk-demo
+export AVK_AGENTS_ENGINE_LOCK=$HOME/avk-work/engine.lock
+export AVK_AGENTS_AUTH_ISSUER=http://127.0.0.1:8774
+export AVK_AGENTS_AUTH_JWKS=http://127.0.0.1:8774/jwks.json
+export AVK_AGENTS_AUTH_AUDIENCE_DATA=http://127.0.0.1:8771/mcp
+export AVK_AGENTS_AUTH_AUDIENCE_ENGINE=http://127.0.0.1:8772/mcp
+export AVK_AGENTS_AUTH_AUDIENCE_DOCS=http://127.0.0.1:8773/mcp
+```
+
+Then start the issuer and the three servers, each in its own terminal:
+
+```sh
+avk-agents dev-issuer --serve
+avk-data-mcp --transport http
+avk-engine-mcp --transport http
+avk-docs-mcp --transport http
+```
+
+Point the agent at them and ask, or run `avk-agents serve` for the console:
+
+```sh
+export AVK_AGENTS_MCP_DATA_URL=http://127.0.0.1:8771/mcp
+export AVK_AGENTS_MCP_ENGINE_URL=http://127.0.0.1:8772/mcp
+export AVK_AGENTS_MCP_DOCS_URL=http://127.0.0.1:8773/mcp
+export AVK_AGENTS_MCP_TOKEN_ENDPOINT=http://127.0.0.1:8774/token
+export AVK_AGENTS_MCP_CLIENT_CREDENTIALS_FILE=$AVK_AGENTS_HOME/dev-issuer/clients.json
+avk-agents ask --yes "Why did the unit-linked reserves increase between the last two valuations?"
+```
+
+`avk-agents dev-issuer` without `--serve` writes `tokens.json` with five-minute tokens instead,
+for `AVK_AGENTS_MCP_TOKEN_FILE`.
 
 ### Local HTTP stack in Compose
 
 From the repository root, with the single-container worker stopped, build the shared image,
-initialise the demo workspace and start the remote agent. The command starts the issuer and
-three MCP deployments through health-checked dependencies.
+initialise the demo workspace and start the remote agent. Compose starts the development issuer
+and the three tool servers first, each with a health check.
 
 ```sh
 docker compose -f agentic/docker/compose.yaml build worker
@@ -125,16 +184,10 @@ docker compose -f agentic/docker/compose.yaml run --rm worker avk-agents demo in
 docker compose -f agentic/docker/compose.yaml --profile remote up -d worker-remote
 ```
 
-Open `http://127.0.0.1:8770/` and ask “Why did the unit-linked reserves increase between
-the last two valuations?” The agent uses the three MCP URLs on the Compose network and the
-development issuer provisions requester and reviewer credentials. The issuer's signing key
-and client credentials use separate named volumes. The agent mounts the credentials read-only.
-
-Outside Compose, `avk-agents dev-issuer --serve` serves the local development JWKS and token
-endpoint. Running `avk-agents dev-issuer` writes the JWKS and five-minute tokens under
-`AVK_AGENTS_HOME/dev-issuer/` by default. Set the issuer URL and all three audiences first.
-The command requires `AVK_AGENTS_ENV=dev` or an unset value. Persist its workspace between
-runs to keep the same development key and provisioned clients.
+Open `http://127.0.0.1:8770/` and ask a question. Inside the Compose network each server listens
+on port 8771 of its own service (`mcp-data`, `mcp-engine`, `mcp-docs`). The issuer's signing
+key and client credentials live in their own named volumes, and the agent mounts the
+credentials read-only. The plain `docker compose up` path is unchanged.
 
 ## Keys and model access
 
