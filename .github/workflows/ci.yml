@@ -54,10 +54,10 @@ jobs:
       - run: uv run lint-imports
       - name: pytest (without heavy tests)
         if: github.event_name != 'workflow_dispatch'
-        run: uv run pytest -m "not slow and not perf and not gpu and not sql and not excel and not heavy" --durations=15
+        run: uv run pytest -m "not slow and not perf and not gpu and not sql and not excel and not heavy" -n auto --dist loadfile --durations=15
       - name: pytest (every test)
         if: github.event_name == 'workflow_dispatch'
-        run: uv run pytest --durations=25
+        run: uv run pytest -n auto --dist loadfile --durations=25
       - run: uv run python scripts/generate_reference.py --check
       - name: clean install
         if: github.event_name == 'workflow_dispatch'
