@@ -23,3 +23,5 @@ ones listed in `tests/heavy_tests.txt` (`uv run pytest -m heavy` runs just those
 The complete suite, the installed-wheel check and Windows run when a maintainer
 starts the workflow from the Actions tab. Run the complete suite locally before
 asking for review, and add a test that takes 3 s or more to `tests/heavy_tests.txt`.
+Add `-n auto --dist loadfile` to `uv run pytest` to spread the tests over your
+cores, as CI does; each worker then gets its share of the Numba threads.

@@ -3,9 +3,13 @@
 Valuation and Sensitivities runs of one product use the product's full valuation kernel; its
 identity is listed without compiling by `avk.api.compile([code], listing=True)`. An identity is
 warm when this workspace has seen it in a completed run (`warm-kernels.json`, written by the
-worker from each run record) or when the engine's kernel cache holds its generated module
-(`<AVK_CACHE_DIR>/kernels/<code>-<identity16>/`, the layout documented in
-`src/avk/model/cache.py`). StressCapital, IFRS 17 and TechnicalProvisions use other kernel
+worker from each run record) or when the engine's kernel cache holds it compiled: its generated
+module (`<AVK_CACHE_DIR>/kernels/<code>-<identity16>/kernel.py`, the layout documented in
+`src/avk/model/cache.py`) and Numba's saved machine code for its driver (a
+`kernel.run_rows-*.py<version>.*.nbc` file in `<NUMBA_CACHE_DIR>/<code>-<identity16>_<hash>/`,
+`NUMBA_CACHE_DIR` defaulting to `<AVK_CACHE_DIR>/numba`). The engine writes the module before
+Numba compiles it, so a module alone, left by an interrupted compile or a cleared Numba cache,
+is not warm. StressCapital, IFRS 17 and TechnicalProvisions use other kernel
 identities that `compile` does not warm; this server does not materialise those run types.
 
 A cold UNIT_LINKED kernel costs minutes (plan section 2.4), so during business hours
@@ -15,7 +19,7 @@ kernels under the engine lock, for a worker to run at start outside business hou
 
 The worker also logs the kernel cache state of every run it starts (`log_kernel_cache`): one
 JSON line in `<home>/job-logs/kernel-cache.jsonl` with the local time, the job, the run, the
-product, the identity and `hit` (the cache holds the kernel's module), `miss` (the run compiles
+product, the identity and `hit` (the cache holds the kernel compiled), `miss` (the run compiles
 cold) or `unknown` (no cache folder is configured). The evaluation counts the misses inside
 business hours (plan section 11, M2).
 """
@@ -24,6 +28,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import threading
 from collections.abc import Iterable
 from datetime import UTC, datetime
@@ -55,6 +60,30 @@ def cache_root(settings: Settings) -> Path | None:
     return Path(configured) if configured else None
 
 
+def numba_roots(settings: Settings) -> list[Path]:
+    """Where Numba may keep the engine's machine code: `NUMBA_CACHE_DIR`, and the engine's default
+    beside the kernel modules."""
+    roots = []
+    configured = os.environ.get("NUMBA_CACHE_DIR")
+    if configured:
+        roots.append(Path(configured))
+    root = cache_root(settings)
+    if root is not None and root / "numba" not in roots:
+        roots.append(root / "numba")
+    return roots
+
+
+def kernel_compiled(settings: Settings, product: str, identity: str) -> bool:
+    """Whether the cache holds the kernel's module and Numba's saved code for its driver."""
+    root = cache_root(settings)
+    folder = f"{product}-{identity[:16]}"
+    if root is None or not (root / "kernels" / folder / "kernel.py").is_file():
+        return False
+    version = f"py{sys.version_info.major}{sys.version_info.minor}"
+    pattern = f"{folder}_*/kernel.run_rows-*.{version}.*.nbc"
+    return any(next(numba.glob(pattern), None) is not None for numba in numba_roots(settings))
+
+
 def _record(settings: Settings) -> dict[str, dict[str, str]]:
     path = settings.home / WARM_FILE
     if not path.is_file():
@@ -66,8 +95,7 @@ def _record(settings: Settings) -> dict[str, dict[str, str]]:
 def is_warm(settings: Settings, product: str, identity: str) -> bool:
     if identity in _record(settings):
         return True
-    root = cache_root(settings)
-    return root is not None and (root / "kernels" / f"{product}-{identity[:16]}").is_dir()
+    return kernel_compiled(settings, product, identity)
 
 
 def record_warm(settings: Settings, kernel_identities: dict[str, str]) -> None:
@@ -85,12 +113,11 @@ def record_warm(settings: Settings, kernel_identities: dict[str, str]) -> None:
 
 
 def kernel_cache_state(settings: Settings, product: str) -> Literal["hit", "miss", "unknown"]:
-    """Whether the engine's kernel cache holds the product's valuation kernel now."""
+    """Whether the engine's kernel cache holds the product's valuation kernel compiled now."""
     identity = valuation_identity(product)
-    root = cache_root(settings)
-    if identity is None or root is None:
+    if identity is None or cache_root(settings) is None:
         return "unknown"
-    return "hit" if (root / "kernels" / f"{product}-{identity[:16]}").is_dir() else "miss"
+    return "hit" if kernel_compiled(settings, product, identity) else "miss"
 
 
 def log_kernel_cache(

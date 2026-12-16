@@ -208,6 +208,18 @@ def test_drivers_agree_on_path_tiles(book):
         _same(_project(book, "reference", paths=tile), local)
 
 
+def test_a_projection_reuses_the_compiled_signature(book):
+    # `compile_product` compiles one signature with writable arrays. The packed inputs
+    # must match it: a read-only array (such as a frozen curve) makes Numba compile the
+    # whole kernel again on the first call, which doubled the first-run compile time.
+    assert book.kernels["local"].layout.curves
+    for driver, kernel in book.kernels.items():
+        _project(book, driver)
+        signatures = getattr(kernel.run_rows, "signatures", None)
+        if signatures is not None:  # absent under NUMBA_DISABLE_JIT=1
+            assert len(signatures) == 1, driver
+
+
 def test_drivers_agree_with_nan_and_negative_zero(book):
     # NaN fields make whole policies NaN (skipped in aggregates); negative-zero fields give
     # -0.0 cashflows. Both reach scenario-independent and scenario-dependent columns.

@@ -246,8 +246,11 @@ def test_hard_timeout_cancels_the_run(engine: Engine) -> None:
         output_detail="aggregate",
     )
     job = ticket(service.submit_run(spec, purpose="to time out"))
-    tight = COLD_ALLOWED.with_role("requester", hard_timeout_seconds=1.0)
-    assert engine.worker(service, limits=tight, cancel_grace_seconds=5.0).run_pending() == 1
+    # The clock starts when the run takes the engine lock. A warm 40-policy run can finish
+    # within a second of that, so the timeout is zero: the first poll after the lock stops it.
+    tight = COLD_ALLOWED.with_role("requester", hard_timeout_seconds=0.0)
+    worker = engine.worker(service, limits=tight, cancel_grace_seconds=5.0, poll_seconds=0.01)
+    assert worker.run_pending() == 1
     status = service.get_job(job.job_id)
     assert not isinstance(status, ToolError) and status.state == "timed_out"
     row = service.queue.run(job.job_id, 0)
