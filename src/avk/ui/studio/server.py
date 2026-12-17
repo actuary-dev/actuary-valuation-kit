@@ -115,6 +115,18 @@ def create_app(home: Path) -> FastAPI:
                     catalogue[info.code] = asdict(info)
             return catalogue
 
+    seriatim_measures: dict[str, dict[str, dict[str, Any]]] = {}
+
+    def seriatim_measure(product: str, column: str) -> dict[str, Any] | None:
+        """The output dictionary row of one seriatim column, or None when unclassified."""
+        with catalogue_lock:
+            if product not in seriatim_measures:
+                rows = api.output_dictionary([product]).filter(pl.col("Table") == "seriatim")
+                seriatim_measures[product] = {
+                    str(row["Output"]): row for row in rows.iter_rows(named=True)
+                }
+            return seriatim_measures[product].get(column)
+
     # Engine and catalogue ---------------------------------------------------------------
 
     @app.get("/api/health")
@@ -442,10 +454,18 @@ def create_app(home: Path) -> FastAPI:
         if a.name != b.name or a.suffix not in (".csv", ".parquet") or info["kind"] != "seriatim":
             raise HTTPException(422, "Select a seriatim output shared by both runs.")
         product = products()[info["product"]]
+        measure = seriatim_measure(info["product"], column)
         try:
-            return movers.compare(a, b, column, scenario) | {
+            additive = measure is not None and bool(measure["Summable"])
+            return movers.compare(a, b, column, scenario, additive=additive) | {
                 "step": product["seriatim_steps"].get(column),
                 "headline_step": product["headline_step"],
+                "measure": None
+                if measure is None
+                else {
+                    key.lower(): measure[key]
+                    for key in ("Kind", "Units", "Sign", "Aggregation", "Evidence")
+                },
             }
         except ValueError as error:
             raise HTTPException(422, str(error)) from error

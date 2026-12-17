@@ -21,34 +21,20 @@ from avk.model.ir import walk as walk_nodes
 from avk.outputs.schema import CALENDAR, POLICY, STEP, OutputSchema
 from avk.products.registry import ProductFactory, ProductRegistry
 from avk.runs.compile import product_ir
-
-KEY = "key"
-FLOW = "flow"
-OPENING = "opening stock"
-CLOSING = "closing stock"
-PRESENT_VALUE = "present value"
-BOOK_RATIO = "book ratio"
-PER_POLICY = "per-policy value"
-KINDS = (KEY, FLOW, OPENING, CLOSING, PRESENT_VALUE, BOOK_RATIO, PER_POLICY)
-
-AGGREGATION = {
-    KEY: "identifies rows; never summed",
-    FLOW: "additive: sum over policies, products and steps (arises in month t)",
-    OPENING: "stock at the start of month t: sum over policies at one step, never over steps",
-    CLOSING: "stock at the end of month t: sum over policies at one step, never over steps",
-    PRESENT_VALUE: (
-        "value at the end of month t of later cashflows: sum over policies at one step, "
-        "never over steps"
-    ),
-    BOOK_RATIO: (
-        "ratio: sum the numerator and the denominator over the group, then divide; "
-        "never sum or average the ratio"
-    ),
-    PER_POLICY: (
-        "per-survivor value: combine with exposure (lives) weights, as numerator over "
-        "denominator; never sum"
-    ),
-}
+from avk.runs.operator.kinds import (
+    AGGREGATION,
+    ATTRIBUTE,
+    BOOK_RATIO,
+    CLOSING,
+    FLOW,
+    KEY,
+    KINDS,
+    OPENING,
+    PER_POLICY,
+    PRESENT_VALUE,
+    summable,
+)
+from avk.runs.operator.measures import AGGREGATE, REGISTER, SERIATIM
 
 TABLE_BOTH = "aggregate, policy-month"
 TABLE_DETAIL = "policy-month"
@@ -73,6 +59,7 @@ COLUMNS = {
     "Description": pl.String,
     "Formula": pl.String,
     "Evidence": pl.String,
+    "Summable": pl.Boolean,
 }
 
 _KEY_UNITS = {
@@ -131,6 +118,7 @@ class Entry:
     Description: str
     Formula: str | None
     Evidence: str
+    Summable: bool
 
 
 def _zero(node: Node) -> bool:
@@ -402,6 +390,7 @@ def product_entries(factory: ProductFactory, run_type: str = "Valuation") -> lis
                 description or "Row key.",
                 expression,
                 "declared: schema key",
+                False,
             )
         )
 
@@ -432,8 +421,17 @@ def product_entries(factory: ProductFactory, run_type: str = "Valuation") -> lis
                 description,
                 expression,
                 evidence,
+                False,
             )
-        kind, evidence = classifier.kind(source, basis)
+        declared = REGISTER.get(
+            (factory.code, SERIATIM if table == TABLE_SERIATIM else AGGREGATE, output)
+        )
+        if declared is not None:
+            kind, units = declared.kind, declared.units
+            evidence = f"register ({declared.status}): {declared.note}"
+        else:
+            kind, evidence = classifier.kind(source, basis)
+            units = _units(output, kind)
         numerator = denominator = None
         if kind == PER_POLICY:
             quantity = classifier.quantity(source, basis)
@@ -443,6 +441,13 @@ def product_entries(factory: ProductFactory, run_type: str = "Valuation") -> lis
         aggregation = AGGREGATION[kind]
         if kind == PER_POLICY and table == TABLE_BOTH:
             aggregation += "; the aggregate file holds the sum of policy values (not a ratio)"
+        if kind == ATTRIBUTE and table == TABLE_BOTH:
+            aggregation += "; the aggregate file holds the sum over policies (a count for 0/1)"
+        sign_text = (
+            declared.sign
+            if declared is not None and declared.sign is not None
+            else classifier.sign(source, basis, kind, lives)
+        )
         return Entry(
             factory.code,
             table,
@@ -451,8 +456,8 @@ def product_entries(factory: ProductFactory, run_type: str = "Valuation") -> lis
             basis,
             owner,
             kind,
-            _units(output, kind),
-            classifier.sign(source, basis, kind, lives),
+            units,
+            sign_text,
             step,
             aggregation,
             numerator,
@@ -462,6 +467,7 @@ def product_entries(factory: ProductFactory, run_type: str = "Valuation") -> lis
             description,
             expression,
             evidence,
+            summable(kind),
         )
 
     for output, source, basis in schema.entries:
@@ -515,14 +521,20 @@ def reference_page(frame: pl.DataFrame) -> str:
         "Amounts are in the input currency. Step 0 is the internal valuation instant and",
         "step 1 the valuation-date row; a seriatim column holds one step per policy.",
         "Schema keys, the seriatim steps and book ratios are declared by the product.",
-        "The kind of every other column is read from its formula: `Evidence` names the",
-        "rule (`structure`, `name`, `description` or `default`), so a `default` row is the",
-        "least certain and worth checking against its formula.",
+        "Every other seriatim column, and every column whose formula gives no clear",
+        "reading, is declared in the measure register (`avk/runs/operator/measures.py`):",
+        "`Evidence` then starts with `register` and its review status, followed by the",
+        "formula reading behind it. The kind of the remaining columns is read from the",
+        "formula, and `Evidence` names the rule (`structure`, `name` or `description`).",
+        "`Summable` says whether policy values add up to a book amount at one step: only",
+        "summable seriatim columns receive book totals in a policy comparison.",
         "",
-        "| Kind | How to combine |",
-        "|---|---|",
+        "| Kind | Summable | How to combine |",
+        "|---|---|---|",
     ]
-    lines += [f"| {kind} | {AGGREGATION[kind]} |" for kind in KINDS]
+    lines += [
+        f"| {kind} | {'yes' if summable(kind) else 'no'} | {AGGREGATION[kind]} |" for kind in KINDS
+    ]
     lines.append("")
     for product in frame["Product"].unique(maintain_order=True):
         rows = frame.filter(pl.col("Product") == product)

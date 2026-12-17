@@ -21,7 +21,7 @@ def test_biggest_move_after_row_20000_and_new_business_drive_full_book(tmp_path:
     pl.DataFrame(
         {"Policy_Number": [*ids, "Entry"], AMOUNT: [1.0] * 20_000 + [101.0, 50.0]}
     ).write_parquet(b)
-    result = compare(a, b, AMOUNT)
+    result = compare(a, b, AMOUNT, additive=True)
     assert result["scenario"] is None and result["scenarios"] == []
     assert result["matched"] == 20_001
     assert result["only_a"] == result["only_b"] == 1
@@ -44,7 +44,7 @@ def test_reordered_csv_paths_keep_exact_policy_and_scenario_keys(tmp_path: Path)
     header = f"Scenario,Policy_Number,{AMOUNT}\n"
     a.write_text(header + "1,1,1000\n01,00001,10\n01,1,15\n2,1,888\n", encoding="utf-8")
     b.write_text(header + "01,1,12\n01,00001,20\n1,1,990\n3,1,999\n", encoding="utf-8")
-    result = compare(a, b, AMOUNT)
+    result = compare(a, b, AMOUNT, additive=True)
     assert result["scenarios"] == ["01", "1"]
     assert result["scenario"] == "01"
     assert result["paths_only_a"] == result["paths_only_b"] == 1
@@ -53,9 +53,9 @@ def test_reordered_csv_paths_keep_exact_policy_and_scenario_keys(tmp_path: Path)
         {"id": "00001", "a": 10, "b": 20, "diff": 10, "status": "matched"},
         {"id": "1", "a": 15, "b": 12, "diff": -3, "status": "matched"},
     ]
-    assert compare(a, b, AMOUNT, "1")["rows"][0]["diff"] == -10
+    assert compare(a, b, AMOUNT, "1", additive=True)["rows"][0]["diff"] == -10
     with pytest.raises(ValueError, match="scenario"):
-        compare(a, b, AMOUNT, "2")
+        compare(a, b, AMOUNT, "2", additive=True)
 
 
 def test_missing_measurements_are_not_zero_or_absent_policies(tmp_path: Path) -> None:
@@ -66,7 +66,7 @@ def test_missing_measurements_are_not_zero_or_absent_policies(tmp_path: Path) ->
         {"Policy_Number": ids, AMOUNT: [0.0, None, float("nan"), float("inf")]}
     ).write_parquet(a)
     pl.DataFrame({"Policy_Number": ids, AMOUNT: [7, 1, 2, 3]}).write_parquet(b)
-    result = compare(a, b, AMOUNT)
+    result = compare(a, b, AMOUNT, additive=True)
     assert result["matched"] == 4
     assert result["missing_a"] == 3 and result["missing_b"] == 0
     assert result["total_a"] is None and result["total_b"] == 13
@@ -75,13 +75,13 @@ def test_missing_measurements_are_not_zero_or_absent_policies(tmp_path: Path) ->
     assert all(r["a"] is None and r["diff"] is None for r in result["rows"][1:])
 
 
-def test_per_policy_ratios_have_no_book_sum_or_entry_delta(tmp_path: Path) -> None:
+def test_non_summable_measures_have_no_book_sum_or_entry_delta(tmp_path: Path) -> None:
     a = tmp_path / "a.parquet"
     b = tmp_path / "b.parquet"
     column = "cashflows_net_reserve_pp_reserving"
     pl.DataFrame({"Policy_Number": ["P"], column: [8.0]}).write_parquet(a)
     pl.DataFrame({"Policy_Number": ["P", "Q"], column: [7.0, 10.0]}).write_parquet(b)
-    result = compare(a, b, column)
+    result = compare(a, b, column, additive=False)
     assert not result["additive"]
     assert result["bridge"] is None
     assert result["total_a"] is result["total_b"] is None
@@ -100,7 +100,7 @@ def test_invalid_or_duplicate_policy_ids_stop_comparison(
     pl.DataFrame({"Policy_Number": ["secret"], AMOUNT: [4]}).write_parquet(a)
     pl.DataFrame({"Policy_Number": ["secret", bad_id], AMOUNT: [5, 6]}).write_parquet(b)
     with pytest.raises(ValueError, match="policy") as exc:
-        compare(a, b, AMOUNT)
+        compare(a, b, AMOUNT, additive=True)
     assert "secret" not in str(exc.value)
 
 
@@ -111,16 +111,16 @@ def test_rejects_incompatible_path_sets_and_invalid_measures(tmp_path: Path) -> 
     frame.write_parquet(a)
     for column in ("Policy_Number", "missing", "label", "*"):
         with pytest.raises(ValueError):
-            compare(a, a, column)
+            compare(a, a, column, additive=True)
     with pytest.raises(ValueError, match="scenario"):
-        compare(a, a, AMOUNT, "Central")
+        compare(a, a, AMOUNT, "Central", additive=True)
     frame.with_columns(Scenario=pl.lit("Central")).write_parquet(b)
     with pytest.raises(ValueError, match="scenario"):
-        compare(a, b, AMOUNT)
+        compare(a, b, AMOUNT, additive=True)
     for scenario in (" ", "Down"):
         frame.with_columns(Scenario=pl.lit(scenario)).write_parquet(a)
         with pytest.raises(ValueError, match="scenario"):
-            compare(a, b, AMOUNT)
+            compare(a, b, AMOUNT, additive=True)
 
 
 def test_reordering_offsetting_amounts_cannot_create_a_portfolio_move(tmp_path: Path) -> None:
@@ -129,7 +129,7 @@ def test_reordering_offsetting_amounts_cannot_create_a_portfolio_move(tmp_path: 
     frame = pl.DataFrame({"Policy_Number": ["L", "S", "M"], AMOUNT: [1e16, 1.0, -1e16]})
     frame.write_parquet(a)
     frame.sort("Policy_Number").write_parquet(b)
-    result = compare(a, b, AMOUNT)
+    result = compare(a, b, AMOUNT, additive=True)
     assert result["total_a"] == result["total_b"] == 1.0
 
 
@@ -150,4 +150,4 @@ def test_nonfinite_output_cannot_reach_browser(
     pl.DataFrame({"Policy_Number": ids, AMOUNT: left}).write_parquet(a)
     pl.DataFrame({"Policy_Number": ids, AMOUNT: right}).write_parquet(b)
     with pytest.raises(ValueError, match="overflow"):
-        compare(a, b, AMOUNT)
+        compare(a, b, AMOUNT, additive=True)

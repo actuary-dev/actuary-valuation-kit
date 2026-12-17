@@ -8,12 +8,6 @@ import polars as pl
 
 from avk.ui.studio import results
 
-# Term's step-0 present values and step-1 annualised premium are amounts per contract.
-# Reserve-per-survivor ratios, codes and unclassified slices never get portfolio totals.
-_ADDITIVE = frozenset(
-    {"MCEV_pvfp_BE", "MCEV_pv_premium_BE", "MCEV_bel_BE", "MCEV_fcc_BE", "Annualised_premium"}
-)
-
 
 def _paths(frame: pl.LazyFrame, column: str) -> set[str] | None:
     schema = frame.collect_schema()
@@ -56,11 +50,16 @@ def _total(values: pl.Series) -> float | None:
         raise ValueError("The selected amounts overflow the portfolio total.") from error
 
 
-def compare(a: Path, b: Path, column: str, scenario: str | None = None) -> dict[str, Any]:
+def compare(
+    a: Path, b: Path, column: str, scenario: str | None = None, *, additive: bool
+) -> dict[str, Any]:
     """Select a shared path and return full counts, eligible totals and the 25 largest moves.
 
-    For additive amounts a new policy contributes its B amount and an exit contributes
-    minus its A amount. An absent observation on an existing policy stays unknown.
+    `additive` comes from the output dictionary (`Summable`): only then do policy values
+    add up to book totals. For additive amounts a new policy contributes its B amount and
+    an exit contributes minus its A amount. An absent observation on an existing policy
+    stays unknown. Ratios, per-policy values, attributes and unclassified columns get
+    policy-by-policy differences only.
     """
     try:
         first, second = results._scan(a), results._scan(b)
@@ -79,7 +78,6 @@ def compare(a: Path, b: Path, column: str, scenario: str | None = None) -> dict[
     except pl.exceptions.PolarsError as error:
         raise ValueError("Cannot read the selected policy outputs. Check both files.") from error
 
-    additive = column in _ADDITIVE
     total_a = _total(left["a"]) if additive else None
     total_b = _total(right["b"]) if additive else None
     if total_a is not None and total_b is not None and not math.isfinite(total_b - total_a):

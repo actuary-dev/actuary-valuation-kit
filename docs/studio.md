@@ -85,13 +85,17 @@ selected path by exact policy number. `00001` and `1` remain distinct. Duplicate
 blank identifiers stop the comparison. The browser receives up to 25 rows ranked
 by absolute movement, plus counts and eligible totals for the full comparison.
 
-For `MCEV_pvfp_BE`, `MCEV_pv_premium_BE`, `MCEV_bel_BE`, `MCEV_fcc_BE` and
-`Annualised_premium`, the change from A to B includes the change on continuing
-policies, the amounts of entrants and the negative of amounts on exits. For example,
-continuing policies add 100, entrants add 50 and exits remove 30. The net increase
-is 120. A missing measurement on an existing policy suppresses that side's total
-and the breakdown. Other measures, including per-survivor ratios, show individual
-matched differences only. Raw data remains available on **Tables**.
+Book totals follow the [output dictionary](operator.md#the-output-dictionary). A seriatim
+column receives totals only when its dictionary row is `Summable`, for example Term's
+`MCEV_pvfp_BE`, `MCEV_pv_premium_BE`, `MCEV_bel_BE`, `MCEV_fcc_BE` and
+`Annualised_premium`. For such a measure the change from A to B includes the change on
+continuing policies, the amounts of entrants and the negative of amounts on exits. For
+example, continuing policies add 100, entrants add 50 and exits remove 30. The net
+increase is 120. A missing measurement on an existing policy suppresses that side's total
+and the breakdown. Per-survivor values, ratios, codes, time indices and columns missing
+from the dictionary show individual matched differences only. The response names the
+measure's kind, units, sign, aggregation rule and the evidence for its classification.
+Raw data remains available on **Tables**.
 
 ## Run folders
 

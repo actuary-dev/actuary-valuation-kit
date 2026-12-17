@@ -27,13 +27,8 @@ from avk.runs.jobs.manifest import check_inputs, check_results
 from avk.runs.jobs.records import Manifest, ResultEntry, Sources
 from avk.runs.jobs.store import Job, read, store_folder
 from avk.runs.operator.assumptions import data_tables, read_digest
-from avk.runs.operator.dictionary import (
-    BOOK_RATIO,
-    PER_POLICY,
-    as_mapping,
-    formula,
-    output_dictionary,
-)
+from avk.runs.operator.dictionary import as_mapping, formula, output_dictionary
+from avk.runs.operator.kinds import ATTRIBUTE, BOOK_RATIO, PER_POLICY, summable
 from avk.runtime.errors import AvkError
 
 Visibility = Literal["aggregate", "policy"]
@@ -261,6 +256,8 @@ def compare_frames(
                     "Basis": info.get("Basis"),
                     "Owner": info.get("Owner"),
                 }
+                if info.get("Kind") == ATTRIBUTE:
+                    flags.append("policy attribute: not additive")
                 if info.get("Kind") in (BOOK_RATIO, PER_POLICY):
                     flags.append("ratio: not additive")
                     exported = info.get("Numerator_Output")
@@ -586,7 +583,8 @@ def trace(
     }
     policies = None
     count = reproduced = None
-    additive = info.get("Kind") not in (BOOK_RATIO, PER_POLICY)
+    kind = info.get("Kind")
+    additive = kind is None or summable(str(kind))
     exported = _exported_dependencies(product, found_formula.dependencies if found_formula else ())
     detail = drilldown(
         found, product, measure, step, scenario, policy=policy, columns=tuple(exported.values())
@@ -599,7 +597,9 @@ def trace(
         count = detail.height
         if additive and policy is None:
             reproduced = math.fsum(float(v) for v in detail[measure].fill_null(0.0))
-        if not additive:
+        if not additive and kind == ATTRIBUTE:
+            notes.append("a policy attribute: policy values do not sum to a book amount")
+        elif not additive:
             notes.append(
                 "a ratio: policy values do not sum to the book amount "
                 "(sum the numerator and the denominator)"

@@ -60,12 +60,23 @@ ratio's numerator and denominator, and the formula that owns it. The
 | flow | sum | sum |
 | opening stock, closing stock | sum at one step | never |
 | present value (at the end of month t) | sum at one step | never |
+| contract amount (sum assured, contractual premium, account per contract) | sum at one step for a control total | never |
 | book ratio | sum numerator and denominator, then divide | never |
 | per-policy value | weight by lives | never |
+| policy attribute (time index, code, indicator, factor, rate) | never | never |
 
-Schema keys, seriatim steps and book ratios are declared by the products. The kind of every
-other column is read from its formula, and the `Evidence` column names the rule used; check a
-`default` row against its formula before relying on its kind.
+The `Summable` column is `true` for the kinds whose policy values may be summed at one step.
+Studio's policy comparison, `avk compare` and `avk trace` all read it. They give book
+totals only for summable measures.
+
+Schema keys, seriatim steps and book ratios are declared by the products. The measure
+register (`src/avk/runs/operator/measures.py`) declares every other seriatim column and
+every column whose formula gives no clear reading. Each entry records the formula reading
+behind it and a review status: `proposed` until the model's actuarial owner approves it.
+For those rows `Evidence` starts with `register (proposed)` or `register (reviewed)`. The
+kind of every remaining column is read from its formula, and `Evidence` names the rule used
+(`structure`, `name` or `description`). A test fails when a new output column would fall
+back to a default reading or a seriatim column is left undeclared.
 
 ## Comparing a base with a shock
 
@@ -88,6 +99,7 @@ says why:
 | `missing in base`, `missing in shock` | the measure (or product) exists on one side only |
 | `undefined value` | a ratio with no lives left (NaN) |
 | `ratio: not additive` | a book ratio: see below |
+| `policy attribute: not additive` | a time index, code or indicator: the aggregate file holds a count or sum of codes, which is not a book amount |
 
 A book ratio is never compared as a sum. Where its numerator is itself an output (for
 example `MCEV_bel_BE` for `MCEV_bel_pp_BE`), the comparison shows both numerators, the
