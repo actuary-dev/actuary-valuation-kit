@@ -52,6 +52,47 @@ local files and is meant for one person on their own machine.
 The number of changes to the base run file shows in the top bar, with **Discard** to drop
 them. Every run stores the list in `changes.json`.
 
+## Reading results
+
+**Results** shows the product's reporting step. A single path gives its own value.
+For multiple economic paths, Studio matches the scenario IDs in the aggregate file
+to the IDs and probabilities stored for that product in `run_record.json` under
+`scenario_sets`. The overview names the measure and shows a probability-weighted
+mean. A missing amount on a positive-weight path leaves that metric blank.
+If paths are missing, duplicated or have no recorded probabilities, Studio withholds
+the mean. Rerun older multi-path valuations to capture the probabilities.
+
+**Charts** shows an individual path. Change **Path** to inspect a different one.
+In **Compare**, the chart aligns the selected scenario by projection step across
+both runs. A missing observation leaves a gap. The policy table has its own path
+selector. Confirm that the two runs use the same economics, currency, reporting
+basis and policy population before interpreting changes.
+
+The IFRS 17 overview shows ten groups at a time. The first row totals every group
+in the displayed file, including groups on later pages. A count of missing or
+non-finite values replaces any affected total. Releases keep their exported sign.
+See [output conventions](output-conventions.md) for the signed reconciliation.
+
+### Comparing policies
+
+Choose two completed runs with a common seriatim file. Check the policy and headline
+steps before reconciling them. The Term seriatim file takes its present values and
+per-survivor reserves at step 0 and annualised premiums at step 1. Its headline uses
+step 1. The screen gets the timing from the installed product catalogue.
+
+Studio compares the full
+selected path by exact policy number. `00001` and `1` remain distinct. Duplicate or
+blank identifiers stop the comparison. The browser receives up to 25 rows ranked
+by absolute movement, plus counts and eligible totals for the full comparison.
+
+For `MCEV_pvfp_BE`, `MCEV_pv_premium_BE`, `MCEV_bel_BE`, `MCEV_fcc_BE` and
+`Annualised_premium`, the change from A to B includes the change on continuing
+policies, the amounts of entrants and the negative of amounts on exits. For example,
+continuing policies add 100, entrants add 50 and exits remove 30. The net increase
+is 120. A missing measurement on an existing policy suppresses that side's total
+and the breakdown. Other measures, including per-survivor ratios, show individual
+matched differences only. Raw data remains available on **Tables**.
+
 ## Run folders
 
 Each run has a folder under `HOME/runs/`:

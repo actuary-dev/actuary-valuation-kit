@@ -21,7 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from avk import api
-from avk.ui.studio import operations, results
+from avk.ui.studio import movers, operations, results
 from avk.ui.studio.compose import ComposeError, Setup, base_path, compose
 from avk.ui.studio.jobs import Job, JobManager
 from avk.ui.studio.store import RunMeta, Store, now, read_json, read_run_file, write_json
@@ -355,14 +355,15 @@ def create_app(home: Path) -> FastAPI:
         # Leave the output folder alone while the run writes it (see JobManager._stage).
         busy = state["status"] in ("queued", "running")
         files = [] if busy else results.list_outputs(output, products())
+        record = None if busy else read_json(output / "run_record.json", None)
         return {
             "run": state,
             "changes": read_json(run_dir / "changes.json", []),
             "setup": read_json(run_dir / "setup.json", {}),
             "run_file": read_json(run_dir / "run.json", {}),
-            "record": None if busy else read_json(output / "run_record.json", None),
+            "record": record,
             "files": files,
-            "headline": results.headline(output, files, products()),
+            "headline": results.headline(output, files, products(), record),
             "audits": audits(run_dir),
         }
 
@@ -418,10 +419,38 @@ def create_app(home: Path) -> FastAPI:
 
     @app.get("/api/runs/{run_id}/series")
     def series(
-        run_id: str, path: str, columns: Annotated[list[str] | None, Query()] = None
+        run_id: str,
+        path: str,
+        columns: Annotated[list[str] | None, Query()] = None,
+        scenario: str | None = None,
     ) -> dict[str, Any]:
         target = _output_file(store, run_id, path)
-        return results.column_values(target, columns or [])
+        try:
+            return results.column_values(target, columns or [], scenario=scenario)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
+
+    @app.get("/api/runs/{run_id}/movers")
+    def policy_movers(
+        run_id: str, other: str, path: str, column: str, scenario: str | None = None
+    ) -> dict[str, Any]:
+        if any(store.meta(key).status != "completed" for key in (run_id, other)):
+            raise HTTPException(409, "Select two completed runs.")
+        a = _output_file(store, run_id, path)
+        b = _output_file(store, other, path)
+        info = results.classify(a.name, products())
+        if a.name != b.name or a.suffix not in (".csv", ".parquet") or info["kind"] != "seriatim":
+            raise HTTPException(422, "Select a seriatim output shared by both runs.")
+        product = products()[info["product"]]
+        try:
+            return movers.compare(a, b, column, scenario) | {
+                "step": product["seriatim_steps"].get(column),
+                "headline_step": product["headline_step"],
+            }
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
+        except pl.exceptions.PolarsError as error:
+            raise HTTPException(422, "Cannot compare these seriatim outputs.") from error
 
     @app.get("/api/runs/{run_id}/download")
     def download(run_id: str, path: str) -> FileResponse:

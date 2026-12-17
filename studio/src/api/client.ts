@@ -4,6 +4,7 @@ import type {
   Description,
   Health,
   Job,
+  PolicyComparison,
   ProductInfo,
   RunDetail,
   RunFileInfo,
@@ -190,11 +191,20 @@ export const useOutput = (run: string | null, path: string | null, query: TableQ
     staleTime: Infinity,
   });
 
-export const useSeries = (run: string | null, path: string | null, columns: string[]) =>
+export const useSeries = (run: string | null, path: string | null, columns: string[], scenario?: string) =>
   useQuery({
-    queryKey: ["series", run, path, columns],
-    queryFn: () => request<Record<string, (number | string | null)[]>>(`/api/runs/${run}/series${qs({ path, columns })}`),
+    queryKey: ["series", run, path, columns, scenario],
+    queryFn: () => request<Record<string, (number | string | null)[]>>(`/api/runs/${run}/series${qs({ path, columns, scenario })}`),
     enabled: !!run && !!path && columns.length > 0,
+    staleTime: Infinity,
+  });
+
+export const useMovers = (run: string, other: string, path: string | undefined, column: string, scenario?: string) =>
+  useQuery({
+    queryKey: ["movers", run, other, path, column, scenario],
+    queryFn: () => request<PolicyComparison>(`/api/runs/${run}/movers${qs({ other, path, column, scenario })}`),
+    enabled: !!path && !!column,
+    retry: false,
     staleTime: Infinity,
   });
 

@@ -66,6 +66,30 @@ def checked(report: Any) -> None:
         audit.record["cases"] = ["Base", *[c.name for c in report.cases]]
         audit.record["product_summaries"] = list(report.product_summaries)
         audit.record["stresses"] = [s.risk for s in report.stresses]
+        # Economic paths are distinct from named cases. Keep the full set's probabilities
+        # without materialising deferred paths or using a tile's local weights.
+        products = report.products or {report.config.products_to_run[0]: report}
+        sets = {
+            code: {
+                "ids": list(paths.ids),
+                "weights": paths.weights.tolist(),
+                "measure": paths.measure,
+            }
+            for code, child in products.items()
+            if (paths := child.scenarios) is not None
+            and (
+                len(paths.ids) > 1
+                or (
+                    report.config.run_type == "Valuation"
+                    and (
+                        paths.measure != "deterministic"
+                        or paths.provenance.get("source") == "parquet"
+                    )
+                )
+            )
+        }
+        if sets:
+            audit.record["scenario_sets"] = sets
         audit.status("projecting")
 
 

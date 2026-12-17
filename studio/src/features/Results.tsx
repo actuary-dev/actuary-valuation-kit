@@ -1,12 +1,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { BarChart3, Copy, Download, FileSpreadsheet, GitCompare, Pencil, Search, Square, Trash2 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { request, useCatalog, useOutput, useRun, useRuns, useSeries } from "@/api/client";
 import type { OutputFile, RunDetail, RunMeta } from "@/api/types";
 import { DataGrid, initialGrid, type GridState } from "@/components/DataGrid";
 import { Bars, LineChart } from "@/components/LineChart";
 import { Button, Card, Chip, Empty, Input, Notice, PageHeader, Segmented, Select, Spinner, Stat } from "@/components/ui";
 import { cn, columnLabel, fmtBytes, fmtCompact, fmtNumber, fmtPct, fmtSeconds, fmtTime, titleCase } from "@/lib/format";
+import { commonPaths, projection, statisticLabel } from "@/lib/reporting";
 import { navigate } from "@/shell/router";
 import { fromSetup, useStudio } from "@/store/studio";
 
@@ -179,9 +180,7 @@ function Progress({ detail }: { detail: RunDetail }) {
 function Overview({ detail }: { detail: RunDetail }) {
   const catalog = useCatalog();
   const impact = detail.files.find((f) => f.kind === "impact");
-  const ifrs17 =
-    detail.files.find((f) => f.kind === "rollforward" && !f.path.includes("/")) ??
-    detail.files.find((f) => f.kind === "ifrs17_group" && !f.path.includes("/"));
+  const ifrs17 = detail.files.filter((f) => !f.path.includes("/") && ["rollforward", "ifrs17_group"].includes(f.kind));
   const byProduct = new Map<string, typeof detail.headline>();
   detail.headline.forEach((h) => byProduct.set(h.product, [...(byProduct.get(h.product) ?? []), h]));
   return (
@@ -197,11 +196,14 @@ function Overview({ detail }: { detail: RunDetail }) {
         const base = items.find((h) => h.case === "Base") ?? items[0];
         const outputs = new Map((catalog.data?.[product]?.outputs ?? []).map((o) => [o.name, o]));
         return (
-          <Card key={product} title={`${titleCase(product)}: headline at projection step ${base.step}`} subtitle={`${base.case}${base.scenarios > 1 ? ` · mean over ${base.scenarios} scenarios` : ""}. Book ratios (_pp) are held amounts over eligible lives, not sums.`}>
+          <Card key={product} title={`${titleCase(product)} · projection step ${base.step}`} subtitle={`${base.case} · ${statisticLabel(base)} · ${base.file}`}>
+            {base.statistic !== "unavailable" && Object.keys(base.values).some((name) => name.includes("_pp")) && (
+              <p className="type-small mb-3 text-text-2">Per-policy amounts use eligible lives as the denominator.</p>
+            )}
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-5">
               {Object.entries(base.values).map(([metric, value]) => (
                 <div key={metric} title={outputs.get(metric)?.definition}>
-                  <Stat label={columnLabel(metric)} value={fmtCompact(value)} sub={fmtNumber(value)} />
+                  <Stat label={columnLabel(metric)} value={value !== null && Math.abs(value) >= 1e4 ? fmtCompact(value) : fmtNumber(value)} sub={value !== null && Math.abs(value) >= 1e4 ? fmtNumber(value) : undefined} />
                 </div>
               ))}
             </div>
@@ -209,8 +211,8 @@ function Overview({ detail }: { detail: RunDetail }) {
         );
       })}
       {impact && <ImpactCard run={detail.run.id} file={impact} />}
-      {ifrs17 && <Ifrs17Card run={detail.run.id} file={ifrs17} />}
-      {!detail.headline.length && !impact && <Notice>No headline figures for this run type; see Tables.</Notice>}
+      {ifrs17.map((file) => <Ifrs17Card key={file.path} run={detail.run.id} file={file} />)}
+      {!detail.headline.length && !impact && !ifrs17.length && <Notice>No headline figures for this run type; see Tables.</Notice>}
       {detail.changes.length > 0 && <ChangesCard detail={detail} />}
     </div>
   );
@@ -230,7 +232,7 @@ function ImpactCard({ run, file }: { run: string; file: OutputFile }) {
   const pct = cols.indexOf(`${chosen}_change_pct`);
   const value = cols.indexOf(chosen);
   return (
-    <Card title="Case impacts" subtitle="Each case against the base, at the product's impact step" actions={<Select className="h-8 w-72" value={chosen} onChange={setMetric} options={metrics.map((m): [string, string] => [m, columnLabel(m)])} />}>
+    <Card title="Case impacts" subtitle={rows.length < table.data.total ? `Showing the first ${rows.length} of ${table.data.total} case rows. See Tables for all cases.` : "Each case against the base at the product’s impact step"} actions={<Select className="h-8 w-72" value={chosen} onChange={setMetric} options={metrics.map((m): [string, string] => [m, columnLabel(m)])} />}>
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <table className="grid-table w-full">
           <thead>
@@ -260,57 +262,51 @@ function ImpactCard({ run, file }: { run: string; file: OutputFile }) {
   );
 }
 
-const IFRS17_COLUMNS: Record<string, string[]> = {
-  rollforward: ["csm_opening", "csm_new_business", "csm_interest", "csm_experience", "csm_assumptions", "csm_release", "csm_closing", "loss_component_closing", "bel_current", "ra_current"],
-  ifrs17_group: ["policies", "bel_current", "ra_current", "fulfilment_cashflow", "csm_at_recognition", "loss_component", "csm_interest", "bel_locked", "ra_locked"],
-};
-
-function Ifrs17Card({ run, file }: { run: string; file: OutputFile }) {
-  const table = useOutput(run, file.path, { limit: 500 });
+export function Ifrs17Card({ run, file }: { run: string; file: OutputFile }) {
+  const [offset, setOffset] = useState(0);
+  const limit = 10;
+  const table = useOutput(run, file.path, { offset, limit });
+  if (table.error) return <Notice tone="error">{table.error.message}</Notice>;
   if (!table.data) return <Spinner />;
-  const cols = table.data.columns;
+  const { columns: cols, rows, total, totals, offset: start } = table.data;
   const keys = ["Product", "portfolio", "cohort", "profitability"].filter((c) => cols.includes(c));
-  const values = (IFRS17_COLUMNS[file.kind] ?? []).filter((c) => cols.includes(c));
-  const rows = table.data.rows;
-  const totals = values.map((c) => rows.reduce((sum, r) => sum + (Number(r[cols.indexOf(c)]) || 0), 0));
-  const title = file.kind === "rollforward" ? "IFRS 17: CSM and loss component roll-forward" : "IFRS 17: measurement by group of contracts";
+  if (!totals || !keys.length) return <Notice>Group totals unavailable for {file.path}. See Tables for the source rows.</Notice>;
+  const values = Object.keys(totals);
+  const title = file.kind === "rollforward" ? "IFRS 17 · CSM and loss movements" : "IFRS 17 · Contract groups";
+  const range = total ? `${start + 1}–${start + rows.length} of ${fmtNumber(total)} groups` : "No groups";
   return (
-    <Card title={title} subtitle={`${file.path} · ${rows.length} groups; every column is in Tables`} padded={false}>
+    <Card
+      title={title}
+      subtitle={`${range} · ${file.path} · Run ${run}`}
+      actions={total > limit && <>
+        <Button size="sm" disabled={table.isFetching || !start} onClick={() => setOffset(Math.max(0, start - limit))}>Previous</Button>
+        <Button size="sm" disabled={table.isFetching || start + rows.length >= total} onClick={() => setOffset(start + limit)}>Next</Button>
+      </>}
+      padded={false}
+    >
       <div className="scroll-thin overflow-x-auto">
         <table className="grid-table w-full">
           <thead>
             <tr>
-              {keys.map((c) => (
-                <th key={c}>{columnLabel(c)}</th>
-              ))}
-              {values.map((c) => (
-                <th key={c} className="num">
-                  {columnLabel(c)}
-                </th>
-              ))}
+              {keys.map((c) => <th key={c}>{columnLabel(c)}</th>)}
+              {values.map((c) => <th key={c} className="num">{columnLabel(c)}</th>)}
             </tr>
           </thead>
           <tbody>
-            {rows.map((r, i) => (
-              <tr key={i}>
-                {keys.map((c) => (
-                  <td key={c}>{String(r[cols.indexOf(c)] ?? "")}</td>
-                ))}
-                {values.map((c) => (
-                  <td key={c} className="num">
-                    {fmtNumber(r[cols.indexOf(c)])}
-                  </td>
-                ))}
-              </tr>
-            ))}
-            <tr className="font-semibold">
-              <td colSpan={keys.length}>Total</td>
-              {totals.map((t, i) => (
-                <td key={values[i]} className="num">
-                  {fmtNumber(t)}
+            <tr className="bg-accent-soft font-semibold">
+              <td colSpan={keys.length}>All {fmtNumber(total)} groups</td>
+              {values.map((c) => (
+                <td key={c} className="num">
+                  {totals[c].missing > 0 ? <span className="type-caption text-warn">{totals[c].missing} missing</span> : fmtNumber(totals[c].value)}
                 </td>
               ))}
             </tr>
+            {rows.map((r, i) => (
+              <tr key={start + i}>
+                {keys.map((c) => <td key={c}>{String(r[cols.indexOf(c)] ?? "–")}</td>)}
+                {values.map((c) => <td key={c} className="num">{fmtNumber(r[cols.indexOf(c)])}</td>)}
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
@@ -354,30 +350,35 @@ function Charts({ detail }: { detail: RunDetail }) {
   const head = useOutput(detail.run.id, file?.path ?? null, { limit: 1 });
   const catalog = useCatalog();
   const product = file?.product ? catalog.data?.[file.product] : undefined;
-  const numeric = (head.data?.all_columns ?? []).filter((c) => !["Projection_Step", "Calendar_Month", "Policy_Month", "Scenario", "Modal_Factor"].includes(c));
+  const page = head.isPlaceholderData ? undefined : head.data;
+  const numeric = (page?.all_columns ?? []).filter((c) => !["Projection_Step", "Calendar_Month", "Policy_Month", "Scenario", "Modal_Factor"].includes(c) && ["int", "float"].includes(page!.dtypes[c]));
   const defaults = (product?.headline_metrics ?? []).filter((m) => numeric.includes(m) && !m.endsWith("_pp_reserving")).slice(0, 3);
   const [columns, setColumns] = useState<string[]>([]);
   const chosen = columns.length ? columns : defaults.length ? defaults : numeric.slice(0, 2);
   const [query, setQuery] = useState("");
-  const series = useSeries(detail.run.id, file?.path ?? null, ["Projection_Step", ...(head.data?.all_columns.includes("Scenario") ? ["Scenario"] : []), ...chosen]);
-  const data = useMemo(() => {
-    if (!series.data) return null;
-    const steps = series.data.Projection_Step as number[];
-    const scenario = series.data.Scenario;
-    const keep = steps.map((_, i) => !scenario || scenario[i] === scenario[0]);
-    return {
-      x: steps.filter((_, i) => keep[i]),
-      series: chosen.map((c) => ({ name: columnLabel(c), values: ((series.data![c] as (number | null)[]) ?? []).filter((_, i) => keep[i]) })),
-      firstScenario: scenario ? scenario[0] : null,
-    };
-  }, [series.data, chosen]);
+  const [selected, setSelected] = useState("");
+  const { paths, error } = commonPaths(page, page);
+  const scenario = paths.includes(selected) ? selected : paths[0];
+  const ready = !!page && !error && chosen.length > 0;
+  const series = useSeries(detail.run.id, file?.path ?? null, ready ? ["Projection_Step", ...chosen] : [], scenario);
+  const data = series.data && projection(series.data, chosen);
   if (!aggregates.length) return <Notice>No aggregate output in this run.</Notice>;
   const outputs = new Map((product?.outputs ?? []).map((o) => [o.name, o]));
   const toggle = (c: string) => setColumns(chosen.includes(c) ? chosen.filter((x) => x !== c) : [...chosen, c].slice(-8));
+  const problem = head.error?.message ?? error ?? series.error?.message ?? (page && !chosen.length ? "No numeric measures to plot." : null);
   return (
     <div className="grid grid-cols-1 gap-4 2xl:grid-cols-[minmax(0,1fr)_320px]">
-      <Card title="By projection step" subtitle={`Step 1 is the reported valuation-date row.${data?.firstScenario !== null && data?.firstScenario !== undefined ? ` Scenario ${data.firstScenario}.` : ""}`} actions={aggregates.length > 1 ? <Select className="h-8 w-72" value={file.path} onChange={setPath} options={aggregates.map((f): [string, string] => [f.path, `${titleCase(f.product ?? "")} · ${f.case ?? "Base"}`])} /> : undefined}>
-        {data ? <LineChart x={data.x} series={data.series} height={340} /> : <Spinner />}
+      <Card
+        title="By projection step"
+        subtitle={scenario ? `Individual path ${scenario} · ${paths.length} available` : file.path}
+        actions={<div className="flex flex-wrap gap-2">
+          {aggregates.length > 1 && <label className="type-small">Output <Select className="h-8 max-w-64" value={file.path} onChange={(v) => { setPath(v); setSelected(""); setColumns([]); setQuery(""); }} options={aggregates.map((f) => f.path)} /></label>}
+          {paths.length > 0 && <label className="type-small">Path <Select className="h-8 max-w-40" value={scenario} onChange={setSelected} options={paths} /></label>}
+        </div>}
+      >
+        {problem ? <Notice tone="warn">{problem}</Notice> : !series.data ? <Spinner /> : !data ? (
+          <Notice tone="warn">Check the projection steps for missing or duplicate keys.</Notice>
+        ) : <LineChart x={data.x} series={chosen.map((c, i) => ({ name: columnLabel(c), values: data.series[i] }))} height={340} />}
       </Card>
       <Card title="Columns" padded={false}>
         <div className="border-b border-border p-2">

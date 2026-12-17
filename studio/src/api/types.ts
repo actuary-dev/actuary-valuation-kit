@@ -48,6 +48,7 @@ export interface ProductInfo {
   tables: TableInfo[];
   outputs: OutputColumn[];
   seriatim: string[];
+  seriatim_steps: Record<string, number>;
   headline_metrics: string[];
   headline_step: number;
   run_types: string[];
@@ -98,6 +99,8 @@ export interface Description {
 }
 
 export interface TablePage {
+  totals?: Record<string, { value: number | null; missing: number }>;
+  scenarios?: (string | null)[];
   columns: string[];
   all_columns: string[];
   dtypes: Record<string, "int" | "float" | "bool" | "text">;
@@ -202,12 +205,35 @@ export interface OutputFile {
 }
 
 export interface Headline {
+  statistic: "single" | "weighted" | "unavailable";
+  measure: string | null;
+  reason: string | null;
   file: string;
   product: string;
   case: string;
   step: number;
   scenarios: number;
   values: Record<string, number | null>;
+}
+
+export interface PolicyComparison {
+  step: number | null;
+  headline_step: number;
+  column: string;
+  scenario: string | null;
+  scenarios: string[];
+  paths_only_a: number;
+  paths_only_b: number;
+  additive: boolean;
+  matched: number;
+  only_a: number;
+  only_b: number;
+  missing_a: number;
+  missing_b: number;
+  total_a: number | null;
+  total_b: number | null;
+  bridge: { matched: number; entered: number; exited: number } | null;
+  rows: { id: string; a: number | null; b: number | null; diff: number | null; status: "matched" | "only_a" | "only_b" }[];
 }
 
 export interface VerificationRow {

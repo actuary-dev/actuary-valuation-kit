@@ -12,7 +12,6 @@ tests/jobs/test_job_shards.py::test_generated_paths_are_generated_per_shard_and_
 tests/jobs/test_job_shards.py::test_streamed_book_shards_match_the_one_process_bytes
 tests/jobs/test_job_shards.py::test_two_worker_processes_take_shards_through_their_claims
 tests/operations/test_governance.py::test_approve_change_revoke_through_the_api
-tests/operations/test_ui.py::test_the_app_runs_headless
 tests/operations/test_ui.py::test_validate_and_launch
 tests/participating/test_actions_report.py::test_generated_actions_report
 tests/participating/test_calibration.py::test_three_rates_hit_target_on_their_own_flat_paths

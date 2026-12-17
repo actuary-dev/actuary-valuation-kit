@@ -16,6 +16,7 @@ from avk.replication import VerifyReport as VerifyReport
 from avk.replication import replicate as replicate
 from avk.replication import verify_excel as verify_excel
 from avk.runs import jobs as _jobs
+from avk.runs import scenario_statistics as _scenario_statistics
 from avk.runs.check import Check as Check
 from avk.runs.check import CheckReport as CheckReport
 from avk.runs.check import check as check
@@ -80,6 +81,8 @@ from avk.runtime.errors import FormulaError as FormulaError
 from avk.runtime.errors import InputError as InputError
 from avk.runtime.errors import KernelError as KernelError
 from avk.runtime.errors import OutputError as OutputError
+
+summarize_scenarios = _scenario_statistics.summarize
 
 
 def capabilities() -> pl.DataFrame:

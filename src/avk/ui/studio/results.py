@@ -79,10 +79,54 @@ def safe_file(folder: Path, relative: str) -> Path:
     return path
 
 
+# These labels are identifiers even when every row happens to contain digits.
+_TEXT_KEYS = {
+    "Policy Number",
+    "Policy ID",
+    "Policy_Number",
+    "Scenario",
+    "portfolio",
+    "profitability",
+    "Product",
+    "Case",
+}
+
+# Order also controls the overview. Fractions, rates and grouping keys are never summed.
+_ROLLFORWARD = (
+    "csm_opening",
+    "csm_new_business",
+    "csm_interest",
+    "csm_experience",
+    "csm_assumptions",
+    "csm_release",
+    "csm_closing",
+    "loss_component_closing",
+    "bel_current",
+    "ra_current",
+)
+_MEASUREMENT = (
+    "policies",
+    "bel_current",
+    "ra_current",
+    "fulfilment_cashflow",
+    "csm_at_recognition",
+    "loss_component",
+    "csm_interest",
+    "bel_locked",
+    "ra_locked",
+)
+
+
 def _scan(path: Path) -> pl.LazyFrame:
     if path.suffix == ".parquet":
-        return pl.scan_parquet(path)
-    return pl.scan_csv(path, infer_schema_length=None)
+        return pl.scan_parquet(path, glob=False)
+    header = pl.scan_csv(path, infer_schema=False, glob=False).collect_schema().names()
+    return pl.scan_csv(
+        path,
+        glob=False,
+        infer_schema_length=None,
+        schema_overrides={key: pl.String for key in header if key.strip() in _TEXT_KEYS},
+    )
 
 
 def _clean(value: Any) -> Any:
@@ -105,6 +149,23 @@ def dtype_name(dtype: pl.DataType) -> str:
     return "text"
 
 
+def _amount(name: str, dtype: pl.DataType) -> pl.Expr:
+    if dtype.is_numeric() or dtype == pl.String:
+        return pl.col(name).cast(pl.Float64, strict=False)
+    # Preserve length when every value is invalid. Boolean flags are never amounts.
+    return pl.repeat(None, pl.len(), dtype=pl.Float64).alias(name)
+
+
+def _group_sum(values: pl.Series) -> float | None:
+    """Sum signed group movements without losing small offsets against large balances."""
+    if not len(values) or values.null_count() or not values.is_finite().all():
+        return None
+    try:
+        return math.fsum(values)
+    except OverflowError:
+        return None
+
+
 def page(
     frame: pl.DataFrame | pl.LazyFrame,
     *,
@@ -115,12 +176,22 @@ def page(
     sort: str | None = None,
     descending: bool = False,
     filters: Sequence[tuple[str, str]] = (),
+    additive: Sequence[str] = (),
+    projection: bool = False,
 ) -> dict[str, Any]:
     """One page of a table, optionally searched (any text column contains the words),
     filtered (`column`, `value` pairs, exact text) and sorted."""
     lazy = frame.lazy()
     schema = lazy.collect_schema()
     names = list(schema.names())
+    measures = [c for c in additive if c in names] if "Scenario" not in names else []
+    if measures:
+        # An invalid cell must not turn the rest of a numeric column into text or silently
+        # disappear from the total. Count missing/non-finite cells on the filtered book.
+        lazy = lazy.with_columns(
+            _amount(c, schema[c]) for c in measures if not schema[c].is_numeric()
+        )
+        schema = lazy.collect_schema()
     if search:
         text_columns = [name for name in names if dtype_name(schema[name]) == "text"] or names
         for word in search.lower().split():
@@ -133,12 +204,29 @@ def page(
     for column, value in filters:
         if column in names:
             lazy = lazy.filter(pl.col(column).cast(pl.String) == value)
+    wanted = [name for name in (columns or names) if name in names]
+    measures = [c for c in measures if c in wanted]
+    paths = []
+    if projection and "Scenario" in names:
+        paths.append(pl.col("Scenario").cast(pl.String).unique().sort().implode().alias("paths"))
+    stats = (
+        lazy.select(
+            pl.len().alias("rows"),
+            *paths,
+            *(
+                pl.col(c).map_batches(_group_sum, return_dtype=pl.Float64, returns_scalar=True)
+                for c in measures
+            ),
+            *(pl.col(c).is_finite().sum().alias(c + "_valid") for c in measures),
+        )
+        .collect()
+        .row(0, named=True)
+    )
+    total = stats["rows"]
     if sort and sort in names:
         lazy = lazy.sort(sort, descending=descending, nulls_last=True)
-    total = lazy.select(pl.len()).collect().item()
-    wanted = [name for name in (columns or names) if name in names]
     chunk = lazy.select(wanted).slice(offset, limit).collect()
-    return {
+    result = {
         "columns": wanted,
         "all_columns": names,
         "dtypes": {name: dtype_name(schema[name]) for name in wanted},
@@ -146,16 +234,43 @@ def page(
         "offset": offset,
         "rows": rows_of(chunk),
     }
+    if paths:
+        result["scenarios"] = stats["paths"]
+    if measures:
+        result["totals"] = {
+            c: {
+                "value": stats[c],
+                "missing": total - stats[c + "_valid"],
+            }
+            for c in measures
+        }
+    return result
 
 
 def read_output(path: Path, **options: Any) -> dict[str, Any]:
-    return page(_scan(path), **options)
+    additive: tuple[str, ...] = ()
+    if path.stem == "IFRS17_rollforward":
+        additive = _ROLLFORWARD
+    elif path.stem.endswith("_IFRS17_group_output"):
+        additive = _MEASUREMENT
+    return page(
+        _scan(path),
+        additive=additive,
+        projection=path.stem.endswith("_aggregate_output"),
+        **options,
+    )
 
 
-def column_values(path: Path, columns: Sequence[str]) -> dict[str, Any]:
-    """Whole columns of a (small) table, for charts."""
+def column_values(
+    path: Path, columns: Sequence[str], *, scenario: str | None = None
+) -> dict[str, Any]:
+    """Chart columns, optionally restricted to a single path before materialisation."""
     lazy = _scan(path)
     names = lazy.collect_schema().names()
+    if scenario is not None:
+        if "Scenario" not in names:
+            raise ValueError("This output has no scenario column.")
+        lazy = lazy.filter(pl.col("Scenario").cast(pl.String) == scenario)
     wanted = [name for name in columns if name in names]
     frame = lazy.select(wanted).collect()
     return {name: [_clean(value) for value in frame[name].to_list()] for name in wanted}
@@ -171,16 +286,78 @@ CAPITAL_METRICS = (
 """Headline measures of a stress-capital aggregate, which has no product reporting columns."""
 
 
+def _headline_values(
+    frame: pl.DataFrame, metrics: Sequence[str], paths: object, *, single: bool
+) -> dict[str, Any]:
+    """Match reporting rows to recorded economic paths before reducing each metric."""
+    import numpy as np
+
+    from avk import api
+
+    def unavailable(reason: str) -> dict[str, Any]:
+        return {
+            "statistic": "unavailable",
+            "measure": None,
+            "reason": reason,
+            "values": dict.fromkeys(metrics),
+        }
+
+    values = frame.select(_amount(name, frame.schema[name]) for name in metrics)
+    if single:
+        return {
+            "statistic": "single",
+            "measure": None,
+            "reason": None,
+            "values": {name: _clean(values[name][0]) for name in metrics},
+        }
+    if not isinstance(paths, dict):
+        return unavailable("Scenario probabilities were not recorded. Rerun to see a mean.")
+    ids, weights, measure = paths.get("ids"), paths.get("weights"), paths.get("measure")
+    if (
+        not isinstance(ids, list)
+        or not ids
+        or not all(isinstance(name, str) and name.strip() for name in ids)
+        or len(set(ids)) != len(ids)
+        or not isinstance(measure, str)
+        or not measure
+        or not isinstance(weights, list)
+        or not all(type(w) in (int, float) for w in weights)
+    ):
+        return unavailable("The recorded scenario set is incomplete or invalid.")
+    if "Scenario" not in frame.columns:
+        return unavailable("The aggregate has no scenario IDs.")
+    positions = {name: i for i, name in enumerate(frame["Scenario"].cast(pl.String))}
+    if frame.height != len(ids) or positions.keys() != set(ids):
+        return unavailable("Expected exactly one reporting row for each recorded scenario.")
+    ordered = values.to_numpy()[[positions[name] for name in ids]]
+    try:
+        probabilities = np.asarray(weights, dtype=float)
+        means = api.summarize_scenarios(ordered, probabilities, (), (), "upper")[0]
+    except (ValueError, OverflowError):
+        return unavailable("The recorded scenario probabilities are invalid.")
+    return {
+        "statistic": "single" if len(ids) == 1 else "weighted",
+        "measure": measure,
+        "reason": None,
+        "values": {name: _clean(float(mean)) for name, mean in zip(metrics, means, strict=True)},
+    }
+
+
 def headline(
-    folder: Path, files: Sequence[dict[str, Any]], products: dict[str, dict[str, Any]]
+    folder: Path,
+    files: Sequence[dict[str, Any]],
+    products: dict[str, dict[str, Any]],
+    record: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """Each aggregate file's headline measures at the product's reporting step."""
+    sets = record.get("scenario_sets") if isinstance(record, dict) else None
     result = []
     for item in files:
         if item["kind"] != "aggregate" or item["product"] not in products:
             continue
         info = products[item["product"]]
         path = folder / item["path"]
+        paths = sets.get(item["product"]) if isinstance(sets, dict) else None
         try:
             lazy = _scan(path)
             names = lazy.collect_schema().names()
@@ -193,16 +370,15 @@ def headline(
             frame = (
                 lazy.filter(pl.col("Projection_Step") == step).select([*keys, *metrics]).collect()
             )
+            single = frame.height == 1 and paths is None
+            if single and "Scenario" in frame.columns:
+                # A second path in an old file might lack its reporting row.
+                count = lazy.select(pl.col("Scenario").n_unique()).collect().item()
+                single = count == 1 and frame["Scenario"][0] is not None
         except (OSError, pl.exceptions.PolarsError):
             continue
-        if frame.height == 0:
+        if frame.height == 0 and paths is None:
             continue
-        values = {
-            metric: _clean(float(frame[metric].mean()))
-            if frame[metric].dtype.is_numeric()
-            else None
-            for metric in metrics
-        }
         result.append(
             {
                 "file": item["path"],
@@ -210,7 +386,7 @@ def headline(
                 "case": item.get("case") or "Base",
                 "step": step,
                 "scenarios": frame.height,
-                "values": values,
+                **_headline_values(frame, metrics, paths, single=single),
             }
         )
     return result

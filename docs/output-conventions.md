@@ -135,11 +135,18 @@ correlation, floor, operational risk and cost loading. The pv_cost_of_capital
 column is a present value of future holding costs. Factor-based solvency-capital
 columns in valuation are a different measure.
 
-IFRS groups separate portfolio, cohort and profitability. Direct CSM, direct
-loss component, held CSM and loss recovery have distinct meanings; preserve
-them separately. In the roll-forward, positive release amounts are subtracted
-from the corresponding balance. Held CSM includes loss recovery, so its
-future-service movement includes the change in loss recovery along with the change
+IFRS groups separate portfolio, cohort and profitability. Reconcile direct CSM,
+direct loss component, held CSM and loss recovery separately. In the
+`IFRS17_rollforward` table, **add every movement with its exported sign**.
+Opening + new business + interest + experience + assumptions + release equals
+closing for each balance. A direct CSM of 100 before release and a
+`csm_release` of −10 give 90 at closing. A held CSM of −100 and a
+`ri_csm_release` of +10 give −90. The participating product's monthly
+`IFRS17_csm_release` uses a separate convention. That product subtracts the
+service amount from CSM before release to calculate closing CSM.
+
+Held CSM includes loss recovery, so its future-service movement includes the
+change in loss recovery along with the change
 in held fulfilment cash flows. CSM releases follow coverage units. The loss and
 loss-recovery releases follow expected outflows and released risk adjustment.
 The six-month demo uses explicit opening

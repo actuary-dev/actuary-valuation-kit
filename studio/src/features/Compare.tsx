@@ -1,10 +1,11 @@
 import { ArrowLeftRight, GitCompare } from "lucide-react";
-import { useMemo, useState } from "react";
-import { useOutput, useRun, useRuns, useSeries } from "@/api/client";
-import type { RunDetail } from "@/api/types";
+import { useState } from "react";
+import { useMovers, useOutput, useRun, useRuns, useSeries } from "@/api/client";
+import type { PolicyComparison, RunDetail } from "@/api/types";
 import { LineChart } from "@/components/LineChart";
 import { Button, Card, Empty, Notice, PageHeader, Select, Spinner } from "@/components/ui";
 import { cn, columnLabel, fmtNumber, fmtPct, titleCase } from "@/lib/format";
+import { commonPaths, projection, statisticLabel } from "@/lib/reporting";
 import { useStudio } from "@/store/studio";
 
 export function CompareScreen() {
@@ -34,7 +35,7 @@ export function CompareScreen() {
       ) : !left.data || !right.data ? (
         <Spinner />
       ) : (
-        <Comparison a={left.data} b={right.data} />
+        <Comparison key={`${a}/${b}`} a={left.data} b={right.data} />
       )}
     </div>
   );
@@ -65,7 +66,7 @@ function Comparison({ a, b }: { a: RunDetail; b: RunDetail }) {
   const settings = settingsDiff(a.run_file, b.run_file);
   const inputs = inputDiff(a.run_file, b.run_file);
   const pairs = a.headline
-    .map((h) => ({ a: h, b: b.headline.find((x) => x.product === h.product && x.case === h.case) }))
+    .map((h) => ({ a: h, b: b.headline.find((x) => x.product === h.product && x.case === h.case && x.file === h.file) }))
     .filter((p) => p.b);
   return (
     <div className="flex flex-col gap-4">
@@ -127,7 +128,11 @@ function Comparison({ a, b }: { a: RunDetail; b: RunDetail }) {
         </Card>
       </div>
       {pairs.map(({ a: ha, b: hb }) => (
-        <Card key={`${ha.product}-${ha.case}`} title={`${titleCase(ha.product)} · ${ha.case}: headline at step ${ha.step}`} padded={false}>
+        <Card key={ha.file} title={`${titleCase(ha.product)} · ${ha.case} · step ${ha.step}`}
+          subtitle={`${ha.file} · A · ${statisticLabel(ha)}  /  B · ${statisticLabel(hb!)}`} padded={false}>
+          {(ha.measure !== hb!.measure || ha.statistic !== hb!.statistic || ha.step !== hb!.step) && (
+            <Notice tone="warn" className="m-3">Different statistics, measures or steps. Differences are unavailable.</Notice>
+          )}
           <table className="grid-table w-full">
             <thead>
               <tr>
@@ -142,7 +147,8 @@ function Comparison({ a, b }: { a: RunDetail; b: RunDetail }) {
               {Object.keys(ha.values).map((m) => {
                 const va = ha.values[m];
                 const vb = hb!.values[m];
-                const diff = va !== null && vb !== null && vb !== undefined ? vb - va : null;
+                const comparable = ha.measure === hb!.measure && ha.statistic === hb!.statistic && ha.step === hb!.step;
+                const diff = comparable && va !== null && vb !== null && vb !== undefined ? vb - va : null;
                 const pct = diff !== null && va ? (diff / Math.abs(va)) * 100 : null;
                 return (
                   <tr key={m}>
@@ -164,124 +170,159 @@ function Comparison({ a, b }: { a: RunDetail; b: RunDetail }) {
   );
 }
 
-function Overlay({ a, b }: { a: RunDetail; b: RunDetail }) {
-  const common = a.files.filter((f) => f.kind === "aggregate" && b.files.some((g) => g.path === f.path));
-  const [path, setPath] = useState(common[0]?.path ?? "");
+/** Discover compatible measures from the schemas. Never use the page as the comparison population. */
+function useCommonOutput(a: RunDetail, b: RunDetail, kind: "aggregate" | "seriatim") {
+  const common = a.files.filter((f) => f.kind === kind && b.files.some((g) => g.path === f.path && g.kind === kind));
+  const [path, setPath] = useState("");
   const file = common.find((f) => f.path === path) ?? common[0];
-  const head = useOutput(a.run.id, file?.path ?? null, { limit: 1 });
-  const columns = (head.data?.all_columns ?? []).filter((c) => !["Projection_Step", "Calendar_Month", "Policy_Month", "Scenario", "Modal_Factor"].includes(c));
+  const left = useOutput(a.run.id, file?.path ?? null, { limit: 1 });
+  const right = useOutput(b.run.id, file?.path ?? null, { limit: 1 });
+  const first = left.isPlaceholderData ? undefined : left.data;
+  const second = right.isPlaceholderData ? undefined : right.data;
+  const exclude = new Set(["Policy_Number", "Projection_Step", "Calendar_Month", "Policy_Month", "Scenario", "Modal_Factor"]);
+  const columns = first && second ? first.columns.filter((c) =>
+    !exclude.has(c) && second.columns.includes(c) &&
+    (kind === "seriatim" || [first, second].every((page) => ["int", "float"].includes(page.dtypes[c])))
+  ) : [];
   const [column, setColumn] = useState("");
-  const chosen = column || columns.find((c) => c.includes("be_reserves")) || columns[0] || "";
-  const sa = useSeries(a.run.id, file?.path ?? null, chosen ? ["Projection_Step", chosen] : []);
-  const sb = useSeries(b.run.id, file?.path ?? null, chosen ? ["Projection_Step", chosen] : []);
-  if (!common.length) return null;
-  const x = (sa.data?.Projection_Step as number[]) ?? [];
+  const chosen = columns.includes(column) ? column : columns.find((c) => c.includes("be_reserves")) ?? columns[0] ?? "";
+  const [selected, setSelected] = useState("");
+  const problem = left.error?.message ?? right.error?.message ?? (first && second && !chosen ? "No shared measures in these outputs." : null);
+  const controls = (
+    <>
+      {common.length > 1 && <label className="flex flex-col gap-1">Output <Select className="h-8 max-w-52" value={file.path} onChange={(v) => { setPath(v); setColumn(""); setSelected(""); }} options={common.map((f) => f.path)} /></label>}
+      {!!chosen && <label className="flex flex-col gap-1">Measure <Select className="h-8 max-w-64" value={chosen} onChange={setColumn} options={columns.map((c): [string, string] => [c, columnLabel(c)])} /></label>}
+    </>
+  );
+  return { file, first, second, chosen, selected, setSelected, problem, controls };
+}
+
+export function Overlay({ a, b }: { a: RunDetail; b: RunDetail }) {
+  const { file, first, second, chosen, selected, setSelected, problem, controls } = useCommonOutput(a, b, "aggregate");
+  const { paths, error, unmatched } = commonPaths(first, second);
+  const scenario = paths.includes(selected) ? selected : paths[0];
+  const columns = chosen && !error ? ["Projection_Step", chosen] : [];
+  const sa = useSeries(a.run.id, file?.path ?? null, columns, scenario);
+  const sb = useSeries(b.run.id, file?.path ?? null, columns, scenario);
+  if (!file) return null;
+  const issue = problem ?? error ?? sa.error?.message ?? sb.error?.message;
+  const data = sa.data && sb.data && projection(sa.data, [chosen], sb.data);
   return (
     <Card
       title="Output by projection step"
-      subtitle="A solid, B dashed; the difference in the third line"
-      actions={
-        <>
-          {common.length > 1 && <Select className="h-8 w-56" value={file.path} onChange={setPath} options={common.map((f) => f.path)} />}
-          <Select className="h-8 w-80" value={chosen} onChange={setColumn} options={columns.map((c): [string, string] => [c, columnLabel(c)])} />
-        </>
-      }
+      subtitle={`${scenario ? `Individual path ${scenario} · ` : ""}A solid, B dashed. Gaps indicate missing values.`}
+      actions={<div className="type-small flex flex-wrap items-center gap-2">
+        {controls}
+        {paths.length > 0 && <label className="flex flex-col gap-1">Path <Select className="h-8 max-w-40" value={scenario} onChange={setSelected} options={paths} /></label>}
+      </div>}
     >
-      {sa.data && sb.data ? (
+      {!!unmatched && <Notice tone="warn">{unmatched} scenario IDs occur in just one run. Only shared paths are available.</Notice>}
+      {issue ? <Notice tone="warn">{issue}</Notice> : !sa.data || !sb.data ? <Spinner /> : !data ? (
+        <Notice tone="warn">Check both outputs for missing or duplicate projection steps.</Notice>
+      ) : (
         <LineChart
-          x={x}
+          x={data.x}
           height={320}
           colors={["var(--chart-1)", "var(--chart-3)", "var(--chart-5)"]}
           series={[
-            { name: `A · ${columnLabel(chosen)}`, values: sa.data[chosen] as number[] },
-            { name: `B · ${columnLabel(chosen)}`, values: sb.data[chosen] as number[], dashed: true },
-            { name: "B − A", values: (sa.data[chosen] as number[]).map((v, i) => ((sb.data![chosen] as number[])[i] ?? 0) - (v ?? 0)) },
+            { name: `A · ${columnLabel(chosen)}`, values: data.series[0] },
+            { name: `B · ${columnLabel(chosen)}`, values: data.series[1], dashed: true },
+            { name: "B − A", values: data.series[2] },
           ]}
         />
-      ) : (
-        <Spinner />
       )}
     </Card>
   );
 }
 
-function Movers({ a, b }: { a: RunDetail; b: RunDetail }) {
-  const common = a.files.filter((f) => f.kind === "seriatim" && b.files.some((g) => g.path === f.path));
-  const [path, setPath] = useState(common[0]?.path ?? "");
-  const file = common.find((f) => f.path === path) ?? common[0];
-  const ta = useOutput(a.run.id, file?.path ?? null, { limit: 20000 });
-  const tb = useOutput(b.run.id, file?.path ?? null, { limit: 20000 });
-  const columns = (ta.data?.columns ?? []).filter((c) => c !== "Policy_Number" && c !== "Scenario" && ta.data?.dtypes[c] !== "text");
-  const [column, setColumn] = useState("");
-  const chosen = column || columns[0] || "";
-  const movers = useMemo(() => {
-    if (!ta.data || !tb.data || !chosen) return null;
-    const key = (t: typeof ta.data) => t!.columns.indexOf("Policy_Number");
-    const ia = ta.data.columns.indexOf(chosen);
-    const ib = tb.data.columns.indexOf(chosen);
-    const bMap = new Map(tb.data.rows.map((r) => [String(r[key(tb.data)]), r[ib] as number]));
-    let totalA = 0;
-    let totalB = 0;
-    const rows = ta.data.rows
-      .map((r) => {
-        const id = String(r[key(ta.data)]);
-        const va = (r[ia] as number) ?? 0;
-        const vb = bMap.get(id);
-        totalA += va;
-        totalB += vb ?? 0;
-        return { id, va, vb: vb ?? null, diff: vb === undefined ? null : vb - va };
-      })
-      .filter((r) => r.diff !== null)
-      .sort((x, y) => Math.abs(y.diff!) - Math.abs(x.diff!));
-    return { rows: rows.slice(0, 25), totalA, totalB, onlyA: ta.data.rows.length - rows.length, count: rows.length };
-  }, [ta.data, tb.data, chosen]);
-  if (!common.length) return null;
+function MovementSummary({ report: m }: { report: PolicyComparison }) {
+  const net = m.total_a === null || m.total_b === null ? null : m.total_b - m.total_a;
+  const amounts: [string, number | null, boolean][] = [
+    ["Total A", m.total_a, false],
+    ["Continuing", m.bridge?.matched ?? null, true],
+    ["Entered", m.bridge?.entered ?? null, true],
+    ["Exited", m.bridge?.exited ?? null, true],
+    ["Total B", m.total_b, false],
+    ["Net change", net, true],
+  ];
+  return (
+    <div className="border-b border-border">
+      {m.additive ? (
+        <dl className="grid grid-cols-3 lg:grid-cols-6">
+          {amounts.map(([name, value, signed]) => (
+            <div key={name} className={cn("min-w-0 px-4 py-3", name === "Net change" && "bg-accent-soft text-accent-text")}>
+              <dt className="type-caption text-text-2">{name}</dt>
+              <dd className="mt-1 truncate text-lg font-semibold tabular-nums" title={String(value ?? "Unavailable")}>
+                {signed && value !== null && value > 0 ? "+" : ""}{fmtNumber(value)}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : (
+        <p className="type-small px-4 pt-3">This measure has no approved book total. Differences cover matched policies.</p>
+      )}
+      <div className="type-small flex flex-wrap gap-4 px-4 py-2 text-text-2">
+        <span>{fmtNumber(m.matched)} matched</span>
+        <span>{fmtNumber(m.only_b)} entered</span>
+        <span>{fmtNumber(m.only_a)} exited</span>
+      </div>
+    </div>
+  );
+}
+
+export function Movers({ a, b }: { a: RunDetail; b: RunDetail }) {
+  const { file, chosen, selected, setSelected, problem, controls } = useCommonOutput(a, b, "seriatim");
+  const report = useMovers(a.run.id, b.run.id, file?.path, chosen, selected || undefined);
+  if (!file) return null;
+  const issue = problem ?? report.error?.message;
+  const m = report.data;
   return (
     <Card
-      title="Policies that moved most"
-      subtitle="Seriatim results joined on policy number; first 20,000 rows of each run"
-      actions={
-        <>
-          {common.length > 1 && <Select className="h-8 w-56" value={file.path} onChange={setPath} options={common.map((f) => f.path)} />}
-          <Select className="h-8 w-72" value={chosen} onChange={setColumn} options={columns.map((c): [string, string] => [c, columnLabel(c)])} />
-        </>
-      }
+      title="Largest policy movements"
+      subtitle={<>
+        {file.path} · Full book{m?.scenario ? ` · Individual path ${m.scenario}` : ""}
+        {m && <div>{m.step == null ? "Policy step unavailable" : `Policy step ${m.step}`} · Headline step {m.headline_step}</div>}
+      </>}
+      actions={<div className="type-small flex flex-wrap items-center gap-2">
+        {controls}
+        {m?.scenario && <label className="flex flex-col gap-1">Path <Select className="h-8 max-w-40" value={m.scenario} onChange={setSelected} options={m.scenarios} /></label>}
+      </div>}
       padded={false}
     >
-      {!movers ? (
+      {issue ? <Notice className="m-3" tone="warn">{issue} {selected && <Button size="sm" onClick={() => setSelected("")}>Reset path</Button>}</Notice> : !m ? (
         <Spinner />
       ) : (
         <>
-          <div className="type-small flex gap-6 border-b border-border px-4 py-2 text-text-2">
-            <span>Total A {fmtNumber(movers.totalA)}</span>
-            <span>Total B {fmtNumber(movers.totalB)}</span>
-            <span>B − A {fmtNumber(movers.totalB - movers.totalA)}</span>
-            {movers.onlyA > 0 && <span>{movers.onlyA} policies only in A</span>}
-          </div>
-          {movers.rows.length ? (
-            <table className="grid-table w-full">
-              <thead>
-                <tr>
-                  <th>Policy</th>
-                  <th className="num">A</th>
-                  <th className="num">B</th>
-                  <th className="num">B − A</th>
-                </tr>
-              </thead>
-              <tbody>
-                {movers.rows.map((r) => (
-                  <tr key={r.id}>
-                    <td className="font-medium">{r.id}</td>
-                    <td className="num">{fmtNumber(r.va)}</td>
-                    <td className="num">{fmtNumber(r.vb)}</td>
-                    <td className={cn("num", r.diff! > 0 ? "text-pos" : r.diff! < 0 ? "text-neg" : "")}>{fmtNumber(r.diff)}</td>
+          <MovementSummary report={m} />
+          {!!(m.missing_a + m.missing_b) && <Notice className="m-3" tone="warn">Missing amounts · A {m.missing_a} · B {m.missing_b}. Affected totals and differences are unavailable.</Notice>}
+          {!!(m.paths_only_a + m.paths_only_b) && <Notice className="m-3" tone="warn">Paths outside the comparison · A only {m.paths_only_a} · B only {m.paths_only_b}</Notice>}
+          {m.rows.length ? (
+            <div className="scroll-thin overflow-x-auto">
+              <table className="grid-table w-full">
+                <caption className="type-caption px-4 py-2 text-left text-text-2">Showing up to 25 policies by absolute change</caption>
+                <thead>
+                  <tr>
+                    <th>Policy</th>
+                    <th>Movement</th>
+                    <th className="num">A</th>
+                    <th className="num">B</th>
+                    <th className="num">B − A</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : (
-            <Notice className="m-3">No policy in common.</Notice>
-          )}
+                </thead>
+                <tbody>
+                  {m.rows.map((r) => (
+                    <tr key={r.id}>
+                      <td className="font-medium">{r.id}</td>
+                      <td>{{ matched: "Continuing", only_a: "Exited", only_b: "Entered" }[r.status]}</td>
+                      <td className="num">{fmtNumber(r.a)}</td>
+                      <td className="num">{fmtNumber(r.b)}</td>
+                      <td className={cn("num", r.diff ? "font-medium" : "text-text-2")}>{fmtNumber(r.diff)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : <Notice className="m-3">No policies to compare.</Notice>}
         </>
       )}
     </Card>

@@ -66,7 +66,7 @@ export function columnLabel(name: string): string {
   const basis = name.match(/_(reserving|BE|MC|mc|be)$/)?.[1];
   let core = basis ? name.slice(0, -basis.length - 1) : name;
   core = core.replace(/^(cashflows|decrements|MCEV|IFRS17)_/, "");
-  const text = core.replace(/_/g, " ");
+  const text = core.replace(/_/g, " ").replace(/\b(csm|bel|ra|pvfp|fcc)\b/gi, (token) => token.toUpperCase());
   return basis ? `${text} (${basis === "reserving" ? "reserving" : basis.toUpperCase()})` : text;
 }
 

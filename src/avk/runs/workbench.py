@@ -155,6 +155,7 @@ class ProductInfo:
     headline_metrics: tuple[str, ...] = ()
     headline_step: int = 1
     run_types: tuple[str, ...] = RUN_TYPES
+    seriatim_steps: Mapping[str, int] = field(default_factory=dict)
 
 
 def _family(factory: ProductFactory) -> str:
@@ -255,6 +256,7 @@ def describe_product(factory: ProductFactory) -> ProductInfo:
         tables=tables,
         outputs=tuple(outputs),
         seriatim=tuple(entry[0] for entry in schema.seriatim),
+        seriatim_steps={name: step for name, _, _, step in schema.seriatim},
         headline_metrics=tuple(factory.case_impact_metrics),
         headline_step=int(factory.case_impact_step),
     )
