@@ -1,7 +1,7 @@
 # Term validation scope (S02) and the book-wide currency rule (S03)
 
-Status: reviewable patch on `claude/p0-term-validation`, based on the integrated revision
-`32a23bb`. It covers findings F01, F02, F03 and F05 of the engineering review for TERM, and
+Status: integrated on `p0/integration` (first written on `claude/p0-term-validation`),
+based on the integrated revision `32a23bb`. It covers findings F01, F02, F03 and F05 of the engineering review for TERM, and
 F04 for PARTICIPATING and UNIT_LINKED. Every example below is synthetic (seed 209 demo
 books, edited in a temporary folder). Saved results in `tests/saved` are unchanged.
 

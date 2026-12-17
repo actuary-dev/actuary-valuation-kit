@@ -2,6 +2,34 @@
 
 ## Unreleased
 
+- Every public output measure is now classified explicitly. A measure register
+  declares the kind and units of every seriatim column and of every column whose
+  formula gives no clear reading, with the formula reading behind each entry and
+  a review status. Two kinds join the output dictionary: contract amounts and
+  policy attributes (time indices, codes, indicators, factors). Attributes are
+  never summed. A new `Summable` column says whether policy values add up to a
+  book amount at one step. Studio's policy comparison, `avk compare` and
+  `avk trace` read it instead of their own lists. Term's policy totals are
+  unchanged. Participating codes and timing indicators, deferred annuity vesting
+  months and factors, and per-life savings reserves no longer read as sums of
+  currency.
+
+- Studio comparisons and results now use complete files on the server. The CSM
+  roll-forward chart adds each movement with its exported sign. Policy
+  comparisons keep identifiers as text and split the movement into continuing
+  policies, entrants and exits. IFRS 17 group totals cover every group and are
+  withheld when an amount is missing. Weighted scenario headlines match paths
+  by identifier.
+
+- Term validation blocks unsafe inputs before any cast: fractional ages and
+  terms, payment terms above the policy term, unsupported frequencies, unknown
+  status codes, ambiguous digit grouping and non-finite values. Future-start
+  policies have no cash flow before issue. Lapse and mortality probabilities are
+  checked after margins and shocks. Projections that end before maturity are
+  labelled truncated, and governed jobs refuse them. PARTICIPATING and
+  UNIT_LINKED check one Currency across the whole book, whatever the batch size
+  or source format. See [Term validation scope](docs/term-validation-scope.md).
+
 - Add Valuation Studio (`avk-studio`, `ui` extra): a local web front end for
   every run type. It edits run settings, valuation date, cases, stresses and
   IFRS 17 options, product parameters and feature tables, assumption tables,
