@@ -73,6 +73,25 @@ in the displayed file, including groups on later pages. A count of missing or
 non-finite values replaces any affected total. Releases keep their exported sign.
 See [output conventions](output-conventions.md) for the signed reconciliation.
 
+### Can B be read against A?
+
+**Compare** first reads both run records and lists what the two runs share. Aspects that
+differ come first:
+
+| Aspect | Compared by | When it differs |
+|---|---|---|
+| Run type, projection horizon | the recorded run settings | review |
+| Valuation date | the recorded run settings | information: a period-on-period comparison |
+| AVK version | the engine version in the record | review: check the change log |
+| Compiled formulas, per product | the kernel identity | review: the movement includes a model change |
+| Input contents | the SHA-256 of every input, matched by file name | review: the changed files are named |
+| Economic paths, per product | the recorded path IDs, probabilities and measure | review: matching IDs alone do not make paths equivalent |
+| Currency | not recorded yet | always review |
+
+Only file names, digests and identifiers appear, never a full path or policy data. A
+`review` row is a decision for the reviewer: accept it before reading B − A as one
+movement. The same checks are available as `avk.api.pair_checks(record_a, record_b)`.
+
 ### Comparing policies
 
 Choose two completed runs with a common seriatim file. Check the policy and headline

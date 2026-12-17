@@ -472,6 +472,23 @@ def create_app(home: Path) -> FastAPI:
         except pl.exceptions.PolarsError as error:
             raise HTTPException(422, "Cannot compare these seriatim outputs.") from error
 
+    @app.get("/api/runs/{run_id}/pair")
+    def run_pair(run_id: str, other: str) -> dict[str, Any]:
+        """Whether two completed runs agree on what they measure, aspect by aspect."""
+        metas = [store.meta(key) for key in (run_id, other)]
+        if any(meta.status != "completed" for meta in metas):
+            raise HTTPException(409, "Select two completed runs.")
+        records = [
+            read_json(store.run_dir(key) / "output" / "run_record.json", None) or {}
+            for key in (run_id, other)
+        ]
+        products = sorted(set(metas[0].products) | set(metas[1].products))
+        checks = [check.as_dict() for check in api.pair_checks(records[0], records[1], products)]
+        return {
+            "checks": checks,
+            "review": sum(1 for check in checks if check["effect"] == "review"),
+        }
+
     @app.get("/api/runs/{run_id}/download")
     def download(run_id: str, path: str) -> FileResponse:
         run_dir = store.run_dir(run_id)

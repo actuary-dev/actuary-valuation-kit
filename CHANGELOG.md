@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Studio's **Compare** screen first shows what the two runs share: run type,
+  valuation date, horizon, AVK version, compiled formulas, input contents by
+  digest, economic paths and currency. Differences that a reviewer must accept
+  are marked `review`. `avk.api.pair_checks` returns the same checks from two
+  run records.
+
 - Every public output measure is now classified explicitly. A measure register
   declares the kind and units of every seriatim column and of every column whose
   formula gives no clear reading, with the formula reading behind each entry and

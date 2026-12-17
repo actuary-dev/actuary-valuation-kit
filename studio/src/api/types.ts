@@ -216,7 +216,30 @@ export interface Headline {
   values: Record<string, number | null>;
 }
 
+export interface MeasureInfo {
+  kind: string;
+  units: string;
+  sign: string;
+  aggregation: string;
+  evidence: string;
+}
+
+export interface PairCheck {
+  aspect: string;
+  status: "same" | "differs" | "unknown";
+  effect: "" | "review" | "info";
+  a: string | null;
+  b: string | null;
+  detail: string;
+}
+
+export interface RunPair {
+  checks: PairCheck[];
+  review: number;
+}
+
 export interface PolicyComparison {
+  measure?: MeasureInfo | null;
   step: number | null;
   headline_step: number;
   column: string;

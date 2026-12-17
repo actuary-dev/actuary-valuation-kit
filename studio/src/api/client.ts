@@ -5,6 +5,7 @@ import type {
   Health,
   Job,
   PolicyComparison,
+  RunPair,
   ProductInfo,
   RunDetail,
   RunFileInfo,
@@ -204,6 +205,14 @@ export const useMovers = (run: string, other: string, path: string | undefined, 
     queryKey: ["movers", run, other, path, column, scenario],
     queryFn: () => request<PolicyComparison>(`/api/runs/${run}/movers${qs({ other, path, column, scenario })}`),
     enabled: !!path && !!column,
+    retry: false,
+    staleTime: Infinity,
+  });
+
+export const usePair = (run: string, other: string) =>
+  useQuery({
+    queryKey: ["pair", run, other],
+    queryFn: () => request<RunPair>(`/api/runs/${run}/pair${qs({ other })}`),
     retry: false,
     staleTime: Infinity,
   });

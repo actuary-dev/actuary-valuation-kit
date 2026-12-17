@@ -55,6 +55,8 @@ from avk.runs.operator.governance import GovernedJob as GovernedJob
 from avk.runs.operator.governance import GovernedReplay as GovernedReplay
 from avk.runs.operator.governance import JobGovernance as JobGovernance
 from avk.runs.operator.report import JobProgress as JobProgress
+from avk.runs.pairing import PairCheck as PairCheck
+from avk.runs.pairing import pair_checks as pair_checks
 from avk.runs.par_calibration import par_calibrate as par_calibrate
 from avk.runs.par_sensitivities import par_sensitivities as par_sensitivities
 from avk.runs.registry import run as run_config

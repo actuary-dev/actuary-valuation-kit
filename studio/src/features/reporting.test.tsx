@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { OutputFile, RunDetail } from "@/api/types";
 import { projection } from "@/lib/reporting";
 import { Ifrs17Card } from "./Results";
-import { Movers, Overlay } from "./Compare";
+import { Comparability, Movers, Overlay } from "./Compare";
 
 const data = vi.hoisted(() => ({
   stepsB: [3, 1, 2],
@@ -29,6 +29,15 @@ vi.mock("@/api/client", () => ({
         },
   }),
   useSeries: data.series,
+  usePair: () => ({ data: {
+    review: 2,
+    checks: [
+      { aspect: "Valuation date", status: "differs", effect: "info", a: "2025-12-31", b: "2026-03-31", detail: "A period-on-period comparison" },
+      { aspect: "AVK version", status: "same", effect: "", a: "0.9.0", b: "0.9.0", detail: "" },
+      { aspect: "Input contents", status: "differs", effect: "review", a: "12 files", b: "12 files", detail: "11 identical; changed: lapse.csv." },
+      { aspect: "Currency", status: "unknown", effect: "review", a: null, b: null, detail: "Run records do not hold the currency." },
+    ],
+  }}),
   useMovers: () => ({ data: {
     scenario: null, scenarios: [], matched: 20001, only_a: 1, only_b: 1,
     missing_a: 0, missing_b: 0, paths_only_a: 0, paths_only_b: 0, additive: true,
@@ -62,6 +71,14 @@ describe("review screens", () => {
     for (const amount of ["20,031", "20,151", "+100", "+50", "-30", "+120", "00001"]) {
       expect(html).toContain(amount);
     }
+  });
+
+  it("lists run-pair differences before agreements and counts those to review", () => {
+    const html = renderToStaticMarkup(<Comparability a="a" b="b" />);
+    expect(html).toContain("2 differences to accept");
+    expect(html).toContain("changed: lapse.csv");
+    expect(html.indexOf("Currency")).toBeLessThan(html.indexOf("AVK version"));
+    expect(html.match(/>review</g)?.length).toBe(2);
   });
 
   it("shows the book count, complete signed total and missing value on a small page", () => {

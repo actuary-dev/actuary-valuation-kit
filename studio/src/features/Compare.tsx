@@ -1,7 +1,7 @@
 import { ArrowLeftRight, GitCompare } from "lucide-react";
 import { useState } from "react";
-import { useMovers, useOutput, useRun, useRuns, useSeries } from "@/api/client";
-import type { PolicyComparison, RunDetail } from "@/api/types";
+import { useMovers, useOutput, usePair, useRun, useRuns, useSeries } from "@/api/client";
+import type { PairCheck, PolicyComparison, RunDetail } from "@/api/types";
 import { LineChart } from "@/components/LineChart";
 import { Button, Card, Empty, Notice, PageHeader, Select, Spinner } from "@/components/ui";
 import { cn, columnLabel, fmtNumber, fmtPct, titleCase } from "@/lib/format";
@@ -70,6 +70,7 @@ function Comparison({ a, b }: { a: RunDetail; b: RunDetail }) {
     .filter((p) => p.b);
   return (
     <div className="flex flex-col gap-4">
+      <Comparability a={a.run.id} b={b.run.id} />
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Card title="Setup differences" padded={false}>
           {settings.length + inputs.length === 0 ? (
@@ -170,6 +171,47 @@ function Comparison({ a, b }: { a: RunDetail; b: RunDetail }) {
   );
 }
 
+const pairTone: Record<PairCheck["status"], string> = { same: "text-text-3", differs: "text-warn", unknown: "text-warn" };
+
+/** What the two run records share. A difference marked review must be accepted before B − A is read as one movement. */
+export function Comparability({ a, b }: { a: string; b: string }) {
+  const pair = usePair(a, b);
+  if (!pair.data) return pair.error ? <Notice tone="warn">{String(pair.error.message)}</Notice> : null;
+  const { checks, review } = pair.data;
+  const open = checks.filter((c) => c.status !== "same");
+  return (
+    <Card
+      title="Can B be read against A?"
+      subtitle={review ? `${review} difference${review === 1 ? "" : "s"} to accept before reading B − A as one movement` : "The run records agree on every recorded aspect"}
+      padded={false}
+    >
+      <table className="grid-table w-full">
+        <thead>
+          <tr>
+            <th>Aspect</th>
+            <th>A</th>
+            <th>B</th>
+            <th>What it means</th>
+          </tr>
+        </thead>
+        <tbody>
+          {[...open, ...checks.filter((c) => c.status === "same")].map((c) => (
+            <tr key={c.aspect}>
+              <td className={cn("font-medium", pairTone[c.status])}>
+                {c.aspect}
+                {c.effect === "review" && <span className="type-caption ml-2 text-warn">review</span>}
+              </td>
+              <td className="max-w-[12rem] truncate font-mono text-[12px]" title={c.a ?? ""}>{c.a ?? "–"}</td>
+              <td className="max-w-[12rem] truncate font-mono text-[12px]" title={c.b ?? ""}>{c.b ?? "–"}</td>
+              <td className="type-small min-w-[16rem] whitespace-normal text-text-2">{c.status === "same" ? "Same" : c.detail}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Card>
+  );
+}
+
 /** Discover compatible measures from the schemas. Never use the page as the comparison population. */
 function useCommonOutput(a: RunDetail, b: RunDetail, kind: "aggregate" | "seriatim") {
   const common = a.files.filter((f) => f.kind === kind && b.files.some((g) => g.path === f.path && g.kind === kind));
@@ -259,7 +301,14 @@ function MovementSummary({ report: m }: { report: PolicyComparison }) {
           ))}
         </dl>
       ) : (
-        <p className="type-small px-4 pt-3">This measure has no approved book total. Differences cover matched policies.</p>
+        <p className="type-small px-4 pt-3">
+          This measure has no approved book total{m.measure ? ` (${m.measure.kind})` : " (not in the output dictionary)"}. Differences cover matched policies.
+        </p>
+      )}
+      {m.measure && (
+        <p className="type-caption px-4 pt-2 text-text-2" title={m.measure.evidence}>
+          {m.measure.kind} · {m.measure.units} · {m.measure.aggregation}
+        </p>
       )}
       <div className="type-small flex flex-wrap gap-4 px-4 py-2 text-text-2">
         <span>{fmtNumber(m.matched)} matched</span>
