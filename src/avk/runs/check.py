@@ -6,7 +6,9 @@ Product-generic: everything product-specific comes through the `ProductFactory` 
 import json
 import logging
 import mmap
-from contextlib import closing
+from collections.abc import Iterator, Mapping
+from contextlib import closing, contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import MappingProxyType
@@ -26,7 +28,7 @@ from avk.assumptions.models import InterestCurveAssumption, ProductParameters, T
 from avk.esg import registry as generators
 from avk.inputs.registry import InputSpec
 from avk.inputs.sources import ResolvedInputs, Sources
-from avk.inputs.validation import Issue
+from avk.inputs.validation import BookRule, Issue, batch_scope, book_issues
 from avk.model.compiler import bound
 from avk.model.data import ModelPoints, ScenarioSet, Table
 from avk.model.manifest import Manifest
@@ -188,6 +190,46 @@ def _raise_errors(issues: list[Issue], report: CheckReport) -> None:
         raise InputError("\n".join(errors))
 
 
+# A governed run presents complete reserves: a projection that stops before a policy's
+# runoff ends is refused there, while an ordinary (research) run carries the warning.
+_COMPLETE_RUNOFF: ContextVar[bool] = ContextVar("avk_complete_runoff", default=False)
+GOVERNED_RUNOFF = (
+    " A governed run requires the full runoff: lengthen Projection_Term, or submit the "
+    "run as research."
+)
+
+
+@contextmanager
+def complete_runoff(required: bool = True) -> Iterator[None]:
+    """Within the block, `check` refuses a projection that ends before any policy's runoff
+    (the factory's `runoff_issues`) instead of noting it."""
+    token = _COMPLETE_RUNOFF.set(required)
+    try:
+        yield
+    finally:
+        _COMPLETE_RUNOFF.reset(token)
+
+
+def _check_runoff(factory: ProductFactory, report: CheckReport) -> None:
+    assert report.points is not None
+    issues = factory.runoff_issues(report.points.frame, report.config.projection_term * 12)
+    if _COMPLETE_RUNOFF.get():
+        issues = [Issue("error", issue.message + GOVERNED_RUNOFF) for issue in issues]
+    _raise_errors(issues, report)
+
+
+def check_decrements(report: CheckReport, parameters: Mapping[str, Any]) -> None:
+    """Final decrement probabilities of every product for one projection's run parameters
+    (the base's, a case's or a stress's), before that projection."""
+    for child in (report.products or {report.config.products_to_run[0]: report}).values():
+        assert child.points is not None
+        months = child.config.projection_term * 12
+        issues = run_factory(child.config).decrement_issues(
+            child.contexts, child.points.frame, parameters, months
+        )
+        _raise_errors(issues, child)
+
+
 def _prepare(
     factory: ProductFactory,
     inputs: ResolvedInputs,
@@ -197,6 +239,8 @@ def _prepare(
     *,
     batch: bool = False,
     recognition: bool = False,
+    rules: tuple[BookRule, ...] = (),
+    first_row: int = 1,
 ) -> ModelPoints[pl.DataFrame]:
     if (
         not recognition
@@ -211,12 +255,25 @@ def _prepare(
         companions = _companions(factory, inputs, report)
         spool = inputs.temporary()
         fields: tuple[str, ...] = ()
+        # Book-wide rules see every batch in one pass; their verdict follows the last batch.
+        book = factory.validator().book_rules()
+        seen = 0
         with spool.open("wb") as handle:
             writer = None
             schema = None
             try:
                 for rows in inputs.policy_batches(factory.policy_table, cfg.batch_size):
-                    prepared = _prepare(factory, inputs, cfg, report, rows, batch=True)
+                    prepared = _prepare(
+                        factory,
+                        inputs,
+                        cfg,
+                        report,
+                        rows,
+                        batch=True,
+                        rules=book,
+                        first_row=seen + 1,
+                    )
+                    seen += rows.height
                     fields = prepared.fields
                     if schema is None:
                         schema = prepared.frame.schema
@@ -236,6 +293,7 @@ def _prepare(
                     writer.close()
         if writer is None:
             raise InputError(f"{factory.policy_table}: has no policies")
+        _raise_errors(book_issues(book), report)
         # An exact on-disk index bounds duplicate-check scratch independently of the
         # book. Arrow reads one record batch, never a whole identifier column.
         index = spool.with_suffix(".sqlite")
@@ -296,7 +354,12 @@ def _prepare(
         raw, snapshot_companions = factory.recognition_tables(raw, companions, cfg.valuation_date)
         companions = dict(snapshot_companions)
     validator = factory.recognition_validator() if recognition else factory.validator()
-    issues = validator.validate_at(raw, cfg.valuation_date)
+    if batch:
+        # One streamed batch: the caller's `rules` observe it for the whole book.
+        with batch_scope():
+            issues = validator.validate_at(raw, cfg.valuation_date)
+    else:
+        issues = validator.validate_at(raw, cfg.valuation_date)
     errors = [issue.message for issue in issues if issue.severity == "error"]
     report.notes.extend(issue.message for issue in issues if issue.severity == "warning")
     if errors:
@@ -308,6 +371,8 @@ def _prepare(
         except pl.exceptions.PolarsError:
             errors.append(f"{factory.policy_table}: product code not in Products_to_run")
         raise InputError("\n".join(errors))
+    for rule in rules:
+        rule.observe(raw, first_row)
     tables = MappingProxyType(dict(report.tables))
     if not recognition:
         companions = _companions(factory, inputs, report)
@@ -405,6 +470,7 @@ def _check_single(
     )
 
     report.points = _prepare(factory, inputs, cfg, report, raw, recognition=recognition)
+    _check_runoff(factory, report)
 
     location = cfg.inputs.scenarios if cfg.inputs else None
     if location is None:
@@ -531,7 +597,7 @@ def check(
     dump_inputs: str | Path | None = None,
 ) -> CheckReport:
     """The same complete input gate for ordinary runs and every independent case."""
-    from avk.runs.cases import case_report, load_cases
+    from avk.runs.cases import case_parameters, case_report, load_cases
     from avk.runs.ifrs17_rollforward_settings import configure_rollforward
     from avk.runs.overrides import resolve_overrides
     from avk.runs.stresses import load_stresses
@@ -547,6 +613,8 @@ def check(
     cfg, stresses = load_stresses(cfg, base_root)
     cases = load_cases(cfg, base_root)
     report = _check_base(cfg, root=base_root, dump_inputs=dump_inputs)
+    months = cfg.projection_term * 12
+    check_decrements(report, case_parameters(None, months, dynamic_lapse=cfg.dynamic_lapse))
     report.cases = cases
     report.stresses = stresses
     products = report.products or {cfg.products_to_run[0]: report}
@@ -619,6 +687,7 @@ def check(
                 )
             else:
                 prepared = replace(case_report(resolved, case), cases=(), case_reports={})
+            check_decrements(prepared, case_parameters(case, months))
             report.case_reports[case.name] = prepared
             if cfg.run_type == "IFRS17":
                 for child in (prepared.products or {cfg.products_to_run[0]: prepared}).values():

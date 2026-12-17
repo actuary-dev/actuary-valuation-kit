@@ -26,7 +26,7 @@ from avk.outputs.writers import write_aggregate, write_per_policy_month, write_s
 from avk.products.registry import ProductFactory
 from avk.runs.capital_settings import CapitalSettings, capital_settings, discount_curve
 from avk.runs.cases import Case, case_parameters, case_report, load_cases
-from avk.runs.check import CheckReport, _check_single, check, run_factory
+from avk.runs.check import CheckReport, _check_single, check, check_decrements, run_factory
 from avk.runs.compile import product_ir, product_kernel
 from avk.runs.context import RunContext, RunResult
 from avk.runs.ifrs17_rollforward_settings import NB_PERIOD, OPENING, PRIOR
@@ -46,7 +46,7 @@ from avk.runs.stages import projected as counted
 from avk.runs.stress_capital import _grids, _lower_batch
 from avk.runs.stresses import load_stresses
 from avk.runs.valuation import kernel_label as _label
-from avk.runtime.errors import ConfigError, OutputError
+from avk.runtime.errors import ConfigError, InputError, OutputError
 
 GMM_PORTS = {
     "premiums": ("measurement_premiums", None),
@@ -169,6 +169,10 @@ def _capital_report(
             if outer_case is not None:
                 child = case_report(child, outer_case)
         capital.case_reports[case.name] = case_report(child, case)
+        try:
+            check_decrements(child, composed)
+        except InputError as exc:
+            raise ConfigError(f"IFRS17 risk stress {case.name}: {exc}") from exc
         for context in child.contexts.values():
             if "Inflation" in context.params:
                 rate = (context.params["Inflation"] + composed["inflation_add"]) * composed[

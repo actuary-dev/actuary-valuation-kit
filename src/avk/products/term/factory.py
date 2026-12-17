@@ -2,7 +2,11 @@
 
 from collections.abc import Mapping
 
-from avk.assumptions.context import AssumptionSpec, ScenarioVariable, declare
+import numpy as np
+import numpy.typing as npt
+import polars as pl
+
+from avk.assumptions.context import AssumptionContext, AssumptionSpec, ScenarioVariable, declare
 from avk.assumptions.models import (
     CommissionAssumption,
     ExpenseAssumption,
@@ -13,6 +17,7 @@ from avk.assumptions.models import (
     ReinsuranceAssumption,
 )
 from avk.inputs.policies import ModelPointAdapter
+from avk.inputs.validation import Issue
 from avk.model.data import Table
 from avk.model.manifest import table_bindings
 from avk.outputs.schema import CALENDAR, POLICY, STEP, OutputSchema
@@ -26,7 +31,7 @@ from avk.products.term.output_columns import (
     PRESENT_VALUES,
 )
 from avk.products.term.preparation import TermModelPointAdapter
-from avk.products.term.validation import TermPolicyValidator
+from avk.products.term.validation import TermPolicyValidator, decrement_domain, runoff
 from avk.runtime.errors import ConfigError
 
 # Output layer suffixes are shared across all product families.
@@ -208,6 +213,20 @@ class TermFactory(ProductFactory):
 
     def validator(self) -> TermPolicyValidator:
         return TermPolicyValidator(self.code)
+
+    def decrement_issues(
+        self,
+        contexts: Mapping[str, AssumptionContext],
+        points: pl.DataFrame,
+        parameters: Mapping[str, float | npt.NDArray[np.float64]],
+        months: int,
+    ) -> list[Issue]:
+        return decrement_domain(
+            self.code, self.definition_class, contexts, points, parameters, months
+        )
+
+    def runoff_issues(self, points: pl.DataFrame, months: int) -> list[Issue]:
+        return runoff(self.code, points, months)
 
 
 class IfrsTermFactory(TermFactory):

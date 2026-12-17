@@ -246,6 +246,7 @@ def _end(
 
 
 def _run_attempt(job: Job, record: JobFile, attempt: Attempt, progress: Progress) -> JobStatus:
+    from avk.runs.check import complete_runoff
     from avk.runs.jobs.shards import combining
     from avk.runs.registry import run
 
@@ -295,8 +296,10 @@ def _run_attempt(job: Job, record: JobFile, attempt: Attempt, progress: Progress
                 raise JobError("input run_file is missing")
             if manifests.digest(run_file) != record.run_file_sha256:
                 raise JobError("input run_file has changed since the job was submitted")
-            # A split job's attempt combines its shards instead of projecting.
-            with typed_results(typed), combining(job) as shards:
+            # A split job's attempt combines its shards instead of projecting. A governed
+            # job refuses a projection that stops before a policy's runoff ends.
+            governed = record.governance is not None and record.governance.mode == "governed"
+            with typed_results(typed), combining(job) as shards, complete_runoff(governed):
                 result = run(run_file, root=record.root, output=attempt.staging, progress=observer)
                 combined = shards.summary() if shards is not None else None
             checkpoint()

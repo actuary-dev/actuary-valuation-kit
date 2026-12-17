@@ -209,8 +209,8 @@ class TermCashflows(CaseShocks):
 
     def premium_due(self, t):
         """1 in a month a premium falls due: every month for monthly premiums, otherwise the
-        first month of each payment period; none at the valuation instant and none after the
-        premium payment term."""
+        first month of each payment period; none at the valuation instant, none before the
+        policy starts (policy month 1) and none after the premium payment term."""
         return (
             if_(
                 self.policy.Premium_Frequency == 12,
@@ -218,6 +218,7 @@ class TermCashflows(CaseShocks):
                 self.policy_month(t) % (12 / self.policy.Premium_Frequency) == 1,
             )
             * (t > 0)
+            * (self.policy_month(t) > 0)
             * (self.policy_month(t) <= self.policy.Premium_Payment_Term * 12)
         )
 
