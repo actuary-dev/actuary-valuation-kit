@@ -12,7 +12,13 @@ import numpy as np
 import polars as pl
 
 from avk.inputs.policies import dates, numeric
-from avk.inputs.validation import Issue, MaturityRule, PolicyValidator
+from avk.inputs.validation import (
+    BookRule,
+    Issue,
+    MaturityRule,
+    PolicyValidator,
+    SingleValueRule,
+)
 from avk.model.data import Table
 from avk.products.unit_linked import features
 from avk.products.unit_linked.bindings import (
@@ -161,6 +167,9 @@ HOLDING_COLUMNS = (
     *HOLDING_NUMBERS[2:],
 )
 
+# One Currency per run, checked over the whole book (`SingleValueRule`), never per batch.
+CURRENCY_REMEDY = "Split the book by Currency and value each currency in its own run"
+
 
 def _missing(frame: pl.DataFrame, columns: tuple[str, ...], table: str) -> list[str]:
     missing = [c for c in columns if c not in frame.columns]
@@ -210,6 +219,10 @@ class UnitLinkedPolicyValidator(PolicyValidator):
     def __init__(self, code: str = CODE, *, recognition: bool = False) -> None:
         self.code = code
         self.recognition = recognition
+
+    def book_rules(self) -> tuple[BookRule, ...]:
+        """One Currency per run, over the whole book rather than one validated batch."""
+        return (SingleValueRule(POLICY_TABLE, "Currency", CURRENCY_REMEDY),)
 
     def validate(self, frame: pl.DataFrame) -> list[Issue]:
         """Rules on the policy rows alone; dates against the run in `validate_at`."""
@@ -283,8 +296,6 @@ class UnitLinkedPolicyValidator(PolicyValidator):
             messages.append(f"{table}: duplicate Policy Number")
         if (frame["Product Code"].cast(pl.String) != self.code).any():
             messages.append(f"{table}: Product Code must be {self.code}")
-        if frame["Currency"].cast(pl.String).n_unique() != 1:
-            messages.append(f"{table}: a run holds a single Currency")
         for column, labels in (("Gender", GENDER_CODES), ("Smoking Status", SMOKER_CODES)):
             if (~frame[column].cast(pl.String).is_in(list(labels))).any():
                 messages.append(f"{table}: {column} must be one of {list(labels)}")

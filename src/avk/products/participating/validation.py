@@ -13,7 +13,13 @@ import numpy as np
 import polars as pl
 
 from avk.inputs.policies import dates, numeric
-from avk.inputs.validation import Issue, MaturityRule, PolicyValidator
+from avk.inputs.validation import (
+    BookRule,
+    Issue,
+    MaturityRule,
+    PolicyValidator,
+    SingleValueRule,
+)
 from avk.model.data import Table
 from avk.products.participating import features
 from avk.products.participating.bindings import (
@@ -96,6 +102,9 @@ AMOUNT_COLUMNS = tuple(
     c for c in NUMBER_COLUMNS if c not in INTEGER_COLUMNS and c not in CODE_COLUMNS
 )
 
+# One Currency per run, checked over the whole book (`SingleValueRule`), never per batch.
+CURRENCY_REMEDY = "Split the book by Currency and value each currency in its own run"
+
 
 def named(table: str, rule: str, numbers: pl.Series) -> str:
     """`table: rule (n policy(ies): first five numbers ...)`."""
@@ -129,6 +138,10 @@ class ParticipatingPolicyValidator(PolicyValidator):
 
     def __init__(self, code: str = CODE) -> None:
         self.code = code
+
+    def book_rules(self) -> tuple[BookRule, ...]:
+        """One Currency per run, over the whole book rather than one validated batch."""
+        return (SingleValueRule(POLICY_TABLE, "Currency", CURRENCY_REMEDY),)
 
     def validate(self, frame: pl.DataFrame) -> list[Issue]:
         """Rules on the policy rows alone; dates against the run in `validate_at`."""
@@ -227,8 +240,6 @@ def policy_messages(frame: pl.DataFrame, code: str = CODE) -> list[str]:
         )
     if (frame["Product Code"].cast(pl.String) != code).any():
         messages.append(f"{table}: Product Code must be {code}")
-    if frame["Currency"].cast(pl.String).n_unique() != 1:
-        messages.append(f"{table}: a run holds a single Currency")
     for column, allowed in (
         ("Gender", tuple(GENDER_CODES)),
         ("Smoking Status", tuple(SMOKER_CODES)),

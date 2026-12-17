@@ -10,9 +10,9 @@ import numpy as np
 import numpy.typing as npt
 import polars as pl
 
-from avk.assumptions.context import AssumptionSpec
+from avk.assumptions.context import AssumptionContext, AssumptionSpec
 from avk.inputs.policies import ModelPointAdapter
-from avk.inputs.validation import PolicyValidator
+from avk.inputs.validation import Issue, PolicyValidator
 from avk.model.data import ScenarioSet, Table
 from avk.model.lang import Product
 from avk.outputs.grid_report import GridReport
@@ -168,6 +168,23 @@ class ProductFactory(ABC):
             for output, column, basis in schema.entries
             if column in sources
         }
+
+    def decrement_issues(
+        self,
+        contexts: Mapping[str, AssumptionContext],
+        points: pl.DataFrame,
+        parameters: Mapping[str, float | npt.NDArray[np.float64]],
+        months: int,
+    ) -> list[Issue]:
+        """Final decrement probabilities outside [0, 1] on any basis, after the basis margins
+        and the run parameters of one projection (a case's or a stress's shocks), checked
+        before that projection. The default declares no rule."""
+        return []
+
+    def runoff_issues(self, points: pl.DataFrame, months: int) -> list[Issue]:
+        """Policies whose required runoff (maturity and any settlement tail) extends past the
+        projection, as warnings for a research projection. The default declares no rule."""
+        return []
 
     def table_rules(self) -> Mapping[str, tuple[Any, ...]]:
         """Field rules (kind, allowed values, bounds, meaning) of keyed product tables, by
