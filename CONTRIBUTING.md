@@ -25,3 +25,12 @@ starts the workflow from the Actions tab. Run the complete suite locally before
 asking for review, and add a test that takes 3 s or more to `tests/heavy_tests.txt`.
 Add `-n auto --dist loadfile` to `uv run pytest` to spread the tests over your
 cores, as CI does; each worker then gets its share of the Numba threads.
+
+A change to the engine, the agent package or either front end also starts the cross-stack
+checks: the engine names and arguments the agents use, one small job carried into the agents'
+run store, the kernel baseline, and a fresh build of the front end that changed, which must
+equal the files the package ships. Run them with `uv run pytest tests/contract`, and from
+`agentic/` with `uv run pytest -c pyproject.toml --rootdir .. ../tests/contract`; after
+`npm --prefix studio run build`, run
+`python scripts/check_frontend.py src/avk/ui/studio/static`. The 100,000-policy regressions
+run monthly, or when a maintainer asks for them when starting the workflow.

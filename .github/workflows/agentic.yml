@@ -1,5 +1,6 @@
 name: Agent layer checks
 
+# The console's checks and build, and the contract with the engine, are in contract.yml.
 on:
   pull_request:
     paths:
@@ -59,15 +60,3 @@ jobs:
           uv run python scripts/evidence_report.py --check
           uv run python scripts/model_card.py --check
           uv run python scripts/cut_release.py --check
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "24"
-          cache: npm
-          cache-dependency-path: agentic/web/package-lock.json
-      - name: Check and build the console
-        working-directory: agentic/web
-        run: |
-          npm ci --no-audit --no-fund
-          npm run typecheck
-          npm test
-          npm run build
