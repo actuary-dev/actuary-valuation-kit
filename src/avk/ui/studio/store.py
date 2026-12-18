@@ -20,9 +20,12 @@ from typing import Any
 
 import yaml  # type: ignore[import-untyped]
 
+from avk import api
 from avk.runtime.progress import replace_file
 
-RUN_KEYS = ("Valuation_Date", "Run_Type", "Products_to_run")
+# What marks a file as a run file, in the spelling of either version.
+MARKS = ("Run_Type", "Products_to_run", "Products_To_Run")
+_MARKED = re.compile(rf"""["']?\b({"|".join(MARKS)})["']?\s*:""")
 
 
 def now() -> str:
@@ -51,12 +54,55 @@ def write_json(path: Path, data: Any) -> None:
     replace_file(temporary, path)
 
 
-def read_run_file(path: Path) -> dict[str, Any]:
-    text = path.read_text(encoding="utf-8-sig")
-    data = json.loads(text) if path.suffix.lower() == ".json" else yaml.safe_load(text)
-    if not isinstance(data, dict):
-        raise ValueError(f"{path.name} is not a run file")
-    return data
+def _is_run_file(path: Path) -> bool:
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeError):
+        return False
+    if not _MARKED.search(text):
+        return False
+    try:
+        data = json.loads(text) if path.suffix.lower() == ".json" else yaml.safe_load(text)
+    except (ValueError, yaml.YAMLError):
+        return True  # it names run settings but cannot be parsed
+    return isinstance(data, dict) and any(mark in data for mark in MARKS)
+
+
+def run_file_entry(path: Path, name: str) -> dict[str, Any] | None:
+    """One line of a workspace's run-file list, or None when the file is something else.
+
+    A run file that cannot be used is listed with its `problem`: a file that silently leaves
+    the list looks like a file that was never there."""
+    if not _is_run_file(path):
+        return None
+    entry: dict[str, Any] = {
+        "file": name,
+        "version": None,
+        "run_type": None,
+        "products": [],
+        "valuation_date": None,
+        "cases": False,
+        "roll_forward": False,
+        "problem": None,
+    }
+    try:
+        content = api.read_run_file_content(path)
+        data = content.settings
+        products = data.get("Products_to_run")
+        ifrs17 = data.get("IFRS17")
+        entry.update(
+            version=content.version,
+            run_type=data.get("Run_Type"),
+            products=products if isinstance(products, list) else [],
+            valuation_date=str(data["Valuation_Date"]) if "Valuation_Date" in data else None,
+            cases=bool(data.get("Cases")),
+            roll_forward=isinstance(ifrs17, dict) and bool(ifrs17.get("Roll_Forward")),
+        )
+        api.load_run_config(path)
+    except api.AvkError as error:
+        text = str(error).replace(str(path), path.name).replace(path.as_posix(), path.name)
+        entry["problem"] = " ".join(text.split())[:400]
+    return entry
 
 
 @dataclass
@@ -158,32 +204,21 @@ class Store:
 
     def run_files(self, workspace: Workspace) -> list[dict[str, Any]]:
         """Every JSON or YAML file in the workspace folder (top level and one level down)
-        that looks like a run file, with its headline settings."""
+        that is a run file of either version, with its headline settings."""
         found = []
         folder = workspace.path()
         candidates = sorted(
-            [*folder.glob("*.json"), *folder.glob("*.yaml"), *folder.glob("*.yml")]
-            + [*folder.glob("*/*.json"), *folder.glob("*/*.yaml")]
+            path
+            for level in ("*", "*/*")
+            for suffix in (".json", ".yaml", ".yml")
+            for path in folder.glob(level + suffix)
         )
         for path in candidates:
             if path.name.startswith(".") or "output" in path.parts[len(folder.parts) :]:
                 continue
-            try:
-                data = read_run_file(path)
-            except (OSError, ValueError, yaml.YAMLError):
-                continue
-            if not all(key in data for key in RUN_KEYS):
-                continue
-            found.append(
-                {
-                    "file": path.relative_to(folder).as_posix(),
-                    "run_type": data.get("Run_Type"),
-                    "products": data.get("Products_to_run"),
-                    "valuation_date": str(data.get("Valuation_Date")),
-                    "cases": bool(data.get("Cases")),
-                    "roll_forward": bool((data.get("IFRS17") or {}).get("Roll_Forward")),
-                }
-            )
+            entry = run_file_entry(path, path.relative_to(folder).as_posix())
+            if entry is not None:
+                found.append(entry)
         return found
 
     # Runs -------------------------------------------------------------------------------

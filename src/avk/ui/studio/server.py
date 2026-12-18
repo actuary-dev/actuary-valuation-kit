@@ -7,7 +7,6 @@ the studio printed (`avk.ui.studio.drafts`).
 """
 
 import argparse
-import copy
 import shutil
 import threading
 import time
@@ -25,9 +24,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from avk import api
 from avk.ui.studio import drafts, movers, operations, results
-from avk.ui.studio.compose import ComposeError, Setup, base_path, compose
+from avk.ui.studio.compose import ComposeError, Setup, base_path, compose, valuation_basis
 from avk.ui.studio.jobs import Job, JobManager
-from avk.ui.studio.store import RunMeta, Store, now, read_json, read_run_file, write_json
+from avk.ui.studio.store import RunMeta, Store, now, read_json, write_json
 
 STATIC = Path(__file__).parent / "static"
 EDITABLE_ROWS = 20_000
@@ -221,6 +220,8 @@ def create_app(
             "path": str(description.path),
             "settings": description.settings,
             "raw": description.raw,
+            "version": description.version,
+            "declared": description.declared,
             "inputs": [asdict(item) for item in description.inputs],
             "scenarios": asdict(description.scenarios) if description.scenarios else None,
             "products": list(description.products),
@@ -250,7 +251,36 @@ def create_app(
             filters=list(zip(column or [], value or [], strict=False)),
         )
         data["editable"] = frame.height <= EDITABLE_ROWS
+        data["identifier"] = api.identifier_column(frame.columns)
         return data
+
+    @app.get("/api/workspaces/{workspace_id}/policy-ids")
+    def policy_ids(
+        workspace_id: str,
+        file: str,
+        name: str,
+        q: str = "",
+        column: Annotated[list[str] | None, Query()] = None,
+        value: Annotated[list[str] | None, Query()] = None,
+        sample: int | None = Query(None, gt=0),
+    ) -> dict[str, Any]:
+        """The identifiers of every row a search and filters keep, over the whole table.
+
+        With `sample`, the first rows only; the answer says so and gives the full count."""
+        frame = cache.get(config_path(workspace_id, file), name)
+        identifier = api.identifier_column(frame.columns)
+        if identifier is None:
+            raise HTTPException(422, f"{name} has no policy identifier column")
+        rows = results.matching(frame.lazy(), q, list(zip(column or [], value or [], strict=False)))
+        found = rows.select(pl.col(identifier).cast(pl.String)).collect().to_series()
+        ids = found if sample is None else found.head(sample)
+        return {
+            "identifier": identifier,
+            "total": frame.height,
+            "matched": found.len(),
+            "ids": ids.to_list(),
+            "sample": ids.len() < found.len(),
+        }
 
     @app.get("/api/workspaces/{workspace_id}/policy-summary")
     def policy_summary(workspace_id: str, file: str, name: str) -> dict[str, Any]:
@@ -566,13 +596,9 @@ def create_app(
         run_output: str | None = str(run_dir / "output")
         note = "Reconciled with this run's seriatim results"
         if meta.run_type not in ("Valuation", "Sensitivities"):
-            data = copy.deepcopy(read_run_file(config))
-            data["Run_Type"] = "Valuation"
-            for key in ("IFRS17", "Stress_Set", "Cases", "Scenario_Summary"):
-                data.pop(key, None)
-            data["Output_path"] = str(folder / "unused-output")
+            basis = valuation_basis(config, folder / "unused-output")
             config = folder / "valuation-basis.json"
-            write_json(config, data)
+            write_json(config, basis)
             run_output = None
             note = (
                 f"The projection of this {meta.run_type} run's inputs on the valuation basis; "

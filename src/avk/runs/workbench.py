@@ -20,7 +20,7 @@ from avk.model.compiler import bound
 from avk.products.registry import ProductFactory, ProductRegistry
 from avk.runs.compile import product_ir
 from avk.runs.config import RUN_TYPES, RunConfig, load_run_config
-from avk.runs.run_file import VERSION_KEY, normalize, read_run_file, v2_key
+from avk.runs.run_file import VERSION_KEY, normalize, read_run_file, v1_key, v2_key
 from avk.runtime.errors import ConfigError, InputError
 
 CATEGORIES = (
@@ -275,6 +275,11 @@ class RunFileContent:
 
     version: int
     settings: dict[str, Any]  # only the keys the file holds: no defaults, paths as written
+
+    @staticmethod
+    def name_of(key: str) -> str:
+        """The internal name of a setting given in either version's spelling."""
+        return v1_key(key)
 
 
 def read_run_file_content(path: str | Path) -> RunFileContent:

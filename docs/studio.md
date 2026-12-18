@@ -25,15 +25,45 @@ uv sync --extra ui
 uv run avk-studio
 ```
 
-From a wheel, install `actuary-valuation-kit[ui]` and run `avk-studio`. The studio opens
-`http://127.0.0.1:8765/` in your browser. It listens on 127.0.0.1 only: it reads and writes
-local files and is meant for one person on their own machine.
+From a wheel, install `actuary-valuation-kit[ui]` and run `avk-studio`. The studio opens in your
+browser. It listens on 127.0.0.1 only: it reads and writes local files and is meant for one
+person on their own machine.
+
+Other accounts on a shared machine can reach 127.0.0.1 too. The link the studio opens and prints
+therefore carries a key, and the studio answers only a browser that has used that link. A
+bookmark of the plain address works until that browser is closed. The key is kept in
+`HOME/access.key`; delete the file and restart to issue a new one.
 
 | Option | Meaning |
 |---|---|
 | `--home FOLDER` | Where workspaces, runs, demo books and audit workbooks are kept (default `~/avk-studio`). Keep it outside synced folders. |
 | `--port N` | The port (default 8765). |
-| `--no-browser` | Do not open a browser. |
+| `--no-browser` | Do not open a browser. Open the printed link yourself. |
+| `--idle-minutes N` | Delete unsaved changes after this long without use (default 480). |
+
+## Run files
+
+Studio reads [both run-file versions](run-files.md), as JSON or YAML, in the linked folder and one
+level below it. A changed run keeps the version of the file it started from. A run file that
+cannot be used stays in the list with the reason, for example a setting given twice.
+
+Policies are selected by the identifier column of each table: `Policy ID` for credit life,
+`Policy Number` elsewhere. Identifiers are compared as written, so `0001` and `1` are two
+policies. **Select every match** covers the whole book, not the rows on screen. A shorter
+selection is labelled as a sample with the full count beside it.
+
+## Unsaved changes
+
+Changes you have not run yet are kept in `HOME/drafts`, not in the browser. Only your account can
+read that folder. They belong to the open browser session:
+
+- a page reload or a restart of the studio keeps them;
+- closing the browser, **End session**, or eight hours without use removes them;
+- another browser or account does not see them.
+
+A run keeps its own copy of its changes, so a finished run can always be reopened with **Edit and
+rerun**. If the studio stops answering, the page says so, shows when it last heard from it and
+keeps your changes on screen. They are saved when the studio answers again.
 
 ## Screens
 

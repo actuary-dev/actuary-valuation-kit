@@ -1,6 +1,8 @@
 """Compose a run folder from a workspace run file and the studio's edits.
 
-The composed `run.json` is an ordinary run file: edited tables are written as new files
+The composed `run.json` is an ordinary run file of the version its base file has. Between
+reading and writing, settings are keyed by the engine's internal (version 1) names, so the
+screens and this module never meet two spellings. Edited tables are written as new files
 and replace their logical names under `Inputs.Replace`, settings are written as run-file
 keys, and every relative path is made absolute so the run does not depend on where its file
 lives. `changes.json` lists every difference from the base run file for the audit trail.
@@ -15,10 +17,21 @@ from typing import Any
 import polars as pl
 from pydantic import BaseModel, ConfigDict, Field
 
-from avk.api import InputError, describe_run, read_input
-from avk.ui.studio.store import Store, read_run_file, write_json
+from avk.api import (
+    InputError,
+    RunFileContent,
+    describe_run,
+    identifier_column,
+    read_input,
+    read_run_file_content,
+    spell_run_file,
+)
+from avk.ui.studio.store import Store, write_json
 
-MANAGED = frozenset({"Output_path", "Inputs", "root_folder", "Stream_Parquet_Path"})
+MANAGED = frozenset(
+    {"Version", "Output_path", "Inputs", "root_folder", "Stream_Parquet_Path", "Scope_Digest"}
+)
+NAMED = 5  # identifiers listed in a message
 PATH_SUFFIXES = (".csv", ".parquet", ".yaml", ".yml", ".json", ".txt")
 
 
@@ -115,9 +128,22 @@ def frame_from_edit(edit: TableEdit, like: pl.DataFrame | None, label: str) -> p
                 series = series.cast(dtype)
             columns[name] = series
         elif dtype is not None:
-            columns[name] = pl.Series(
+            typed = pl.Series(
                 name, [None if value is None else str(value) for value in values], dtype=pl.String
-            ).cast(dtype, strict=False)
+            )
+            if dtype == pl.Date:
+                columns[name] = typed.str.to_date(strict=False)
+            elif isinstance(dtype, pl.Datetime):
+                columns[name] = typed.str.to_datetime(strict=False).cast(dtype)
+            else:
+                columns[name] = typed.cast(dtype, strict=False)
+            # A value the column's type cannot hold is an error, never a silent blank.
+            lost = (columns[name].is_null() & typed.is_not_null()).arg_max()
+            if columns[name].null_count() > typed.null_count() and lost is not None:
+                raise ComposeError(
+                    f"{label}: column {name!r} row {lost + 1}: {typed[lost]!r} is not a "
+                    f"{str(dtype).lower()}"
+                )
         else:
             columns[name] = pl.Series(name, values, strict=False)
     return pl.DataFrame(columns)
@@ -152,6 +178,38 @@ def _cell_changes(before: pl.DataFrame, after: pl.DataFrame) -> str:
     return f"{changed} of {before.height * before.width} cells changed"
 
 
+def internal_settings(settings: dict[str, Any]) -> dict[str, Any]:
+    """Changed settings under the internal names, whichever version's spelling they use."""
+    result: dict[str, Any] = {}
+    for key, value in settings.items():
+        name = RunFileContent.name_of(key)
+        if name in result and result[name] != value:
+            raise ComposeError(f"{key} and {name} are one setting with two values; give it once")
+        if name in MANAGED:
+            raise ComposeError(f"{key} is managed by the studio")
+        result[name] = value
+    return result
+
+
+def valuation_basis(config: Path, output: Path) -> dict[str, Any]:
+    """The run file at `config` as a plain Valuation of the same inputs, for an audit
+    workbook of a run type the workbook does not cover."""
+    content = read_run_file_content(config)
+    data = copy.deepcopy(content.settings)
+    data["Run_Type"] = "Valuation"
+    for key in (
+        "IFRS17",
+        "Stress_Set",
+        "Cases",
+        "Scenario_Summary",
+        "Technical_Provisions",
+        "Scope_Digest",
+    ):
+        data.pop(key, None)
+    data["Output_path"] = str(output)
+    return spell_run_file(data, content.version)
+
+
 def _short(value: Any) -> str:
     text = json.dumps(value, default=str)
     return text if len(text) <= 80 else text[:77] + "..."
@@ -161,14 +219,13 @@ def compose(
     store: Store, setup: Setup, run_dir: Path
 ) -> tuple[dict[str, Any], list[dict[str, str]]]:
     """Write `run.json`, `setup.json` and `changes.json` into `run_dir`; return the run
-    file's content and the list of changes."""
+    file's settings under the internal names and the list of changes."""
     path = base_path(store, setup)
-    raw = read_run_file(path)
-    data: dict[str, Any] = _absolutize(copy.deepcopy(raw), path.parent)
+    content = read_run_file_content(path)
+    data: dict[str, Any] = _absolutize(copy.deepcopy(content.settings), path.parent)
+    data.pop("Scope_Digest", None)  # a pin of the base file does not cover an edited copy
     changes: list[dict[str, str]] = []
-    for key, value in setup.settings.items():
-        if key in MANAGED:
-            raise ComposeError(f"{key} is managed by the studio")
+    for key, value in internal_settings(setup.settings).items():
         before = data.get(key)
         if value is None:
             data.pop(key, None)
@@ -259,22 +316,22 @@ def compose(
         if not wanted:
             raise ComposeError("choose at least one policy, or run the whole book")
         subset = 0
+        missing = set(wanted)
         for info in description.inputs:
             if info.category != "Model points" or not info.products:
                 continue
             held = edited.get(info.name)
             frame = held if held is not None else read_input(path, info.name)
-            policy_key = next(
-                (c for c in frame.columns if c.replace(" ", "_").lower() == "policy_number"),
-                None,
-            )
+            policy_key = identifier_column(frame.columns)
             if policy_key is None:
                 continue
             before_rows = frame.height
+            # Identifiers are text: policy 0001 is not policy 1.
             frame = frame.filter(pl.col(policy_key).cast(pl.String).is_in(wanted))
             edited[info.name] = frame
             if info.name.startswith("policies_"):
                 subset = max(subset, frame.height)
+                missing.difference_update(frame[policy_key].cast(pl.String))
             changes.append(
                 {
                     "kind": "policies",
@@ -284,6 +341,17 @@ def compose(
             )
         if subset == 0:
             raise ComposeError("none of the selected policies is in the run's policy data")
+        if missing:
+            absent = [policy for policy in dict.fromkeys(wanted) if policy in missing]
+            named = ", ".join(absent[:NAMED])
+            more = f" and {len(absent) - NAMED} more" if len(absent) > NAMED else ""
+            changes.append(
+                {
+                    "kind": "policies",
+                    "name": "not found",
+                    "detail": f"{len(absent)} selected policies are not in the book: {named}{more}",
+                }
+            )
 
     for name, frame in edited.items():
         install(name, frame)
@@ -310,7 +378,7 @@ def compose(
         inputs = {**inputs, "Replace": replace}
         data["Inputs"] = inputs
     data["Output_path"] = str(run_dir / "output")
-    write_json(run_dir / "run.json", data)
+    write_json(run_dir / "run.json", spell_run_file(data, content.version))
     write_json(run_dir / "setup.json", setup.model_dump())
     write_json(run_dir / "changes.json", changes)
     return data, changes
