@@ -11,6 +11,7 @@ RULES: Mapping[str, str] = MappingProxyType(
     {
         "policy.empty": "The policy table has no rows",
         "policy.missing_column": "A required column is absent",
+        "policy.repeated_column": "Two columns have the same name once spaces are trimmed",
         "policy.missing_id": "A row has no policy number",
         "policy.duplicate_id": "A policy number appears on more than one row",
         "policy.matured": "The policy ended before the valuation date",
@@ -24,6 +25,9 @@ RULES: Mapping[str, str] = MappingProxyType(
         "value.out_of_range": "The number lies outside its accepted range",
         "value.not_accepted": "The code or label is not in the accepted list",
         "value.unparseable_date": "The date cannot be read",
+        "value.ambiguous_date": "The day and month of the dates could be read either way round",
+        "value.defaulted": "A blank was read as the documented default",
+        "value.rounded": "The engine uses a rounded form of the value",
         "value.zero": "A zero amount was accepted; confirm that it is intended",
         "fields.payment_term": "The premium payment term disagrees with the policy term",
         "fields.single_premium": "Frequency and payment term disagree on a single premium",

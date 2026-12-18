@@ -6,6 +6,7 @@ capital by independent discounting.
 """
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -16,6 +17,7 @@ from avk.api import ConfigError, check, run
 from avk.demo.generate import generate
 from avk.runs.capital_settings import discount_curve
 from avk.runs.config import RunConfig
+from avk.runs.technical_provisions import check_provisions
 
 CURVE = "reference_forward"
 SETTINGS = {
@@ -149,3 +151,87 @@ def test_settings_are_checked(book):
     cfg = json.loads((book / "capital.json").read_text())
     with pytest.raises(ValueError, match="TechnicalProvisions requires Technical_Provisions"):
         RunConfig.model_validate({**cfg, "Technical_Provisions": SETTINGS})
+
+
+# Settings and groups are checked before any projection -----------------------------------
+
+
+def _checked(report) -> ConfigError:
+    with pytest.raises(ConfigError) as caught:
+        check_provisions(report)
+    return caught.value
+
+
+@pytest.fixture(scope="module")
+def checked(book):
+    """A passed check of the provisions run file, changed by each test through its config."""
+    return check(provisions_config(book, "tp-gate"))
+
+
+def _with(report, **settings):
+    raw = {key: value for key, value in {**SETTINGS, **settings}.items() if value is not ...}
+    config = report.config.model_copy(update={"technical_provisions": raw})
+    return replace(report, config=config)
+
+
+def test_every_wrong_setting_is_reported_at_once(checked):
+    error = _checked(_with(checked, Currency=" ", Basis_Version=7, Capital_Pooling="all"))
+    assert str(error).splitlines() == [
+        "Technical_Provisions.Basis_Version must be nonempty text",
+        "Technical_Provisions.Currency must be nonempty text",
+        "Technical_Provisions.Capital_Pooling must be group or pooled",
+    ]
+    assert [item.column for item in error.findings] == [
+        "Technical_Provisions.Basis_Version",
+        "Technical_Provisions.Currency",
+        "Technical_Provisions.Capital_Pooling",
+    ]
+    assert {item.code for item in error.findings} == {"provisions.settings"}
+    assert error.findings[2].accepted == "group or pooled"
+
+
+def test_missing_and_unknown_settings_name_the_remedy(checked):
+    error = _checked(_with(checked, Currency=..., Curency="INR"))
+    assert str(error).startswith("Technical_Provisions requires ['Basis_Version', 'Currency'")
+    [finding] = error.findings
+    assert finding.action == "Add Currency. Remove Curency"
+
+
+def test_a_wrong_group_field_lists_the_policy_columns(checked):
+    error = _checked(_with(checked, Group_Field="Not a field"))
+    assert str(error) == "Technical_Provisions.Group_Field: no policy column Not a field"
+    [finding] = error.findings
+    assert (finding.code, finding.product) == ("provisions.group", "TERM")
+    assert "IFRS_Profitability" in finding.action
+
+
+def test_policies_without_a_group_are_counted_and_located(checked):
+    frame = checked.points.frame.with_columns(
+        pl.when(pl.int_range(pl.len()).is_in([4, 9]))
+        .then(pl.lit(" "))
+        .otherwise(pl.col("IFRS_Profitability"))
+        .alias("IFRS_Profitability")
+    )
+    report = replace(checked, points=replace(checked.points, frame=frame))
+    error = _checked(report)
+    assert str(error) == "Technical_Provisions: every policy needs a group"
+    [finding] = error.findings
+    assert (finding.count, finding.total, finding.row) == (2, 300, 5)
+    assert [item.policy_id for item in finding.sample] == ["DEMO4", "DEMO9"]
+
+
+def test_capital_settings_and_products_are_checked(checked):
+    assert "requires Stress_Set Correlation" in str(
+        _checked(replace(checked, capital_settings=None))
+    )
+    modules = replace(checked.capital_settings, modules=(("m", "max", ("lapse",)),))
+    assert "does not support stress modules" in str(
+        _checked(replace(checked, capital_settings=modules))
+    )
+    error = _checked(_with(checked, Current_Curve="ifrs_current"))
+    assert "must equal Technical_Provisions.Current_Curve" in str(error)
+    assert error.findings[0].accepted == CURVE
+    linked = checked.config.model_copy(update={"products_to_run": ("UNIT_LINKED",)})
+    error = _checked(replace(checked, config=linked))
+    assert "does not measure UNIT_LINKED; eligible products: TERM" in str(error)
+    assert error.findings[0].code == "capability.unsupported"
