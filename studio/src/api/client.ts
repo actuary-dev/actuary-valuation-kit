@@ -1,10 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
+import { useConnection } from "@/store/connection";
 import type {
   ColumnSummary,
   Description,
   Health,
   Job,
   PolicyComparison,
+  PolicyIds,
   RunPair,
   ProductInfo,
   RunDetail,
@@ -39,13 +41,34 @@ function detail(body: unknown): string {
   return "Request failed";
 }
 
+/** No answer at all, as opposed to a refusal: the request may be repeated later. */
+export const OFFLINE = 0;
+
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(path, {
-    ...init,
-    headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
-  });
-  const text = await response.text();
-  const body = text ? JSON.parse(text) : null;
+  const connection = useConnection.getState();
+  let response: Response;
+  let text: string;
+  try {
+    response = await fetch(path, {
+      ...init,
+      headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
+    });
+    text = await response.text();
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    connection.silent();
+    throw new ApiError("The studio is not answering.", OFFLINE);
+  }
+  let body: unknown = null;
+  try {
+    body = text ? JSON.parse(text) : null;
+  } catch {
+    // Only a proxy in front of a stopped studio answers without JSON.
+    connection.silent();
+    throw new ApiError("The studio is not answering.", OFFLINE);
+  }
+  if (response.status === 401) connection.locked();
+  else connection.answered();
   if (!response.ok) throw new ApiError(detail(body), response.status);
   return body as T;
 }
@@ -140,6 +163,19 @@ export const useAnalysisFile = (workspace: string | null, path: string | null) =
     enabled: !!workspace && !!path,
     staleTime: 30_000,
   });
+
+/** Every policy a search and filters keep, over the whole table; with `sample`, the first ones. */
+export const matchingPolicies = (workspace: string, file: string, name: string, query: TableQuery, sample?: number) =>
+  request<PolicyIds>(
+    `/api/workspaces/${workspace}/policy-ids${qs({
+      file,
+      name,
+      q: query.q,
+      column: query.filters?.map((f) => f[0]),
+      value: query.filters?.map((f) => f[1]),
+      sample,
+    })}`,
+  );
 
 const active = (status?: string) => status === "queued" || status === "running";
 

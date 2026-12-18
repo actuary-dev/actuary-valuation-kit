@@ -112,9 +112,9 @@ export function NumberInput({ value, onChange, edited, step, min, max, className
   );
 }
 
-export function Select({ value, onChange, options, className, edited, disabled }: { value: string; onChange: (value: string) => void; options: (string | [string, string])[]; className?: string; edited?: boolean; disabled?: boolean }) {
+export function Select({ value, onChange, options, className, edited, disabled, label }: { label?: string; value: string; onChange: (value: string) => void; options: (string | [string, string])[]; className?: string; edited?: boolean; disabled?: boolean }) {
   return (
-    <select value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)} className={cn(inputClass, "pr-8", edited && "border-edit-border bg-edit", className)}>
+    <select aria-label={label} value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)} className={cn(inputClass, "pr-8", edited && "border-edit-border bg-edit", className)}>
       {options.map((option) => {
         const [key, label] = Array.isArray(option) ? option : [option, option];
         return (

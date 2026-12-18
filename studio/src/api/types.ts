@@ -72,11 +72,14 @@ export interface Workspace {
 
 export interface RunFileInfo {
   file: string;
-  run_type: string;
+  version: 1 | 2 | null;
+  run_type: string | null;
   products: string[];
-  valuation_date: string;
+  valuation_date: string | null;
   cases: boolean;
   roll_forward: boolean;
+  /** Why the file cannot be used, or null. */
+  problem: string | null;
 }
 
 export interface InputInfo {
@@ -93,6 +96,9 @@ export interface Description {
   path: string;
   settings: Record<string, unknown>;
   raw: Record<string, unknown>;
+  version: 1 | 2;
+  /** The file's own keys under one set of names, whichever version it is written in. */
+  declared: Record<string, unknown>;
   inputs: InputInfo[];
   scenarios: InputInfo | null;
   products: string[];
@@ -109,6 +115,34 @@ export interface TablePage {
   rows: Cell[][];
   editable?: boolean;
   path?: string;
+  /** The policy identifier column, as the table spells it. */
+  identifier?: string | null;
+}
+
+export interface PolicyIds {
+  identifier: string;
+  total: number;
+  matched: number;
+  ids: string[];
+  /** True when `ids` holds only the first of the matches. */
+  sample: boolean;
+}
+
+export interface SessionInfo {
+  id: string;
+  state: "new" | "active" | "ended";
+  expires_at: string;
+  idle_minutes: number;
+  private: boolean;
+  time: string;
+  drafts: { workspace: string; run_file: string; revision: number; updated: string }[];
+}
+
+export interface DraftAnswer<T> {
+  draft: T | null;
+  revision: number;
+  updated: string | null;
+  expires_at: string;
 }
 
 export interface ColumnSummary {

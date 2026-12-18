@@ -9,7 +9,9 @@ import { ResultsScreen } from "@/features/Results";
 import { SetupScreen } from "@/features/Setup";
 import { WorkspaceScreen } from "@/features/Workspace";
 import { useScreen } from "@/shell/router";
+import { Locked, SessionBar, useDraftSync } from "@/shell/SessionBar";
 import { Sidebar, TopBar } from "@/shell/Shell";
+import { useConnection } from "@/store/connection";
 
 const SCREENS = {
   workspace: WorkspaceScreen,
@@ -26,12 +28,16 @@ const SCREENS = {
 export function App() {
   const screen = useScreen();
   const Screen = SCREENS[screen];
+  const locked = useConnection((s) => s.state === "locked");
+  useDraftSync();
+  if (locked) return <Locked />;
   return (
     <Tooltip.Provider>
       <div className="flex h-full">
         <Sidebar />
         <div className="flex min-w-0 flex-1 flex-col">
           <TopBar />
+          <SessionBar />
           <main className="paper scroll-thin min-h-0 flex-1 overflow-auto p-4 lg:p-6">
             <div key={screen} className="rise mx-auto max-w-[1680px]">
               <Screen />

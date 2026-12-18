@@ -1,7 +1,7 @@
 import { FileSpreadsheet, Filter, X } from "lucide-react";
 import { useState } from "react";
-import { request, qs, useInputTable, usePolicySummary } from "@/api/client";
-import type { TablePage } from "@/api/types";
+import { matchingPolicies, useInputTable, usePolicySummary } from "@/api/client";
+import type { PolicyIds } from "@/api/types";
 import { DataGrid, initialGrid, type GridState } from "@/components/DataGrid";
 import { Button, Chip, Notice, PageHeader, Segmented, Spinner, Stat } from "@/components/ui";
 import { useRunSetup } from "@/hooks/useRunSetup";
@@ -28,7 +28,11 @@ function PoliciesBody() {
   const [filters, setFilters] = useState<[string, string][]>([]);
   const page = useInputTable(s.workspace, s.runFile, name, { ...grid, filters });
   const summary = usePolicySummary(s.workspace, s.runFile, name);
-  const keyColumn = page.data?.columns.find((c) => c.replace(/ /g, "_").toLowerCase() === "policy_number");
+  const keyColumn = page.data?.identifier ?? undefined;
+  const matches = page.data?.total ?? 0;
+  const [picked, setPicked] = useState<PolicyIds | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
   const selected = new Set(s.draft.selected);
 
   const toggle = (key: string, rows?: string[]) =>
@@ -43,13 +47,20 @@ function PoliciesBody() {
       return { ...d, selected: Array.from(next) };
     });
 
-  const selectMatching = async (limit: number) => {
-    if (!name || !keyColumn) return;
-    const data = await request<TablePage>(
-      `/api/workspaces/${s.workspace}/table${qs({ file: s.runFile, name, limit, q: grid.q, sort: grid.sort, desc: grid.desc, column: filters.map((f) => f[0]), value: filters.map((f) => f[1]) })}`,
-    );
-    const index = data.columns.indexOf(keyColumn);
-    s.updateDraft((d) => ({ ...d, selected: Array.from(new Set([...d.selected, ...data.rows.map((r) => String(r[index]))])) }));
+  // The server matches over the whole table: the rows on screen are only one page of it.
+  const selectMatching = async (sample?: number) => {
+    if (!name || !s.workspace || !s.runFile) return;
+    setProblem(null);
+    setPicking(true);
+    try {
+      const found = await matchingPolicies(s.workspace, s.runFile, name, { q: grid.q, filters }, sample);
+      s.updateDraft((d) => ({ ...d, selected: Array.from(new Set([...d.selected, ...found.ids])) }));
+      setPicked(found);
+    } catch (error) {
+      setProblem((error as Error).message);
+    } finally {
+      setPicking(false);
+    }
   };
 
   if (!name) return <Notice tone="warn">The run has no policy table.</Notice>;
@@ -82,6 +93,7 @@ function PoliciesBody() {
                   return (
                     <button
                       key={String(value)}
+                      aria-pressed={on}
                       onClick={() => {
                         setGrid({ ...grid, offset: 0 });
                         setFilters(on ? filters.filter(([fc, fv]) => !(fc === c.name && fv === value)) : [...filters.filter(([fc]) => fc !== c.name), [c.name, String(value)]]);
@@ -98,14 +110,17 @@ function PoliciesBody() {
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2">
-        <span className="type-small font-medium">{selected.size} selected</span>
-        <Button size="sm" onClick={() => selectMatching(AUDIT_LIMIT)} disabled={!keyColumn}>
-          Select first {AUDIT_LIMIT} shown
+        <span role="status" className="type-small font-medium">
+          {selected.size.toLocaleString()} selected
+          {picked?.sample && <span className="font-normal text-text-2"> · includes a sample of {picked.ids.length.toLocaleString()} from {picked.matched.toLocaleString()} matches</span>}
+        </span>
+        <Button size="sm" busy={picking} onClick={() => selectMatching()} disabled={!keyColumn || !matches}>
+          Select every match ({matches.toLocaleString()})
         </Button>
-        <Button size="sm" onClick={() => selectMatching(20000)} disabled={!keyColumn}>
-          Select all shown
+        <Button size="sm" busy={picking} onClick={() => selectMatching(AUDIT_LIMIT)} disabled={!keyColumn || matches <= AUDIT_LIMIT} title="For an audit workbook: the first matches in file order, not a random sample">
+          Select a sample of {AUDIT_LIMIT}
         </Button>
-        <Button size="sm" variant="ghost" icon={<X size={13} />} disabled={!selected.size} onClick={() => s.updateDraft((d) => ({ ...d, selected: [] }))}>
+        <Button size="sm" variant="ghost" icon={<X size={13} />} disabled={!selected.size} onClick={() => { setPicked(null); s.updateDraft((d) => ({ ...d, selected: [] })); }}>
           Clear
         </Button>
         <span className="mx-2 h-5 w-px bg-border" />
@@ -115,13 +130,15 @@ function PoliciesBody() {
         </Button>
         {selected.size > AUDIT_LIMIT && <Chip status="stopped">audit uses at most {AUDIT_LIMIT}</Chip>}
       </div>
+      {problem && <Notice tone="error">{problem}</Notice>}
+      {page.data && !keyColumn && <Notice tone="warn">{name} has no policy identifier column, so its rows cannot be selected.</Notice>}
       {filters.length > 0 && (
         <div className="flex items-center gap-2">
           <Filter size={14} className="text-text-3" />
           {filters.map(([c, v]) => (
             <Chip key={c}>
               {c} = {v}
-              <button onClick={() => setFilters(filters.filter(([fc]) => fc !== c))} aria-label="Remove filter">
+              <button onClick={() => setFilters(filters.filter(([fc]) => fc !== c))} aria-label={`Remove filter ${c} = ${v}`}>
                 <X size={11} />
               </button>
             </Chip>

@@ -4,8 +4,10 @@ import { useEffect, useState, type ReactNode } from "react";
 import { startCheck, startRun, useDescription, useHealth, useJob, useRunFiles, useRuns, useWorkspaces } from "@/api/client";
 import { Button, Chip, Dialog, Empty, Notice, Select, Spinner } from "@/components/ui";
 import { cn, fmtSeconds } from "@/lib/format";
-import { draftChanges, toSetup, useDraft, useStudio } from "@/store/studio";
+import { useConnection } from "@/store/connection";
+import { draftChanges, toSetup, useDraft, useSaved, useStudio } from "@/store/studio";
 import { GROUPS, navigate, SCREENS, useScreen } from "./router";
+import { EndSession, SaveState } from "./SessionBar";
 
 /** The studio's mark: a run-off curve stepping down through projection months, with the
  * valuation date as a saffron point. */
@@ -82,6 +84,7 @@ export function Sidebar() {
         <div className="truncate font-mono text-[11px] text-rail-text/80" title={health.data?.home}>
           {health.data?.home}
         </div>
+        <EndSession />
       </div>
     </aside>
   );
@@ -103,10 +106,8 @@ export function TopBar() {
   }, [theme]);
 
   useEffect(() => {
-    if (workspace && files.data && !runFile && files.data.run_files.length) {
-      const preferred = files.data.run_files.find((f) => f.file === "valuation.json") ?? files.data.run_files[0];
-      setRunFile(preferred.file);
-    }
+    const usable = files.data?.run_files.filter((f) => !f.problem) ?? [];
+    if (workspace && !runFile && usable.length) setRunFile((usable.find((f) => f.file === "valuation.json") ?? usable[0]).file);
   }, [workspace, files.data, runFile, setRunFile]);
 
   const run = useMutation({
@@ -128,13 +129,16 @@ export function TopBar() {
     onError: (e: Error) => setError(e.message),
   });
 
-  const ready = !!workspace && !!runFile && !description.isError;
+  const online = useConnection((s) => s.state === "online");
+  const loaded = useSaved();
+  const ready = online && !!workspace && !!runFile && !description.isError && !!loaded && loaded.state !== "loading" && loaded.state !== "conflict";
   return (
     <header className="flex min-h-[var(--topbar-height)] shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-border bg-surface/90 px-4 py-2.5 backdrop-blur lg:px-6">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <span className="type-overline hidden text-text-3 xl:inline">Working on</span>
         <Select
           className="w-44 xl:w-52"
+          label="Workspace"
           value={workspace ?? ""}
           onChange={(value) => setWorkspace(value || null)}
           options={[["", "Choose a workspace…"], ...(workspaces.data?.workspaces ?? []).map((w): [string, string] => [w.id, w.name])]}
@@ -145,7 +149,8 @@ export function TopBar() {
           value={runFile ?? ""}
           disabled={!workspace}
           onChange={(value) => setRunFile(value || null)}
-          options={[["", "Run file…"], ...(files.data?.run_files ?? []).map((f): [string, string] => [f.file, `${f.file} · ${f.run_type}`])]}
+          label="Run file"
+          options={[["", "Run file…"], ...(files.data?.run_files ?? []).filter((f) => !f.problem || f.file === runFile).map((f): [string, string] => [f.file, `${f.file} · ${f.run_type}`])]}
         />
       </div>
       {changes > 0 && (
@@ -154,6 +159,7 @@ export function TopBar() {
           <Button variant="ghost" size="sm" icon={<RotateCcw size={13} />} onClick={() => confirm("Discard every change to this run file?") && resetDraft()}>
             Discard
           </Button>
+          <SaveState />
         </div>
       )}
       <div className="ml-auto flex items-center gap-2">
@@ -213,7 +219,9 @@ function CheckDialog({ job, onClose }: { job: string | null; onClose: () => void
 
 export function NeedRunFile({ children }: { children: ReactNode }) {
   const { workspace, runFile } = useStudio();
-  if (workspace && runFile) return <>{children}</>;
+  const saved = useSaved();
+  // An edit made before the stored changes arrive would replace them.
+  if (workspace && runFile) return saved && saved.state !== "loading" ? <>{children}</> : <Spinner label="Loading your changes" />;
   return (
     <div className="mx-auto max-w-xl pt-10">
       <div className="rounded-2xl border border-border bg-surface shadow-[var(--shadow-1)]">

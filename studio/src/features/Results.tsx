@@ -9,7 +9,8 @@ import { Button, Card, Chip, Empty, Input, Notice, PageHeader, Segmented, Select
 import { cn, columnLabel, fmtBytes, fmtCompact, fmtNumber, fmtPct, fmtSeconds, fmtTime, titleCase } from "@/lib/format";
 import { commonPaths, projection, statisticLabel } from "@/lib/reporting";
 import { navigate } from "@/shell/router";
-import { fromSetup, useStudio } from "@/store/studio";
+import { loadDraft as loadStored } from "@/store/drafts";
+import { draftChanges, draftKey, fromSetup, useStudio } from "@/store/studio";
 
 export function ResultsScreen() {
   const { openRun, setOpenRun, workspace } = useStudio();
@@ -104,7 +105,12 @@ function RunView({ id }: { id: string }) {
             <Button
               icon={<Copy size={14} />}
               title="Open this run's setup in the editor to change it and run again"
-              onClick={() => {
+              onClick={async () => {
+                const key = draftKey(run.workspace, run.run_file);
+                await loadStored(key).catch(() => undefined);
+                const held = useStudio.getState().drafts[key];
+                const changes = held ? draftChanges(held) : 0;
+                if (changes && !confirm(`Replace your ${changes} unsaved change${changes === 1 ? "" : "s"} to ${run.run_file} with this run's setup?`)) return;
                 loadDraft(run.workspace, run.run_file, fromSetup(detail.data!.setup));
                 navigate("setup");
               }}
