@@ -56,6 +56,9 @@ class ProductLayout:
     slices: tuple[tuple[str, int], ...]  # kernel column label and step per slice
     scenarios: tuple[str, ...]  # scenario (path) IDs in path order
     unsupported: str | None = None  # why this request cannot be sharded, if it cannot
+    # Paths a worker projects together (None: the shard's whole range). It changes no number
+    # and never enters a plan or a contribution.
+    path_tile: int | None = None
 
     @property
     def blocks(self) -> int:

@@ -245,7 +245,13 @@ def _end(
     return job.status()
 
 
-def _run_attempt(job: Job, record: JobFile, attempt: Attempt, progress: Progress) -> JobStatus:
+def _run_attempt(
+    job: Job,
+    record: JobFile,
+    attempt: Attempt,
+    progress: Progress,
+    verified: dict[Path, tuple[str, int, int]] | None = None,
+) -> JobStatus:
     from avk.runs.check import complete_runoff
     from avk.runs.jobs.shards import combining
     from avk.runs.registry import run
@@ -299,7 +305,11 @@ def _run_attempt(job: Job, record: JobFile, attempt: Attempt, progress: Progress
             # A split job's attempt combines its shards instead of projecting. A governed
             # job refuses a projection that stops before a policy's runoff ends.
             governed = record.governance is not None and record.governance.mode == "governed"
-            with typed_results(typed), combining(job) as shards, complete_runoff(governed):
+            with (
+                typed_results(typed),
+                combining(job, verified, checkpoint=checkpoint) as shards,
+                complete_runoff(governed),
+            ):
                 result = run(run_file, root=record.root, output=attempt.staging, progress=observer)
                 combined = shards.summary() if shards is not None else None
             checkpoint()
@@ -396,12 +406,12 @@ def work(job: Job, progress: Progress = None) -> JobStatus:
             continue
         from avk.runs.jobs.shards import ready
 
-        ready(job)  # a split job waits, queued, until its shards can be combined
+        verified = ready(job)  # a split job waits, queued, until its shards can be combined
         attempt = job.claim_next(os.getpid())
         if attempt is None:
             continue  # another worker claimed it; the next pass reports that
         job.log(f"attempt {attempt.id} claimed by process {os.getpid()}")
-        return _run_attempt(job, record, attempt, progress)
+        return _run_attempt(job, record, attempt, progress, verified)
 
 
 def _spawn(job: Job) -> None:
