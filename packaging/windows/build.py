@@ -199,7 +199,11 @@ def build_id(allow_dirty: bool) -> tuple[str, str, str]:
 
 def copy_python(target: Path) -> str:
     """The uv-managed standalone Python; returns its full version."""
-    found = run("uv", "python", "find", "--managed-python", "--no-project", PYTHON, capture=True)
+    find = ("uv", "python", "find", "--managed-python", "--no-project", PYTHON)
+    done = subprocess.run(find, cwd=ROOT, text=True, capture_output=True)
+    if done.returncode:
+        raise SystemExit(f"No uv-managed Python {PYTHON} here. Run: uv python install {PYTHON}")
+    found = done.stdout.strip()
     source = Path(found).resolve().parent
     if not (source / "pythonw.exe").is_file() or (source / "pyvenv.cfg").exists():
         raise SystemExit(f"{source} is not a standalone Windows Python managed by uv")
