@@ -118,6 +118,8 @@ class FileDigest(Record):
 class Column(Record):
     name: str
     type: str = Field(description="Arrow type of the typed result column.")
+    nulls: int | None = Field(default=None, description="Count of null values.")
+    nans: int | None = Field(default=None, description="Count of floating-point NaNs.")
 
 
 class ResultEntry(Record):

@@ -22,6 +22,7 @@ from avk.runs.jobs.service import (
 )
 from avk.runs.jobs.shards import JobShards, ShardStatus, combine, shards_status, split, work
 from avk.runs.jobs.store import AttemptStatus, JobError, JobStatus
+from avk.runs.jobs.tables import JobTable, copy_table, result_index, verify_table
 
 __all__ = [
     "AttemptStatus",
@@ -31,21 +32,25 @@ __all__ = [
     "JobResult",
     "JobShards",
     "JobStatus",
+    "JobTable",
     "JobVerification",
     "Manifest",
     "ShardStatus",
     "cancel",
     "combine",
+    "copy_table",
     "list_jobs",
     "manifest",
     "replay",
     "result",
+    "result_index",
     "resume",
     "shards_status",
     "split",
     "status",
     "submit",
     "verify",
+    "verify_table",
     "wait",
     "work",
 ]

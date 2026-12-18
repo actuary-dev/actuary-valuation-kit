@@ -104,8 +104,9 @@ Store layout:
    written one after another stop before the next one is created. Either way nothing from a
    cancelled attempt is published.
 4. **Verify.** Every result the run reported must exist in staging with its typed copy and
-   row count; any other file (except the run's audit files) fails the attempt. Sizes and
-   SHA-256 digests go into the manifest.
+   row count. Any other file, except the run's audit files, fails the attempt. The job counts
+   bytes and computes SHA-256 while writing the CSV and Parquet. Inventory reuses those
+   digests when the recorded sizes match and reads the file to hash it otherwise.
 5. **Commit.** After a last check for a cancellation request the worker creates
    `outcome.json` exclusively. Whoever creates it first (this worker, another attempt, or a
    canceller that found no live attempt) decides the job; every other party reads and adopts
@@ -117,13 +118,30 @@ Store layout:
 
 ## Typed results
 
-Each CSV result has a Parquet file of the same name, written from the same frames as the
-CSV: floats keep every bit and keep NaN (the CSV writes NaN as an empty field), policy
-identifiers stay text and integer keys stay integers. The Parquet schema metadata key `avk`
-holds a JSON object: `schema_version`, `table`, `run_type`, `product` and `scenario`. It holds
-no job ID, so equal results give byte-equal files. A table written outside the output sink
-(today only `cases_impact.csv` of a Valuation run with cases) is typed from its CSV text and labelled
-`"typed_from": "csv"`.
+Each CSV result has a Parquet file of the same name. In copies written from the run's
+frames, policy identifiers are text (including leading zeros), integer keys are int64, and
+float64 values retain their bits. The CSV writes both NaN (an undefined numeric value) and
+null (an inapplicable or missing value) as blanks. The Parquet copy preserves the
+distinction, and the manifest records the `nans` and `nulls` counts in each column. Treat
+NaN and null as missing to compare the typed copy with a CSV read with blanks as missing
+and identifiers as text. The run fails if a typed copy and its CSV hold different numbers of
+rows.
+
+The Parquet schema metadata key `avk` records `schema_version`, `table`, `run_type`,
+`product` and `scenario`. It holds no job ID, so equal results give byte-equal files. A
+table written outside the sink, such as `cases_impact.csv`, is labelled
+`"typed_from": "csv"`. Two bounded passes over the CSV settle its column types and write
+Parquet row groups. Blank fields read as null because the CSV has already lost the
+distinction between null and NaN.
+
+`JobResult.tables()` returns table descriptors from the manifest. Use
+`verify_table(table)` to check a descriptor against the Parquet's size, SHA-256, row count,
+schema and labels. Then `result.open_table(table.name, columns=[...], batch_rows=65536)`
+streams the requested columns as Polars frames. A catalogue can use
+`copy_table(table, destination)` to create a file with the same Parquet bytes and check the
+SHA-256 in a single copy pass. `result_index(store)` lists the published tables across jobs
+and reports unreadable job records in its `problem` column. The `finished_at` column holds
+ISO 8601 timestamps in UTC.
 
 ## The shareable manifest
 

@@ -12,7 +12,7 @@ import os
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -49,6 +49,7 @@ from avk.runs.jobs.store import (
     store_folder,
     write_atomic,
 )
+from avk.runs.jobs.tables import JobTable, _batches, _job_table
 from avk.runtime.progress import ACTIVE, error_text
 
 Progress = Callable[[dict[str, Any]], None] | None
@@ -87,6 +88,20 @@ class JobResult:
 
     def csv(self, name: str) -> Path:
         return self.folder / self.entry(name).csv.file
+
+    def tables(self) -> tuple[JobTable, ...]:
+        """Describe each published table using its manifest entry."""
+        return tuple(
+            _job_table(self.folder, entry, self.manifest.run.run_type)
+            for entry in self.manifest.results
+        )
+
+    def open_table(
+        self, name: str, *, columns: Sequence[str] | None = None, batch_rows: int = 65536
+    ) -> Iterator[pl.DataFrame]:
+        """Stream bounded batches of the requested Parquet columns."""
+        table = _job_table(self.folder, self.entry(name), self.manifest.run.run_type)
+        return _batches(table, columns, batch_rows)
 
 
 @dataclass(frozen=True)

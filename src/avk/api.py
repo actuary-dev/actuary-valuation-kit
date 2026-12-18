@@ -34,8 +34,12 @@ from avk.runs.jobs import JobReplay as JobReplay
 from avk.runs.jobs import JobResult as JobResult
 from avk.runs.jobs import JobShards as JobShards
 from avk.runs.jobs import JobStatus as JobStatus
+from avk.runs.jobs import JobTable as JobTable
 from avk.runs.jobs import JobVerification as JobVerification
 from avk.runs.jobs import ShardStatus as ShardStatus
+from avk.runs.jobs import copy_table as copy_table
+from avk.runs.jobs import result_index as result_index
+from avk.runs.jobs import verify_table as verify_table
 from avk.runs.migrate import RunFileMigration as RunFileMigration
 from avk.runs.migrate import migrate_run_file as migrate_run_file
 from avk.runs.migrate import run_file_settings as run_file_settings
