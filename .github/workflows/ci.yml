@@ -7,19 +7,27 @@ name: Checks
 #   heavy tests listed in tests/heavy_tests.txt, the generated-reference check and the build.
 #   Skipped when only documentation changes; a newer push cancels the run in progress.
 # - Manual run ("Run workflow" on the Actions tab): Linux and Windows, every test, the clean
-#   install check and the build.
+#   install check and the build. "regressions" adds the 100,000-policy regressions on Linux.
+# - Monthly: the manual run on Linux alone, regressions included.
 on:
   pull_request:
     paths-ignore:
       - "docs/**"
       - "**/*.md"
   workflow_dispatch:
+    inputs:
+      regressions:
+        description: Also run the 100,000-policy regressions (Linux, long)
+        type: boolean
+        default: false
+  schedule:
+    - cron: "17 2 1 * *"
 
 permissions:
   contents: read
 
 concurrency:
-  group: checks-${{ github.event.pull_request.number || github.ref }}
+  group: checks-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -29,7 +37,7 @@ jobs:
       matrix:
         os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest", "windows-latest"]' || '["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 150 || 45 }}
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 45 || 150 }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -53,13 +61,35 @@ jobs:
       - run: uv run mypy
       - run: uv run lint-imports
       - name: pytest (without heavy tests)
-        if: github.event_name != 'workflow_dispatch'
-        run: uv run pytest -m "not slow and not perf and not gpu and not sql and not excel and not heavy" --durations=15
+        if: github.event_name == 'pull_request'
+        run: uv run pytest -m "not slow and not perf and not gpu and not sql and not excel and not heavy" -n auto --dist loadfile --durations=15
       - name: pytest (every test)
-        if: github.event_name == 'workflow_dispatch'
-        run: uv run pytest --durations=25
+        if: github.event_name != 'pull_request'
+        run: uv run pytest -n auto --dist loadfile --durations=25
       - run: uv run python scripts/generate_reference.py --check
       - name: clean install
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name != 'pull_request'
         run: uv run python scripts/check_clean_install.py
       - run: uv build
+
+  regressions:
+    if: github.event_name == 'schedule' || inputs.regressions
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.19"
+          python-version: "3.14"
+          enable-cache: true
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cache/avk
+            ~/AppData/Local/avk/Cache
+          key: avk-kernels-${{ runner.os }}-${{ hashFiles('src/avk/**', 'uv.lock') }}
+          restore-keys: avk-kernels-${{ runner.os }}-
+      - run: uv sync --locked --extra ui --extra sql --dev
+      - name: pytest (100,000-policy regressions)
+        run: uv run pytest -m slow --durations=25
