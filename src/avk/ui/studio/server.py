@@ -1,7 +1,9 @@
 """The studio's HTTP server: a JSON API under /api and the built front end at /.
 
 Start it with `avk-studio` (or `python -m avk.ui.studio`). It listens on 127.0.0.1 only: the studio
-reads and writes local files and is meant for one person on their own machine.
+reads and writes local files and is meant for one person on their own machine. Other accounts on a
+shared machine can reach that address too, so the API answers only a browser that opened the link
+the studio printed (`avk.ui.studio.drafts`).
 """
 
 import argparse
@@ -11,6 +13,7 @@ import threading
 import time
 import webbrowser
 from dataclasses import asdict
+from datetime import timedelta
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -21,7 +24,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from avk import api
-from avk.ui.studio import movers, operations, results
+from avk.ui.studio import drafts, movers, operations, results
 from avk.ui.studio.compose import ComposeError, Setup, base_path, compose
 from avk.ui.studio.jobs import Job, JobManager
 from avk.ui.studio.store import RunMeta, Store, now, read_json, read_run_file, write_json
@@ -88,13 +91,28 @@ class TableCache:
         return frame
 
 
-def create_app(home: Path) -> FastAPI:
+def create_app(
+    home: Path, *, access_key: str | None = None, idle: timedelta = drafts.IDLE
+) -> FastAPI:
+    """The studio over one home folder. With `access_key`, the API answers only a browser
+    that has exchanged the key for a cookie; a test or an embedding application omits it."""
     store = Store(home)
+    draft_store = drafts.DraftStore(store.home / "drafts", idle)
+    draft_store.sweep()
+    draft_store.sweep_in_background()
     jobs = JobManager(store.home / "jobs")
     cache = TableCache()
     catalogue: dict[str, Any] = {}
     catalogue_lock = threading.Lock()
     app = FastAPI(title="AVK Valuation Studio", version=api.version())
+
+    @app.middleware("http")
+    async def guard(request: Request, call_next: Any) -> Any:
+        if drafts.allowed(request, store.home, access_key):
+            return await call_next(request)
+        return JSONResponse(
+            {"detail": "Open the studio from the link it printed when it started."}, status_code=401
+        )
 
     @app.exception_handler(api.AvkError)
     async def avk_error(_: Request, error: api.AvkError) -> JSONResponse:
@@ -629,6 +647,7 @@ def create_app(home: Path) -> FastAPI:
         return jobs.stop(job_id).public()
 
     app.include_router(operations.router())
+    app.include_router(drafts.router(draft_store, store.home, access_key))
 
     # Front end --------------------------------------------------------------------------
 
@@ -667,9 +686,19 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--no-browser", action="store_true", help="do not open a browser")
+    parser.add_argument(
+        "--idle-minutes",
+        type=int,
+        default=round(drafts.IDLE.total_seconds() / 60),
+        help="delete unsaved changes after this long without use (default 480)",
+    )
     args = parser.parse_args(argv)
-    app = create_app(args.home)
-    url = f"http://127.0.0.1:{args.port}/"
+    if args.idle_minutes < 1:
+        parser.error("--idle-minutes must be at least 1")
+    key = drafts.access_key(args.home)
+    app = create_app(args.home, access_key=key, idle=timedelta(minutes=args.idle_minutes))
+    # The key follows "#", which a browser never sends to a server or writes to its log.
+    url = f"http://127.0.0.1:{args.port}/#key={key}"
     print(f"AVK Valuation Studio {api.version()} at {url} (home {args.home.resolve()})")
     if not args.no_browser:
         threading.Timer(1.5, lambda: webbrowser.open(url)).start()
