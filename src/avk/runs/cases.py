@@ -19,6 +19,7 @@ import polars as pl
 from avk.assumptions.models import InterestCurveAssumption
 from avk.esg.deterministic import DeterministicCurveESG
 from avk.runs.numbers import finite_number
+from avk.runs.operator.changes import CHANGE_OVER_SIGNED_BASE, change_pct
 from avk.runtime.errors import ConfigError, reader_failure
 from avk.runtime.progress import fingerprint, generated_file
 
@@ -29,6 +30,8 @@ if TYPE_CHECKING:
 
 SHOCK_NAMES = ("mortality", "morbidity", "lapse", "expense", "inflation", "interest", "equity")
 RATE_SHOCKS = ("mortality", "morbidity", "lapse", "expense")  # monthly add/mult schedules
+# What the `*_change_pct` columns of `cases_impact.csv` divide by.
+IMPACT_CHANGE_METRIC = CHANGE_OVER_SIGNED_BASE
 
 
 @dataclass(frozen=True)
@@ -376,7 +379,5 @@ def impact_rows(
         base = baseline[metric] if baseline is not None else value
         row[metric] = value
         row[f"{metric}_change"] = value - base
-        row[f"{metric}_change_pct"] = (
-            (value - base) / base * 100 if base else (0.0 if value == 0 else None)
-        )
+        row[f"{metric}_change_pct"] = change_pct(base, value)
     return [row], current

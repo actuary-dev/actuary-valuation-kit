@@ -4,6 +4,7 @@ A comparison reads the aggregate files of two scenarios (a base and a case of on
 the base of two jobs) at one projection step and compares every measure product by product.
 Each row says what the measure is (from the output dictionary) and why its relative change
 may be undefined: a zero baseline, a missing measure, a sign change or an undefined value.
+Each row also names the metric its relative change uses (`operator/changes.py`).
 A book ratio is never compared as a sum: where its numerator is exported, the numerator, the
 implied denominator and the split of the change between them are shown.
 
@@ -27,6 +28,11 @@ from avk.runs.jobs.manifest import check_inputs, check_results
 from avk.runs.jobs.records import Manifest, ResultEntry, Sources
 from avk.runs.jobs.store import Job, read, store_folder
 from avk.runs.operator.assumptions import data_tables, read_digest
+from avk.runs.operator.changes import (
+    CHANGE_OVER_ABSOLUTE_BASE,
+    relative_change,
+    require_metric,
+)
 from avk.runs.operator.dictionary import as_mapping, formula, output_dictionary
 from avk.runs.operator.kinds import ATTRIBUTE, BOOK_RATIO, PER_POLICY, summable
 from avk.runtime.errors import AvkError
@@ -58,6 +64,7 @@ ROW_SCHEMA = {
     "Source": pl.String,
     "Basis": pl.String,
     "Owner": pl.String,
+    "Change_Metric": pl.String,
 }
 
 
@@ -102,6 +109,7 @@ class Comparison:
     rows: pl.DataFrame
     warnings: tuple[str, ...] = ()
     stale: bool = False
+    change_metric: str = CHANGE_OVER_ABSOLUTE_BASE  # what every `Relative_Change` divides by
 
     def row(self, product: str, measure: str, path: str | None = None) -> dict[str, Any]:
         found = self.rows.filter(
@@ -144,12 +152,19 @@ def _status(base: float | None, shock: float | None) -> list[str]:
     return flags
 
 
-def _change(base: float | None, shock: float | None) -> tuple[float | None, float | None]:
+def _change(
+    base: float | None, shock: float | None, metric: str
+) -> tuple[float | None, float | None]:
     if base is None or shock is None or math.isnan(base) or math.isnan(shock):
         return None, None
-    change = shock - base
-    relative = change / abs(base) if base != 0.0 else None
-    return change, relative
+    return shock - base, relative_change(base, shock, metric)
+
+
+def _checked_metric(metric: str) -> str:
+    try:
+        return require_metric(metric).id
+    except ValueError as error:
+        raise ComparisonError(str(error)) from error
 
 
 def _step_row(frame: pl.DataFrame, step: int) -> pl.DataFrame:
@@ -165,12 +180,15 @@ def compare_frames(
     step: int = 1,
     dictionary: Mapping[tuple[str, str], Mapping[str, Any]] | None = None,
     measures: Iterable[str] | None = None,
+    change_metric: str = CHANGE_OVER_ABSOLUTE_BASE,
 ) -> tuple[pl.DataFrame, tuple[str, ...]]:
     """Compare aggregate files product by product at one step.
 
     `base` and `shock` map a product code to its aggregate frame. Returns one row per
     product, measure (and scenario path, for a multi-path run) with the warnings found.
+    `change_metric` is what `Relative_Change` divides by; every row names it.
     """
+    change_metric = _checked_metric(change_metric)
     if step < 0:
         raise ComparisonError("A projection step is never negative")
     dictionary = dictionary or {}
@@ -203,6 +221,7 @@ def compare_frames(
                         "Source": info.get("Source"),
                         "Basis": info.get("Basis"),
                         "Owner": info.get("Owner"),
+                        "Change_Metric": change_metric,
                     }
                 )
             continue
@@ -239,7 +258,7 @@ def compare_frames(
                 info = dictionary.get((product, name), {})
                 b = _number(one_left.get(name)) if name in one_left else None
                 s = _number(one_right.get(name)) if name in one_right else None
-                change, relative = _change(b, s)
+                change, relative = _change(b, s, change_metric)
                 flags = _status(b, s)
                 row: dict[str, Any] = {
                     "Product": product,
@@ -255,6 +274,7 @@ def compare_frames(
                     "Source": info.get("Source"),
                     "Basis": info.get("Basis"),
                     "Owner": info.get("Owner"),
+                    "Change_Metric": change_metric,
                 }
                 if info.get("Kind") == ATTRIBUTE:
                     flags.append("policy attribute: not additive")
@@ -423,9 +443,11 @@ def compare_jobs(
     step: int = 1,
     measures: Iterable[str] | None = None,
     products: Sequence[str] | None = None,
+    change_metric: str = CHANGE_OVER_ABSOLUTE_BASE,
 ) -> Comparison:
     """Compare a base scenario with a shock: a case of the same job (`shock_job` omitted) or
     a scenario of another job (its base by default)."""
+    change_metric = _checked_metric(change_metric)
     base = published(base_job, store)
     shock = base if shock_job is None or shock_job == base_job else published(shock_job, store)
     base_name = _scenario(base, base_scenario, other_than=None)
@@ -443,6 +465,7 @@ def compare_jobs(
         step=step,
         dictionary=dictionary,
         measures=measures,
+        change_metric=change_metric,
     )
     warnings = list(dict.fromkeys((*base.warnings, *shock.warnings, *found)))
     left, right = base.side(base_name), shock.side(shock_name)
@@ -456,7 +479,8 @@ def compare_jobs(
             warnings.append(
                 f"valuation dates differ: {left.valuation_date} and {right.valuation_date}"
             )
-    return Comparison(left, right, step, rows, tuple(warnings), base.stale or shock.stale)
+    stale = base.stale or shock.stale
+    return Comparison(left, right, step, rows, tuple(warnings), stale, change_metric)
 
 
 # Trace and drilldown ----------------------------------------------------------------------

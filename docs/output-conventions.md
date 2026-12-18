@@ -20,6 +20,11 @@ IFRS measurement convention: claims and expenses less premiums. Held-reinsurance
 BEL uses premiums paid less recoveries received. Keep these sign conventions
 when interpreting impacts and adding held reinsurance.
 
+The `*_change_pct` columns of `cases_impact.csv` divide by the base with its sign
+(`change_over_signed_base`). `avk compare` divides by the size of the base unless told
+otherwise. For a negative base the two have opposite signs; see
+[the two conventions](operator.md#comparing-a-base-with-a-shock).
+
 ## Book ratios and missing values
 The aggregate reserve/BEL columns ending in *_pp* are **book ratios**: the sum
 of the relevant held numerator divided by the sum of its eligible lives.

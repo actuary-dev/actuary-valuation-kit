@@ -86,9 +86,24 @@ step, by default step 1, the valuation-date row (step 0 is the internal valuatio
 and is flagged).
 
 For each product and measure the comparison shows base, shock, change and relative change,
-with the measure's kind and owning formula. The relative change divides by the size of the
-base, so a liability of -200 moving to -150 is +25%. When it cannot be given, the status
-says why:
+with the measure's kind and owning formula. By default the relative change divides by the
+size of the base, so a liability of -200 moving to -150 is +25%.
+
+AVK uses two conventions, and each comparison names its own in the `Change_Metric` column,
+the command's header and the run record:
+
+| Change metric | Formula | Zero base | -200 to -150 | Used by |
+|---|---|---|---|---|
+| `change_over_absolute_base` | (value - base) / \|base\| | undefined | +25% | `avk compare`, Studio's Operations screen |
+| `change_over_signed_base` | (value - base) / base | 0 from zero to zero, otherwise undefined | -25% | the `*_change_pct` columns of `cases_impact.csv` in case, capital and IFRS 17 runs (times 100) |
+
+The first has the sign of the change. The second says how the amount moved relative to
+itself, so a negative base reverses the sign. The two agree for a positive base. To set a
+comparison beside a case impact table, use
+`avk compare <job> --change-metric change_over_signed_base`. The change itself (value less
+base) is the same under both.
+
+When the relative change cannot be given, the status says why:
 
 | Status | Meaning |
 |---|---|
