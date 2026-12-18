@@ -22,6 +22,7 @@ from avk.api import (
     version,
 )
 from avk.cli_job import add_job_arguments, job_command
+from avk.cli_analysis import add_analysis_arguments, analysis_command
 from avk.cli_operator import add_operator_arguments, operator_command
 from avk.demo.generate import add_generate_arguments, generate
 from avk.runs.par_scenarios import generate_par_scenarios
@@ -233,6 +234,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         _add_config_arguments(commands)
         add_job_arguments(commands)
         add_operator_arguments(commands)
+        add_analysis_arguments(commands)
         par = commands.add_parser("par", help="Investigate participating bonus supportability")
         par_actions = par.add_subparsers(dest="action", required=True)
         calibrate = par_actions.add_parser("calibrate", help="Solve the three bonus rates")
@@ -342,6 +344,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return job_command(args)
         if args.command in ("outputs", "compare", "trace", "report", "approvals"):
             return operator_command(args)
+        if args.command == "contributions":
+            return analysis_command(args)
         if args.command == "demo":
             print(
                 generate(args.folder, args.product, args.count, args.seed, features=args.features)

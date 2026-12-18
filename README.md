@@ -70,6 +70,8 @@ No timing measurement is required for installation.
   [table formats](docs/reference/table-formats.md), [output columns](docs/reference/output-columns.md),
   [product capabilities](docs/reference/capabilities.md).
 - [Operator guide](docs/operator.md): compare base and shock, trace an amount, approve
+- [Policy contributions](docs/contributions.md): tie a headline figure, and its change under a case, to
+  the policies that make it up
   assumption sets and run the operator app; the [output dictionary](docs/reference/output-dictionary.md).
 - [Excel replica workbooks](docs/excel-replica.md): recalculate a policy testbed's projection
   in Excel formulas generated from AVK's own, for audit and validation.
