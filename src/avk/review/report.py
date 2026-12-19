@@ -1,0 +1,375 @@
+"""The pack's readable report: one HTML file with no script and no external resource."""
+
+from collections.abc import Iterable, Mapping, Sequence
+from datetime import UTC, datetime
+from html import escape
+from typing import Any
+
+from avk.review.controls import FAILS, ControlTotal
+from avk.review.figures import Difference, Figure, Movement, PolicyCounts
+from avk.review.findings import INFO, Decision, Finding
+
+NO_APPROVAL = (
+    "This pack records no approval. The file hashes show that nothing changed after it was "
+    "written; they do not show who wrote it."
+)
+_STYLE = """
+:root{--ink:#16201f;--soft:#55625f;--line:#cfd8d5;--accent:#0f766e}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:1120px;padding:32px 28px 64px;background:#fff;color:var(--ink);
+font:15px/1.5 "Segoe UI",system-ui,-apple-system,sans-serif}
+h1{font-size:26px;line-height:1.25;margin:0 0 4px}
+h2{font-size:19px;margin:36px 0 8px;padding-top:12px;border-top:2px solid var(--accent)}
+h3{font-size:15px;margin:20px 0 4px}
+p{margin:6px 0;max-width:78ch}
+.soft{color:var(--soft)}
+.wide{overflow-x:auto}
+table{border-collapse:collapse;width:100%;margin:8px 0 16px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;vertical-align:top;padding:6px 10px;border-bottom:1px solid var(--line)}
+th{font-weight:600;border-bottom:2px solid var(--ink)}
+.n{text-align:right;white-space:nowrap}
+.strong{font-weight:700}
+code{font:13px/1.4 Consolas,ui-monospace,monospace;overflow-wrap:anywhere}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 20px;margin:8px 0}
+dt{color:var(--soft)}dd{margin:0}
+@media print{body{max-width:none;padding:0;font-size:11px}thead{display:table-header-group}
+tr{break-inside:avoid}h2,h3{break-after:avoid}.wide{overflow:visible}}
+"""
+
+
+def number(value: Any, *, exact: bool = False) -> str:
+    """A figure in full: thousands separators, two decimals for amounts, more when small."""
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        return value
+    if isinstance(value, int) or (exact and float(value).is_integer()):
+        return f"{int(value):,}"
+    text = f"{value:,.6f}" if 1e-6 <= abs(value) < 1 else f"{value:,.2f}"
+    return text.lstrip("-") if abs(value) < 1e-6 else text
+
+
+def moment(value: str | None) -> str:
+    """A recorded time to the minute, in UTC."""
+    if not value:
+        return ""
+    return f"{datetime.fromisoformat(value).astimezone(UTC):%Y-%m-%d %H:%M} UTC"
+
+
+def percent(value: float | None) -> str:
+    return "" if value is None else f"{value * 100:+,.2f}%"
+
+
+def table(
+    headers: Sequence[str], rows: Iterable[Sequence[Any]], numeric: Iterable[int] = ()
+) -> str:
+    """Rows of plain text; the columns in `numeric` are aligned right."""
+    right = set(numeric)
+
+    def cells(tag: str, row: Sequence[Any]) -> str:
+        return "".join(
+            f"<{tag}{' scope=col' if tag == 'th' else ''}"
+            f"{' class=n' if i in right else ''}>{escape(str(cell))}</{tag}>"
+            for i, cell in enumerate(row)
+        )
+
+    body = "".join(f"<tr>{cells('td', row)}</tr>" for row in rows)
+    return (
+        f"<div class=wide><table><thead><tr>{cells('th', headers)}</tr></thead>"
+        f"<tbody>{body}</tbody></table></div>"
+    )
+
+
+def _facts(pairs: Iterable[tuple[str, Any]]) -> str:
+    body = "".join(
+        f"<dt>{escape(name)}</dt><dd>{escape(str(value))}</dd>"
+        for name, value in pairs
+        if value not in (None, "")
+    )
+    return f"<dl>{body}</dl>"
+
+
+def _scope(scope: Mapping[str, Any], label: str) -> str:
+    products = [
+        (
+            item["product"],
+            "not recorded" if item["policies"] is None else number(item["policies"]),
+            f"{item['economic_paths']['count']:,} ({item['economic_paths']['measure']})",
+            (item["kernel_identity"] or "not recorded")[:12],
+        )
+        for item in scope["products"]
+    ]
+    return (
+        (f"<h3>{escape(label)}</h3>" if label else "")
+        + _facts(
+            [
+                ("Run type", scope["run_type"]),
+                ("Valuation date", scope["valuation_date"]),
+                ("Projection term", f"{scope['projection_term_years']} years"),
+                ("Cases", ", ".join(scope["cases"])),
+                ("AVK version", scope["engine_version"]),
+                ("Finished", moment(scope["finished"])),
+            ]
+        )
+        + table(("Product", "Policies valued", "Economic paths", "Formulas"), products, (1,))
+    )
+
+
+def _results(figures: Sequence[Figure]) -> str:
+    shown = [figure for figure in figures if figure.headline]
+    parts = []
+    for product, case in dict.fromkeys((f.product, f.case) for f in shown):
+        rows = [
+            (
+                f.measure,
+                number(f.value) if f.value is not None else f"no value: {f.reason}",
+                f.units,
+                f.kind,
+                "" if f.step is None else f.step,
+                f.sign,
+                f.definition.replace("`", ""),
+            )
+            for f in shown
+            if (f.product, f.case) == (product, case)
+        ]
+        parts.append(
+            f"<h3>{escape(product)}, {escape(case)}</h3>"
+            + table(
+                ("Measure", "Value", "Units", "Kind", "Step", "Sign", "What it measures"),
+                rows,
+                (1, 4),
+            )
+        )
+    rest = len(figures) - len(shown)
+    note = (
+        "Step 1 is the valuation-date row. A ratio is never added or averaged. "
+        f"results.csv holds these and {rest:,} further measures, with how each may be combined."
+    )
+    return f"<p class=soft>{escape(note)}</p>" + "".join(parts)
+
+
+def _differences(
+    rows: Sequence[Difference], counts: Sequence[PolicyCounts], movements: Sequence[Movement]
+) -> str:
+    shown = [row for row in rows if row.headline]
+    body = [
+        "<p>A is the reference run and B the new run. A change is B less A, and the percentage is "
+        "of the size of A.</p>",
+        table(
+            ("Product", "Case", "Measure", "A", "B", "Change", "Change %", "Note"),
+            [
+                (
+                    d.product,
+                    d.case,
+                    d.measure,
+                    number(d.a),
+                    number(d.b),
+                    number(d.change),
+                    percent(d.relative),
+                    "" if d.status == "ok" else d.status,
+                )
+                for d in shown
+            ],
+            (3, 4, 5, 6),
+        ),
+    ]
+    if counts:
+        body += [
+            "<h3>Policies</h3>",
+            table(
+                ("Product", "Case", "In A", "Left", "Entered", "In B", "In both"),
+                [
+                    (
+                        c.product,
+                        c.case,
+                        number(c.a),
+                        number(-c.left),
+                        number(c.entered),
+                        number(c.b),
+                        number(c.continuing),
+                    )
+                    for c in counts
+                ],
+                range(2, 7),
+            ),
+        ]
+    if movements:
+        body += [
+            "<h3>Where the change comes from</h3>",
+            "<p class=soft>A, less policies that left, plus policies that entered, plus the change "
+            "on policies in both runs, equals B. Values are at the step each policy-level "
+            "measure is written for.</p>",
+            table(
+                ("Product", "Case", "Measure", "A", "Left", "Entered", "In both", "B"),
+                [
+                    (
+                        m.product,
+                        m.case,
+                        f"{m.measure} (step {m.step})",
+                        number(m.a),
+                        number(-m.left),
+                        number(m.entered),
+                        number(m.continuing_change),
+                        number(m.b),
+                    )
+                    for m in movements
+                ],
+                range(3, 8),
+            ),
+        ]
+    return "".join(body)
+
+
+def _import(record: Mapping[str, Any]) -> str:
+    rows, mapping = record["rows"], record.get("mapping") or {}
+    confirmed = mapping.get("confirmed_by")
+    matching = f"{mapping.get('name')}, version {mapping.get('version')}"
+    return (
+        "<h3>From the source file to the policies valued</h3>"
+        + _facts(
+            [
+                ("Source file", record["source"].get("name")),
+                (
+                    "Column matching",
+                    matching + (f", confirmed by {confirmed}" if confirmed else ""),
+                ),
+                ("Currency", record.get("currency") or "not recorded"),
+            ]
+        )
+        + table(
+            ("Total", "Source", "Left out", "Rejected", "Accepted", "In the policy file", "Units"),
+            [
+                (
+                    "Rows with data",
+                    number(int(rows["source"]) - int(rows["blank"])),
+                    number(rows["excluded"]),
+                    number(rows["rejected"]),
+                    number(rows["written"]),
+                    number(rows["written"]),
+                    "rows",
+                ),
+                *(
+                    (
+                        t["field"],
+                        *(
+                            number(t[key], exact=True)
+                            for key in ("source", "excluded", "rejected", "accepted", "written")
+                        ),
+                        f"{t['unit']} to {t['written_unit']}",
+                    )
+                    for t in record["totals"]
+                    if t["field"] != "rows"
+                ),
+            ],
+            range(1, 6),
+        )
+    )
+
+
+def render(
+    *,
+    title: str,
+    created: str,
+    prepared_by: str | None,
+    scopes: Sequence[tuple[str, Mapping[str, Any]]],
+    findings: Sequence[Finding],
+    controls: Sequence[ControlTotal],
+    figures: Sequence[Figure],
+    differences: Sequence[Difference],
+    counts: Sequence[PolicyCounts],
+    movements: Sequence[Movement],
+    inputs: Sequence[Mapping[str, Any]],
+    decisions: Sequence[Decision],
+    import_record: Mapping[str, Any] | None,
+    currency: str | None,
+) -> str:
+    """The whole report. Every text is escaped; nothing is fetched or run."""
+    attention = [f for f in findings if f.severity != INFO]
+    notes = [f for f in findings if f.severity == INFO]
+    failing = [c for c in controls if c.status == FAILS]
+    stated = currency or "currency not recorded"
+    tied = sum(c.status == "ties" for c in controls)
+    summary = (
+        f"{len(attention)} point(s) need attention. {tied} of {len(controls)} control totals tie"
+        + (f" and {len(failing)} do not." if failing else ".")
+        + f" {len(decisions)} decisions are open. Amounts: {stated}."
+    )
+    pair = len(scopes) > 1
+    sections = [
+        f"<h1>{escape(title)}</h1>",
+        f"<p class=soft>Written {escape(moment(created))}"
+        + (f", prepared by {escape(prepared_by)} (as stated)" if prepared_by else "")
+        + "</p>",
+        f"<p class=strong>{escape(summary)}</p>",
+        "<h2>What was valued</h2>",
+        *(_scope(scope, label if pair else "") for label, scope in scopes),
+        "<h2>What needs attention</h2>",
+        table(
+            ("Severity", "Finding", "What to do"),
+            [(f.severity.capitalize(), f.message, f.remedy) for f in attention],
+        )
+        if attention
+        else "<p>No finding needs a decision beyond the sign-offs.</p>",
+        table(("For information",), [(f.message,) for f in notes]) if notes else "",
+        "<h2>Control totals</h2>",
+        table(
+            ("Control", "Expected", "Found", "Difference", "Result"),
+            [
+                (
+                    c.name,
+                    number(c.expected, exact=True),
+                    number(c.found, exact=True),
+                    "" if c.difference is None else number(c.difference, exact=True),
+                    c.status,
+                )
+                for c in controls
+            ],
+            (1, 2, 3),
+        ),
+        _import(import_record) if import_record is not None else "",
+        "<h2>Results</h2>",
+        f"<p>{'Run B, the new run. ' if pair else ''}Amounts: {escape(stated)}.</p>",
+        _results(figures),
+        "<h2>Differences</h2>" + _differences(differences, counts, movements) if pair else "",
+        "<h2>Inputs</h2>",
+        table(
+            ("Input", "File", "Role", "SHA-256", *(("Against A", "SHA-256 in A") if pair else ())),
+            [
+                (
+                    item["name"],
+                    item["file"],
+                    item["role"],
+                    item["sha256"],
+                    *(
+                        (
+                            item["against_a"],
+                            "" if item["against_a"] == "same" else item["sha256_in_a"],
+                        )
+                        if pair
+                        else ()
+                    ),
+                )
+                for item in inputs
+            ],
+        ),
+        "<h2>Decisions still open</h2>",
+        f"<p>{escape(NO_APPROVAL)}</p>",
+        table(
+            ("No.", "Decision", "Why", "Who decides", "State"),
+            [(d.id, d.question, d.why, d.role, "Open") for d in decisions],
+        ),
+        "<h2>How to check this pack</h2>",
+        "<p>Run <code>avk pack verify</code> on the pack, or <code>python verify_pack.py</code> "
+        "inside it. Either one prints the pack digest. Compare it with the digest you received "
+        "another way. If you do not trust the sender, use your own copy of the checker.</p>",
+        "<p>README.txt says how to rebuild the run from this pack and the original inputs.</p>",
+    ]
+    return (
+        "<!doctype html><html lang=en><head><meta charset=utf-8>"
+        "<meta name=viewport content='width=device-width,initial-scale=1'>"
+        "<meta http-equiv=Content-Security-Policy "
+        "content=\"default-src 'none'; style-src 'unsafe-inline'\">"
+        f"<title>{escape(title)}</title><style>{_STYLE}</style></head><body>"
+        + "\n".join(part for part in sections if part)
+        + "</body></html>\n"
+    )
