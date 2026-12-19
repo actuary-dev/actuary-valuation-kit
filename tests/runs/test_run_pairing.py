@@ -38,11 +38,71 @@ def by_aspect(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
     return {check.aspect: check for check in pair_checks(a, b, ["TERM"])}
 
 
-def test_identical_records_agree_except_the_unrecorded_currency():
+def test_identical_old_records_agree_except_the_unrecorded_aspects():
     checks = by_aspect(record(), record())
-    assert {name for name, c in checks.items() if c.status != SAME} == {"Currency"}
+    assert {name for name, c in checks.items() if c.status != SAME} == {
+        "Currency",
+        "Policies · TERM",
+        "Run scope",
+    }
+    assert checks["Policies · TERM"].effect == REVIEW
+    assert checks["Run scope"].effect == INFO
+    assert "Currency" in checks["Currency"].detail
     assert checks["Currency"].status == UNKNOWN and checks["Currency"].effect == REVIEW
     assert checks["Input contents"].a == "2 files"
+
+
+def test_pair_identity_and_currency():
+    from avk import api
+
+    a = record(scope_digest="a" * 64, currency="GBP")
+    b = record(scope_digest="b" * 64, currency="EUR")
+    checks = by_aspect(a, b)
+    assert next(iter(checks)) == "Run scope"
+    assert checks["Run scope"].status == DIFFERS and checks["Run scope"].effect == INFO
+    assert checks["Currency"].status == DIFFERS and checks["Currency"].effect == "block"
+    assert by_aspect(a, a)["Currency"].status == SAME
+    assert by_aspect(a, a)["Run scope"].status == SAME
+    assert by_aspect(a, record())["Currency"].status == UNKNOWN
+    assert api.pair_digest(a, record()) is None
+    assert len(api.pair_digest(a, b)) == 64
+    assert api.pair_digest(a, b) != api.pair_digest(b, a)
+
+
+def test_policy_changes_are_expected_only_across_dates():
+    def scoped(digest, count=40, date="2025-12-31"):
+        return record(
+            settings={"Valuation_Date": date},
+            scope={
+                "policies": {"TERM": count},
+                "inputs": {"policies_term": {"role": "policies", "sha256": digest}},
+            },
+        )
+
+    a = scoped("a" * 64)
+    aspect = "Policies · TERM"
+    assert by_aspect(a, a)[aspect].status == SAME
+    for b in (scoped("b" * 64), scoped("a" * 64, 39)):
+        check = by_aspect(a, b)[aspect]
+        assert check.status == DIFFERS and check.effect == REVIEW
+        assert "40" in check.a and "a" * 12 in check.a
+    later = scoped("b" * 64, date="2026-01-31")
+    assert by_aspect(a, later)[aspect].effect == INFO
+
+
+def test_settings_show_only_changed_keys():
+    aspect = "Cases and settings"
+    a = record(settings={"Batch_Size": 32, "Output_path": "private/a"})
+    b = record(settings={"Batch_Size": 64, "Output_path": "private/b", "Currency": "USD"})
+    assert by_aspect(a, b)[aspect].status == SAME
+    b["settings"]["Cases"] = [{"Name": "private"}]
+    check = by_aspect(a, b)[aspect]
+    assert check.status == DIFFERS and check.effect == REVIEW
+    assert "Cases" in check.detail and "private" not in repr(check)
+    assert by_aspect({}, b)[aspect].status == UNKNOWN
+    a["scope"] = {"settings": {"Device": "cpu"}}
+    b["scope"] = {"settings": {"Device": "gpu"}}
+    assert "Device" in by_aspect(a, b)[aspect].detail
 
 
 def test_a_later_valuation_date_is_information_and_a_new_engine_needs_review():
@@ -141,6 +201,6 @@ def test_studio_reports_the_pair_for_two_completed_runs(tmp_path: Path) -> None:
         pair = client.get("/api/runs/a/pair", params={"other": "b"}).json()
         names = {c["aspect"]: c for c in pair["checks"]}
         assert names["AVK version"]["status"] == DIFFERS
-        assert pair["review"] == 2  # the engine version and the unrecorded currency
+        assert pair["review"] == 3  # engine version, unrecorded currency and policies
         store.update_meta("b", status="failed")
         assert client.get("/api/runs/a/pair", params={"other": "b"}).status_code == 409

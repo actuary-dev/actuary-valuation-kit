@@ -105,22 +105,30 @@ See [output conventions](output-conventions.md) for the signed reconciliation.
 
 ### Can B be read against A?
 
-**Compare** first reads both run records and lists what the two runs share. Aspects that
-differ come first:
+**Compare** reads both run records. Check the currency before subtracting amounts.
 
 | Aspect | Compared by | When it differs |
 |---|---|---|
-| Run type, projection horizon | the recorded run settings | review |
-| Valuation date | the recorded run settings | information: a period-on-period comparison |
-| AVK version | the engine version in the record | review: check the change log |
-| Compiled formulas, per product | the kernel identity | review: the movement includes a model change |
-| Input contents | the SHA-256 of every input, matched by file name | review: the changed files are named |
-| Economic paths, per product | the recorded path IDs, probabilities and measure | review: matching IDs alone do not make paths equivalent |
-| Currency | not recorded yet | always review |
+| Run scope | Specification digest | Information, also when missing |
+| Run type, projection horizon | Recorded run settings | Review |
+| Valuation date | Recorded run settings | Information for a comparison across periods |
+| AVK version | Engine version | Review the change log |
+| Compiled formulas, per product | Kernel identity | Review the model change |
+| Input contents | SHA-256 of each input, matched by file name | Review the named files |
+| Economic paths, per product | Path IDs, probabilities and measure | Review all differences |
+| Currency | Shared currency of each run | Block subtraction. Review an unknown currency. |
+| Policies, per product | Count and table digest | Review at one date. Information across dates. |
+| Cases and settings | Changed keys except batch size and those covered above | Review |
 
-Only file names, digests and identifiers appear, never a full path or policy data. A
-`review` row is a decision for the reviewer: accept it before reading B − A as one
-movement. The same checks are available as `avk.api.pair_checks(record_a, record_b)`.
+Expect entrants and exits across dates. Review missing policy evidence in
+older records. To record currency, rerun an older file and set `Currency` if the
+data lacks it. Only names, counts, digests and identifiers appear.
+Review each `review` row before attributing a movement.
+A `block` row means the amounts cannot be subtracted.
+
+Use `avk.api.pair_checks(record_a, record_b)` for the same checks in Python.
+`avk.api.pair_digest(record_a, record_b)` identifies that ordered pair. It returns
+`None` if either scope digest is missing.
 
 ### Comparing policies
 

@@ -181,6 +181,7 @@ def _leg(
             "output_seriatim_cf_flag": 0,
             "output_request": request,
             "scenario_summary": None,
+            "scope_digest": None,  # the pin covers the run file, not a leg derived from it
         }
     )
     result = run(leg, root=root, output=output)

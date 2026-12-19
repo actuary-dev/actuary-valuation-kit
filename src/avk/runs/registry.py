@@ -9,9 +9,11 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
+from avk.runs import build
 from avk.runs.config import RunConfig, load_run_config
 from avk.runs.context import RunContext, RunResult
 from avk.runs.run_file import lenient_setting
+from avk.runs.scope import record_scope
 from avk.runtime.errors import ConfigError
 from avk.runtime.progress import ACTIVE, Audit, fingerprint
 
@@ -118,6 +120,7 @@ def _record_config_failure(
         audit = Audit(folder, {}, None)
         try:
             audit.record.update(
+                build=build.build_identity(),
                 resolved_root=str(base) if base is not None else None,
                 output_path=str(folder),
                 diagnostics_path=str(Path(diagnostics).resolve())
@@ -146,6 +149,7 @@ def run(
     diagnostics: str | Path | None = None,
     output: str | Path | None = None,
     write_policy_capital: bool = False,
+    expected_scope: str | None = None,
 ) -> RunResult:
     try:
         cfg = config if isinstance(config, RunConfig) else load_run_config(config)
@@ -166,17 +170,26 @@ def run(
         progress,
         write_policy_capital,
     )
-    audit = Audit(context.output, cfg.model_dump(mode="json", by_alias=True), progress)
+
+    def on_checked(report: Any, record: dict[str, Any]) -> None:
+        record_scope(cfg, base_root, report, record, expected_scope)
+
+    audit = Audit(
+        context.output, cfg.model_dump(mode="json", by_alias=True), progress, on_checked=on_checked
+    )
     token = ACTIVE.set(audit)
     logger = logging.getLogger("avk")
     logger.addHandler(audit)
     try:
         audit.record.update(
+            build=build.build_identity(),
             resolved_root=str(base_root),
             output_path=str(context.output),
             diagnostics_path=str(context.diagnostics) if context.diagnostics is not None else None,
         )
         audit.status("validating")
+        if expected_scope is not None and cfg.scope_digest not in (None, expected_scope):
+            raise ConfigError("expected_scope and Scope_Digest must agree")
         if cfg._path is not None:
             fingerprint(cfg._path)
         result = RunTypeRegistry.default().for_name(cfg.run_type).execute(context)

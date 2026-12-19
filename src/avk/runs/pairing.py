@@ -6,16 +6,21 @@ module reads two run records (`run_record.json`) and reports, aspect by aspect, 
 runs agree: run type, valuation date, horizon, engine version, compiled formulas, input
 contents, economic paths and currency. It decides nothing: a difference marked `review`
 must be accepted by the reviewer before the movement is attributed, and `info` marks a
-difference that is expected between periods.
+difference that is expected between periods. A currency mismatch blocks subtraction.
 
 Only file names, digests, counts and identifiers already in both records are reported;
 never a full path or policy data.
 """
 
+import hashlib
+import json
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import PureWindowsPath
 from typing import Any
+
+from avk.products.registry import ProductRegistry
+from avk.runtime.errors import ConfigError
 
 SAME = "same"
 DIFFERS = "differs"
@@ -23,6 +28,7 @@ UNKNOWN = "unknown"
 
 REVIEW = "review"
 INFO = "info"
+BLOCK = "block"
 
 
 @dataclass(frozen=True)
@@ -31,7 +37,7 @@ class PairCheck:
 
     aspect: str
     status: str  # same, differs or unknown
-    effect: str  # "" when the runs agree; else review or info
+    effect: str  # "" when the runs agree; else review, info or block
     a: str | None
     b: str | None
     detail: str
@@ -45,8 +51,10 @@ def _text(value: object) -> str | None:
 
 
 def _setting(record: Mapping[str, Any], key: str) -> str | None:
-    settings = record.get("settings")
-    return _text(settings.get(key)) if isinstance(settings, Mapping) else None
+    settings = record.get("settings") or _scope(record).get("settings")
+    if isinstance(settings, Mapping) and key in settings:
+        return _text(settings[key])
+    return _text(_scope(record).get(key.lower()))
 
 
 def _scalar(aspect: str, a: str | None, b: str | None, effect: str, meaning: str) -> PairCheck:
@@ -156,14 +164,134 @@ def _kernels(record: Mapping[str, Any]) -> Mapping[str, Any]:
     return found if isinstance(found, Mapping) else {}
 
 
+def _scope(record: Mapping[str, Any]) -> Mapping[str, Any]:
+    scope = record.get("scope")
+    return scope if isinstance(scope, Mapping) else {}
+
+
+def _identity(record: Mapping[str, Any]) -> str | None:
+    return _text(record.get("scope_digest") or _scope(record).get("digest"))
+
+
+def pair_digest(a: Mapping[str, Any], b: Mapping[str, Any]) -> str | None:
+    """Identify the ordered pair of recorded scopes, when both are known."""
+    left, right = _identity(a), _identity(b)
+    if not left or not right:
+        return None
+    text = json.dumps([left, right], separators=(",", ":"))
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def _run_scope(a: Mapping[str, Any], b: Mapping[str, Any]) -> PairCheck:
+    left, right = _identity(a), _identity(b)
+    if not left or not right:
+        return PairCheck("Run scope", UNKNOWN, INFO, left, right, "Scope missing from a record.")
+    if left == right:
+        return PairCheck(
+            "Run scope", SAME, "", left, right, "The two runs value exactly the same specification."
+        )
+    return PairCheck("Run scope", DIFFERS, INFO, left, right, "The specifications differ.")
+
+
+def _currency(a: Mapping[str, Any], b: Mapping[str, Any]) -> PairCheck:
+    left, right = (_text(r.get("currency", _scope(r).get("currency"))) for r in (a, b))
+    if not left or not right:
+        return PairCheck(
+            "Currency",
+            UNKNOWN,
+            REVIEW,
+            left,
+            right,
+            "Set Currency when the policy data has none, or rerun an older run to record it.",
+        )
+    return _scalar(
+        "Currency", left, right, BLOCK, "Amounts in different currencies cannot be subtracted."
+    )
+
+
+def _population(record: Mapping[str, Any], product: str, table: str) -> tuple[int, str] | None:
+    scope = _scope(record)
+    count = scope.get("policies", {}).get(product)
+    digest = scope.get("inputs", {}).get(table, {}).get("sha256")
+    if isinstance(count, int) and isinstance(digest, str):
+        return count, digest
+    return None
+
+
+def _policies(a: Mapping[str, Any], b: Mapping[str, Any], product: str, table: str) -> PairCheck:
+    aspect = f"Policies · {product}"
+    left, right = (_population(r, product, table) for r in (a, b))
+
+    def label(value: tuple[int, str] | None) -> str | None:
+        return f"{value[0]} policies, {value[1][:12]}" if value else None
+
+    labels = (label(left), label(right))
+    if left is None or right is None:
+        return PairCheck(aspect, UNKNOWN, REVIEW, *labels, "Policy count or digest missing.")
+    if left == right:
+        return PairCheck(aspect, SAME, "", *labels, "")
+    dates = [_setting(r, "Valuation_Date") for r in (a, b)]
+    if all(dates) and dates[0] != dates[1]:
+        return PairCheck(aspect, DIFFERS, INFO, *labels, "Expect entrants and exits across dates.")
+    return PairCheck(aspect, DIFFERS, REVIEW, *labels, "The policy count or table changed.")
+
+
+def _settings(settings: Any) -> dict[str, Any] | None:
+    if not isinstance(settings, Mapping):
+        return None
+    skip = {
+        "Run_Type",
+        "Valuation_Date",
+        "Projection_Term",
+        "Currency",
+        "Batch_Size",
+        "Output_path",
+        "root_folder",
+        "Scope_Digest",
+    }
+    values = {k: v for k, v in settings.items() if k not in skip and v is not None}
+    if isinstance(values.get("Inputs"), Mapping):
+        scenarios = values.pop("Inputs").get("Scenarios")
+        if scenarios:
+            values["Inputs"] = scenarios
+    technical = values.get("Technical_Provisions")
+    if isinstance(technical, Mapping):
+        values["Technical_Provisions"] = {k: v for k, v in technical.items() if k != "Currency"}
+    return values
+
+
+def _cases(a: Mapping[str, Any], b: Mapping[str, Any]) -> PairCheck:
+    aspect = "Cases and settings"
+    # A scope holds digests where older settings hold file names. Use the same
+    # representation on both sides when a record predates scopes.
+    first, second = _scope(a).get("settings"), _scope(b).get("settings")
+    if first is None or second is None:
+        first, second = a.get("settings", first), b.get("settings", second)
+    left, right = _settings(first), _settings(second)
+    if left is None or right is None:
+        return PairCheck(aspect, UNKNOWN, REVIEW, None, None, "Settings missing from a record.")
+    keys = sorted(k for k in left.keys() | right.keys() if left.get(k) != right.get(k))
+    if not keys:
+        return PairCheck(aspect, SAME, "", None, None, "")
+    return PairCheck(
+        aspect, DIFFERS, REVIEW, None, None, "Changed settings: " + ", ".join(keys) + "."
+    )
+
+
 def pair_checks(
     a: Mapping[str, Any], b: Mapping[str, Any], products: Sequence[str] = ()
 ) -> list[PairCheck]:
     """The aspects on which completed runs A and B agree or differ, for `products` (by
     default every product either run records a kernel for)."""
     kernels_a, kernels_b = (_kernels(record) for record in (a, b))
-    codes = list(products) or sorted(set(kernels_a) | set(kernels_b))
+    codes = list(products) or sorted(
+        set(kernels_a)
+        | set(kernels_b)
+        | set(_scope(a).get("policies", {}))
+        | set(_scope(b).get("policies", {}))
+    )
     checks = [
+        _run_scope(a, b),
         _scalar(
             "Run type",
             _setting(a, "Run_Type"),
@@ -206,15 +334,13 @@ def pair_checks(
         checks.append(check)
     checks.append(_inputs(a, b))
     checks.extend(_economic(a, b, code) for code in codes)
-    checks.append(
-        PairCheck(
-            "Currency",
-            UNKNOWN,
-            REVIEW,
-            None,
-            None,
-            "Run records do not hold the currency. Confirm that both books are valued in "
-            "the same currency.",
-        )
-    )
+    checks.append(_currency(a, b))
+    registry = ProductRegistry.default()
+    for code in codes:
+        try:
+            table = registry.for_code(code).policy_table
+        except ConfigError:
+            table = ""
+        checks.append(_policies(a, b, code, table))
+    checks.append(_cases(a, b))
     return checks
