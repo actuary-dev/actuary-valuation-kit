@@ -55,7 +55,7 @@ _PACKAGE_EXTRAS = re.compile(
     r"numpy/_core/include|psutil/tests)(/|$)"
 )
 # Records of where the build ran; they would name a folder on the maintainer's computer.
-_BUILD_RECORDS = frozenset({"direct_url.json", "uv_cache.json", "REQUESTED"})
+_BUILD_RECORDS = frozenset({"direct_url.json", "uv_cache.json", "REQUESTED", ".lock"})
 
 
 def python_file_kept(relative: str) -> bool:
@@ -105,7 +105,10 @@ def write_zip(target: Path, members: Iterable[tuple[str, Path]], *, compress: bo
     with ZipFile(temporary, "w") as archive:
         for name, path in sorted(members):
             info = ZipInfo(name, EPOCH)
-            info.compress_type = ZIP_DEFLATED if compress else ZIP_STORED
+            # An empty file is stored: .NET Framework damages an empty compressed entry when it
+            # rewrites the archive.
+            packed = compress and path.stat().st_size > 0
+            info.compress_type = ZIP_DEFLATED if packed else ZIP_STORED
             info.external_attr = 0o644 << 16
             info.create_system = 3  # the same on every build computer
             info.file_size = path.stat().st_size
@@ -197,15 +200,22 @@ def build_id(allow_dirty: bool) -> tuple[str, str, str]:
     return version, commit, f"{version}-{commit[:7]}{'-dirty' if dirty else ''}"
 
 
+def standalone(folder: Path) -> bool:
+    """Whether `folder` is a complete Python, not the scripts of a virtual environment."""
+    needed = ("python.exe", "pythonw.exe", "python3.dll", "Lib/os.py", "DLLs/_tkinter.pyd")
+    return all((folder / name).is_file() for name in needed)
+
+
 def copy_python(target: Path) -> str:
     """The uv-managed standalone Python; returns its full version."""
-    find = ("uv", "python", "find", "--managed-python", "--no-project", PYTHON)
+    # --system: never a virtual environment, not even the one this script runs in.
+    find = ("uv", "python", "find", "--managed-python", "--no-project", "--system", PYTHON)
     done = subprocess.run(find, cwd=ROOT, text=True, capture_output=True)
     if done.returncode:
         raise SystemExit(f"No uv-managed Python {PYTHON} here. Run: uv python install {PYTHON}")
     found = done.stdout.strip()
     source = Path(found).resolve().parent
-    if not (source / "pythonw.exe").is_file() or (source / "pyvenv.cfg").exists():
+    if not standalone(source):
         raise SystemExit(f"{source} is not a standalone Windows Python managed by uv")
     for name, path in files_under(source):
         if python_file_kept(name):
@@ -331,7 +341,12 @@ def build(out: Path, *, allow_dirty: bool, offline: bool) -> Path:
     (payload / "payload.json").write_text(
         json.dumps(description, indent=2) + "\n", encoding="utf-8", newline="\n"
     )
-    run(python / "python.exe", "-I", "-B", "-c", "import avk.api, fastapi, uvicorn, tkinter")
+    # The packaged Python must find everything in its own folder.
+    code = (
+        "import sys, avk.api, fastapi, uvicorn, tkinter; from pathlib import Path; "
+        "sys.exit(not Path(sys.prefix).samefile(sys.argv[1]))"
+    )
+    run(python / "python.exe", "-I", "-B", "-c", code, python)
     steps.done(f"payload: {len(lines):,} files, {description['bytes'] / 1e6:,.0f} MB")
     bundle = work / "bundle"
     bundle.mkdir()

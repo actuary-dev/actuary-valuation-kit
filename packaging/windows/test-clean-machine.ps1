@@ -36,11 +36,20 @@ function Invoke-Script([string]$Path, [string[]]$Arguments) {
     $output
 }
 
-function Get-Api([string]$Path) { Invoke-RestMethod -Uri "$($script:address)api/$Path" -TimeoutSec 60 }
+function Read-Answer($Response) {
+    # Windows PowerShell 5.1 reads JSON without a stated character set as Latin-1.
+    $bytes = $Response.RawContentStream.ToArray()
+    [Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json
+}
+
+function Get-Api([string]$Path) {
+    Read-Answer (Invoke-WebRequest -UseBasicParsing -Uri "$($script:address)api/$Path" -TimeoutSec 60)
+}
 
 function Send-Api([string]$Path, $Body) {
-    Invoke-RestMethod -Uri "$($script:address)api/$Path" -Method Post -TimeoutSec 60 `
-        -ContentType 'application/json' -Body ($Body | ConvertTo-Json -Depth 5)
+    $text = [Text.Encoding]::UTF8.GetBytes(($Body | ConvertTo-Json -Depth 5))
+    Read-Answer (Invoke-WebRequest -UseBasicParsing -Uri "$($script:address)api/$Path" -Method Post `
+        -TimeoutSec 60 -ContentType 'application/json; charset=utf-8' -Body $text)
 }
 
 function Wait-Job([string]$Id, [int]$Limit) {
@@ -103,7 +112,9 @@ try {
     $WorkRoot = (Resolve-Path -LiteralPath $WorkRoot).Path
     if (@(Get-ChildItem -LiteralPath $WorkRoot -Force).Count) { throw "$WorkRoot is not empty" }
     if (-not $ResultFolder) { $ResultFolder = $WorkRoot }
-    $profileFolder = Join-Path $WorkRoot 'Profile of a new user'
+    # A user name with a space and a letter outside ASCII. Kept short: Windows programs stop
+    # at 259 characters in a path, and this folder is deeper than a real profile.
+    $profileFolder = Join-Path $WorkRoot ('N' + [char]0xF8 + ' user')
     $setup = Join-Path $WorkRoot 'setup'
     $studioHome = Join-Path $profileFolder 'avk-studio'
     $windows = $env:SystemRoot

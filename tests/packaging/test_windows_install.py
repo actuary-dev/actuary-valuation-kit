@@ -8,6 +8,7 @@ import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType
+from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 import pytest
 
@@ -203,3 +204,25 @@ def test_every_requirement_needs_a_hash(build: ModuleType) -> None:
     assert build.requirement_names(text) == ["numpy"]
     with pytest.raises(SystemExit, match="numpy==2.5.3"):
         build.requirement_names("numpy==2.5.3\n")
+
+
+def test_only_a_complete_python_is_packaged(build: ModuleType, tmp_path: Path) -> None:
+    """The scripts folder of a virtual environment starts, but only on the build computer."""
+    scripts = tmp_path / "Scripts"
+    scripts.mkdir()
+    for name in ("python.exe", "pythonw.exe"):
+        (scripts / name).write_bytes(b"")
+    assert not build.standalone(scripts)
+    for name in ("python3.dll", "Lib/os.py", "DLLs/_tkinter.pyd"):
+        (scripts / name).parent.mkdir(exist_ok=True)
+        (scripts / name).write_bytes(b"")
+    assert build.standalone(scripts)
+
+
+def test_empty_files_are_stored_not_compressed(build: ModuleType, tmp_path: Path) -> None:
+    (tmp_path / "empty.py").write_bytes(b"")
+    (tmp_path / "full.py").write_bytes(b"text" * 50)
+    build.write_zip(tmp_path / "out.zip", build.files_under(tmp_path), compress=True)
+    with ZipFile(tmp_path / "out.zip") as archive:
+        kinds = {info.filename: info.compress_type for info in archive.infolist()}
+    assert kinds == {"empty.py": ZIP_STORED, "full.py": ZIP_DEFLATED}
