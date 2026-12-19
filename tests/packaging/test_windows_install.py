@@ -220,9 +220,11 @@ def test_only_a_complete_python_is_packaged(build: ModuleType, tmp_path: Path) -
 
 
 def test_empty_files_are_stored_not_compressed(build: ModuleType, tmp_path: Path) -> None:
-    (tmp_path / "empty.py").write_bytes(b"")
-    (tmp_path / "full.py").write_bytes(b"text" * 50)
-    build.write_zip(tmp_path / "out.zip", build.files_under(tmp_path), compress=True)
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "empty.py").write_bytes(b"")
+    (source / "full.py").write_bytes(b"text" * 50)
+    build.write_zip(tmp_path / "out.zip", build.files_under(source), compress=True)
     with ZipFile(tmp_path / "out.zip") as archive:
         kinds = {info.filename: info.compress_type for info in archive.infolist()}
     assert kinds == {"empty.py": ZIP_STORED, "full.py": ZIP_DEFLATED}
