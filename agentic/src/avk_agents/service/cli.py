@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any
 
 from avk_agents.config import Settings
+from avk_agents.schemas.selection import RunSelection
 from avk_agents.schemas.service import AskRequest, PendingInterrupt, ResumeRequest, ThreadView
 from avk_agents.schemas.tools import Principal
 
@@ -138,7 +139,13 @@ def render_view(view: ThreadView) -> str:
 
 
 async def ask_async(
-    settings: Settings, question: str, *, yes: bool, external: bool, max_decisions: int = 12
+    settings: Settings,
+    question: str,
+    *,
+    yes: bool,
+    external: bool,
+    max_decisions: int = 12,
+    selection: RunSelection | None = None,
 ) -> ThreadView:
     from .threads import ThreadManager
     from .wiring import Wiring
@@ -149,7 +156,9 @@ async def ask_async(
     try:
         requester = settings.principal
         tags = ("external",) if external else ()
-        summary = await manager.ask(AskRequest(question=question, tags=tags), requester)
+        summary = await manager.ask(
+            AskRequest(question=question, tags=tags, selection=selection), requester
+        )
         summary = await manager.wait(summary.thread_id)
         for _ in range(max_decisions):
             if summary.status != "awaiting_human" or not yes:
@@ -173,10 +182,17 @@ async def ask_async(
         await wiring.close()
 
 
-def ask(settings: Settings, question: str, yes: bool, external: bool, as_json: bool) -> int:
+def ask(
+    settings: Settings,
+    question: str,
+    yes: bool,
+    external: bool,
+    as_json: bool,
+    selection: RunSelection | None = None,
+) -> int:
     ensure_docs_index(settings)
     view = asyncio.run(
-        ask_async(settings, question, yes=yes, external=external),
+        ask_async(settings, question, yes=yes, external=external, selection=selection),
         loop_factory=_loop_factory(settings),
     )
     if as_json:
@@ -404,6 +420,9 @@ def parser() -> argparse.ArgumentParser:
 
     p = commands.add_parser("ask", help="answer one question and print it with its audit")
     p.add_argument("question")
+    p.add_argument("--product")
+    p.add_argument("--opening")
+    p.add_argument("--closing")
     p.add_argument("--yes", action="store_true", help="decide every card with its default")
     p.add_argument("--external", action="store_true", help="require a reviewer release")
     p.add_argument("--json", action="store_true", help="print the thread view as JSON")
@@ -519,7 +538,28 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "serve":
         return serve(settings, args.host, args.port, args.transport, world=args.world)
     if args.command == "ask":
-        return ask(settings, args.question, args.yes, args.external, args.json)
+        from pydantic import ValidationError
+
+        from .threads import ThreadError
+
+        selection = None
+        if any(v is not None for v in (args.product, args.opening, args.closing)):
+            if not all((args.product, args.opening, args.closing)):
+                parser().error("Supply --product, --opening and --closing together.")
+            try:
+                selection = RunSelection(
+                    kind="run_pair",
+                    product=args.product,
+                    opening_run_id=args.opening,
+                    closing_run_id=args.closing,
+                )
+            except ValidationError:
+                parser().error("Supply valid run ids.")
+        try:
+            return ask(settings, args.question, args.yes, args.external, args.json, selection)
+        except ThreadError as error:
+            print(error.message, file=sys.stderr)
+            return 1
     if args.command == "demo":
         return demo_init(settings, args)
     if args.command == "index-docs":

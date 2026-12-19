@@ -33,6 +33,7 @@ from avk_agents.agents.nodes.answer import (
     renderer,
     route_audit,
     route_release,
+    route_renderer,
     route_synthesiser,
     synthesiser,
 )
@@ -54,7 +55,7 @@ from avk_agents.agents.nodes.planning import (
     route_validate,
     validate_plan,
 )
-from avk_agents.agents.nodes.scope import route_scope, scope_resolver
+from avk_agents.agents.nodes.scope import clarify_runs, route_scope, scope_resolver
 from avk_agents.agents.runtime import AgentRuntime
 from avk_agents.agents.specialists.base import TaskPacket
 from avk_agents.agents.specialists.run import specialist
@@ -69,6 +70,7 @@ def build_graph(checkpointer: Checkpointer = None) -> Any:
     graph.add_node("intake", intake)
     graph.add_node("clarify", clarify)
     graph.add_node("scope_resolver", scope_resolver)
+    graph.add_node("clarify_runs", clarify_runs)
     graph.add_node("planner", planner)
     graph.add_node("validate_plan", validate_plan)
     graph.add_node("dispatch", dispatch)
@@ -89,7 +91,10 @@ def build_graph(checkpointer: Checkpointer = None) -> Any:
     graph.add_edge(START, "intake")
     graph.add_conditional_edges("intake", route_intake, ["clarify", "scope_resolver", "finalise"])
     graph.add_edge("clarify", "intake")
-    graph.add_conditional_edges("scope_resolver", route_scope, ["planner", "finalise"])
+    graph.add_conditional_edges(
+        "scope_resolver", route_scope, ["planner", "finalise", "clarify_runs"]
+    )
+    graph.add_edge("clarify_runs", "scope_resolver")
     graph.add_conditional_edges("planner", route_planner, ["validate_plan", "finalise"])
     graph.add_conditional_edges(
         "validate_plan", route_validate, ["planner", "dispatch", "finalise"]
@@ -115,6 +120,6 @@ def build_graph(checkpointer: Checkpointer = None) -> Any:
     graph.add_conditional_edges(
         "release", route_release, ["release", "renderer", "planner", "finalise"]
     )
-    graph.add_edge("renderer", END)
+    graph.add_conditional_edges("renderer", route_renderer, ["finalise", END])
     graph.add_edge("finalise", END)
     return graph.compile(checkpointer=checkpointer, name="avk-agents")

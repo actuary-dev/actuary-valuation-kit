@@ -79,6 +79,7 @@ from avk_agents.storage.events import EventNotices
 from avk_agents.storage.threads import PostgresThreadStore, SQLiteThreadStore, ThreadStorage
 
 from .online import record_score
+from .selection import SelectionError, resolve_selection, workspace_id
 from .storage import open_thread_store, replica_id
 from .wiring import Wiring, acting_as
 
@@ -440,17 +441,41 @@ class ThreadManager:
             raise ThreadError(404, "No thread has this id.")
         return record
 
-    async def ask(self, request: AskRequest, principal: Principal) -> ThreadSummary:
+    @property
+    def workspace_id(self) -> str:
+        return workspace_id(self.wiring.settings)
+
+    async def ask(
+        self, request: AskRequest, principal: Principal, *, new_thread_id: str | None = None
+    ) -> ThreadSummary:
+        """Only internal callers may allocate their own new thread id."""
         if principal.role not in ("requester", "reviewer", "admin"):
             raise ThreadError(403, "A requester or reviewer can submit a question.")
         now = _now()
-        previous = self.store.get(request.thread_id) if request.thread_id else None
+        previous = self._record(request.thread_id) if request.thread_id is not None else None
+        if new_thread_id is not None:
+            with reading_as(None):
+                if previous is not None or self.store.get(new_thread_id) is not None:
+                    raise ThreadError(409, "This thread id is in use.")
         if previous is not None:
             if previous.status == "running" or previous.thread_id in self._tasks:
                 raise ThreadError(409, "The thread is already running.")
             if previous.status == "awaiting_human":
                 raise ThreadError(409, "Resolve the pending decision before continuing.")
-        thread_id = request.thread_id or f"thr_{uuid.uuid4().hex[:16]}"
+        workspace = self.workspace_id
+        try:
+            selection = await resolve_selection(
+                request,
+                previous.selection if previous else None,
+                principal,
+                self.wiring.gateway,
+                workspace,
+            )
+        except SelectionError as error:
+            raise ThreadError(error.status, str(error)) from None
+        thread_id = request.thread_id or new_thread_id or f"thr_{uuid.uuid4().hex[:16]}"
+        if not self.leases and self.store.get(thread_id) != previous:
+            raise ThreadError(409, "The thread changed. Reload it and ask again.")
         if self.leases:
             with reading_as(None):
                 if previous is None and self.store.get(thread_id) is not None:
@@ -467,6 +492,7 @@ class ThreadManager:
             record = previous.model_copy(
                 update={
                     "question": request.question,
+                    "selection": selection,
                     "status": "running",
                     "verdict": None,
                     "updated_at": now,
@@ -476,7 +502,7 @@ class ThreadManager:
                     "turn_after_seq": self.runtime.log.seq(previous.thread_id),
                     "active_seconds": 0.0,
                     "model_tokens": None,
-                    "start_pending": self.leases,
+                    "start_pending": True,
                 }
             )
         else:
@@ -488,7 +514,8 @@ class ThreadManager:
                 updated_at=now,
                 owner=principal,
                 tags=request.tags,
-                start_pending=self.leases,
+                start_pending=True,
+                selection=selection,
             )
         if not self._put(record):
             self._release(thread_id)
@@ -501,6 +528,8 @@ class ThreadManager:
             thread_id=record.thread_id,
             user=principal.model_dump(mode="json"),
             tags=request.tags,
+            selection=selection,
+            workspace_id=workspace,
         )
         self._launch(record, state)
         return record.summary()
@@ -609,6 +638,7 @@ class ThreadManager:
         finished = record.model_copy(
             update={
                 "status": status,
+                "selection": state.get("selection", record.selection),
                 "verdict": verdict,
                 "updated_at": _now(),
                 "active_seconds": record.active_seconds + time.perf_counter() - started,
@@ -659,7 +689,7 @@ class ThreadManager:
     ) -> tuple[ThreadStatus, Verdict | None, AnswerRecord | None, AnalysisState]:
         """Run the graph to its next interrupt or end and retain the final scoring inputs."""
         try:
-            if self.leases and payload is None:
+            if payload is None:
                 payload, approver = await self._recovery_input(record)
             with acting_as(record.owner, approver):
                 result: AnalysisState = await self.graph.ainvoke(
@@ -672,7 +702,7 @@ class ThreadManager:
             self._emit(record.thread_id, "error", f"The analysis stopped: {type(error).__name__}")
             return "failed", None, None, {}
         if result.get("__interrupt__"):
-            return "awaiting_human", None, None, {}
+            return "awaiting_human", None, None, result
         status: ThreadStatus = result.get("status") or "failed"
         if status in ("running", "awaiting_human"):
             status = "failed"
@@ -692,6 +722,8 @@ class ThreadManager:
                 thread_id=record.thread_id,
                 user=record.owner.model_dump(mode="json"),
                 tags=record.tags,
+                selection=record.selection,
+                workspace_id=self.workspace_id,
             ), None
         decision = record.decision
         if decision is None:
@@ -764,6 +796,7 @@ class ThreadManager:
             answer = self._answer(thread_id, None)
         return ThreadView(
             summary=record.summary(),
+            selection=state.get("selection", record.selection),
             scope=dict(state.get("scope") or {}),
             plan=state.get("plan"),
             task_results=tuple(state.get("task_results", ())),

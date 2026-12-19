@@ -251,6 +251,16 @@
             "title": "Question",
             "type": "string"
           },
+          "selection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunSelection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "tags": {
             "default": [],
             "items": {
@@ -495,6 +505,95 @@
           "label"
         ],
         "title": "BasisRow",
+        "type": "object"
+      },
+      "BoundRun": {
+        "additionalProperties": false,
+        "properties": {
+          "fingerprint": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Fingerprint",
+            "type": "string"
+          },
+          "run_id": {
+            "pattern": "^run_[0-9a-f]{16}$",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "run_type": {
+            "enum": [
+              "Valuation",
+              "Sensitivities",
+              "StressCapital",
+              "IFRS17",
+              "TechnicalProvisions"
+            ],
+            "title": "Run Type",
+            "type": "string"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id"
+          },
+          "valuation_date": {
+            "format": "date",
+            "title": "Valuation Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "run_type",
+          "valuation_date",
+          "template_id",
+          "fingerprint"
+        ],
+        "title": "BoundRun",
+        "type": "object"
+      },
+      "BoundSelection": {
+        "additionalProperties": false,
+        "properties": {
+          "closing": {
+            "$ref": "#/components/schemas/BoundRun"
+          },
+          "digest": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Digest",
+            "type": "string"
+          },
+          "opening": {
+            "$ref": "#/components/schemas/BoundRun"
+          },
+          "selection": {
+            "$ref": "#/components/schemas/RunSelection"
+          },
+          "source": {
+            "enum": [
+              "request",
+              "thread",
+              "question",
+              "clarified"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "selection",
+          "opening",
+          "closing",
+          "source",
+          "digest"
+        ],
+        "title": "BoundSelection",
         "type": "object"
       },
       "BridgeStep": {
@@ -3321,6 +3420,71 @@
         "title": "RunRef",
         "type": "object"
       },
+      "RunSelection": {
+        "additionalProperties": false,
+        "properties": {
+          "basis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Basis"
+          },
+          "closing_run_id": {
+            "pattern": "^run_[0-9a-f]{16}$",
+            "title": "Closing Run Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "run_pair",
+            "title": "Kind",
+            "type": "string"
+          },
+          "measure": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measure"
+          },
+          "opening_run_id": {
+            "pattern": "^run_[0-9a-f]{16}$",
+            "title": "Opening Run Id",
+            "type": "string"
+          },
+          "product": {
+            "title": "Product",
+            "type": "string"
+          },
+          "workspace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workspace Id"
+          }
+        },
+        "required": [
+          "kind",
+          "product",
+          "opening_run_id",
+          "closing_run_id"
+        ],
+        "title": "RunSelection",
+        "type": "object"
+      },
       "SavedRunRef": {
         "additionalProperties": false,
         "description": "An approved reference result (tests/saved/demo) catalogued without re-running it.\n\nSaved reporting tables carry no run_record.json, so nothing about the producing engine\nbuild is claimed: a saved reference is identified by its manifest entries and file digests.",
@@ -3618,9 +3782,14 @@
           "version": {
             "title": "Version",
             "type": "string"
+          },
+          "workspace_id": {
+            "title": "Workspace Id",
+            "type": "string"
           }
         },
         "required": [
+          "workspace_id",
           "version",
           "engine_version",
           "engine_build",
@@ -4064,6 +4233,16 @@
             "default": {},
             "title": "Scope",
             "type": "object"
+          },
+          "selection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BoundSelection"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "summary": {
             "$ref": "#/components/schemas/ThreadSummary"

@@ -24,6 +24,7 @@ import json
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from langgraph.graph import END
 from langgraph.runtime import Runtime
 from langgraph.types import interrupt
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -33,6 +34,7 @@ from avk_agents.agents.facts import scope_fields
 from avk_agents.agents.interrupts import answer, pending
 from avk_agents.agents.models import StructuredOutputError, system_and_user
 from avk_agents.agents.nodes.compute import REVIEWER_ROLES
+from avk_agents.agents.nodes.scope import selection_holds
 from avk_agents.agents.offline.synthesiser import attach_citations, synthesise
 from avk_agents.agents.prompts import PROMPT_NAMES, load_for, prompt_hashes, system_prompt
 from avk_agents.agents.runtime import AgentRuntime, BudgetExhausted
@@ -194,6 +196,15 @@ async def audit_gate(state: AnalysisState, runtime: Runtime[AgentRuntime]) -> di
     fields = scope_fields(
         state.get("scope", {}), state.get("audit_facts", {}), cited_runs(draft, findings, evidence)
     )
+    if state.get("selection"):
+        # A completed job alone does not make its runs part of the selected comparison.
+        roles = state.get("scope", {}).get("run_ids", {})
+        allowed = set(roles.values())
+        for chain in fields["chains"]:
+            officials = chain["officials"]
+            if officials and set(officials.values()) <= set(roles.values()):
+                allowed.update(chain["run_ids"])
+        fields["allowed_run_ids"] = frozenset(allowed)
     try:
         scope: AuditScope | dict[str, Any] = AuditScope.model_validate(fields)
     except ValidationError:
@@ -365,6 +376,20 @@ def _common(state: AnalysisState, run: NodeRun) -> dict[str, Any]:
     """The answer-record fields every ending shares (plan 8.5)."""
     rt = run.runtime
     user = state.get("user", {})
+    scope = state.get("scope", {})
+    bound = state.get("selection")
+    products = scope.get("products", [])
+    selection = {
+        "product": bound.selection.product
+        if bound
+        else products[0]
+        if len(products) == 1
+        else None,
+        "run_ids": scope.get("run_ids", {}),
+        "digest": bound.digest if bound else scope.get("selection_digest"),
+        "source": bound.source if bound else "latest",
+        "dates": scope.get("dates", {}),
+    }
     return {
         "thread_id": run.thread_id,
         "question": state["question"],
@@ -373,6 +398,7 @@ def _common(state: AnalysisState, run: NodeRun) -> dict[str, Any]:
         "prompt_hashes": prompt_hashes(PROMPT_NAMES, rt.settings.prompt_text),
         "models": rt.models.model_ids(),
         "extra": {
+            **({"selection": selection} if bound or selection["run_ids"] else {}),
             "attempts": state.get("attempts", 1),
             "interpretation": state.get("scope", {}).get("interpretation", ""),
             "tags": list(state.get("tags", [])),
@@ -386,7 +412,11 @@ def _store(run: NodeRun, record: AnswerRecord) -> AnswerRecord:
     """Record an answer once: a re-executed node finds the record it already wrote."""
     ledger = run.runtime.ledger
     for earlier in ledger.answers(run.thread_id):
-        if (earlier.status, earlier.draft_sha256, earlier.markdown) == (
+        if earlier.extra.get("selection") == record.extra.get("selection") and (
+            earlier.status,
+            earlier.draft_sha256,
+            earlier.markdown,
+        ) == (
             record.status,
             record.draft_sha256,
             record.markdown,
@@ -424,6 +454,12 @@ async def renderer(state: AnalysisState, runtime: Runtime[AgentRuntime]) -> dict
     draft, report = state.get("draft"), state.get("audit")
     if draft is None or report is None:
         return run.update(status="insufficient_evidence", reason="nothing audited to render")
+    if not await selection_holds(run, state):
+        return run.update(
+            status="insufficient_evidence",
+            withhold=True,
+            reason="a compared valuation changed or is unavailable, so select the runs again",
+        )
     evidence = dict(rt.ledger.items(run.thread_id))
     passages = dict(rt.ledger.passages(run.thread_id))
     used = {key: evidence[key] for key in evidence_ids(draft.markdown) if key in evidence}
@@ -448,10 +484,15 @@ async def renderer(state: AnalysisState, runtime: Runtime[AgentRuntime]) -> dict
         run.emit("error", f"the audited answer could not be released: {exc}")
         return run.update(
             status="insufficient_evidence",
+            withhold=True,
             reason="the ledger no longer matches the audited answer",
         )
     record = _store(run, record)
     return run.update(markdown=record.markdown, answer_id=record.answer_id, status="answered")
+
+
+def route_renderer(state: AnalysisState) -> str:
+    return "finalise" if state.get("status") == "insufficient_evidence" else END
 
 
 # Checks whose failure means the figures themselves are unverified or must not be shown.
@@ -473,7 +514,9 @@ async def finalise(state: AnalysisState, runtime: Runtime[AgentRuntime]) -> dict
             "explains valuation results from aggregate evidence."
         )
     else:
-        findings = [f for f in attach_citations(current_findings(state)) if f.kind != "caveat"]
+        # Figures from runs that changed or went out of reach are not shown, not even partly.
+        kept = [] if state.get("withhold") else current_findings(state)
+        findings = [f for f in attach_citations(kept) if f.kind != "caveat"]
         known = "\n".join(f"- {f.statement}" for f in findings)
         report = state.get("audit")
         failed = [c for c in (report.checks if report else ()) if not c.passed]
