@@ -2,7 +2,7 @@
 
 import re
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 import polars as pl
@@ -46,6 +46,8 @@ _DUPLICATE = re.compile(r" \(column \d+\)$", re.IGNORECASE)
 
 @dataclass(frozen=True)
 class Option:
+    """Present one possible answer to a mapping question with its evidence."""
+
     value: Choice
     label: str
     evidence: str = ""
@@ -54,6 +56,8 @@ class Option:
 
 @dataclass(frozen=True)
 class Question:
+    """Ask the actuary to resolve a decision before confirming the mapping."""
+
     field: str
     kind: QuestionKind
     prompt: str
@@ -316,19 +320,20 @@ def _dates(
         parsed = parsed_dates(text_values(source.frame[m.source]), choices, m.century_pivot)
         conflicts = date_conflicts(parsed)
         bad = p.non_blank - parsed.select(pl.coalesce(pl.all()).count()).item()
-        if not conflicts and not bad and p.non_blank:
+        if not conflicts:
             if m.confirmed:
                 return []
-            return [
-                Question(
-                    f.name,
-                    "confirm",
-                    f"Should {m.source} supply {f.name} using {', '.join(choices)}?",
-                    tuple(Option(c, c) for c in choices),
-                    choices[0] if len(choices) == 1 else choices,
-                    f"{m.reason} {p.days_above_12} of {p.non_blank} dates have a day above 12.",
-                )
-            ]
+            if not bad and p.non_blank:
+                return [
+                    Question(
+                        f.name,
+                        "confirm",
+                        f"Should {m.source} supply {f.name} using {', '.join(choices)}?",
+                        tuple(Option(c, c) for c in choices),
+                        choices[0] if len(choices) == 1 else choices,
+                        f"{m.reason} {p.days_above_12} of {p.non_blank} dates have a day above 12.",
+                    )
+                ]
     formats = p.date_formats or p.mixed_formats or DATE_FORMATS
     suggested = None
     if needs_pivot or (p.date_formats or p.mixed_formats) and any("%y" in x for x in formats):
@@ -388,14 +393,14 @@ def _unit(f: PolicyField, column: str, p: ColumnProfile | None) -> Question:
 
 
 def _factors(
-    mapping: Mapping, f: PolicyField, m: FieldMapping, profiles: dict[str, ColumnProfile]
+    source: SourceTable, mapping: Mapping, f: PolicyField, m: FieldMapping
 ) -> Question | None:
     mode = mapping.fields["Premium Frequency"]
     needed = set()
     if mode.constant is not None:
         needed.add(str(int(float(mode.constant))))
-    if mode.source in profiles:
-        values = profiles[mode.source].values
+    if mode.source is not None and mode.source in source.frame:
+        values = set(text_values(source.frame[mode.source]).drop_nulls().unique().to_list())
         needed.update(str(int(float(v))) for k, v in mode.codes.items() if k in values)
     if mode.blank != "reject":
         needed.add(str(int(float(mode.blank))))
@@ -425,13 +430,17 @@ def _field_questions(
     qs = []
     if p:
         if f.kind == "date":
-            qs.extend(_dates(source, f, m, p))
+            stated = m.date_formats and (
+                m.century_pivot is not None or not any("%y" in fmt for fmt in m.date_formats)
+            )
+            if not (stated and mapping.confirmed_by):
+                qs.extend(_dates(source, f, m, p))
         elif f.kind in ("code", "label"):
             qs.extend(_codes(source, f, m, p))
         elif f.kind == "identifier" and not m.confirmed:
             qs.extend(_identifier(source, f.name, column, p))
         elif _numeric(f):
-            if p.bad_numbers or not p.non_blank:
+            if (p.bad_numbers or not p.non_blank) and not (m.confirmed and m.number_format):
                 why = (
                     f"{p.bad_numbers} values are not numbers, first at data row "
                     f"{p.first_bad_number}."
@@ -447,8 +456,10 @@ def _field_questions(
                         reason=why,
                     )
                 ]
-            if m.number_format not in p.compatible_numbers and (
-                m.number_format or p.number_formats != ("plain",)
+            if (
+                not (m.confirmed and m.number_format)
+                and m.number_format not in p.compatible_numbers
+                and (m.number_format or p.number_formats != ("plain",))
             ):
                 opts = tuple(Option(k, k) for k in (p.number_formats or NUMBER_PATTERNS))
                 qs.append(
@@ -475,7 +486,7 @@ def _field_questions(
             )
         )
     if m.unit == "instalment":
-        factor = _factors(mapping, f, m, profiles)
+        factor = _factors(source, mapping, f, m)
         if factor:
             qs.append(factor)
     if not m.confirmed and m.match != "exact" and not any(q.kind == "confirm" for q in qs):
@@ -518,4 +529,13 @@ def _questions(
 
 def open_questions(source: SourceTable, mapping: Mapping) -> tuple[Question, ...]:
     """Recheck a draft or a saved mapping against the current extract."""
-    return _questions(source, mapping, profile(source))
+    retained = pl.repeat(True, source.frame.height, eager=True)
+    for field in mapping.fields.values():
+        if field.exclude and field.source is not None and field.source in source.frame:
+            retained &= ~text_values(source.frame[field.source]).is_in(
+                list(field.exclude)
+            ).fill_null(False)
+    selected = replace(
+        source, frame=source.frame.filter(retained), row_numbers=source.row_numbers.filter(retained)
+    )
+    return _questions(selected, mapping, profile(selected))

@@ -33,6 +33,8 @@ class _FileModel(BaseModel):
 
 
 class FieldMapping(_FileModel):
+    """Store the source selection and conversion rules for one policy field."""
+
     source: str | None = None
     constant: Value | None = None
     absent: bool = False
@@ -111,6 +113,8 @@ def _check_field(f: PolicyField, m: FieldMapping) -> None:
 
 
 class Mapping(_FileModel):
+    """Store versioned decisions and the review record for one product's policy extract."""
+
     schema_name: Literal["avk.import-mapping/1"] = Field(default=SCHEMA, alias="schema")
     name: str
     product: str
@@ -213,6 +217,7 @@ def mapping_digest(mapping: Mapping) -> str:
 
 
 def load_mapping(path: Path) -> Mapping:
+    """Load an editable or confirmed mapping after checking its schema and field rules."""
     try:
         data = json.loads(path.read_bytes())
     except (OSError, ValueError) as exc:

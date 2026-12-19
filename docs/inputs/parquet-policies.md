@@ -1,5 +1,8 @@
 # Parquet policy books
 
+To convert an extract with different column names or units, see the
+[policy import guide](importing-policies.md).
+
 Use the same policy columns as CSV and declare the storage format explicitly:
 
     {"Inputs": {"Replace": {"policies_term": {

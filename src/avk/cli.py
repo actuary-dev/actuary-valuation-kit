@@ -24,6 +24,7 @@ from avk.api import (
 from avk.cli_job import add_job_arguments, job_command
 from avk.cli_operator import add_operator_arguments, operator_command
 from avk.demo.generate import add_generate_arguments, generate
+from avk.onboarding.commands import add_import_arguments, import_command
 from avk.runs.par_scenarios import generate_par_scenarios
 from avk.runs.scenarios import generate_scenarios, scenario_library
 from avk.runtime.errors import AvkError
@@ -233,6 +234,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         _add_config_arguments(commands)
         add_job_arguments(commands)
         add_operator_arguments(commands)
+        add_import_arguments(commands)
         par = commands.add_parser("par", help="Investigate participating bonus supportability")
         par_actions = par.add_subparsers(dest="action", required=True)
         calibrate = par_actions.add_parser("calibrate", help="Solve the three bonus rates")
@@ -340,6 +342,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _config_command(args)
         if args.command == "job":
             return job_command(args)
+        if args.command == "import":
+            return import_command(args)
         if args.command in ("outputs", "compare", "trace", "report", "approvals"):
             return operator_command(args)
         if args.command == "demo":

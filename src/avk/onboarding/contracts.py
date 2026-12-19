@@ -26,6 +26,8 @@ type Value = str | int | float
 
 @dataclass(frozen=True)
 class UnitChoice:
+    """A source unit the actuary can select and an example of its meaning."""
+
     value: str
     label: str
     evidence: str = ""
@@ -33,6 +35,8 @@ class UnitChoice:
 
 @dataclass(frozen=True)
 class PolicyField:
+    """Describe one field the product uses and the decisions needed to import it."""
+
     name: str
     kind: Kind
     required: bool
@@ -47,6 +51,8 @@ class PolicyField:
 
 @dataclass(frozen=True)
 class PolicyContract:
+    """List policy columns in valuation order and name the product's input table."""
+
     product: str
     policy_table: str
     fields: tuple[PolicyField, ...]
