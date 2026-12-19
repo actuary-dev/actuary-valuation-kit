@@ -126,6 +126,19 @@ Analytic table evidence includes a bounded preview in `AnalyticResult.tables`.
 Movement attribution returns its step-matched aggregate inputs so clients can
 record the delta's parent evidence. Its private drill-down evidence can be
 replayed through `attribute_movement` using the recorded arguments.
+The result splits the movement into amounts that add to the total:
+
+| Field | Meaning |
+|---|---|
+| `contributions` | the listed groups, at most `top_n` |
+| `other_attributable` | groups large enough to name that fell outside the list, with `other_groups` and `other_policies` |
+| `suppressed` | the pool of groups below `min_cell`, when the list does not already show it as `other`. `suppressed_policies` is null for a book below `min_cell` |
+| `unexplained` | the total less every policy's movement. It does not depend on `top_n` |
+
+`closes` says whether `unexplained` is within the value tolerance. It is null in results recorded
+before the split, whose `unexplained` also held the groups outside the list. When
+`seriatim_reconciles` is false, the whole movement stays unexplained. Suppressed groups are never
+named, and only a pool of at least `min_cell` policies states its size.
 
 ### 4.2 `valuation-engine` (WP3)
 
@@ -392,7 +405,7 @@ The tool-result guard derives facts from validated results only. They accumulate
 | Source | Fact |
 |---|---|
 | `compare_runs` with `comparable = true` | one template lineage for both runs (A8) |
-| `attribute_movement` | `cell_sizes` by contribution ID (A9), `variant_names` (A1) |
+| `attribute_movement` | `cell_sizes` by contribution ID and for the other and suppressed subtotals (A9), `variant_names` (A1) |
 | `get_rollforward` | closure proof over the step IDs (A7) |
 | completed `JobStatus` | `allowed_run_ids` (A2) |
 | `identities.check_sum` | closure proof keyed by the residual and the total (A7) |
