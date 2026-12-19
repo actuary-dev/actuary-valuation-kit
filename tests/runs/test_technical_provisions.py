@@ -13,7 +13,7 @@ import numpy as np
 import polars as pl
 import pytest
 
-from avk.api import ConfigError, check, run
+from avk.api import ConfigError, check, diagnose, run
 from avk.demo.generate import generate
 from avk.runs.capital_settings import discount_curve
 from avk.runs.config import RunConfig
@@ -154,6 +154,22 @@ def test_settings_are_checked(book):
 
 
 # Settings and groups are checked before any projection -----------------------------------
+
+
+@pytest.mark.parametrize(
+    ("settings", "code", "message"),
+    [
+        ({"Group_Field": "Not a field"}, "provisions.group", "no policy column Not a field"),
+        ({"Currency": " "}, "provisions.settings", "Currency must be nonempty text"),
+    ],
+)
+def test_the_input_check_refuses_what_the_run_would(book, settings, code, message):
+    path = provisions_config(book, "tp-check", **settings)
+    with pytest.raises(ConfigError, match=message):
+        check(path)
+    result = diagnose(path)
+    assert (result.ok, result.error) == (False, "ConfigError")
+    assert [item.code for item in result.findings if item.severity == "error"] == [code]
 
 
 def _checked(report) -> ConfigError:

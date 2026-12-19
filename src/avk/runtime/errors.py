@@ -10,7 +10,7 @@ them in `findings`, so a front end never has to parse the message text. See
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
-from pathlib import Path, PurePath
+from pathlib import Path, PurePath, PureWindowsPath
 from typing import Any, Literal
 
 Severity = Literal["error", "warning", "info"]
@@ -99,6 +99,14 @@ class Finding:
         message = self.message
         if self.template is not None and not reveal:
             message = self._render(reveal=False)
+        file = self.file
+        if file is not None and not reveal:
+            name = (
+                PureWindowsPath(file).name if PureWindowsPath(file).drive else PurePath(file).name
+            )
+            if name != file:
+                message = message.replace(file, name)
+            file = name
         sample = [
             {
                 "row": item.row,
@@ -115,7 +123,7 @@ class Finding:
             "product": self.product,
             "case": self.case,
             "table": self.table,
-            "file": self.file if reveal or self.file is None else PurePath(self.file).name,
+            "file": file,
             "column": self.column,
             **first,
             "accepted": self.accepted,
@@ -152,7 +160,15 @@ def merge_findings(findings: Iterable[Finding]) -> list[Finding]:
             merged[key] = item
             continue
         sample = sorted(
-            (*seen.sample, *item.sample), key=lambda place: (place.row is not None, place.row or 0)
+            (*seen.sample, *item.sample),
+            key=lambda place: (
+                place.row is not None,
+                place.row or 0,
+                place.policy_id is not None,
+                place.policy_id or "",
+                place.observed is not None,
+                place.observed or "",
+            ),
         )
         merged[key] = replace(
             seen,
@@ -160,9 +176,19 @@ def merge_findings(findings: Iterable[Finding]) -> list[Finding]:
             total=_add(seen.total, item.total),
             sample=tuple(sample),
         )
-    return sorted(
-        merged.values(), key=lambda item: (item.row or 0, item.code, item.column or "", item.stage)
-    )
+    return [
+        item
+        for _, item in sorted(
+            merged.items(),
+            key=lambda entry: (
+                entry[1].row or 0,
+                entry[1].code,
+                entry[1].column or "",
+                entry[1].stage,
+                tuple((value is not None, str(value)) for value in entry[0]),
+            ),
+        )
+    ]
 
 
 def keep_first_stage(findings: Iterable[Finding]) -> list[Finding]:

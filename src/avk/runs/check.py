@@ -6,7 +6,7 @@ Product-generic: everything product-specific comes through the `ProductFactory` 
 import json
 import logging
 import mmap
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from contextlib import closing, contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
@@ -37,7 +37,7 @@ from avk.products.registry import ProductFactory, ProductRegistry
 from avk.runs.batching import group_by_code
 from avk.runs.compile import product_ir
 from avk.runs.config import RunConfig, load_run_config
-from avk.runtime.errors import AvkError, ConfigError, InputError, OutputError
+from avk.runtime.errors import AvkError, ConfigError, Finding, InputError, OutputError, findings_of
 from avk.runtime.progress import checked
 
 if TYPE_CHECKING:
@@ -70,6 +70,8 @@ class CheckReport:
     # Companion policy tables, read once per run (`ProductFactory.companion_tables`).
     companions: dict[str, pl.DataFrame] = field(default_factory=dict)
     prepared_mapping: mmap.mmap | None = field(default=None, repr=False)
+    findings: list[Finding] = field(default_factory=list)
+    _batch_notes: dict[str, str] = field(default_factory=dict, repr=False)
 
     def release_prepared_pages(self) -> None:
         """Release clean prepared pages on platforms supporting mmap advice."""
@@ -99,6 +101,11 @@ class CheckReport:
     @property
     def ok(self) -> bool:
         return True  # validation failures raise before a report is returned
+
+    @property
+    def all_findings(self) -> tuple[Finding, ...]:
+        """Warnings and notes of the run and its cases, each once and warnings first."""
+        return _ordered(_report_findings(self))
 
 
 def run_factory(cfg: RunConfig) -> ProductFactory:
@@ -132,6 +139,19 @@ def _resolve_inputs(cfg: RunConfig, base_root: Path) -> ResolvedInputs:
     if cfg.inputs is None:
         raise ConfigError("Inputs is required. Set Inputs.Tables to the table list.")
     return Sources.resolve(cfg.inputs, base=cfg._path.parent if cfg._path else base_root)
+
+
+def _gate_config(config: str | Path | RunConfig) -> RunConfig:
+    if isinstance(config, RunConfig):
+        return config
+    try:
+        return load_run_config(config)
+    except ConfigError as exc:
+        exc.findings = tuple(
+            replace(item, file=item.file or str(Path(config).resolve()))
+            for item in findings_of(exc)
+        )
+        raise
 
 
 def _scenario_variables(cfg: RunConfig, spec: AssumptionSpec) -> tuple[ScenarioVariable, ...]:
@@ -183,11 +203,55 @@ def _companions(
     return {name: report.companions[name] for name in required}
 
 
-def _raise_errors(issues: list[Issue], report: CheckReport) -> None:
-    report.notes.extend(issue.message for issue in issues if issue.severity == "warning")
+def _finding_context(finding: Finding, factory: ProductFactory, inputs: ResolvedInputs) -> Finding:
+    table = finding.table
+    if table is None and (finding.column is not None or finding.sample):
+        table = factory.policy_table
+    file = finding.file
+    if file is None and table is not None and table in inputs.locations:
+        file = inputs.location(table).path
+    return replace(
+        finding,
+        product=factory.code if finding.product is None else finding.product,
+        table=table,
+        file=file,
+    )
+
+
+def _policy_error(
+    factory: ProductFactory, inputs: ResolvedInputs, code: str, message: str
+) -> InputError:
+    finding = Finding("error", message, code, table=factory.policy_table)
+    return InputError(message, findings=[_finding_context(finding, factory, inputs)])
+
+
+@contextmanager
+def _carry_findings(report: CheckReport, factory: ProductFactory | None = None) -> Iterator[None]:
+    """Keep diagnostics from completed checks when a later check fails."""
+    try:
+        yield
+    except AvkError as exc:
+        findings = findings_of(exc)
+        if factory is not None:
+            findings = tuple(_finding_context(item, factory, report.inputs) for item in findings)
+        exc.findings = (*_report_findings(report, explained_by=findings), *findings)
+        raise
+
+
+def _raise_errors(
+    issues: list[Issue], report: CheckReport, factory: ProductFactory, *, row_offset: int = 0
+) -> None:
     errors = [issue.message for issue in issues if issue.severity == "error"]
+    findings = [
+        _finding_context(issue.shifted(row_offset), factory, report.inputs) for issue in issues
+    ]
+    report.notes.extend(issue.message for issue in issues if issue.severity == "warning")
+    for issue, finding in zip(issues, findings, strict=True):
+        if issue.severity == "warning" and finding.message != issue.message:
+            report._batch_notes[finding.message] = issue.message
     if errors:
-        raise InputError("\n".join(errors))
+        raise InputError("\n".join(errors), findings=findings)
+    report.findings.extend(findings)
 
 
 # A governed run presents complete reserves: a projection that stops before a policy's
@@ -212,10 +276,21 @@ def complete_runoff(required: bool = True) -> Iterator[None]:
 
 def _check_runoff(factory: ProductFactory, report: CheckReport) -> None:
     assert report.points is not None
-    issues = factory.runoff_issues(report.points.frame, report.config.projection_term * 12)
+    issues = [
+        replace(issue, code="horizon.truncated") if issue.code == "unclassified" else issue
+        for issue in factory.runoff_issues(report.points.frame, report.config.projection_term * 12)
+    ]
     if _COMPLETE_RUNOFF.get():
-        issues = [Issue("error", issue.message + GOVERNED_RUNOFF) for issue in issues]
-    _raise_errors(issues, report)
+        issues = [
+            replace(
+                issue,
+                severity="error",
+                message=issue.message + GOVERNED_RUNOFF,
+                template=issue.template + GOVERNED_RUNOFF if issue.template is not None else None,
+            )
+            for issue in issues
+        ]
+    _raise_errors(issues, report, factory)
 
 
 def check_decrements(report: CheckReport, parameters: Mapping[str, Any]) -> None:
@@ -224,10 +299,12 @@ def check_decrements(report: CheckReport, parameters: Mapping[str, Any]) -> None
     for child in (report.products or {report.config.products_to_run[0]: report}).values():
         assert child.points is not None
         months = child.config.projection_term * 12
-        issues = run_factory(child.config).decrement_issues(
-            child.contexts, child.points.frame, parameters, months
-        )
-        _raise_errors(issues, child)
+        factory = run_factory(child.config)
+        issues = factory.decrement_issues(child.contexts, child.points.frame, parameters, months)
+        before = len(child.findings)
+        _raise_errors(issues, child, factory)
+        if child is not report:
+            report.findings.extend(child.findings[before:])
 
 
 def _prepare(
@@ -292,8 +369,10 @@ def _prepare(
                 if writer is not None:
                     writer.close()
         if writer is None:
-            raise InputError(f"{factory.policy_table}: has no policies")
-        _raise_errors(book_issues(book), report)
+            raise _policy_error(
+                factory, inputs, "policy.empty", f"{factory.policy_table}: has no policies"
+            )
+        _raise_errors(book_issues(book), report, factory)
         # An exact on-disk index bounds duplicate-check scratch independently of the
         # book. Arrow reads one record batch, never a whole identifier column.
         index = spool.with_suffix(".sqlite")
@@ -331,12 +410,11 @@ def _prepare(
 
                     orphans = factory.validator().companion_orphans(known, companions)
         except sqlite3.IntegrityError as exc:
-            raise InputError(
-                f"{factory.policy_table}: duplicate value(s) in identifier column"
-            ) from exc
+            message = f"{factory.policy_table}: duplicate value(s) in identifier column"
+            raise _policy_error(factory, inputs, "policy.duplicate_id", message) from exc
         finally:
             index.unlink(missing_ok=True)
-        _raise_errors(orphans, report)
+        _raise_errors(orphans, report, factory)
         report.streamed_policies = True
         report.notes[:] = list(dict.fromkeys(report.notes))
         # Own the mapping so clean pages can be discarded after each physical batch.
@@ -360,24 +438,33 @@ def _prepare(
             issues = validator.validate_at(raw, cfg.valuation_date)
     else:
         issues = validator.validate_at(raw, cfg.valuation_date)
-    errors = [issue.message for issue in issues if issue.severity == "error"]
-    report.notes.extend(issue.message for issue in issues if issue.severity == "warning")
-    if errors:
+    if any(issue.severity == "error" for issue in issues):
         # Keep validation messages and report any row for an unrequested product.
+        unrequested = False
         try:
             codes = factory.model_point_adapter({}).product_codes(raw)
-            if codes.is_null().any() or (~codes.is_in(cfg.products_to_run)).any():
-                errors.append(f"{factory.policy_table}: product code not in Products_to_run")
+            unrequested = codes.is_null().any() or (~codes.is_in(cfg.products_to_run)).any()
         except pl.exceptions.PolarsError:
-            errors.append(f"{factory.policy_table}: product code not in Products_to_run")
-        raise InputError("\n".join(errors))
+            unrequested = True
+        if unrequested:
+            issues.append(
+                Finding(
+                    "error",
+                    f"{factory.policy_table}: product code not in Products_to_run",
+                    "product.not_requested",
+                    table=factory.policy_table,
+                )
+            )
+    _raise_errors(issues, report, factory, row_offset=first_row - 1)
     for rule in rules:
         rule.observe(raw, first_row)
     tables = MappingProxyType(dict(report.tables))
     if not recognition:
         companions = _companions(factory, inputs, report)
     if companions:
-        _raise_errors(validator.validate_companions(raw, companions, cfg.valuation_date), report)
+        _raise_errors(
+            validator.validate_companions(raw, companions, cfg.valuation_date), report, factory
+        )
         adapter = factory.companion_adapter(tables, MappingProxyType(companions))
     else:
         adapter = factory.model_point_adapter(tables)
@@ -394,7 +481,7 @@ def _prepare(
                 values.cast(numbers.dtype, strict=False).is_in(numbers.implode()).fill_null(False)
             )
 
-        _raise_errors(validator.companion_orphans(known, companions), report)
+        _raise_errors(validator.companion_orphans(known, companions), report, factory)
     return points
 
 
@@ -413,8 +500,23 @@ def _check_single(
     base_root = Path(root or cfg.root_folder or Path.cwd()).resolve()
     factory = run_factory(cfg)
     inputs = _resolve_inputs(cfg, base_root) if inputs is None else inputs
-    diagnostics = factory.diagnostics()
     report = CheckReport(cfg, inputs, recognition_snapshot=recognition)
+    with _carry_findings(report, factory):
+        _prepare_single(report, factory, base_root, dump_inputs, raw, defer_dumps, shared)
+    return report
+
+
+def _prepare_single(
+    report: CheckReport,
+    factory: ProductFactory,
+    base_root: Path,
+    dump_inputs: str | Path | None,
+    raw: pl.DataFrame | None,
+    defer_dumps: bool,
+    shared: CheckReport | None,
+) -> None:
+    cfg, inputs = report.config, report.inputs
+    diagnostics = factory.diagnostics()
     months = cfg.projection_term * 12
 
     # The formulas are checked first: a definition error is reported with its file and line
@@ -469,7 +571,9 @@ def _check_single(
         else ProductParameters.load_table(inputs, spec.parameter_column or spec.product, months)
     )
 
-    report.points = _prepare(factory, inputs, cfg, report, raw, recognition=recognition)
+    report.points = _prepare(
+        factory, inputs, cfg, report, raw, recognition=report.recognition_snapshot
+    )
     _check_runoff(factory, report)
 
     location = cfg.inputs.scenarios if cfg.inputs else None
@@ -509,7 +613,6 @@ def _check_single(
         logging.getLogger(__name__).info(note)
     if dump_inputs is not None and not defer_dumps:
         _write_dumps(report, Path(dump_inputs), base_root, parameters)
-    return report
 
 
 def _check_base(
@@ -541,52 +644,58 @@ def _check_base(
         try:
             codes = adapter.product_codes(raw)
         except pl.exceptions.PolarsError as exc:
-            raise InputError(
+            message = (
                 f"{factory.policy_table}: product code not in Products_to_run; "
                 f"cannot derive product code: {exc}"
-            ) from exc
+            )
+            raise _policy_error(factory, inputs, "product.not_requested", message) from exc
         if codes.is_null().any() or (~codes.is_in(cfg.products_to_run)).any():
-            raise InputError(f"{factory.policy_table}: product code not in Products_to_run")
+            message = f"{factory.policy_table}: product code not in Products_to_run"
+            raise _policy_error(factory, inputs, "product.not_requested", message)
         points = ModelPoints(raw.with_columns(codes.alias("Product_Code")), ())
         for code in group_by_code(points):
             # Keep original labels so validation can check that the option matches the product.
             collected[code].append(raw.filter(codes == code))
     report = CheckReport(cfg, inputs)
-    for factory in factories:
-        frames = collected[factory.code]
-        if not frames:
-            raise InputError(f"{factory.code}: has no policies")
-        # Optional product labels can be omitted per source. Fill only absent columns
-        # with the adapter-derived code; validation rejects wrong or null labels.
-        labels = {"Product Code", "Product_Code"} & set().union(
-            *(frame.columns for frame in frames)
-        )
-        aligned = [
-            frame.with_columns(
-                pl.lit(factory.code).alias(name) for name in labels - set(frame.columns)
-            )
-            for frame in frames
-        ]
-        try:
-            raw = pl.concat(aligned, how="diagonal_relaxed")
-        except pl.exceptions.PolarsError as exc:
-            raise InputError(f"{factory.code}: incompatible policy sources: {exc}") from exc
-        child = _check_single(
-            cfg.model_copy(update={"products_to_run": (factory.code,)}),
-            root=base_root,
-            dump_inputs=Path(dump_inputs) / factory.code if dump_inputs is not None else None,
-            inputs=inputs,
-            raw=raw,
-            defer_dumps=True,
-            shared=shared.products.get(factory.code) if shared is not None else None,
-        )
-        report.products[factory.code] = child
-        report.notes.extend(child.notes)
-    if dump_inputs is not None:
+    with _carry_findings(report):
         for factory in factories:
-            child = report.products[factory.code]
-            parameters = factory.assumption_spec().load_parameters(inputs)
-            _write_dumps(child, Path(dump_inputs) / factory.code, base_root, parameters)
+            frames = collected[factory.code]
+            if not frames:
+                message = f"{factory.code}: has no policies"
+                raise _policy_error(factory, inputs, "policy.empty", message)
+            # Optional product labels can be omitted per source. Fill only absent columns
+            # with the adapter-derived code; validation rejects wrong or null labels.
+            labels = {"Product Code", "Product_Code"} & set().union(
+                *(frame.columns for frame in frames)
+            )
+            aligned = [
+                frame.with_columns(
+                    pl.lit(factory.code).alias(name) for name in labels - set(frame.columns)
+                )
+                for frame in frames
+            ]
+            try:
+                raw = pl.concat(aligned, how="diagonal_relaxed")
+            except pl.exceptions.PolarsError as exc:
+                raise InputError(f"{factory.code}: incompatible policy sources: {exc}") from exc
+            child = _check_single(
+                cfg.model_copy(update={"products_to_run": (factory.code,)}),
+                root=base_root,
+                dump_inputs=Path(dump_inputs) / factory.code if dump_inputs is not None else None,
+                inputs=inputs,
+                raw=raw,
+                defer_dumps=True,
+                shared=shared.products.get(factory.code) if shared is not None else None,
+            )
+            report.products[factory.code] = child
+            report.notes.extend(child.notes)
+            report.findings.extend(child.findings)
+            report._batch_notes.update(child._batch_notes)
+        if dump_inputs is not None:
+            for factory in factories:
+                child = report.products[factory.code]
+                parameters = factory.assumption_spec().load_parameters(inputs)
+                _write_dumps(child, Path(dump_inputs) / factory.code, base_root, parameters)
     return report
 
 
@@ -597,22 +706,42 @@ def check(
     dump_inputs: str | Path | None = None,
 ) -> CheckReport:
     """The same complete input gate for ordinary runs and every independent case."""
-    from avk.runs.cases import case_parameters, case_report, load_cases
+    from avk.runs.cases import load_cases
     from avk.runs.ifrs17_rollforward_settings import configure_rollforward
-    from avk.runs.overrides import resolve_overrides
     from avk.runs.stresses import load_stresses
 
-    cfg = config if isinstance(config, RunConfig) else load_run_config(config)
+    cfg = _gate_config(config)
     # The capability matrix rejects an unsupported run mode before any input is read.
     registry = ProductRegistry.default()
     for code in cfg.products_to_run:
         factory = registry.for_code(code)
-        require_supported(code, factory.capabilities, cfg)
+        try:
+            require_supported(code, factory.capabilities, cfg)
+        except ConfigError as exc:
+            exc.findings = (Finding("error", str(exc), "capability.unsupported", product=code),)
+            raise
     cfg, rollforward_logical = configure_rollforward(cfg)
     base_root = Path(root or cfg.root_folder or Path.cwd()).resolve()
     cfg, stresses = load_stresses(cfg, base_root)
     cases = load_cases(cfg, base_root)
     report = _check_base(cfg, root=base_root, dump_inputs=dump_inputs)
+    with _carry_findings(report):
+        _check_analyses(report, base_root, dump_inputs, cases, stresses, rollforward_logical)
+    return report
+
+
+def _check_analyses(
+    report: CheckReport,
+    base_root: Path,
+    dump_inputs: str | Path | None,
+    cases: tuple["Case", ...],
+    stresses: tuple["Stress", ...],
+    rollforward_logical: str | None,
+) -> None:
+    from avk.runs.cases import case_parameters, case_report
+    from avk.runs.overrides import resolve_overrides
+
+    cfg = report.config
     months = cfg.projection_term * 12
     check_decrements(report, case_parameters(None, months, dynamic_lapse=cfg.dynamic_lapse))
     report.cases = cases
@@ -628,7 +757,12 @@ def check(
 
         for child in products.values():
             child.measurement = measurement_settings(child)
-            _capital_report(child, base_root, scope=cfg.products_to_run)
+            before = len(child.findings)
+            try:
+                _capital_report(child, base_root, scope=cfg.products_to_run)
+            finally:
+                if child is not report:
+                    report.findings.extend(child.findings[before:])
     elif cfg.ifrs17 is not None:
         raise ConfigError("IFRS17 settings require Run_Type IFRS17")
     if stresses:
@@ -653,9 +787,13 @@ def check(
                         "Combined portfolio needs identical Discount_Curve rates for every product"
                     )
                 shared_rates = rates
+    if cfg.run_type == "TechnicalProvisions":
+        from avk.runs.technical_provisions import check_provisions
+
+        check_provisions(report)
     if cfg.cases is None:
         checked(report)
-        return report
+        return
     if any(
         child.scenarios is None
         or child.scenarios.measure != "deterministic"
@@ -672,7 +810,11 @@ def check(
                 config, inputs = resolve_overrides(report, case.overrides, base_root)
                 destination = Path(dump_inputs) / case.name if dump_inputs is not None else None
                 resolved = _check_base(
-                    config, root=base_root, dump_inputs=destination, inputs=inputs, shared=report
+                    config,
+                    root=base_root,
+                    dump_inputs=destination,
+                    inputs=inputs,
+                    shared=report,
                 )
             else:
                 resolved = report
@@ -680,21 +822,35 @@ def check(
                 prepared = replace(
                     resolved,
                     products={
-                        code: case_report(child, case) for code, child in resolved.products.items()
+                        code: _case_copy(case_report(child, case))
+                        for code, child in resolved.products.items()
                     },
+                    notes=list(resolved.notes),
+                    findings=list(resolved.findings),
                     cases=(),
                     case_reports={},
                 )
             else:
-                prepared = replace(case_report(resolved, case), cases=(), case_reports={})
-            check_decrements(prepared, case_parameters(case, months))
+                prepared = _case_copy(case_report(resolved, case))
+            with _carry_findings(prepared):
+                check_decrements(prepared, case_parameters(case, months))
+                if cfg.run_type == "IFRS17":
+                    for child in (prepared.products or {cfg.products_to_run[0]: prepared}).values():
+                        child.measurement = measurement_settings(child)
+                        before = len(child.findings)
+                        try:
+                            _capital_report(child, base_root, case, cfg.products_to_run)
+                        finally:
+                            if child is not prepared:
+                                prepared.findings.extend(child.findings[before:])
+            for child in (prepared, *prepared.products.values()):
+                child.findings[:] = [replace(item, case=case.name) for item in child.findings]
             report.case_reports[case.name] = prepared
-            if cfg.run_type == "IFRS17":
-                for child in (prepared.products or {cfg.products_to_run[0]: prepared}).values():
-                    child.measurement = measurement_settings(child)
-                    _capital_report(child, base_root, case, cfg.products_to_run)
         except AvkError as exc:
-            raise ConfigError(f"{case.name}: {exc}") from exc
+            raise ConfigError(
+                f"{case.name}: {exc}",
+                findings=[replace(item, case=case.name) for item in findings_of(exc)],
+            ) from exc
     if stresses:
         base_products = report.products or {cfg.products_to_run[0]: report}
         for case in cases:
@@ -714,7 +870,12 @@ def check(
 
         report.rollforward_balances = check_rollforward(report, rollforward_logical)
     checked(report)
-    return report
+
+
+def _case_copy(report: CheckReport) -> CheckReport:
+    return replace(
+        report, notes=list(report.notes), findings=list(report.findings), cases=(), case_reports={}
+    )
 
 
 def _write_dumps(
@@ -783,14 +944,76 @@ class Check:
     name: str
     ok: bool
     message: str
+    findings: tuple[Finding, ...] = ()
 
 
-def preflight(
-    config: str | Path | RunConfig, locations: InputSpec | dict[str, Any] | None = None
-) -> list[Check]:
-    """Run the same gate as check, returning presentation-ready checks rather than exiting."""
+@dataclass(frozen=True)
+class Diagnosis:
+    """The verdict of the input gate as data."""
+
+    ok: bool
+    findings: tuple[Finding, ...]
+    summaries: tuple[str, ...] = ()
+    error: str | None = None
+
+    def to_dict(self, *, reveal: bool = False) -> dict[str, Any]:
+        counts = dict.fromkeys(("error", "warning", "info"), 0)
+        for item in self.findings:
+            counts[item.severity] += 1
+        return {
+            "schema_version": 1,
+            "ok": self.ok,
+            "error": self.error,
+            "counts": counts,
+            "summaries": list(self.summaries),
+            "findings": [item.to_dict(reveal=reveal) for item in self.findings],
+        }
+
+
+def _report_findings(
+    report: CheckReport, *, case: str | None = None, explained_by: tuple[Finding, ...] = ()
+) -> Iterator[Finding]:
+    """The report's findings, then its notes that no finding explains, then whatever its
+    cases add: a case repeats nothing the base run already says."""
+    yield from report.findings
+    explained = {
+        report._batch_notes.get(item.message, item.message)
+        for item in (*report.findings, *explained_by)
+    }
+    for note in report.notes:
+        if note not in explained:
+            yield Finding("info", note, "note", case=case)
+    for child in report.products.values():
+        for note in child.notes:
+            if note not in explained and note not in report.notes:
+                yield Finding(
+                    "info", note, "note", product=child.config.products_to_run[0], case=case
+                )
+    if report.case_reports:
+        base = {*report.findings, *_report_findings(replace(report, case_reports={}))}
+        for name, prepared in report.case_reports.items():
+            for item in _report_findings(prepared, case=name):
+                if replace(item, case=None) not in base:
+                    yield item
+
+
+_SEVERITY_ORDER = {"error": 0, "warning": 1, "info": 2}
+
+
+def _ordered(findings: Iterable[Finding]) -> tuple[Finding, ...]:
+    return tuple(sorted(findings, key=lambda item: _SEVERITY_ORDER[item.severity]))
+
+
+def _diagnose(
+    config: str | Path | RunConfig,
+    *,
+    root: str | Path | None = None,
+    locations: InputSpec | dict[str, Any] | None = None,
+    dump_inputs: str | Path | None = None,
+) -> tuple[Diagnosis, CheckReport | None, str | None]:
+    """Keep the gate's legacy note list and exception text for preflight."""
     try:
-        cfg = config if isinstance(config, RunConfig) else load_run_config(config)
+        cfg = _gate_config(config)
         if locations is not None:
             inputs = (
                 locations
@@ -798,11 +1021,41 @@ def preflight(
                 else InputSpec.model_validate(locations)
             )
             cfg = cfg.model_copy(update={"inputs": inputs})
-        report = check(cfg)
-        return [
-            Check("inputs", True, "Input preparation passed"),
-            *[Check("product", True, text) for text in report.product_summaries],
-            *[Check("note", True, note) for note in report.notes],
-        ]
+        report = check(cfg, root=root, dump_inputs=dump_inputs)
     except (AvkError, ValueError) as exc:
-        return [Check("inputs", False, str(exc))]
+        findings = _ordered(findings_of(exc))
+        return Diagnosis(False, findings, error=type(exc).__name__), None, str(exc)
+    return Diagnosis(True, report.all_findings, report.product_summaries), report, None
+
+
+def diagnose(
+    config: str | Path | RunConfig,
+    *,
+    root: str | Path | None = None,
+    locations: InputSpec | dict[str, Any] | None = None,
+    dump_inputs: str | Path | None = None,
+) -> Diagnosis:
+    """Run the input gate of `check` and return its findings, whether it passes or not."""
+    result, _, _ = _diagnose(config, root=root, locations=locations, dump_inputs=dump_inputs)
+    return result
+
+
+def preflight(
+    config: str | Path | RunConfig, locations: InputSpec | dict[str, Any] | None = None
+) -> list[Check]:
+    """Run the same gate as check, returning presentation-ready checks rather than exiting."""
+    result, report, message = _diagnose(config, locations=locations)
+    if not result.ok:
+        assert message is not None
+        return [Check("inputs", False, message, result.findings)]
+    assert report is not None
+    by_message = {
+        report._batch_notes.get(item.message, item.message): item
+        for item in reversed(result.findings)
+        if item.case is None
+    }
+    return [
+        Check("inputs", True, "Input preparation passed"),
+        *[Check("product", True, text) for text in result.summaries],
+        *[Check("note", True, note, (by_message[note],)) for note in report.notes],
+    ]
