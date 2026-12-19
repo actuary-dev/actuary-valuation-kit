@@ -189,11 +189,15 @@ guarantee cost is the liability with the floor less the liability without it:
 ```text
 c(k) = L_on(k) - L_off(k)
 cost = sum(w(k) c(k))                                     (w(k) the path probabilities)
-standard error = sqrt(n / (n - 1) * sum(w(k)^2 (c(k) - cost)^2))
+standard error = sample standard deviation of the unit means / sqrt(number of units)
 ```
 
-For equal weights the standard error is the sample standard deviation of `c` over `sqrt(n)`.
-The report also gives each liability's mean, its standard error and their correlation. Each
+The standard error requires equal path weights and at least two independent simulation
+units of the same size. Each independent path is one unit. With antithetic paths, average
+the two costs in each pair first and use those pair means. The report gives a reason when
+the sampling design does not support a standard error. The path CSV gives the unit for
+each path in `Simulation_Unit` when the source states it. The report also gives each
+liability's mean and standard error, and the correlation of the liabilities across paths. Each
 path's contribution `w(k) c(k)` ranks the driving scenarios; each is described by its average
 annual return on investments over ten years (`roi_average_10y`), its lowest twelve-month
 return (`roi_lowest_12m`), the interest the floor added to the accounts in force

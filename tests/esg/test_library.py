@@ -95,11 +95,75 @@ def test_scenario_parquet_round_trips_exactly(tmp_path):
         path, [ScenarioVariable("roi", "curve", "roi", "lag")], {"Measure": "real_world"}
     )
     loaded = reader.generate({}, 3)
+    assert loaded.units == ()
     assert loaded.ids == paths.ids
     assert loaded.seeds == paths.seeds
     assert loaded.measure == paths.measure
     np.testing.assert_array_equal(loaded.weights, paths.weights)
     np.testing.assert_array_equal(loaded.variables["roi"].view(np.uint64), values.view(np.uint64))
+
+
+@pytest.mark.parametrize(
+    "units, size",
+    [((0, 1, 2, 3), "1"), ((0, 0, 1, 1), "2"), ((0, 1, 0, 1), None), ((0, 0, 0, 1), None)],
+)
+def test_parquet_writes_only_regular_unit_blocks(tmp_path, units, size):
+    from avk.esg.library import flat, write_parquet
+
+    paths = ScenarioSet(
+        {"roi": np.arange(4)[:, None] / 100},
+        ("1", "2", "5", "10"),
+        np.full(4, 0.25),
+        "risk_neutral",
+        {},
+        (91, 91, 92, 92),
+        units,
+    )
+    assert flat(paths, ["roi"], 0.03).units == units
+    path = write_parquet(paths, tmp_path / "paths.parquet")
+    assert pl.read_parquet_metadata(path).get("avk.paths_per_unit") == size
+    assert pl.read_parquet(path).columns == ["Scenario", "Seed", "Month", "roi"]
+    loaded = SuppliedScenarios(
+        path, [ScenarioVariable("roi", "curve", "roi", "lag")], {"Measure": "risk_neutral"}
+    ).generate({}, 1)
+    assert loaded.units == (units if size else ())
+    assert loaded.ids == paths.ids and loaded.seeds == paths.seeds
+    np.testing.assert_array_equal(loaded.variables["roi"], paths.variables["roi"])
+    np.testing.assert_array_equal(loaded.weights, paths.weights)
+
+
+@pytest.mark.parametrize(
+    "metadata, setting, message",
+    [
+        ("2", 1, r"Paths_Per_Unit.*1.*avk.paths_per_unit.*2"),
+        ("3", None, "multiple"),
+        ("two", None, "avk.paths_per_unit"),
+        ("0", None, "avk.paths_per_unit"),
+        (None, True, "Paths_Per_Unit"),
+        (None, 2.0, "Paths_Per_Unit"),
+        (None, 0, "Paths_Per_Unit"),
+    ],
+)
+def test_supplied_rejects_invalid_sampling_design(tmp_path, metadata, setting, message):
+    path = tmp_path / "paths.parquet"
+    pl.DataFrame(
+        {"Scenario": [5, 1, 10, 2], "Seed": [3, 1, 4, 2], "Month": [0] * 4, "roi": [0.0] * 4}
+    ).write_parquet(path, metadata={} if metadata is None else {"avk.paths_per_unit": metadata})
+    settings = {"Measure": "real_world"}
+    if setting is not None:
+        settings["Paths_Per_Unit"] = setting
+    with pytest.raises(InputError, match=message):
+        SuppliedScenarios(
+            path, [ScenarioVariable("roi", "curve", "roi", "lag")], settings
+        ).generate({}, 1)
+
+
+def test_scenario_units_are_normalised_and_must_match_path_count():
+    args = ({"roi": [[0.0], [0.1]]}, ("1", "2"), np.full(2, 0.5), "real_world", {})
+    units = ScenarioSet(*args, units=[np.int64(2), np.int64(2)]).units
+    assert units == (2, 2) and type(units[0]) is int
+    with pytest.raises(ValueError, match="one per scenario"):
+        ScenarioSet(*args, units=(2,))
 
 
 def test_scenario_parquet_round_trips_unequal_weights(tmp_path):

@@ -43,7 +43,7 @@ class EconomicScenarioGenerator(ABC):
 class DeferredScenarios(ScenarioSet):
     """A scenario set that generates its paths a range at a time.
 
-    It holds every path's id, weight and seed, the measure and the provenance. `tile`
+    It holds every path's id, weight, seed and simulation unit, the measure and provenance. `tile`
     generates only the paths `[start, stop)`, in id order. `variables` generates every path
     on first use and keeps them, so a reader that needs the whole set still sees it.
     Build a changed set with `ScenarioSet(...)`, not `dataclasses.replace`.
@@ -60,6 +60,7 @@ class DeferredScenarios(ScenarioSet):
         measure: str,
         provenance: Mapping[str, str],
         seeds: Sequence[int] = (),
+        units: Sequence[int] = (),
     ) -> None:
         # Validate the header as a set with one zero per path.
         header = ScenarioSet(
@@ -69,8 +70,9 @@ class DeferredScenarios(ScenarioSet):
             measure,
             provenance,
             tuple(seeds),
+            tuple(units),
         )
-        for name in ("ids", "weights", "measure", "provenance", "seeds"):
+        for name in ("ids", "weights", "measure", "provenance", "seeds", "units"):
             object.__setattr__(self, name, getattr(header, name))
         object.__setattr__(self, "_paths", paths)
         object.__setattr__(self, "_variables", None)
@@ -84,7 +86,7 @@ class DeferredScenarios(ScenarioSet):
         return held
 
     def tile(self, start: int, stop: int) -> ScenarioSet:
-        """The paths `[start, stop)` with their ids and seeds, to project together.
+        """The paths `[start, stop)` with their ids, seeds and units, to project together.
 
         Its weights are equal within the tile: use this set's `weights` for statistics.
         """
@@ -98,4 +100,5 @@ class DeferredScenarios(ScenarioSet):
             self.measure,
             self.provenance,
             self.seeds[start:stop],
+            self.units[start:stop],
         )

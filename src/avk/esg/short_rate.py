@@ -373,6 +373,7 @@ class HullWhiteRatesESG(EconomicScenarioGenerator):
             "measure": settings.measure,
             "provenance": {**self.baseline.generate(curves, horizon).provenance, **self.provenance},
             "seeds": (settings.seed,) * count,
+            "units": tuple(range(count)),
         }
 
     def generate(self, curves: Mapping[str, InterestCurveAssumption], horizon: int) -> ScenarioSet:
