@@ -43,6 +43,7 @@ from importlib.metadata import version as package_version
 from io import BufferedReader, FileIO
 from itertools import pairwise
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import IO, Any, Literal
 
 import numpy as np
@@ -88,8 +89,9 @@ from avk.runs.jobs.store import (
     write_atomic,
 )
 from avk.runs.partition import BlockProjector, ProductLayout, partitioned
+from avk.runs.resources import READ_BYTES, SLICE_MEMORY, Sharding, planning_shards
 from avk.runs.scratch import ScratchArray
-from avk.runtime.errors import ConfigError
+from avk.runtime.errors import ConfigError, FormulaError, InputError, KernelError
 from avk.runtime.progress import ACTIVE as AUDIT
 from avk.runtime.progress import error_text
 
@@ -101,8 +103,6 @@ SLICES = "slices.npy"
 CONTRIBUTION = "contribution.json"
 DEFAULT_BLOCKS_PER_SHARD = 8
 OPEN_FILES = 1
-READ_BYTES = 16 * 1024 * 1024
-SLICE_MEMORY = 64 * 1024 * 1024
 
 Verified = dict[Path, tuple[str, int, int]]  # digest, bytes and modification time in ns
 _SHARD_ID = re.compile(r"s\d{4,}")
@@ -1224,7 +1224,8 @@ def split(
         )
         write_atomic(partial / "job.json", record)
         planner = _Planner(record)
-        with partitioned(planner):
+        settings_plan = Sharding(blocks_per_shard, paths_per_shard, split=True)
+        with partitioned(planner), planning_shards(settings_plan):
             run(run_file, root=root, output=partial / "shards" / "split")
         plan = ShardPlan(
             job_id=job.id,
@@ -1303,18 +1304,27 @@ def work(
     plan = _require_plan(job)
     if processes < 1 or (limit is not None and limit < 1):
         raise JobError("processes and the shard limit must be positive")
-    if processes > 1:
-        if shards is not None:
-            raise JobError("choose shards for one worker process, not several")
-        children = [_spawn_worker(job, limit, processes) for _ in range(processes)]
-        for child in children:
-            child.wait()
-        return shards_status(job_id, store=store)
+    if processes > 1 and shards is not None:
+        raise JobError("choose shards for one worker process, not several")
     if job.outcome() is not None:
         return shards_status(job_id, store=store)
     run_file = Path(record.run_file)
     if not run_file.is_file() or digest(run_file) != record.run_file_sha256:
         raise JobError("The run file is missing or has changed since the job was split")
+    if processes > 1:
+        # Plan for several processes on this computer before starting any. The planner
+        # projects nothing, and the folder only holds this check's own run record.
+        with (
+            suppress(InputError, FormulaError, KernelError),  # the workers record these
+            TemporaryDirectory(dir=job.folder) as folder,
+            partitioned(_Planner(record)),
+            planning_shards(Sharding(plan.blocks_per_shard, plan.paths_per_shard, processes)),
+        ):
+            run(run_file, root=record.root, output=Path(folder))
+        children = [_spawn_worker(job, limit, processes) for _ in range(processes)]
+        for child in children:
+            child.wait()
+        return shards_status(job_id, store=store)
 
     def emit(event: dict[str, Any]) -> None:
         if callable(progress):
@@ -1331,7 +1341,8 @@ def work(
     )
     output = job.folder / "workers" / f"w{now():%Y%m%d-%H%M%S}-{os.getpid()}-{secrets.token_hex(3)}"
     try:
-        with partitioned(worker):
+        settings_plan = Sharding(plan.blocks_per_shard, plan.paths_per_shard)
+        with partitioned(worker), planning_shards(settings_plan):
             run(run_file, root=record.root, output=output)
     except JobError:
         raise

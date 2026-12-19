@@ -18,6 +18,7 @@ from numba import get_num_threads, set_num_threads
 
 import avk.model.executor as executor
 import avk.outputs.sinks as sinks
+import avk.runs.scratch as scratch
 import avk.runs.valuation as valuation
 from avk.api import ConfigError, InputError, check, load_run_config, run
 from avk.demo.generate import generate
@@ -153,8 +154,8 @@ def test_aggregate_only_matches_the_full_run(tmp_path, monkeypatch, streamed):
         raise AssertionError("an aggregate-only run creates no temporary file")
 
     monkeypatch.setattr(valuation, "project", spy)
-    for module in (valuation, sinks):
-        monkeypatch.setattr(module, "tempfile", SimpleNamespace(TemporaryFile=refuse))
+    monkeypatch.setattr(sinks, "tempfile", SimpleNamespace(TemporaryFile=refuse))
+    monkeypatch.setattr(scratch, "TemporaryFile", refuse)
     lean = {
         **config,
         "Output_seriatim_cf_flag": 0,

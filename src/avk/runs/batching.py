@@ -10,6 +10,7 @@ from collections.abc import Mapping
 import polars as pl
 
 from avk.model.data import ModelPoints
+from avk.model.emit.common import BLOCK
 from avk.runs.config import RunConfig
 from avk.runtime.errors import InputError
 
@@ -17,6 +18,12 @@ from avk.runtime.errors import InputError
 def batch_size(config: RunConfig) -> int:
     """Policies per batch: the run's `Batch_Size` (strictly positive, validated on load)."""
     return config.batch_size
+
+
+def compute_chunk(config: RunConfig, policies: int, threads: int) -> int:
+    """Use whole blocks for parallel work, except for a book smaller than one block."""
+    blocks = max(1, config.batch_size // BLOCK, threads)
+    return min(policies, max(1, policies // BLOCK) * BLOCK, blocks * BLOCK)
 
 
 def group_by_code(points: ModelPoints[pl.DataFrame]) -> Mapping[str, ModelPoints[pl.DataFrame]]:

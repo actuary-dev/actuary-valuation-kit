@@ -55,15 +55,30 @@ compiled kernel is cached on disk, so later runs start in under half a second.
   100,000 x 1,000). A UNIT_LINKED policy-path costs about 470 to 560 microseconds (47 s
   for 1,000 x 100, 56 s for 10,000 x 10). Projection is 95% or more of a large run;
   reading, checking and writing take a few seconds.
-- **Memory** grows with paths times aggregate output columns times months, not with
-  policies. A run holds every path's aggregate (TERM: 77 columns, about 229 KB per path)
-  and the values the scenario summary needs (as much again), and the CSV writer formats
-  the aggregate file. The per-policy summary adds the slices of every policy and path
-  (TERM at 10,000 policies and 1,000 paths: 1.32 GiB against 1.00 GiB). Products with more
-  output columns need more: UNIT_LINKED writes 282.
-- **Temporary disk** is zero for CSV books. A Parquet book is staged in a temporary folder
-  first (about 325 bytes per policy), and a per-policy-month file (`Output_seriatim_cf_flag`
-  1) of several paths holds later paths' rows on disk until it can write them in order.
+- **Memory** depends on the book, the output columns, the months and the paths held
+  together. Before projecting, Valuation and Sensitivities check every product and case.
+  The plan counts shared inputs once, adds the arrays and output frames held together
+  and takes the highest estimate across sequential stages. Scenario summaries retain
+  scores for all paths. A streamed book uses whole blocks of 1,024 policies for parallel
+  work when space permits. The last block can be shorter. `Batch_Size` still controls
+  reporting and diagnostics.
+- **Limits** come from `Memory_Budget_MiB` when specified, otherwise from total physical
+  memory and any detected Linux cgroup limit. Low available memory produces a warning
+  in `run_record.json` only. AVK reduces path tiles and streamed chunks where possible.
+  A request that cannot fit, including one that needs too many open files, stops before
+  projection. A split checks the largest shard of each product and the combine separately.
+  Local workers also check their combined memory before starting several processes.
+- **Temporary disk** includes the prepared Arrow copy of a Parquet book (about 325 bytes
+  per policy in these measurements). Free space is sampled after staging. The declared
+  `Disk_Budget_MiB` covers additional scratch space for slices and monthly rows waiting
+  for earlier paths. Typed jobs also hold those rows in Arrow form. Output files accumulate
+  across cases and products. When both folders share a drive, AVK adds the output and
+  scratch requirements. It refuses for free space only if the low estimate exceeds it.
+- **Checking the estimate** is possible in the run record under `resources`. Sizes are
+  in bytes. The record includes limits, stages, tile and chunk sizes, warnings and the
+  process peak working set where available. The peak can include earlier work in the
+  same process. `excess` shows how far it exceeded the estimate. Compression, formatting,
+  paging and supplemental reports can change actual usage.
 - **Written bytes** grow with paths: the aggregate output is one row per path and month,
   and the per-policy summary one row per policy and path (about 89 bytes for TERM and
   134 bytes for UNIT_LINKED). The scenario summary does not grow with paths.
