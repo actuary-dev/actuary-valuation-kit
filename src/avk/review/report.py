@@ -346,8 +346,9 @@ def render(
     failing = [c for c in controls if c.status == FAILS]
     stated = currency or "currency not recorded"
     tied = sum(c.status == "ties" for c in controls)
+    points = "1 point needs" if len(attention) == 1 else f"{len(attention)} points need"
     summary = (
-        f"{len(attention)} {'point needs' if len(attention) == 1 else 'points need'} attention. {tied} of {len(controls)} control totals tie"
+        f"{points} attention. {tied} of {len(controls)} control totals tie"
         + (f" and {len(failing)} do not." if failing else ".")
         + f" {len(decisions)} decisions are open. Amounts: {stated}."
     )
