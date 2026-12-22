@@ -5,35 +5,64 @@ from datetime import UTC, datetime
 from html import escape
 from typing import Any
 
-from avk.review.controls import FAILS, ControlTotal
+from avk.review.controls import FAILS, TIES, ControlTotal
 from avk.review.figures import Difference, Figure, Movement, PolicyCounts
-from avk.review.findings import INFO, Decision, Finding
+from avk.review.findings import BLOCKER, INFO, REVIEW, Decision, Finding
 
 NO_APPROVAL = (
     "This pack records no approval. The file hashes show that nothing changed after it was "
     "written; they do not show who wrote it."
 )
 _STYLE = """
-:root{--ink:#16201f;--soft:#55625f;--line:#cfd8d5;--accent:#0f766e}
+:root{--ink:#0f1f1e;--text:#1c1b18;--soft:#55514a;--line:#e3ded3;
+--paper:#f5f3ee;--accent:#0f6e66;--accent-soft:#e1f0ed;--accent-text:#0b5a53;
+--signal:#f0a73c;--good:#1a7f37;--good-soft:#e5f3e8;
+--bad:#b3261e;--bad-soft:#fbeae7;--wait:#8a5c00;--wait-soft:#faf1dd}
 *{box-sizing:border-box}
-body{margin:0 auto;max-width:1120px;padding:32px 28px 64px;background:#fff;color:var(--ink);
+body{margin:0;background:var(--paper);color:var(--text);
 font:15px/1.5 "Segoe UI",system-ui,-apple-system,sans-serif}
-h1{font-size:26px;line-height:1.25;margin:0 0 4px}
-h2{font-size:19px;margin:36px 0 8px;padding-top:12px;border-top:2px solid var(--accent)}
+header{background:var(--ink);color:#fff;border-bottom:4px solid var(--signal)}
+header>div,main{max-width:1180px;margin:0 auto;padding:28px 32px}
+header p{color:#a9c4bf;margin:4px 0 0}
+.kind{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#f0a73c}
+h1{font:600 30px/1.2 Georgia,"Iowan Old Style",serif;letter-spacing:-.01em;margin:6px 0 4px}
+main{padding-top:20px;padding-bottom:64px}
+h2{font:600 20px/1.3 Georgia,"Iowan Old Style",serif;margin:36px 0 10px;color:var(--accent-text)}
 h3{font-size:15px;margin:20px 0 4px}
 p{margin:6px 0;max-width:78ch}
 .soft{color:var(--soft)}
-.wide{overflow-x:auto}
-table{border-collapse:collapse;width:100%;margin:8px 0 16px;font-variant-numeric:tabular-nums}
-th,td{text-align:left;vertical-align:top;padding:6px 10px;border-bottom:1px solid var(--line)}
-th{font-weight:600;border-bottom:2px solid var(--ink)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;
+margin:0 0 14px}
+.tile{background:#fff;border:1px solid var(--line);border-top:3px solid var(--accent);
+border-radius:8px;padding:12px 16px}
+.tile strong{display:block;font:600 28px/1.2 Georgia,serif;
+font-variant-numeric:lining-nums tabular-nums}
+.tile span{color:var(--soft);font-size:13px}
+.tile.bad{border-top-color:var(--bad)}.tile.bad strong{color:var(--bad)}
+.tile.wait{border-top-color:var(--signal)}
+.wide{overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:8px;
+margin:8px 0 16px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:left;vertical-align:top;padding:8px 12px;border-bottom:1px solid var(--line)}
+th{font-size:12.5px;font-weight:600;color:var(--accent-text);background:var(--accent-soft);
+vertical-align:bottom}
+tbody tr:last-child td{border-bottom:0}
+tbody tr:hover td{background:#faf9f5}
 .n{text-align:right;white-space:nowrap}
-.strong{font-weight:700}
+.strong{font-weight:600}
+.mark{display:inline-block;padding:1px 9px;border-radius:99px;font-size:12.5px;font-weight:600;
+white-space:nowrap}
+.good{background:var(--good-soft);color:var(--good)}
+.mark.bad{background:var(--bad-soft);color:var(--bad)}
+.mark.wait{background:var(--wait-soft);color:var(--wait)}
 code{font:13px/1.4 Consolas,ui-monospace,monospace;overflow-wrap:anywhere}
-dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 20px;margin:8px 0}
-dt{color:var(--soft)}dd{margin:0}
-@media print{body{max-width:none;padding:0;font-size:11px}thead{display:table-header-group}
-tr{break-inside:avoid}h2,h3{break-after:avoid}.wide{overflow:visible}}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 24px;margin:8px 0;background:#fff;
+border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+dt{color:var(--soft)}dd{margin:0;overflow-wrap:anywhere}
+@media print{body{background:#fff;font-size:11px}header>div,main{max-width:none;padding:12px 0}
+header{background:#fff;color:var(--ink)}header p,.kind{color:var(--soft)}
+.tile,.wide,dl{border-radius:0}thead{display:table-header-group}
+tr,.tile{break-inside:avoid}h2,h3{break-after:avoid}.wide{overflow:visible}}
 """
 
 
@@ -60,16 +89,44 @@ def percent(value: float | None) -> str:
     return "" if value is None else f"{value * 100:+,.2f}%"
 
 
+# States a reader scans for, by the tone of their mark.
+TONES = {
+    TIES: "good",
+    "same": "good",
+    FAILS: "bad",
+    BLOCKER: "bad",
+    REVIEW: "wait",
+    "changed": "wait",
+    "only in a": "wait",
+    "open": "wait",
+}
+
+
+def _tile(figure: int | str, label: str, tone: str) -> str:
+    return (
+        f"<div class='tile {tone}'><strong>{escape(str(figure))}</strong><span>{label}</span></div>"
+    )
+
+
 def table(
-    headers: Sequence[str], rows: Iterable[Sequence[Any]], numeric: Iterable[int] = ()
+    headers: Sequence[str],
+    rows: Iterable[Sequence[Any]],
+    numeric: Iterable[int] = (),
+    marks: Iterable[int] = (),
 ) -> str:
-    """Rows of plain text; the columns in `numeric` are aligned right."""
-    right = set(numeric)
+    """Rows of plain text; the columns in `numeric` are aligned right, and those in `marks`
+    hold a state, shown as a coloured mark. The word always carries the meaning too."""
+    right, marked = set(numeric), set(marks)
+
+    def content(tag: str, i: int, cell: Any) -> str:
+        text = escape(str(cell))
+        tone = TONES.get(str(cell).lower()) if tag == "td" and i in marked else None
+        return f"<span class='mark {tone}'>{text}</span>" if tone else text
 
     def cells(tag: str, row: Sequence[Any]) -> str:
         return "".join(
             f"<{tag}{' scope=col' if tag == 'th' else ''}"
-            f"{' class=n' if i in right else ''}>{escape(str(cell))}</{tag}>"
+            f"{' class=n' if i in right else ''}>{content(tag, i, cell)}</{tag}>"
             for i, cell in enumerate(row)
         )
 
@@ -290,16 +347,17 @@ def render(
     stated = currency or "currency not recorded"
     tied = sum(c.status == "ties" for c in controls)
     summary = (
-        f"{len(attention)} point(s) need attention. {tied} of {len(controls)} control totals tie"
+        f"{len(attention)} {'point needs' if len(attention) == 1 else 'points need'} attention. {tied} of {len(controls)} control totals tie"
         + (f" and {len(failing)} do not." if failing else ".")
         + f" {len(decisions)} decisions are open. Amounts: {stated}."
     )
     pair = len(scopes) > 1
     sections = [
-        f"<h1>{escape(title)}</h1>",
-        f"<p class=soft>Written {escape(moment(created))}"
-        + (f", prepared by {escape(prepared_by)} (as stated)" if prepared_by else "")
-        + "</p>",
+        "<div class=tiles>"
+        + _tile(len(attention), "to look at", "wait" if attention else "")
+        + _tile(f"{tied} of {len(controls)}", "control totals tie", "bad" if failing else "")
+        + _tile(len(decisions), "decisions open", "wait" if decisions else "")
+        + "</div>",
         f"<p class=strong>{escape(summary)}</p>",
         "<h2>What was valued</h2>",
         *(_scope(scope, label if pair else "") for label, scope in scopes),
@@ -307,6 +365,7 @@ def render(
         table(
             ("Severity", "Finding", "What to do"),
             [(f.severity.capitalize(), f.message, f.remedy) for f in attention],
+            marks=(0,),
         )
         if attention
         else "<p>No finding needs a decision beyond the sign-offs.</p>",
@@ -325,6 +384,7 @@ def render(
                 for c in controls
             ],
             (1, 2, 3),
+            (4,),
         ),
         _import(import_record) if import_record is not None else "",
         "<h2>Results</h2>",
@@ -351,12 +411,14 @@ def render(
                 )
                 for item in inputs
             ],
+            marks=(4,) if pair else (),
         ),
         "<h2>Decisions still open</h2>",
         f"<p>{escape(NO_APPROVAL)}</p>",
         table(
             ("No.", "Decision", "Why", "Who decides", "State"),
             [(d.id, d.question, d.why, d.role, "Open") for d in decisions],
+            marks=(4,),
         ),
         "<h2>How to check this pack</h2>",
         "<p>Run <code>avk pack verify</code> on the pack, or <code>python verify_pack.py</code> "
@@ -370,6 +432,10 @@ def render(
         "<meta http-equiv=Content-Security-Policy "
         "content=\"default-src 'none'; style-src 'unsafe-inline'\">"
         f"<title>{escape(title)}</title><style>{_STYLE}</style></head><body>"
+        "<header><div><div class=kind>Actuary Valuation Kit · Review pack</div>"
+        f"<h1>{escape(title)}</h1><p>Written {escape(moment(created))}"
+        + (f", prepared by {escape(prepared_by)} (as stated)" if prepared_by else "")
+        + "</p></div></header><main>"
         + "\n".join(part for part in sections if part)
-        + "</body></html>\n"
+        + "</main></body></html>\n"
     )

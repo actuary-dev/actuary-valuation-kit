@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `avk --help` groups the commands by the job they do and shows examples. Every
+  command describes its shared arguments, and files a run writes are listed from
+  the current folder when they are inside it.
+
+- The review pack's `report.html` opens with its headline counts, marks each
+  state in words and colour, and prints cleanly. Its content is unchanged.
+
 - Excel replica workbooks are redesigned. Control now shows the verdict, the
   headline results beside AVK's and charts of the selected policy. A new Annual
   sheet sums its cash flows by projection year. Columns carry a readable name

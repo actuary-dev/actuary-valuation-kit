@@ -26,9 +26,9 @@ def add_import_arguments(commands: argparse._SubParsersAction[argparse.ArgumentP
     actions = commands.add_parser(
         "import", help="Map and reconcile a policy extract"
     ).add_subparsers(dest="action", required=True)
-    fields = actions.add_parser("fields")
+    fields = actions.add_parser("fields", help="List the fields a product's policies need")
     fields.add_argument("--product", required=True)
-    proposal = actions.add_parser("propose")
+    proposal = actions.add_parser("propose", help="Draft a mapping from an extract")
     proposal.add_argument("file", type=Path)
     proposal.add_argument("--product", required=True)
     proposal.add_argument("--out", type=Path, required=True)
@@ -38,7 +38,7 @@ def add_import_arguments(commands: argparse._SubParsersAction[argparse.ArgumentP
     proposal.add_argument("--delimiter")
     proposal.add_argument("--encoding")
     proposal.add_argument("--json", action="store_true")
-    edit = actions.add_parser("set")
+    edit = actions.add_parser("set", help="Change one field of a draft mapping")
     edit.add_argument("mapping", type=Path)
     edit.add_argument("field")
     choice = edit.add_mutually_exclusive_group()
@@ -51,8 +51,13 @@ def add_import_arguments(commands: argparse._SubParsersAction[argparse.ArgumentP
     edit.add_argument("--century-pivot", type=int)
     for option in ("code", "exclude", "modal-factor"):
         edit.add_argument("--" + option, nargs="+", action="extend", default=[])
-    for action in ("questions", "confirm", "preview", "write"):
-        parser = actions.add_parser(action)
+    for action, about in (
+        ("questions", "List what the mapping still leaves open"),
+        ("confirm", "Record who confirms the mapping"),
+        ("preview", "Show what an import would accept, reject and total"),
+        ("write", "Write the imported policies and their record"),
+    ):
+        parser = actions.add_parser(action, help=about)
         parser.add_argument("file", type=Path)
         parser.add_argument("--mapping", type=Path, required=True)
         if action in ("questions", "preview"):
@@ -66,15 +71,15 @@ def add_import_arguments(commands: argparse._SubParsersAction[argparse.ArgumentP
         if action == "write":
             parser.add_argument("--out", type=Path, required=True)
             parser.add_argument("--accept-rejected", default="")
-    verify = actions.add_parser("verify")
+    verify = actions.add_parser("verify", help="Check that an import and its source are unchanged")
     verify.add_argument("folder", type=Path)
     verify.add_argument("--source", type=Path)
     verify.add_argument("--json", action="store_true")
-    basis = actions.add_parser("basis")
+    basis = actions.add_parser("basis", help="List the assumptions a run file still needs")
     basis.add_argument("runfile", type=Path)
     basis.add_argument("--product", required=True)
     basis.add_argument("--json", action="store_true")
-    use = actions.add_parser("use")
+    use = actions.add_parser("use", help="Write a run file that reads an import")
     use.add_argument("folder", type=Path)
     use.add_argument("--run-file", type=Path, required=True)
     use.add_argument("--out", type=Path, required=True)

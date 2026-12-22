@@ -122,7 +122,7 @@ class CheckReport:
                 f"{len(child.tables)} tables; "
                 f"bases {', '.join(child.contexts)}; "
                 f"{child.config.projection_term * 12} months; "
-                f"{len(child.scenarios.ids)} scenarios"
+                f"{len(child.scenarios.ids)} scenario{'' if len(child.scenarios.ids) == 1 else 's'}"
             )
         return tuple(summaries)
 

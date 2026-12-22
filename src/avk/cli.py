@@ -27,6 +27,7 @@ from avk.api import (
 from avk.cli_analysis import add_analysis_arguments, analysis_command
 from avk.cli_job import add_job_arguments, job_command
 from avk.cli_operator import add_operator_arguments, operator_command
+from avk.cli_text import AvkParser, counted, describe, shown_path
 from avk.demo.generate import add_generate_arguments, generate
 from avk.onboarding.commands import add_import_arguments, import_command
 from avk.review.commands import add_pack_arguments, pack_command
@@ -190,9 +191,14 @@ def _config_command(args: argparse.Namespace) -> int:
 def main(argv: Sequence[str] | None = None) -> int:
     """Return 0 on success, 1 for AvkError; argparse exits 2 for usage errors."""
     try:
-        parser = argparse.ArgumentParser(prog="avk", description="Actuarial projection models")
+        parser = AvkParser(
+            prog="avk",
+            description="Actuary Valuation Kit: check, run, explain and audit a valuation.",
+        )
         parser.add_argument("--version", action="version", version=version())
-        commands = parser.add_subparsers(dest="command")
+        commands = parser.add_subparsers(
+            dest="command", prog="avk", parser_class=argparse.ArgumentParser
+        )
         runner = commands.add_parser("run", help="Validate, project and write one run")
         runner.add_argument("config")
         runner.add_argument("--root")
@@ -330,6 +336,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             default="none",
             help="recalculate the workbook for every testbed policy and compare with AVK",
         )
+        describe(parser)
         args = parser.parse_args(argv)
         if args.command == "replicate":
             done = replicate(
@@ -457,12 +464,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                 for code, identity in result.kernels.items()
             )
             print(
-                f"{result.run_type} complete: {len(result.files)} files written (kernel {kernels})"
+                f"{result.run_type} complete: {counted(len(result.files), 'file')} written "
+                f"(kernel {kernels})"
             )
             for note in result.notes:
                 print(f"  {note}")
             for path in result.files:
-                print(f"  {path}")
+                print(f"  {shown_path(path)}")
         elif args.command == "capabilities":
             table = capabilities()
             if args.codes:
@@ -578,8 +586,13 @@ def _estimate_command(args: argparse.Namespace) -> int:
 def _add_schedule_arguments(commands: Any) -> None:
     group = commands.add_parser("schedule", help="Inspect and advance monthly jobs")
     actions = group.add_subparsers(dest="action", required=True)
-    for action in ("status", "advance", "restate", "retry"):
-        parser = actions.add_parser(action)
+    for action, about in (
+        ("status", "Show where each month stands"),
+        ("advance", "Run the next step of every month that is ready"),
+        ("restate", "Run a finished month again, with a reason"),
+        ("retry", "Try a failed month again"),
+    ):
+        parser = actions.add_parser(action, help=about)
         parser.add_argument("file")
         parser.add_argument("--store", required=True)
         parser.add_argument("--period", required=action in ("restate", "retry"))
