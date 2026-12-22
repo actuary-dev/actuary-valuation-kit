@@ -483,6 +483,7 @@ def months_elapsed(start: pl.Expr, valuation: date) -> pl.Expr:
 
 
 class UnitLinkedPolicyValidator(PolicyValidator):
+    maturity_stage = Stage.AFTER_DATES
     maturity_rule = MaturityRule("Policy Start Date", "Policy Term (Years)")
 
     def __init__(self, code: str = CODE, *, recognition: bool = False) -> None:
@@ -673,16 +674,22 @@ def holding_findings(
     if missing := structure(holdings, HOLDING_COLUMNS, table):
         return [replace(f, stage=Stage.COMPANION) for f in missing]
     ids = policies["Policy Number"].cast(pl.String)
-    rows = (
-        holdings.with_row_index(SOURCE_ROW, offset=1)
-        .with_columns(pl.col("Policy Number").cast(pl.String))
-        .filter(pl.col("Policy Number").is_in(ids.implode()))
+    if SOURCE_ROW not in holdings.columns:
+        holdings = holdings.with_row_index(SOURCE_ROW, offset=1)
+    rows = holdings.with_columns(pl.col("Policy Number").cast(pl.String)).filter(
+        pl.col("Policy Number").is_in(ids.implode())
     )
-    r = RowRules(rows, table, Stage.COMPANION)
+    r = RowRules(rows, table, Stage.COMPANION_BLANK)
     r.blanks(HOLDING_COLUMNS)
+    if r.faults:
+        return [replace(f, total=holdings.height) for f in r.faults]
+    r.stage = Stage.COMPANION_FORMAT
     parsed = r.formats(
         HOLDING_NUMBERS, ("Valuation Date", "Fund Entry Date"), ((TOPUP_UNITS, False),)
     )
+    if r.faults:
+        return [replace(f, total=holdings.height) for f in r.faults]
+    r.stage = Stage.COMPANION_DOMAIN
     values = rows.with_columns(parsed.get_columns())
     r.add(
         values.select("Policy Number", "Fund Code").is_duplicated(),
@@ -767,7 +774,7 @@ def holding_findings(
         pl.len().alias("holdings"),
     )
     summary = keys.join(totals, on="Policy Number", how="left", maintain_order="left")
-    p = RowRules(policies, POLICY_TABLE, Stage.COMPANION)
+    p = RowRules(policies, POLICY_TABLE, Stage.COMPANION_DOMAIN)
     p.add(
         summary["holdings"].is_null(),
         "Policy Number",
@@ -1025,8 +1032,6 @@ def policies_against_tables_findings(
     holdings: pl.DataFrame,
     tables: Mapping[str, Table],
     valuation_date: date | None = None,
-    *,
-    all_holdings: pl.DataFrame | None = None,
 ) -> list[Issue]:
     frames = keyed_frames(tables)
     funds, variants, caps = frames[FUNDS_TABLE], frames[VARIANTS_TABLE], frames[CAPS_TABLE]
@@ -1041,15 +1046,18 @@ def policies_against_tables_findings(
     if valuation_date is not None:
         start = dates("Policy Start Date", policies.schema["Policy Start Date"])
         age = policies.select(numeric("Age at Policy Start")).to_series()
+        # Lookups start at month 0, even before the policy starts.
         months = policies.select(months_elapsed(start, valuation_date)).to_series()
         p.faults.extend(
             age_faults(
                 policies,
                 tables,
                 tuple(name for name in ("mortality", "mortality_charges_ul") if name in tables),
-                age,
                 age + (months - 1) // 12,
                 table=POLICY_TABLE,
+                age_label="attained",
+                message="Attained age at projection month 0 is below the first age of "
+                "{name} ({first})",
             )
         )
     p.add(
@@ -1068,20 +1076,13 @@ def policies_against_tables_findings(
             f"Fund Strategy must exist in {STRATEGIES_TABLE}",
         )
     unknown = ~pl.col("Fund Code").cast(pl.String).is_in(funds["key"].implode())
-    missing = holdings.select(unknown).to_series()
-    if missing.any():
-        # Every batch must quote the same five fund codes in the legacy message.
-        source = holdings if all_holdings is None else all_holdings
-        codes = (
-            source.filter(unknown)["Fund Code"].cast(pl.String).unique().sort().head(5).to_list()
-        )
-        h.add(
-            missing,
-            "Fund Code",
-            "basis.unknown_key",
-            f"Fund Code must exist in {FUNDS_TABLE} (exact match): {codes}",
-            f"a key in {FUNDS_TABLE}",
-        )
+    h.add(
+        unknown,
+        "Fund Code",
+        "basis.unknown_key",
+        f"Fund Code must exist in {FUNDS_TABLE} (exact match)",
+        f"a key in {FUNDS_TABLE}",
+    )
     if p.faults or h.faults:
         return p.faults + h.faults
     p.stage = h.stage = Stage.BASIS + 1

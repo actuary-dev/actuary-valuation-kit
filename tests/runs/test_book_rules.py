@@ -16,6 +16,7 @@ from avk.demo.generate import generate
 from avk.inputs.book import DayMonthRule, UniqueIdentifierRule, near_names
 from avk.inputs.validation import SingleValueRule
 from avk.products.term.validation import TermPolicyValidator
+from avk.products.universal_life.validation import UniversalLifePolicyValidator
 from avk.runs.check import _Spool
 from avk.runs.partition import partitioned
 
@@ -111,6 +112,17 @@ def test_a_rule_of_the_book_comes_before_the_tables(tmp_path, monkeypatch, polic
     book.set({"Gender": {0: "M", 1: "F"}})
     [found] = book.one_verdict((1, 3))
     assert found["code"] == "book.mixed_value"
+
+
+def test_a_rule_of_the_book_waits_for_the_opening_state(tmp_path, monkeypatch, policy_book):
+    rule = SingleValueRule("policies_universal_life", "Gender", "Split the book.")
+    monkeypatch.setattr(UniversalLifePolicyValidator, "book_rules", lambda self: (replace(rule),))
+    book = policy_book(tmp_path, "UNIVERSAL_LIFE").set(
+        {"Policy Start Date": {2: "2050-01-01"}, "Account Value": {2: "100"}}
+    )
+    book.set({"Gender": {0: "M", 1: "F"}})
+    [found] = book.one_verdict((1, 3))
+    assert found["code"] == "fields.state"
 
 
 def test_unrequested_products_are_a_row_rule(tmp_path, policy_book):
