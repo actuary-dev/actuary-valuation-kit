@@ -256,6 +256,22 @@ def test_check_requires_explicit_inputs(tmp_path):
         check(path)
 
 
+def _without_measurements(record: dict) -> dict:
+    """The record without what a run reads off the clock and the computer. The resource plan,
+    the kernels and every digest stay."""
+    for key in ("started_at", "finished_at", "timings"):
+        record.pop(key)
+    for build in record["kernel_builds"]:
+        for key in ("seconds", "cache_hit"):
+            build.pop(key)
+    resources = record["resources"]
+    for key in ("peak_working_set", "excess", "warnings"):  # warnings compare with free memory
+        resources.pop(key)
+    for key in ("available_memory", "output_free", "temporary_free"):
+        resources["limits"].pop(key)
+    return record
+
+
 @pytest.mark.parametrize("mode", ["valuation", "cases"])
 def test_repeat_run_audit_is_deterministic(tmp_path, mode):
     generate(tmp_path, "TERM", 8, 209)
@@ -269,10 +285,9 @@ def test_repeat_run_audit_is_deterministic(tmp_path, mode):
         generated_records.append(generated)
         for item in generated.values():
             assert item["sha256"] == hashlib.sha256(Path(item["name"]).read_bytes()).hexdigest()
-        for key in ("started_at", "finished_at", "timings"):
-            record.pop(key)
-        records.append(record)
+        records.append(_without_measurements(record))
     assert records[0] == records[1]
+    assert records[0]["resources"]["products"] and records[0]["kernel_builds"]
     if mode == "cases":
         assert all(generated_records), "Generated aggregates must be separate from supplied inputs"
 

@@ -3,6 +3,13 @@
 # A complete local `uv run pytest` still runs them, and so does the manual "full" workflow.
 # One entry per test function (`path::name`, every parametrization included).
 # Run only these with `uv run pytest -m heavy`.
+tests/analysis/test_contributions.py::test_other_products_reconcile_too
+tests/analysis/test_movement.py::test_a_reported_figure_that_avk_does_not_reproduce_has_its_own_line
+tests/analysis/test_movement.py::test_batch_size_and_threads_change_nothing
+tests/analysis/test_movement.py::test_both_ends_are_the_published_figures_and_nothing_is_left_over
+tests/analysis/test_movement.py::test_curves_and_inflation_count_again_from_the_closing_date
+tests/analysis/test_movement.py::test_one_changed_table_is_the_plain_difference_of_two_runs
+tests/analysis/test_movement.py::test_requests_that_cannot_be_answered_are_refused
 tests/esg/test_rate_scenario_files.py::test_generated_paths_export_and_resupply_reproduce_ids_and_results
 tests/immediate_annuity/test_oracle.py::test_demo_book_matches_the_independent_calculator
 tests/jobs/test_job_races.py::test_detached_job_is_followed_to_its_terminal_state
@@ -11,8 +18,17 @@ tests/jobs/test_job_shards.py::test_a_killed_worker_shard_is_computed_again
 tests/jobs/test_job_shards.py::test_generated_paths_are_generated_per_shard_and_combine_identically
 tests/jobs/test_job_shards.py::test_streamed_book_shards_match_the_one_process_bytes
 tests/jobs/test_job_shards.py::test_two_worker_processes_take_shards_through_their_claims
+tests/jobs/test_queue.py::test_interrupted_worker_releases_child_for_retry
+tests/jobs/test_queue.py::test_live_batch_leaves_interactive_lane_and_parity
+tests/jobs/test_queue.py::test_two_workers_claim_each_job_once
+tests/jobs/test_schedule.py::test_a_pending_restatement_can_be_replaced_or_withdrawn
+tests/jobs/test_schedule.py::test_months
+tests/onboarding/test_basis.py::test_use_demo_basis_is_explicit_and_run_checks
+tests/onboarding/test_commands.py::test_guide_walkthrough_and_valuation_results
 tests/operations/test_governance.py::test_approve_change_revoke_through_the_api
 tests/operations/test_ui.py::test_validate_and_launch
+tests/packaging/test_launcher.py::test_the_studio_starts_without_a_console_and_stops_on_request
+tests/packaging/test_windows_install.py::test_the_life_of_an_installation
 tests/participating/test_actions_report.py::test_generated_actions_report
 tests/participating/test_calibration.py::test_three_rates_hit_target_on_their_own_flat_paths
 tests/participating/test_kernel_parity_p2a.py::test_kernel_agrees_with_scalar_oracle
@@ -57,7 +73,12 @@ tests/replication/test_replica_workbook.py::test_same_inputs_give_the_same_bytes
 tests/runs/test_book_currency.py::test_mixed_currency_fails_for_every_source_and_batch
 tests/runs/test_book_currency.py::test_one_currency_passes_for_every_source_and_batch
 tests/runs/test_book_currency.py::test_row_groups_do_not_change_the_verdict
+tests/runs/test_book_rules.py::test_duplicates_within_and_across_batches
+tests/runs/test_book_rules.py::test_row_faults_of_different_batches_are_reported_together
 tests/runs/test_generated_tiles.py::test_generated_tiles_keep_the_one_tile_bytes
+tests/runs/test_ifrs17_blocks.py::test_no_window_or_thread_count_changes_a_byte
+tests/runs/test_kernel_readiness.py::test_an_incomplete_cache_is_not_a_compiled_kernel
+tests/runs/test_linked_findings.py::test_holdings
 tests/runs/test_local_driver.py::test_drivers_agree_across_batches_and_tiles
 tests/runs/test_measurement_paths.py::test_monthly_detail_on_and_off_give_the_same_tables
 tests/runs/test_measurement_paths.py::test_reuse_and_issue_month_snapshots_change_no_case
@@ -66,8 +87,16 @@ tests/runs/test_ordered_reduction.py::test_shuffled_completion_keeps_the_block_o
 tests/runs/test_path_tiles.py::test_budgets_stop_a_request_before_projecting
 tests/runs/test_path_tiles.py::test_tiled_outputs_keep_the_one_tile_bytes
 tests/runs/test_restricted_kernel.py::test_stress_capital_restricted_run_equals_the_whole_kernel_run
+tests/runs/test_run_budget.py::test_chunk_bytes
 tests/runs/test_run_file_parity.py::test_json_yaml_and_migrated_files_give_identical_outputs
 tests/runs/test_scenario_summary.py::test_summary_matches_paths_and_has_stable_csv
+tests/ui/test_studio.py::test_edited_run_and_audit_workbook
+tests/ui/test_studio.py::test_stress_capital_audit_uses_the_valuation_basis
+tests/ui/test_studio_import.py::test_import_and_reuse
+tests/ui/test_studio_packs.py::test_pair_finds_the_import_by_recorded_policy_digest
+tests/ui/test_studio_scopes.py::test_a_changed_file_or_session_ends_a_scope
+tests/ui/test_studio_scopes.py::test_edits_then_another_workspace_then_a_governed_submission
+tests/ui/test_studio_scopes.py::test_the_approved_scope_is_what_runs_and_reruns
 tests/unit_linked/test_ifrs17_recognition.py::test_recognition_balances_match_scalar_issue_cashflows
 tests/unit_linked/test_ifrs17_rollforward.py::test_six_month_rollforward_balances_and_service
 tests/unit_linked/test_ifrs17_rollforward.py::test_vfa_csm_absorbs_higher_underlying_items
