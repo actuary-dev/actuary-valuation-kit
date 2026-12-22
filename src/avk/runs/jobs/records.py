@@ -59,6 +59,7 @@ class JobFile(Record):
     engine_version: str
     run_file: str = Field(description="Absolute local path of the run file. Private.")
     run_file_sha256: str
+    frozen_sha256: str | None = Field(default=None, exclude_if=lambda value: value is None)
     root: str | None = Field(
         default=None, description="Base folder passed as 'root', if any. Private."
     )

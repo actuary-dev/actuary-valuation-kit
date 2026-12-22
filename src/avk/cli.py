@@ -232,6 +232,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         _add_ul_arguments(commands)
         _add_config_arguments(commands)
         add_job_arguments(commands)
+        _add_schedule_arguments(commands)
         add_operator_arguments(commands)
         par = commands.add_parser("par", help="Investigate participating bonus supportability")
         par_actions = par.add_subparsers(dest="action", required=True)
@@ -338,6 +339,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _ul_command(args)
         if args.command == "config":
             return _config_command(args)
+        if args.command == "schedule":
+            return _schedule_command(args)
         if args.command == "job":
             return job_command(args)
         if args.command in ("outputs", "compare", "trace", "report", "approvals"):
@@ -471,3 +474,72 @@ def main(argv: Sequence[str] | None = None) -> int:
     except AvkError as error:
         print(f"avk: {type(error).__name__}: {error}", file=sys.stderr)
         return 1
+
+
+def _add_schedule_arguments(commands: Any) -> None:
+    group = commands.add_parser("schedule", help="Inspect and advance monthly jobs")
+    actions = group.add_subparsers(dest="action", required=True)
+    for action in ("status", "advance", "restate", "retry"):
+        parser = actions.add_parser(action)
+        parser.add_argument("file")
+        parser.add_argument("--store", required=True)
+        parser.add_argument("--period", required=action in ("restate", "retry"))
+        parser.add_argument("--at", help="ISO observation time")
+        parser.add_argument("--json", action="store_true")
+        if action == "restate":
+            parser.add_argument("--reason", required=True)
+
+
+def _schedule_command(args: argparse.Namespace) -> int:
+    import json
+    from datetime import datetime
+
+    from avk.runs.jobs import (
+        ScheduleStatus,
+        advance_schedule,
+        restate_period,
+        retry_period,
+        schedule_status,
+    )
+
+    try:
+        at = datetime.fromisoformat(args.at) if args.at else None
+    except ValueError:
+        raise AvkError("Expected an ISO time for --at.") from None
+    report: ScheduleStatus
+    if args.action in ("status", "advance"):
+        command = schedule_status if args.action == "status" else advance_schedule
+        report = command(args.file, store=args.store, period=args.period, at=at)
+    else:
+        if args.action == "restate":
+            item = restate_period(
+                args.file, args.period, store=args.store, reason=args.reason, at=at
+            )
+        else:
+            item = retry_period(args.file, args.period, store=args.store, at=at)
+        report = ScheduleStatus(
+            schedule_status(args.file, store=args.store, period=args.period, at=at).name, (item,)
+        )
+    if args.json:
+        print(json.dumps(report.as_dict(), indent=2))
+    else:
+        for row in report.periods:
+            print(
+                " ".join(
+                    x
+                    for x in (
+                        report.name,
+                        row.period,
+                        row.state,
+                        row.version,
+                        row.job_id,
+                        row.message,
+                    )
+                    if x
+                )
+            )
+            for feed in row.feeds:
+                print(f"  {feed.state}  {feed.message}")
+    return int(
+        any(p.state in {"late", "blocked", "invalid", "failed", "restated"} for p in report.periods)
+    )

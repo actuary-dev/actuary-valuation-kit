@@ -519,3 +519,10 @@ def combine_job(
     is missing, lost, conflicting or from an unqualified mixed environment; `qualification`
     names a record accepting mixed environments."""
     return _jobs.combine(job_id, store=store, qualification=qualification, progress=progress)
+
+
+period_status = _jobs.period_status
+schedule_status = _jobs.schedule_status
+advance_schedule = _jobs.advance_schedule
+restate_period = _jobs.restate_period
+retry_period = _jobs.retry_period

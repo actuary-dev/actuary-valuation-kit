@@ -4,6 +4,15 @@ See `docs/jobs.md` for the store layout, the attempt protocol and the manifest.
 """
 
 from avk.runs.jobs.records import Manifest
+from avk.runs.jobs.schedule import (
+    PeriodStatus,
+    ScheduleStatus,
+    advance,
+    period_status,
+    restate,
+    retry,
+    schedule_status,
+)
 from avk.runs.jobs.service import (
     JobCancelled,
     JobReplay,
@@ -24,7 +33,21 @@ from avk.runs.jobs.shards import JobShards, ShardStatus, combine, shards_status,
 from avk.runs.jobs.store import AttemptStatus, JobError, JobStatus
 from avk.runs.jobs.tables import JobTable, copy_table, result_index, verify_table
 
+advance_schedule = advance
+restate_period = restate
+retry_period = retry
+
 __all__ = [
+    "PeriodStatus",
+    "ScheduleStatus",
+    "advance",
+    "advance_schedule",
+    "period_status",
+    "restate",
+    "restate_period",
+    "retry",
+    "retry_period",
+    "schedule_status",
     "AttemptStatus",
     "JobCancelled",
     "JobError",

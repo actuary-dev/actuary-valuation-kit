@@ -192,3 +192,5 @@ the original decision beside the set's approval now. See the
 Nothing is deleted automatically: abandoned, superseded and failed attempts keep their
 staging folders for diagnosis, and snapshots stay with their custodian. Remove a job by
 deleting `jobs/<job_id>` once no worker runs it. The retention policy is not yet decided.
+
+For monthly deliveries and restatements, see [scheduled runs](scheduled-runs.md).

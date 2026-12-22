@@ -422,7 +422,13 @@ def work(job: Job, progress: Progress = None) -> JobStatus:
         from avk.runs.jobs.shards import ready
 
         verified = ready(job)  # a split job waits, queued, until its shards can be combined
-        attempt = job.claim_next(os.getpid())
+        if record.frozen_sha256:
+            from avk.runs.jobs.schedule import verify_frozen
+
+            verify_frozen(Path(record.run_file).parent, record.frozen_sha256)
+            attempt = job.claim_next(os.getpid(), after=len(current.attempts))
+        else:
+            attempt = job.claim_next(os.getpid())
         if attempt is None:
             continue  # another worker claimed it; the next pass reports that
         job.log(f"attempt {attempt.id} claimed by process {os.getpid()}")
@@ -451,6 +457,56 @@ def _spawn(job: Job) -> None:
         )
 
 
+def create_job(
+    config: str | Path,
+    *,
+    store: str | Path | None = None,
+    root: str | Path | None = None,
+    snapshot: str | Path | None = None,
+    job_id: str | None = None,
+    frozen_sha256: str | None = None,
+    stale_after: float | None = None,
+    replay_of: str | None = None,
+    input_names: Mapping[str, str] | None = None,
+    governance: Governance | None = None,
+) -> Job:
+    run_file = Path(config).resolve()
+    if not run_file.is_file():
+        raise JobError(f"Run file {run_file.name} does not exist")
+    folder = store_folder(store)
+    (folder / "jobs").mkdir(parents=True, exist_ok=True)
+    sha256 = manifests.digest(run_file)
+    while True:
+        job = Job(folder, job_id or new_job_id())
+        suffix = f".{new_job_id()}" if job_id else ""
+        partial = folder / "jobs" / f".{job.id}{suffix}.partial"
+        partial.mkdir(parents=True, exist_ok=False)
+        record = JobFile(
+            job_id=job.id,
+            submitted_at=now(),
+            engine_version=manifests.engine().version,
+            run_file=str(run_file),
+            run_file_sha256=sha256,
+            frozen_sha256=frozen_sha256,
+            root=str(Path(root).resolve()) if root is not None else None,
+            snapshot=str(Path(snapshot).resolve()) if snapshot is not None else None,
+            replay_of=replay_of,
+            input_names=dict(input_names or {}),
+            stale_after=stale_after if stale_after is not None else DEFAULT_STALE_AFTER,
+            governance=governance,
+        )
+        write_atomic(partial / "job.json", record)
+        try:
+            os.rename(partial, job.folder)
+            break
+        except OSError:
+            if job_id is not None or not job.folder.exists():
+                raise
+            # An ID collision: try another.
+    job.log("job submitted")
+    return job
+
+
 def submit(
     config: str | Path,
     *,
@@ -464,38 +520,16 @@ def submit(
     input_names: Mapping[str, str] | None = None,
     governance: Governance | None = None,
 ) -> JobStatus:
-    run_file = Path(config).resolve()
-    if not run_file.is_file():
-        raise JobError(f"Run file {run_file.name} does not exist")
-    folder = store_folder(store)
-    (folder / "jobs").mkdir(parents=True, exist_ok=True)
-    sha256 = manifests.digest(run_file)
-    while True:
-        job = Job(folder, new_job_id())
-        partial = folder / "jobs" / f".{job.id}.partial"
-        partial.mkdir(parents=True, exist_ok=False)
-        record = JobFile(
-            job_id=job.id,
-            submitted_at=now(),
-            engine_version=manifests.engine().version,
-            run_file=str(run_file),
-            run_file_sha256=sha256,
-            root=str(Path(root).resolve()) if root is not None else None,
-            snapshot=str(Path(snapshot).resolve()) if snapshot is not None else None,
-            replay_of=replay_of,
-            input_names=dict(input_names or {}),
-            stale_after=stale_after if stale_after is not None else DEFAULT_STALE_AFTER,
-            governance=governance,
-        )
-        write_atomic(partial / "job.json", record)
-        try:
-            os.rename(partial, job.folder)
-            break
-        except OSError:
-            if not job.folder.exists():
-                raise
-            # An ID collision: try another.
-    job.log("job submitted")
+    job = create_job(
+        config,
+        store=store,
+        root=root,
+        snapshot=snapshot,
+        stale_after=stale_after,
+        replay_of=replay_of,
+        input_names=input_names,
+        governance=governance,
+    )
     if detach:
         _spawn(job)
         return job.status()
