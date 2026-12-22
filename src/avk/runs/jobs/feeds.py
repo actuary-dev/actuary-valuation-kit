@@ -1,20 +1,27 @@
 """Schedule declarations, bounded file checks and calendar-based feed decisions."""
 
-import csv
+import hashlib
+import io
 import json
 import os
 import re
+import shutil
 from calendar import monthrange
+from collections.abc import Iterator
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from fractions import Fraction
+from itertools import chain
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Annotated, Any, Literal, Self
 
 import polars as pl
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator, model_validator
 
+from avk.inputs.registry import Location
+from avk.inputs.sources import IDENTIFIER_COLUMNS, CsvSource, ResolvedInputs, _header, _trimmed
 from avk.runs.jobs.manifest import digest
 
 
@@ -175,7 +182,7 @@ def assess(declaration: Feed, facts: Facts, history: History, at: datetime) -> F
     )
 
 
-def _matches(path: Path, control: Path, sha: str, size: int) -> bool:
+def _matches(control: Path, sha: str, size: int, frames: Iterator[pl.DataFrame]) -> bool:
     checks = json.loads(control.read_text(encoding="utf-8-sig"), parse_float=Decimal)
     if (
         not isinstance(checks, dict)
@@ -197,30 +204,39 @@ def _matches(path: Path, control: Path, sha: str, size: int) -> bool:
     sums = {key: Fraction() for key in expected}
     count = 0
 
-    def add(row: dict[str, Any]) -> None:
-        for key in sums:
-            sums[key] += Fraction(Decimal(str(row[key])))
-
-    if path.suffix.lower() == ".parquet":
-        import pyarrow.parquet as pq  # type: ignore[import-untyped]
-
-        with pq.ParquetFile(path) as source:
-            count = source.metadata.num_rows
-            if sums:
-                if not sums.keys() <= set(source.schema_arrow.names):
-                    return False
-                for batch in source.iter_batches(columns=list(sums)):
-                    for row in batch.to_pylist():
-                        add(row)
-    else:
-        with path.open(encoding="utf-8-sig", newline="") as stream:
-            reader = csv.DictReader(stream, strict=True)
-            if not sums.keys() <= set(reader.fieldnames or ()):
-                return False
-            for row in reader:
-                count += 1
-                add(row)
+    for frame in frames:
+        count += frame.height
+        if sums:
+            for row in frame.select(list(sums)).iter_rows(named=True):
+                for key in sums:
+                    sums[key] += Fraction(Decimal(str(row[key])))
     return count == checks.get("rows", count) and sums == expected
+
+
+def _controlled(path: Path, control: Path) -> tuple[str, bool]:
+    """Hash the same snapshot the valuation readers parse."""
+    if path.suffix.lower() != ".parquet":
+        content = path.read_bytes()
+        sha = hashlib.sha256(content).hexdigest()
+        _trimmed("feed", path, _header(content))
+        frame = CsvSource.read(io.BytesIO(content), IDENTIFIER_COLUMNS)
+        frame = frame.rename(_trimmed("feed", path, frame.columns))
+        return sha, _matches(control, sha, len(content), iter([frame]))
+
+    # Keep large books bounded and isolate the reader from delivery replacements.
+    with TemporaryDirectory() as folder:
+        snapshot = Path(folder) / "feed.parquet"
+        shutil.copyfile(path, snapshot)
+        location = Location.model_validate({"Source": "parquet", "Path": str(snapshot)})
+        inputs = ResolvedInputs({"feed": location})
+        batches = inputs.policy_batches("feed", 8192)
+        try:
+            first = next(batches)  # Validate names even for byte and digest controls.
+            sha = inputs.fingerprints["feed"]
+            return sha, _matches(control, sha, snapshot.stat().st_size, chain([first], batches))
+        finally:
+            if hasattr(batches, "close"):
+                batches.close()
 
 
 def observe(name: str, period: str, path: Path, control: Path | None) -> Facts:
@@ -233,8 +249,7 @@ def observe(name: str, period: str, path: Path, control: Path | None) -> Facts:
     except OSError:
         return Facts(name, period, None, True)
     try:
-        sha = digest(path)
-        valid = control is None or _matches(path, control, sha, first.st_size)
+        sha, valid = (digest(path), True) if control is None else _controlled(path, control)
         last = path.stat()
         stable = (first.st_size, first.st_mtime_ns) == (last.st_size, last.st_mtime_ns)
         return Facts(name, period, sha, not (valid and stable))

@@ -422,3 +422,132 @@ def test_an_abandoned_copy_is_removed(case, monkeypatch):
     copy.chmod(0o444)
     assert advance(case).state == "published"
     assert not abandoned.exists()
+
+
+@pytest.mark.parametrize("suffix", ["csv", "parquet"])
+@pytest.mark.parametrize("check", ["rows", "bytes", "sha256", "totals"])
+def test_ambiguous_controls(tmp_path, suffix, check):
+    data = tmp_path / f"book.{suffix}"
+    control = tmp_path / "check.json"
+    if suffix == "csv":
+        data.write_text("Sum Assured,Sum Assured\n2,1\n")
+    else:
+        pl.DataFrame({" Sum Assured": [2], "Sum Assured": [1]}).write_parquet(data)
+    values = dict(rows=1, bytes=data.stat().st_size, sha256=digest(data), totals={"Sum Assured": 1})
+    control.write_text(json.dumps({check: values[check]}))
+    assert observe("book", JAN, data, control).partial
+
+
+@pytest.mark.parametrize("damage", ["input", "result"])
+def test_publication_integrity(case, monkeypatch, damage):
+    from avk.runs import registry
+
+    store = case[1]
+    original = registry.run
+
+    def altered(*args, **kwargs):
+        feed = next((store / "schedules").rglob(f"{JAN}.csv"))
+        data = feed.read_bytes()
+        feed.chmod(0o600)
+        shorten(feed.parent, 5)
+        try:
+            return original(*args, **kwargs)
+        finally:
+            feed.write_bytes(data)
+
+    with monkeypatch.context() as patch:
+        if damage == "input":
+            patch.setattr(registry, "run", altered)
+        stop_after(patch, s.service, "work")
+        with pytest.raises(Crash):
+            advance(case)
+    result = store / "jobs" / next(job_ids(store)) / "result"
+    if damage == "result":
+        next(result.glob("*.csv")).unlink()
+    assert advance(case).state == "invalid"
+    assert not list(store.rglob("publication.json"))
+
+
+@pytest.mark.parametrize("replacement", ["original", "different"])
+def test_withdrawn_delivery(case, replacement):
+    path, store, inbox = case
+    feed = inbox / f"{JAN}.csv"
+    data = feed.read_bytes()
+    assert advance(case).state == "published"
+    shorten(inbox, 5)
+    s.restate(path, JAN, store=store, reason="Correction")
+    feed.write_bytes(data)
+    if replacement == "different":
+        shorten(inbox, 6)
+        assert advance(case).state == "restated"
+    else:
+        assert advance(case).state == "published"
+    shorten(inbox, 5)
+    assert advance(case).published_version == "v001"
+
+
+def test_overlapping_publications(case, monkeypatch):
+    path, store, inbox = case
+    run_attempt = s.service._run_attempt
+    later = []
+
+    def overlap(*args):
+        monkeypatch.setattr(s.service, "_run_attempt", run_attempt)
+        shorten(inbox, 5)
+        s.restate(path, JAN, store=store, reason="Correction")
+        later.append(advance(case))
+        return run_attempt(*args)
+
+    monkeypatch.setattr(s.service, "_run_attempt", overlap)
+    earlier = advance(case)
+    assert earlier.published_version == "v002"
+    first = store / "schedules" / "close" / JAN / "records" / "v001"
+    assert json.loads((first / "publication.json").read_text())["supersedes"] is None
+    assert later[0].state == "published"
+    assert later[0].feeds[0].state == "ready"
+
+
+def test_damaged_history(case):
+    path, store, inbox = case
+    assert advance(case).state == "published"
+    index = next(store.rglob("index.json"))
+    index.chmod(0o600)
+    index.write_text("{")
+    feb = inbox / f"{FEB}.csv"
+    data = feb.read_bytes()
+    feb.write_bytes((inbox / f"{JAN}.csv").read_bytes())
+    duplicate = s.period_status(path, FEB, store=store, at=AT)
+    feb.write_bytes(data)
+    assert [p.state for p in s.advance(path, store=store, at=AT).periods] == [
+        "invalid",
+        "published",
+    ]
+    assert duplicate.feeds[0].state == "duplicate"
+
+
+def test_recover_delivery_record(case):
+    path, store, inbox = case
+    assert advance(case).state == "published"
+    record = next(store.rglob("deliveries.json"))
+    original = record.read_bytes()
+    (inbox / f"{FEB}.csv").write_bytes((inbox / f"{JAN}.csv").read_bytes())
+    for missing in (True, False):
+        if missing:
+            record.unlink()
+        else:
+            record.write_text("{")
+        assert s.period_status(path, FEB, store=store, at=AT).feeds[0].state == "duplicate"
+        assert record.read_bytes() == original
+
+
+@pytest.mark.parametrize("suffix", ["csv", "parquet"])
+def test_trimmed_total(tmp_path, suffix):
+    data = tmp_path / f"book.{suffix}"
+    control = tmp_path / "check.json"
+    frame = pl.DataFrame({" amount ": [1]})
+    if suffix == "csv":
+        frame.write_csv(data)
+    else:
+        frame.write_parquet(data)
+    control.write_text(json.dumps({"totals": {"amount": 1}}))
+    assert not observe("book", JAN, data, control).partial
