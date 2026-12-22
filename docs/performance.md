@@ -48,6 +48,27 @@ A first run on a computer, or after an upgrade, also compiles the product's kern
 26 s in total for TERM and 3.7 min for UNIT_LINKED before the first projection starts. The
 compiled kernel is cached on disk, so later runs start in under half a second.
 
+An IFRS 17 or capital run reads fewer columns, so it compiles a kernel of its own. Build
+exactly what one run file needs ahead of time:
+
+```sh
+avk compile --run run.json
+```
+
+## Estimate a run before starting it
+
+```sh
+avk estimate run.json --history runs
+```
+
+`--history` names the folders that hold earlier outputs. Each run writes its size and its
+stage seconds to `run_record.json`. The estimate uses completed runs with the same settings,
+formulas, thread count and processor type that differ only in policies or paths. It gives a
+range and says how many runs it rests on. The range comes from predicting each recorded run
+from the others, and is wide when there are fewer than three runs or one size. When no such
+run is on record the command gives no time. Compiling is reported apart from running. The
+command checks the inputs first, as a run does. Other work on the computer is not allowed for.
+
 ## How cost grows
 
 - **Time** grows with policies times paths. A TERM policy-path costs about 10 to

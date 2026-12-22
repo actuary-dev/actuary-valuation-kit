@@ -27,8 +27,9 @@ from avk.products.registry import ProductFactory
 from avk.runs.capital_settings import CapitalSettings, capital_settings, discount_curve
 from avk.runs.cases import Case, case_parameters, case_report, load_cases
 from avk.runs.check import CheckReport, _check_single, check, check_decrements, run_factory
-from avk.runs.compile import product_ir, product_kernel
+from avk.runs.compile import product_ir, product_kernel, read_columns
 from avk.runs.context import RunContext, RunResult
+from avk.runs.estimates import record_workload
 from avk.runs.ifrs17_rollforward_settings import NB_PERIOD, OPENING, PRIOR
 from avk.runs.ifrs17_settings import MeasurementSettings, month_date, serial
 from avk.runs.measurement import (
@@ -374,7 +375,14 @@ def _measurement_names(kernel: Kernel, factory: ProductFactory) -> dict[str, str
 
 
 def _measurement_kernel(factory: ProductFactory, device: str, restricted: bool) -> Kernel:
-    """One product's kernel for an IFRS 17 run.
+    """One product's kernel for an IFRS 17 run: restricted to `measurement_outputs`, or whole."""
+    definition = factory.definition()
+    outputs = measurement_outputs(factory) if restricted else None
+    return product_kernel(definition, device=device, outputs=outputs)
+
+
+def measurement_outputs(factory: ProductFactory) -> frozenset[tuple[str, str | None]]:
+    """The columns an IFRS 17 run reads unless it writes monthly detail or diagnostics.
 
     Without monthly detail or diagnostics the run reads only the measurement grids, the
     aggregate output columns (with each book ratio's numerator and denominator) and the
@@ -383,8 +391,6 @@ def _measurement_kernel(factory: ProductFactory, device: str, restricted: bool) 
     every policy and month, and diagnostics may need any column: both use the whole kernel.
     """
     definition = factory.definition()
-    if not restricted:
-        return product_kernel(definition, device=device)
     computed = {q.key for q in product_ir(definition).quantities if q.kind != "binding"}
     schema = factory.output_schema("IFRS17")
     wanted = [
@@ -397,14 +403,7 @@ def _measurement_kernel(factory: ProductFactory, device: str, restricted: bool) 
             for column in (numerator, denominator)
         ),
     ]
-    roots = set()
-    for column, basis in wanted:
-        # The source's own basis, else the shared column, as `_label` resolves it.
-        for key in ((column, basis), (column, None)):
-            if key in computed:
-                roots.add(key)
-                break
-    return product_kernel(definition, device=device, outputs=roots)
+    return read_columns(definition, wanted)
 
 
 @dataclass(frozen=True)
@@ -822,6 +821,7 @@ class IFRS17(RunType):
         begun = time.perf_counter()
         with stage("validation"):
             report = check(ctx.config, root=ctx.root, dump_inputs=ctx.diagnostics)
+        record_workload(report)
         declare_run("IFRS 17", report, GROUP_KEYS)
         products = report.products or {ctx.config.products_to_run[0]: report}
         if report.products:

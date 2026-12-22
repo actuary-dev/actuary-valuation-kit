@@ -29,8 +29,9 @@ from avk.products.registry import ProductFactory
 from avk.runs.capital_settings import CapitalSettings, discount_curve
 from avk.runs.cases import case_parameters
 from avk.runs.check import CheckReport, check, run_factory
-from avk.runs.compile import product_ir, product_kernel
+from avk.runs.compile import product_kernel, read_columns
 from avk.runs.context import RunContext, RunResult
+from avk.runs.estimates import record_workload
 from avk.runs.measurement import declare_run, risk_capital
 from avk.runs.registry import RunType
 from avk.runs.stages import clocked, projected, stage
@@ -142,17 +143,8 @@ def _capital_kernel(factory: ProductFactory, device: str, restricted: bool) -> K
     with the whole kernel's columns (base and stressed projections alike). Diagnostic dumps
     hold every column, so they use the whole kernel."""
     definition = factory.definition()
-    if not restricted:
-        return product_kernel(definition, device=device)
-    computed = {q.key for q in product_ir(definition).quantities if q.kind != "binding"}
-    roots = set()
-    for column, basis in factory.capital_sources().values():
-        # The source's own basis, else the shared column, as `_label` resolves it.
-        for key in ((column, basis), (column, None)):
-            if key in computed:
-                roots.add(key)
-                break
-    return product_kernel(definition, device=device, outputs=roots)
+    outputs = read_columns(definition, factory.capital_sources().values()) if restricted else None
+    return product_kernel(definition, device=device, outputs=outputs)
 
 
 def _grids(
@@ -198,6 +190,7 @@ class StressCapital(RunType):
         begun = time.perf_counter()
         with stage("validation"):
             report = check(ctx.config, root=ctx.root, dump_inputs=ctx.diagnostics)
+        record_workload(report)
         declare_run("Stress capital", report, ("Product",))
         products = report.products or {ctx.config.products_to_run[0]: report}
         if ctx.write_policy_capital and (

@@ -10,12 +10,14 @@ from avk.api import (
     capabilities,
     check,
     compile,
+    estimate_run,
     guarantee_cost,
     migrate_run_file,
     par_calibrate,
     par_sensitivities,
     replicate,
     run,
+    run_kernels,
     ul_compliance,
     ul_illustration,
     ul_residual_additions,
@@ -213,6 +215,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         compiler.add_argument(
             "--device", default="cpu", help="execution device (cpu only in this release)"
         )
+        compiler.add_argument(
+            "--run",
+            metavar="FILE",
+            help="the kernels this run file uses, instead of named products",
+        )
         depth = compiler.add_mutually_exclusive_group()
         depth.add_argument(
             "--explain", action="store_true", help="print passes, columns and manifests"
@@ -233,6 +240,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         _add_config_arguments(commands)
         add_job_arguments(commands)
         _add_schedule_arguments(commands)
+        _add_estimate_arguments(commands)
         add_operator_arguments(commands)
         par = commands.add_parser("par", help="Investigate participating bonus supportability")
         par_actions = par.add_subparsers(dest="action", required=True)
@@ -339,6 +347,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _ul_command(args)
         if args.command == "config":
             return _config_command(args)
+        if args.command == "estimate":
+            return _estimate_command(args)
         if args.command == "schedule":
             return _schedule_command(args)
         if args.command == "job":
@@ -444,7 +454,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             for text in report.product_summaries:
                 print(f"  {text}")
         elif args.command == "compile":
-            infos = compile(args.codes, device=args.device, explain=args.explain, listing=args.list)
+            if args.run is not None:
+                if args.codes or args.explain:
+                    raise AvkError("--run takes no product codes and no --explain.")
+                infos = run_kernels(args.run, build=not args.list)
+            else:
+                infos = compile(
+                    args.codes, device=args.device, explain=args.explain, listing=args.list
+                )
             for number, info in enumerate(infos):
                 if info.explanation is not None:
                     print(("\n" if number else "") + info.explanation, end="")
@@ -474,6 +491,45 @@ def main(argv: Sequence[str] | None = None) -> int:
     except AvkError as error:
         print(f"avk: {type(error).__name__}: {error}", file=sys.stderr)
         return 1
+
+
+def _add_estimate_arguments(commands: Any) -> None:
+    parser = commands.add_parser("estimate", help="Estimate a run's time from recorded runs")
+    parser.add_argument("config")
+    parser.add_argument(
+        "--history", nargs="+", required=True, help="folders that hold earlier run outputs"
+    )
+    parser.add_argument("--root")
+    parser.add_argument("--json", action="store_true")
+
+
+def _duration(seconds: float) -> str:
+    if seconds < 90:
+        return f"{seconds:.0f} s" if seconds >= 10 else f"{seconds:.1f} s"
+    return f"{seconds / 60:.0f} min" if seconds < 5400 else f"{seconds / 3600:.1f} h"
+
+
+def _estimate_command(args: argparse.Namespace) -> int:
+    import json
+    from dataclasses import asdict
+
+    found = estimate_run(args.config, history=args.history, root=args.root)
+    if args.json:
+        print(json.dumps(asdict(found), indent=2))
+        return 0
+    if found.seconds is not None and found.low is not None and found.high is not None:
+        print(
+            f"Run: about {_duration(found.seconds)}, "
+            f"between {_duration(found.low)} and {_duration(found.high)}"
+        )
+    if found.compiled:
+        print("Formulas: already compiled")
+    elif found.compile_seconds is not None:
+        print(f"Formulas: about {_duration(found.compile_seconds)} to compile first")
+    else:
+        print("Formulas: not compiled yet")
+    print(found.note)
+    return 0
 
 
 def _add_schedule_arguments(commands: Any) -> None:

@@ -17,16 +17,22 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal
 
-from avk.model.compiler import DefinitionError, build_ir
+from avk.model.compiler import DefinitionError, build_ir, restrict
 from avk.model.compiler import explain as explain_ir
 from avk.model.ir import ProductIR
-from avk.model.kernel import Kernel, KernelBuildError, compile_product, emit_product
+from avk.model.kernel import (
+    Kernel,
+    KernelBuildError,
+    compile_product,
+    emit_product,
+    is_compiled,
+)
 from avk.model.lang import Product
 from avk.model.manifest import Manifest
 from avk.products.registry import ProductRegistry
 from avk.runs.stages import stage
 from avk.runtime.errors import ConfigError, FormulaError, KernelError
-from avk.runtime.progress import kernel_built
+from avk.runtime.progress import ACTIVE, kernel_built
 
 DEVICES = ("cpu", "gpu")
 Depth = Literal["explain", "list", "build"]
@@ -45,6 +51,7 @@ class KernelInfo:
     composition: tuple[str, ...] = ()  # the product class, then its bases in order
     cache_hit: bool | None = None  # built: loaded from the cache rather than compiled
     compile_seconds: float | None = None  # built: compiling, or loading
+    compiled: bool | None = None  # listed: the next run would load it, not compile it
 
 
 def product_ir(definition: type[Product]) -> ProductIR:
@@ -53,6 +60,21 @@ def product_ir(definition: type[Product]) -> ProductIR:
         return build_ir(definition, bases=tuple(getattr(definition, "BASES", ())))
     except DefinitionError as exc:
         raise FormulaError(str(exc)) from exc
+
+
+def read_columns(
+    definition: type[Product], wanted: Iterable[tuple[str, str | None]]
+) -> frozenset[tuple[str, str | None]]:
+    """The computed columns that supply `wanted`: a source's own basis, else the shared
+    column. A source the product does not compute is left out."""
+    computed = {q.key for q in product_ir(definition).quantities if q.kind != "binding"}
+    found = set()
+    for column, basis in wanted:
+        for key in ((column, basis), (column, None)):
+            if key in computed:
+                found.add(key)
+                break
+    return frozenset(found)
 
 
 def product_kernel(
@@ -72,6 +94,15 @@ def product_kernel(
             kernel = compile_product(
                 definition, bases=tuple(getattr(definition, "BASES", ())), outputs=outputs
             )
+        audit = ACTIVE.get()
+        if audit is not None:
+            build = {
+                "code": definition.CODE,
+                "identity": kernel.identity,
+                "cache_hit": kernel.cache_hit,
+                "seconds": kernel.compile_seconds,
+            }
+            audit.record.setdefault("kernel_builds", []).append(build)
         kernel_built(definition.CODE, kernel.identity)
         return kernel
     except DefinitionError as exc:
@@ -126,8 +157,17 @@ def product_source(path: Path) -> Iterator[type[Product]]:
         sys.modules.pop(name, None)
 
 
-def _info(definition: type[Product], device: str, depth: Depth) -> KernelInfo:
+def kernel_info(
+    definition: type[Product],
+    device: str,
+    depth: Depth,
+    outputs: Iterable[tuple[str, str | None]] | None = None,
+) -> KernelInfo:
+    """One kernel explained, listed or built; `outputs` restricts it (see `product_kernel`)."""
     ir = product_ir(definition)
+    if outputs is not None:
+        outputs = frozenset(outputs)
+        ir = restrict(ir, outputs)
     labels = {q.key: q.label for q in ir.quantities if q.kind != "binding"}
     info = KernelInfo(
         ir.code,
@@ -141,12 +181,12 @@ def _info(definition: type[Product], device: str, depth: Depth) -> KernelInfo:
     )
     if depth == "list":
         try:
-            emitted = emit_product(definition, bases=ir.bases, device=device)
+            emitted = emit_product(definition, bases=ir.bases, device=device, outputs=outputs)
         except DefinitionError as exc:
             raise FormulaError(str(exc)) from exc
-        return replace(info, identity=emitted.identity)
+        return replace(info, identity=emitted.identity, compiled=is_compiled(emitted))
     if depth == "build":
-        kernel = product_kernel(definition, device=device)
+        kernel = product_kernel(definition, device=device, outputs=outputs)
         return replace(
             info,
             identity=kernel.identity,
@@ -174,10 +214,10 @@ def compile_products(
     infos = []
     for code in codes or registry.codes():
         if code in registry.codes():
-            infos.append(_info(registry.for_code(code).definition(), device, depth))
+            infos.append(kernel_info(registry.for_code(code).definition(), device, depth))
         elif code.endswith(".py") or Path(code).is_file():
             with product_source(Path(code)) as definition:
-                infos.append(_info(definition, device, depth))
+                infos.append(kernel_info(definition, device, depth))
         else:
             raise ConfigError(f"Unknown product code: {code}")
     return infos

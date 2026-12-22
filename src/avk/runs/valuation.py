@@ -56,6 +56,7 @@ from avk.runs.check import CheckReport, check, run_factory
 from avk.runs.compile import product_kernel
 from avk.runs.config import RunConfig
 from avk.runs.context import RunContext, RunResult
+from avk.runs.estimates import record_workload
 from avk.runs.partition import ACTIVE as PARTITION
 from avk.runs.partition import OnBlock, ProductLayout
 from avk.runs.registry import RunType
@@ -151,6 +152,7 @@ class Valuation(RunType):
         begun = time.perf_counter()
         with stage("validation"):
             report = check(ctx.config, root=ctx.root, dump_inputs=ctx.diagnostics)
+        record_workload(report)
         if ctx.config.cases is not None:
             return self._execute_cases(ctx, report, begun)
         gate = time.perf_counter() - begun
