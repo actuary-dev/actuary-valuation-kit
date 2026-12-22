@@ -459,12 +459,6 @@ async def renderer(state: AnalysisState, runtime: Runtime[AgentRuntime]) -> dict
     draft, report = state.get("draft"), state.get("audit")
     if draft is None or report is None:
         return run.update(status="insufficient_evidence", reason="nothing audited to render")
-    if not await selection_holds(run, state):
-        return run.update(
-            status="insufficient_evidence",
-            withhold=True,
-            reason="a compared valuation changed or is unavailable, so select the runs again",
-        )
     evidence = dict(rt.ledger.items(run.thread_id))
     passages = dict(rt.ledger.passages(run.thread_id))
     used = {key: evidence[key] for key in evidence_ids(draft.markdown) if key in evidence}
@@ -472,13 +466,20 @@ async def renderer(state: AnalysisState, runtime: Runtime[AgentRuntime]) -> dict
     bridge = aoc_waterfall(state.get("audit_facts", {}), evidence, used)
     if bridge is not None:
         common["extra"] = {**common["extra"], "aoc_waterfall": bridge}
+    runs = await _runs(run, state, used)
+    if not await selection_holds(rt.gateway, state):
+        return run.update(
+            status="insufficient_evidence",
+            withhold=True,
+            reason="a compared run changed or is unavailable, so select the runs again",
+        )
     try:
         record = rt.recorder(
             **common,
             draft=draft,
             evidence=evidence,
             passages=passages,
-            runs=await _runs(run, state, used),
+            runs=runs,
             precision=rt.render_precision,
             audit=report,
             status="answered",
@@ -486,7 +487,7 @@ async def renderer(state: AnalysisState, runtime: Runtime[AgentRuntime]) -> dict
             created_at=state.get("released_at") or rt.clock(),
         )
     except ValueError as exc:
-        run.emit("error", f"the audited answer could not be released: {exc}")
+        run.emit("error", f"the audited answer could not be released: {type(exc).__name__}")
         return run.update(
             status="insufficient_evidence",
             withhold=True,
@@ -513,14 +514,19 @@ async def finalise(state: AnalysisState, runtime: Runtime[AgentRuntime]) -> dict
         status = "insufficient_evidence"
     reason = state.get("reason") or "the evidence was not sufficient to answer"
     interpretation = state.get("scope", {}).get("interpretation", "")
+    kept = current_findings(state)
     if status == "refused":
         text = (
             f"**Refused.** This request is not answered: {reason}. The agent layer "
             "explains valuation results from aggregate evidence."
         )
+    elif state.get("withhold") or (
+        (kept or state.get("evidence")) and not await selection_holds(rt.gateway, state)
+    ):
+        reason = "A compared run changed or is unavailable. Select the runs again."
+        text = f"**Insufficient evidence.** {reason}"
+        state = {**state, "reason": reason}
     else:
-        # Figures from runs that changed or went out of reach are not shown, not even partly.
-        kept = [] if state.get("withhold") else current_findings(state)
         findings = [f for f in attach_citations(kept) if f.kind != "caveat"]
         known = "\n".join(f"- {f.statement}" for f in findings)
         report = state.get("audit")
@@ -556,4 +562,4 @@ async def finalise(state: AnalysisState, runtime: Runtime[AgentRuntime]) -> dict
         created_at=rt.clock(),
     )
     record = _store(run, record)
-    return run.update(markdown=text, answer_id=record.answer_id, status=status)
+    return run.update(markdown=text, answer_id=record.answer_id, status=status, reason=reason)

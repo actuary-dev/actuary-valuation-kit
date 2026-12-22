@@ -26,6 +26,7 @@ from pydantic import BaseModel, ValidationError
 
 from avk_agents.agents.gateway import ToolCallFailed, validate
 from avk_agents.agents.models import ModelFactory
+from avk_agents.agents.nodes.scope import read_runs
 from avk_agents.agents.tools import DATA, DOCS, ENGINE
 from avk_agents.config import Settings
 from avk_agents.evals import datasets
@@ -64,7 +65,7 @@ from .explorer import BasesView, Explorer, LaddersView, MovementView, is_valuati
 from .online import score_rates
 from .reviews import STATUS_OF_REFUSAL, ReviewDesk, ReviewRefused
 from .storage import EntitledReads
-from .threads import ThreadError, ThreadManager
+from .threads import ThreadError, ThreadManager, job_views
 from .tuning import tuning_view
 from .wiring import ServiceGateway, Transport, Wiring, acting_as
 
@@ -284,20 +285,25 @@ def create_app(
         return await threads.ask(body, caller(x_user, x_role))
 
     @app.get("/api/threads/{thread_id}", response_model=ThreadView)
-    async def thread(thread_id: str) -> ThreadView:
-        return await threads.view(thread_id)
+    async def thread(thread_id: str, x_user: User = None, x_role: Role = None) -> ThreadView:
+        return await threads.view(thread_id, caller(x_user, x_role).role)
 
     @app.get("/api/threads/{thread_id}/events", response_model=list[ThreadEvent])
     async def events(
-        thread_id: str, request: Request, after: int = 0
+        thread_id: str,
+        request: Request,
+        after: int = 0,
+        x_user: User = None,
+        x_role: Role = None,
     ) -> list[ThreadEvent] | Response:
+        role = caller(x_user, x_role).role
         if "text/event-stream" not in request.headers.get("accept", ""):
-            return list(threads.events(thread_id, after))
-        threads.events(thread_id, 0)  # 404 before the stream starts
+            return list(await threads.events(thread_id, after, role))
+        await threads.visible_state(thread_id, role)  # 404 before the stream starts
 
         async def frames() -> AsyncIterator[str]:
             yield "retry: 1000\n\n"
-            async for event in threads.stream(thread_id, after):
+            async for event in threads.stream(thread_id, after, role):
                 if await request.is_disconnected():
                     return
                 yield f"id: {event.seq}\nevent: {event.kind}\ndata: {event.model_dump_json()}\n\n"
@@ -315,18 +321,18 @@ def create_app(
         return await threads.resume(thread_id, body, caller(x_user, x_role))
 
     @app.get("/api/interrupts", response_model=list[PendingInterrupt])
-    async def interrupts() -> list[PendingInterrupt]:
-        return await threads.inbox()
+    async def interrupts(x_user: User = None, x_role: Role = None) -> list[PendingInterrupt]:
+        return await threads.inbox(caller(x_user, x_role).role)
 
     @app.get("/api/answers", response_model=list[AnswerRecord])
     async def answers() -> list[AnswerRecord]:
-        found = wiring.ledger.answers()
+        found = [a for a in wiring.ledger.answers() if await threads.answer_readable(a)]
         return sorted(found, key=lambda record: record.created_at, reverse=True)
 
     @app.get("/api/answers/{answer_id}", response_model=AnswerRecord)
     async def answer(answer_id: str) -> AnswerRecord:
         found = next((a for a in wiring.ledger.answers() if a.answer_id == answer_id), None)
-        if found is None:
+        if found is None or not await threads.answer_readable(found):
             raise ThreadError(404, "No released answer has this id.")
         return found
 
@@ -378,18 +384,13 @@ def create_app(
                 principal, DATA, "get_evidence", evidence_id=evidence_id
             )
         else:
-            threads.events(thread_id, 0)  # 404 for an unknown thread
-            item = wiring.ledger.get(thread_id, evidence_id)
+            item = await threads.evidence(thread_id, evidence_id, principal.role)
         if item is None:
             raise ThreadError(404, "No evidence with this id in the requested source.")
-        refs: dict[str, RunRef | SavedRunRef] = {}
-        for run_id in item.provenance.run_ids:
-            try:
-                found = await tool(principal, ENGINE, "get_run", run_id=run_id)
-            except ToolFailure:
-                continue
-            if isinstance(found, RunRef):
-                refs[run_id] = found
+        with acting_as(principal):
+            refs = await read_runs(wiring.gateway, item.provenance.run_ids)
+        if refs is None or not all(principal.may_see(p) for r in refs.values() for p in r.products):
+            raise ThreadError(404, "No evidence with this id in the requested source.")
         fmt = {"currency": "money", "fraction": "pct", "ratio": "ratio", "count": "count"}
         formatted = ""
         if item.shape == "scalar" and item.value is not None:
@@ -534,7 +535,7 @@ def create_app(
         tasks = {
             job.job_id: job.task_id
             for summary in threads.summaries()
-            for job in (await threads.view(summary.thread_id)).jobs
+            for job in job_views((await threads.state(summary.thread_id)).get("compute") or {})
         }
         return [
             JobView(

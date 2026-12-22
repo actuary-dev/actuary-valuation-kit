@@ -30,7 +30,7 @@ from avk_agents.agents.tools import spec as tool_spec
 from avk_agents.governance.redaction import REDACTED
 from avk_agents.schemas.docs import Passage
 from avk_agents.schemas.provenance import EvidenceItem, canonical_json
-from avk_agents.schemas.tools import ToolError
+from avk_agents.schemas.tools import AttributionResult, ToolError
 
 MODEL_VIEW_CHARS = 12_000
 MODEL_VIEW_ITEMS = 50
@@ -448,6 +448,14 @@ class ToolResultGuard:
             if (error := tool_error_of(raw)) is not None:
                 raise ToolCallFailed(error)
             value = validate(server, tool, raw)
+            if (
+                isinstance(value, AttributionResult)
+                and value.suppressed is not None
+                and (value.suppressed_policies or 0) < arguments.get("min_cell", 10)
+            ):
+                raise ToolCallFailed(
+                    ToolError(code="guardrail", message="Attribution is unavailable")
+                )
         except ToolCallFailed as failed:
             runtime.log.emit(
                 ctx.thread_id,

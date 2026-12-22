@@ -60,6 +60,9 @@ two. Failed jobs are final. Use the usual `avk job cancel` command to cancel.
 Use an ISO deadline with a UTC offset. A deadline with no offset uses local
 time. When a submission leaves a job without a queue entry, use the Python
 `enqueue_job(job_id, store=...)` API to add it with the intended declarations.
+Admission and a manual attempt claim are serialized, so an existing manual
+attempt counts toward the queue limit. Workers skip damaged queue records so
+other jobs in either lane can continue.
 
 ## Run from a scheduler
 

@@ -3,7 +3,7 @@
 The run is projected twice on the same scenario paths: once with the contractual floor
 (`crediting_floor_applies` 1) and once without it (0), every other input unchanged. A
 generated scenario set depends only on its settings and the curves, so both projections see
-identical paths; a supplied file is read once per projection.
+identical paths. Both legs verify the input fingerprints before projecting.
 
 For path `k` the liability is the negative of the best-estimate liability output at the
 valuation date (`MCEV_bel_BE` at step 0, the present value of the best-estimate net
@@ -51,6 +51,7 @@ from avk.runs.config import OutputRequestSpec, RunConfig
 from avk.runs.registry import run
 from avk.runs.scenario_statistics import mean_estimate
 from avk.runtime.errors import ConfigError, InputError, OutputError
+from avk.runtime.progress import ACTIVE, OBSERVED, InputCollector
 
 SWITCH = "crediting_floor_applies"
 LIABILITY = "MCEV_bel_BE"
@@ -139,6 +140,7 @@ def _product(report: CheckReport) -> str:
 def _leg(
     report: CheckReport,
     parameters: pl.DataFrame,
+    fingerprints: dict[str, Any],
     value: float,
     scratch: Path,
     output: Path,
@@ -181,7 +183,16 @@ def _leg(
             "scope_digest": None,  # the pin covers the run file, not a leg derived from it
         }
     )
-    result = run(leg, root=root, output=output)
+
+    def verify_inputs(event: dict[str, Any]) -> None:
+        if event["stage"] == "projecting":
+            audit = OBSERVED.get()
+            assert audit is not None
+            actual = audit.record["inputs"]
+            if any(actual.get(path) != entry for path, entry in fingerprints.items()):
+                raise InputError("Guarantee cost inputs changed after the initial check.")
+
+    result = run(leg, root=root, output=output, progress=verify_inputs)
     aggregate = next(
         (p for p in result.files if p.name == f"{code}_Base_aggregate_output.csv"), None
     )
@@ -246,7 +257,12 @@ def guarantee_cost(
     """
     if top < 1:
         raise ConfigError("top must be at least 1")
-    report = check(config, root=root)
+    collector = InputCollector()
+    token = ACTIVE.set(collector)
+    try:
+        report = check(config, root=root)
+    finally:
+        ACTIVE.reset(token)
     code = _product(report)
     scenarios = report.scenarios
     assert scenarios is not None
@@ -254,10 +270,18 @@ def guarantee_cost(
     if output is None:
         destination = destination / "guarantee_cost"
     parameters = report.inputs.read("product_parameters")
+    fingerprints = collector.record["inputs"]
+    original = report.inputs.location("product_parameters").path
+    if original is not None:
+        fingerprints.pop(str(Path(original).resolve()), None)
     with TemporaryDirectory(prefix="avk-guarantee-") as folder:
         scratch = Path(folder)
-        with_floor = _leg(report, parameters, 1.0, scratch, destination / "floor_on", root)
-        without = _leg(report, parameters, 0.0, scratch, destination / "floor_off", root)
+        with_floor = _leg(
+            report, parameters, fingerprints, 1.0, scratch, destination / "floor_on", root
+        )
+        without = _leg(
+            report, parameters, fingerprints, 0.0, scratch, destination / "floor_off", root
+        )
     paired = with_floor.join(without, on=SCENARIO, how="full", suffix="_off", coalesce=True)
     if (
         paired.height != len(scenarios.ids)

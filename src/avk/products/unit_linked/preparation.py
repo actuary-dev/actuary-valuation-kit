@@ -110,7 +110,8 @@ def recognition_rows(
         *(pl.lit(0).alias(name) for name in reset if name in issued.columns),
     )
     funds = (
-        holdings.drop("Fund Entry Date")
+        holdings.with_row_index(SOURCE_ROW, offset=1)
+        .drop("Fund Entry Date")
         .join(
             issued.select("Policy Number", issue_date.alias("Fund Entry Date")),
             on="Policy Number",
@@ -179,13 +180,14 @@ class UnitLinkedModelPointAdapter(ModelPointAdapter):
         codes = self.dispatched_codes(frame, config)
         self._check_tables()
         frame = frame.with_columns(pl.col("Policy Number").cast(pl.String).alias(KEY))
-        holdings = (
-            self.holdings.with_row_index(SOURCE_ROW, offset=1)
-            .with_columns(pl.col("Policy Number").cast(pl.String).alias(KEY))
-            .filter(pl.col(KEY).is_in(frame[KEY].implode()))
+        holdings = self.holdings
+        if SOURCE_ROW not in holdings.columns:
+            holdings = holdings.with_row_index(SOURCE_ROW, offset=1)
+        holdings = holdings.with_columns(pl.col("Policy Number").cast(pl.String).alias(KEY)).filter(
+            pl.col(KEY).is_in(frame[KEY].implode())
         )
         faults = policies_against_tables_findings(
-            frame, holdings, self.tables, config.valuation_date, all_holdings=self.holdings
+            frame, holdings, self.tables, config.valuation_date
         )
         self.refuse(keep_first_stage(run.faults + faults))
         keyed = keyed_frames(self.tables)

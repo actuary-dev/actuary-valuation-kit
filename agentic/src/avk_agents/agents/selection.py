@@ -38,7 +38,9 @@ def selection_digest(selection: RunSelection, a: BoundRun, b: BoundRun) -> str:
     return sha256_hex(
         canonical_json(
             {
-                "selection": selection.model_dump(mode="json"),
+                "selection": selection.model_dump(
+                    mode="json", exclude={"opening_fingerprint", "closing_fingerprint"}
+                ),
                 "opening": a.model_dump(mode="json"),
                 "closing": b.model_dump(mode="json"),
             }

@@ -100,6 +100,9 @@ class CheckReport:
     prepared_mapping: mmap.mmap | None = field(default=None, repr=False)
     findings: list[Finding] = field(default_factory=list)
     origin: "_Origin" = field(default_factory=lambda: _Origin(), repr=False)
+    _ifrs_capital: "CheckReport | None" = field(
+        default=None, repr=False, compare=False, kw_only=True
+    )
 
     def release_prepared_pages(self) -> None:
         """Release clean prepared pages on platforms supporting mmap advice."""
@@ -810,6 +813,7 @@ def check(
     report = _check_base(cfg, root=base_root, dump_inputs=dump_inputs)
     with _carry_findings(report):
         _check_analyses(report, base_root, dump_inputs, cases, stresses, rollforward_logical)
+        checked(report)
     return report
 
 
@@ -842,7 +846,7 @@ def _check_analyses(
             child.measurement = measurement_settings(child)
             before = len(child.findings)
             try:
-                _capital_report(child, base_root, scope=cfg.products_to_run)
+                child._ifrs_capital = _capital_report(child, base_root, scope=cfg.products_to_run)
             finally:
                 if child is not report:
                     report.findings.extend(child.findings[before:])
@@ -875,7 +879,6 @@ def _check_analyses(
 
         check_provisions(report)
     if cfg.cases is None:
-        checked(report)
         return
     if any(
         child.scenarios is None
@@ -922,7 +925,9 @@ def _check_analyses(
                         child.measurement = measurement_settings(child)
                         before = len(child.findings)
                         try:
-                            _capital_report(child, base_root, case, cfg.products_to_run)
+                            child._ifrs_capital = _capital_report(
+                                child, base_root, case, cfg.products_to_run
+                            )
                         finally:
                             if child is not prepared:
                                 prepared.findings.extend(child.findings[before:])
@@ -952,7 +957,6 @@ def _check_analyses(
         from avk.runs.ifrs17_rollforward_settings import check_rollforward
 
         report.rollforward_balances = check_rollforward(report, rollforward_logical)
-    checked(report)
 
 
 def _case_copy(report: CheckReport) -> CheckReport:

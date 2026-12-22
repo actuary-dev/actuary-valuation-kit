@@ -94,48 +94,61 @@ GROUP_KEYS = ["portfolio", "cohort", "profitability"]
 REUSE_SNAPSHOTS = True
 ISSUE_MONTH_SNAPSHOTS = True
 
+type _Recognition = tuple[date, CheckReport | None, CheckReport | None]
+type _PreparedCase = tuple[Case | None, CheckReport, CheckReport | None, list[_Recognition]]
+
 
 def _capital_report(
     report: CheckReport,
     root: Path,
     outer_case: Case | None = None,
     scope: tuple[str, ...] | None = None,
+    *,
+    checked: CheckReport | None = None,
 ) -> CheckReport | None:
     settings = report.measurement
     assert settings is not None
     if settings.ra_method != "cost_of_capital":
         return None
-    cfg = report.config.model_copy(
-        update={
-            "run_type": "StressCapital",
-            "ifrs17": None,
-            "stress_set": settings.stress_set,
-            "cases": None,
-            "products_to_run": scope or report.config.products_to_run,
-        }
-    )
-    cfg, stresses = load_stresses(cfg, root)
-    cases = load_cases(cfg, root)
-    if settings.measurement_model == "VFA" and any(
-        {"equity", "interest"} & case.shocks.keys() for case in cases
-    ):
-        raise ConfigError(
-            f"{report.config.products_to_run[0]}: IFRS17 cost-of-capital RA excludes "
-            "equity and interest shocks"
+    if checked is None:
+        cfg = report.config.model_copy(
+            update={
+                "run_type": "StressCapital",
+                "ifrs17": None,
+                "stress_set": settings.stress_set,
+                "cases": None,
+                "products_to_run": scope or report.config.products_to_run,
+            }
         )
-    cfg = cfg.model_copy(update={"products_to_run": report.config.products_to_run})
-    assert isinstance(cfg.stress_set, dict)
-    combined = capital_settings(
-        cfg.stress_set, tuple(s.risk for s in stresses), cfg._path.parent if cfg._path else root
-    )
-    if combined is None:
-        raise ConfigError("IFRS17 cost-of-capital RA requires a correlation matrix and Settings")
-    if combined.modules:
-        raise ConfigError("IFRS17: stress modules are supported through projected policy capital")
-    if combined.curve != settings.current_curve:
-        raise ConfigError("IFRS17 stress Discount_Curve must equal IFRS17.Current_Curve")
-    if settings.current_curve == "onerous" and combined.aggregation == "portfolio":
-        raise ConfigError("IFRS17 portfolio RA requires one declared shared current curve")
+        cfg, stresses = load_stresses(cfg, root)
+        cases = load_cases(cfg, root)
+        if settings.measurement_model == "VFA" and any(
+            {"equity", "interest"} & case.shocks.keys() for case in cases
+        ):
+            raise ConfigError(
+                f"{report.config.products_to_run[0]}: IFRS17 cost-of-capital RA excludes "
+                "equity and interest shocks"
+            )
+        cfg = cfg.model_copy(update={"products_to_run": report.config.products_to_run})
+        assert isinstance(cfg.stress_set, dict)
+        combined = capital_settings(
+            cfg.stress_set, tuple(s.risk for s in stresses), cfg._path.parent if cfg._path else root
+        )
+        if combined is None:
+            raise ConfigError(
+                "IFRS17 cost-of-capital RA requires a correlation matrix and Settings"
+            )
+        if combined.modules:
+            raise ConfigError(
+                "IFRS17: stress modules are supported through projected policy capital"
+            )
+        if combined.curve != settings.current_curve:
+            raise ConfigError("IFRS17 stress Discount_Curve must equal IFRS17.Current_Curve")
+        if settings.current_curve == "onerous" and combined.aggregation == "portfolio":
+            raise ConfigError("IFRS17 portfolio RA requires one declared shared current curve")
+    else:
+        cfg = checked.config.model_copy(update={"valuation_date": report.config.valuation_date})
+        stresses, cases, combined = checked.stresses, checked.cases, checked.capital_settings
     capital = replace(
         report,
         config=cfg,
@@ -153,7 +166,17 @@ def _capital_report(
         )
         child = report
         if case.overrides:
-            config, inputs = resolve_overrides(report, case.overrides, root)
+            if checked is None:
+                config, inputs = resolve_overrides(report, case.overrides, root)
+            else:
+                stress_report = checked.case_reports[case.name]
+                when = (
+                    stress_report.config.valuation_date
+                    if "Valuation_Date" in case.overrides
+                    else report.config.valuation_date
+                )
+                config = stress_report.config.model_copy(update={"valuation_date": when})
+                inputs = stress_report.inputs
             assert report.points is not None
             child = _check_single(
                 config,
@@ -736,11 +759,10 @@ def _assess(
 def _prepare(
     report: CheckReport,
     root: Path,
-    scope: tuple[str, ...] | None = None,
-    issues: dict[str, list[Any]] | None = None,
+    issues: dict[str, list[date]] | None = None,
     *,
     rolling: bool = False,
-) -> list[Any]:
+) -> list[_PreparedCase]:
     """Prove every case and issue-date input before any product writes output.
 
     A recognition snapshot values each issue month's new business at the month end before
@@ -755,7 +777,7 @@ def _prepare(
         child = report if case is None else report.case_reports[case.name]
         assert child.measurement is not None and child.points is not None
         settings = child.measurement
-        capital = _capital_report(child, root, case, scope)
+        capital = child._ifrs_capital
         dates = (
             settings.groups.filter(pl.col("recognised_new_business"))["start"]
             .dt.truncate("1mo")
@@ -765,7 +787,7 @@ def _prepare(
         )
         if issues is not None:
             dates = issues[case.name if case else "Base"]
-        recognitions: list[tuple[date, CheckReport | None, CheckReport | None]] = []
+        recognitions: list[_Recognition] = []
         issue_only = run_factory(child.config).recognition_issue_month_only
         subset = ISSUE_MONTH_SNAPSHOTS and not issue_only and settings.ra_method == "ratio"
         for issue in dates:
@@ -800,9 +822,46 @@ def _prepare(
                     raise ConfigError("IFRS17: recognition snapshot must preserve issue policy IDs")
             if case is not None:
                 earlier = case_report(earlier, case)
-            recognitions.append((issue, earlier, _capital_report(earlier, root, case, scope)))
+            recognitions.append(
+                (issue, earlier, _capital_report(earlier, root, case, checked=capital))
+            )
         prepared.append((case, child, capital, recognitions))
     return prepared
+
+
+def _prepare_products(report: CheckReport, root: Path) -> dict[str, list[_PreparedCase]]:
+    products = report.products or {report.config.products_to_run[0]: replace(report)}
+    if report.products:
+        products = {
+            code: replace(
+                child,
+                cases=report.cases,
+                case_reports={
+                    case.name: report.case_reports[case.name].products[code]
+                    for case in report.cases
+                },
+            )
+            for code, child in products.items()
+        }
+    issues = {}
+    for case in (None, *report.cases):
+        name = case.name if case else "Base"
+        dates = set()
+        for child in products.values():
+            selected = child if case is None else child.case_reports[name]
+            assert selected.measurement is not None
+            dates.update(
+                selected.measurement.groups.filter(pl.col("recognised_new_business"))["start"]
+                .dt.truncate("1mo")
+                .unique()
+                .to_list()
+            )
+        issues[name] = sorted(dates)
+    rolling = report.rollforward_balances is not None
+    with stage("case_setup"):
+        return {
+            code: _prepare(child, root, issues, rolling=rolling) for code, child in products.items()
+        }
 
 
 class IFRS17(RunType):
@@ -823,39 +882,9 @@ class IFRS17(RunType):
             report = check(ctx.config, root=ctx.root, dump_inputs=ctx.diagnostics)
         record_workload(report)
         declare_run("IFRS 17", report, GROUP_KEYS)
-        products = report.products or {ctx.config.products_to_run[0]: report}
-        if report.products:
-            products = {
-                code: replace(
-                    child,
-                    cases=report.cases,
-                    case_reports={
-                        case.name: report.case_reports[case.name].products[code]
-                        for case in report.cases
-                    },
-                )
-                for code, child in products.items()
-            }
-        issues = {}
-        for case in (None, *report.cases):
-            name = case.name if case else "Base"
-            dates = set()
-            for child in products.values():
-                selected = child if case is None else child.case_reports[name]
-                assert selected.measurement is not None
-                dates.update(
-                    selected.measurement.groups.filter(pl.col("recognised_new_business"))["start"]
-                    .dt.truncate("1mo")
-                    .unique()
-                    .to_list()
-                )
-            issues[name] = sorted(dates)
-        rolling = report.rollforward_balances is not None
-        with stage("case_setup"):
-            prepared = {
-                code: _prepare(child, ctx.root, ctx.config.products_to_run, issues, rolling=rolling)
-                for code, child in products.items()
-            }
+        prepared = _prepare_products(report, ctx.root)
+        products = {code: entries[0][1] for code, entries in prepared.items()}
+        first = next(iter(prepared.values()))
         # Monthly detail and diagnostics read the whole kernel; otherwise only what is written.
         restricted = not ctx.config.output_seriatim_cf_flag and ctx.diagnostics is None
         kernels = {
@@ -865,16 +894,21 @@ class IFRS17(RunType):
         portfolios: dict[tuple[str, date | None], _PortfolioRa] = {}
         for index, case in enumerate((None, *report.cases)):
             name = case.name if case else "Base"
-            for snapshot_index, issue in enumerate((None, *issues[name])):
+            for snapshot_index, issue in enumerate((None, *(row[0] for row in first[index][3]))):
                 items = []
                 for code, entries in prepared.items():
                     _, child, capital, recognitions = entries[index]
-                    if capital is None or capital.capital_settings.aggregation != "portfolio":
+                    if (
+                        capital is None
+                        or capital.capital_settings is None
+                        or capital.capital_settings.aggregation != "portfolio"
+                    ):
                         continue
                     if issue is not None:
-                        _, child, capital = recognitions[snapshot_index - 1]
-                        if child is None:
+                        _, earlier, earlier_capital = recognitions[snapshot_index - 1]
+                        if earlier is None or earlier_capital is None:
                             continue
+                        child, capital = earlier, earlier_capital
                     params = {
                         **self.parameters,
                         **case_parameters(case, child.config.projection_term * 12),

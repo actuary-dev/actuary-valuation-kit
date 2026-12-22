@@ -21,6 +21,7 @@ it("preserves the displayed ids and dates in the request even if a bound run is 
   expect(pair.opening).toMatchObject({ run_id: opening.run_id, valuation_date: opening.valuation_date });
   expect(selectionPayload(pair, "workspace")).toEqual({
     ...request, opening_run_id: pair.opening?.run_id, closing_run_id: pair.closing?.run_id,
+    opening_fingerprint: bound.opening.fingerprint, closing_fingerprint: bound.closing.fingerprint,
   });
   expect(selectionPayload(pair, "other")).toBeUndefined();
 });
@@ -35,6 +36,15 @@ it("uses explicit scope, then bound scope, then an unambiguous catalogue pair", 
     .toBeUndefined();
   expect(selectionPayload(resolvePair(product, [opening, closing],
     { product, opening: closing.run_id, closing: opening.run_id }))).toBeUndefined();
+});
+
+it("sends the fingerprints of the displayed bound runs after a catalogue change", () => {
+  const changed = { ...opening, spec_sha256: "changed" };
+  const pair = resolvePair(product, [changed, closing], undefined, bound);
+  expect(selectionPayload(pair, "workspace")).toMatchObject({
+    opening_fingerprint: bound.opening.fingerprint,
+    closing_fingerprint: bound.closing.fingerprint,
+  });
 });
 
 it("uses the figure's pair in valuation order and refuses other figures", () => {

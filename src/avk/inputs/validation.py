@@ -31,10 +31,16 @@ class Stage(IntEnum):
     ROW = 3  # each value lies in its accepted domain
     CROSS = 4  # fields of one row agree
     DATED = 5  # rows agree with the valuation date
-    BOOK = 6  # invariants of the whole book
-    COMPANION = 7  # companion rows agree with their policies
-    BASIS = 8  # rows agree with the run's assumption tables
-    HORIZON = 9  # the projection reaches the end of every policy
+    AFTER_DATES = 6  # row rules that wait until the dates agree
+    # Invariants of the whole book see only the batches that passed, so every row rule comes
+    # earlier: at the same stage the verdict would depend on the batch size.
+    BOOK = 7
+    COMPANION = 8  # companion columns and policy references exist
+    COMPANION_BLANK = 9  # no required companion value is missing
+    COMPANION_FORMAT = 10  # companion numbers and dates can be read
+    COMPANION_DOMAIN = 11  # companion rows agree with their policies
+    BASIS = 12  # rows agree with the run's assumption tables
+    HORIZON = 13  # the projection reaches the end of every policy
 
 
 def row_finding(
@@ -230,6 +236,8 @@ class PolicyValidator(ABC):
         """Fresh book-wide rules for one run; none unless the product declares them."""
         return ()
 
+    maturity_stage: ClassVar[Stage] = Stage.DATED
+
     def validate_at(self, frame: pl.DataFrame, valuation_date: date) -> list[Issue]:
         """Row rules, then (for a whole book, not a `batch_scope` batch) the book rules."""
         issues = self.validate(frame)
@@ -248,7 +256,7 @@ class PolicyValidator(ABC):
                         accepted=f"a maturity date on or after {valuation_date.isoformat()}",
                         action="Remove matured policies from the extract, or correct the start "
                         "date, the term or the valuation date",
-                        stage=Stage.DATED,
+                        stage=self.maturity_stage,
                         identifier=self.identifier,
                     )
                 )

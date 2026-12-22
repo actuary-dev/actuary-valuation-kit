@@ -185,3 +185,27 @@ def test_options_compare_what_is_asked_for_not_its_values():
     assert _options(opening) == _options(later)
     for other in ({"Method": "GMM"}, {**opening, "Method": "VFA"}, {**opening, "Detail": True}):
         assert _options(other) != _options(opening)
+
+
+@pytest.mark.parametrize("override", [{"diagnostics_path": "dumps"}, {"engine_version": "0.0.0"}])
+def test_incompatible_history_is_excluded(tmp_path, override):
+    from importlib.metadata import version
+
+    file = generate(tmp_path / "book", "TERM", 4, 209)
+    target = estimates.workload(estimates.check(file))
+    identities = {info.code: info.identity for info in estimates.run_kernels(file)}
+    history = tmp_path / "history"
+    history.mkdir()
+    saved = record(target, 1.0, kernels=identities) | {
+        "engine_version": version("actuary-valuation-kit"),
+        "diagnostics_path": None,
+        "status": "completed",
+    }
+    (history / "run_record.json").write_text(json.dumps(saved | override))
+    assert estimate_run(file, history=[history]).runs == 0
+
+
+def test_range_accounts_for_large_underprediction():
+    history = [record(replace(BASE, policies=n), t) for n, t in [(1000, 1), (2000, 2), (3000, 30)]]
+    _, _, high, *_ = predict(replace(BASE, policies=3000), KERNELS, history)
+    assert high >= 30

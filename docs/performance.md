@@ -66,9 +66,12 @@ stage seconds to `run_record.json`. The estimate uses completed runs with the sa
 products, term, options, batch size, formulas, thread count and processor type. Policies,
 paths, rates, dates and file names may differ. Split jobs are left out. It gives a
 range and says how many runs it rests on. The range comes from predicting each recorded run
-from the others, and is wide when there are fewer than three runs or one size. When no such
+from the others, using the larger of predicted-to-actual and actual-to-predicted ratios.
+History must match the engine version and come from runs without diagnostics. The range
+is wide when there are fewer than three runs or one size. When no such
 run is on record the command gives no time. Compiling is reported apart from running. The
-command checks the inputs first, as a run does. Other work on the computer is not allowed for.
+command checks the inputs first, as a run does. It treats a cached driver it cannot
+open for reading as unavailable. Other work on the computer is not allowed for.
 
 ## How cost grows
 

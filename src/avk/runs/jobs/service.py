@@ -43,6 +43,7 @@ from avk.runs.jobs.store import (
     JobStatus,
     create_exclusive,
     job_ids,
+    locked,
     new_job_id,
     now,
     read,
@@ -360,7 +361,7 @@ def _run_attempt(
                 write_snapshot(
                     Path(record.snapshot), job.id, run_file, config, sources, manifest, roots
                 )
-                job.log(f"attempt {attempt.id} input snapshot written")
+                job.log(f"attempt {attempt.id} input snapshot ready")
             checkpoint()
             return _end(job, attempt, "succeeded", manifest, None)
     except JobCancelled as stop:
@@ -398,8 +399,13 @@ def _commit_cancel(job: Job, record: JobFile) -> None:
 
 def work(job: Job, progress: Progress = None) -> JobStatus:
     """Run the job's next attempt, after marking a dead attempt abandoned."""
+    from avk.runs.jobs.queue import _entry_path, _folder
+
     record = job.file()
-    claimed = _claim(job, record)
+    with locked(_folder(job.store) / ".lock"):
+        if _entry_path(job).exists():
+            return _queued_resume_status(job)
+        claimed = _claim(job, record)
     if isinstance(claimed, JobStatus):
         return claimed
     attempt, verified = claimed
@@ -436,12 +442,9 @@ def _claim(
             from avk.runs.jobs.schedule import verify_frozen
 
             verify_frozen(Path(record.run_file).parent, record.frozen_sha256)
-        if record.frozen_sha256 or reservation is not None:
-            attempt = job.claim_next(
-                os.getpid(), after=len(current.attempts), queue_reservation=reservation
-            )
-        else:
-            attempt = job.claim_next(os.getpid())
+        attempt = job.claim_next(
+            os.getpid(), after=len(current.attempts), queue_reservation=reservation
+        )
         if attempt is None:
             continue  # another worker claimed it; the next pass reports that
         job.log(f"attempt {attempt.id} claimed by process {os.getpid()}")
@@ -561,6 +564,14 @@ def submit(
     return work(job, progress)
 
 
+def _queued_resume_status(job: Job) -> JobStatus:
+    current = job.status()
+    if current.terminal:
+        publish(job)
+        return current
+    raise JobError("Use a queue worker to start this job.")
+
+
 def resume(
     job_id: str,
     *,
@@ -571,16 +582,21 @@ def resume(
     """Run the next attempt here, or in a background process with `detach`."""
     job = _job(job_id, store)
     reservation = os.environ.get("AVK_QUEUE_RESERVATION")
-    if reservation or (job.store / "queue" / "entries" / f"{job.id}.json").exists():
+    if reservation:
         from avk.runs.jobs.queue import _resume_reserved
 
         return _resume_reserved(job, reservation, progress)
     if detach:
-        publish(job)
-        current = job.status()
-        if not current.terminal and current.state != "running":
-            _spawn(job)
-        return job.status()
+        from avk.runs.jobs.queue import _entry_path, _folder
+
+        with locked(_folder(job.store) / ".lock"):
+            if _entry_path(job).exists():
+                return _queued_resume_status(job)
+            publish(job)
+            current = job.status()
+            if not current.terminal and current.state != "running":
+                _spawn(job)
+            return job.status()
     return work(job, progress)
 
 
