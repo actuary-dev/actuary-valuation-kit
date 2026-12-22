@@ -38,7 +38,6 @@ from avk.onboarding.proposal import Question as Question
 from avk.onboarding.proposal import open_questions as _mapping_questions
 from avk.onboarding.proposal import propose as _propose_mapping
 from avk.onboarding.reading import read_source as _read_policy_source
-from avk.onboarding.source import Finding as Finding
 from avk.onboarding.source import SourceOptions as SourceOptions
 from avk.onboarding.source import SourceTable as SourceTable
 from avk.onboarding.totals import Control as Control
