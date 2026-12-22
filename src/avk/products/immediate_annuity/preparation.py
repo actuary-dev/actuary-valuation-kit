@@ -135,7 +135,7 @@ def check_last_payment(
     years = math.ceil((int(steps.max()) + 1) / 12)
     message = (
         f"Projection_Term {config.projection_term} years ends before the last possible "
-        f"payment of {{count}} {code} policies"
+        f"payment of {{count}} {code} policies; set it to at least {{needed}} years"
     )
     finding = row_finding(
         "error",
@@ -147,5 +147,6 @@ def check_last_payment(
         accepted="a projection that reaches the last possible payment",
         action="Increase Projection_Term to reach the last possible payment",
         stage=Stage.HORIZON,
+        needed=years,
     )
-    raise InputError(f"{finding.message}; set it to at least {years} years", findings=(finding,))
+    raise InputError(finding.message, findings=(finding,))

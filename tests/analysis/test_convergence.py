@@ -12,7 +12,6 @@ import polars as pl
 import pytest
 
 import avk.analysis.convergence as analysis
-import avk.runs.valuation as valuation
 from avk.api import ConfigError, InputError, convergence, run
 from avk.cli import main
 from avk.demo.generate import generate
@@ -275,14 +274,6 @@ def test_universal_life_summary_and_panel_bytes_at_two_tile_sizes(tmp_path, monk
     }
     files_by_budget = []
     tile_sizes = []
-    original = valuation.plan_resources
-
-    def record_tiles(*args, **kwargs):
-        plan = original(*args, **kwargs)
-        tile_sizes.append(plan.path_tile)
-        return plan
-
-    monkeypatch.setattr(valuation, "plan_resources", record_tiles)
     monkeypatch.setattr(
         DeferredScenarios, "variables", property(lambda self: pytest.fail("paths materialised"))
     )
@@ -292,6 +283,8 @@ def test_universal_life_summary_and_panel_bytes_at_two_tile_sizes(tmp_path, monk
         config.write_text(json.dumps(settings), encoding="utf-8")
         results = tmp_path / f"run-{budget}"
         run(config, output=results)
+        record = json.loads((results / "run_record.json").read_text(encoding="utf-8"))
+        tile_sizes.extend(plan["path_tile"] for plan in record["resources"]["products"])
         output = tmp_path / f"panel-{budget}"
         assert (
             main(

@@ -105,6 +105,10 @@ jobs:
           npm run typecheck
           npm test
           npm run build
+      - name: The live agent console holds no recorded sample
+        if: steps.changed.outputs.build && matrix.app == 'agentic/web'
+        working-directory: agentic/web
+        run: npm run check:bundle -- ../src/avk_agents/service/static
       - name: The package ships this build
         if: steps.changed.outputs.build
         run: python3 scripts/check_frontend.py "${{ matrix.static }}"

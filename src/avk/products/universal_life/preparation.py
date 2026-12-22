@@ -216,14 +216,13 @@ class UniversalLifeModelPointAdapter(ModelPointAdapter):
                 "error",
                 "horizon.short",
                 f"Projection_Term {config.projection_term} years ends before the maturity of "
-                f"{{count}} {self.code} policies",
+                f"{{count}} {self.code} policies; set it to at least {{needed}} years",
                 frame,
                 short,
                 column="Policy Term (Years)",
                 accepted="a projection that reaches the policy maturity",
                 action="Increase Projection_Term to reach the last policy maturity",
                 stage=Stage.HORIZON,
+                needed=years,
             )
-            raise InputError(
-                f"{finding.message}; set it to at least {years} years", findings=(finding,)
-            )
+            raise InputError(finding.message, findings=(finding,))
