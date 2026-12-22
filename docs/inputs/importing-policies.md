@@ -46,6 +46,8 @@ Use `avk import questions book/policies.csv --mapping draft.json` to see the rem
 decisions. For Excel, select the worksheet and header row at proposal time when the workbook
 has several sheets or introductory rows. When codes identify records outside the valuation
 scope, state an exclusion and its reason, for example a lapsed policy or another product.
+Give each distribution channel the number your
+lapse and commission tables use for it. AVK checks this when you attach the book to a basis.
 The preview shows sample conversions with masked identifiers and counts by frequency
 and start year.
 

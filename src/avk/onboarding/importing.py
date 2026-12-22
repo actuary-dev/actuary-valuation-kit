@@ -558,7 +558,7 @@ def use_import(
     allow_demo_basis: bool = False,
 ) -> Path:
     """Attach a verified import to a new run file with its own output location."""
-    from avk.onboarding.basis import basis_checklist
+    from avk.onboarding.basis import basis_checklist, channel_problem
 
     directory, source, target = Path(folder), Path(run_file).resolve(), Path(out).resolve()
     verification = verify_import(directory)
@@ -579,6 +579,9 @@ def use_import(
                 "The run file uses a demonstration basis. Supply the valuation basis "
                 "or explicitly allow demonstration inputs."
             )
+        written = pl.read_parquet(directory / manifest["output"]["file"])
+        if problem := channel_problem(source, product, written):
+            raise InputError(problem)
         output = target.with_name(target.name + ".output")
         if target.exists() or output.exists():
             raise InputError(

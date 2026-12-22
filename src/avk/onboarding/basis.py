@@ -72,6 +72,33 @@ def _modal_check(run_file: str | Path, product: str, mapping_file: Path | None) 
     return "The stated import factors match the run file's frequency factor table."
 
 
+def channel_problem(run_file: str | Path, product: str, policies: pl.DataFrame) -> str:
+    """The channels of an imported book that the basis tables do not hold, or an empty text.
+    Without this check the run itself stops, after the book has been attached."""
+    if "Distribution Channel" not in policies:
+        return ""
+    used = set(policies["Distribution Channel"].cast(pl.String).unique().to_list())
+    tables = {table.name for table in describe_product(_registry().for_code(product)).tables}
+    missing: set[str] = set()
+    gaps = []
+    for item in describe_run(run_file).inputs:
+        if item.name not in tables or not item.exists:
+            continue
+        table = read_input(run_file, item.name)
+        if "channel" not in table.columns:
+            continue
+        held = set(table["channel"].cast(pl.String).drop_nulls().unique().to_list())
+        if absent := used - held:
+            missing |= absent
+            gaps.append(f"{item.name} (it has {', '.join(sorted(held))})")
+    if not gaps:
+        return ""
+    return (
+        f"Distribution Channel {', '.join(sorted(missing))} is in the imported book but not in "
+        f"{'; '.join(gaps)}. Match the channel codes again, or use tables that hold them."
+    )
+
+
 def basis_checklist(run_file: str | Path, product: str) -> list[BasisItem]:
     """List the basis files, their demo provenance and the confirmations an actuary makes."""
     contract = policy_contract(product)
