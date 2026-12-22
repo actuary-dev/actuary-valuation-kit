@@ -77,6 +77,8 @@ No timing measurement is required for installation.
   direct and the ceded side.
 - [Movement between valuations](docs/movement.md): walk from one valuation to the next through
   time, policies, assumptions and economics, with both ends reproduced.
+- [Convergence](docs/convergence.md): how precise the mean, percentiles and tail averages of a
+  multi-path run are, and which scenario set they rest on.
 - [Excel replica workbooks](docs/excel-replica.md): recalculate a policy testbed's projection
   in Excel formulas generated from AVK's own, for audit and validation.
 - [Valuation Studio](docs/studio.md): a local web front end to set up, run, compare and audit

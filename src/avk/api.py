@@ -11,6 +11,8 @@ import polars as pl
 from avk.analysis.contributions import Contributions as Contributions
 from avk.analysis.contributions import largest_contributions as largest_contributions
 from avk.analysis.contributions import policy_contributions as policy_contributions
+from avk.analysis.convergence import Convergence as Convergence
+from avk.analysis.convergence import convergence as convergence
 from avk.analysis.movement import MovementExplanation as MovementExplanation
 from avk.analysis.movement import MovementStep as MovementStep
 from avk.analysis.movement import explain_movement as explain_movement

@@ -1,11 +1,17 @@
-"""Analysis commands: `avk contributions`, `avk movement` and `avk shock-scope`."""
+"""Analysis commands: `avk contributions`, `movement`, `shock-scope` and `convergence`."""
 
 import argparse
 import math
 from pathlib import Path
 from typing import Any
 
-from avk.api import explain_movement, largest_contributions, policy_contributions, shock_scope
+from avk.api import (
+    convergence,
+    explain_movement,
+    largest_contributions,
+    policy_contributions,
+    shock_scope,
+)
 
 
 def add_analysis_arguments(commands: Any) -> None:
@@ -49,6 +55,20 @@ def add_analysis_arguments(commands: Any) -> None:
     scope.add_argument("--case", help="report only this case")
     scope.add_argument("--output", type=Path, help="folder for the CSV and JSON reports")
     scope.add_argument("--root", help="root folder of relative paths")
+
+    precision = commands.add_parser(
+        "convergence", help="Report sampling precision in a finished run"
+    )
+    precision.add_argument("config", metavar="RUN_FILE", help="a multi-path Valuation run file")
+    precision.add_argument("results", type=Path, help="folder of the finished valuation")
+    precision.add_argument("--measure", action="append", required=True, help="an aggregate column")
+    precision.add_argument("--step", type=int, help="projection step (default: the headline's)")
+    precision.add_argument("--percentile", type=float, action="append", help="quantile probability")
+    precision.add_argument("--cte", type=float, action="append", help="tail exclusion probability")
+    precision.add_argument("--tail", choices=("upper", "lower"), default="upper")
+    precision.add_argument("--confidence", type=float, default=0.95)
+    precision.add_argument("--output", type=Path, help="folder for the CSV and JSON reports")
+    precision.add_argument("--root", help="root folder of relative paths")
 
 
 def _amount(value: float | None) -> str:
@@ -153,4 +173,42 @@ def _shock_scope(args: argparse.Namespace) -> int:
 def analysis_command(args: argparse.Namespace) -> int:
     if args.command == "movement":
         return _movement(args)
+    if args.command == "convergence":
+        return _convergence(args)
     return _shock_scope(args) if args.command == "shock-scope" else _contributions(args)
+
+
+def _convergence(args: argparse.Namespace) -> int:
+    levels = {}
+    if args.percentile is not None:
+        levels["percentiles"] = args.percentile
+    if args.cte is not None:
+        levels["cte_levels"] = args.cte
+    result = convergence(
+        args.config,
+        args.results,
+        measures=args.measure,
+        step=args.step,
+        tail=args.tail,
+        confidence=args.confidence,
+        output=args.output,
+        root=args.root,
+        **levels,
+    )
+    full = result.panel["Paths"].max()
+    for row in result.panel.iter_rows(named=True):
+        if row["Paths"] != full:
+            continue
+        shown = {
+            name: "-" if row[name] is None else _amount(row[name])
+            for name in ("Estimate", "Standard_Error", "Lower", "Upper")
+        }
+        print(
+            f"{row['Measure']}  {row['Statistic']}  {shown['Estimate']}"
+            f"  error {shown['Standard_Error']}  interval {shown['Lower']} to {shown['Upper']}"
+        )
+        if row["Reason"]:
+            print(f"  {row['Reason']}")
+    for path in result.files:
+        print(path)
+    return 0
