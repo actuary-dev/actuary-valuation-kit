@@ -12,7 +12,8 @@ reported only once earlier rules pass. Fix the reported errors and check again t
 see findings from later stages.
 
 A check covers the whole policy book. In a file shared by several products, rows are those
-of the file. Changing the order of the rows changes only the row numbers and samples.
+of the file. Changing the order of the rows changes the row numbers and samples, not the
+verdict. Where a column must hold one value, the rows that differ from data row 1 are counted.
 Text dates such as 05/03/2024 are read day first. When no such date in the book has a day
 above 12, the check gives the warning `value.ambiguous_date`.
 

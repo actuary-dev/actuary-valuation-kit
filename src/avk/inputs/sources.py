@@ -163,7 +163,9 @@ class ResolvedInputs:
                 for batch in source.iter_batches(batch_size=size, use_threads=False):
                     frame = pl.from_arrow(batch)
                     assert isinstance(frame, pl.DataFrame)
-                    frame = frame.rename(names)
+                    # Dictionary-encoded text is the same text: rules must not see another type.
+                    encoded = [c for c, t in frame.schema.items() if t in (pl.Categorical, pl.Enum)]
+                    frame = frame.with_columns(pl.col(encoded).cast(pl.String)).rename(names)
                     counts["rows"] += frame.height
                     counts["batches"] += 1
                     counts["batch_rows"] = max(counts["batch_rows"], frame.height)

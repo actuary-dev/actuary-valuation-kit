@@ -4,7 +4,9 @@ Every comparison is of the whole diagnosis: rule, place, count, sample and messa
 """
 
 import json
+from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import polars as pl
 import pytest
@@ -12,6 +14,9 @@ import pytest
 from avk.api import InputError, check, diagnose, run
 from avk.demo.generate import generate
 from avk.inputs.book import DayMonthRule, UniqueIdentifierRule, near_names
+from avk.inputs.validation import SingleValueRule
+from avk.products.term.validation import TermPolicyValidator
+from avk.runs.check import _Spool
 from avk.runs.partition import partitioned
 
 START = "Policy Start Date"
@@ -146,6 +151,72 @@ def test_missing_columns_count_the_rows_of_the_book(tmp_path):
     book.frame = book.frame.drop("Premium Amount", "Gender")
     [found] = book.one_verdict((1, 3))
     assert (found["code"], found["count"], found["total"]) == ("policy.missing_column", 8, 8)
+
+
+def test_a_rule_of_the_book_comes_before_the_tables(tmp_path, monkeypatch):
+    rule = SingleValueRule("policies_term", "Gender", "Split the book.")
+    monkeypatch.setattr(TermPolicyValidator, "book_rules", lambda self: (replace(rule),))
+    book = Book(tmp_path, "TERM").set({"Distribution Channel": {0: "77"}})
+    book.set({"Gender": {0: "M", 1: "F"}})
+    [found] = book.one_verdict((1, 3))
+    assert found["code"] == "book.mixed_value"
+
+
+def test_unrequested_products_are_a_row_rule(tmp_path):
+    book = Book(tmp_path, "TERM").set({"Distribution Channel": {6: "77"}})
+    book.frame = book.frame.with_columns(pl.lit("TERM").alias("Product Code"))
+    [found] = book.set({"Product Code": {1: "OTHER"}}).one_verdict((1, 3))
+    assert (found["code"], found["count"], found["row"]) == ("product.not_requested", 1, 2)
+    book.frame = book.frame.drop("Gender")
+    [found] = book.one_verdict((1, 3))
+    assert found["code"] == "policy.missing_column"
+
+
+def test_an_extension_without_a_duplicate_message_reports_once(tmp_path, monkeypatch):
+    monkeypatch.setattr(TermPolicyValidator, "duplicate_template", lambda self: None)
+    book = Book(tmp_path, "TERM")
+    number = book.frame["Policy Number"][0]
+    book.set({"Policy Number": {1: number, 7: number}})
+    for source, batch in (("csv", 8192), ("parquet", 8192), ("parquet", 3)):
+        [found] = [f for f in book.verdict(source, batch)["findings"] if f["severity"] == "error"]
+        assert (found["code"], found["count"]) == ("policy.duplicate_id", 2)
+
+
+def test_dictionary_text_is_read_as_text(tmp_path):
+    book = Book(tmp_path, "TERM").set({"Sum Assured": {2: "1,5"}})
+    path = book.write("parquet", 3)
+    encoded = book.frame.with_columns(pl.col("Sum Assured", "Gender").cast(pl.Categorical))
+    encoded.write_parquet(tmp_path / "book.parquet", row_group_size=3)
+    [found] = [item for item in diagnose(path).findings if item.severity == "error"]
+    assert (found.code, found.row) == ("value.ambiguous_grouping", 3)
+
+
+def test_a_status_of_spaces_is_blank_in_any_batch(tmp_path):
+    book = Book(tmp_path, "TERM").set({"Policy Status": {2: " ", 5: ""}})
+    for source, batch in (("csv", 8192), ("parquet", 1), ("parquet", 3)):
+        status = check(book.write(source, batch)).points.frame["Policy_Status"]
+        assert status.cast(pl.Float64).fill_nan(None).null_count() == 2
+
+
+def test_a_value_beyond_its_type_is_not_quoted(tmp_path):
+    book = Book(tmp_path, "TERM").set({"Age at Policy Start": {2: "123456789123456789123"}})
+    [found] = book.one_verdict((1, 3))
+    assert "cannot prepare model points" in found["message"]
+    assert "12345" not in json.dumps(found)
+
+
+def test_a_failed_spool_closes_its_file(tmp_path, monkeypatch):
+    def refuse(*args):
+        raise OSError("no space")
+
+    points = check(Book(tmp_path, "TERM", 4).write("csv")).points
+    spool = _Spool(SimpleNamespace(temporary=lambda: tmp_path / "spool"))
+    monkeypatch.setattr("pyarrow.ipc.new_file", refuse)
+    with pytest.raises(OSError, match="no space"):
+        spool.write(points)
+    handle = spool._handle
+    spool.close()
+    assert handle.closed
 
 
 def test_warnings_of_several_batches_are_one_warning(tmp_path):

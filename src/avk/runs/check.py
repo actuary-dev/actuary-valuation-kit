@@ -361,10 +361,14 @@ class _Spool:
         self._writer.write_table(table)
 
     def close(self) -> None:
-        if self._writer is not None:
-            self._writer.close()
-            self._handle.close()
+        try:
+            if self._writer is not None:
+                self._writer.close()
+        finally:
             self._writer = None
+            if self._handle is not None:
+                self._handle.close()
+                self._handle = None
 
     def read(self, report: CheckReport) -> ModelPoints[pl.DataFrame]:
         import pyarrow as pa
@@ -393,7 +397,14 @@ def _unrequested(
         codes = factory.model_point_adapter({}).product_codes(raw)
         mask = codes.is_null() | ~codes.is_in(cfg.products_to_run)
     except pl.exceptions.PolarsError:
-        return Finding("error", message, "product.not_requested", table=table, action=action)
+        return Finding(
+            "error",
+            message,
+            "product.not_requested",
+            table=table,
+            action=action,
+            stage=Stage.ROW,
+        )
     if not mask.any():
         return None
     column = next((name for name in ("Product_Code", "Product Code") if name in raw.columns), None)
@@ -449,6 +460,9 @@ def _prepare(
     # Verdicts of the book rules stand only once every row rule has passed.
     rules = validator.book_rules()
     written = [DayMonthRule(name) for name in validator.day_first_dates]
+    # The validator of an extension may leave duplicates to itself, in a book read whole.
+    own_duplicates = duplicates is None and spool is None
+    indexed = 0
     adapter = None
     points = None
     try:
@@ -460,7 +474,7 @@ def _prepare(
                 issues = [
                     _near_missing(item, rows)
                     for item in validator.validate_at(rows, cfg.valuation_date)
-                    if duplicates is None or item.code != "policy.duplicate_id"
+                    if own_duplicates or item.code != "policy.duplicate_id"
                 ]
             passed = book.add(issues, first_row=first_row)
             for order in written:
@@ -468,13 +482,16 @@ def _prepare(
             named = validator.identifier in rows.columns
             if named:
                 identifiers.observe(rows, first_row)
+                indexed += rows.height
             stray = _unrequested(factory, rows, cfg, table)
             if stray is not None:
                 unrequested.add([stray], first_row=first_row)
-            if not passed or book.refusal is not None:
+            if not passed or stray is not None:
                 continue
             for rule in rules:
                 rule.observe(rows, first_row)
+            if book.refusal is not None:
+                continue
             stage = int(Stage.COMPANION)
             try:
                 if adapter is None:
@@ -493,7 +510,11 @@ def _prepare(
                 stage = int(Stage.BASIS)
                 prepared = adapter.prepare(rows, cfg)
             except pl.exceptions.PolarsError as exc:
-                failure = InputError(f"{table}: cannot prepare model points: {exc}")
+                # Other polars messages quote cell values, which a finding must not show.
+                known = isinstance(exc, pl.exceptions.ColumnNotFoundError)
+                detail = str(exc) if known else type(exc).__name__
+                logging.getLogger(__name__).debug("%s: preparation failed", table, exc_info=exc)
+                failure = InputError(f"{table}: cannot prepare model points: {detail}")
                 book.refuse(failure, first_row=first_row, stage=stage)
                 continue
             except AvkError as exc:
@@ -502,28 +523,27 @@ def _prepare(
             if not named:
                 numbers = prepared.frame["Policy_Number"].rename(validator.identifier)
                 identifiers.observe(numbers.to_frame(), first_row)
+                indexed += rows.height
             if spool is None:
                 points = prepared
             elif not book.failed:
                 spool.write(prepared)
         if book.rows == 0 and not book.failed:
             raise _policy_error(factory, inputs, "policy.empty", f"{table}: has no policies")
-        if spool is not None or duplicates is not None:
+        if not own_duplicates:
             book.add(identifiers.issues(), first_row=1)
         for order in written:
             book.add(order.issues(), first_row=1)
-        if not book.failed:
+        # These rules saw every row only if no earlier rule kept a batch from them.
+        if not unrequested.failed and book.clean(Stage.BOOK):
             book.add(book_issues(rules), first_row=1, stage=Stage.BOOK)
-        found = book.verdict({name: frame.height for name, frame in (companions or {}).items()})
-        failed = [item.stage for item in found if item.severity == "error"]
-        if failed and failed[0] <= Stage.BOOK:
-            found += unrequested.verdict()
-        _raise_errors(found, report, factory)
+            if companions and indexed == book.rows:
+                orphans = validator.companion_orphans(identifiers.contains, companions)
+                book.add(orphans, first_row=1, stage=Stage.COMPANION)
+        heights = {name: frame.height for name, frame in (companions or {}).items()}
+        _raise_errors(book.verdict(heights, unrequested.verdict()), report, factory)
         if book.refusal is not None:
             raise book.refusal
-        if companions:
-            orphans = validator.companion_orphans(identifiers.contains, companions)
-            _raise_errors(orphans, report, factory)
     finally:
         identifiers.close()
         if spool is not None:

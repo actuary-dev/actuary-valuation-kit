@@ -204,14 +204,21 @@ class BookFindings:
             self.refusal = self.refusal or error
             self.failed = True
 
-    def verdict(self, companions: Mapping[str, int] | None = None) -> list[Finding]:
-        """What a check of the whole book reports. `companions` gives their row counts."""
+    def clean(self, before: int) -> bool:
+        """True when no rule of a stage earlier than `before` has failed."""
+        return not any(item.severity == "error" and item.stage < before for item in self._items)
+
+    def verdict(
+        self, companions: Mapping[str, int] | None = None, last: Iterable[Finding] = ()
+    ) -> list[Finding]:
+        """What a check of the whole book reports. `companions` gives their row counts; the
+        findings `last` compete by stage but are listed after the others."""
         heights = {self.table: self.rows, **(companions or {})}
         return keep_first_stage(
             replace(item, total=heights[item.table or self.table])
             if item.total is not None and (item.table or self.table) in heights
             else item
-            for item in self._items
+            for item in (*self._items, *last)
         )
 
 

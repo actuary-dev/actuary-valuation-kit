@@ -81,6 +81,9 @@ class TermModelPointAdapter(ModelPointAdapter):
                 )
                 raise InputError(message, findings=(finding,))
             prepared = prepared.with_columns(pl.col("Policy Status").alias("Policy_Status"))
+        if prepared.schema["Policy_Status"] == pl.String:
+            # Text blanks are accepted; a streamed book stores the status as a number.
+            prepared = prepared.with_columns(numeric("Policy_Status"))
         if prepared["Policy_Status"].null_count() == prepared.height:
             prepared = prepared.with_columns(pl.lit(float("nan")).alias("Policy_Status"))
         return prepared

@@ -120,9 +120,9 @@ class Number:
 
 def ambiguous(frame: pl.DataFrame, column: str) -> pl.Series | None:
     """Text values whose commas are not thousands groups."""
-    if frame.schema[column] != pl.String:
+    if frame.schema[column] not in (pl.String, pl.Categorical, pl.Enum):
         return None
-    text = frame[column]
+    text = frame[column].cast(pl.String)
     return (text.str.contains(",", literal=True) & ~text.str.contains(GROUPED)).fill_null(False)
 
 
