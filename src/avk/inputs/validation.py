@@ -60,10 +60,12 @@ def row_finding(
     def text(name: str | None) -> list[str | None]:
         if name is None or name not in frame.columns:
             return [None] * len(shown)
-        return [
-            "" if value is None else value
-            for value in frame[name].gather(shown).cast(pl.String, strict=False)
-        ]
+        cells = frame[name].gather(shown)
+        written = cells.cast(pl.String, strict=False)
+        if cells.dtype.is_float():
+            # A CSV table reads -1 as a number, whose text would be -1.0.
+            written = written.str.strip_suffix(".0")
+        return ["" if value is None else value for value in written]
 
     return Finding(
         severity,
@@ -204,7 +206,10 @@ class MaturityRule:
 class PolicyValidator(ABC):
     """Checks raw policy rows before preparation; never raises for a data problem."""
 
-    identifier: ClassVar[str] = "Policy Number"  # the raw column naming each policy
+    # The raw column naming each policy; its text is the policy number of the run.
+    identifier: ClassVar[str] = "Policy Number"
+    # Text date columns read day first, which the run gate checks over the whole book.
+    day_first_dates: ClassVar[tuple[str, ...]] = ("Policy Start Date",)
 
     @property
     @abstractmethod
@@ -213,6 +218,11 @@ class PolicyValidator(ABC):
 
     @abstractmethod
     def validate(self, frame: pl.DataFrame) -> list[Issue]: ...
+
+    def duplicate_template(self) -> str | None:
+        """The message for a repeated policy number, which the run gate finds over the whole
+        book; None leaves a book read as one frame to `validate`."""
+        return None
 
     def book_rules(self) -> tuple[BookRule, ...]:
         """Fresh book-wide rules for one run; none unless the product declares them."""

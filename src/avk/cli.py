@@ -9,8 +9,8 @@ from typing import Any
 from avk.api import (
     capabilities,
     check,
-    diagnose,
     compile,
+    diagnose,
     guarantee_cost,
     migrate_run_file,
     par_calibrate,

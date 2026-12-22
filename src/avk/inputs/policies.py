@@ -4,7 +4,7 @@ Product-specific adapters live with their product (`products/<family>/preparatio
 """
 
 from abc import ABC, abstractmethod
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import date
 from types import MappingProxyType
 from typing import Protocol
@@ -12,7 +12,7 @@ from typing import Protocol
 import polars as pl
 
 from avk.model.data import ModelPoints
-from avk.runtime.errors import InputError
+from avk.runtime.errors import Finding, InputError
 
 
 class PreparationConfig(Protocol):
@@ -63,6 +63,13 @@ class ModelPointAdapter(ABC):
     def with_fields(self, **fields: str) -> "ModelPointAdapter":
         """Return a fresh adapter with explicitly mapped numeric input fields."""
         return ExtendedModelPointAdapter(self, fields)
+
+    @staticmethod
+    def refuse(findings: Sequence[Finding]) -> None:
+        """Raise the faults of these rows together. An adapter that stopped at its first fault
+        would report other faults for a whole book than for the same book in batches."""
+        if findings:
+            raise InputError("\n".join(item.message for item in findings), findings=findings)
 
     def dispatched_codes(self, frame: pl.DataFrame, config: PreparationConfig) -> pl.Series:
         """Product codes, after proving every row is requested and belongs to this adapter."""
