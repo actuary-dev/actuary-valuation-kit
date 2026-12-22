@@ -25,6 +25,9 @@ avk pack write book/output/valuation --out packs/december --zip \
 The command prints the **pack digest**. Send it separately from the pack, for example by phone or
 in the meeting invitation.
 
+In [Valuation Studio](studio.md), open **Review pack**, choose the run and create the pack. Studio adds
+the import record by itself when the run valued an imported book.
+
 In a pair, A is the reference and B is the run you named. Every change is B less A.
 
 ## Read one in ten minutes

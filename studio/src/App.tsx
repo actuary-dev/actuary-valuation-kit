@@ -7,6 +7,7 @@ import { OperationsScreen } from "@/features/Operations";
 import { PoliciesScreen } from "@/features/Policies";
 import { ProductScreen } from "@/features/Product";
 import { ResultsScreen } from "@/features/Results";
+import { ReviewPackScreen } from "@/features/ReviewPack";
 import { SetupScreen } from "@/features/Setup";
 import { WorkspaceScreen } from "@/features/Workspace";
 import { useScreen } from "@/shell/router";
@@ -22,6 +23,7 @@ const SCREENS = {
   results: ResultsScreen,
   compare: CompareScreen,
   audit: AuditScreen,
+  packs: ReviewPackScreen,
   operations: OperationsScreen,
 };
 

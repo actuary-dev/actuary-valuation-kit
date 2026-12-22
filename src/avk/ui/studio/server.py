@@ -21,7 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from avk import api
-from avk.ui.studio import importer, movers, operations, results
+from avk.ui.studio import importer, movers, operations, packs, results
 from avk.ui.studio.compose import ComposeError, Setup, base_path, compose
 from avk.ui.studio.jobs import Job, JobManager
 from avk.ui.studio.store import RunMeta, Store, now, read_json, read_run_file, write_json
@@ -96,6 +96,7 @@ def create_app(home: Path) -> FastAPI:
     catalogue_lock = threading.Lock()
     app = FastAPI(title="AVK Valuation Studio", version=api.version())
     app.include_router(importer.router(store))
+    app.include_router(packs.router(store))
 
     @app.exception_handler(api.AvkError)
     async def avk_error(_: Request, error: api.AvkError) -> JSONResponse:
