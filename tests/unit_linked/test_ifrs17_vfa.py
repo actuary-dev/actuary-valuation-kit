@@ -12,7 +12,7 @@ from avk.model.measures.ifrs17 import measurement
 from avk.runs.cases import case_parameters
 from avk.runs.check import run_factory
 from avk.runs.compile import product_kernel
-from avk.runs.ifrs17 import _measurement_names, _project_block
+from avk.runs.ifrs17 import _measurement_names, _project_window
 from avk.runs.measurement import curves
 from avk.runs.valuation import kernel_label as _label
 
@@ -31,7 +31,7 @@ def measure(report, kernel):
     )
     count = report.points.frame.height
     months = report.config.projection_term * 12
-    grid, _ = _project_block(report, kernel, names, 0, count, case_parameters(None, months))
+    grid, _, _ = _project_window(report, kernel, names, 0, count, case_parameters(None, months))
     current, locked = curves(report, report.measurement, grid, 0, count)
     return grid, current, measurement(grid, current, locked, report.measurement.ra_ratio, 0.0)
 

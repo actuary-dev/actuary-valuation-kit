@@ -35,6 +35,7 @@ from avk.runs.cases import case_parameters
 from avk.runs.check import CheckReport, check, run_factory
 from avk.runs.compile import product_ir, product_kernel
 from avk.runs.context import RunContext, RunResult
+from avk.runs.estimates import record_workload
 from avk.runs.ifrs17 import _measurement_sources
 from avk.runs.measurement import Declaration, declare, risk_capital
 from avk.runs.registry import RunType
@@ -308,6 +309,7 @@ class TechnicalProvisions(RunType):
         with stage("validation"):
             report = check(ctx.config, root=ctx.root, dump_inputs=ctx.diagnostics)
             settings = check_provisions(report)
+        record_workload(report)
         products = report.products or {ctx.config.products_to_run[0]: report}
         first = next(iter(products.values()))
         assert first.scenarios is not None

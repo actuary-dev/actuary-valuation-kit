@@ -1,0 +1,148 @@
+# Scheduled runs
+
+A schedule turns a local run file into monthly closes. Each delivery replaces one logical
+input table. January uses 31 January as its valuation date. February uses its last day.
+The other run settings come from the template. Results belong to a [local job](jobs.md).
+
+## Set up two months
+
+Save this as `close.yaml` beside a TERM run file called `valuation.json`. That file must
+declare `policies_term` in its input table list or replacements. Keep the template and
+its table list available. Put the deliveries in a separate folder.
+
+```yaml
+schema: avk.schedule/1
+Name: term-close
+Run_File: valuation.json
+Periods:
+  First: "2026-01"
+  Last: "2026-02"
+Time_Zone: UTC
+Require_Read_Only: false
+Feeds:
+  census:
+    Table: policies_term
+    File: "inbox/{period}.csv"
+    Due: 1
+    Cutoff: P2D
+```
+
+Use JSON or YAML. Schedule names use lower-case letters, digits and hyphens.
+Use a unique name per schedule in a store. Feed names use letters, digits, underscores
+and hyphens. File and optional Control patterns can be absolute or relative to the
+schedule. Include `{period}` in each. Use a separate feed for each table.
+
+Omit Last to continue through the current month. Use `--period YYYY-MM` to select one
+month. Deadlines start at local midnight immediately after month-end. January is due
+at 00:00 on 2 February and reaches cutoff at 00:00 on 3 February. Use whole days or
+ISO durations such as `PT12H`. Cutoff can equal Due. UTC is the default time zone.
+Use an IANA name for another zone. An ISO `--at` with no offset uses local schedule time.
+It changes the observation time. Use it with care because observations are recorded.
+
+An optional `Control: "inbox/{period}.json"` might contain
+`{"rows": 2, "totals": {"Amount": 0.3}}`. Supply at least one of rows, bytes, sha256
+or totals. CSV totals use decimal text. Parquet totals use the decimal representation
+of each value. Without a control, size and modification time must agree before and
+after hashing. A paused transfer can look stable. Use a control for that risk.
+
+## Read the report
+
+Both status and advance record first sight. The first sight at or after Due sets
+`arrived_late` permanently for that feed and month. This measures observation time.
+A late delivery can still qualify.
+
+| Feed | Action |
+|---|---|
+| waiting | The file is absent before Due. Wait. |
+| late | Due has passed. Ask the supplier for the file. |
+| missing | Cutoff has arrived. Investigate the missing file. |
+| partial | Check the transfer and the control. Repeat after both are complete. |
+| duplicate | The same feed has identical bytes in another frozen month. Check the period. |
+| ready | The delivery checks passed. Advance the close. |
+| restated | The bytes differ from the frozen version. Review the correction. |
+
+| Period | Action |
+|---|---|
+| waiting or late | Follow up on outstanding feeds. |
+| blocked | Resolve missing, partial or duplicate feeds. |
+| ready | Advance to check the inputs and freeze them. |
+| invalid | Review the message. Check the template and data privately. Restore damaged copies from trusted backups. |
+| frozen | A private copy exists. Advance to continue. |
+| running | A job is working. Check again later. |
+| interrupted | Advance to resume the same job. |
+| failed | Review the failed or cancelled job. Use retry for a new job on the same inputs. |
+| published | Read the job results. The highest published version remains current. |
+| restated | Review the new file and record a reason before advancing. |
+
+## Work a correction
+
+Deliver distinct files `inbox/2026-01.csv` and `inbox/2026-02.csv`. Run these commands
+after February closes. Repeat advance to recover after an interruption.
+
+```sh
+avk schedule status close.yaml --store jobs --json
+avk schedule advance close.yaml --store jobs
+```
+
+Each successful month has its own v001. Replace January's file with a corrected census.
+Check the status before accepting it. Use a short public reason. Leave out names, paths,
+account details and policy data.
+
+```sh
+avk schedule status close.yaml --store jobs --period 2026-01
+avk schedule restate close.yaml --store jobs --period 2026-01 --reason "Corrected census"
+avk schedule advance close.yaml --store jobs --period 2026-01
+```
+
+The decision identifies the old and accepted digests. Keep that delivery in place
+until the next advance. If the file changes again first, restate it again with a reason:
+the last decision applies and the earlier ones stay on record. Putting the frozen file
+back withdraws the correction. January now has v002 if the new job succeeded. January v001
+and February v001 remain available. To retry a failed February job, use
+`avk schedule retry close.yaml --store jobs --period 2026-02`.
+
+## Operate the schedule
+
+Use a local store outside all feed folders. Keep feeds outside the store too.
+Restrict the account to read access on deliveries. The probe opens the existing
+file for writing without truncation and closes it immediately. The private index
+records true for success, false for denied access or null for an inconclusive probe.
+Set Require_Read_Only to true to refuse a successful write probe.
+
+In Windows Task Scheduler, set the working directory to the schedule folder.
+Use this action with the installed executable.
+
+```text
+avk.exe schedule advance close.yaml --store jobs
+```
+
+Example hourly cron entry with the executable on PATH and the schedule in the home folder.
+
+```text
+0 * * * * cd "$HOME" && avk schedule advance close.yaml --store jobs
+```
+
+Commands may overlap. While one runs a job, another reports it as running and leaves it
+alone. A changed file never stops the job on a version that is already frozen.
+
+Exit 1 flags a late, blocked, invalid, failed or restated period. Inspect each period
+in the report. A problem in one month can leave another published. No daemon runs.
+There are no notifications, remote sources or approval workflow.
+
+```text
+jobs/schedules/term-close/2026-01/
+  arrivals/census.json
+  v001/run.json
+  v001/inputs/
+  v001/index.json
+  records/v001/binding-001.json
+  records/v001/publication.json
+  records/v002/change-001.json
+jobs/jobs/<job_id>/result/
+```
+
+Keep the store private. The read-only version folder contains raw policy data.
+Restrict filesystem access and keep backups. Each retry adds a numbered binding.
+Publication records identify the job, manifest, CSV and Parquet digests, snapshot
+digest, superseded publication and reason. A failed job has no schedule publication.
+

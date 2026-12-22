@@ -25,6 +25,7 @@ from the contributions, each path's blocks added in ascending global block order
 one-process route adds them. Its results are typed, verified and published like any job's.
 """
 
+import errno
 import hashlib
 import json
 import os
@@ -36,10 +37,13 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from contextlib import ExitStack, contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from importlib.metadata import version as package_version
+from io import BufferedReader, FileIO
+from itertools import pairwise
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import IO, Any, Literal
 
 import numpy as np
@@ -85,7 +89,9 @@ from avk.runs.jobs.store import (
     write_atomic,
 )
 from avk.runs.partition import BlockProjector, ProductLayout, partitioned
-from avk.runtime.errors import ConfigError
+from avk.runs.resources import READ_BYTES, SLICE_MEMORY, Sharding, planning_shards
+from avk.runs.scratch import ScratchArray
+from avk.runtime.errors import ConfigError, FormulaError, InputError, KernelError
 from avk.runtime.progress import ACTIVE as AUDIT
 from avk.runtime.progress import error_text
 
@@ -96,6 +102,9 @@ PARTIALS = "partials.npy"
 SLICES = "slices.npy"
 CONTRIBUTION = "contribution.json"
 DEFAULT_BLOCKS_PER_SHARD = 8
+OPEN_FILES = 1
+
+Verified = dict[Path, tuple[str, int, int]]  # digest, bytes and modification time in ns
 _SHARD_ID = re.compile(r"s\d{4,}")
 
 ShardState = str  # pending, running, abandoned, succeeded, lost, conflict, failed, cancelled
@@ -289,6 +298,41 @@ def cut(
     return shards
 
 
+def _coverage(code: str, product: ShardProduct, ranges: list[ShardRange]) -> list[str]:
+    """Count gaps and overlaps at range boundaries without a paths-by-blocks array."""
+    changes: dict[int, list[tuple[int, int]]] = {0: [], product.paths: []}
+    for shard in ranges:
+        p0, p1 = shard.paths
+        b0, b1 = shard.blocks
+        changes.setdefault(p0, []).extend(((b0, 1), (b1, -1)))
+        changes.setdefault(p1, []).extend(((b0, -1), (b1, 1)))
+
+    # Between two path boundaries every path has the same block coverage.
+    edges: dict[int, int] = {}
+    counts = {"missing": 0, "covered more than once": 0}
+    first: dict[str, tuple[int, int]] = {}
+    for start, stop in pairwise(sorted(changes)):
+        for block, change in changes[start]:
+            edges[block] = edges.get(block, 0) + change
+            if not edges[block]:
+                del edges[block]
+        owners = 0
+        left = 0
+        for right in sorted(edges.keys() | {product.blocks}):
+            if owners != 1 and left < right:
+                label = "missing" if owners == 0 else "covered more than once"
+                counts[label] += (stop - start) * (right - left)
+                first.setdefault(label, (start, left))
+            owners += edges.get(right, 0)
+            left = right
+    return [
+        f"{code}: {count} path-block cell(s) {label}, first path "
+        f"{first[label][0]} block {first[label][1]}"
+        for label, count in counts.items()
+        if count
+    ]
+
+
 def check_plan(plan: ShardPlan) -> list[str]:
     """Problems with a plan's ranges: each product's paths x blocks must be covered exactly
     once by whole, aligned shards, named in canonical order."""
@@ -298,10 +342,7 @@ def check_plan(plan: ShardPlan) -> list[str]:
     ids = [shard.shard_id for shard in plan.shards]
     if ids != [f"s{n:04d}" for n in range(1, len(ids) + 1)]:
         problems.append("shard IDs are not numbered in order")
-    cover = {
-        code: np.zeros((product.paths, product.blocks), dtype=np.int64)
-        for code, product in plan.products.items()
-    }
+    cover: dict[str, list[ShardRange]] = {code: [] for code in plan.products}
     for shard in plan.shards:
         product = plan.products.get(shard.product)
         if product is None:
@@ -313,15 +354,9 @@ def check_plan(plan: ShardPlan) -> list[str]:
             continue
         if shard.policies != (b0 * BLOCK, min(product.policies, b1 * BLOCK)):
             problems.append(f"shard {shard.shard_id}: its policies are not its blocks' policies")
-        cover[shard.product][p0:p1, b0:b1] += 1
-    for code, counts in cover.items():
-        for label, cells in (("missing", counts == 0), ("covered more than once", counts > 1)):
-            if cells.any():
-                path, block = (int(i) for i in np.argwhere(cells)[0])
-                problems.append(
-                    f"{code}: {int(cells.sum())} path-block cell(s) {label}, first path "
-                    f"{path} block {block}"
-                )
+        cover[shard.product].append(shard)
+    for code, ranges in cover.items():
+        problems.extend(_coverage(code, plan.products[code], ranges))
     return problems
 
 
@@ -386,7 +421,9 @@ class JobShards:
         }
 
 
-def _result_problem(shard: Shard, contribution: Contribution, *, digests: bool) -> str | None:
+def _result_problem(
+    shard: Shard, contribution: Contribution, *, digests: bool, verified: Verified | None = None
+) -> str | None:
     """Why the published result does not hold the committed contribution, if it does not."""
     if not shard.result.is_dir():
         return "its result is missing"
@@ -404,8 +441,15 @@ def _result_problem(shard: Shard, contribution: Contribution, *, digests: bool) 
         return "its result holds other files than its contribution"
     for item in contribution.files:
         path = shard.result / item.file
-        if path.stat().st_size != item.bytes or (digests and digest(path) != item.sha256):
+        stat = path.stat()
+        stamp = (item.sha256, stat.st_size, stat.st_mtime_ns)
+        if stat.st_size != item.bytes:
             return f"its {item.file} has changed since publication"
+        if digests and (verified is None or verified.get(path) != stamp):
+            if digest(path) != item.sha256:
+                return f"its {item.file} has changed since publication"
+            if verified is not None:
+                verified[path] = stamp
     return None
 
 
@@ -643,7 +687,11 @@ class _Worker:
     ) -> None:
         job = self.job
         (first_path, stop_path), (first, stop) = planned.paths, planned.blocks
-        shape = (stop - first, stop_path - first_path, len(layout.aggregate), layout.months)
+        paths = stop_path - first_path
+        shape = (stop - first, paths, len(layout.aggregate), layout.months)
+        width = len(layout.aggregate) * layout.months
+        row = planned.policies[1] - planned.policies[0]
+        step = layout.path_tile if layout.path_tile is not None else paths
 
         def checkpoint() -> None:
             if job.outcome_path.exists() or attempt.abandoned_path.exists():
@@ -656,24 +704,45 @@ class _Worker:
             with Heartbeat(attempt.heartbeat_path, min(5.0, self.record.stale_after / 4)):
                 checkpoint()
                 attempt.staging.mkdir(parents=True, exist_ok=True)
-                cursor = first
-                with (attempt.staging / PARTIALS).open("wb") as stream:
+                with (
+                    (attempt.staging / PARTIALS).open("wb") as stream,
+                    (attempt.staging / SLICES).open("wb") as output,
+                ):
                     _header(stream, shape)
+                    origin = stream.tell()
+                    if step < paths:
+                        _header(output, (paths, len(layout.slices), row))
+                    slices_origin = output.tell()
+
+                    cursor: int
 
                     def on_block(block: int, partial: Array) -> None:
                         nonlocal cursor
                         if block != cursor:
                             raise AssertionError(f"block {block} arrived before block {cursor}")
-                        stream.write(np.ascontiguousarray(partial, dtype=np.float64).tobytes())
+                        offset = ((block - first) * paths + start - first_path) * width
+                        stream.seek(origin + offset * 8)
+                        stream.write(np.ascontiguousarray(partial, dtype=np.float64))
                         cursor += 1
                         checkpoint()
 
-                    slices = projector(PathTile(0, first_path, stop_path), first, stop, on_block)
-                    if cursor != stop:
-                        raise AssertionError(f"blocks {cursor} to {stop} were not projected")
-                    stream.flush()
-                    os.fsync(stream.fileno())
-                np.save(attempt.staging / SLICES, np.ascontiguousarray(slices, dtype=np.float64))
+                    for index, start in enumerate(range(first_path, stop_path, step)):
+                        cursor = first
+                        tile = PathTile(index, start, min(stop_path, start + step))
+                        slices = projector(tile, first, stop, on_block)
+                        if cursor != stop:
+                            raise AssertionError(f"blocks {cursor} to {stop} were not projected")
+                        values = np.ascontiguousarray(slices, dtype=np.float64)
+                        if step >= paths:
+                            np.save(output, values)
+                        else:
+                            offset = (start - first_path) * len(layout.slices) * row
+                            output.seek(slices_origin + offset * 8)
+                            output.write(values)
+                        del slices, values
+                    for staged in (stream, output):
+                        staged.flush()
+                        os.fsync(staged.fileno())
                 record = environment(backend)
                 contribution = Contribution(
                     job_id=job.id,
@@ -707,6 +776,17 @@ class _Worker:
                 AttemptOutcome(state="cancelled", finished_at=now(), error="interrupted"),
             )
             raise
+        except OSError as exc:
+            # A storage failure ends only this attempt. A later worker can claim the shard.
+            reason = "not enough disk space" if exc.errno == errno.ENOSPC else "I/O error"
+            error = f"Cannot write shard contribution: {reason}"
+            with suppress(OSError):
+                create_exclusive(
+                    attempt.outcome_path,
+                    AttemptOutcome(state="failed", finished_at=now(), error=error),
+                )
+            self.emit({"event": "failed", "shard_id": shard.id, "attempt_id": attempt.id})
+            raise JobError(error) from None
         except Exception as exc:
             error = self.scrub(error_text(exc))
             failed = ShardOutcome(
@@ -790,13 +870,18 @@ class _Source:
     """One verified contribution, read by explicit offsets (no memory maps left open)."""
 
     contribution: Contribution
-    partials: IO[bytes]
+    partials: Path
     partials_offset: int
-    slices: IO[bytes]
+    slices: Path
     slices_offset: int
 
 
-def _open(stream: IO[bytes]) -> tuple[tuple[int, ...], int]:
+def _open(path: Path) -> tuple[tuple[int, ...], int]:
+    with open(path, "rb", buffering=0) as stream:
+        return _read_header(stream)
+
+
+def _read_header(stream: IO[bytes]) -> tuple[tuple[int, ...], int]:
     major, _minor = np.lib.format.read_magic(stream)
     if major == 1:
         shape, fortran, dtype = np.lib.format.read_array_header_1_0(stream)
@@ -810,11 +895,20 @@ def _open(stream: IO[bytes]) -> tuple[tuple[int, ...], int]:
 class _Combiner:
     """Supplies each path tile's projection from the verified contributions."""
 
-    def __init__(self, job: Job, plan: ShardPlan) -> None:
+    def __init__(
+        self,
+        job: Job,
+        plan: ShardPlan,
+        verified: Verified | None = None,
+        checkpoint: Callable[[], None] | None = None,
+    ) -> None:
         self.job, self.plan = job, plan
         self.plan_sha256 = digest(_plan_path(job))
         self.record = job.file()
-        self.stack = ExitStack()
+        self.verified = verified
+        self.checkpoint = checkpoint
+        self.scratch = ScratchArray(SLICE_MEMORY)
+        self.buffer = np.empty(0, dtype=np.float64)
         self.sources: dict[str, list[_Source]] = {}
         self.bytes_read = 0
         self.seconds = 0.0
@@ -823,37 +917,39 @@ class _Combiner:
 
     def __enter__(self) -> "_Combiner":
         begun = time.perf_counter()
-        try:
-            contributions, environments, qualified = _gather(self.job, self.plan, digests=True)
-            for contribution in contributions:
-                folder = Shard(self.job, contribution.shard_id).result
-                partials = self.stack.enter_context((folder / PARTIALS).open("rb"))
-                slices = self.stack.enter_context((folder / SLICES).open("rb"))
-                (shape, partials_offset), (slice_shape, slices_offset) = (
-                    _open(partials),
-                    _open(slices),
+        contributions, environments, qualified = _gather(
+            self.job, self.plan, digests=True, verified=self.verified, checkpoint=self.checkpoint
+        )
+        for contribution in contributions:
+            if self.checkpoint is not None:
+                self.checkpoint()
+            folder = Shard(self.job, contribution.shard_id).result
+            partials, slices = folder / PARTIALS, folder / SLICES
+            shape, partials_offset = _open(partials)
+            slice_shape, slices_offset = _open(slices)
+            product = self.plan.products[contribution.product]
+            (p0, p1), (b0, b1) = contribution.paths, contribution.blocks
+            q0, q1 = contribution.policies
+            if shape != (b1 - b0, p1 - p0, len(product.aggregate), product.months) or (
+                slice_shape != (p1 - p0, len(product.slices), q1 - q0)
+            ):
+                raise JobError(
+                    f"Shard {contribution.shard_id}: its arrays do not have the plan's shape"
                 )
-                product = self.plan.products[contribution.product]
-                (p0, p1), (b0, b1) = contribution.paths, contribution.blocks
-                (q0, q1) = contribution.policies
-                if shape != (b1 - b0, p1 - p0, len(product.aggregate), product.months) or (
-                    slice_shape != (p1 - p0, len(product.slices), q1 - q0)
-                ):
-                    raise JobError(
-                        f"Shard {contribution.shard_id}: its arrays do not have the plan's shape"
-                    )
-                self.sources.setdefault(contribution.product, []).append(
-                    _Source(contribution, partials, partials_offset, slices, slices_offset)
-                )
-        except BaseException:
-            self.stack.close()
-            raise
+            self.sources.setdefault(contribution.product, []).append(
+                _Source(contribution, partials, partials_offset, slices, slices_offset)
+            )
+        # cut makes whole block ranges. check_plan verifies exactly one owner of
+        # each path-block pair, so ranges tied on first block have disjoint paths.
+        # Visiting each range once, in this order, preserves each path's block order.
+        for sources in self.sources.values():
+            sources.sort(key=lambda source: source.contribution.blocks[0])
         self.environments, self.qualified = environments, qualified
         self.seconds += time.perf_counter() - begun
         return self
 
     def __exit__(self, *exc: object) -> None:
-        self.stack.close()
+        self.scratch.close()
 
     def product(self, layout: ProductLayout, projector: BlockProjector) -> bool:
         _unsupported(layout)
@@ -866,50 +962,76 @@ class _Combiner:
             raise JobError("The run no longer matches the shard plan: " + "; ".join(problems))
         return False
 
-    def _read(self, stream: IO[bytes], offset: int, count: int) -> Array:
-        stream.seek(offset)
-        data = stream.read(count * 8)
-        if len(data) != count * 8:
-            raise JobError("a contribution file ended early")
-        self.bytes_read += len(data)
-        return np.frombuffer(data, dtype=np.float64)
+    def _read(self, stream: BufferedReader | FileIO, target: Array) -> None:
+        """Fill a contiguous float64 view, including on short reads."""
+        data = memoryview(target).cast("B")
+        while data:
+            size = stream.readinto(data[:READ_BYTES])
+            if not size:
+                raise JobError("a contribution file ended early")
+            self.bytes_read += size
+            data = data[size:]
+
+    def _reduce(self, source: _Source, start: int, total: Array) -> None:
+        """Read consecutive whole blocks together, or pieces of a single block."""
+        (p0, p1), (b0, b1) = source.contribution.paths, source.contribution.blocks
+        width = total.shape[1] * total.shape[2]
+        if not width:
+            return
+        stride = (p1 - p0) * width
+        values = total.reshape(-1)
+        capacity = READ_BYTES // 8
+        batch = min(b1 - b0, capacity // stride) if values.size == stride else 0
+        size = batch * stride if batch else min(capacity, values.size)
+        if self.buffer.size < size:
+            self.buffer = np.empty(size, dtype=np.float64)
+        with open(source.partials, "rb", buffering=0) as stream:
+            if batch:
+                stream.seek(source.partials_offset)
+                for first in range(b0, b1, batch):
+                    chunk = self.buffer[: min(batch, b1 - first) * stride]
+                    self._read(stream, chunk)
+                    # A shard subtotal would round differently from OrderedReduction.
+                    for partial in chunk.reshape(-1, stride):
+                        values += partial
+            else:
+                for block in range(b1 - b0):
+                    offset = block * stride + (start - p0) * width
+                    stream.seek(source.partials_offset + offset * 8)
+                    for pos in range(0, values.size, size):
+                        target = values[pos : pos + size]
+                        partial = self.buffer[: target.size]
+                        self._read(stream, partial)
+                        target += partial
+
+    def _slices(self, source: _Source, start: int, target: Array) -> None:
+        """Stream each contiguous policy row directly into its place in the tile."""
+        if not target.size:
+            return
+        q0, q1 = source.contribution.policies
+        offset = (start - source.contribution.paths[0]) * target.shape[1] * (q1 - q0)
+        with open(source.slices, "rb") as stream:
+            stream.seek(source.slices_offset + offset * 8)
+            for path in target:
+                for row in path:
+                    self._read(stream, row[q0:q1])
+        self.scratch.drop_pages()
 
     def projection(self, layout: ProductLayout, tile: PathTile) -> Projection:
         begun = time.perf_counter()
         product = self.plan.products[layout.product]
-        outputs, months = len(product.aggregate), product.months
-        width = outputs * months
-        sources = sorted(
-            (
-                source
-                for source in self.sources.get(layout.product, [])
-                if source.contribution.paths[0] < tile.stop
-                and tile.start < source.contribution.paths[1]
-            ),
-            key=lambda source: (source.contribution.blocks[0], source.contribution.paths[0]),
-        )
-        total = np.zeros((tile.size, outputs, months))
-        # Each path's blocks in ascending global block order: the one-process summation.
-        for block in range(product.blocks):
-            for source in sources:
-                (p0, p1), (b0, b1) = source.contribution.paths, source.contribution.blocks
-                if not b0 <= block < b1:
-                    continue
-                lo, hi = max(tile.start, p0), min(tile.stop, p1)
-                offset = source.partials_offset + ((block - b0) * (p1 - p0) + lo - p0) * width * 8
-                values = self._read(source.partials, offset, (hi - lo) * width)
-                total[lo - tile.start : hi - tile.start] += values.reshape(hi - lo, outputs, months)
-        count = len(product.slices)
-        slices = np.full((tile.size, count, product.policies), np.nan)
-        for source in sources:
-            (p0, p1), (q0, q1) = source.contribution.paths, source.contribution.policies
+        total = np.zeros((tile.size, len(product.aggregate), product.months))
+        slices = self.scratch.allocate((tile.size, len(product.slices), product.policies))
+        for source in self.sources.get(layout.product, []):
+            p0, p1 = source.contribution.paths
             lo, hi = max(tile.start, p0), min(tile.stop, p1)
-            row = count * (q1 - q0)
-            offset = source.slices_offset + (lo - p0) * row * 8
-            values = self._read(source.slices, offset, (hi - lo) * row)
-            slices[lo - tile.start : hi - tile.start, :, q0:q1] = values.reshape(
-                hi - lo, count, q1 - q0
-            )
+            if lo >= hi:
+                continue
+            selected = slice(lo - tile.start, hi - tile.start)
+            self._reduce(source, lo, total[selected])
+            self._slices(source, lo, slices[selected])
+            if self.checkpoint is not None:
+                self.checkpoint()
         self.seconds += time.perf_counter() - begun
         return Projection(total, slices, tile=tile)
 
@@ -930,7 +1052,12 @@ class _Combiner:
 
 
 def _gather(
-    job: Job, plan: ShardPlan, *, digests: bool
+    job: Job,
+    plan: ShardPlan,
+    *,
+    digests: bool,
+    verified: Verified | None = None,
+    checkpoint: Callable[[], None] | None = None,
 ) -> tuple[list[Contribution], set[str], bool]:
     """Every shard's committed contribution, verified against the plan and its published
     files, and the environments they came from; JobError lists every problem."""
@@ -938,6 +1065,8 @@ def _gather(
     problems = check_plan(plan)
     contributions: list[Contribution] = []
     for planned in plan.shards:
+        if checkpoint is not None:
+            checkpoint()
         shard = Shard(job, planned.shard_id)
         publish_shard(shard)
         outcome = shard.outcome()
@@ -991,7 +1120,7 @@ def _gather(
         if fingerprint(contribution.environment) != contribution.environment_sha256:
             problems.append(f"shard {shard.id}: its environment record is inconsistent")
             continue
-        problem = _result_problem(shard, contribution, digests=digests)
+        problem = _result_problem(shard, contribution, digests=digests, verified=verified)
         if problem is not None:
             problems.append(f"shard {shard.id}: {problem}")
             continue
@@ -1020,23 +1149,27 @@ def _gather(
     return contributions, environments, qualified
 
 
-def ready(job: Job) -> None:
+def ready(job: Job) -> Verified:
     """For a split job, raise JobError unless every shard can be combined (every published
     file is checked against its digest), so an incomplete job stays queued."""
     plan = read_plan(job)
+    verified: Verified = {}
     if plan is not None:
-        _gather(job, plan, digests=True)
+        _gather(job, plan, digests=True, verified=verified)
+    return verified
 
 
 @contextmanager
-def combining(job: Job) -> Iterator["_Combiner | None"]:
+def combining(
+    job: Job, verified: Verified | None = None, *, checkpoint: Callable[[], None] | None = None
+) -> Iterator["_Combiner | None"]:
     """Inside a job attempt: route the run's projection through the job's shards, if it has
     any. A job that was not split runs as usual."""
     plan = read_plan(job)
     if plan is None:
         yield None
         return
-    with _Combiner(job, plan) as combiner, partitioned(combiner):
+    with _Combiner(job, plan, verified, checkpoint) as combiner, partitioned(combiner):
         yield combiner
 
 
@@ -1091,7 +1224,8 @@ def split(
         )
         write_atomic(partial / "job.json", record)
         planner = _Planner(record)
-        with partitioned(planner):
+        settings_plan = Sharding(blocks_per_shard, paths_per_shard, split=True)
+        with partitioned(planner), planning_shards(settings_plan):
             run(run_file, root=root, output=partial / "shards" / "split")
         plan = ShardPlan(
             job_id=job.id,
@@ -1170,18 +1304,27 @@ def work(
     plan = _require_plan(job)
     if processes < 1 or (limit is not None and limit < 1):
         raise JobError("processes and the shard limit must be positive")
-    if processes > 1:
-        if shards is not None:
-            raise JobError("choose shards for one worker process, not several")
-        children = [_spawn_worker(job, limit, processes) for _ in range(processes)]
-        for child in children:
-            child.wait()
-        return shards_status(job_id, store=store)
+    if processes > 1 and shards is not None:
+        raise JobError("choose shards for one worker process, not several")
     if job.outcome() is not None:
         return shards_status(job_id, store=store)
     run_file = Path(record.run_file)
     if not run_file.is_file() or digest(run_file) != record.run_file_sha256:
         raise JobError("The run file is missing or has changed since the job was split")
+    if processes > 1:
+        # Plan for several processes on this computer before starting any. The planner
+        # projects nothing, and the folder only holds this check's own run record.
+        with (
+            suppress(InputError, FormulaError, KernelError),  # the workers record these
+            TemporaryDirectory(dir=job.folder) as folder,
+            partitioned(_Planner(record)),
+            planning_shards(Sharding(plan.blocks_per_shard, plan.paths_per_shard, processes)),
+        ):
+            run(run_file, root=record.root, output=Path(folder))
+        children = [_spawn_worker(job, limit, processes) for _ in range(processes)]
+        for child in children:
+            child.wait()
+        return shards_status(job_id, store=store)
 
     def emit(event: dict[str, Any]) -> None:
         if callable(progress):
@@ -1198,7 +1341,8 @@ def work(
     )
     output = job.folder / "workers" / f"w{now():%Y%m%d-%H%M%S}-{os.getpid()}-{secrets.token_hex(3)}"
     try:
-        with partitioned(worker):
+        settings_plan = Sharding(plan.blocks_per_shard, plan.paths_per_shard)
+        with partitioned(worker), planning_shards(settings_plan):
             run(run_file, root=record.root, output=output)
     except JobError:
         raise

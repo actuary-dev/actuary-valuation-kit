@@ -2,7 +2,7 @@
 
 import shutil
 import time
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from contextlib import ExitStack
 from dataclasses import dataclass, replace
 from datetime import date
@@ -14,7 +14,7 @@ import numpy as np
 import polars as pl
 
 from avk.model.emit.common import BLOCK
-from avk.model.executor import Batch, OutputRequest, Projection, project
+from avk.model.executor import Batch, OutputRequest, project
 from avk.model.kernel import Kernel
 from avk.model.measures.ifrs17 import measurement, recognition
 from avk.model.measures.ifrs17_rollforward import period_service
@@ -27,8 +27,9 @@ from avk.products.registry import ProductFactory
 from avk.runs.capital_settings import CapitalSettings, capital_settings, discount_curve
 from avk.runs.cases import Case, case_parameters, case_report, load_cases
 from avk.runs.check import CheckReport, _check_single, check, check_decrements, run_factory
-from avk.runs.compile import product_ir, product_kernel
+from avk.runs.compile import product_ir, product_kernel, read_columns
 from avk.runs.context import RunContext, RunResult
+from avk.runs.estimates import record_workload
 from avk.runs.ifrs17_rollforward_settings import NB_PERIOD, OPENING, PRIOR
 from avk.runs.ifrs17_settings import MeasurementSettings, month_date, serial
 from avk.runs.measurement import (
@@ -43,7 +44,7 @@ from avk.runs.overrides import resolve_overrides
 from avk.runs.registry import RunType
 from avk.runs.stages import clocked, reused, stage
 from avk.runs.stages import projected as counted
-from avk.runs.stress_capital import _grids, _lower_batch
+from avk.runs.stress_capital import _blocks_per_call, _grids, _lower_batch
 from avk.runs.stresses import load_stresses
 from avk.runs.valuation import kernel_label as _label
 from avk.runtime.errors import ConfigError, InputError, OutputError
@@ -214,26 +215,41 @@ def _stress_parameters(parameters: dict[str, Any], case: Any, months: int) -> di
     return result
 
 
-def _risk_grids(
+def _ranges(first: int, stop: int, blocks: int = 1) -> list[tuple[int, int]]:
+    """Policies `[first, stop)` in consecutive ranges of `blocks` whole logical blocks."""
+    size = blocks * BLOCK
+    return [(lo, min(lo + size, stop)) for lo in range(first, stop, size)]
+
+
+def _window_blocks(
+    names: Mapping[str, str], extra: int, months: int, capital: CheckReport | None
+) -> int:
+    """Logical blocks projected together: one per thread, within the byte budget of a
+    capital run for every grid held at once (the base projection, one stressed projection
+    and each stress's liability). The measurement still takes one block at a time."""
+    held = len(set(names.values())) + extra
+    if capital is not None:
+        held += len(set(names.values())) + len(capital.stresses)
+    return _blocks_per_call(held, months)
+
+
+def _rows(grids: Mapping[str, Array], first: int, lo: int, hi: int) -> dict[str, Array]:
+    """The rows of policies `[lo, hi)` of grids that start at policy `first`."""
+    return {name: values[lo - first : hi - first] for name, values in grids.items()}
+
+
+def _stressed_liabilities(
     report: CheckReport,
     settings: MeasurementSettings,
     capital: CheckReport,
     kernel: Kernel,
-    grid: dict[str, Array],
-    current_bel: Array,
     names: dict[str, str],
     lo: int,
     hi: int,
     parameters: dict[str, Any],
 ) -> dict[str, Array]:
-    covered = grid["inforce"] + grid.get("claim_stock", 0.0)
-    if report.config.products_to_run[0].endswith("_RIDER"):
-        covered = covered + grid["maturities"]
-    if "bel_pp" in grid:
-        pp = grid["bel_pp"]
-    else:
-        with np.errstate(divide="ignore", invalid="ignore"):
-            pp = current_bel / (grid["inforce"] + grid["maturities"] + grid.get("claim_stock", 0.0))
+    """Each revaluation stress's liability per policy in force, for policies `[lo, hi)`:
+    projected together, measured one logical block at a time."""
     stressed: dict[str, Array] = {}
     for stress, case in zip(capital.stresses, capital.cases, strict=True):
         if stress.method in ("mass_lapse", "catastrophe"):
@@ -253,19 +269,42 @@ def _risk_grids(
         )
         if "bel_pp" in shocked:
             stressed[case.name] = shocked["bel_pp"]
-        else:
-            with stage("measurement"):
-                current, locked = curves(child, settings, shocked, lo, hi)
-                value = measurement(shocked, current, locked, 0.0, 0.0)["bel_current"]
+            continue
+        liability = np.empty_like(shocked["inforce"])
+        with stage("measurement"):
+            for start, stop in _ranges(lo, hi):
+                block = _rows(shocked, lo, start, stop)
+                current, locked = curves(child, settings, block, start, stop)
+                value = measurement(block, current, locked, 0.0, 0.0)["bel_current"]
                 with np.errstate(divide="ignore", invalid="ignore"):
-                    stressed[case.name] = value / (
-                        shocked["inforce"] + shocked["maturities"] + shocked.get("claim_stock", 0.0)
+                    liability[start - lo : stop - lo] = value / (
+                        block["inforce"] + block["maturities"] + block.get("claim_stock", 0.0)
                     )
+        stressed[case.name] = liability
+    return stressed
+
+
+def _risk_grids(
+    report: CheckReport,
+    capital: CheckReport,
+    grid: dict[str, Array],
+    current_bel: Array,
+    stressed: dict[str, Array],
+) -> dict[str, Array]:
+    """One logical block's capital by risk, from its base grids and stressed liabilities."""
+    covered = grid["inforce"] + grid.get("claim_stock", 0.0)
+    if report.config.products_to_run[0].endswith("_RIDER"):
+        covered = covered + grid["maturities"]
+    if "bel_pp" in grid:
+        pp = grid["bel_pp"]
+    else:
+        with np.errstate(divide="ignore", invalid="ignore"):
+            pp = current_bel / (grid["inforce"] + grid["maturities"] + grid.get("claim_stock", 0.0))
     with stage("measurement"):
         return risk_capital(capital.stresses, capital.cases, grid, pp, covered, stressed)
 
 
-def _project_block(
+def _project_window(
     report: CheckReport,
     kernel: Kernel,
     names: dict[str, str],
@@ -273,7 +312,9 @@ def _project_block(
     hi: int,
     parameters: dict[str, Any],
     schema: OutputSchema | None = None,
-) -> tuple[dict[str, Array], Projection]:
+) -> tuple[dict[str, Array], list[Array], Array]:
+    """Project policies `[lo, hi)` together: their grids by name, each logical block's
+    aggregates `(entries, months)` in ascending order, and the slices `(entries, policies)`."""
     labels = tuple(dict.fromkeys(names.values()))
     grids = {label: np.empty((hi - lo, report.config.projection_term * 12)) for label in labels}
 
@@ -283,6 +324,7 @@ def _project_block(
 
     aggregate = tuple(_label(kernel, c, b) for _, c, b in schema.entries) if schema else ()
     sliced = tuple((_label(kernel, c, b), t) for _, c, b, t in schema.seriatim) if schema else ()
+    partials: list[Array] = []
     inputs = _lower_batch(report, kernel, parameters, lo, hi)
     with stage("projection"):
         counted(kernel.identity, inputs.policies)
@@ -296,8 +338,9 @@ def _project_block(
                 batch_size=report.config.batch_size,
             ),
             on_batch=receive,
+            on_block=lambda _, partial: partials.append(partial[0].copy()),
         )
-    return {key: grids[label] for key, label in names.items()}, result
+    return {key: grids[label] for key, label in names.items()}, partials, result.slices[0]
 
 
 def _measurement_sources(
@@ -332,7 +375,14 @@ def _measurement_names(kernel: Kernel, factory: ProductFactory) -> dict[str, str
 
 
 def _measurement_kernel(factory: ProductFactory, device: str, restricted: bool) -> Kernel:
-    """One product's kernel for an IFRS 17 run.
+    """One product's kernel for an IFRS 17 run: restricted to `measurement_outputs`, or whole."""
+    definition = factory.definition()
+    outputs = measurement_outputs(factory) if restricted else None
+    return product_kernel(definition, device=device, outputs=outputs)
+
+
+def measurement_outputs(factory: ProductFactory) -> frozenset[tuple[str, str | None]]:
+    """The columns an IFRS 17 run reads unless it writes monthly detail or diagnostics.
 
     Without monthly detail or diagnostics the run reads only the measurement grids, the
     aggregate output columns (with each book ratio's numerator and denominator) and the
@@ -341,8 +391,6 @@ def _measurement_kernel(factory: ProductFactory, device: str, restricted: bool) 
     every policy and month, and diagnostics may need any column: both use the whole kernel.
     """
     definition = factory.definition()
-    if not restricted:
-        return product_kernel(definition, device=device)
     computed = {q.key for q in product_ir(definition).quantities if q.kind != "binding"}
     schema = factory.output_schema("IFRS17")
     wanted = [
@@ -355,14 +403,7 @@ def _measurement_kernel(factory: ProductFactory, device: str, restricted: bool) 
             for column in (numerator, denominator)
         ),
     ]
-    roots = set()
-    for column, basis in wanted:
-        # The source's own basis, else the shared column, as `_label` resolves it.
-        for key in ((column, basis), (column, None)):
-            if key in computed:
-                roots.add(key)
-                break
-    return product_kernel(definition, device=device, outputs=roots)
+    return read_columns(definition, wanted)
 
 
 @dataclass(frozen=True)
@@ -386,36 +427,35 @@ def _portfolio_ra(
         settings, points = report.measurement, report.points
         assert settings is not None and points is not None
         names = _measurement_names(kernel, run_factory(report.config))
-        for lo in range(0, points.frame.height, BLOCK):
-            hi = min(points.frame.height, lo + BLOCK)
-            grid, _ = _project_block(report, kernel, names, lo, hi, parameters)
-            current, locked = curves(report, settings, grid, lo, hi)
-            common = current[0] if current.ndim == 2 else current
-            if (
-                current.ndim == 2
-                and not np.array_equal(current, np.broadcast_to(common, current.shape))
-            ) or (shared_curve is not None and not np.array_equal(common, shared_curve)):
-                raise ConfigError("IFRS17 portfolio RA requires one common current curve")
-            shared_curve = common
-            base = measurement(grid, current, locked, 0.0, settings.ri_ratio)
-            risks = _risk_grids(
-                report,
-                settings,
-                capital,
-                kernel,
-                grid,
-                base["bel_current"],
-                names,
-                lo,
-                hi,
-                parameters,
+        blocks = _window_blocks(names, 0, months, capital)
+        for first, last in _ranges(0, points.frame.height, blocks):
+            wide, _, _ = _project_window(report, kernel, names, first, last, parameters)
+            stressed = _stressed_liabilities(
+                report, settings, capital, kernel, names, first, last, parameters
             )
-            active = settings.groups["recognised"][lo:hi].to_numpy()[:, None]
-            premiums = premiums + np.nansum(grid["premiums"] * active, axis=0)
-            liability = -grid["bel"] if "bel" in grid else base["bel_current"]
-            bel = bel + np.nansum(liability * active, axis=0)
-            for label in combined_settings.labels:
-                total_risks[label] = total_risks[label] + np.nansum(risks[label] * active, axis=0)
+            for lo, hi in _ranges(first, last):
+                grid = _rows(wide, first, lo, hi)
+                current, locked = curves(report, settings, grid, lo, hi)
+                common = current[0] if current.ndim == 2 else current
+                if (
+                    current.ndim == 2
+                    and not np.array_equal(current, np.broadcast_to(common, current.shape))
+                ) or (shared_curve is not None and not np.array_equal(common, shared_curve)):
+                    raise ConfigError("IFRS17 portfolio RA requires one common current curve")
+                shared_curve = common.copy()  # not a view that keeps the window's grids
+                base = measurement(grid, current, locked, 0.0, settings.ri_ratio)
+                risks = _risk_grids(
+                    report, capital, grid, base["bel_current"], _rows(stressed, first, lo, hi)
+                )
+                active = settings.groups["recognised"][lo:hi].to_numpy()[:, None]
+                premiums = premiums + np.nansum(grid["premiums"] * active, axis=0)
+                liability = -grid["bel"] if "bel" in grid else base["bel_current"]
+                bel = bel + np.nansum(liability * active, axis=0)
+                for label in combined_settings.labels:
+                    total_risks[label] = total_risks[label] + np.nansum(
+                        risks[label] * active, axis=0
+                    )
+            del wide, stressed, grid, current, common, base, risks, liability
     undiversified = np.stack(list(total_risks.values())).sum(axis=0)
     combined = combine(
         np.stack([total_risks[r] for r in combined_settings.labels], axis=-1),
@@ -497,27 +537,24 @@ def _assess(
         if diagnostics is not None:
             diagnostics.mkdir(parents=True, exist_ok=True)
             diagnostic_stream = stack.enter_context(CsvSink(diagnostics).open_stream("ifrs17"))
-        for lo in range(0, count, BLOCK):
-            hi = min(lo + BLOCK, count)
-            grid, projected = _project_block(report, kernel, names, lo, hi, parameters, totals)
+
+        def measure(
+            lo: int,
+            hi: int,
+            grid: dict[str, Array],
+            partial: Array,
+            slices: Array,
+            stressed: dict[str, Array],
+        ) -> None:
+            """Measure, write and add up one logical block."""
+            nonlocal extra_names
             with stage("measurement"):
                 current, locked = curves(report, settings, grid, lo, hi)
                 measured = measurement(grid, current, locked, settings.ra_ratio, settings.ri_ratio)
                 risks = {}
                 if combined_settings is not None:
                     assert capital is not None
-                    risks = _risk_grids(
-                        report,
-                        settings,
-                        capital,
-                        kernel,
-                        grid,
-                        measured["bel_current"],
-                        risk_names,
-                        lo,
-                        hi,
-                        parameters,
-                    )
+                    risks = _risk_grids(report, capital, grid, measured["bel_current"], stressed)
                     risk_stack = np.stack([risks[r] for r in combined_settings.labels], axis=-1)
                     measured["undiversified_capital"] = np.nansum(risk_stack, axis=-1)
                     if combined_settings.aggregation == "policy":
@@ -593,11 +630,9 @@ def _assess(
             with stage("writing"):
                 if schema and totals:
                     for i, (out, _, _) in enumerate(totals.entries):
-                        aggregate[out] = (
-                            aggregate.get(out, np.zeros(months)) + projected.aggregate[0, i]
-                        )
+                        aggregate[out] = aggregate.get(out, np.zeros(months)) + partial[i]
                     for i, (out, _, _, _) in enumerate(schema.seriatim):
-                        ordinary_slices.setdefault(out, []).append(projected.slices[0, i])
+                        ordinary_slices.setdefault(out, []).append(slices[i])
                     extra_names = [f"IFRS17_{name}" for name in measured]
                     extended = replace(
                         schema,
@@ -641,6 +676,33 @@ def _assess(
                             }
                         )
                     )
+
+        def project_and_measure(first: int, last: int) -> None:
+            """One window; its grids are released on return, before the next is allocated."""
+            grids, partials, slices = _project_window(
+                report, kernel, names, first, last, parameters, totals
+            )
+            stressed = (
+                _stressed_liabilities(
+                    report, settings, capital, kernel, risk_names, first, last, parameters
+                )
+                if capital is not None
+                else {}
+            )
+            for (lo, hi), partial in zip(_ranges(first, last), partials, strict=True):
+                measure(
+                    lo,
+                    hi,
+                    _rows(grids, first, lo, hi),
+                    partial,
+                    slices[:, lo - first : hi - first],
+                    _rows(stressed, first, lo, hi),
+                )
+
+        extra = len(totals.entries) if totals else 0
+        blocks = _window_blocks(names, extra, months, capital)
+        for first, last in _ranges(0, count, blocks):
+            project_and_measure(first, last)
     with stage("writing"):
         if sink and schema:
             for ratio, (_, _, _, sign) in ratios.items():
@@ -759,6 +821,7 @@ class IFRS17(RunType):
         begun = time.perf_counter()
         with stage("validation"):
             report = check(ctx.config, root=ctx.root, dump_inputs=ctx.diagnostics)
+        record_workload(report)
         declare_run("IFRS 17", report, GROUP_KEYS)
         products = report.products or {ctx.config.products_to_run[0]: report}
         if report.products:

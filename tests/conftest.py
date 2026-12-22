@@ -1,15 +1,21 @@
 """Public seeded product regression configuration."""
 
 import json
+import os
 from pathlib import Path
 
 import polars as pl
 import pytest
 
-from avk.api import diagnose
-from avk.demo.generate import generate
-
 HEAVY = Path(__file__).with_name("heavy_tests.txt")
+
+# Under pytest-xdist (`-n`), share the cores between the worker processes: each worker's
+# Numba threads are capped at its share, but never below four, the most any thread-invariance
+# test asks for. Set before anything imports Numba, so this file imports `avk` only inside
+# functions; an explicit NUMBA_NUM_THREADS wins.
+_WORKERS = os.environ.get("PYTEST_XDIST_WORKER_COUNT")
+if _WORKERS and "NUMBA_NUM_THREADS" not in os.environ:
+    os.environ["NUMBA_NUM_THREADS"] = str(max(4, (os.cpu_count() or 4) // int(_WORKERS)))
 
 
 def _heavy_names() -> set[str]:
@@ -39,6 +45,8 @@ class Book:
     """One demo book, edited, as a CSV file and as a Parquet text file with small row groups."""
 
     def __init__(self, folder: Path, product: str, count: int = 8) -> None:
+        from avk.demo.generate import generate
+
         self.folder = folder
         path = generate(folder, product, count, 209)
         self.config = json.loads(path.read_text())
@@ -71,6 +79,8 @@ class Book:
         return target
 
     def verdict(self, source: str, batch: int = 8192) -> dict:
+        from avk.api import diagnose
+
         result = diagnose(self.write(source, batch)).to_dict(reveal=True)
         for item in result["findings"]:
             item["file"] = None

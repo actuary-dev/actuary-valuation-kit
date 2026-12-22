@@ -67,6 +67,10 @@ Before projecting, a worker checks that the run still matches the plan: every in
 the kernel identity, the number of policies, paths and months, the path IDs and the output
 columns. Any difference stops it with the names of what changed; the job stays queued.
 
+A worker can project a shard in smaller path tiles. It writes each block's partials and
+each tile's slices at their final offsets. The tile size changes neither the plan nor the
+stored bytes. The worker flushes both files to disk before it records the contribution.
+
 Each shard stores:
 
 - `partials.npy`: float64 `(blocks, paths, aggregate columns, months)`, the partial sum of
@@ -91,6 +95,17 @@ thread count or path tile. It then runs the ordinary writers, so the aggregate, 
 scenario summary files, their typed Parquet copies and the result digests are the one-process
 job's. Shuffled completion, retries, the number of workers and the shard sizes change no bit.
 
+The combine hashes each published array once before claiming the job. It checks the size
+and modification time again when the attempt starts and repeats the digest check if either
+has changed. It reads each array header and closes the file. For each product it orders
+the contributions by first block once.
+
+For each path tile the combine opens one contribution file at a time and reads only the
+paths it needs. A fixed-size buffer holds several whole blocks when they fit, or part of
+one block at a time. The combine reads policy slices directly into their places in the
+tile. Small tiles stay in memory. Larger tiles use a temporary memory-mapped file that
+the combine reuses across tiles and closes when the attempt ends.
+
 `avk job combine` is the job's own attempt. It starts only when every shard can be combined;
 otherwise it lists every problem and the job stays queued:
 
@@ -109,6 +124,8 @@ the seconds spent computing and combining.
 
 ## Lost, retried and duplicate shards
 
+- If the disk fills while a worker writes a contribution, free space and run
+  `avk job work` again to retry the unfinished shard.
 - A worker killed during a shard leaves an attempt without an outcome. The next `avk job work`
   marks it abandoned and computes the shard in a new attempt.
 - A stalled worker that wakes after its shard was claimed again stops at its next block, or,

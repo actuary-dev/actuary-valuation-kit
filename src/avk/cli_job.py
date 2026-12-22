@@ -12,21 +12,27 @@ from avk.api import (
     JobStatus,
     cancel_job,
     combine_job,
+    enqueue,
     job_governance,
     job_manifest,
     job_result,
     job_shards,
     job_status,
     list_jobs,
+    queue_limits,
+    queue_status,
     replay_governed_job,
     replay_job,
+    requeue,
     resume_job,
+    set_queue_limits,
     split_job,
     submit_governed_job,
     submit_job,
     verify_job,
     wait_job,
     work_job,
+    work_queue,
 )
 
 STORE_HELP = "job store folder (default: AVK_JOB_STORE, else ./avk-jobs)"
@@ -126,6 +132,86 @@ def add_job_arguments(commands: Any) -> None:
         "--qualification", help="record accepting mixed worker environments for this combine"
     )
 
+    queue = action("queue", help="Admit and run jobs from a local queue")
+    queue_actions = queue.add_subparsers(dest="queue_action", required=True)
+
+    def queue_action(name: str, help: str) -> argparse.ArgumentParser:
+        parser: argparse.ArgumentParser = queue_actions.add_parser(name, help=help)
+        parser.add_argument("--store", default=argparse.SUPPRESS, help=STORE_HELP)
+        return parser
+
+    add = queue_action("add", "Add a run file to the queue")
+    add.add_argument("config")
+    add.add_argument("--lane", choices=("interactive", "batch"), default="batch")
+    add.add_argument("--memory", type=float, metavar="MIB")
+    add.add_argument("--disk", type=float, metavar="MIB")
+    add.add_argument("--start-by", metavar="ISO", help="latest start time")
+    add.add_argument("--max-attempts", type=int, default=2)
+    queue_status_parser = queue_action("status", "Show lane limits and queue entries")
+    queue_status_parser.add_argument("--json", action="store_true")
+    queue_status_parser.add_argument("--finished", action="store_true")
+    worker = queue_action("work", "Run jobs as slots, memory and disk permit")
+    worker.add_argument("--lane", choices=("interactive", "batch"))
+    worker.add_argument("--wait", action="store_true")
+    limits = queue_action("limits", "Show or update the queue limits")
+    for lane in ("interactive", "batch"):
+        limits.add_argument(f"--{lane}-slots", type=int)
+        limits.add_argument(f"--{lane}-memory", type=float, metavar="MIB")
+    retry = queue_action("requeue", "Allow another attempt for an exhausted job")
+    retry.add_argument("job_id")
+    retry.add_argument("--max-attempts", type=int)
+
+
+def _queue_command(args: argparse.Namespace) -> int:
+    store = args.store
+    if args.queue_action == "add":
+        entry = enqueue(
+            args.config,
+            store=store,
+            lane=args.lane,
+            memory_mib=args.memory,
+            disk_mib=args.disk,
+            start_by=args.start_by,
+            max_attempts=args.max_attempts,
+        )
+        print(f"job {entry.job_id} queued in {entry.lane}")
+    elif args.queue_action == "work":
+
+        def progress(event: dict[str, Any]) -> None:
+            state = event.get("state", event["event"])
+            print(f"job {event['job_id']} {state}", flush=True)
+
+        return work_queue(store=store, lane=args.lane, wait=args.wait, progress=progress)
+    elif args.queue_action == "status":
+        status = queue_status(store=store, finished=args.finished)
+        if args.json:
+            print(json.dumps(status.as_dict(), indent=2))
+        else:
+            for name, lane in (("interactive", status.interactive), ("batch", status.batch)):
+                print(
+                    f"{name} with {lane.limits.slots} slot(s) and "
+                    f"{lane.memory_reserved_mib:g}/{lane.limits.memory_mib:g} MiB reserved"
+                )
+                for queued in lane.entries:
+                    print(f"  {queued.job_id} {queued.state}. {queued.reason}")
+    elif args.queue_action == "limits":
+        changes = {
+            "interactive_slots": args.interactive_slots,
+            "interactive_memory": args.interactive_memory,
+            "batch_slots": args.batch_slots,
+            "batch_memory": args.batch_memory,
+        }
+        limits = (
+            set_queue_limits(store=store, **changes)
+            if any(value is not None for value in changes.values())
+            else queue_limits(store)
+        )
+        print(json.dumps(limits.as_dict(), indent=2))
+    else:
+        requeue(args.job_id, store=store, max_attempts=args.max_attempts)
+        print(f"job {args.job_id} released")
+    return 0
+
 
 def _print_status(status: JobStatus) -> None:
     finished = next((a for a in status.attempts if a.state == status.state), None)
@@ -165,6 +251,8 @@ def job_command(args: argparse.Namespace) -> int:
     from avk.cli_operator import print_governance
 
     store = args.store
+    if args.action == "queue":
+        return _queue_command(args)
     if args.action == "submit" and (args.governed or args.research):
         governed = submit_governed_job(
             args.config,

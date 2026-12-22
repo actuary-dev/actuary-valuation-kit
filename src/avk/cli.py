@@ -11,12 +11,14 @@ from avk.api import (
     check,
     compile,
     diagnose,
+    estimate_run,
     guarantee_cost,
     migrate_run_file,
     par_calibrate,
     par_sensitivities,
     replicate,
     run,
+    run_kernels,
     ul_compliance,
     ul_illustration,
     ul_residual_additions,
@@ -221,6 +223,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         compiler.add_argument(
             "--device", default="cpu", help="execution device (cpu only in this release)"
         )
+        compiler.add_argument(
+            "--run",
+            metavar="FILE",
+            help="the kernels this run file uses, instead of named products",
+        )
         depth = compiler.add_mutually_exclusive_group()
         depth.add_argument(
             "--explain", action="store_true", help="print passes, columns and manifests"
@@ -240,6 +247,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         _add_ul_arguments(commands)
         _add_config_arguments(commands)
         add_job_arguments(commands)
+        _add_schedule_arguments(commands)
+        _add_estimate_arguments(commands)
         add_operator_arguments(commands)
         add_analysis_arguments(commands)
         par = commands.add_parser("par", help="Investigate participating bonus supportability")
@@ -347,6 +356,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _ul_command(args)
         if args.command == "config":
             return _config_command(args)
+        if args.command == "estimate":
+            return _estimate_command(args)
+        if args.command == "schedule":
+            return _schedule_command(args)
         if args.command == "job":
             return job_command(args)
         if args.command in ("outputs", "compare", "trace", "report", "approvals"):
@@ -476,7 +489,14 @@ def main(argv: Sequence[str] | None = None) -> int:
                 label = "warning" if finding.severity == "warning" else "note"
                 print(f"  {label}: {finding.message}")
         elif args.command == "compile":
-            infos = compile(args.codes, device=args.device, explain=args.explain, listing=args.list)
+            if args.run is not None:
+                if args.codes or args.explain:
+                    raise AvkError("--run takes no product codes and no --explain.")
+                infos = run_kernels(args.run, build=not args.list)
+            else:
+                infos = compile(
+                    args.codes, device=args.device, explain=args.explain, listing=args.list
+                )
             for number, info in enumerate(infos):
                 if info.explanation is not None:
                     print(("\n" if number else "") + info.explanation, end="")
@@ -506,3 +526,111 @@ def main(argv: Sequence[str] | None = None) -> int:
     except AvkError as error:
         print(f"avk: {type(error).__name__}: {error}", file=sys.stderr)
         return 1
+
+
+def _add_estimate_arguments(commands: Any) -> None:
+    parser = commands.add_parser("estimate", help="Estimate a run's time from recorded runs")
+    parser.add_argument("config")
+    parser.add_argument(
+        "--history", nargs="+", required=True, help="folders that hold earlier run outputs"
+    )
+    parser.add_argument("--root")
+    parser.add_argument("--json", action="store_true")
+
+
+def _duration(seconds: float) -> str:
+    if seconds < 90:
+        return f"{seconds:.0f} s" if seconds >= 10 else f"{seconds:.1f} s"
+    return f"{seconds / 60:.0f} min" if seconds < 5400 else f"{seconds / 3600:.1f} h"
+
+
+def _estimate_command(args: argparse.Namespace) -> int:
+    import json
+    from dataclasses import asdict
+
+    found = estimate_run(args.config, history=args.history, root=args.root)
+    if args.json:
+        print(json.dumps(asdict(found), indent=2))
+        return 0
+    if found.seconds is not None and found.low is not None and found.high is not None:
+        print(
+            f"Run: about {_duration(found.seconds)}, "
+            f"between {_duration(found.low)} and {_duration(found.high)}"
+        )
+    if found.compiled:
+        print("Formulas: already compiled")
+    elif found.compile_seconds is not None:
+        print(f"Formulas: about {_duration(found.compile_seconds)} to compile first")
+    else:
+        print("Formulas: not compiled yet")
+    print(found.note)
+    return 0
+
+
+def _add_schedule_arguments(commands: Any) -> None:
+    group = commands.add_parser("schedule", help="Inspect and advance monthly jobs")
+    actions = group.add_subparsers(dest="action", required=True)
+    for action in ("status", "advance", "restate", "retry"):
+        parser = actions.add_parser(action)
+        parser.add_argument("file")
+        parser.add_argument("--store", required=True)
+        parser.add_argument("--period", required=action in ("restate", "retry"))
+        parser.add_argument("--at", help="ISO observation time")
+        parser.add_argument("--json", action="store_true")
+        if action == "restate":
+            parser.add_argument("--reason", required=True)
+
+
+def _schedule_command(args: argparse.Namespace) -> int:
+    import json
+    from datetime import datetime
+
+    from avk.runs.jobs import (
+        ScheduleStatus,
+        advance_schedule,
+        restate_period,
+        retry_period,
+        schedule_status,
+    )
+
+    try:
+        at = datetime.fromisoformat(args.at) if args.at else None
+    except ValueError:
+        raise AvkError("Expected an ISO time for --at.") from None
+    report: ScheduleStatus
+    if args.action in ("status", "advance"):
+        command = schedule_status if args.action == "status" else advance_schedule
+        report = command(args.file, store=args.store, period=args.period, at=at)
+    else:
+        if args.action == "restate":
+            item = restate_period(
+                args.file, args.period, store=args.store, reason=args.reason, at=at
+            )
+        else:
+            item = retry_period(args.file, args.period, store=args.store, at=at)
+        report = ScheduleStatus(
+            schedule_status(args.file, store=args.store, period=args.period, at=at).name, (item,)
+        )
+    if args.json:
+        print(json.dumps(report.as_dict(), indent=2))
+    else:
+        for row in report.periods:
+            print(
+                " ".join(
+                    x
+                    for x in (
+                        report.name,
+                        row.period,
+                        row.state,
+                        row.version,
+                        row.job_id,
+                        row.message,
+                    )
+                    if x
+                )
+            )
+            for feed in row.feeds:
+                print(f"  {feed.state}  {feed.message}")
+    return int(
+        any(p.state in {"late", "blocked", "invalid", "failed", "restated"} for p in report.periods)
+    )

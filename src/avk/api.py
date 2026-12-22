@@ -39,6 +39,8 @@ from avk.runs.compile import compile_products
 from avk.runs.config import RunConfig as RunConfig
 from avk.runs.config import load_run_config as load_run_config
 from avk.runs.context import RunResult as RunResult
+from avk.runs.estimates import RunEstimate as RunEstimate
+from avk.runs.estimates import estimate_run as estimate_run
 from avk.runs.guarantee_cost import GuaranteeCost as GuaranteeCost
 from avk.runs.guarantee_cost import guarantee_cost as guarantee_cost
 from avk.runs.jobs import AttemptStatus as AttemptStatus
@@ -47,8 +49,12 @@ from avk.runs.jobs import JobReplay as JobReplay
 from avk.runs.jobs import JobResult as JobResult
 from avk.runs.jobs import JobShards as JobShards
 from avk.runs.jobs import JobStatus as JobStatus
+from avk.runs.jobs import JobTable as JobTable
 from avk.runs.jobs import JobVerification as JobVerification
 from avk.runs.jobs import ShardStatus as ShardStatus
+from avk.runs.jobs import copy_table as copy_table
+from avk.runs.jobs import result_index as result_index
+from avk.runs.jobs import verify_table as verify_table
 from avk.runs.migrate import RunFileMigration as RunFileMigration
 from avk.runs.migrate import migrate_run_file as migrate_run_file
 from avk.runs.migrate import run_file_settings as run_file_settings
@@ -76,6 +82,7 @@ from avk.runs.pairing import PairCheck as PairCheck
 from avk.runs.pairing import pair_checks as pair_checks
 from avk.runs.par_calibration import par_calibrate as par_calibrate
 from avk.runs.par_sensitivities import par_sensitivities as par_sensitivities
+from avk.runs.readiness import run_kernels as run_kernels
 from avk.runs.registry import run as run_config
 from avk.runs.scenario_statistics import tvog as tvog
 from avk.runs.scenario_statistics import ul_tvog as ul_tvog
@@ -542,3 +549,26 @@ def combine_job(
 def finding_rules() -> Mapping[str, str]:
     """The stable diagnostic codes and their meanings."""
     return RULES
+period_status = _jobs.period_status
+schedule_status = _jobs.schedule_status
+advance_schedule = _jobs.advance_schedule
+restate_period = _jobs.restate_period
+retry_period = _jobs.retry_period
+
+
+Admission = _jobs.Admission
+LaneLimits = _jobs.LaneLimits
+QueueEntry = _jobs.QueueEntry
+QueueEntryStatus = _jobs.QueueEntryStatus
+QueueLaneStatus = _jobs.QueueLaneStatus
+QueueLanes = _jobs.QueueLanes
+QueueLimits = _jobs.QueueLimits
+QueueStatus = _jobs.QueueStatus
+admit = _jobs.admit
+enqueue = _jobs.enqueue
+enqueue_job = _jobs.enqueue_job
+queue_limits = _jobs.queue_limits
+queue_status = _jobs.queue_status
+requeue = _jobs.requeue
+set_queue_limits = _jobs.set_queue_limits
+work_queue = _jobs.work_queue

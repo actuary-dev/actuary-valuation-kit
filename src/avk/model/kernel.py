@@ -131,10 +131,14 @@ def _signature(tables: tuple[int, ...]) -> Any:
     return types.void(*head, *args, *accumulate, *rows)
 
 
+def _module_path(code: str, identity: str) -> Path:
+    return cache_root() / "kernels" / f"{code}-{identity[:16]}" / "kernel.py"
+
+
 def _module_file(code: str, identity: str, source: str) -> Path:
     """The generated module's file, written once; an existing file must hold this source."""
-    folder = cache_root() / "kernels" / f"{code}-{identity[:16]}"
-    path = folder / "kernel.py"
+    path = _module_path(code, identity)
+    folder = path.parent
     if not path.is_file():
         folder.mkdir(parents=True, exist_ok=True)
         temporary = folder / f".kernel.{os.getpid()}.tmp"
@@ -168,6 +172,43 @@ def _hits(function: Any) -> bool:
     return bool(sum(function.stats.cache_hits.values()) > 0)
 
 
+def _tables(layout: Layout) -> tuple[int, ...]:
+    """Dimensions of the driver's table arguments: one array per table, then one vector per
+    curve."""
+    return tuple(len(axes) for _, axes in layout.tables) + (1,) * len(layout.curves)
+
+
+def _use_cache() -> None:
+    config: Any = numba.config
+    if not config.CACHE_DIR:  # Numba was imported before Actuary Valuation Kit set its default
+        config.CACHE_DIR = str(numba_cache_dir())
+
+
+def is_compiled(emitted: Emitted) -> bool:
+    """Whether `compile_product` would load this kernel's driver rather than compile it.
+
+    True only if this process holds the driver, or the generated module is on disk with this
+    source and Numba's index for it names a saved driver with this signature, processor and
+    bytecode whose file is there. A module left by an interrupted build, a removed driver
+    file, a rewritten module and a cache copied from another processor all give False.
+    Nothing is compiled.
+    """
+    if emitted.identity in _LOADED:
+        return True
+    path = _module_path(emitted.ir.code, emitted.identity)
+    if not path.is_file() or path.read_text(encoding="utf-8") != emitted.source:
+        return False
+    _use_cache()
+    rows = _load(emitted.identity, path).run_rows
+    if not hasattr(rows, "compile"):  # NUMBA_DISABLE_JIT=1: there is nothing to compile
+        return True
+    # The lookup Numba makes before it compiles, without loading the driver.
+    cache = rows._cache
+    key = cache._index_key(_signature(_tables(emitted.layout)), rows.targetctx.codegen())
+    name = cache._cache_file._load_index().get(key)
+    return name is not None and Path(cache._cache_file._data_path(name)).is_file()
+
+
 def compile_product(
     definition: type[Product],
     *,
@@ -185,16 +226,12 @@ def compile_product(
     path = _module_file(ir.code, identity, emitted.source)
     hit = identity in _LOADED
     if not hit:
-        config: Any = numba.config
-        if not config.CACHE_DIR:  # Numba was imported before Actuary Valuation Kit set its default
-            config.CACHE_DIR = str(numba_cache_dir())
+        _use_cache()
         module = _load(identity, path)
         rows = module.run_rows
         if hasattr(rows, "compile"):  # absent under NUMBA_DISABLE_JIT=1
-            # One array per table of its dimension, then one vector per curve.
-            ndims = tuple(len(axes) for _, axes in layout.tables) + (1,) * len(layout.curves)
             try:
-                rows.compile(_signature(ndims))
+                rows.compile(_signature(_tables(layout)))
             except NumbaError as exc:
                 raise KernelBuildError(
                     f"{ir.code}: Numba cannot compile the kernel: {exc}"

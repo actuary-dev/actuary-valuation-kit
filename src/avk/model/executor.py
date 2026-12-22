@@ -269,7 +269,10 @@ def _pack(kernel: Kernel, inputs: KernelInputs) -> tuple[object, ...]:
     for j, name in enumerate(layout.scen_vars):
         scn[j] = inputs.scenarios[name]
     tables = tuple(np.array(inputs.tables[name].values, order="C") for name, _ in layout.tables)
-    curves = tuple(inputs.curves[name] for name, _ in layout.curves)
+    # Writable copies, like the tables: `KernelInputs` freezes its arrays, and Numba types a
+    # read-only array apart from the writable one the kernel was compiled for, so passing
+    # the frozen curves made every first run compile the whole kernel a second time.
+    curves = tuple(np.array(inputs.curves[name], order="C") for name, _ in layout.curves)
     return (fld, key, ist, prm, scn, *tables, *curves, inputs.months)
 
 

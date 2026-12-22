@@ -59,6 +59,7 @@ class JobFile(Record):
     engine_version: str
     run_file: str = Field(description="Absolute local path of the run file. Private.")
     run_file_sha256: str
+    frozen_sha256: str | None = Field(default=None, exclude_if=lambda value: value is None)
     root: str | None = Field(
         default=None, description="Base folder passed as 'root', if any. Private."
     )
@@ -92,6 +93,7 @@ class Claim(Record):
     host: str
     claimed_at: datetime
     token: str = Field(description="Random token distinguishing this claim.")
+    queue_reservation: int | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class Abandonment(Record):
@@ -118,6 +120,8 @@ class FileDigest(Record):
 class Column(Record):
     name: str
     type: str = Field(description="Arrow type of the typed result column.")
+    nulls: int | None = Field(default=None, description="Count of null values.")
+    nans: int | None = Field(default=None, description="Count of floating-point NaNs.")
 
 
 class ResultEntry(Record):
