@@ -214,5 +214,11 @@ finally {
         seconds = [Math]::Round($clock.Elapsed.TotalSeconds, 1); steps = $steps
     }
     [IO.File]::WriteAllText((Join-Path $ResultFolder 'result.json'), ($result | ConvertTo-Json -Depth 5))
+    if (-not $failed) {
+        # Half a gigabyte. After a failure both folders stay, to be looked at.
+        foreach ($folder in $setup, $profileFolder) {
+            Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
 }
 exit [int]$failed

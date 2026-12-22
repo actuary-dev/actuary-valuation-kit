@@ -40,7 +40,7 @@ The script follows a new user: install, start, demonstration book, check, two va
 way back and removal. It ends by comparing every file of the user's work before and after. The
 profile folders are redirected to a temporary folder, developer tools are taken off the path and
 proxies point nowhere. Start menu and registry entries are skipped. `result.json` holds the time of
-each step.
+each step. The installed files are deleted when every step passed and kept when one failed.
 
 This still shares the computer's Windows components. For a computer that never had a developer
 tool, put the zip, its `.sha256` file and `test-clean-machine.ps1` in one folder, set that folder in
