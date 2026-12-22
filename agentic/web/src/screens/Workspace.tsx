@@ -8,8 +8,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useApi, useApiQuery } from "@/api/provider";
 import type { AskRequest, EventKind, Plan, TaskResult, ThreadEvent, ThreadSummary, ThreadView } from "@/api/types";
 import { AuditReportView } from "@/components/Audit";
-import { Selection } from "@/components/Selection";
-import { answerPair } from "@/lib/selection";
+import { AnswerRuns, Selection } from "@/components/Selection";
 import { useDraft } from "@/lib/useDraft";
 import { AnswerText } from "@/components/Evidence";
 import { WaterfallView, readWaterfall } from "@/components/Waterfall";
@@ -229,8 +228,8 @@ function ThreadPanel({ view }: { view: ThreadView }) {
     <div className="thread-header">
       <div className="line"><span className="overline">Current thread</span><Status value={view.summary.status} /></div>
       <h2>{view.summary.question}</h2>
-      {view.answer?.extra?.selection ? <Selection {...answerPair(view.answer.extra.selection)}
-        latest={view.answer.extra.selection.source === "latest"} /> : view.selection &&
+      {view.answer?.extra?.selection ? <AnswerRuns selection={view.answer.extra.selection} /> :
+        view.selection &&
         <Selection product={view.selection.selection.product}
           opening={view.selection.opening} closing={view.selection.closing} />}
       <div className="line muted">

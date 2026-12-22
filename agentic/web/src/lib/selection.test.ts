@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import catalogue from "@/mocks/fixtures/catalogue.json";
 import { isValuation } from "./explorer";
-import { figureChoice, resolvePair, selectionPayload } from "./selection";
+import { answerPairs, figureChoice, resolvePair, selectionPayload } from "./selection";
 import type { BoundSelection, Run } from "@/api/types";
 
 const [opening, closing] = (catalogue.runs as Run[]).filter(isValuation)
@@ -43,4 +43,13 @@ it("uses the figure's pair in valuation order and refuses other figures", () => 
     .toEqual({ ...choice, measure: "ul.total_reserve", basis: "reserving" });
   expect(figureChoice(ids, [opening], product)).toBeUndefined();
   expect(figureChoice([...ids, "another"], [opening, closing], product)).toBeUndefined();
+});
+
+it("lists one pair per product when an answer used the latest pairs", () => {
+  const roles = (name: string) => ({ [`${name}:opening_valuation`]: `${name}-a`, [`${name}:closing_valuation`]: `${name}-b` });
+  const run_ids = { ...roles("TERM"), ...roles("UNIT_LINKED") };
+  const shown = answerPairs({ product: null, run_ids, dates: {}, digest: null, source: "latest" });
+  expect(shown.map((pair) => [pair.product, pair.opening?.run_id, pair.closing?.run_id])).toEqual([
+    ["TERM", "TERM-a", "TERM-b"], ["UNIT_LINKED", "UNIT_LINKED-a", "UNIT_LINKED-b"]]);
+  expect(answerPairs({ product: "TERM", run_ids, dates: {}, digest: "d", source: "request" })).toHaveLength(1);
 });

@@ -49,11 +49,16 @@ export function figureChoice(ids: string[], valuations: EngineRun[], product: st
   return { product: a.products[0], opening: opening.run_id, closing: closing.run_id, measure, basis };
 }
 
-export function answerPair(selection: AnswerSelection) {
-  const run = (role: string) => {
-    const key = `${selection.product}:${role}_valuation`;
-    const id = selection.run_ids[key];
-    return id ? { run_id: id, valuation_date: selection.dates[key] } : undefined;
-  };
-  return { product: selection.product, opening: run("opening"), closing: run("closing") };
+/** The valuations an answer used: one pair, or one per product when none was selected. */
+export function answerPairs(selection: AnswerSelection) {
+  const products = selection.product ? [selection.product] :
+    [...new Set(Object.keys(selection.run_ids).map((key) => key.split(":")[0]))];
+  return products.map((product) => {
+    const run = (role: string) => {
+      const key = `${product}:${role}_valuation`;
+      const id = selection.run_ids[key];
+      return id ? { run_id: id, valuation_date: selection.dates[key] } : undefined;
+    };
+    return { product, opening: run("opening"), closing: run("closing") };
+  });
 }

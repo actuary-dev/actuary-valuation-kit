@@ -22,7 +22,7 @@ from langgraph.types import interrupt
 from avk_agents.agents.context import NodeRun
 from avk_agents.agents.gateway import ToolCallFailed, ToolContext
 from avk_agents.agents.interrupts import answer, pending
-from avk_agents.agents.nodes.intake import scope_from
+from avk_agents.agents.nodes.intake import products_phrase, scope_from
 from avk_agents.agents.offline.planner import MAX_PRODUCTS
 from avk_agents.agents.runtime import AgentRuntime, BudgetExhausted
 from avk_agents.agents.selection import (
@@ -272,27 +272,29 @@ async def _verify(
 async def selection_holds(run: NodeRun, state: AnalysisState) -> bool:
     """Whether the compared valuations are still readable and unchanged, asked at release."""
     scope, bound = state.get("scope", {}), state.get("selection")
-    if bound:
-        selected, digest = bound.selection, bound.digest
-    else:
-        products, ids = scope.get("products", []), scope.get("run_ids", {})
-        found = scope.get("selection_digest")
-        if found is None or len(products) != 1:
-            return True
-        digest = found
-        selected = RunSelection(
-            kind="run_pair",
-            product=products[0],
-            opening_run_id=ids[f"{products[0]}:opening_valuation"],
-            closing_run_id=ids[f"{products[0]}:closing_valuation"],
-            workspace_id=state.get("workspace_id"),
-        )
-    return await _verify(run, run.tools(), selected, digest, counted=False) is not None
+    pairs = [(bound.selection, bound.digest)] if bound else []
+    if not bound:
+        ids = scope.get("run_ids", {})
+        for product, digest in scope.get("selection_digests", {}).items():
+            selected = RunSelection(
+                kind="run_pair",
+                product=product,
+                opening_run_id=ids[f"{product}:opening_valuation"],
+                closing_run_id=ids[f"{product}:closing_valuation"],
+                workspace_id=state.get("workspace_id"),
+            )
+            pairs.append((selected, digest))
+    ctx = run.tools()
+    for selected, digest in pairs:
+        if await _verify(run, ctx, selected, digest, counted=False) is None:
+            return False
+    return True
 
 
 def _clear_runs(scope: Scope) -> None:
     """Start the run roles again, keeping the notes already made about the question."""
     scope["run_ids"], scope["dates"], scope["cases"], scope["commits"] = {}, {}, {}, {}
+    scope["selection_digests"] = {}
     scope["notes"] = list(scope.get("notes", []))
 
 
@@ -488,8 +490,14 @@ async def scope_resolver(state: AnalysisState, runtime: Runtime[AgentRuntime]) -
                         bound = bind(selected, opening, closing, "clarified")
                         scope = Scope(**state.get("scope", {}))
                         _clear_runs(scope)
+                        others = [p for p in products if p != product]
+                        if others:
+                            scope["notes"].append(
+                                f"This answer covers {products_phrase((product,))} only. Ask a "
+                                f"separate question about {products_phrase(tuple(others))}."
+                            )
                         break
-                    scope["selection_digest"] = selection_digest(
+                    scope["selection_digests"][product] = selection_digest(
                         selected, identity(opening), identity(closing)
                     )
                 _record_pair(scope, product, role, opening, closing)

@@ -379,6 +379,7 @@ def _common(state: AnalysisState, run: NodeRun) -> dict[str, Any]:
     scope = state.get("scope", {})
     bound = state.get("selection")
     products = scope.get("products", [])
+    digests = scope.get("selection_digests", {})
     selection = {
         "product": bound.selection.product
         if bound
@@ -386,7 +387,11 @@ def _common(state: AnalysisState, run: NodeRun) -> dict[str, Any]:
         if len(products) == 1
         else None,
         "run_ids": scope.get("run_ids", {}),
-        "digest": bound.digest if bound else scope.get("selection_digest"),
+        "digest": bound.digest
+        if bound
+        else digests.get(products[0])
+        if len(products) == 1
+        else None,
         "source": bound.source if bound else "latest",
         "dates": scope.get("dates", {}),
     }

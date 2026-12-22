@@ -177,3 +177,42 @@ def test_old_checkpoint_resumes_without_selection(tmp_path: Path) -> None:
         assert set(result["scope"]["run_ids"].values()) == {OPEN, CLOSE}
 
     asyncio.run(resume())
+
+
+TWO_PRODUCTS = "Explain the unit-linked and term reserve movement using existing runs"
+
+
+def test_an_answer_about_two_products_claims_no_single_pair(tmp_path: Path) -> None:
+    rt = support.runtime(tmp_path, WorldGateway(DemoWorld()))
+    asyncio.run(support.ask(rt, TWO_PRODUCTS))
+    record = rt.ledger.answers("thread-1")[0].extra["selection"]
+    assert {key.split(":")[0] for key in record["run_ids"]} == {PRODUCT, "TERM"}
+    assert record["product"] is None and record["digest"] is None
+
+
+def test_choosing_one_product_pair_says_the_other_product_is_left_out(tmp_path: Path) -> None:
+    rt = support.runtime(tmp_path, WorldGateway(Book()))
+    result = asyncio.run(support.ask(rt, TWO_PRODUCTS))
+    scope = result.state["scope"]
+    assert scope["products"] == [PRODUCT]
+    assert any("term" in note.lower() and "separate" in note for note in scope["notes"])
+    assert "separate" in rt.ledger.answers("thread-1")[0].markdown
+
+
+def test_a_change_to_any_product_pair_withholds_the_answer(tmp_path: Path) -> None:
+    world = DemoWorld()
+    rt = support.runtime(tmp_path, WorldGateway(world))
+
+    def change_term(card: dict[str, Any]) -> dict[str, Any]:
+        if card["kind"] == "release_answer":
+            key = run_id("term-valuation-closing")
+            original = world.runs[key]
+            world.runs[key] = replace(
+                original, ref=original.ref.model_copy(update={"config_sha256": "e" * 64})
+            )
+        return support.approve_everything(card)
+
+    result = asyncio.run(support.ask(rt, TWO_PRODUCTS, decide=change_term, tags=("external",)))
+    assert any(card["kind"] == "release_answer" for card in result.interrupts)
+    assert result.state["status"] == "insufficient_evidence"
+    assert "What is known" not in rt.ledger.answers("thread-1")[0].markdown

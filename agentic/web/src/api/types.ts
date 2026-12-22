@@ -104,8 +104,8 @@ export type BoundSelection = {
   source: SelectionSource; digest: string;
 };
 export type AnswerSelection = {
-  product: string; run_ids: Record<string, string>; dates: Record<string, string>;
-  digest: string; source: SelectionSource | "latest";
+  product: string | null; run_ids: Record<string, string>; dates: Record<string, string>;
+  digest: string | null; source: SelectionSource | "latest";
 };
 export interface AskRequest {
   question: string; thread_id?: string | null; tags?: string[]; selection?: RunSelection | null;

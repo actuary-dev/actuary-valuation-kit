@@ -591,7 +591,9 @@ replaces the model factory.
   - The pair is checked again when the graph resolves the scope and before the answer is released.
     If a run changed or is no longer available, the answer is withheld with its figures.
   - The answer records the pair in `extra["selection"]`: product, run ids by role, dates, digest
-    and source (`request`, `thread`, `question`, `clarified` or `latest`).
+    and source (`request`, `thread`, `question`, `clarified` or `latest`). Product and digest are
+    null when the latest pairs of several products were used. A chosen pair covers one product, and
+    the answer says which products it leaves out.
   - Errors: 403 for a product outside the caller's access, 404 for a run that is missing or not
     visible, 409 for another workspace or a pair that no longer verifies, 422 for a pair that
     cannot be compared.

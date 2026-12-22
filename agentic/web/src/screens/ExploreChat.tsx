@@ -5,8 +5,7 @@ import { useApi } from "@/api/provider";
 import type { AskRequest, RunSelection, AnswerRecord, EvidenceItem, ThreadEvent, ThreadSummary, ThreadView } from "@/api/types";
 import { suggestions } from "@/api/walkthroughs";
 import { AuditReportView } from "@/components/Audit";
-import { Selection } from "@/components/Selection";
-import { answerPair } from "@/lib/selection";
+import { AnswerRuns } from "@/components/Selection";
 import { AnswerText } from "@/components/Evidence";
 import { Button, Chip, ErrorMessage, Panel, Select, Status, Waiting } from "@/components/ui";
 import { conversation, equivalentFigure, fields, phaseNames, releasedBridge, turnActivity } from "@/lib/explorer";
@@ -233,8 +232,7 @@ export function ExploreChat({ threads, thread, view, answers, form, active, onFi
         return <article className="explorer-turn" key={record.answer_id}
           ref={!live && index === history.length - 1 ? latest : undefined}>
           <p className="explorer-question">{record.question}</p>
-          {record.extra?.selection && <Selection {...answerPair(record.extra.selection)}
-            latest={record.extra.selection.source === "latest"} />}
+          {record.extra?.selection && <AnswerRuns selection={record.extra.selection} />}
           <Orchestration activity={trace} record={record} view={current ? view : undefined} />
           {record.status !== "answered" && <div className="line"><Status value={record.status} /></div>}
           <AnswerText record={record} evidence={evidence} onEvidence={(id, item) =>
