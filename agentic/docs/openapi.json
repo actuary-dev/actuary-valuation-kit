@@ -3434,6 +3434,18 @@
             ],
             "title": "Basis"
           },
+          "closing_fingerprint": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closing Fingerprint"
+          },
           "closing_run_id": {
             "pattern": "^run_[0-9a-f]{16}$",
             "title": "Closing Run Id",
@@ -3454,6 +3466,18 @@
               }
             ],
             "title": "Measure"
+          },
+          "opening_fingerprint": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opening Fingerprint"
           },
           "opening_run_id": {
             "pattern": "^run_[0-9a-f]{16}$",
@@ -4227,6 +4251,17 @@
                 "type": "null"
               }
             ]
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
           },
           "scope": {
             "additionalProperties": true,
@@ -5130,6 +5165,40 @@
     "/api/interrupts": {
       "get": {
         "operationId": "interrupts_api_interrupts_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-AVK-User",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Avk-User"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-AVK-Role",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Avk-Role"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -5144,6 +5213,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Interrupts"
@@ -6122,6 +6201,38 @@
               "title": "Thread Id",
               "type": "string"
             }
+          },
+          {
+            "in": "header",
+            "name": "X-AVK-User",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Avk-User"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-AVK-Role",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Avk-Role"
+            }
           }
         ],
         "responses": {
@@ -6170,6 +6281,38 @@
               "default": 0,
               "title": "After",
               "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-AVK-User",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Avk-User"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-AVK-Role",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Avk-Role"
             }
           }
         ],

@@ -7,7 +7,10 @@ from pathlib import Path
 from typing import Any
 
 from avk_agents.agents.fixtures.world import PRODUCT, DemoWorld, WorldGateway, run_id
-from avk_agents.schemas.tools import TemplateRef
+from avk_agents.agents.gateway import ToolCallFailed
+from avk_agents.agents.nodes.scope import _digest, read_runs, selection_holds
+from avk_agents.schemas.provenance import SavedRunRef
+from avk_agents.schemas.tools import TemplateRef, ToolError
 from tests.agents import support
 
 OPEN, CLOSE, NEW = (run_id(f"valuation-{side}") for side in ("opening", "closing", "new"))
@@ -216,3 +219,113 @@ def test_a_change_to_any_product_pair_withholds_the_answer(tmp_path: Path) -> No
     assert any(card["kind"] == "release_answer" for card in result.interrupts)
     assert result.state["status"] == "insufficient_evidence"
     assert "What is known" not in rt.ledger.answers("thread-1")[0].markdown
+
+
+def test_rework_change(tmp_path: Path) -> None:
+    world = DemoWorld()
+    rt = support.runtime(tmp_path, WorldGateway(world), max_audit_replans=0)
+
+    def decide(card: dict[str, Any]) -> dict[str, Any]:
+        if card["kind"] == "release_answer":
+            del world.runs[OPEN]
+            return {"decision": "return_for_rework", "user": support.REVIEWER}
+        return support.approve_everything(card)
+
+    result = asyncio.run(support.ask(rt, QUESTION, decide=decide, tags=("external",)))
+    assert result.status == "insufficient_evidence"
+    assert "What is known" not in result.state["markdown"]
+
+
+def test_capital_change(tmp_path: Path) -> None:
+    world = DemoWorld()
+    rt = support.runtime(tmp_path, WorldGateway(world))
+
+    def decide(card: dict[str, Any]) -> dict[str, Any]:
+        if card["kind"] == "release_answer":
+            del world.runs[run_id("capital-closing")]
+        return support.approve_everything(card)
+
+    result = asyncio.run(support.ask(rt, support.Q2, decide=decide, tags=("external",)))
+    assert any(c["kind"] == "release_answer" for c in result.interrupts)
+    assert result.status == "insufficient_evidence"
+
+
+def test_legacy_template(tmp_path: Path) -> None:
+    class Legacy(DemoWorld):
+        def list_templates(self, product: str) -> list[TemplateRef]:
+            return [
+                t.model_copy(update={"source_run_id": None})
+                for t in super().list_templates(product)
+            ]
+
+    result = asyncio.run(support.ask(support.runtime(tmp_path, WorldGateway(Legacy())), support.Q3))
+    assert not result.state["compute"]
+
+
+def test_second_product(tmp_path: Path) -> None:
+    class MoreTerm(DemoWorld):
+        def list_templates(self, product: str) -> list[TemplateRef]:
+            templates = super().list_templates(product)
+            if product == "TERM" and templates:
+                templates.append(templates[0].model_copy(update={"source_run_id": NEW}))
+            return templates
+
+    world = MoreTerm()
+    old = world.runs[run_id("term-valuation-closing")]
+    world.runs[NEW] = replace(
+        old, ref=old.ref.model_copy(update={"run_id": NEW, "valuation_date": date(2026, 6, 30)})
+    )
+    result = asyncio.run(support.ask(support.runtime(tmp_path, WorldGateway(world)), TWO_PRODUCTS))
+    assert len([c for c in result.interrupts if c["kind"] == "clarify_scope"]) == 1
+    assert result.state["scope"]["products"] == ["TERM"]
+
+
+def test_undersized_movement_has_no_headline(tmp_path: Path) -> None:
+    from avk_agents.schemas.tools import ToolError
+
+    class Restricted(DemoWorld):
+        def attribute_movement(self, *args: Any, **kwargs: Any) -> ToolError:
+            return ToolError(code="guardrail", message="Attribution is unavailable")
+
+    rt = support.runtime(tmp_path, WorldGateway(Restricted()))
+    result = asyncio.run(support.ask(rt, QUESTION))
+    assert not rt.ledger.items("thread-1")
+    assert not result.state["findings"] and not result.state["audit_facts"]
+    assert "What is known" not in result.state["markdown"]
+
+
+def test_a_saved_reference_is_verified_like_a_run() -> None:
+    saved = SavedRunRef(
+        run_id=run_id("saved"),
+        run_type="Valuation",
+        products=(PRODUCT,),
+        mode="valuation",
+        source="saved/demo",
+        reference="invented",
+        seed=1,
+        policies=20,
+        manifest_sha256="a" * 64,
+        files=(),
+        cases=(),
+    )
+
+    class Gateway:
+        listed = [saved.model_dump(mode="json")]
+
+        async def call(self, server: str, tool: str, arguments: dict[str, Any]) -> Any:
+            if tool == "list_runs":
+                return self.listed
+            raise ToolCallFailed(ToolError(code="not_found", message="unknown run"))
+
+    gateway: Any = Gateway()
+    scope: Any = {
+        "run_ids": {f"{PRODUCT}:closing_valuation": saved.run_id},
+        "run_digests": {saved.run_id: _digest(saved)},
+    }
+    assert asyncio.run(read_runs(gateway, [saved.run_id])) == {saved.run_id: saved}
+    assert asyncio.run(selection_holds(gateway, {"scope": scope}))
+    assert not asyncio.run(selection_holds(gateway, {"scope": scope | {"run_digests": {}}}))
+    gateway.listed = []
+    assert not asyncio.run(selection_holds(gateway, {"scope": scope}))
+    # An answer from the methodology alone rests on no run.
+    assert asyncio.run(selection_holds(gateway, {"scope": {"run_ids": {}}}))

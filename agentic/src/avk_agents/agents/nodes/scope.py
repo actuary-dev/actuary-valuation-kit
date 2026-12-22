@@ -13,14 +13,14 @@ is never taken for the closing valuation.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from typing import Any
 
 from langgraph.runtime import Runtime
 from langgraph.types import interrupt
 
 from avk_agents.agents.context import NodeRun
-from avk_agents.agents.gateway import ToolCallFailed, ToolContext
+from avk_agents.agents.gateway import ToolCallFailed, ToolContext, ToolGateway, validate
 from avk_agents.agents.interrupts import answer, pending
 from avk_agents.agents.nodes.intake import products_phrase, scope_from
 from avk_agents.agents.offline.planner import MAX_PRODUCTS
@@ -38,7 +38,7 @@ from avk_agents.agents.selection import (
 from avk_agents.agents.state import AnalysisState, Scope
 from avk_agents.agents.tools import DATA, ENGINE
 from avk_agents.schemas.plan import ApprovalRecord
-from avk_agents.schemas.provenance import RunRef, SavedRunRef
+from avk_agents.schemas.provenance import RunRef, SavedRunRef, canonical_json, sha256_hex
 from avk_agents.schemas.selection import BoundSelection, RunSelection
 from avk_agents.schemas.tools import TemplateRef
 
@@ -230,7 +230,7 @@ def clarify_runs(state: AnalysisState, runtime: Runtime[AgentRuntime]) -> dict[s
     key = next(
         (o["key"] for o in payload["interpretations"] if choice in (o["key"], o["label"])), ""
     )
-    if role == "valuation" and not key:
+    if role.split(":")[-1] == "valuation" and not key:
         a, b = value.get("opening_run_id"), value.get("closing_run_id")
         if all(isinstance(k, str) and RUN_ID.fullmatch(k) for k in (a, b)):
             key = f"{a}:{b}"
@@ -269,25 +269,97 @@ async def _verify(
     return a, b
 
 
-async def selection_holds(run: NodeRun, state: AnalysisState) -> bool:
-    """Whether the compared valuations are still readable and unchanged, asked at release."""
-    scope, bound = state.get("scope", {}), state.get("selection")
-    pairs = [(bound.selection, bound.digest)] if bound else []
-    if not bound:
-        ids = scope.get("run_ids", {})
-        for product, digest in scope.get("selection_digests", {}).items():
-            selected = RunSelection(
-                kind="run_pair",
-                product=product,
-                opening_run_id=ids[f"{product}:opening_valuation"],
-                closing_run_id=ids[f"{product}:closing_valuation"],
-                workspace_id=state.get("workspace_id"),
+def _digest(ref: AnyRun) -> str:
+    return sha256_hex(canonical_json(ref.model_dump(mode="json")))
+
+
+async def read_runs(gateway: ToolGateway, run_ids: Iterable[str]) -> dict[str, AnyRun] | None:
+    """The runs as the caller may read them now, or None when any is out of reach.
+
+    Nothing is recorded, so a thread can be checked each time it is read.
+    """
+    found: dict[str, AnyRun] = {}
+    other = set()
+    for run_id in sorted(set(run_ids)):
+        try:
+            ref = validate(
+                ENGINE, "get_run", await gateway.call(ENGINE, "get_run", {"run_id": run_id})
             )
-            pairs.append((selected, digest))
-    ctx = run.tools()
-    for selected, digest in pairs:
-        if await _verify(run, ctx, selected, digest, counted=False) is None:
-            return False
+        except ToolCallFailed:
+            other.add(run_id)
+            continue
+        if not isinstance(ref, RunRef) or ref.run_id != run_id or ref.status != "completed":
+            return None
+        found[run_id] = ref
+    if other:  # a saved reference result is listed by the data server only
+        arguments = {"kind": "saved_reference", "limit": 500}
+        try:
+            saved = validate(DATA, "list_runs", await gateway.call(DATA, "list_runs", arguments))
+        except ToolCallFailed:
+            return None
+        found |= {r.run_id: r for r in saved if isinstance(r, SavedRunRef) and r.run_id in other}
+        if not other <= found.keys():
+            return None
+    return found
+
+
+def state_runs(state: AnalysisState) -> set[str]:
+    """Every run the thread resolved or read evidence from."""
+    runs = set(state.get("scope", {}).get("run_ids", {}).values())
+    for item in (state.get("evidence") or {}).values():
+        runs.update(item.provenance.run_ids)
+    return runs
+
+
+async def selection_holds(gateway: ToolGateway, state: AnalysisState) -> bool:
+    """Whether every run behind the figures is still readable and is the one first resolved."""
+    scope, bound = state.get("scope", {}), state.get("selection")
+    ids = scope.get("run_ids", {})
+    expected = dict(scope.get("run_digests", {}))
+    for job in state.get("compute", {}).values():
+        for raw in job.completed_runs:
+            try:
+                ref = RunRef.model_validate(raw)
+            except ValueError:
+                return False
+            digest = _digest(ref)
+            if expected.setdefault(ref.run_id, digest) != digest:
+                return False
+    required = state_runs(state)
+    if not required <= expected.keys():
+        return False
+    current = await read_runs(gateway, required)
+    if current is None or any(_digest(ref) != expected[key] for key, ref in current.items()):
+        return False
+    try:
+        pairs = [(bound.selection, bound.digest)] if bound else []
+        if not bound:
+            for product, digest in scope.get("selection_digests", {}).items():
+                pairs.append(
+                    (
+                        RunSelection(
+                            kind="run_pair",
+                            product=product,
+                            opening_run_id=ids[f"{product}:opening_valuation"],
+                            closing_run_id=ids[f"{product}:closing_valuation"],
+                            workspace_id=state.get("workspace_id"),
+                        ),
+                        digest,
+                    )
+                )
+        for selected, digest in pairs:
+            a, b = current[selected.opening_run_id], current[selected.closing_run_id]
+            if not isinstance(a, RunRef) or not isinstance(b, RunRef):
+                return False
+            raw = await gateway.call(ENGINE, "list_templates", {"product": selected.product})
+            templates = validate(ENGINE, "list_templates", raw)
+            if (
+                invalid_pair(selected, a, b, official_ids(templates))
+                or selection_digest(selected, identity(a), identity(b)) != digest
+            ):
+                return False
+    except (ToolCallFailed, KeyError, ValueError):
+        return False
     return True
 
 
@@ -295,12 +367,14 @@ def _clear_runs(scope: Scope) -> None:
     """Start the run roles again, keeping the notes already made about the question."""
     scope["run_ids"], scope["dates"], scope["cases"], scope["commits"] = {}, {}, {}, {}
     scope["selection_digests"] = {}
+    scope["run_digests"] = {}
     scope["notes"] = list(scope.get("notes", []))
 
 
 def _record(scope: Scope, product: str, role: str, ref: AnyRun) -> None:
     key = f"{product}:{role}"
     scope["run_ids"][key] = ref.run_id
+    scope["run_digests"][ref.run_id] = _digest(ref)
     if role == "closing_capital":
         scope["run_ids"][f"{product}:capital"] = ref.run_id
     if role in ("sensitivities", "ifrs_rollforward"):
@@ -351,14 +425,14 @@ async def _selected_roles(
         found: list[RunRef] = []
         for name, anchor in targets:
             matches = matches_by_date(runs, anchor, run_type)
-            choice = state.get("run_choices", {}).get(name)
+            choice = state.get("run_choices", {}).get(f"{product}:{name}")
             chosen = next((r for r in matches if r.run_id == choice), None)
             if matches and not chosen and (len(matches) > 1 or choice is not None):
                 title = f"Which {name.replace('_', ' ')} run should be used?"
                 return _ask(
                     run,
                     state,
-                    name,
+                    f"{product}:{name}",
                     title,
                     [(r.run_id, f"{product} {r.valuation_date} {r.run_id[-8:]}") for r in matches],
                     bound,
@@ -423,7 +497,8 @@ async def scope_resolver(state: AnalysisState, runtime: Runtime[AgentRuntime]) -
             found = sorted({str(p) for r in runs for p in r.products if p in capabilities.products})
             products = list(found[:MAX_PRODUCTS])
         scope["products"] = products
-        for product in products:
+        ordered = sorted(products, key=lambda p: not any(k.startswith(f"{p}:") for k in choices))
+        for product in ordered:
             if bound:
                 break
             for run_type, role in needs:
@@ -455,7 +530,7 @@ async def scope_resolver(state: AnalysisState, runtime: Runtime[AgentRuntime]) -
                 if not pairs:
                     _record(scope, product, f"closing_{role}", dated[0])
                     continue
-                pick = choices.get(role)
+                pick = choices.get(f"{product}:{role}")
                 chosen = next(((a, b) for a, b in pairs if f"{a.run_id}:{b.run_id}" == pick), None)
                 if role == "valuation" or needs == (("StressCapital", "capital"),):
                     if chosen is None and (
@@ -472,7 +547,7 @@ async def scope_resolver(state: AnalysisState, runtime: Runtime[AgentRuntime]) -
                         return _ask(
                             run,
                             state,
-                            role,
+                            f"{product}:{role}",
                             f"Which {role} runs should be compared?",
                             options,
                             None,

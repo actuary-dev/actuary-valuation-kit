@@ -163,7 +163,7 @@ async def ask_async(
         for _ in range(max_decisions):
             if summary.status != "awaiting_human" or not yes:
                 break
-            view = await manager.view(summary.thread_id)
+            view = await manager.view(summary.thread_id, requester.role)
             if not view.pending:
                 break
             card = view.pending[0]
@@ -176,7 +176,7 @@ async def ask_async(
                 decider or requester,
             )
             summary = await manager.wait(summary.thread_id)
-        return await manager.view(summary.thread_id)
+        return await manager.view(summary.thread_id, requester.role)
     finally:
         await manager.close()
         await wiring.close()

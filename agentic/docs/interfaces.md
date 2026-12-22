@@ -557,6 +557,19 @@ FastAPI app `service.app:create_app(settings, *, transport, worker, static, tool
 | `GET /api/docs/search` | `q, scope, product` | `list[Passage]` |
 | `GET /` | | the built frontend (`service/static/index.html`) |
 
+Who sees the figures of a thread:
+
+- While a question runs, the thread shows its scope, plan and jobs. Events name their step, without
+  arguments, evidence or amounts.
+- While an answer waits for release, a reviewer sees the draft, the audit and the evidence, as long as
+  every run behind them is still readable and unchanged. Everyone else sees that a release is pending.
+- A finished answer is a fixed record. It is shown, with the evidence it cites, while both the reader
+  and the person who asked may still read every run it rests on. This also covers earlier answers of
+  the thread and answers copied from another workspace.
+- A withheld answer gives a general reason. It does not say which run is missing or whether it exists.
+- `RunSelection` accepts `opening_fingerprint` and `closing_fingerprint`. If a run no longer matches,
+  the question is refused with status 409.
+
 As built (WP8):
 
 **Tuning (WP13; plan §§8, 12, 14, 15).** `GET /api/tuning` returns a frozen, ordered

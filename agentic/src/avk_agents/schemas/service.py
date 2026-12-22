@@ -105,6 +105,7 @@ class JobView(Frozen):
 
 
 class ThreadView(Frozen):
+    reason: str | None = None
     selection: BoundSelection | None = None
     summary: ThreadSummary
     scope: dict[str, Any] = {}

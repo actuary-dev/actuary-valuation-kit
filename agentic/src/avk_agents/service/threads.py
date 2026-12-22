@@ -50,7 +50,7 @@ import json
 import logging
 import time
 import uuid
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Iterable, Mapping
 from contextlib import AbstractContextManager, nullcontext, suppress
 from datetime import UTC, datetime
 from typing import Any
@@ -60,10 +60,13 @@ from langgraph.types import Command
 
 from avk_agents.agents.graph import build_graph
 from avk_agents.agents.interrupts import is_hitl, pending_from, resume_for
+from avk_agents.agents.nodes.compute import REVIEWER_ROLES
+from avk_agents.agents.nodes.scope import read_runs, selection_holds, state_runs
 from avk_agents.agents.state import AnalysisState, ComputeRequest, initial_state
 from avk_agents.governance.entitlement import reading_as
 from avk_agents.governance.ledger_postgres import PostgresLedger
 from avk_agents.schemas.plan import AnswerRecord, ThreadStatus, Verdict
+from avk_agents.schemas.provenance import EvidenceItem
 from avk_agents.schemas.service import (
     AskRequest,
     JobView,
@@ -91,6 +94,31 @@ FINISHED: frozenset[str] = frozenset({"answered", "insufficient_evidence", "refu
 DECIDERS = {"requester": {"requester", "reviewer", "admin"}, "reviewer": {"reviewer", "admin"}}
 STREAM_POLL_SECONDS = 2.0  # a stream of another replica's thread re-reads at least this often
 SAFE_SHARE = 5 / 6  # of a lease, from the renewal's start: the window in which a replica writes
+PROGRESS_FIELDS = (  # what an event may say about its step before the figures are released
+    "agent",
+    "answer_id",
+    "attempt",
+    "budget",
+    "decision",
+    "elapsed_seconds",
+    "job_id",
+    "ok",
+    "parallel",
+    "phase",
+    "rejections",
+    "request_id",
+    "requires_approval_by",
+    "role",
+    "server",
+    "stage",
+    "state",
+    "status",
+    "task_id",
+    "tasks",
+    "tool",
+    "turn",
+    "verdict",
+)
 HANDOVER_SECONDS = 2.0  # how long ask or resume waits for a finishing runner's lease
 
 __all__ = ["ThreadError", "ThreadManager", "ThreadRecord", "ThreadStore", "job_views"]
@@ -371,11 +399,108 @@ class ThreadManager:
     def _emit(self, thread_id: str, kind: str, message: str, **payload: Any) -> None:
         self.runtime.log.emit(thread_id, kind, message, node="service", payload=payload)
 
-    def events(self, thread_id: str, after: int = 0) -> tuple[ThreadEvent, ...]:
-        self._record(thread_id)
-        return self.wiring.ledger.events(thread_id, after)
+    async def _readable(self, record: ThreadRecord, run_ids: Iterable[str]) -> bool:
+        """Whether the reader and the thread's owner may both still read every run."""
+        reader, owner = self.wiring.settings.principal, record.owner
+        if reader.legal_entities is not None and (
+            owner.legal_entities is None
+            or not set(owner.legal_entities) <= set(reader.legal_entities)
+        ):
+            return False
+        with acting_as(owner):
+            runs = await read_runs(self.wiring.gateway, run_ids)
+        self._record(record.thread_id)  # entitlement may have narrowed while reading
+        return runs is not None and all(
+            reader.may_see(product) for ref in runs.values() for product in ref.products
+        )
 
-    async def stream(self, thread_id: str, after: int = 0) -> AsyncIterator[ThreadEvent]:
+    async def answer_readable(self, answer: AnswerRecord) -> bool:
+        """Whether a stored answer may be shown: it is final, so only access is checked."""
+        try:
+            return await self._readable(self._record(answer.thread_id), answer_runs(answer))
+        except ThreadError:
+            return False
+
+    async def figures_allowed(
+        self, record: ThreadRecord, state: AnalysisState, role: str | None = None
+    ) -> bool:
+        """Whether this turn's figures may be shown to a reader with this role."""
+        if record.status == "awaiting_human":
+            # The reviewer needs the draft and its evidence in order to release them.
+            if (state.get("pending") or {}).get("kind") != "release_answer":
+                return False
+            if role not in REVIEWER_ROLES or not await self._readable(record, state_runs(state)):
+                return False
+            with acting_as(record.owner):
+                holds = await selection_holds(self.wiring.gateway, state)
+            return holds and self._record(record.thread_id) == record
+        if record.status not in ("answered", "insufficient_evidence") or state.get("withhold"):
+            return False
+        answer = self._answer(record.thread_id, state.get("answer_id"))
+        return (
+            answer is not None
+            and await self._readable(record, answer_runs(answer) | state_runs(state))
+            and self._record(record.thread_id) == record
+        )
+
+    async def visible_state(self, thread_id: str, role: str | None = None) -> AnalysisState | None:
+        """The thread's state when its figures may be shown, else None."""
+        record = self._record(thread_id)
+        snapshot = await self._snapshot(record)
+        state: AnalysisState = snapshot.values if snapshot is not None else {}
+        return state if await self.figures_allowed(record, state, role) else None
+
+    async def evidence(
+        self, thread_id: str, evidence_id: str, role: str | None = None
+    ) -> EvidenceItem | None:
+        """Evidence of the current turn, or behind an earlier answer, that may be shown."""
+        self._record(thread_id)
+        ledger = self.wiring.ledger
+        item = ledger.get(thread_id, evidence_id)
+        if item is None:
+            return None
+        state = await self.visible_state(thread_id, role)
+        if state is not None and evidence_id in (state.get("evidence") or {}):
+            return item
+        for answer in ledger.answers(thread_id):
+            behind, queue = set(), list(answer.evidence_ids)
+            while queue:
+                key = queue.pop()
+                if key not in behind and (source := ledger.get(thread_id, key)) is not None:
+                    behind.add(key)
+                    queue.extend(source.provenance.parents)
+            if evidence_id in behind and await self.answer_readable(answer):
+                return item
+        return None
+
+    @staticmethod
+    def _progress(event: ThreadEvent) -> ThreadEvent:
+        """The step an event reports, without its figures, arguments or evidence."""
+        kept = {key: event.payload[key] for key in PROGRESS_FIELDS if key in event.payload}
+        return event.model_copy(update={"payload": kept})
+
+    async def events(
+        self, thread_id: str, after: int = 0, role: str | None = None
+    ) -> tuple[ThreadEvent, ...]:
+        record = self._record(thread_id)
+        events = self.wiring.ledger.events(thread_id, after)
+        allowed = await self.visible_state(thread_id, role) is not None
+        allowed = allowed and record == self._record(thread_id)
+        return tuple(
+            e if allowed and e.seq > record.turn_after_seq else self._progress(e) for e in events
+        )
+
+    async def stream(
+        self, thread_id: str, after: int = 0, role: str | None = None
+    ) -> AsyncIterator[ThreadEvent]:
+        if self._record(thread_id).status not in ("running", "awaiting_human"):
+            for item in await self.events(thread_id, after, role):
+                yield item
+            return
+        async for item in self._live(thread_id, after):
+            yield self._progress(item)
+
+    async def _live(self, thread_id: str, after: int) -> AsyncIterator[ThreadEvent]:
         """Every event after `after`, then live ones; ends when the thread stops running."""
         self._record(thread_id)
         queue: asyncio.Queue[ThreadEvent] = asyncio.Queue()
@@ -762,24 +887,32 @@ class ThreadManager:
         snapshot = await self._snapshot(record)
         return [(found.id, found.value) for found in getattr(snapshot, "interrupts", ())]
 
-    async def pending(self, record: ThreadRecord) -> tuple[PendingInterrupt, ...]:
+    async def pending(
+        self, record: ThreadRecord, role: str | None = None
+    ) -> tuple[PendingInterrupt, ...]:
         if record.thread_id in self._tasks or (self.leases and record.status == "running"):
             return ()  # running here, or on another replica (its checkpoint is in flux)
         cards = []
         for key, value in await self._raw_interrupts(record):
             card = pending_from(value, thread_id=record.thread_id, interrupt_id=key)
             card = {**card, "interrupt_id": key, "created_at": record.updated_at}
+            if card["kind"] == "release_answer":
+                snapshot = await self._snapshot(record)
+                if not await self.figures_allowed(record, snapshot.values, role):
+                    card["payload"] = {
+                        "reason": "A reviewer sees the draft here while its runs can be verified."
+                    }
             cards.append(PendingInterrupt.model_validate(_jsonable(card)))
         return tuple(cards)
 
-    async def inbox(self) -> list[PendingInterrupt]:
+    async def inbox(self, role: str | None = None) -> list[PendingInterrupt]:
         cards: list[PendingInterrupt] = []
         for record in self.store.all():
             if record.status == "awaiting_human":
-                cards.extend(await self.pending(record))
+                cards.extend(await self.pending(record, role))
         return cards
 
-    async def view(self, thread_id: str) -> ThreadView:
+    async def view(self, thread_id: str, role: str | None = None) -> ThreadView:
         record = self._record(thread_id)
         snapshot = await self._snapshot(record)
         if self.leases:
@@ -794,6 +927,44 @@ class ThreadManager:
         ):
             # db copy brings over the released answer but does not copy its graph state.
             answer = self._answer(thread_id, None)
+        if not await self.figures_allowed(record, state, role):
+            ended = record.status in ("answered", "insufficient_evidence")
+            reason = (
+                "Figures could not be verified. Select the runs again."
+                if ended
+                else "Figures have not been released."
+            )
+            if answer is not None and record.status == "insufficient_evidence":
+                answer = answer.model_copy(
+                    update={
+                        "markdown": reason,
+                        "draft": None,
+                        "audit": None,
+                        "extra": {"reason": reason},
+                        "appendix": (),
+                        "evidence_ids": (),
+                        "citations": (),
+                        "approvals": (),
+                    }
+                )
+            elif record.status != "refused":  # a refusal states its reason and no figure
+                answer = None
+            view = ThreadView(
+                summary=record.summary(),
+                reason=None if record.status == "refused" else reason,
+                answer=answer,
+                pending=await self.pending(record, role),
+            )
+            if ended:
+                return view
+            return view.model_copy(  # the work so far, which holds no figure
+                update={
+                    "selection": state.get("selection", record.selection),
+                    "scope": dict(state.get("scope") or {}),
+                    "plan": state.get("plan"),
+                    "jobs": job_views(state.get("compute") or {}),
+                }
+            )
         return ThreadView(
             summary=record.summary(),
             selection=state.get("selection", record.selection),
@@ -810,8 +981,15 @@ class ThreadManager:
             draft=state.get("draft"),
             audit=state.get("audit"),
             answer=answer,
-            pending=await self.pending(record),
+            pending=await self.pending(record, role),
         )
+
+
+def answer_runs(answer: AnswerRecord) -> set[str]:
+    """The runs a stored answer cites or compared."""
+    runs = {run_id for row in answer.appendix for run_id in row.run_ids}
+    selected = (answer.extra.get("selection") or {}).get("run_ids") or {}
+    return runs | set(selected.values() if isinstance(selected, dict) else selected)
 
 
 def _jsonable(value: Any) -> Any:

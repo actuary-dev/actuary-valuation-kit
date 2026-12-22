@@ -18,11 +18,13 @@ from typing import Any
 from langgraph.runtime import Runtime
 
 from avk_agents.agents.context import NodeRun
+from avk_agents.agents.gateway import ToolCallFailed
 from avk_agents.agents.models import StructuredOutputError, system_and_user
-from avk_agents.agents.offline.planner import PlanningGap, plan_question
+from avk_agents.agents.offline.planner import PlanningGap, plan_question, reserve_measures
 from avk_agents.agents.prompts import system_prompt
 from avk_agents.agents.runtime import AgentRuntime, BudgetExhausted
 from avk_agents.agents.state import AnalysisState
+from avk_agents.agents.tools import DATA
 from avk_agents.schemas.engine import CapabilityMatrix
 from avk_agents.schemas.plan import Plan
 from avk_agents.semantic.registry import SemanticLayer
@@ -148,7 +150,7 @@ def validate(
     return errors
 
 
-def validate_plan(state: AnalysisState, runtime: Runtime[AgentRuntime]) -> dict[str, Any]:
+async def validate_plan(state: AnalysisState, runtime: Runtime[AgentRuntime]) -> dict[str, Any]:
     run = NodeRun(state, runtime, "validate_plan")
     rt = run.runtime
     plan = state.get("plan")
@@ -164,6 +166,40 @@ def validate_plan(state: AnalysisState, runtime: Runtime[AgentRuntime]) -> dict[
         max_compute_tasks=rt.settings.graph_int("max_compute_tasks", MAX_COMPUTE_TASKS),
     )
     if not errors:
+        # Check disclosure before a headline comparison can enter the ledger.
+        scope = state.get("scope", {})
+        basis = scope.get("measure_family", "reserving")
+        if scope.get("family") == "movement_driver" and basis in {"reserving", "be", "mc"}:
+            ctx = run.tools()
+            for product in scope["products"]:
+                opening_id = scope["run_ids"].get(f"{product}:opening_valuation")
+                closing_id = scope["run_ids"].get(f"{product}:closing_valuation")
+                measures = reserve_measures(run.runtime.semantic, product, basis)
+                if not opening_id or not closing_id or not measures:
+                    continue
+                try:
+                    await run.call(
+                        ctx,
+                        DATA,
+                        "attribute_movement",
+                        dict(
+                            run_a=opening_id,
+                            run_b=closing_id,
+                            measure=measures.headline,
+                            dimension="variant_id",
+                            top_n=10,
+                            min_cell=10,
+                        ),
+                    )
+                except BudgetExhausted:
+                    return run.update(
+                        status="insufficient_evidence", reason="Attribution is unavailable"
+                    )
+                except ToolCallFailed as failed:
+                    if failed.error.code == "guardrail":
+                        return run.update(
+                            status="insufficient_evidence", reason="Attribution is unavailable"
+                        )
         run.emit("plan", "plan validated", {"tasks": [task.id for task in plan.tasks]})
         return run.update(plan_rejections=0)
     rejections = state.get("plan_rejections", 0) + 1
