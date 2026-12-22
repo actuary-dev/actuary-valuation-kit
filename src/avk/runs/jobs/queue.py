@@ -7,7 +7,7 @@ import subprocess
 import threading
 from collections import defaultdict
 from collections.abc import Iterable, Iterator, Mapping
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -244,8 +244,7 @@ def _write_entry(
         request.model_dump()
         | dict(job_id=job.id, queued_at=now(), memory_mib=memory, disk_mib=disk)
     )
-    if not create_exclusive(_entry_path(job), entry):
-        raise JobError("The job already has a queue entry.")
+    write_atomic(_entry_path(job), entry)
     return entry
 
 
@@ -428,27 +427,39 @@ def _lease_held(path: Path) -> bool:
 @contextmanager
 def _reserve(job: Job, number: int, *, pid: int) -> Iterator[_Reservation]:
     path = _reservation_path(job, number)
-    heartbeat = path.with_suffix(".heartbeat")
+    heartbeat = path.with_suffix(".active")
     stale_after = job.file().stale_after
-    with locked(heartbeat), Heartbeat(heartbeat, min(5.0, stale_after / 4)):
-        reservation = _Reservation(
-            job_id=job.id, number=number, pid=pid, host=host(), reserved_at=now()
-        )
-        if not create_exclusive(path, reservation):
-            raise JobError("Another worker already made this reservation.")
-        yield reservation
+    if path.exists():
+        raise JobError("Another worker already made this reservation.")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        # Nothing waits for the lease. The system drops it when this process ends, so it still
+        # shows a worker that was suspended for longer than its heartbeat allows.
+        with (
+            locked(path.with_suffix(".lease")),
+            Heartbeat(heartbeat, min(5.0, stale_after / 4)),
+        ):
+            reservation = _Reservation(
+                job_id=job.id, number=number, pid=pid, host=host(), reserved_at=now()
+            )
+            write_atomic(path, reservation)
+            yield reservation
+    finally:
+        heartbeat.unlink(missing_ok=True)
 
 
 def _live(job: Job, reservation: _Reservation, stale_after: float, at: datetime) -> bool:
-    heartbeat = _reservation_path(job, reservation.number).with_suffix(".heartbeat")
+    path = _reservation_path(job, reservation.number)
+    # Older workers lock and touch one heartbeat file.
     if reservation.host == host():
-        # The OS releases the lock on process exit, even when the PID is already reused.
-        return pid_alive(reservation.pid) and _lease_held(heartbeat)
-    try:
-        age = at.timestamp() - heartbeat.stat().st_mtime
-    except FileNotFoundError:
-        age = (at - reservation.reserved_at).total_seconds()
-    return age <= stale_after
+        return pid_alive(reservation.pid) and any(
+            _lease_held(path.with_suffix(suffix)) for suffix in (".lease", ".heartbeat")
+        )
+    for suffix in (".active", ".heartbeat"):
+        with suppress(FileNotFoundError):
+            age = at.timestamp() - path.with_suffix(suffix).stat().st_mtime
+            return age <= stale_after
+    return False
 
 
 @dataclass(frozen=True)
@@ -508,11 +519,18 @@ def _inspect(entry: QueueEntry, job: Job, at: datetime) -> _QueuedJob:
 
 def _jobs(folder: Path, at: datetime) -> list[_QueuedJob]:
     queued = []
-    for entry in sorted(_records(folder / "entries", QueueEntry), key=_order):
-        job = Job(folder.parent, entry.job_id)
-        if job.file_path.is_file():
-            queued.append(_inspect(entry, job, at))
-    return queued
+    for path in (folder / "entries").glob("*.json"):
+        try:
+            entry = QueueEntry.model_validate_json(path.read_bytes())
+            if path.stem != entry.job_id:
+                continue
+            job = Job(folder.parent, entry.job_id)
+            if job.file_path.is_file():
+                queued.append(_inspect(entry, job, at))
+        except (JobError, OSError, UnicodeError, ValidationError):
+            # Leave damaged records in place for inspection.
+            continue
+    return sorted(queued, key=lambda item: _order(item.entry))
 
 
 def _past_deadline(entry: QueueEntry, at: datetime) -> bool:
@@ -721,7 +739,7 @@ def _expire(job: Job, at: datetime) -> JobStatus:
 def _resume_reserved(job: Job, number: str | None, progress: service.Progress) -> JobStatus:
     """Hand a worker reservation to its child under the same admission lock."""
     record = job.file()
-    with ExitStack() as execution:
+    with ExitStack() as lease:
         with locked(_folder(job.store) / ".lock"):
             current = job.status()
             if current.terminal:
@@ -735,7 +753,17 @@ def _resume_reserved(job: Job, number: str | None, progress: service.Progress) -
                 raise JobError("The queue reservation is missing.")
             at = now()
             item = _inspect(entry, job, at)
-            if item.last_reservation != reservation.number or not item.reserved or item.executing:
+            consumed = any(
+                claim.queue_reservation == reservation.number
+                for attempt in job.attempts()
+                if (claim := attempt.claim()) is not None
+            )
+            if (
+                item.last_reservation != reservation.number
+                or not item.reserved
+                or item.executing
+                or consumed
+            ):
                 raise JobError("The queue reservation is no longer available.")
             if not item.status.cancel_requested and item.late(at):
                 return _expire(job, at)
@@ -743,7 +771,8 @@ def _resume_reserved(job: Job, number: str | None, progress: service.Progress) -
             if isinstance(claimed, JobStatus):
                 return claimed
             attempt, verified = claimed
-            execution.enter_context(locked(attempt.folder / ".queue-live"))
+            # Held until the attempt ends, for the same reason as the reservation's lease.
+            lease.enter_context(locked(attempt.folder / ".queue-live"))
         return service._run_attempt(job, record, attempt, progress, verified)
 
 
