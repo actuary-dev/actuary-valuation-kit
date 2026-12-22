@@ -27,8 +27,8 @@ const base = "/api/packs/";
 const post = <T,>(path: string, body: unknown = {}) => request<T>(path, { method: "POST", body: JSON.stringify(body) });
 const errorText = (error: unknown) => error instanceof Error ? error.message : "Try that action again.";
 const when = (iso: string) => iso.slice(0, 16).replace("T", " ") + " UTC";
-const figures = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 6, signDisplay: "negative" });
-const figure = (value: number | string | null) => value == null ? "—" : typeof value === "string" ? value.slice(0, 16) + (value.length > 16 ? "…" : "") : figures.format(value);
+const figures = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 6 });
+const figure = (value: number | string | null) => value == null ? "—" : typeof value === "string" ? value.slice(0, 16) + (value.length > 16 ? "…" : "") : figures.format(value).replace(/^-0$/, "0");
 const plural = (count: number, one: string, many = one + "s") => `${count} ${count === 1 ? one : many}`;
 
 /** What needs a person first: blockers, then points to review. Information comes apart. */
