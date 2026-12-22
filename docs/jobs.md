@@ -194,3 +194,5 @@ staging folders for diagnosis, and snapshots stay with their custodian. Remove a
 deleting `jobs/<job_id>` once no worker runs it. The retention policy is not yet decided.
 
 For monthly deliveries and restatements, see [scheduled runs](scheduled-runs.md).
+
+For admission and local workers, see the [job queue](job-queue.md).

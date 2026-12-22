@@ -3,10 +3,8 @@
 import os
 import re
 import shutil
-import sys
-import time
 from collections.abc import Iterator
-from contextlib import contextmanager, nullcontext, suppress
+from contextlib import nullcontext, suppress
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -38,6 +36,7 @@ from avk.runs.jobs.store import (
     Job,
     JobError,
     create_exclusive,
+    locked,
     new_job_id,
     now,
     read,
@@ -129,28 +128,6 @@ class Work:
     job: Job
     records: Path
     binding: Binding
-
-
-@contextmanager
-def _writer(folder: Path) -> Iterator[None]:
-    """Serialize decisions across months so two new deliveries cannot both be first."""
-    folder.mkdir(parents=True, exist_ok=True)
-    with (folder / ".lock").open("a+b") as stream:
-        if sys.platform == "win32":
-            import msvcrt
-
-            stream.seek(0)
-            while True:
-                try:
-                    msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
-                    break
-                except PermissionError:
-                    time.sleep(0.05)
-        else:
-            import fcntl
-
-            fcntl.flock(stream, fcntl.LOCK_EX)
-        yield
 
 
 def _load(path: Path) -> Schedule:
@@ -646,7 +623,7 @@ def _report(
     results = []
     for close in closes:
         try:
-            with _writer(close.folder.parent) if action != "status" else nullcontext():
+            with locked(close.folder.parent / ".lock") if action != "status" else nullcontext():
                 item = _period(close, action, reason, governance)
             status = _work(item, progress) if isinstance(item, Work) else item
             results.append(status if action == "retry" else _with_changed_file(status))

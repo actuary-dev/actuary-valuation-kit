@@ -93,6 +93,7 @@ class Claim(Record):
     host: str
     claimed_at: datetime
     token: str = Field(description="Random token distinguishing this claim.")
+    queue_reservation: int | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class Abandonment(Record):

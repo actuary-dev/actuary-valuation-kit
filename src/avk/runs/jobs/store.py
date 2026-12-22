@@ -24,6 +24,7 @@ import sys
 import threading
 import time
 from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -141,6 +142,31 @@ def read[M: BaseModel](path: Path, model: type[M]) -> M | None:
                 ) from None
             time.sleep(0.05 * (attempt + 1))
     raise JobError(f"{path.parent.name}/{path.name}: cannot be read")
+
+
+@contextmanager
+def locked(path: Path, *, blocking: bool = True) -> Iterator[None]:
+    """Hold an exclusive file lock until the handle closes."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a+b") as stream:
+        if sys.platform == "win32":
+            import msvcrt
+
+            stream.seek(0)
+            while True:
+                try:
+                    msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except PermissionError as exc:
+                    if not blocking:
+                        raise BlockingIOError from exc
+                    time.sleep(0.05)
+        else:
+            import fcntl
+
+            mode = fcntl.LOCK_EX if blocking else fcntl.LOCK_EX | fcntl.LOCK_NB
+            fcntl.flock(stream, mode)
+        yield
 
 
 def pid_alive(pid: int) -> bool:
@@ -338,7 +364,9 @@ class Claimable:
     def attempt(self, attempt_id: str) -> Attempt:
         return Attempt(self, attempt_id)
 
-    def claim_next(self, pid: int, *, after: int | None = None) -> Attempt | None:
+    def claim_next(
+        self, pid: int, *, after: int | None = None, queue_reservation: int | None = None
+    ) -> Attempt | None:
         """Claim the next attempt number, or None if another worker claimed it first.
 
         With `after`, claim exactly attempt `after + 1`, so a claim based on a stale view of
@@ -355,6 +383,7 @@ class Claimable:
             host=host(),
             claimed_at=now(),
             token=secrets.token_hex(8),
+            queue_reservation=queue_reservation,
         )
         if not create_exclusive(attempt.claim_path, claim):
             return None

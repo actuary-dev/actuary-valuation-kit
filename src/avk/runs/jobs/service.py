@@ -399,6 +399,16 @@ def _commit_cancel(job: Job, record: JobFile) -> None:
 def work(job: Job, progress: Progress = None) -> JobStatus:
     """Run the job's next attempt, after marking a dead attempt abandoned."""
     record = job.file()
+    claimed = _claim(job, record)
+    if isinstance(claimed, JobStatus):
+        return claimed
+    attempt, verified = claimed
+    return _run_attempt(job, record, attempt, progress, verified)
+
+
+def _claim(
+    job: Job, record: JobFile, *, reservation: int | None = None
+) -> JobStatus | tuple[Attempt, dict[Path, tuple[str, int, int]] | None]:
     while True:
         publish(job)
         current = job.status()
@@ -426,17 +436,20 @@ def work(job: Job, progress: Progress = None) -> JobStatus:
             from avk.runs.jobs.schedule import verify_frozen
 
             verify_frozen(Path(record.run_file).parent, record.frozen_sha256)
-            attempt = job.claim_next(os.getpid(), after=len(current.attempts))
+        if record.frozen_sha256 or reservation is not None:
+            attempt = job.claim_next(
+                os.getpid(), after=len(current.attempts), queue_reservation=reservation
+            )
         else:
             attempt = job.claim_next(os.getpid())
         if attempt is None:
             continue  # another worker claimed it; the next pass reports that
         job.log(f"attempt {attempt.id} claimed by process {os.getpid()}")
-        return _run_attempt(job, record, attempt, progress, verified)
+        return attempt, verified
 
 
-def _spawn(job: Job) -> None:
-    command = [
+def _command(job: Job) -> list[str]:
+    return [
         sys.executable,
         "-c",
         "from avk.cli import main; raise SystemExit(main())",
@@ -446,14 +459,26 @@ def _spawn(job: Job) -> None:
         "--store",
         str(job.store),
     ]
+
+
+def _spawn_options() -> dict[str, Any]:
     options: dict[str, Any] = {}
     if sys.platform == "win32":
         options["creationflags"] = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
     else:
         options["start_new_session"] = True
+    return options
+
+
+def _spawn(job: Job) -> None:
     with (job.folder / "worker.log").open("ab") as log:
         subprocess.Popen(
-            command, stdin=subprocess.DEVNULL, stdout=log, stderr=log, close_fds=True, **options
+            _command(job),
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=log,
+            close_fds=True,
+            **_spawn_options(),
         )
 
 
@@ -545,6 +570,11 @@ def resume(
 ) -> JobStatus:
     """Run the next attempt here, or in a background process with `detach`."""
     job = _job(job_id, store)
+    reservation = os.environ.get("AVK_QUEUE_RESERVATION")
+    if reservation or (job.store / "queue" / "entries" / f"{job.id}.json").exists():
+        from avk.runs.jobs.queue import _resume_reserved
+
+        return _resume_reserved(job, reservation, progress)
     if detach:
         publish(job)
         current = job.status()

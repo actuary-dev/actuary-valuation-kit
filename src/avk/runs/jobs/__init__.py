@@ -3,6 +3,24 @@
 See `docs/jobs.md` for the store layout, the attempt protocol and the manifest.
 """
 
+from avk.runs.jobs.queue import (
+    Admission,
+    LaneLimits,
+    QueueEntry,
+    QueueEntryStatus,
+    QueueLanes,
+    QueueLaneStatus,
+    QueueLimits,
+    QueueStatus,
+    admit,
+    enqueue,
+    enqueue_job,
+    queue_limits,
+    queue_status,
+    requeue,
+    set_queue_limits,
+    work_queue,
+)
 from avk.runs.jobs.records import Manifest
 from avk.runs.jobs.schedule import (
     PeriodStatus,
@@ -38,6 +56,22 @@ restate_period = restate
 retry_period = retry
 
 __all__ = [
+    "Admission",
+    "LaneLimits",
+    "QueueEntry",
+    "QueueEntryStatus",
+    "QueueLaneStatus",
+    "QueueLanes",
+    "QueueLimits",
+    "QueueStatus",
+    "admit",
+    "enqueue",
+    "enqueue_job",
+    "queue_limits",
+    "queue_status",
+    "requeue",
+    "set_queue_limits",
+    "work_queue",
     "PeriodStatus",
     "ScheduleStatus",
     "advance",

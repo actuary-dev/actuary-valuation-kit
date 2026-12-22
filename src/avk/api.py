@@ -529,3 +529,21 @@ schedule_status = _jobs.schedule_status
 advance_schedule = _jobs.advance_schedule
 restate_period = _jobs.restate_period
 retry_period = _jobs.retry_period
+
+
+Admission = _jobs.Admission
+LaneLimits = _jobs.LaneLimits
+QueueEntry = _jobs.QueueEntry
+QueueEntryStatus = _jobs.QueueEntryStatus
+QueueLaneStatus = _jobs.QueueLaneStatus
+QueueLanes = _jobs.QueueLanes
+QueueLimits = _jobs.QueueLimits
+QueueStatus = _jobs.QueueStatus
+admit = _jobs.admit
+enqueue = _jobs.enqueue
+enqueue_job = _jobs.enqueue_job
+queue_limits = _jobs.queue_limits
+queue_status = _jobs.queue_status
+requeue = _jobs.requeue
+set_queue_limits = _jobs.set_queue_limits
+work_queue = _jobs.work_queue
