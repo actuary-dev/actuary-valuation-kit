@@ -22,7 +22,7 @@ from avk.model.executor import OutputRequest, Projection, project
 from avk.model.kernel import Kernel
 from avk.products.registry import ProductFactory
 from avk.runs.batching import batch_size
-from avk.runs.cases import case_parameters
+from avk.runs.cases import Case, case_parameters, case_report
 from avk.runs.check import CheckReport, check, run_factory
 from avk.runs.compile import product_kernel
 from avk.runs.config import RunConfig
@@ -110,6 +110,19 @@ def product_cases(
     named = {item.name: item for item in report.cases}
     if case is not None and case not in named:
         raise ConfigError(f"{purpose}: no case {case!r} in the run file; it has {list(named)}")
+    result: dict[str, tuple[ProductCase, ...]] = {}
+    for code, base in base_product_cases(report, purpose=purpose).items():
+        sides: tuple[ProductCase, ...] = (base,)
+        if case is not None:
+            changed = report.case_reports[case]
+            inputs = changed.products[code] if changed.products else changed
+            sides = (base, project_case(base, named[case], inputs=inputs))
+        result[code] = sides
+    return result
+
+
+def base_product_cases(report: CheckReport, *, purpose: str) -> dict[str, ProductCase]:
+    """Compile the base side for each product in a checked single-path run."""
     products = report.products or {report.config.products_to_run[0]: report}
     result = {}
     for code, base in products.items():
@@ -121,26 +134,30 @@ def product_cases(
             )
         factory = run_factory(base.config)
         kernel = product_kernel(factory.definition(), device=base.config.device)
-        sides = [ProductCase(BASE, factory, base, kernel, valuation_run_parameters(base.config))]
-        if case is not None:
-            changed = report.case_reports[case]
-            inputs = changed.products[code] if changed.products else changed
-            shocks = case_parameters(
-                named[case],
-                inputs.config.projection_term * 12,
-                dynamic_lapse=inputs.config.dynamic_lapse,
-            )
-            sides.append(
-                ProductCase(
-                    case,
-                    factory,
-                    inputs,
-                    kernel,
-                    valuation_run_parameters(inputs.config, shocks),
-                )
-            )
-        result[code] = tuple(sides)
+        result[code] = ProductCase(
+            BASE, factory, base, kernel, valuation_run_parameters(base.config)
+        )
     return result
+
+
+def project_case(
+    base: ProductCase, case: Case, *, inputs: CheckReport | None = None
+) -> ProductCase:
+    """Build a case side, using checked inputs when the case has resolved overrides."""
+    if inputs is None:
+        if case.overrides:
+            raise ConfigError(f"{case.name}: case overrides require resolved inputs")
+        inputs = case_report(base.report, case)
+    shocks = case_parameters(
+        case, inputs.config.projection_term * 12, dynamic_lapse=inputs.config.dynamic_lapse
+    )
+    return ProductCase(
+        case.name,
+        base.factory,
+        inputs,
+        base.kernel,
+        valuation_run_parameters(inputs.config, shocks),
+    )
 
 
 def output_folder(

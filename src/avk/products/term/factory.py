@@ -22,6 +22,7 @@ from avk.model.data import Table
 from avk.model.manifest import table_bindings
 from avk.outputs.schema import CALENDAR, POLICY, STEP, OutputSchema
 from avk.products.registry import ProductFactory
+from avk.products.shock_scope import ShockChannel
 from avk.products.term.bindings import IFRS_SCHEDULES, INITIAL, RENEWAL, SEX
 from avk.products.term.formulas import IfrsTerm, Term
 from avk.products.term.output_columns import (
@@ -65,6 +66,27 @@ SCENARIOS = (
 
 
 class TermFactory(ProductFactory):
+    shock_channels = {
+        "mortality": (
+            ShockChannel(
+                "direct",
+                "mortality_rate",
+                "sum_assured",
+                "lives_begin",
+                ("deaths", "death_benefits"),
+            ),
+            ShockChannel(
+                "ceded",
+                "reins_mortality_rate",
+                "reins_sum_assured",
+                "lives_begin",
+                ("reins_premiums",),
+            ),
+        ),
+        # Lapse exposure is sum assured per policy.
+        "lapse": (ShockChannel("direct", "lapse_rate", "sum_assured", "lives_begin", ("lapses",)),),
+    }
+
     code = "TERM"
     policy_table = "policies_term"
     definition_class = Term

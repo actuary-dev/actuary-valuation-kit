@@ -147,7 +147,7 @@ def _divide(numerator: float, denominator: float) -> float:
         return float(np.float64(numerator) / np.float64(denominator))
 
 
-def _measures(side: ProductCase, wanted: Sequence[str] | None) -> tuple[Measure, ...]:
+def product_measures(side: ProductCase, wanted: Sequence[str] | None) -> tuple[Measure, ...]:
     """The measures asked for (default: the product's case impact measures it writes)."""
     factory = side.factory
     schema = factory.valuation_output_schema(side.config.run_type, side.points.frame)
@@ -180,7 +180,7 @@ def _side_names(part: str, sides: int) -> tuple[str, ...]:
     return (part,) if sides == 1 else (f"{part}__base", f"{part}__case")
 
 
-def _write(
+def write_contributions(
     sides: tuple[ProductCase, ...], measures: tuple[Measure, ...], step: int, path: Path
 ) -> list[Array]:
     """Stream every policy's values to `path`; return each side's totals by kernel column."""
@@ -233,7 +233,7 @@ def _write(
     return [total[0, :, step] for total in totals]
 
 
-def _published(folder: Path, code: str, case: str, step: int) -> dict[str, float]:
+def published_figures(folder: Path, code: str, case: str, step: int) -> dict[str, float]:
     """The step's row of a finished run's aggregate file."""
     where = folder if case == BASE else folder / case
     path = where / f"{file_name(code, case, 'aggregate_output')}.csv"
@@ -284,7 +284,9 @@ def reconcile(
     """Add the written policies up again and set them beside each headline."""
     rows = []
     for index, side in enumerate(sides):
-        figures = None if published is None else _published(published, side.code, side.case, step)
+        figures = (
+            None if published is None else published_figures(published, side.code, side.case, step)
+        )
         for item in measures:
             names = [_side_names(part, len(sides))[index] for part in item.parts]
             found = [column_total(path, name) for name in names]
@@ -364,12 +366,12 @@ def policy_contributions(
         chosen = sides[0].factory.case_impact_step if step is None else step
         if not 0 <= chosen < sides[0].months:
             raise ConfigError(f"{PURPOSE}: step {chosen} is outside 0 to {sides[0].months - 1}")
-        wanted = _measures(sides[0], measures)
+        wanted = product_measures(sides[0], measures)
         path = folder / f"{file_name(code, sides[-1].case, 'contributions')}.parquet"
         partial = path.with_name(f".{path.name}.partial")
         try:
             folder.mkdir(parents=True, exist_ok=True)
-            totals = _write(sides, wanted, chosen, partial)
+            totals = write_contributions(sides, wanted, chosen, partial)
             labels = tuple(dict.fromkeys(label for item in wanted for label in item.labels))
             named = [dict(zip(labels, map(float, total), strict=True)) for total in totals]
             rows += reconcile(

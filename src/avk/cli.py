@@ -344,7 +344,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return job_command(args)
         if args.command in ("outputs", "compare", "trace", "report", "approvals"):
             return operator_command(args)
-        if args.command == "contributions":
+        if args.command in ("contributions", "shock-scope"):
             return analysis_command(args)
         if args.command == "demo":
             print(

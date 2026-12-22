@@ -73,6 +73,8 @@ No timing measurement is required for installation.
   assumption sets and run the operator app; the [output dictionary](docs/reference/output-dictionary.md).
 - [Policy contributions](docs/contributions.md): tie a headline figure, and its change
   under a case, to the policies that make it up.
+- [Shock scope](docs/shock-scope.md): how much of the book each case shock reaches, on the
+  direct and the ceded side.
 - [Excel replica workbooks](docs/excel-replica.md): recalculate a policy testbed's projection
   in Excel formulas generated from AVK's own, for audit and validation.
 - [Valuation Studio](docs/studio.md): a local web front end to set up, run, compare and audit
