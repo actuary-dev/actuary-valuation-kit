@@ -36,9 +36,10 @@ SCHEMA = {
     "Effect_Shocked": pl.Float64,
     "Effect_Change": pl.Float64,
 }
+MONTH = "policy_month"  # positive once cover has started
 OVERRIDES = "Case overrides are outside this report. Each shock is applied to the base inputs."
 DEFINITIONS = {
-    "Policies": "Policies with positive base exposure times opening lives in the shock window.",
+    "Policies": "Policies on cover with positive base exposure times opening lives in the window.",
     "Affected_Policies": "Eligible policies whose rate differs in at least one eligible month.",
     "Amount_At_Risk_Years": "Base exposure times base opening lives, summed and divided by 12.",
     "Affected_Amount_At_Risk_Years": "Amount at risk years in eligible months with a rate change.",
@@ -69,6 +70,7 @@ class _Reach:
         self.amount = OrderedSum()
         self.affected_amount = OrderedSum()
         self.effects = {effect: (OrderedSum(), OrderedSum()) for effect in channel.effects}
+        self.undefined = dict.fromkeys(channel.effects, 0)
 
     def add(
         self,
@@ -86,6 +88,8 @@ class _Reach:
         self.amount.add(np.where(eligible, weight, 0.0).sum(axis=1) / 12)
         self.affected_amount.add(np.where(affected, weight, 0.0).sum(axis=1) / 12)
         for effect, values in effects.items():
+            missing = eligible & (np.isnan(values[0]) | np.isnan(values[1]))
+            self.undefined[effect] += int(missing.any(axis=1).sum())
             for total, value in zip(self.effects[effect], values, strict=True):
                 total.add(np.where(eligible, value, 0.0).sum(axis=1))
 
@@ -123,12 +127,13 @@ def _different(before: Array, after: Array) -> Mask:
 
 def _channel_rows(
     base: ProductCase, changed: ProductCase, shock: Shock, channels: tuple[ShockChannel, ...]
-) -> tuple[list[tuple[object, ...]], bool]:
+) -> tuple[list[tuple[object, ...]], bool, dict[str, int]]:
     names = dict.fromkeys(
         name
         for channel in channels
         for name in (channel.rate, channel.exposure, channel.lives, *channel.effects)
     )
+    names[MONTH] = None
     request = OutputRequest(grids=tuple(base.label(name, "be") for name in names))
     covered = _window(shock, base.months)
     groups = [
@@ -144,7 +149,7 @@ def _channel_rows(
         reached: dict[str, Mask] = {}
         for channel, sources in zip(channels, groups, strict=True):
             weight = grids[channel.exposure][0] * grids[channel.lives][0]
-            eligible = (weight > 0) & covered
+            eligible = (weight > 0) & covered & (grids[MONTH][0] > 0)
             affected = eligible & _different(*grids[channel.rate])
             if channel.side in reached:
                 reached[channel.side] |= affected
@@ -166,7 +171,12 @@ def _channel_rows(
         if reach.source_policies or len(sources) == 1
         for row in reach.rows(channel.side, source)
     ]
-    return rows, sides_differ
+    undefined: dict[str, int] = {}
+    for sources in groups:
+        for reach in sources.values():
+            for effect, count in reach.undefined.items():
+                undefined[effect] = undefined.get(effect, 0) + count
+    return rows, sides_differ, {effect: count for effect, count in undefined.items() if count}
 
 
 def _headline(measure: Measure, columns: dict[str, Array]) -> Array:
@@ -199,13 +209,22 @@ def _isolated(case: Case) -> Iterator[tuple[str, Shock | None, Case]]:
         yield "mass_lapse", None, Case(case.name, {}, mass_lapse=case.mass_lapse)
 
 
-def _warnings(rows: pl.DataFrame, label: str, differs: bool) -> Iterator[str]:
+def _warnings(
+    rows: pl.DataFrame, label: str, differs: bool, undefined: dict[str, int]
+) -> Iterator[str]:
+    for effect, count in undefined.items():
+        yield (
+            f"{label}: {effect} is undefined for {count} policies, before or after the shock. "
+            "The totals count them as zero."
+        )
     for side in ("direct", "ceded"):
         exposed = rows.filter((pl.col("Side") == side) & (pl.col("Policies") > 0))
         if exposed.is_empty() or exposed["Affected_Policies"].max() != 0:
             continue
         flat = exposed.filter(pl.col("Rate_Source") == "flat")
-        message = f"{label} leaves the {side} side unaffected despite exposure."
+        message = f"{label} moves no {side} rate despite exposure."
+        if exposed["Effect_Change"].fill_null(0.0).abs().max():
+            message += " Its cashflows change only with the lives that reach later months."
         if not flat.is_empty():
             count = int(flat["Policies"][0])
             message += f" There are {count} exposed policies on flat rates."
@@ -245,15 +264,15 @@ def shock_scope(
                 changed = project_case(base, isolated)
                 channels = base.factory.shock_channels.get(name, ())
                 if shock is not None and channels:
-                    entries, differs = _channel_rows(base, changed, shock, channels)
+                    entries, differs, undefined = _channel_rows(base, changed, shock, channels)
                 else:
-                    entries, differs = [_headline_row(base, changed)], False
+                    entries, differs, undefined = [_headline_row(base, changed)], False, {}
                 table = pl.DataFrame(
                     [(code, item.name, name, *row) for row in entries], schema=SCHEMA, orient="row"
                 )
                 tables.append(table)
                 affected |= bool(table["Affected_Policies"].max())
-                warnings.extend(_warnings(table, f"{code} {label}", differs))
+                warnings.extend(_warnings(table, f"{code} {label}", differs, undefined))
             if shock is not None and all(
                 window.additive == 0 and window.multiplicative == 1
                 for window in shock.windows or (shock,)

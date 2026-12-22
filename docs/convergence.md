@@ -76,15 +76,17 @@ value on a positive-weight path leaves that measure's affected estimates blank.
   the tail. Compute the standard error as for the mean, using the path
   influence values `q + max(x - q, 0) / (1 - a)`, where `q = P_a`.
   For `--tail lower`, apply the upper-tail calculation to the negated values
-  and reverse the sign of the estimate. At level zero CTE is the mean. When no
-  path lies beyond `q`, the tail is a single value and the error is blank.
+  and reverse the sign of the estimate. At level zero CTE is the mean. The
+  error is blank when fewer than two units lie beyond `q`, because a tail of one
+  draw says nothing about its own spread. A tail of a few units still gives a
+  rough error only: read `Tail_Units` beside it.
 
 For Mean and CTE, the bounds are the estimate plus or minus `z` times the
 standard error. The two-sided normal critical value `z` comes from
 `--confidence` (0.95 by default). These large-sample intervals are approximate,
 particularly with few units, a sparse tail or many tied values. The rows are
 pointwise intervals for their individual statistics and prefixes. The 16-path
-demo is small enough that some percentile bounds will be blank.
+demo is small enough that some percentile and tail intervals will be blank.
 
 ## Read efficiency and identity
 

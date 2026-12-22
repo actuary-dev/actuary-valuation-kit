@@ -215,3 +215,40 @@ def test_scope_is_bitwise_stable(tmp_path):
         numba.set_num_threads(before)
     assert first.rows.write_csv() == second.rows.write_csv()
     assert first.warnings == second.warnings
+
+
+def test_months_before_cover_starts_are_not_exposed(term):
+    """Cover from March 2026 is not at risk in January, the first month after the valuation."""
+    policies = term.parent / "policies.csv"
+    start = pl.lit("2026-03-01").alias("Policy Start Date")
+    pl.read_csv(policies).with_columns(start).write_csv(policies)
+    shock = {"Multiplicative": 1.5, "Start_Month": 1, "End_Month": 1}
+    config = settings(term, "january.json", Cases=[{"Name": "jan", "Shocks": {"mortality": shock}}])
+    for row in shock_scope(config).rows.iter_rows(named=True):
+        assert (row["Policies"], row["Amount_At_Risk_Years"]) == (0, 0.0)
+        assert row["Affected_Share"] is None
+
+
+def test_an_undefined_shocked_cashflow_is_reported(tmp_path):
+    """Adding 100% to morbidity takes the loaded rate above one. The ceded premium is then
+    undefined for the five policies on cover in January (the sixth starts in February), and its
+    total of zero is not a saving."""
+    book = generate(tmp_path, "CRITICAL_ILLNESS_RIDER", 6, 209)
+    shock = {"Additive": 1.0, "Start_Month": 1, "End_Month": 1}
+    config = settings(book, "high.json", Cases=[{"Name": "high", "Shocks": {"morbidity": shock}}])
+    result = shock_scope(config)
+    assert _row(result.rows, side="ceded")["Effect_Shocked"] == 0.0
+    assert any("reins_premiums is undefined for 5 policies" in w for w in result.warnings)
+
+
+def test_a_side_with_fixed_rates_can_still_have_other_cashflows(term):
+    """Ceded mortality is already at its cap. A shock to direct deaths in months 1 and 2 leaves
+    fewer lives in month 2, so the ceded premium changes although its rate does not."""
+    _constant(term.parent, "reinsurance_mortality", 1.0)
+    shock = {"Multiplicative": 2.0, "Start_Month": 1, "End_Month": 2}
+    config = settings(term, "two.json", Cases=[{"Name": "two", "Shocks": {"mortality": shock}}])
+    result = shock_scope(config)
+    row = _row(result.rows, side="ceded")
+    assert row["Affected_Policies"] == 0 and row["Effect_Change"] < 0
+    (warning,) = (w for w in result.warnings if "no ceded rate" in w)
+    assert "lives" in warning

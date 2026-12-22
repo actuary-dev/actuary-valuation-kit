@@ -10,7 +10,8 @@ effect `A - E` is `A (1 - S)`, for staying in force, plus `A S - E`. `S` is on t
 basis. The second part is zero when the contract data is unchanged and the value depends only
 on policy age, duration and lives. It is not zero when the data changed, or when something
 counts from the valuation date and so starts again at the closing date: the annual curves,
-expense inflation and, in a monthly flow such as the increase in reserves, the opening balance.
+expense inflation, the years of the IFRS renewal expense schedule and, in a monthly flow such
+as the increase in reserves, the opening balance.
 """
 
 import math
@@ -23,9 +24,9 @@ import polars as pl
 
 from avk.analysis.contributions import POLICY, SUM, Measure
 from avk.analysis.projection import ProductCase
-from avk.inputs.sources import IDENTIFIER_COLUMNS
 from avk.runtime.errors import ConfigError, InputError
 
+IDENTIFIER = "Policy Number"  # the column the model points take their number from
 LEFT, NEW, ADDED, CONTINUING = "left", "new business", "added in force", "continuing"
 EXPECTED_LIVES = "Expected_Lives"
 MAIN_BASIS = "be"
@@ -35,10 +36,9 @@ BLANK = "(blank)"
 
 
 def _supplied(side: ProductCase) -> pl.DataFrame:
-    """The policy file as supplied, its identifier as the text column `Policy_Number`."""
+    """The policy file as supplied, its policy number as the text column `Policy_Number`."""
     frame = side.report.inputs.read(side.factory.policy_table)
-    name = next(column for column in frame.columns if column in IDENTIFIER_COLUMNS)
-    return frame.rename({name: POLICY}).with_columns(pl.col(POLICY).cast(pl.String))
+    return frame.rename({IDENTIFIER: POLICY}).with_columns(pl.col(POLICY).cast(pl.String))
 
 
 def _one_currency(*frames: pl.DataFrame) -> None:
@@ -62,7 +62,11 @@ def _data_changes(before: pl.DataFrame, after: pl.DataFrame) -> tuple[pl.LazyFra
     """Per continuing policy whether its contract data changed, and the count by column."""
     shared = [name for name in before.columns if name in after.columns and name != POLICY]
     joined = before.lazy().join(
-        after.lazy().select(POLICY, *shared), on=POLICY, how="inner", suffix="__closing"
+        after.lazy().select(POLICY, *shared),
+        on=POLICY,
+        how="inner",
+        suffix="__closing",
+        validate="1:1",
     )
     flags = joined.select(POLICY, *(_differs(name, before, after) for name in shared))
     counts = flags.select(pl.col(shared).sum()).collect(engine="streaming").row(0, named=True)
@@ -133,7 +137,7 @@ def write_policy_effects(
     )
     table = (
         sides[0]
-        .join(sides[1], on=POLICY, how="full", coalesce=True)
+        .join(sides[1], on=POLICY, how="full", coalesce=True, validate="1:1")
         .join(issued, on=POLICY, how="left")
         .join(changed, on=POLICY, how="left")
         .with_columns(status, pl.col("Data_Changed").fill_null(False))
@@ -194,6 +198,16 @@ def policy_lines(path: Path, measure: str) -> list[tuple[str, float, int]]:
         rest = math.fsum(chain(part[effect].to_numpy(), -in_force))
         lines.append((text, rest, part.height))
     return lines
+
+
+def undefined_policies(path: Path, measures: Sequence[Measure]) -> dict[str, int]:
+    """Per measure, the policies of a written side with an undefined value (NaN), where any."""
+    counts = (
+        pl.scan_parquet(path)
+        .select(pl.any_horizontal(pl.col(*m.parts).is_nan()).sum().alias(m.name) for m in measures)
+        .collect(engine="streaming")
+    )
+    return {name: int(count) for name, count in counts.row(0, named=True).items() if count}
 
 
 def magnitude(path: Path, measure: str) -> tuple[float, int]:

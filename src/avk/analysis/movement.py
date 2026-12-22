@@ -53,6 +53,7 @@ from avk.analysis.movement_policies import (
     group_effects,
     magnitude,
     policy_lines,
+    undefined_policies,
     write_policy_effects,
 )
 from avk.analysis.projection import ProductCase, output_folder, product_cases
@@ -73,8 +74,8 @@ NOTES = (
     "the period",
 )
 RESTART_NOTE = (
-    "annual curves and expense inflation count from the valuation date; so does the opening "
-    "balance of a monthly flow"
+    "annual curves, expense inflation and IFRS renewal expense years count from the valuation "
+    "date; so does the opening balance of a monthly flow"
 )
 WALK = {
     "Product": pl.String,
@@ -172,6 +173,20 @@ def _require_same_settings(opening: RunConfig, closing: RunConfig) -> None:
 def _side(cfg: RunConfig, root: str | Path | None) -> ProductCase:
     ((base,),) = product_cases(cfg, root=root, purpose=PURPOSE).values()
     return base
+
+
+def _require_same_scenario_files(opening: ProductCase, closing: ProductCase) -> None:
+    """The same relative name can stand for two files, so their recorded digests must agree."""
+    digests = []
+    for side in (opening, closing):
+        assert side.report.scenarios is not None
+        found = side.report.scenarios.provenance
+        digests.append({k: v for k, v in found.items() if k.split(".")[-1] == "sha256"})
+    if digests[0] != digests[1]:
+        raise ConfigError(
+            f"{PURPOSE}: the two runs read scenario files with different contents, which no "
+            "step can switch; align them, or explain that change separately"
+        )
 
 
 def _identity(side: ProductCase) -> dict[str, tuple[str | None, str]]:
@@ -405,6 +420,7 @@ def explain_movement(
             f"closing date {months} months later"
         )
     end = _side(after, root)
+    _require_same_scenario_files(start, end)
     chosen = product_measures(start, measures)
     walk_steps = _steps(_changed_inputs(start, end), steps, tuple(_identity(start)))
     old, new = (dict(side.report.inputs.locations) for side in (start, end))
@@ -420,16 +436,21 @@ def explain_movement(
         folder.mkdir(parents=True, exist_ok=True)
         with TemporaryDirectory(dir=folder, prefix=".movement-") as scratch:
             work = Path(scratch)
-            at_closing = []
+            figures: dict[str, dict[str, float]] = {}
+            undefined: dict[str, dict[str, int]] = {}
             lives = expected_lives(start, chosen)
             # The expected lives go with both sides, so that one kernel request serves them.
             written = (*chosen, *{item.name: item for item in lives.values()}.values())
-            for name, side, at in (
-                ("expected", start, step + months),
-                ("actual", closing_book(()), step),
+            for name, where, side, at in (
+                ("opening", "the opening run", start, step),
+                ("expected", "the opening run at the closing date", start, step + months),
+                ("actual", "the closing policies on the opening basis", closing_book(()), step),
+                ("closing", "the closing run", end, step),
             ):
-                (row,) = write_contributions((side,), written, at, work / f"{name}.parquet")
-                at_closing.append(_figures(written, row))
+                path = work / f"{name}.parquet"
+                (row,) = write_contributions((side,), written, at, path)
+                figures[name] = _figures(written, row)
+                undefined[where] = undefined_policies(path, chosen)
             sums = [item.name for item in chosen if item.kind == SUM]
             policies = work / "movement_policies.parquet"
             data_changes = write_policy_effects(
@@ -451,13 +472,13 @@ def explain_movement(
                 alone.append(None if single is None else _headlines(single, chosen, step))
             valued = _Valued(
                 months=months,
-                opening=_headlines(start, chosen, step),
-                expected=at_closing[0],
-                actual=at_closing[1],
+                opening=figures["opening"],
+                expected=figures["expected"],
+                actual=figures["actual"],
                 steps=walk_steps,
                 after=tuple(sequence),
                 alone=tuple(alone),
-                closing=_headlines(end, chosen, step),
+                closing={item.name: figures["closing"][item.name] for item in chosen},
                 opening_reported=_reported(opening_published, start.code, step, chosen),
                 closing_reported=_reported(closing_published, start.code, step, chosen),
                 policies=policies,
@@ -466,6 +487,11 @@ def explain_movement(
             broken = [k for k, value in valued.closing.items() if not same_bits(value, reached[k])]
             if broken:
                 raise OutputError(f"{PURPOSE}: the last step misses the closing run: {broken}")
+            notes = NOTES + tuple(
+                f"{name} is undefined for {count:,} policies in {where}: totals count them as zero"
+                for where, counts in undefined.items()
+                for name, count in counts.items()
+            )
             rows: list[dict[str, Any]] = []
             found = []
             for measure in chosen:
@@ -491,7 +517,7 @@ def explain_movement(
                 "group_by": group_by,
                 "minimum_group": minimum_group,
                 "residuals": found,
-                "notes": list(NOTES),
+                "notes": list(notes),
             }
             walk.write_csv(work / "movement.csv")
             (work / "movement.json").write_text(
@@ -515,6 +541,7 @@ def explain_movement(
         groups,
         data_changes,
         tuple(folder / name for name in names),
+        notes,
     )
 
 

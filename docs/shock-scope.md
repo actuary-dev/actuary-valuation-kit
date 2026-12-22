@@ -16,8 +16,8 @@ or ceded side, and rate source. Flat or table identifies the rate used on that s
 credit life mortality uses a table even for policies with a flat direct rate.
 
 - **Policies** counts policies with at least one eligible month. An eligible month is in the
-  shock window, after month zero, and has positive per-policy exposure times opening expected
-  lives on the base projection.
+  shock window, after month zero and after the policy's start, and has positive per-policy
+  exposure times opening expected lives on the base projection.
 - **Affected policies** counts those whose rate differs from the base in any eligible month.
   For example, a rate already at its cap can stay unchanged when multiplied by a factor
   above one. The check uses the rate column the shock enters, which some formulas express
@@ -32,6 +32,11 @@ credit life mortality uses a table even for policies with a flat direct rate.
 - **Effect base**, **effect shocked** and **effect change** compare cashflows or decrements
   summed over the same eligible months for the rate source. Each effect measure gets its
   own row with the same counts and exposure. Read the exposure once per side and source.
+
+A side can have no affected policies and still show an effect change: when the shock moves only
+the other side's rates, fewer or more lives reach the later months. A cashflow that is undefined
+for some policies, for example because a loaded rate exceeds one, counts as zero in the totals,
+and a warning gives the number of these policies.
 
 For shocks without a declared rate channel, the row shows `all` for both side and rate source.
 The denominator is all policies and the affected count is the number with any change in the

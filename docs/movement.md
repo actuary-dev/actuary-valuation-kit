@@ -48,11 +48,11 @@ TERM; other products are refused.
 The last switch holds every closing input, so the walk ends at the closing run's own figure in
 every bit. AVK stops if it does not.
 
-**Restarted at the closing date.** An annual curve and expense inflation count years from the
-valuation date. Six months on, the opening run is halfway through year 1 of its curve, and the
+**Restarted at the closing date.** An annual curve, expense inflation and the IFRS renewal
+expense schedule count years from the valuation date. Six months on, the opening run is halfway through year 1 of its curve, and the
 closing run starts at year 1 again. A policy with unchanged data then differs from its expected
 value per life even if nobody changed an assumption. The line holds that difference. It is zero
-for a level curve without inflation. For a policy whose data changed, the same effect is part of
+for a level curve and a level renewal schedule without inflation. For a policy whose data changed, the same effect is part of
 the changed data line.
 
 This holds for present values, reserves and capital, which are the default measures. Some other
@@ -171,5 +171,7 @@ lines of its own, `Opening not reproduced` and `Closing not reproduced`.
 - One economic path. The run files must agree on the projection term, the fiscal year, dynamic
   lapses and the scenario source, because no step can switch those.
 - Policy files with more than one currency are refused.
+- A policy with an undefined value, such as 0/0, counts as zero, as in the run's own totals. A note
+  gives the measure and the number of these policies.
 - `movement_policies.parquet` and small groups hold policy data. Handle them like the policy
   file.

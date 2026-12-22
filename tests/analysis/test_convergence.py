@@ -169,6 +169,15 @@ def test_a_quantile_or_tail_at_the_largest_path_has_no_interval(finished):
         assert _statistic(result, "Mean", paths=paths)["Standard_Error"] > 0
 
 
+def test_a_tail_of_one_path_has_no_error(finished):
+    """20 paths leave the largest one alone above P_0.95. The textbook error is then the gap
+    between the two largest values, here a millionth, which is not the precision of the tail."""
+    file, _ = finished([0.0] * 18 + [99.999999, 100.0], tuple(range(20)))
+    row = _statistic(_analyze(file, cte_levels=(0.95,)), "CTE_0.95", paths=20)
+    assert row["Estimate"] == pytest.approx(100, rel=1e-15)
+    assert row["Standard_Error"] is row["Lower"] is row["Upper"] is None and row["Reason"]
+
+
 def test_normal_interval_coverage():
     paths = np.random.default_rng(209).standard_normal((400, 200))
     normal = NormalDist()

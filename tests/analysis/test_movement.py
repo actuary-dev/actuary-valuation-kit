@@ -13,6 +13,7 @@ from avk.analysis.movement_policies import group_effects
 from avk.api import ConfigError, InputError, MovementStep, explain_movement, run
 from avk.cli import main
 from avk.demo.generate import generate
+from avk.runs.check import check
 
 from .conftest import settings
 
@@ -472,3 +473,61 @@ def test_the_command_prints_the_walk(quarter, tmp_path, capsys):
         "movement_groups.csv",
         "movement_policies.parquet",
     }
+
+
+def test_another_identifier_column_does_not_replace_the_policy_number(tmp_path):
+    """The policy number is the key even when the file starts with a policy ID, here the same
+    for two policies and equal to the number of one."""
+    opening, closing = two_dates(tmp_path, 3)
+    for run_file, premium in ((opening, 1200.0), (closing, 1500.0)):
+        exact_factors(run_file)
+        no_exits(run_file)
+        book = run_file.parent / "policies.csv"
+        policies(book, ("P1", "2025-02-01", premium, 12), ("P2", "2025-02-01", 600.0, 12))
+        frame = pl.read_csv(book)
+        frame.insert_column(0, pl.Series("Policy ID", ["P1", "P1"])).write_csv(book)
+    result = explain_movement(opening, closing, measures=[PREMIUM], output=tmp_path / "out")
+    table = pl.read_parquet(tmp_path / "out" / "movement_policies.parquet")
+    assert table["Policy_Number"].to_list() == ["P1", "P2"]
+    assert table["Data_Changed"].to_list() == [True, False]
+    assert effects(result, PREMIUM)[CHANGED] == pytest.approx(25.0, rel=1e-12)
+
+
+def test_undefined_policy_values_are_reported(tmp_path):
+    """Inflation of -100% makes the IFRS liability of every policy 0/0. The run's total skips
+    them and shows zero, which must not pass as a liability of zero."""
+    book = generate(tmp_path, "TERM", 6, 209)
+    value = pl.when(pl.col("parameter") == "Inflation").then(-1.0).otherwise(pl.col("value"))
+    edit(book.parent / "basis" / "product_parameters.csv", value.alias("value"))
+    measure = "MCEV_ifrs_bel_BE"
+    result = explain_movement(book, book, measures=[measure], output=tmp_path / "out")
+    record = json.loads((tmp_path / "out" / "movement.json").read_text(encoding="utf-8"))
+    for side in ("opening run", "closing run"):
+        assert any(
+            measure in note and "6 policies" in note and side in note for note in result.notes
+        )
+    assert record["notes"] == list(result.notes)
+
+
+def test_scenario_files_with_the_same_name_and_other_rates_are_refused(tmp_path):
+    """Both run files name `rates.parquet` beside them; the two files differ."""
+    opening, closing = two_dates(tmp_path, 2)
+    scenarios = {
+        "Source": "parquet",
+        "Path": "rates.parquet",
+        "Settings": {"Measure": "risk_neutral"},
+    }
+    targets = []
+    for run_file, rate in ((opening, 0.0), (closing, 0.01)):
+        cfg = json.loads(run_file.read_text(encoding="utf-8"))
+        checked = check(run_file)
+        months = cfg["Projection_Term"] * 12
+        frame = pl.DataFrame({"Scenario": [1] * months, "Month": list(range(months)), "Seed": 1})
+        frame = frame.with_columns(pl.lit(rate).alias(name) for name in checked.scenarios.variables)
+        frame.write_parquet(run_file.parent / "rates.parquet")
+        inputs = {**cfg["Inputs"], "Scenarios": scenarios}
+        targets.append(settings(run_file, "supplied.json", Inputs=inputs))
+    with pytest.raises(ConfigError, match="scenario"):
+        explain_movement(*targets, measures=[PREMIUM], output=tmp_path / "out")
+    same = explain_movement(targets[0], targets[0], measures=[PREMIUM], output=tmp_path / "out")
+    assert same.reconciled

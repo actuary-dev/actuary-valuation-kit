@@ -32,7 +32,7 @@ from avk.runs.valuation import BASE
 from avk.runtime.errors import ConfigError, InputError, OutputError
 
 NO_VARIATION = "The units show no variation around this quantile, so they give no interval."
-EMPTY_TAIL = "No path lies beyond the quantile of this tail, so the sample gives no error."
+EMPTY_TAIL = "Fewer than two units lie beyond the quantile of this tail, so there is no error."
 _PANEL_SCHEMA = {
     "Product": pl.String,
     "Scenario_Set": pl.String,
@@ -240,7 +240,8 @@ def _statistics(
         cte_levels, estimates[1 + len(percentiles) :], cutoffs, strict=True
     ):
         se = sampling.standard_error
-        if level and not np.any(mirrored > cutoff):
+        beyond = {unit for unit, value in zip(units, mirrored, strict=True) if value > cutoff}
+        if level and len(beyond) < 2:  # one draw says nothing on the spread of the tail
             rows.append(_Statistic(f"CTE_{level}", level, float(estimate), reason=EMPTY_TAIL))
             continue
         if level:
