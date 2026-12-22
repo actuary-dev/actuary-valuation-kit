@@ -177,6 +177,9 @@ original) and compares input and result digests with the original manifest. Resu
 on another platform can differ in the last bit; compare those tables with the parity
 tolerances in `avk.testing.parity` rather than by digest.
 
+If a job stops after publishing its snapshot, the retry can reuse it after validating
+the copied inputs and portable run file against the retry's inputs.
+
 ## Governed and research jobs
 
 `avk job submit run.json --governed --basis be --register approvals` checks the run file's

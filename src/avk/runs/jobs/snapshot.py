@@ -63,11 +63,8 @@ def copy_inputs(
     settings: dict[str, Any] | None = None,
 ) -> dict[str, SnapshotInput]:
     """Copy audited sources and point a portable run file at the copies."""
-    from avk.inputs.sources import Sources
-
     base = run_file.parent.resolve()
     entries: dict[str, SnapshotInput] = {}
-    copies: dict[str, str] = {}
     external = 0
     for name, source in sorted(sources.items()):
         if source.role == "run_file":
@@ -87,7 +84,24 @@ def copy_inputs(
         if digest(copy) != source.sha256:
             raise JobError(f"input {name} changed while job {job_id} ran")
         entries[name] = SnapshotInput(file=relative, sha256=source.sha256, role=source.role)
-        copies[_key(path)] = relative
+    (partial / RUN_FILE).write_text(
+        _portable_run(run_file, config, sources, entries, roots, settings), encoding="utf-8"
+    )
+    return entries
+
+
+def _portable_run(
+    run_file: Path,
+    config: Any,
+    sources: Mapping[str, Source],
+    entries: Mapping[str, SnapshotInput],
+    roots: tuple[Path, ...],
+    settings: dict[str, Any] | None = None,
+) -> str:
+    from avk.inputs.sources import Sources
+
+    base = run_file.parent.resolve()
+    copies = {_key(sources[name].path): entry.file for name, entry in entries.items()}
     raw = _rewrite(settings if settings is not None else _raw(run_file), copies, (base, *roots))
     raw["Output_path"] = "output"
     raw.pop("root_folder", None)
@@ -106,8 +120,7 @@ def copy_inputs(
                 spec["Format"] = location.format
             replace[name] = spec
         inputs["Replace"] = replace
-    (partial / RUN_FILE).write_text(json.dumps(raw, indent=2) + "\n", encoding="utf-8")
-    return entries
+    return json.dumps(raw, indent=2) + "\n"
 
 
 def write_snapshot(
@@ -119,11 +132,39 @@ def write_snapshot(
     manifest: Manifest,
     roots: tuple[Path, ...],
 ) -> Path:
-    """Copy the job's inputs and a rewritten run file into `destination/job_id`."""
+    """Publish the job's inputs or validate the snapshot left by an earlier attempt."""
     destination = destination.resolve()
     target = destination / job_id
+
+    def reuse() -> Path:
+        try:
+            index = read_snapshot(target)
+            expected = {name: src for name, src in sources.items() if src.role != "run_file"}
+            if (
+                index.job_id == job_id
+                and index.manifest.job_id == job_id
+                and index.manifest.state == "succeeded"
+                and index.manifest.inputs == manifest.inputs
+                and index.run_file == RUN_FILE
+                and index.inputs.keys() == expected.keys()
+                and all(
+                    entry.role == expected[name].role
+                    and entry.sha256 == expected[name].sha256
+                    and not Path(entry.file).is_absolute()
+                    and (target / entry.file).resolve().is_relative_to(target / "inputs")
+                    for name, entry in index.inputs.items()
+                )
+                and not check_snapshot(target, index)
+                and (target / RUN_FILE).read_text(encoding="utf-8")
+                == _portable_run(run_file, config, sources, index.inputs, roots)
+            ):
+                return target
+        except (JobError, OSError, ValueError):
+            pass
+        raise JobError(f"The existing snapshot of job {job_id} does not match its inputs.")
+
     if target.exists():
-        raise JobError(f"A snapshot of job {job_id} already exists")
+        return reuse()
     destination.mkdir(parents=True, exist_ok=True)
     partial = destination / f".{job_id}.{secrets.token_hex(4)}.partial"
     try:
@@ -132,10 +173,15 @@ def write_snapshot(
             partial / INDEX,
             Snapshot(job_id=job_id, run_file=RUN_FILE, inputs=entries, manifest=manifest),
         )
-        os.rename(partial, target)
-    except BaseException:
-        shutil.rmtree(partial, ignore_errors=True)
-        raise
+        try:
+            os.rename(partial, target)
+        except OSError:
+            if not target.exists():
+                raise
+            return reuse()
+    finally:
+        if partial.exists():
+            shutil.rmtree(partial, ignore_errors=True)
     return target
 
 

@@ -180,7 +180,8 @@ or `avk.api.guarantee_cost(run_file, output=..., top=10)`. The run file is a Val
 UNIVERSAL_LIFE without Cases, usually with generated scenario paths. The run is projected
 twice, with `crediting_floor_applies` 1 and 0, every other input unchanged. A generated
 scenario set depends only on its settings and the curves, so both projections see identical
-paths.
+paths. Each leg checks the source fingerprints against the initial check before projecting
+and stops if an input changed.
 
 **Liability.** For each path `k` the liability is the negative of the best-estimate liability
 output at the valuation date, `-MCEV_bel_BE` at step 0: the present value, discounted on the

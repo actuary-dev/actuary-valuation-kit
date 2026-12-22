@@ -90,6 +90,9 @@ The scope includes their digests, the validated settings with defaults, output
 choices and the engine build and source. It includes the module digest of any
 external product factory.
 
+IFRS 17 uses the stress settings and the correlation matrix read by the check that fixes the
+scope digest. A later change to those files does not reach the run.
+
 Changing `Batch_Size` changes the scope even though the results are independent of
 batch size. Moving the book or output folder and migrating the run file preserve
 the digest. The scope omits file locations, connection details, policy identifiers,

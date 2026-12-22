@@ -180,6 +180,124 @@ def test_attempt_ceiling_and_requeue(run_file, store):
     assert job.status().state == "succeeded"
 
 
+def test_manual_claim_is_serialized_with_enqueue(run_file, store, monkeypatch):
+    from avk.runs.jobs import queue
+    from avk.runs.jobs.store import locked
+
+    job = service.create_job(run_file, store=store)
+    claim = Job.claim_next
+    projected = []
+
+    def run_attempt(job, record, attempt, progress, verified):
+        with locked(store / "queue" / ".lock", blocking=False):
+            projected.append(attempt.id)
+        return job.status()
+
+    def interleave(self, pid, **kwargs):
+        monkeypatch.setattr(Job, "claim_next", claim)
+        try:
+            with locked(store / "queue" / ".lock", blocking=False):
+                pass
+        except BlockingIOError:
+            assert kwargs["after"] == 0
+        else:
+            api.enqueue_job(job.id, store=store, max_attempts=1)
+            with reserve(store, job.id, os.getpid()):
+                queue._resume_reserved(job, "1", None)
+        return claim(self, pid, **kwargs)
+
+    monkeypatch.setattr(service, "_run_attempt", run_attempt)
+    monkeypatch.setattr(Job, "claim_next", interleave)
+    service.resume(job.id, store=store)
+    api.enqueue_job(job.id, store=store, max_attempts=1)
+    assert api.work_queue(store=store) == 0
+    assert projected == ["a001"]
+    assert len(job.status().attempts) == 1
+
+
+def test_queue_entry_crash_never_publishes_empty_record(run_file, store, monkeypatch):
+    from pathlib import Path
+
+    def no_links(*args):
+        raise OSError
+
+    def interrupt_fdopen(*args, **kwargs):
+        os.close(args[0])
+        raise InterruptedError
+
+    replace = Path.replace
+
+    def interrupt_replace(self, target):
+        if target.parent.name == "entries":
+            raise InterruptedError
+        return replace(self, target)
+
+    job = service.create_job(run_file, store=store)
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "link", no_links)
+        patch.setattr(os, "fdopen", interrupt_fdopen)
+        patch.setattr(Path, "replace", interrupt_replace)
+        with pytest.raises(InterruptedError):
+            api.enqueue_job(job.id, store=store)
+    assert not (store / "queue" / "entries" / f"{job.id}.json").exists()
+    assert api.enqueue_job(job.id, store=store).job_id == job.id
+
+
+def test_malformed_entry_does_not_stop_either_lane(run_file, store, monkeypatch):
+    from avk.runs.jobs import queue
+
+    entries = store / "queue" / "entries"
+    entries.mkdir()
+    (entries / "interrupted.json").touch()
+    batch = api.enqueue(run_file, store=store)
+    interactive = api.enqueue(run_file, store=store, lane="interactive", memory_mib=20)
+    selected = []
+
+    def run_child(job, reservation, stop, progress):
+        selected.append(job.id)
+        stop.set()
+        return True
+
+    monkeypatch.setattr(queue, "_run_child", run_child)
+    assert api.work_queue(store=store, lane="interactive") == 0
+    assert api.work_queue(store=store, lane="batch") == 0
+    assert selected == [interactive.job_id, batch.job_id]
+
+
+@pytest.mark.parametrize("tamper", [False, True], ids=["matching", "changed-run-file"])
+def test_queue_retry_reuses_published_snapshot(run_file, store, tmp_path, monkeypatch, tamper):
+    from avk.runs.jobs import queue
+
+    class Crash(BaseException):
+        pass
+
+    def crash(*args):
+        raise Crash
+
+    destination = tmp_path / "snapshots"
+    entry = api.enqueue(run_file, store=store, snapshot=destination)
+    job = Job(store, entry.job_id)
+    with monkeypatch.context() as patch, reserve(store, job.id, os.getpid()):
+        patch.setattr(service, "_end", crash)
+        with pytest.raises(Crash):
+            queue._resume_reserved(job, "1", None)
+    index = destination / job.id / "snapshot.json"
+    original = index.read_bytes()
+    assert job.outcome() is None
+    if tamper:
+        portable = index.with_name("run.json")
+        portable.write_text(json.dumps(json.loads(portable.read_text()) | {"Projection_Term": 2}))
+    assert job.mark_abandoned(job.attempt("a001"), "worker stopped", os.getpid())
+    with queue._reserve(job, 2, pid=os.getpid()):
+        result = queue._resume_reserved(job, "2", None)
+    if tamper:
+        assert result.state == "failed"
+        assert "does not match its inputs" in result.error
+    else:
+        assert result.state == "succeeded"
+    assert index.read_bytes() == original
+
+
 def test_crash_between_job_and_entry_and_waiting_cancel(run_file, store, monkeypatch):
     from avk.runs.jobs import queue
 
@@ -187,7 +305,7 @@ def test_crash_between_job_and_entry_and_waiting_cancel(run_file, store, monkeyp
         raise InterruptedError
 
     with monkeypatch.context() as patch:
-        patch.setattr(queue, "create_exclusive", crash)
+        patch.setattr(queue, "write_atomic", crash)
         with pytest.raises(InterruptedError):
             api.enqueue(run_file, store=store, memory_mib=20)
     (job_id,) = job_ids(store)
@@ -355,6 +473,29 @@ def test_released_reservation_cannot_start_with_a_live_pid(run_file, store):
     with pytest.raises(JobError, match="no longer available"):
         queue._resume_reserved(job, "1", None)
     assert job.status().attempts == ()
+
+
+def test_a_worker_that_was_suspended_keeps_its_job(run_file, store, monkeypatch):
+    from avk.runs.jobs import queue
+
+    entry = api.enqueue(run_file, store=store)
+    job = Job(store, entry.job_id)
+    states = []
+
+    def project(job, record, attempt, progress, verified):
+        # After a computer sleeps, every heartbeat is old although the process still runs.
+        for beat in (*store.rglob("*.active"), *store.rglob("heartbeat")):
+            os.utime(beat, (1, 1))
+        states.append(api.queue_status(store=store).batch.entries[0].state)
+        states.append(api.work_queue(store=store))
+        return job.status()
+
+    monkeypatch.setattr(service, "_run_attempt", project)
+    monkeypatch.setattr(queue.Heartbeat, "_beat", lambda self: None)
+    with reserve(store, job.id, os.getpid()):
+        queue._resume_reserved(job, "1", None)
+    assert states == ["running", 0]
+    assert len(job.attempts()) == 1
 
 
 def test_failed_attempt_is_final(run_file, store):

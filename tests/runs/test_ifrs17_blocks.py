@@ -113,3 +113,38 @@ def test_the_window_shrinks_to_one_block_when_the_grids_are_large(monkeypatch):
     assert default == min(get_num_threads(), stress_capital.CHUNK_BYTES // (20 * BLOCK * 372 * 8))
     monkeypatch.setattr(stress_capital, "CHUNK_BYTES", 1)
     assert ifrs17._window_blocks(names, 0, 372, None) == 1
+
+
+def test_scope_pin_keeps_the_checked_correlation(tmp_path):
+    import polars as pl
+
+    folder = tmp_path / "book"
+    generate(folder, "TERM", 8, 209)
+    config = settings(folder, "policy")
+    config["Projection_Term"] = 3
+    file = folder / "checked.json"
+    file.write_text(json.dumps(config))
+    normal = run(file, output=tmp_path / "normal")
+    audit = json.loads((tmp_path / "normal" / "run_record.json").read_text())
+    matrix = Path(config["IFRS17"]["Stress_Set"]["Correlation"]["CSV"])
+    changed = False
+
+    def replace_matrix(event):
+        nonlocal changed
+        if event["stage"] == "projecting" and not changed:
+            correlation = pl.read_csv(matrix)
+            correlation.with_columns(
+                (pl.col("risk") == pl.col("other")).cast(pl.Float64).alias("value")
+            ).write_csv(matrix)
+            changed = True
+
+    actual = run(
+        file,
+        output=tmp_path / "changed",
+        expected_scope=audit["scope_digest"],
+        progress=replace_matrix,
+    )
+    assert changed
+    assert {p.relative_to(tmp_path / "changed"): p.read_bytes() for p in actual.files} == {
+        p.relative_to(tmp_path / "normal"): p.read_bytes() for p in normal.files
+    }

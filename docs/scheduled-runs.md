@@ -41,8 +41,9 @@ It changes the observation time. Use it with care because observations are recor
 
 An optional `Control: "inbox/{period}.json"` might contain
 `{"rows": 2, "totals": {"Amount": 0.3}}`. Supply at least one of rows, bytes, sha256
-or totals. CSV totals use decimal text. Parquet totals use the decimal representation
-of each value. Without a control, size and modification time must agree before and
+or totals. All controls use the valuation reader and reject repeated CSV or Parquet
+column names after trimming whitespace, with totals calculated from parsed values.
+Without a control, size and modification time must agree before and
 after hashing. A paused transfer can look stable. Use a control for that risk.
 
 ## Read the report
@@ -124,6 +125,8 @@ Example hourly cron entry with the executable on PATH and the schedule in the ho
 
 Commands may overlap. While one runs a job, another reports it as running and leaves it
 alone. A changed file never stops the job on a version that is already frozen.
+Seeing the original delivery or a different complete correction withdraws the pending
+correction, so it needs a fresh restatement if it returns.
 
 Exit 1 flags a late, blocked, invalid, failed or restated period. Inspect each period
 in the report. A problem in one month can leave another published. No daemon runs.
@@ -135,6 +138,7 @@ jobs/schedules/term-close/2026-01/
   v001/run.json
   v001/inputs/
   v001/index.json
+  records/v001/deliveries.json
   records/v001/binding-001.json
   records/v001/publication.json
   records/v002/change-001.json
@@ -144,5 +148,8 @@ jobs/jobs/<job_id>/result/
 Keep the store private. The read-only version folder contains raw policy data.
 Restrict filesystem access and keep backups. Each retry adds a numbered binding.
 Publication records identify the job, manifest, CSV and Parquet digests, snapshot
-digest, superseded publication and reason. A failed job has no schedule publication.
+digest, superseded publication and reason. Publication verifies the frozen input digests and
+result files, and the highest published version stays current even if an older job finishes
+later. Separate delivery digests keep duplicate checks working across damaged months.
+A failed job has no schedule publication.
 

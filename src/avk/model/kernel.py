@@ -189,7 +189,7 @@ def is_compiled(emitted: Emitted) -> bool:
 
     True only if this process holds the driver, or the generated module is on disk with this
     source and Numba's index for it names a saved driver with this signature, processor and
-    bytecode whose file is there. A module left by an interrupted build, a removed driver
+    bytecode whose file can be opened. A module left by an interrupted build, a removed driver
     file, a rewritten module and a cache copied from another processor all give False.
     Nothing is compiled.
     """
@@ -205,8 +205,14 @@ def is_compiled(emitted: Emitted) -> bool:
     # The lookup Numba makes before it compiles, without loading the driver.
     cache = rows._cache
     key = cache._index_key(_signature(_tables(emitted.layout)), rows.targetctx.codegen())
-    name = cache._cache_file._load_index().get(key)
-    return name is not None and Path(cache._cache_file._data_path(name)).is_file()
+    try:
+        name = cache._cache_file._load_index().get(key)
+        if name is None:
+            return False
+        with Path(cache._cache_file._data_path(name)).open("rb"):
+            return True
+    except OSError:
+        return False
 
 
 def compile_product(

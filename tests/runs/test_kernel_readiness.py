@@ -123,3 +123,31 @@ def test_technical_provisions_list_their_own_kernel(tmp_path):
     assert emit_product(factory.definition(), bases=BASES, outputs=outputs).identity == (
         kernel.identity
     )
+
+
+def test_an_unreadable_driver_is_not_ready(tmp_path, emitted, monkeypatch):
+    build()
+    forget(monkeypatch)
+    (driver,) = saved(tmp_path, "*.run_rows-*.nbc")
+    if os.name == "nt":
+        import _winapi
+
+        handle = _winapi.CreateFile(str(driver), 0x80000000, 0, 0, 3, 0, 0)
+        try:
+            with pytest.raises(PermissionError), driver.open("rb"):
+                pass
+            assert not is_compiled(emitted)
+        finally:
+            _winapi.CloseHandle(handle)
+    else:
+        open_path = Path.open
+
+        def deny(self, *args, **kwargs):
+            if self == driver:
+                raise PermissionError
+            return open_path(self, *args, **kwargs)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "open", deny)
+            assert not is_compiled(emitted)
+    assert is_compiled(emitted)

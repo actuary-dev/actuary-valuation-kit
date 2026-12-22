@@ -1,10 +1,11 @@
 """Advance calendar closes using immutable inputs and ordinary local jobs."""
 
+import hashlib
 import os
 import re
 import shutil
 from collections.abc import Iterator
-from contextlib import nullcontext, suppress
+from contextlib import suppress
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -29,8 +30,8 @@ from avk.runs.jobs.feeds import (
     month_end,
     observe,
 )
-from avk.runs.jobs.manifest import digest, input_names, logical_inputs
-from avk.runs.jobs.records import Governance, Record, SnapshotInput, Source
+from avk.runs.jobs.manifest import check_results, digest, input_names, logical_inputs
+from avk.runs.jobs.records import Governance, Manifest, Record, SnapshotInput, Source
 from avk.runs.jobs.snapshot import RUN_FILE, _raw, copy_inputs
 from avk.runs.jobs.store import (
     Job,
@@ -188,15 +189,35 @@ def _paths(
     }
 
 
+class Deliveries(Record):
+    feeds: dict[str, str]
+
+
+def _delivery_record(version: Path) -> Path:
+    return version.parent / "records" / version.name / "deliveries.json"
+
+
+def _history(folder: Path) -> Iterator[dict[str, str]]:
+    for version in folder.parent.glob("????-??/v*"):
+        if version.parent == folder or not version.name[1:].isdigit():
+            continue
+        path = _delivery_record(version)
+        with suppress(JobError, OSError, UnicodeError):
+            record = read(path, Deliveries)
+            if record:
+                yield record.feeds
+                continue
+        # Older versions and interrupted freezes may only have an index.
+        with suppress(JobError, OSError, UnicodeError):
+            index = read(version / "index.json", Index)
+            if index:
+                yield index.feeds
+                write_atomic(path, Deliveries(feeds=index.feeds))
+
+
 def _inspect(close: Close, version: Index | None) -> tuple[FeedStatus, ...]:
     folder = close.folder
-    others = [
-        index.feeds
-        for path in folder.parent.glob("????-??/v*/index.json")
-        if path.parent.name[1:].isdigit()
-        and path.parent.parent != folder
-        and (index := read(path, Index))
-    ]
+    others = list(_history(folder))
     statuses = []
     for name, feed in close.spec.feeds.items():
         facts = observe(name, close.period, *close.paths[name])
@@ -334,6 +355,7 @@ def _freeze(
         for file in partial.rglob("*"):
             if file.is_file():
                 file.chmod(0o444)
+        write_atomic(_delivery_record(target), Deliveries(feeds=hashes))
         partial.rename(target)
         return index
 
@@ -349,23 +371,52 @@ def _bind(records: Path, number: int, version: Path) -> Binding:
 
 
 def _changes(records: Path) -> list[Path]:
-    return sorted(records.glob("change-*.json"))
+    return sorted(records.glob("change-*.json"), key=lambda p: int(p.stem.split("-")[1]))
 
 
 def _change(records: Path) -> Change | None:
     """The restatement in force: the last one accepted before the version was frozen."""
     paths = _changes(records)
-    return read(paths[-1], Change) if paths else None
+    if not paths or (records / f"withdrawn-{len(paths):03d}.json").exists():
+        return None
+    return read(paths[-1], Change)
+
+
+def _pending(
+    records: Path, index: Index | None, hashes: dict[str, str], state: str
+) -> Change | None:
+    change = _change(records)
+    if not change or not index:
+        return change
+    if hashes == index.feeds or (state == "restated" and hashes != change.new):
+        create_exclusive(records / f"withdrawn-{len(_changes(records)):03d}.json", change)
+        if hashes == index.feeds:
+            return None
+    return change
 
 
 def _publish(job: Job, records: Path, binding: Binding, status: PeriodStatus) -> None:
     change = _change(records)
     result = service.result(job.id, store=job.store)
     assert status.version
+    version = records.parent.parent / status.version
+    index = _pinned(version, binding.snapshot_sha256)
+    expected = {name: item.sha256 for name, item in index.inputs.items()}
+    expected["run_file"] = index.run_sha256
+    payload = (result.folder / "manifest.json").read_bytes()
+    manifest = result.manifest
+    if (
+        Manifest.model_validate_json(payload) != manifest
+        or manifest.job_id != binding.job_id
+        or manifest.state != "succeeded"
+        or {name: item.sha256 for name, item in manifest.inputs.items()} != expected
+        or check_results(result.folder, manifest)
+    ):
+        raise JobError("Cannot verify the job inputs or results.")
     publication = Publication(
         **binding.model_dump(),
         version=status.version,
-        manifest_sha256=digest(result.folder / "manifest.json"),
+        manifest_sha256=hashlib.sha256(payload).hexdigest(),
         results={
             file.file: file.sha256
             for entry in result.manifest.results
@@ -427,7 +478,7 @@ def _execute(close: Close, status: PeriodStatus, index: Index, action: str) -> P
     return Work(status, job, records, binding)
 
 
-def _work(item: Work, progress: service.Progress) -> PeriodStatus:
+def _work(close: Close, item: Work, progress: service.Progress) -> PeriodStatus:
     status = item.status
     try:
         outcome = service.work(item.job, progress)
@@ -437,8 +488,20 @@ def _work(item: Work, progress: service.Progress) -> PeriodStatus:
         return replace(status, state="running")  # another process claimed the attempt
     if outcome.state != "succeeded":
         return replace(status, state="failed", message=_FAILED)
-    _publish(item.job, item.records, item.binding, status)
-    return replace(status, state="published", published_version=status.version)
+    with locked(close.folder.parent / ".lock"):
+        assert status.version
+        current = _published(close.folder)
+        if current and int(current[1:]) >= int(status.version[1:]):
+            current = None
+        _publish(item.job, item.records, item.binding, replace(status, published_version=current))
+        latest = _versions(close.folder)[-1]
+        index = read(latest / "index.json", Index)
+        feeds = _inspect(close, index)
+        pending = close.folder / "records" / f"v{int(latest.name[1:]) + 1:03d}"
+        _pending(pending, index, {f.name: f.sha256 for f in feeds if f.sha256}, _state(feeds))
+        return replace(
+            status, state="published", feeds=feeds, published_version=_published(close.folder)
+        )
 
 
 def _with_changed_file(status: PeriodStatus) -> PeriodStatus:
@@ -453,11 +516,17 @@ def _with_changed_file(status: PeriodStatus) -> PeriodStatus:
 
 def verify_frozen(version: Path, sha256: str) -> None:
     """Check the pinned index and every copy even on a manual job resume."""
+    _pinned(version, sha256)
+
+
+def _pinned(version: Path, sha256: str) -> Index:
     path = version / "index.json"
-    if path.is_file() and digest(path) == sha256:
-        index = read(path, Index)
-        if index and intact(version, index):
-            return
+    if path.is_file():
+        payload = path.read_bytes()
+        if hashlib.sha256(payload).hexdigest() == sha256:
+            index = Index.model_validate_json(payload)
+            if intact(version, index):
+                return index
     raise JobError("The frozen inputs have changed or are missing.")
 
 
@@ -502,6 +571,24 @@ def _refusal(close: Close, error: Exception) -> str:
     return f"The input check refused {subject}. Check the template and deliveries."
 
 
+def _versions(folder: Path) -> list[Path]:
+    return sorted(
+        (p for p in folder.glob("v*") if p.is_dir() and p.name[1:].isdigit()),
+        key=lambda p: int(p.name[1:]),
+    )
+
+
+def _published(folder: Path) -> str | None:
+    return next(
+        (
+            p.name
+            for p in reversed(_versions(folder))
+            if (folder / "records" / p.name / "publication.json").exists()
+        ),
+        None,
+    )
+
+
 def _period(
     close: Close,
     action: str,
@@ -509,33 +596,25 @@ def _period(
     governance: Governance | None,
 ) -> PeriodStatus | Work:
     folder = close.folder
-    versions = sorted(
-        (p for p in folder.glob("v*") if p.is_dir() and p.name[1:].isdigit()),
-        key=lambda p: int(p.name[1:]),
-    )
+    versions = _versions(folder)
+    for archived in versions[:-1]:
+        if not read(archived / "index.json", Index):
+            raise JobError("The archived index is missing.")
     current = versions[-1] if versions else None
     index = read(current / "index.json", Index) if current else None
     if current and not index:
         raise JobError("The frozen index is missing.")
-    published = next(
-        (
-            p.name
-            for p in reversed(versions)
-            if (folder / "records" / p.name / "publication.json").exists()
-        ),
-        None,
-    )
+    published = _published(folder)
     feeds = _inspect(close, index)
     state = _state(feeds)
     status = PeriodStatus(
         close.period, state, feeds, current.name if current else None, published_version=published
     )
-    target = folder / f"v{len(versions) + 1:03d}"
+    number = int(current.name[1:]) + 1 if current else 1
+    target = folder / f"v{number:03d}"
     pending = folder / "records" / target.name
-    change = _change(pending)
     hashes = {f.name: f.sha256 for f in feeds if f.sha256}
-    if index and hashes == index.feeds:
-        change = None  # the frozen files are back, so there is nothing to restate
+    change = _pending(pending, index, hashes, state)
     if action == "restate":
         if not index or state != "restated" or not reason:
             raise JobError("Restatement requires a complete changed delivery and a reason.")
@@ -555,7 +634,7 @@ def _period(
         )
     if state not in ("ready", "restated"):
         return status
-    if change and hashes != change.new:
+    if change and (not index or index.feeds != change.old or hashes != change.new):
         return replace(
             status,
             state="restated",
@@ -623,9 +702,10 @@ def _report(
     results = []
     for close in closes:
         try:
-            with locked(close.folder.parent / ".lock") if action != "status" else nullcontext():
+            # Take the schedule lock before any job lock. Project outside both.
+            with locked(close.folder.parent / ".lock"):
                 item = _period(close, action, reason, governance)
-            status = _work(item, progress) if isinstance(item, Work) else item
+            status = _work(close, item, progress) if isinstance(item, Work) else item
             results.append(status if action == "retry" else _with_changed_file(status))
         except Exception as exc:
             if action in ("retry", "restate") and isinstance(exc, JobError):
