@@ -48,7 +48,8 @@ With the service running on the demo workspace (`avk-agents serve`),
 `AVK_LIVE=1 npx playwright test browser/live.spec.ts` drives the console against
 it with no mocked routes. The other specs need no service. Playwright starts one
 console with the recorded sample and one in live mode, whose specs answer the API
-calls themselves. `PLAYWRIGHT_CHANNEL=chrome` (or `msedge`)
+calls themselves. They use ports 5174 and 5175, or `PLAYWRIGHT_PORT` and the one
+after it. `PLAYWRIGHT_CHANNEL=chrome` (or `msedge`)
 uses an installed browser.
 
 ## WP8 integration
