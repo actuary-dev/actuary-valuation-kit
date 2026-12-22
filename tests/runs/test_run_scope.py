@@ -476,3 +476,28 @@ def test_a_pin_does_not_bind_runs_derived_from_the_pinned_file(
             guarantee_cost.guarantee_cost(path)
     assert derived[0].scope_digest is None
     assert api.load_run_config(path).scope_digest == digest
+
+
+def test_guarantee_cost_rejects_policy_changes_between_check_and_legs(tmp_path, monkeypatch):
+    import polars as pl
+
+    from avk.demo.generate import generate
+    from avk.runs import guarantee_cost
+    from avk.runs.check import run_factory
+    from avk.runtime.errors import InputError
+
+    file = generate(tmp_path / "book", "UNIVERSAL_LIFE", 8, 209)
+    check = guarantee_cost.check
+
+    def change_policies(*args, **kwargs):
+        report = check(*args, **kwargs)
+        location = report.inputs.location(run_factory(report.config).policy_table)
+        policies = Path(location.path)
+        pl.read_csv(policies, infer_schema_length=0).head(7).write_csv(policies)
+        return report
+
+    monkeypatch.setattr(guarantee_cost, "check", change_policies)
+    output = tmp_path / "cost"
+    with pytest.raises(InputError, match="Guarantee cost inputs changed"):
+        guarantee_cost.guarantee_cost(file, output=output)
+    assert not list(output.rglob("*aggregate_output.csv"))
