@@ -8,6 +8,7 @@ when the kernel is not already compiled here, and its time does not depend on th
 processor is matched by name, so records copied from a similar computer count as this one's.
 """
 
+import hashlib
 import json
 import platform
 from collections.abc import Iterable, Mapping, Sequence
@@ -18,9 +19,11 @@ from typing import Any
 
 import numpy as np
 from numba import get_num_threads
+from pydantic import BaseModel
 
 from avk.runs.check import CheckReport, check
 from avk.runs.config import RunConfig
+from avk.runs.partition import ACTIVE as PARTITION
 from avk.runs.readiness import run_kernels
 from avk.runtime.progress import ACTIVE
 
@@ -46,6 +49,8 @@ class Workload:
     aggregate_only: bool
     summary: bool  # writes a scenario summary
     streamed: bool
+    batch_size: int
+    options: str  # which options the run file sets, as a digest
     threads: int
     processor: str
 
@@ -69,6 +74,26 @@ class RunEstimate:
     note: str
 
 
+def _shape(value: Any) -> Any:
+    """What a setting asks for, without numbers, dates and file names that change monthly."""
+    if isinstance(value, dict):
+        return {key: _shape(item) for key, item in value.items()}
+    if isinstance(value, list | tuple):
+        return [_shape(item) for item in value]
+    if (
+        value is None
+        or isinstance(value, bool)
+        or (isinstance(value, str) and value.isidentifier())
+    ):
+        return value
+    return type(value).__name__
+
+
+def _options(*blocks: Any) -> str:
+    text = json.dumps([_shape(block) for block in blocks], sort_keys=True)
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
 def workload(report: CheckReport) -> Workload:
     """The checked run's workload on this computer."""
     config = report.config
@@ -86,15 +111,29 @@ def workload(report: CheckReport) -> Workload:
         aggregate_only=request is not None and request.aggregate_only,
         summary=config.scenario_summary is not None,
         streamed=any(c.streamed_policies for c in children),
+        batch_size=config.batch_size,
+        options=_options(
+            *(
+                block.model_dump(mode="json") if isinstance(block, BaseModel) else block
+                for block in (
+                    config.ifrs17,
+                    config.technical_provisions,
+                    config.scenario_summary,
+                    request,
+                    config.dynamic_lapse,
+                )
+            )
+        ),
         threads=int(get_num_threads()),  # type: ignore[no-untyped-call]
         processor=platform.processor() or platform.machine(),
     )
 
 
 def record_workload(report: CheckReport) -> None:
-    """Keep the checked run's workload in its run record, for later estimates."""
+    """Keep the checked run's workload in its run record, for later estimates. Planning,
+    working on or combining a split job is not a complete run, so it keeps none."""
     audit = ACTIVE.get()
-    if audit is not None:
+    if audit is not None and PARTITION.get() is None:
         audit.record["workload"] = asdict(workload(report))
 
 
@@ -213,7 +252,7 @@ def estimate_run(
         return RunEstimate(None, None, None, 0, not missing, build, note)
     seconds, low, high, runs, largest = found
     note = (
-        f"From {runs} recorded run{'s' if runs != 1 else ''} with the same settings and formulas "
+        f"From {runs} recorded run{'s' if runs != 1 else ''} with the same options and formulas "
         f"on this type of processor with {target.threads} threads."
     )
     if target.size > 4 * largest:

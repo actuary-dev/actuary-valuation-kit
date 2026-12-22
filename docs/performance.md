@@ -62,8 +62,9 @@ avk estimate run.json --history runs
 ```
 
 `--history` names the folders that hold earlier outputs. Each run writes its size and its
-stage seconds to `run_record.json`. The estimate uses completed runs with the same settings,
-formulas, thread count and processor type that differ only in policies or paths. It gives a
+stage seconds to `run_record.json`. The estimate uses completed runs with the same run type,
+products, term, options, batch size, formulas, thread count and processor type. Policies,
+paths, rates, dates and file names may differ. Split jobs are left out. It gives a
 range and says how many runs it rests on. The range comes from predicting each recorded run
 from the others, and is wide when there are fewer than three runs or one size. When no such
 run is on record the command gives no time. Compiling is reported apart from running. The

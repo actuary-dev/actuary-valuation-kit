@@ -23,6 +23,8 @@ BASE = Workload(
     aggregate_only=False,
     summary=False,
     streamed=False,
+    batch_size=1024,
+    options="",
     threads=8,
     processor="here",
 )
@@ -63,6 +65,8 @@ def test_compiling_is_left_out_of_the_run():
         {"months": 120},
         {"detail": True},
         {"cases": 1},
+        {"batch_size": 4096},
+        {"options": "rollforward"},
         {"run_type": "IFRS17"},
     ],
 )
@@ -120,7 +124,7 @@ def test_records_feed_the_next_estimate(tmp_path, monkeypatch):
     (store / "one" / "run_record.json").write_text(json.dumps(saved))
     later = estimate_run(file, history=[store])
     assert not later.compiled and later.compile_seconds == 12.5
-    assert "From 1 recorded run with the same settings and formulas" in later.note
+    assert "From 1 recorded run with the same options and formulas" in later.note
     assert "must also be compiled" in later.note
 
 
@@ -158,3 +162,26 @@ def test_the_command_says_what_the_estimate_rests_on(tmp_path, capsys):
     assert main([*command, "--json"]) == 0
     found = json.loads(capsys.readouterr().out)
     assert found["runs"] == 1 and found["compiled"] is True
+
+
+def test_a_split_job_is_not_a_complete_run(tmp_path):
+    from avk.api import combine_job, split_job, work_job
+
+    file = generate(tmp_path / "book", "TERM", 1100, 209)
+    file.write_text(json.dumps(json.loads(file.read_text()) | {"Projection_Term": 1}))
+    store = tmp_path / "jobs"
+    job = split_job(file, store=store, blocks_per_shard=1)
+    work_job(job.job_id, store=store)
+    assert combine_job(job.job_id, store=store).state == "succeeded"
+    assert len(list(store.rglob("run_record.json"))) >= 3  # planning, a worker, combining
+    assert read_history([store]) == []
+
+
+def test_options_compare_what_is_asked_for_not_its_values():
+    from avk.runs.estimates import _options
+
+    opening = {"Opening": {"File": "2026-01/close.csv", "Rate": 0.03}, "Method": "GMM"}
+    later = {"Opening": {"File": "2026-02/close.csv", "Rate": 0.04}, "Method": "GMM"}
+    assert _options(opening) == _options(later)
+    for other in ({"Method": "GMM"}, {**opening, "Method": "VFA"}, {**opening, "Detail": True}):
+        assert _options(other) != _options(opening)
