@@ -24,6 +24,11 @@ class InputCollector:
 ACTIVE: ContextVar["Audit | InputCollector | None"] = ContextVar("avk_audit", default=None)
 
 
+# The run whose observer is being called. Its messages belong to that run's log, although
+# the inputs an observer reads do not belong to its record.
+OBSERVED: ContextVar["Audit | None"] = ContextVar("avk_observed_audit", default=None)
+
+
 def replace_file(temporary: Path, path: Path, attempts: int = 100) -> None:
     """Move a finished file into place. Windows refuses to replace a file while another
     process has it open, as a monitor reading the run status briefly does: retry for about
@@ -163,14 +168,15 @@ class Audit(logging.Handler):
         self.write("run_record.json", self.record)
         if notify and callable(self.progress):
             # A check started by an observer must not contribute inputs or claim this run.
-            token = ACTIVE.set(None)
+            token, observed = ACTIVE.set(None), OBSERVED.set(self)
             try:
                 self.progress(dict(state))
             finally:
+                OBSERVED.reset(observed)
                 ACTIVE.reset(token)
 
     def emit(self, record: logging.LogRecord) -> None:
-        if ACTIVE.get() is self:
+        if (ACTIVE.get() or OBSERVED.get()) is self:
             with (self.output / "main.log").open("a", encoding="utf-8") as stream:
                 stream.write(self.format(record) + "\n")
 

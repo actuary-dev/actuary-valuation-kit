@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import logging
 import shutil
 from pathlib import Path
 from typing import Any
@@ -69,7 +70,10 @@ def test_run_records_checked_scope_before_projection(books: Path, tmp_path: Path
     assert saved["scope"]["policies"] == dict.fromkeys(read(path)["Products_to_run"], 40)
     assert saved["scope"]["cases"] == saved["cases"]
     if name == "capital":
-        assert saved["scope"]["stresses"] and saved["scope"]["files"]
+        assert saved["scope"]["stresses"]
+        matrix = path.with_name("correlations.csv").read_bytes()
+        identified = saved["scope"]["settings"]["Stress_Set"]["Correlation"]["CSV"]
+        assert identified == hashlib.sha256(matrix).hexdigest()
     if name == "both":
         assert scope.digest != api.resolve_scope(path.with_name("valuation.json")).digest
     old = {k: v for k, v in saved.items() if k not in {"scope", "scope_digest", "currency"}}
@@ -161,9 +165,12 @@ def test_case_override_is_identified_by_content(book: Path):
     data["Cases"] = [
         {"Name": "other", "Overrides": {"Policy_Data": {"policies_term": alternate.name}}}
     ]
+    data["Cases"][0]["Overrides"]["Policy_Data"]["policies_term"] = "policies.csv"
+    same = api.resolve_scope(write(book, data))
+    data["Cases"][0]["Overrides"]["Policy_Data"]["policies_term"] = alternate.name
     original = api.resolve_scope(write(book, data))
+    assert original.digest == same.digest  # a copy holds the same policies
     sha = hashlib.sha256(alternate.read_bytes()).hexdigest()
-    assert sha in original.body["files"]
     assert sha in json.dumps(original.as_dict()["settings"])
     assert alternate.name not in json.dumps(original.as_dict())
     alternate.write_bytes(alternate.read_bytes().replace(b"\n", b"\r\n"))
@@ -268,6 +275,106 @@ def test_technical_provisions_currency(books: Path, tmp_path: Path):
         api.resolve_scope(write(path, data | {"Currency": "USD"}))
 
 
+def first_policies(book: Path, name: str, count: int) -> Path:
+    lines = book.with_name("policies.csv").read_bytes().splitlines(keepends=True)
+    path = book.with_name(name)
+    path.write_bytes(b"".join(lines[: count + 1]))
+    return path
+
+
+def swap(a: Path, b: Path) -> None:
+    first, second = a.read_bytes(), b.read_bytes()
+    a.write_bytes(second)
+    b.write_bytes(first)
+
+
+def test_each_case_is_bound_to_the_inputs_it_values(book: Path, tmp_path: Path):
+    a, b = first_policies(book, "a.csv", 4), first_policies(book, "b.csv", 7)
+    book.with_name("cases.csv").write_text(
+        "Name,Overrides.Policy_Data.policies_term\nFirst,a.csv\nSecond,b.csv\n"
+    )
+    write(book, read(book) | {"Cases": {"CSV": "cases.csv"}})
+    before = api.resolve_scope(book)
+    assert before.body["case_inputs"]["First"]["policies"]["TERM"] == 4
+    assert before.body["case_inputs"]["Second"]["policies"]["TERM"] == 7
+    swap(a, b)
+    after = api.resolve_scope(book)
+    assert after.digest != before.digest
+    assert api.scope_differences(before.body, after.body) == (
+        "Inputs of case First changed.",
+        "Inputs of case Second changed.",
+    )
+    with pytest.raises(api.ConfigError, match="frozen"):
+        api.run(book, output=tmp_path / "out", expected_scope=before.digest)
+    checks = {
+        check.aspect: check
+        for check in api.pair_checks(
+            {"scope": before.as_dict()}, {"scope": after.as_dict()}, ["TERM"]
+        )
+    }
+    assert checks["Policies · TERM"].status == "differs"
+    assert "First" in checks["Policies · TERM"].detail
+
+
+def test_a_stress_file_is_bound_to_the_inputs_it_names(book: Path):
+    path = book.with_name("measurement.json")
+    data = read(path)
+    source = Path(data["Inputs"]["Replace"]["mortality"]["Path"])
+    a, b = book.with_name("a.csv"), book.with_name("b.csv")
+    a.write_bytes(source.read_bytes())
+    b.write_bytes(source.read_bytes().replace(b"\n", b"\r\n"))
+    stresses = book.with_name("ra.json")
+    write(
+        stresses,
+        {
+            "Cases": [
+                {"Name": name, "Risk": name, "Overrides": {"Tables": {"mortality": file.name}}}
+                for name, file in (("Level", a), ("Trend", b))
+            ],
+            "Correlation": {
+                "Level": {"Level": 1, "Trend": 0.25},
+                "Trend": {"Level": 0.25, "Trend": 1},
+            },
+            "Settings": {
+                "Aggregation": "policy",
+                "Cost_of_Capital_Rate": 0.06,
+                "Discount_Curve": data["IFRS17"]["Current_Curve"],
+            },
+        },
+    )
+    del data["IFRS17"]["RA_Ratio"]
+    data["IFRS17"] |= {"RA_Method": "cost_of_capital", "Stress_Set": stresses.name}
+    before = api.resolve_scope(write(path, data))
+    swap(a, b)
+    assert api.resolve_scope(path).digest != before.digest
+    assert not any(file.name in json.dumps(before.as_dict()) for file in (a, b, stresses))
+
+
+def test_a_replacement_default_generator_keeps_its_settings(
+    book: Path, monkeypatch: pytest.MonkeyPatch
+):
+    from avk.esg import registry
+    from avk.esg.deterministic import DeterministicCurveESG
+
+    class Scaled(DeterministicCurveESG):
+        """Registered under the default name, with a setting the built-in one refuses."""
+
+        def __init__(self, variables, settings=None, *, base=None):
+            super().__init__(variables)
+
+    data = read(book)
+    data["Inputs"]["Scenarios"] = {"Source": "generator", "Generator": registry.DEFAULT}
+    builtin = api.resolve_scope(write(book, data))
+    monkeypatch.setitem(registry.GENERATORS, registry.DEFAULT, Scaled)
+    digests = {builtin.digest}
+    for factor in (1, 3):
+        data["Inputs"]["Scenarios"]["Settings"] = {"Factor": factor}
+        digests.add(api.resolve_scope(write(book, data)).digest)
+    assert len(digests) == 3
+    module = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+    assert api.resolve_scope(book).body["build"]["generator"] == module
+
+
 def test_policy_column_on_term_and_case_currency_conflict(book: Path):
     import polars as pl
 
@@ -282,6 +389,11 @@ def test_policy_column_on_term_and_case_currency_conflict(book: Path):
     data["Cases"] = [{"Name": "other", "Overrides": {"Policy_Data": {"policies_term": other.name}}}]
     with pytest.raises(api.ConfigError, match="USD.*GBP"):
         api.resolve_scope(write(book, data))
+    del data["Currency"]
+    mixed = api.resolve_scope(write(book, data))
+    assert mixed.body["currency"] is None
+    assert mixed.body["currencies"] == {"TERM": "GBP"}
+    assert mixed.body["case_inputs"]["other"]["currencies"] == {"TERM": "USD"}
 
 
 def test_observer_check_cannot_supply_run_scope(books: Path, tmp_path: Path):
@@ -297,6 +409,21 @@ def test_observer_check_cannot_supply_run_scope(books: Path, tmp_path: Path):
     with pytest.raises(InterruptedError):
         api.run(path, output=tmp_path, progress=progress, expected_scope=digest)
     assert read(tmp_path / "run_record.json")["scope_digest"] == digest
+
+
+def test_observer_messages_stay_in_the_run_log(books: Path, tmp_path: Path):
+    path = books / "term" / "valuation.json"
+    logger = logging.getLogger("avk.observer")
+
+    def progress(state):
+        if state["stage"] == "projecting":
+            logger.warning("observer saw projecting")
+            api.resolve_scope(path.with_name("capital.json"))
+
+    api.run(path, output=tmp_path, progress=progress)
+    log = (tmp_path / "main.log").read_text(encoding="utf-8")
+    assert "observer saw projecting" in log
+    assert "stresses" not in log
 
 
 def test_external_product_module_contributes_its_digest(

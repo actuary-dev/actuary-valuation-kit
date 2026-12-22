@@ -90,6 +90,25 @@ def test_policy_changes_are_expected_only_across_dates():
     assert by_aspect(a, later)[aspect].effect == INFO
 
 
+def test_currency_is_compared_by_product_and_case():
+    def mixed(base: str | None, case: str = "EUR") -> dict[str, Any]:
+        cases = {"Rebased": {"currencies": {"TERM": case}}}
+        scope = {"currency": None, "currencies": {"TERM": base}, "case_inputs": cases}
+        return record(scope=scope, currency=None)
+
+    check = by_aspect(mixed("GBP"), mixed("USD"))["Currency"]
+    assert check.status == DIFFERS and check.effect == "block"
+    assert "TERM" in check.detail and "Rebased" not in check.detail
+    assert "GBP" in check.a and "USD" in check.b
+    check = by_aspect(mixed("GBP"), mixed("GBP", "USD"))["Currency"]
+    assert check.effect == "block" and "Rebased" in check.detail
+    assert by_aspect(mixed("GBP"), mixed("GBP"))["Currency"].status == SAME
+    assert by_aspect(mixed("GBP"), mixed(None))["Currency"].status == UNKNOWN
+    # A known mismatch blocks even when another part of the run is unknown.
+    assert by_aspect(mixed(None), mixed(None, "USD"))["Currency"].effect == "block"
+    assert by_aspect(mixed("GBP"), record(currency="GBP"))["Currency"].status == SAME
+
+
 def test_settings_show_only_changed_keys():
     aspect = "Cases and settings"
     a = record(settings={"Batch_Size": 32, "Output_path": "private/a"})

@@ -193,20 +193,59 @@ def _run_scope(a: Mapping[str, Any], b: Mapping[str, Any]) -> PairCheck:
     return PairCheck("Run scope", DIFFERS, INFO, left, right, "The specifications differ.")
 
 
-def _currency(a: Mapping[str, Any], b: Mapping[str, Any]) -> PairCheck:
-    left, right = (_text(r.get("currency", _scope(r).get("currency"))) for r in (a, b))
-    if not left or not right:
+def _case_inputs(record: Mapping[str, Any]) -> Mapping[str, Any]:
+    found = _scope(record).get("case_inputs")
+    return found if isinstance(found, Mapping) else {}
+
+
+def _amounts(record: Mapping[str, Any], products: Sequence[str]) -> dict[str, str | None]:
+    """The currency of each product's amounts, in the base run and in each case."""
+    scope = _scope(record)
+    overall = record.get("currency", scope.get("currency"))
+    known = scope.get("currencies") or {}
+    cases = {name: {} for name in scope.get("cases", ()) if name != "Base"} | dict(
+        _case_inputs(record)
+    )
+    found = {}
+    for code in products or [""]:
+        found[code] = base = _text(known.get(code) or overall)
+        for name, case in cases.items():
+            own = case.get("currencies", {})
+            label = f"{code} in case {name}" if code else f"case {name}"
+            found[label] = _text(own[code]) if code in own else base
+    return found
+
+
+def _currency(a: Mapping[str, Any], b: Mapping[str, Any], products: Sequence[str]) -> PairCheck:
+    left, right = (_amounts(record, products) for record in (a, b))
+
+    def label(amounts: Mapping[str, str | None]) -> str | None:
+        values = set(amounts.values())
+        if len(values) == 1:
+            return values.pop()
+        return ", ".join(f"{value or 'not recorded'} ({part})" for part, value in amounts.items())
+
+    labels = (label(left), label(right))
+    common = [part for part in left if part in right]
+    differs = [p for p in common if left[p] and right[p] and left[p] != right[p]]
+    if differs:
+        parts = ": " + ", ".join(differs) if any(differs) else ""
+        return PairCheck(
+            "Currency",
+            DIFFERS,
+            BLOCK,
+            *labels,
+            f"Amounts in different currencies cannot be subtracted{parts}.",
+        )
+    if not all(left[part] and right[part] for part in common):
         return PairCheck(
             "Currency",
             UNKNOWN,
             REVIEW,
-            left,
-            right,
+            *labels,
             "Set Currency when the policy data has none, or rerun an older run to record it.",
         )
-    return _scalar(
-        "Currency", left, right, BLOCK, "Amounts in different currencies cannot be subtracted."
-    )
+    return PairCheck("Currency", SAME, "", *labels, "")
 
 
 def _population(record: Mapping[str, Any], product: str, table: str) -> tuple[int, str] | None:
@@ -216,6 +255,17 @@ def _population(record: Mapping[str, Any], product: str, table: str) -> tuple[in
     if isinstance(count, int) and isinstance(digest, str):
         return count, digest
     return None
+
+
+def _case_populations(
+    record: Mapping[str, Any], product: str, table: str
+) -> dict[str, tuple[int | None, str]]:
+    """The cases that value their own policies for `product`: the count and table digest."""
+    return {
+        name: (case.get("policies", {}).get(product), case["inputs"][table]["sha256"])
+        for name, case in _case_inputs(record).items()
+        if table in case.get("inputs", {})
+    }
 
 
 def _policies(a: Mapping[str, Any], b: Mapping[str, Any], product: str, table: str) -> PairCheck:
@@ -228,8 +278,13 @@ def _policies(a: Mapping[str, Any], b: Mapping[str, Any], product: str, table: s
     labels = (label(left), label(right))
     if left is None or right is None:
         return PairCheck(aspect, UNKNOWN, REVIEW, *labels, "Policy count or digest missing.")
-    if left == right:
+    own = [_case_populations(r, product, table) for r in (a, b)]
+    cases = sorted(n for n in own[0].keys() | own[1].keys() if own[0].get(n) != own[1].get(n))
+    if left == right and not cases:
         return PairCheck(aspect, SAME, "", *labels, "")
+    if left == right:
+        detail = f"The policies valued differ in {', '.join(cases)}."
+        return PairCheck(aspect, DIFFERS, REVIEW, *labels, detail)
     dates = [_setting(r, "Valuation_Date") for r in (a, b)]
     if all(dates) and dates[0] != dates[1]:
         return PairCheck(aspect, DIFFERS, INFO, *labels, "Expect entrants and exits across dates.")
@@ -334,7 +389,7 @@ def pair_checks(
         checks.append(check)
     checks.append(_inputs(a, b))
     checks.extend(_economic(a, b, code) for code in codes)
-    checks.append(_currency(a, b))
+    checks.append(_currency(a, b, codes))
     registry = ProductRegistry.default()
     for code in codes:
         try:
