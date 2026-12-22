@@ -11,6 +11,9 @@ import polars as pl
 from avk.analysis.contributions import Contributions as Contributions
 from avk.analysis.contributions import largest_contributions as largest_contributions
 from avk.analysis.contributions import policy_contributions as policy_contributions
+from avk.analysis.movement import MovementExplanation as MovementExplanation
+from avk.analysis.movement import MovementStep as MovementStep
+from avk.analysis.movement import explain_movement as explain_movement
 from avk.analysis.shock_scope import ShockScope as ShockScope
 from avk.analysis.shock_scope import shock_scope as shock_scope
 from avk.demo.generate import PRODUCTS as DEMO_PRODUCTS

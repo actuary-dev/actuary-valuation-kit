@@ -1,11 +1,11 @@
-"""Analysis commands: `avk contributions` and `avk shock-scope`."""
+"""Analysis commands: `avk contributions`, `avk movement` and `avk shock-scope`."""
 
 import argparse
 import math
 from pathlib import Path
 from typing import Any
 
-from avk.api import largest_contributions, policy_contributions, shock_scope
+from avk.api import explain_movement, largest_contributions, policy_contributions, shock_scope
 
 
 def add_analysis_arguments(commands: Any) -> None:
@@ -22,6 +22,27 @@ def add_analysis_arguments(commands: Any) -> None:
     contributions.add_argument("--top", type=int, default=5, help="policies to list (default 5)")
     contributions.add_argument("--output", type=Path, help="folder for the files")
     contributions.add_argument("--root", help="root folder of relative paths")
+
+    movement = commands.add_parser(
+        "movement", help="Explain the change in the headline figures between two valuations"
+    )
+    movement.add_argument("opening", help="the opening Valuation run file")
+    movement.add_argument("closing", help="the closing Valuation run file")
+    movement.add_argument("--product", help="the product, when the run files hold several")
+    movement.add_argument("--measure", action="append", help="an output column (repeatable)")
+    movement.add_argument(
+        "--interactions", action="store_true", help="also value each changed input alone"
+    )
+    movement.add_argument("--group-by", help="policy effects by this policy file column")
+    movement.add_argument(
+        "--minimum-group", type=int, default=1, help="pool groups of fewer policies (default 1)"
+    )
+    for side in ("opening", "closing"):
+        movement.add_argument(
+            f"--{side}-published", type=Path, help=f"folder of the {side} run as reported"
+        )
+    movement.add_argument("--output", type=Path, help="folder for the files")
+    movement.add_argument("--root", help="root folder of relative paths")
 
     scope = commands.add_parser("shock-scope", help="Show how much of the book each shock reaches")
     scope.add_argument("config", metavar="RUN_FILE", help="a single-path run file with cases")
@@ -72,6 +93,41 @@ def _contributions(args: argparse.Namespace) -> int:
     return 0 if result.reconciled else 1
 
 
+def _movement(args: argparse.Namespace) -> int:
+    result = explain_movement(
+        args.opening,
+        args.closing,
+        product=args.product,
+        measures=args.measure,
+        interactions=args.interactions,
+        opening_published=args.opening_published,
+        closing_published=args.closing_published,
+        group_by=args.group_by,
+        minimum_group=args.minimum_group,
+        output=args.output,
+        root=args.root,
+    )
+    for rows in result.walk.partition_by("Measure", maintain_order=True):
+        print(f"{result.product} {rows['Measure'][0]} over {result.months} months")
+        for row in rows.iter_rows(named=True):
+            effect = "" if row["Effect"] is None else _amount(row["Effect"])
+            line = f"  {row['Step']:<54}{effect:>18}{_amount(row['Value_After']):>18}"
+            if row["Interaction"] is not None:
+                line += f"  (alone {_amount(row['Alone'])})"
+            if row["Policies"] is not None:
+                line += f"  {row['Policies']:,} policies"
+            print(line)
+    for column, count in result.data_changes.items():
+        print(f"  {column} differs for {count:,} continuing policies")
+    for note in result.notes:
+        print(note)
+    for path in result.files:
+        print(path)
+    if not result.reconciled:
+        print("A RESIDUAL IS LARGER THAN ROUNDING")
+    return 0 if result.reconciled else 1
+
+
 def _shock_scope(args: argparse.Namespace) -> int:
     result = shock_scope(args.config, case=args.case, output=args.output, root=args.root)
     print("Product  Case  Shock  Side  Source  Affected / Policies  Exposure share  Effect change")
@@ -95,4 +151,6 @@ def _shock_scope(args: argparse.Namespace) -> int:
 
 
 def analysis_command(args: argparse.Namespace) -> int:
+    if args.command == "movement":
+        return _movement(args)
     return _shock_scope(args) if args.command == "shock-scope" else _contributions(args)
