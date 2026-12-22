@@ -166,6 +166,28 @@ def _group_sum(values: pl.Series) -> float | None:
         return None
 
 
+def matching(
+    lazy: pl.LazyFrame, search: str = "", filters: Sequence[tuple[str, str]] = ()
+) -> pl.LazyFrame:
+    """The rows a search and filters keep: any text column contains every word, and each
+    (`column`, `value`) pair matches as exact text."""
+    schema = lazy.collect_schema()
+    names = list(schema.names())
+    if search:
+        text_columns = [name for name in names if dtype_name(schema[name]) == "text"] or names
+        for word in search.lower().split():
+            lazy = lazy.filter(
+                pl.any_horizontal(
+                    pl.col(name).cast(pl.String).str.to_lowercase().str.contains(word, literal=True)
+                    for name in text_columns
+                )
+            )
+    for column, value in filters:
+        if column in names:
+            lazy = lazy.filter(pl.col(column).cast(pl.String) == value)
+    return lazy
+
+
 def page(
     frame: pl.DataFrame | pl.LazyFrame,
     *,
@@ -192,18 +214,7 @@ def page(
             _amount(c, schema[c]) for c in measures if not schema[c].is_numeric()
         )
         schema = lazy.collect_schema()
-    if search:
-        text_columns = [name for name in names if dtype_name(schema[name]) == "text"] or names
-        for word in search.lower().split():
-            lazy = lazy.filter(
-                pl.any_horizontal(
-                    pl.col(name).cast(pl.String).str.to_lowercase().str.contains(word, literal=True)
-                    for name in text_columns
-                )
-            )
-    for column, value in filters:
-        if column in names:
-            lazy = lazy.filter(pl.col(column).cast(pl.String) == value)
+    lazy = matching(lazy, search, filters)
     wanted = [name for name in (columns or names) if name in names]
     measures = [c for c in measures if c in wanted]
     paths = []

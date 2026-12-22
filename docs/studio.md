@@ -25,15 +25,45 @@ uv sync --extra ui
 uv run avk-studio
 ```
 
-From a wheel, install `actuary-valuation-kit[ui]` and run `avk-studio`. The studio opens
-`http://127.0.0.1:8765/` in your browser. It listens on 127.0.0.1 only: it reads and writes
-local files and is meant for one person on their own machine.
+From a wheel, install `actuary-valuation-kit[ui]` and run `avk-studio`. The studio opens in your
+browser. It listens on 127.0.0.1 only: it reads and writes local files and is meant for one
+person on their own machine.
+
+Other accounts on a shared machine can reach 127.0.0.1 too. The link the studio opens and prints
+therefore carries a key, and the studio answers only a browser that has used that link. A
+bookmark of the plain address works until that browser is closed. The key is kept in
+`HOME/access.key`; delete the file and restart to issue a new one.
 
 | Option | Meaning |
 |---|---|
 | `--home FOLDER` | Where workspaces, runs, demo books and audit workbooks are kept (default `~/avk-studio`). Keep it outside synced folders. |
 | `--port N` | The port (default 8765). |
-| `--no-browser` | Do not open a browser. |
+| `--no-browser` | Do not open a browser. Open the printed link yourself. |
+| `--idle-minutes N` | Delete unsaved changes after this long without use (default 480). |
+
+## Run files
+
+Studio reads [both run-file versions](run-files.md), as JSON or YAML, in the linked folder and one
+level below it. A changed run keeps the version of the file it started from. A run file that
+cannot be used stays in the list with the reason, for example a setting given twice.
+
+Policies are selected by the identifier column of each table: `Policy ID` for credit life,
+`Policy Number` elsewhere. Identifiers are compared as written, so `0001` and `1` are two
+policies. **Select every match** covers the whole book, not the rows on screen. A shorter
+selection is labelled as a sample with the full count beside it.
+
+## Unsaved changes
+
+Changes you have not run yet are kept in `HOME/drafts`, not in the browser. Only your account can
+read that folder. They belong to the open browser session:
+
+- a page reload or a restart of the studio keeps them;
+- closing the browser, **End session**, or eight hours without use removes them;
+- another browser or account does not see them.
+
+A run keeps its own copy of its changes, so a finished run can always be reopened with **Edit and
+rerun**. If the studio stops answering, the page says so, shows when it last heard from it and
+keeps your changes on screen. They are saved when the studio answers again.
 
 ## Screens
 
@@ -75,22 +105,30 @@ See [output conventions](output-conventions.md) for the signed reconciliation.
 
 ### Can B be read against A?
 
-**Compare** first reads both run records and lists what the two runs share. Aspects that
-differ come first:
+**Compare** reads both run records. Check the currency before subtracting amounts.
 
 | Aspect | Compared by | When it differs |
 |---|---|---|
-| Run type, projection horizon | the recorded run settings | review |
-| Valuation date | the recorded run settings | information: a period-on-period comparison |
-| AVK version | the engine version in the record | review: check the change log |
-| Compiled formulas, per product | the kernel identity | review: the movement includes a model change |
-| Input contents | the SHA-256 of every input, matched by file name | review: the changed files are named |
-| Economic paths, per product | the recorded path IDs, probabilities and measure | review: matching IDs alone do not make paths equivalent |
-| Currency | not recorded yet | always review |
+| Run scope | Specification digest | Information, also when missing |
+| Run type, projection horizon | Recorded run settings | Review |
+| Valuation date | Recorded run settings | Information for a comparison across periods |
+| AVK version | Engine version | Review the change log |
+| Compiled formulas, per product | Kernel identity | Review the model change |
+| Input contents | SHA-256 of each input, matched by file name | Review the named files |
+| Economic paths, per product | Path IDs, probabilities and measure | Review all differences |
+| Currency | Shared currency of each run | Block subtraction. Review an unknown currency. |
+| Policies, per product | Count and table digest | Review at one date. Information across dates. |
+| Cases and settings | Changed keys except batch size and those covered above | Review |
 
-Only file names, digests and identifiers appear, never a full path or policy data. A
-`review` row is a decision for the reviewer: accept it before reading B − A as one
-movement. The same checks are available as `avk.api.pair_checks(record_a, record_b)`.
+Expect entrants and exits across dates. Review missing policy evidence in
+older records. To record currency, rerun an older file and set `Currency` if the
+data lacks it. Only names, counts, digests and identifiers appear.
+Review each `review` row before attributing a movement.
+A `block` row means the amounts cannot be subtracted.
+
+Use `avk.api.pair_checks(record_a, record_b)` for the same checks in Python.
+`avk.api.pair_digest(record_a, record_b)` identifies that ordered pair. It returns
+`None` if either scope digest is missing.
 
 ### Comparing policies
 

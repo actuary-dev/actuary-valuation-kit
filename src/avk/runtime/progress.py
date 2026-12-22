@@ -4,6 +4,7 @@ import hashlib
 import json
 import logging
 import time
+from collections.abc import Callable
 from contextvars import ContextVar
 from datetime import UTC, datetime
 from importlib.metadata import version
@@ -12,7 +13,20 @@ from typing import Any
 
 from pydantic import ValidationError
 
-ACTIVE: ContextVar["Audit | None"] = ContextVar("avk_audit", default=None)
+
+class InputCollector:
+    """Collect fingerprints during a check without creating an output directory."""
+
+    def __init__(self) -> None:
+        self.record: dict[str, Any] = {"inputs": {}}
+
+
+ACTIVE: ContextVar["Audit | InputCollector | None"] = ContextVar("avk_audit", default=None)
+
+
+# The run whose observer is being called. Its messages belong to that run's log, although
+# the inputs an observer reads do not belong to its record.
+OBSERVED: ContextVar["Audit | None"] = ContextVar("avk_observed_audit", default=None)
 
 
 def replace_file(temporary: Path, path: Path, attempts: int = 100) -> None:
@@ -55,14 +69,15 @@ def generated_file(role: str, path: Path) -> None:
 
 def kernel_built(code: str, identity: str) -> None:
     audit = ACTIVE.get()
-    if audit is not None:
+    if isinstance(audit, Audit):
         audit.record["kernel_identities"][code] = identity
         audit.status("projecting")
 
 
 def checked(report: Any) -> None:
     audit = ACTIVE.get()
-    if audit is not None:
+    # Further checks within a run must leave the configured run's evidence intact.
+    if isinstance(audit, Audit) and "scope" not in audit.record:
         audit.record["cases"] = ["Base", *[c.name for c in report.cases]]
         audit.record["product_summaries"] = list(report.product_summaries)
         audit.record["stresses"] = [s.risk for s in report.stresses]
@@ -90,6 +105,8 @@ def checked(report: Any) -> None:
         }
         if sets:
             audit.record["scenario_sets"] = sets
+        if audit.on_checked is not None:
+            audit.on_checked(report, audit.record)
         audit.status("projecting")
 
 
@@ -111,8 +128,16 @@ def error_text(error: BaseException) -> str:
 class Audit(logging.Handler):
     """One handler per run, selected by context (including nested/concurrent runs)."""
 
-    def __init__(self, output: Path, settings: dict[str, Any], progress: Any) -> None:
+    def __init__(
+        self,
+        output: Path,
+        settings: dict[str, Any],
+        progress: Any,
+        *,
+        on_checked: Callable[[Any, dict[str, Any]], None] | None = None,
+    ) -> None:
         super().__init__(logging.NOTSET)
+        self.on_checked = on_checked
         output.mkdir(parents=True, exist_ok=True)
         self.output = output
         self.progress = progress
@@ -142,10 +167,16 @@ class Audit(logging.Handler):
         self.write("run_status.json", state)
         self.write("run_record.json", self.record)
         if notify and callable(self.progress):
-            self.progress(dict(state))
+            # A check started by an observer must not contribute inputs or claim this run.
+            token, observed = ACTIVE.set(None), OBSERVED.set(self)
+            try:
+                self.progress(dict(state))
+            finally:
+                OBSERVED.reset(observed)
+                ACTIVE.reset(token)
 
     def emit(self, record: logging.LogRecord) -> None:
-        if ACTIVE.get() is self:
+        if (ACTIVE.get() or OBSERVED.get()) is self:
             with (self.output / "main.log").open("a", encoding="utf-8") as stream:
                 stream.write(self.format(record) + "\n")
 

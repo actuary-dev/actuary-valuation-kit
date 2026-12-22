@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { createJSONStorage, persist } from "zustand/middleware";
 import type { Setup, TableEdit } from "@/api/types";
 
 /** Everything the studio changes around one workspace run file, before it runs. */
@@ -25,11 +25,20 @@ export const emptyDraft = (): Draft => ({
 
 export type Theme = "light" | "dark";
 
+/** Where a draft stands against the copy the studio keeps. */
+export interface Saved {
+  /** The stored version these edits started from; null when it must be asked for first. */
+  revision: number | null;
+  state: "loading" | "saved" | "unsaved" | "saving" | "conflict";
+}
+
 interface StudioState {
   workspace: string | null;
   runFile: string | null;
   theme: Theme;
+  /** Drafts of this page, in memory only: the studio stores them (see store/drafts.ts). */
   drafts: Record<string, Draft>;
+  saved: Record<string, Saved>;
   openRun: string | null;
   compare: [string | null, string | null];
   auditRun: string | null;
@@ -42,41 +51,80 @@ interface StudioState {
   setOpenRun: (id: string | null) => void;
   setCompare: (pair: [string | null, string | null]) => void;
   setAuditRun: (id: string | null) => void;
+  mark: (key: string, saved: Saved, draft?: Draft) => void;
+  /** Forget every draft and what was being worked on, as when the session ends. */
+  forget: () => void;
 }
 
+const THEME = "avk-studio-theme";
+/** The store of earlier versions, which kept drafts in the browser. */
+export const LEGACY = "avk-studio";
+
+function firstTheme(): Theme {
+  try {
+    const old = JSON.parse(localStorage.getItem(LEGACY) ?? "null")?.state?.theme;
+    return (localStorage.getItem(THEME) ?? old) === "dark" ? "dark" : "light";
+  } catch {
+    return "light";
+  }
+}
+
+const UNSAVED: Pick<Saved, "state"> = { state: "unsaved" };
+
 export const draftKey = (workspace: string | null, runFile: string | null) => `${workspace ?? ""}::${runFile ?? ""}`;
+export const splitKey = (key: string): [string, string] => [key.slice(0, key.indexOf("::")), key.slice(key.indexOf("::") + 2)];
+
+export const useSaved = () => useStudio((s) => s.saved[draftKey(s.workspace, s.runFile)]);
 
 export const useStudio = create<StudioState>()(
   persist(
     (set, get) => ({
       workspace: null,
       runFile: null,
-      theme: "light",
+      theme: firstTheme(),
       drafts: {},
+      saved: {},
       openRun: null,
       compare: [null, null],
       auditRun: null,
       setWorkspace: (workspace, runFile = null) => set({ workspace, runFile }),
       setRunFile: (runFile) => set({ runFile }),
-      setTheme: (theme) => set({ theme }),
+      setTheme: (theme) => {
+        localStorage.setItem(THEME, theme);
+        set({ theme });
+      },
       updateDraft: (change) => {
         const key = draftKey(get().workspace, get().runFile);
         const current = get().drafts[key] ?? emptyDraft();
-        set({ drafts: { ...get().drafts, [key]: change(current) } });
+        const revision = get().saved[key]?.revision ?? null;
+        set({
+          drafts: { ...get().drafts, [key]: change(current) },
+          saved: { ...get().saved, [key]: { revision, ...UNSAVED } },
+        });
       },
-      resetDraft: () => {
-        const key = draftKey(get().workspace, get().runFile);
-        const drafts = { ...get().drafts };
-        delete drafts[key];
-        set({ drafts });
+      resetDraft: () => get().updateDraft(emptyDraft),
+      loadDraft: (workspace, runFile, draft) => {
+        set({ workspace, runFile });
+        get().updateDraft(() => draft);
       },
-      loadDraft: (workspace, runFile, draft) =>
-        set({ workspace, runFile, drafts: { ...get().drafts, [draftKey(workspace, runFile)]: draft } }),
+      mark: (key, saved, draft) =>
+        set({
+          saved: { ...get().saved, [key]: saved },
+          ...(draft ? { drafts: { ...get().drafts, [key]: draft } } : {}),
+        }),
+      forget: () => set({ workspace: null, runFile: null, drafts: {}, saved: {}, openRun: null, compare: [null, null], auditRun: null }),
       setOpenRun: (openRun) => set({ openRun }),
       setCompare: (compare) => set({ compare }),
       setAuditRun: (auditRun) => set({ auditRun }),
     }),
-    { name: "avk-studio", version: 1 },
+    {
+      // What is open survives a reload of this tab. It holds names of books and runs, so it
+      // ends with the tab; edits and selected policies are never written to the browser.
+      name: "avk-studio-view",
+      version: 1,
+      storage: createJSONStorage(() => sessionStorage),
+      partialize: ({ workspace, runFile, openRun, compare, auditRun }) => ({ workspace, runFile, openRun, compare, auditRun }),
+    },
   ),
 );
 

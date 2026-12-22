@@ -14,6 +14,7 @@ from typing import Any
 
 from avk import api
 from avk.runtime.progress import replace_file
+from avk.ui.studio.store import stamps
 
 
 def _write(path: Path, data: Any) -> None:
@@ -28,6 +29,18 @@ def _check(args: dict[str, Any]) -> dict[str, Any]:
         "summaries": list(report.product_summaries),
         "cases": [case.name for case in getattr(report, "cases", ())],
         "stresses": [stress.risk for stress in getattr(report, "stresses", ())],
+        "notes": list(report.notes),
+    }
+
+
+def _freeze(args: dict[str, Any]) -> dict[str, Any]:
+    scope = api.resolve_scope(args["config"])
+    return {
+        "digest": scope.digest,
+        "scope": scope.as_dict(),
+        "summaries": list(scope.summaries),
+        "notes": list(scope.notes),
+        "stamps": stamps(scope.files),
     }
 
 
@@ -144,6 +157,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if kind == "check":
             payload = _check(args)
+        elif kind == "freeze":
+            payload = _freeze(args)
         elif kind == "run":
             payload = _run(args, stage)
         elif kind == "replicate":

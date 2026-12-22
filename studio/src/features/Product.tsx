@@ -42,10 +42,11 @@ function ProductBody() {
       <PageHeader
         title="Product"
         subtitle="Parameters and product features as the formulas read them. They are read at run time, not compiled into the kernel: a change needs no rebuild and is recorded with the run."
-        actions={products.length > 1 ? <Segmented value={product.code} onChange={setCode} options={products.map((p): [string, string] => [p.code, titleCase(p.code)])} /> : undefined}
+        actions={products.length > 1 ? <Segmented label="Product" value={product.code} onChange={setCode} options={products.map((p): [string, string] => [p.code, titleCase(p.code)])} /> : undefined}
       />
       <ProductHeader product={product} />
       <Segmented
+        label="Product view"
         value={tab}
         onChange={setTab}
         options={[

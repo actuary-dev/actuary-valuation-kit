@@ -219,6 +219,7 @@ def par_sensitivities(
                 "run_type": "Sensitivities",
                 "cases": cases,
                 "output_seriatim_cf_flag": 0,
+                "scope_digest": None,  # the pin covers the run file, not cases derived from it
             }
         )
         result = run(case_run, output=scratch / "results")

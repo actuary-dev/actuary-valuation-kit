@@ -1,7 +1,7 @@
 import * as RadixDialog from "@radix-ui/react-dialog";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { Info, Loader2, X } from "lucide-react";
-import { forwardRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
+import { forwardRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
 import { cn } from "@/lib/format";
 import { SCREENS, useScreen } from "@/shell/router";
 
@@ -112,9 +112,9 @@ export function NumberInput({ value, onChange, edited, step, min, max, className
   );
 }
 
-export function Select({ value, onChange, options, className, edited, disabled }: { value: string; onChange: (value: string) => void; options: (string | [string, string])[]; className?: string; edited?: boolean; disabled?: boolean }) {
+export function Select({ value, onChange, options, className, edited, disabled, label }: { label?: string; value: string; onChange: (value: string) => void; options: (string | [string, string])[]; className?: string; edited?: boolean; disabled?: boolean }) {
   return (
-    <select value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)} className={cn(inputClass, "pr-8", edited && "border-edit-border bg-edit", className)}>
+    <select aria-label={label} value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)} className={cn(inputClass, "pr-8", edited && "border-edit-border bg-edit", className)}>
       {options.map((option) => {
         const [key, label] = Array.isArray(option) ? option : [option, option];
         return (
@@ -127,19 +127,35 @@ export function Select({ value, onChange, options, className, edited, disabled }
   );
 }
 
-export function Segmented<T extends string>({ value, onChange, options, className }: { value: T; onChange: (value: T) => void; options: [T, ReactNode][]; className?: string }) {
+/** Arrow keys move the choice within a radio group, as they do in a native one. */
+export function radioKeys(event: KeyboardEvent<HTMLElement>) {
+  const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+  if (!step) return;
+  event.preventDefault();
+  const radios = Array.from(event.currentTarget.querySelectorAll<HTMLElement>("[role=radio]:not(:disabled)"));
+  const next = radios[(radios.indexOf(document.activeElement as HTMLElement) + step + radios.length) % radios.length];
+  next?.focus();
+  next?.click();
+}
+
+/** `disabled` names the options that cannot be chosen, each with the reason. */
+export function Segmented<T extends string>({ value, onChange, options, className, label, disabled = {} }: { value: T; onChange: (value: T) => void; options: [T, ReactNode][]; className?: string; label?: string; disabled?: Partial<Record<T, string>> }) {
+  const reachable = options.some(([key]) => key === value) ? value : options[0]?.[0];
   return (
-    <div className={cn("inline-flex flex-wrap rounded-lg border border-border bg-surface-2 p-0.5", className)} role="radiogroup">
-      {options.map(([key, label]) => (
+    <div className={cn("inline-flex flex-wrap rounded-lg border border-border bg-surface-2 p-0.5", className)} role="radiogroup" aria-label={label} onKeyDown={radioKeys}>
+      {options.map(([key, text]) => (
         <button
           key={key}
           type="button"
           role="radio"
           aria-checked={value === key}
+          tabIndex={key === reachable ? 0 : -1}
+          disabled={key in disabled && key !== value}
+          title={disabled[key]}
           onClick={() => onChange(key)}
-          className={cn("type-small h-8 rounded-md px-3 font-medium text-text-2 transition-colors hover:text-text", value === key && "bg-surface text-accent-text shadow-[var(--shadow-1)]")}
+          className={cn("type-small h-8 rounded-md px-3 font-medium text-text-2 transition-colors hover:text-text disabled:opacity-50", value === key && "bg-surface text-accent-text shadow-[var(--shadow-1)]")}
         >
-          {label}
+          {text}
         </button>
       ))}
     </div>

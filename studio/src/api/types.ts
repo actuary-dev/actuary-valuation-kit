@@ -72,11 +72,14 @@ export interface Workspace {
 
 export interface RunFileInfo {
   file: string;
-  run_type: string;
+  version: 1 | 2 | null;
+  run_type: string | null;
   products: string[];
-  valuation_date: string;
+  valuation_date: string | null;
   cases: boolean;
   roll_forward: boolean;
+  /** Why the file cannot be used, or null. */
+  problem: string | null;
 }
 
 export interface InputInfo {
@@ -93,6 +96,9 @@ export interface Description {
   path: string;
   settings: Record<string, unknown>;
   raw: Record<string, unknown>;
+  version: 1 | 2;
+  /** The file's own keys under one set of names, whichever version it is written in. */
+  declared: Record<string, unknown>;
   inputs: InputInfo[];
   scenarios: InputInfo | null;
   products: string[];
@@ -109,6 +115,34 @@ export interface TablePage {
   rows: Cell[][];
   editable?: boolean;
   path?: string;
+  /** The policy identifier column, as the table spells it. */
+  identifier?: string | null;
+}
+
+export interface PolicyIds {
+  identifier: string;
+  total: number;
+  matched: number;
+  ids: string[];
+  /** True when `ids` holds only the first of the matches. */
+  sample: boolean;
+}
+
+export interface SessionInfo {
+  id: string;
+  state: "new" | "active" | "ended";
+  expires_at: string;
+  idle_minutes: number;
+  private: boolean;
+  time: string;
+  drafts: { workspace: string; run_file: string; revision: number; updated: string }[];
+}
+
+export interface DraftAnswer<T> {
+  draft: T | null;
+  revision: number;
+  updated: string | null;
+  expires_at: string;
 }
 
 export interface ColumnSummary {
@@ -178,6 +212,12 @@ export interface RunMeta {
   kernels: Record<string, string>;
   changes: number;
   policies: number | null;
+  /** The scope the run was started with; empty in runs of earlier studios. */
+  digest: string;
+  approved: { by?: string; at?: string };
+  rerun_of: string;
+  currency: string | null;
+  policy_months: number;
 }
 
 export interface Change {
@@ -227,7 +267,7 @@ export interface MeasureInfo {
 export interface PairCheck {
   aspect: string;
   status: "same" | "differs" | "unknown";
-  effect: "" | "review" | "info";
+  effect: "" | "review" | "info" | "block";
   a: string | null;
   b: string | null;
   detail: string;
@@ -236,6 +276,10 @@ export interface PairCheck {
 export interface RunPair {
   checks: PairCheck[];
   review: number;
+  /** Whether the two runs' amounts cannot be subtracted at all. */
+  blocked: boolean;
+  /** Identifies this ordered pair of scopes; null when a record predates them. */
+  digest: string | null;
 }
 
 export interface PolicyComparison {
@@ -324,4 +368,6 @@ export interface RunDetail {
   files: OutputFile[];
   headline: Headline[];
   audits: AuditRecord[];
+  /** What differs between the approved scope and the one a refused run found. */
+  drift: string[];
 }

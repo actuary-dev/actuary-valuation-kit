@@ -78,14 +78,23 @@ export function WorkspaceScreen() {
                 <Spinner />
               ) : files.data?.run_files.length ? (
                 <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
-                  {files.data.run_files.map((f) => (
+                  {files.data.run_files.map((f) => f.problem ? (
+                    <div key={f.file} className="flex flex-col gap-1.5 rounded-lg border border-l-4 border-border border-l-neg p-3">
+                      <div className="flex items-center gap-2">
+                        <FileJson size={16} className="text-neg" aria-hidden="true" />
+                        <span className="font-semibold">{f.file}</span>
+                      </div>
+                      <div><Chip status="failed">cannot be used</Chip></div>
+                      <div className="type-caption font-normal break-words text-text-2">{f.problem}</div>
+                    </div>
+                  ) : (
                     <button
                       key={f.file}
                       onClick={() => {
                         setRunFile(f.file);
                         navigate("setup");
                       }}
-                      style={{ borderLeftColor: RUN_TYPE_COLOUR[f.run_type] ?? "var(--border-strong)" }}
+                      style={{ borderLeftColor: RUN_TYPE_COLOUR[f.run_type ?? ""] ?? "var(--border-strong)" }}
                       className={cn("flex flex-col gap-1.5 rounded-lg border border-l-4 border-border p-3 text-left transition-shadow hover:bg-accent-soft/40 hover:shadow-[var(--shadow-2)]", runFile === f.file && "bg-accent-soft/60 ring-1 ring-accent")}
                     >
                       <div className="flex items-center gap-2">
@@ -96,16 +105,17 @@ export function WorkspaceScreen() {
                         <Chip>{f.run_type}</Chip>
                         {f.cases && <Chip>cases</Chip>}
                         {f.roll_forward && <Chip>roll-forward</Chip>}
+                        {f.version === 2 && <Chip>version 2</Chip>}
                       </div>
                       <div className="type-caption font-normal text-text-2">
                         {f.products.map(titleCase).join(", ")} · valued {f.valuation_date}
                       </div>
-                      <div className="type-caption font-normal text-text-3">{RUN_TYPE_HELP[f.run_type] ?? ""}</div>
+                      <div className="type-caption font-normal text-text-3">{RUN_TYPE_HELP[f.run_type ?? ""] ?? ""}</div>
                     </button>
                   ))}
                 </div>
               ) : (
-                <Notice tone="warn">No run file found in this folder (JSON or YAML with Valuation_Date, Run_Type and Products_to_run).</Notice>
+                <Notice tone="warn">No run file found in this folder or one level below it. A run file is JSON or YAML and names a run type and its products.</Notice>
               )}
             </Card>
           )}

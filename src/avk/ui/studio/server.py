@@ -1,16 +1,18 @@
 """The studio's HTTP server: a JSON API under /api and the built front end at /.
 
 Start it with `avk-studio` (or `python -m avk.ui.studio`). It listens on 127.0.0.1 only: the studio
-reads and writes local files and is meant for one person on their own machine.
+reads and writes local files and is meant for one person on their own machine. Other accounts on a
+shared machine can reach that address too, so the API answers only a browser that opened the link
+the studio printed (`avk.ui.studio.drafts`).
 """
 
 import argparse
-import copy
 import shutil
 import threading
 import time
 import webbrowser
 from dataclasses import asdict
+from datetime import timedelta
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -21,10 +23,10 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from avk import api
-from avk.ui.studio import movers, operations, results
-from avk.ui.studio.compose import ComposeError, Setup, base_path, compose
+from avk.ui.studio import drafts, movers, operations, results, scopes
+from avk.ui.studio.compose import ComposeError, Setup, base_path, compose, valuation_basis
 from avk.ui.studio.jobs import Job, JobManager
-from avk.ui.studio.store import RunMeta, Store, now, read_json, read_run_file, write_json
+from avk.ui.studio.store import RunMeta, Store, now, read_json, write_json
 
 STATIC = Path(__file__).parent / "static"
 EDITABLE_ROWS = 20_000
@@ -45,9 +47,19 @@ class DemoBook(BaseModel):
     name: str = ""
 
 
-class RunRequest(BaseModel):
+class CheckRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     setup: Setup
+
+
+class RunRequest(BaseModel):
+    """Either an approved scope with the digest the person saw (and their setup now, which must
+    still be the approved one), or only a setup, composed and run in one step by a script."""
+
+    model_config = ConfigDict(extra="forbid")
+    setup: Setup | None = None
+    scope: str | None = None
+    digest: str | None = None
 
 
 class AuditRequest(BaseModel):
@@ -88,13 +100,29 @@ class TableCache:
         return frame
 
 
-def create_app(home: Path) -> FastAPI:
+def create_app(
+    home: Path, *, access_key: str | None = None, idle: timedelta = drafts.IDLE
+) -> FastAPI:
+    """The studio over one home folder. With `access_key`, the API answers only a browser
+    that has exchanged the key for a cookie; a test or an embedding application omits it."""
     store = Store(home)
+    draft_store = drafts.DraftStore(store.home / "drafts", idle)
+    draft_store.sweep()
+    draft_store.sweep_in_background()
     jobs = JobManager(store.home / "jobs")
+    frozen = scopes.ScopeStore(store, draft_store, jobs)
     cache = TableCache()
     catalogue: dict[str, Any] = {}
     catalogue_lock = threading.Lock()
     app = FastAPI(title="AVK Valuation Studio", version=api.version())
+
+    @app.middleware("http")
+    async def guard(request: Request, call_next: Any) -> Any:
+        if drafts.allowed(request, store.home, access_key):
+            return await call_next(request)
+        return JSONResponse(
+            {"detail": "Open the studio from the link it printed when it started."}, status_code=401
+        )
 
     @app.exception_handler(api.AvkError)
     async def avk_error(_: Request, error: api.AvkError) -> JSONResponse:
@@ -103,6 +131,14 @@ def create_app(home: Path) -> FastAPI:
     @app.exception_handler(ComposeError)
     async def compose_error(_: Request, error: ComposeError) -> JSONResponse:
         return JSONResponse({"detail": str(error)}, status_code=422)
+
+    @app.exception_handler(drafts.SessionEnded)
+    async def session_ended(_: Request, error: drafts.SessionEnded) -> JSONResponse:
+        return JSONResponse({"detail": draft_store.ended_message()}, status_code=410)
+
+    @app.exception_handler(scopes.ScopeRefused)
+    async def scope_refused(_: Request, error: scopes.ScopeRefused) -> JSONResponse:
+        return JSONResponse({"detail": str(error)}, status_code=409)
 
     @app.exception_handler(KeyError)
     async def missing(_: Request, error: KeyError) -> JSONResponse:
@@ -143,6 +179,12 @@ def create_app(home: Path) -> FastAPI:
         return {"products": list(products().values())}
 
     # Workspaces -------------------------------------------------------------------------
+
+    @app.get("/api/capabilities")
+    def capabilities() -> dict[str, Any]:
+        """What each product declares it supports. A null `supported` is left to the check."""
+        rows = api.capabilities().rename(str.lower)
+        return {"capabilities": rows.to_dicts()}
 
     @app.get("/api/workspaces")
     def workspaces() -> dict[str, Any]:
@@ -203,6 +245,8 @@ def create_app(home: Path) -> FastAPI:
             "path": str(description.path),
             "settings": description.settings,
             "raw": description.raw,
+            "version": description.version,
+            "declared": description.declared,
             "inputs": [asdict(item) for item in description.inputs],
             "scenarios": asdict(description.scenarios) if description.scenarios else None,
             "products": list(description.products),
@@ -232,7 +276,36 @@ def create_app(home: Path) -> FastAPI:
             filters=list(zip(column or [], value or [], strict=False)),
         )
         data["editable"] = frame.height <= EDITABLE_ROWS
+        data["identifier"] = api.identifier_column(frame.columns)
         return data
+
+    @app.get("/api/workspaces/{workspace_id}/policy-ids")
+    def policy_ids(
+        workspace_id: str,
+        file: str,
+        name: str,
+        q: str = "",
+        column: Annotated[list[str] | None, Query()] = None,
+        value: Annotated[list[str] | None, Query()] = None,
+        sample: int | None = Query(None, gt=0),
+    ) -> dict[str, Any]:
+        """The identifiers of every row a search and filters keep, over the whole table.
+
+        With `sample`, the first rows only; the answer says so and gives the full count."""
+        frame = cache.get(config_path(workspace_id, file), name)
+        identifier = api.identifier_column(frame.columns)
+        if identifier is None:
+            raise HTTPException(422, f"{name} has no policy identifier column")
+        rows = results.matching(frame.lazy(), q, list(zip(column or [], value or [], strict=False)))
+        found = rows.select(pl.col(identifier).cast(pl.String)).collect().to_series()
+        ids = found if sample is None else found.head(sample)
+        return {
+            "identifier": identifier,
+            "total": frame.height,
+            "matched": found.len(),
+            "ids": ids.to_list(),
+            "sample": ids.len() < found.len(),
+        }
 
     @app.get("/api/workspaces/{workspace_id}/policy-summary")
     def policy_summary(workspace_id: str, file: str, name: str) -> dict[str, Any]:
@@ -275,40 +348,48 @@ def create_app(home: Path) -> FastAPI:
     # Checks and runs --------------------------------------------------------------------
 
     @app.post("/api/check")
-    def check(body: RunRequest) -> dict[str, Any]:
+    def check(body: CheckRequest) -> dict[str, Any]:
         job_id_folder = store.home / "jobs" / f"check-{time.time_ns()}"
         folder = job_id_folder / "composed"
         folder.mkdir(parents=True)
-        compose(store, body.setup, folder)
+
+        def finished(job: Job, result: dict[str, Any]) -> None:
+            shutil.rmtree(folder, ignore_errors=True)  # it holds the edited and selected data
+
+        try:
+            compose(store, body.setup, folder)
+        except Exception:
+            shutil.rmtree(job_id_folder, ignore_errors=True)
+            raise
         job = jobs.submit(
             "check",
             {"config": str(folder / "run.json")},
             label=f"Check {body.setup.run_file}",
             folder=job_id_folder / "job",
+            on_finish=finished,
         )
         return job.public()
 
-    @app.post("/api/runs")
-    def start_run(body: RunRequest) -> dict[str, Any]:
-        run_id, run_dir = store.new_run_dir()
-        try:
-            data, changes = compose(store, body.setup, run_dir)
-        except Exception:
-            shutil.rmtree(run_dir, ignore_errors=True)
-            raise
-        products_run = list(data.get("Products_to_run") or [])
-        meta = RunMeta(
+    def new_meta(run_id: str, settings: dict[str, Any], setup: dict[str, Any]) -> RunMeta:
+        """The run's entry, from its run file's settings and the setup they came from."""
+        products_run = list(settings.get("Products_to_run") or [])
+        policies = setup.get("policies")
+        return RunMeta(
             id=run_id,
-            label=body.setup.label or f"{data.get('Run_Type')} {', '.join(products_run)}",
-            workspace=body.setup.workspace,
-            run_file=body.setup.run_file,
+            label=setup.get("label") or f"{settings.get('Run_Type')} {', '.join(products_run)}",
+            workspace=str(setup.get("workspace", "")),
+            run_file=str(setup.get("run_file", "")),
             created=now(),
-            run_type=str(data.get("Run_Type")),
+            run_type=str(settings.get("Run_Type")),
             products=products_run,
-            valuation_date=str(data.get("Valuation_Date")),
-            changes=len(changes),
-            policies=len(body.setup.policies) if body.setup.policies is not None else None,
+            valuation_date=str(settings.get("Valuation_Date")),
+            changes=len(read_json(store.run_dir(run_id) / "changes.json", []) or []),
+            policies=len(policies) if policies is not None else None,
         )
+
+    def begin(meta: RunMeta) -> dict[str, Any]:
+        """Queue the composed run folder of `meta`."""
+        run_dir = store.run_dir(meta.id)
 
         def finished(job: Job, result: dict[str, Any]) -> None:
             fields: dict[str, Any] = {
@@ -317,16 +398,23 @@ def create_app(home: Path) -> FastAPI:
                 "seconds": job.seconds,
                 "stage": job.status,
             }
+            record = read_json(run_dir / "output" / "run_record.json", None) or {}
+            if record.get("scope"):
+                fields.update(
+                    currency=record.get("currency"),
+                    policy_months=scopes.workload(record["scope"])["policy_months"],
+                )
             if result.get("ok"):
                 fields.update(
                     files=result.get("files", []),
                     notes=result.get("notes", []),
                     kernels=result.get("kernels", {}),
+                    digest=record.get("scope_digest") or meta.digest,
                     error="",
                 )
             else:
                 fields["error"] = f"{result.get('error', '')}: {result.get('message', '')}"
-            store.update_meta(run_id, **fields)
+            store.update_meta(meta.id, **fields)
 
         with jobs.lock:  # `finished` waits until the run's record names its job
             job = jobs.submit(
@@ -334,12 +422,66 @@ def create_app(home: Path) -> FastAPI:
                 {"config": str(run_dir / "run.json")},
                 label=meta.label,
                 folder=run_dir / "job",
-                run_id=run_id,
+                run_id=meta.id,
                 on_finish=finished,
             )
             meta.job = job.id
             store.save_meta(meta)
         return {"run": asdict(meta), "job": job.public()}
+
+    @app.post("/api/runs")
+    def start_run(request: Request, body: RunRequest) -> dict[str, Any]:
+        if body.scope is None and body.setup is None:
+            raise HTTPException(422, "Give an approved scope or a setup")
+        run_id, run_dir = store.new_run_dir()
+        try:
+            if body.scope is not None:
+                token = drafts.session_token(request, store.home)
+                seen, settings = frozen.take(
+                    token, body.scope, body.digest or "", run_dir, body.setup
+                )
+                setup = read_json(run_dir / "setup.json", {})
+                if body.setup is not None:
+                    setup["label"] = body.setup.label
+                meta = new_meta(run_id, settings, setup)
+                meta.digest = seen["digest"]
+                meta.approved = {key: seen["approval"][key] for key in ("by", "at")}
+            else:
+                assert body.setup is not None
+                settings, _ = compose(store, body.setup, run_dir)
+                meta = new_meta(run_id, settings, body.setup.model_dump())
+            return begin(meta)
+        except Exception:
+            shutil.rmtree(run_dir, ignore_errors=True)
+            raise
+
+    @app.post("/api/runs/{run_id}/rerun")
+    def rerun(run_id: str) -> dict[str, Any]:
+        """The same scope again. The engine refuses it if anything in it has changed since."""
+        source, before = store.run_dir(run_id), store.meta(run_id)
+        record = read_json(source / "output" / "run_record.json", None) or {}
+        digest = before.digest or record.get("scope_digest")
+        if not digest:
+            raise HTTPException(
+                409,
+                "This run did not record what it valued. Open its setup, then check and approve "
+                "it as a new run.",
+            )
+        new_id, run_dir = store.new_run_dir()
+        try:
+            settings = scopes.copy_frozen(source, run_dir, digest)
+            if not (run_dir / "scope.json").is_file():
+                write_json(
+                    run_dir / "scope.json",
+                    {"digest": digest, "approval": None, "scope": record["scope"]},
+                )
+            meta = new_meta(new_id, settings, read_json(run_dir / "setup.json", {}) or {})
+            meta.label, meta.digest = before.label, digest
+            meta.approved, meta.rerun_of = before.approved, run_id
+            return begin(meta)
+        except Exception:
+            shutil.rmtree(run_dir, ignore_errors=True)
+            raise
 
     def live(meta: RunMeta) -> dict[str, Any]:
         data = asdict(meta)
@@ -368,8 +510,14 @@ def create_app(home: Path) -> FastAPI:
         busy = state["status"] in ("queued", "running")
         files = [] if busy else results.list_outputs(output, products())
         record = None if busy else read_json(output / "run_record.json", None)
+        approved = read_json(run_dir / "scope.json", None)
+        actual = (record or {}).get("scope")
         return {
             "run": state,
+            # What changed between the approved scope and the one a refused run found.
+            "drift": list(api.scope_differences(approved["scope"], actual))
+            if approved and actual
+            else [],
             "changes": read_json(run_dir / "changes.json", []),
             "setup": read_json(run_dir / "setup.json", {}),
             "run_file": read_json(run_dir / "run.json", {}),
@@ -444,10 +592,19 @@ def create_app(home: Path) -> FastAPI:
 
     @app.get("/api/runs/{run_id}/movers")
     def policy_movers(
-        run_id: str, other: str, path: str, column: str, scenario: str | None = None
+        run_id: str,
+        other: str,
+        path: str,
+        column: str,
+        scenario: str | None = None,
+        pair: str | None = None,
     ) -> dict[str, Any]:
-        if any(store.meta(key).status != "completed" for key in (run_id, other)):
-            raise HTTPException(409, "Select two completed runs.")
+        """Changes by policy. `pair` is the digest the comparison was opened with."""
+        seen = run_pair(run_id, other)
+        if pair is not None and pair != seen["digest"]:
+            raise HTTPException(409, "One of these runs has changed. Open the comparison again.")
+        if seen["blocked"]:
+            raise HTTPException(409, "Amounts in different currencies cannot be subtracted.")
         a = _output_file(store, run_id, path)
         b = _output_file(store, other, path)
         info = results.classify(a.name, products())
@@ -487,6 +644,8 @@ def create_app(home: Path) -> FastAPI:
         return {
             "checks": checks,
             "review": sum(1 for check in checks if check["effect"] == "review"),
+            "blocked": any(check["effect"] == "block" for check in checks),
+            "digest": api.pair_digest(records[0], records[1]),
         }
 
     @app.get("/api/runs/{run_id}/download")
@@ -548,13 +707,9 @@ def create_app(home: Path) -> FastAPI:
         run_output: str | None = str(run_dir / "output")
         note = "Reconciled with this run's seriatim results"
         if meta.run_type not in ("Valuation", "Sensitivities"):
-            data = copy.deepcopy(read_run_file(config))
-            data["Run_Type"] = "Valuation"
-            for key in ("IFRS17", "Stress_Set", "Cases", "Scenario_Summary"):
-                data.pop(key, None)
-            data["Output_path"] = str(folder / "unused-output")
+            basis = valuation_basis(config, folder / "unused-output")
             config = folder / "valuation-basis.json"
-            write_json(config, data)
+            write_json(config, basis)
             run_output = None
             note = (
                 f"The projection of this {meta.run_type} run's inputs on the valuation basis; "
@@ -629,6 +784,8 @@ def create_app(home: Path) -> FastAPI:
         return jobs.stop(job_id).public()
 
     app.include_router(operations.router())
+    app.include_router(drafts.router(draft_store, store.home, access_key))
+    app.include_router(scopes.router(frozen))
 
     # Front end --------------------------------------------------------------------------
 
@@ -667,9 +824,19 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--no-browser", action="store_true", help="do not open a browser")
+    parser.add_argument(
+        "--idle-minutes",
+        type=int,
+        default=round(drafts.IDLE.total_seconds() / 60),
+        help="delete unsaved changes after this long without use (default 480)",
+    )
     args = parser.parse_args(argv)
-    app = create_app(args.home)
-    url = f"http://127.0.0.1:{args.port}/"
+    if args.idle_minutes < 1:
+        parser.error("--idle-minutes must be at least 1")
+    key = drafts.access_key(args.home)
+    app = create_app(args.home, access_key=key, idle=timedelta(minutes=args.idle_minutes))
+    # The key follows "#", which a browser never sends to a server or writes to its log.
+    url = f"http://127.0.0.1:{args.port}/#key={key}"
     print(f"AVK Valuation Studio {api.version()} at {url} (home {args.home.resolve()})")
     if not args.no_browser:
         threading.Timer(1.5, lambda: webbrowser.open(url)).start()

@@ -7,7 +7,7 @@ reads one logical table exactly as stored, so an editor can show and change it a
 can be composed from the edited copies through the ordinary run-file contract.
 """
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -15,11 +15,12 @@ from typing import Any
 import polars as pl
 
 from avk.inputs.registry import BUILTIN_FORMATS, InputSpec
-from avk.inputs.sources import ResolvedInputs, Sources
+from avk.inputs.sources import IDENTIFIER_COLUMNS, ResolvedInputs, Sources
 from avk.model.compiler import bound
 from avk.products.registry import ProductFactory, ProductRegistry
 from avk.runs.compile import product_ir
 from avk.runs.config import RUN_TYPES, RunConfig, load_run_config
+from avk.runs.run_file import VERSION_KEY, normalize, read_run_file, v1_key, v2_key
 from avk.runtime.errors import ConfigError, InputError
 
 CATEGORIES = (
@@ -269,6 +270,54 @@ def catalog(codes: tuple[str, ...] = ()) -> list[ProductInfo]:
 
 
 @dataclass(frozen=True)
+class RunFileContent:
+    """What a run file of either version declares, under the internal (version 1) key names."""
+
+    version: int
+    settings: dict[str, Any]  # only the keys the file holds: no defaults, paths as written
+
+    @staticmethod
+    def name_of(key: str) -> str:
+        """The internal name of a setting given in either version's spelling."""
+        return v1_key(key)
+
+
+def read_run_file_content(path: str | Path) -> RunFileContent:
+    """The keys a run file declares, keyed the same way whichever version it is written in.
+
+    An editor reads and changes these names and `spell_run_file` writes them back in the
+    file's own version. Only the spelling is checked here; `load_run_config` validates."""
+    path = Path(path).resolve()
+    data, _ = read_run_file(path)
+    if not isinstance(data, Mapping):
+        raise ConfigError(f"{path.name} is not a run file")
+    try:
+        settings, version = normalize(data, RunConfig)
+    except ValueError as exc:
+        raise ConfigError(f"{path}: invalid run configuration: {exc}") from exc
+    return RunFileContent(version, dict(settings))
+
+
+def spell_run_file(settings: Mapping[str, Any], version: int) -> dict[str, Any]:
+    """`settings` (internal key names) as the mapping a run file of `version` holds."""
+    if version == 1:
+        return dict(settings)
+    if version == 2:
+        return {VERSION_KEY: 2, **{v2_key(key): value for key, value in settings.items()}}
+    raise ConfigError(f"Cannot write run-file version {version!r}: use 1 or 2")
+
+
+def identifier_column(columns: Iterable[str]) -> str | None:
+    """The policy identifier column of a policy or companion table, as the table spells it."""
+    named = {name.strip(): name for name in columns}
+    for known in sorted(IDENTIFIER_COLUMNS, reverse=True):  # Policy Number before Policy ID
+        if known in named:
+            return named[known]
+    plain = {known.replace(" ", "_").lower() for known in IDENTIFIER_COLUMNS}
+    return next((c for c in named.values() if c.strip().replace(" ", "_").lower() in plain), None)
+
+
+@dataclass(frozen=True)
 class InputInfo:
     """One resolved input location of a run file."""
 
@@ -291,6 +340,8 @@ class RunDescription:
     inputs: tuple[InputInfo, ...]
     scenarios: InputInfo | None
     products: tuple[str, ...] = field(default_factory=tuple)
+    version: int = 1
+    declared: dict[str, Any] = field(default_factory=dict)  # `raw` under the internal names
 
 
 def _config(config: str | Path | RunConfig) -> RunConfig:
@@ -359,13 +410,10 @@ def describe_run(config: str | Path | RunConfig) -> RunDescription:
             products=tuple(cfg.products_to_run),
         )
     raw: dict[str, Any] = {}
+    content = RunFileContent(1, {})
     if cfg._path is not None:
-        import json
-
-        import yaml  # type: ignore[import-untyped]
-
-        text = cfg._path.read_text(encoding="utf-8-sig")
-        raw = json.loads(text) if cfg._path.suffix.lower() == ".json" else yaml.safe_load(text)
+        raw = dict(read_run_file(cfg._path)[0])
+        content = read_run_file_content(cfg._path)
     return RunDescription(
         path=cfg._path or Path.cwd(),
         settings=cfg.model_dump(mode="json", by_alias=True),
@@ -373,6 +421,8 @@ def describe_run(config: str | Path | RunConfig) -> RunDescription:
         inputs=tuple(inputs),
         scenarios=scenarios,
         products=tuple(cfg.products_to_run),
+        version=content.version,
+        declared=content.settings,
     )
 
 

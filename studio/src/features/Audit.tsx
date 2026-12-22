@@ -108,7 +108,7 @@ function AuditBody({ detail }: { detail: RunDetail }) {
         <Card
           title="Model points"
           subtitle={`Choose up to ${LIMIT} policies valued in this run. The workbook projects one at a time, switched by its selector, so its size does not grow with the testbed.`}
-          actions={<Segmented value={mode} onChange={setMode} options={[["pick", `Pick (${picked.length})`], ["first", "First N"]]} />}
+          actions={<Segmented label="How to choose policies" value={mode} onChange={setMode} options={[["pick", `Pick (${picked.length})`], ["first", "First N"]]} />}
           padded={false}
         >
           {mode === "first" ? (
@@ -164,7 +164,7 @@ function AuditBody({ detail }: { detail: RunDetail }) {
               />
             </Field>
             <Field label="Verification after writing">
-              <Segmented value={verify} onChange={setVerify} options={[["offline", "AVK evaluator"], ["excel", "Microsoft Excel"], ["none", "None"]]} />
+              <Segmented label="Verify with" value={verify} onChange={setVerify} options={[["offline", "AVK evaluator"], ["excel", "Microsoft Excel"], ["none", "None"]]} />
             </Field>
             <div className="type-caption font-normal text-text-2">
               {verify === "offline" ? "AVK recalculates every formula of the written workbook itself, for every testbed policy, and compares each column with the kernel." : verify === "excel" ? "Excel opens the workbook, selects each policy, recalculates and reads the Checks sheet (Windows with Excel installed)." : "Write the workbook only."}

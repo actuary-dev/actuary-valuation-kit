@@ -3,18 +3,15 @@ import { useMemo, useState, type ReactNode } from "react";
 import { AnalysisFile } from "@/components/AnalysisFile";
 import { JsonEditor } from "@/components/JsonEditor";
 import { Button, Card, Chip, Field, InfoTip, Input, NumberInput, Notice, PageHeader, Segmented, Select, Spinner, Toggle } from "@/components/ui";
+import { useCapabilities } from "@/api/client";
 import { useRunSetup } from "@/hooks/useRunSetup";
-import { cn, titleCase } from "@/lib/format";
+import { unsupportedRunTypes } from "@/lib/capabilities";
+import { cn, runTypeLabel, titleCase } from "@/lib/format";
 import { navigate } from "@/shell/router";
 import { NeedRunFile } from "@/shell/Shell";
 
 type Obj = Record<string, unknown>;
-const RUN_TYPES: [string, string][] = [
-  ["Valuation", "Valuation"],
-  ["Sensitivities", "Sensitivities"],
-  ["StressCapital", "Stress capital"],
-  ["IFRS17", "IFRS 17"],
-];
+const RUN_TYPES = ["Valuation", "Sensitivities", "StressCapital", "IFRS17", "TechnicalProvisions"].map((t): [string, string] => [t, runTypeLabel(t)]);
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 function Reset({ edited, onReset }: { edited: boolean; onReset: () => void }) {
@@ -76,6 +73,12 @@ function SetupBody() {
 
 function RunCard() {
   const s = useRunSetup();
+  const capabilities = useCapabilities();
+  const runType = s.value<string>("Run_Type");
+  const unsupported = unsupportedRunTypes(capabilities.data ?? [], s.products);
+  // Technical provisions need a block of settings that this screen does not write.
+  if (!s.value("Technical_Provisions")) unsupported.TechnicalProvisions ??= "Start from a run file that holds Technical_Provisions settings.";
+  const device = s.value<string>("Device") ?? "cpu";
   const field = (key: string) => ({ edited: s.isEdited(key), onReset: () => s.resetValue(key) });
   return (
     <Card title="Run" subtitle="What is valued, when and how far">
@@ -84,7 +87,19 @@ function RunCard() {
           <Input value={s.draft.label} placeholder={`${s.value("Run_Type")} ${s.products.join(", ")}`} onChange={(e) => s.updateDraft((d) => ({ ...d, label: e.target.value }))} />
         </Field>
         <Labelled label="Run type" {...field("Run_Type")} className="col-span-2" hint="Valuation: reserves, BEL, PVFP and capital. Sensitivities: named cases. Stress capital: stresses combined by correlation. IFRS 17: GMM or VFA measurement and roll-forward.">
-          <Segmented value={s.value<string>("Run_Type")} onChange={(v) => s.setValue("Run_Type", v)} options={RUN_TYPES} />
+          <Segmented label="Run type" value={runType} onChange={(v) => s.setValue("Run_Type", v)} options={RUN_TYPES} disabled={unsupported} />
+          {unsupported[runType] && <Notice tone="warn">{unsupported[runType]}</Notice>}
+          {Object.entries(unsupported).some(([type]) => type !== runType) && (
+            <ul className="type-caption font-normal text-text-2">
+              {Object.entries(unsupported)
+                .filter(([type]) => type !== runType)
+                .map(([type, why]) => (
+                  <li key={type}>
+                    {runTypeLabel(type)}: {why}
+                  </li>
+                ))}
+            </ul>
+          )}
         </Labelled>
         <Labelled label="Valuation date" {...field("Valuation_Date")} hint="The internal valuation instant; projection step 1 is the reported valuation-date row.">
           <Input type="date" edited={s.isEdited("Valuation_Date")} value={normaliseDate(s.value<string>("Valuation_Date"))} onChange={(e) => s.setValue("Valuation_Date", e.target.value)} />
@@ -101,9 +116,29 @@ function RunCard() {
         <Labelled label="Policy-month cashflows" {...field("Output_seriatim_cf_flag")} hint="Also write every output column for every policy and month. Large for big books.">
           <Toggle checked={s.value<number>("Output_seriatim_cf_flag") === 1} onChange={(v) => s.setValue("Output_seriatim_cf_flag", v ? 1 : 0)} label={s.value<number>("Output_seriatim_cf_flag") === 1 ? "Written" : "Not written"} />
         </Labelled>
-        <Labelled label="Device" {...field("Device")}>
-          <Segmented value={(s.value<string>("Device") ?? "cpu") as "cpu" | "gpu"} onChange={(v) => s.setValue("Device", v)} options={[["cpu", "CPU"], ["gpu", "GPU"]]} />
+        <Labelled label="Currency" {...field("Currency")} hint="Three letters, such as INR. Amounts are not converted: this states what they are in, so that two runs in different currencies are never subtracted. Policy data with its own Currency column must agree.">
+          <Input
+            aria-label="Currency"
+            edited={s.isEdited("Currency")}
+            value={s.value<string>("Currency") ?? ""}
+            maxLength={3}
+            placeholder="Not stated"
+            onChange={(e) => {
+              const text = e.target.value.toUpperCase().replace(/[^A-Z]/g, "");
+              s.setValue("Currency", text || undefined);
+            }}
+          />
         </Labelled>
+        {device !== "cpu" && (
+          <Labelled label="Device" {...field("Device")}>
+            <Notice tone="warn">
+              This release runs on the CPU only, so this run would stop.{" "}
+              <button className="font-medium underline" onClick={() => s.setValue("Device", "cpu")}>
+                Use the CPU
+              </button>
+            </Notice>
+          </Labelled>
+        )}
       </div>
     </Card>
   );
@@ -154,7 +189,7 @@ function ScopeCard() {
   return (
     <Card title="Model points" subtitle="Value the whole book, or only the policies selected on Model points">
       <div className="flex flex-col gap-3">
-        <Segmented value={s.draft.scope} onChange={(scope) => s.updateDraft((d) => ({ ...d, scope }))} options={[["all", "Whole book"], ["selected", `Selected (${count})`]]} />
+        <Segmented label="Policies to value" value={s.draft.scope} onChange={(scope) => s.updateDraft((d) => ({ ...d, scope }))} options={[["all", "Whole book"], ["selected", `Selected (${count})`]]} />
         {s.draft.scope === "selected" && !count && <Notice tone="warn">No policy is selected yet.</Notice>}
         <div className="type-small text-text-2">
           Selections also feed the audit workbook (up to 50).{" "}

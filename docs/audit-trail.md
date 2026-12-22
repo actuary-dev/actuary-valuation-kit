@@ -7,6 +7,19 @@ Every run with a resolvable, writable output folder leaves four files:
 - error.log: empty on success; the failure type and message on failure.
 - run_status.json: the current status and stage, replaced atomically.
 
+Before projection, `run_record.json` records the checked
+[run scope](run-files.md#checking-and-freezing-a-run).
+
+- `scope` contains the specification and its digest. `scope_digest` repeats the
+  digest for quick comparison. A rejected pin leaves the actual checked scope here.
+- `currency` is the currency shared by all products, or `null` if unknown or mixed.
+- `build` records the build ID, engine version, source SHA-256, Python version,
+  platform and numerical library versions. Only the first three enter the scope
+  from this record.
+
+A stopped or failed projection keeps this evidence. Older records and runs that
+failed before completing the check may lack a scope.
+
 Hashes describe source bytes, including configuration files, table indexes, case tables,
 stress presets and correlations when used. In-memory configurations are recorded as settings.
 Run records use sorted JSON keys. Only timestamps and timings vary for identical inputs.

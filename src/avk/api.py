@@ -80,12 +80,16 @@ from avk.runs.operator.governance import JobGovernance as JobGovernance
 from avk.runs.operator.report import JobProgress as JobProgress
 from avk.runs.pairing import PairCheck as PairCheck
 from avk.runs.pairing import pair_checks as pair_checks
+from avk.runs.pairing import pair_digest as pair_digest
 from avk.runs.par_calibration import par_calibrate as par_calibrate
 from avk.runs.par_sensitivities import par_sensitivities as par_sensitivities
 from avk.runs.readiness import run_kernels as run_kernels
 from avk.runs.registry import run as run_config
 from avk.runs.scenario_statistics import tvog as tvog
 from avk.runs.scenario_statistics import ul_tvog as ul_tvog
+from avk.runs.scope import RunScope as RunScope
+from avk.runs.scope import resolve_scope as resolve_scope
+from avk.runs.scope import scope_differences as scope_differences
 from avk.runs.ul_compliance import AdditionsReport as AdditionsReport
 from avk.runs.ul_compliance import ComplianceReport as ComplianceReport
 from avk.runs.ul_compliance import Illustration as Illustration
@@ -97,10 +101,14 @@ from avk.runs.workbench import InputInfo as InputInfo
 from avk.runs.workbench import OutputColumn as OutputColumn
 from avk.runs.workbench import ProductInfo as ProductInfo
 from avk.runs.workbench import RunDescription as RunDescription
+from avk.runs.workbench import RunFileContent as RunFileContent
 from avk.runs.workbench import TableInfo as TableInfo
 from avk.runs.workbench import catalog as catalog
 from avk.runs.workbench import describe_run as describe_run
+from avk.runs.workbench import identifier_column as identifier_column
 from avk.runs.workbench import read_input as read_input
+from avk.runs.workbench import read_run_file_content as read_run_file_content
+from avk.runs.workbench import spell_run_file as spell_run_file
 from avk.runtime.errors import AvkError as AvkError
 from avk.runtime.errors import ConfigError as ConfigError
 from avk.runtime.errors import Finding as Finding
@@ -148,11 +156,13 @@ def run(
     diagnostics: str | Path | None = None,
     output: str | Path | None = None,
     write_policy_capital: bool = False,
+    expected_scope: str | None = None,
 ) -> RunResult:
     """Validate, project and write one run. `diagnostics` names a folder for every column of
     every policy-month and the input dumps (a development aid for small books).
     output replaces the configured output folder, including for failed settings validation.
-    write_policy_capital exports the supported product's scoped StressCapital feed."""
+    write_policy_capital exports the supported product's scoped StressCapital feed.
+    expected_scope requires the checked scope to match this digest before projection."""
     return run_config(
         config,
         root=root,
@@ -160,6 +170,7 @@ def run(
         diagnostics=diagnostics,
         output=output,
         write_policy_capital=write_policy_capital,
+        expected_scope=expected_scope,
     )
 
 

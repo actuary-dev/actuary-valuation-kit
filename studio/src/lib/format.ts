@@ -70,6 +70,13 @@ export function columnLabel(name: string): string {
   return basis ? `${text} (${basis === "reserving" ? "reserving" : basis.toUpperCase()})` : text;
 }
 
+const RUN_TYPE_LABELS: Record<string, string> = {
+  StressCapital: "Stress capital",
+  IFRS17: "IFRS 17",
+  TechnicalProvisions: "Technical provisions",
+};
+export const runTypeLabel = (runType: string) => RUN_TYPE_LABELS[runType] ?? runType;
+
 export const titleCase = (code: string) =>
   code
     .toLowerCase()
