@@ -166,6 +166,17 @@ def licence_texts(site: Path, python: Path) -> str:
     return "\n".join(parts)
 
 
+def rewritable(folder: Path) -> list[str]:
+    """Compiled files that Python would replace when it runs: an installed build would then no
+    longer match its own list, and going back to it would be refused."""
+    unchecked = (1).to_bytes(4, "little")
+    return [
+        name
+        for name, path in files_under(folder)
+        if path.suffix == ".pyc" and path.read_bytes()[4:8] != unchecked
+    ]
+
+
 class Steps:
     """Prints each step with its time, so a slow or failing step is easy to see."""
 
@@ -225,6 +236,7 @@ def copy_python(target: Path) -> str:
     return run(
         target / "python.exe",
         "-I",
+        "-B",
         "-c",
         "import platform as p; print(p.python_version())",
         capture=True,
@@ -300,11 +312,14 @@ def build(out: Path, *, allow_dirty: bool, offline: bool) -> Path:
     site = install_packages(work, python, offline)
     steps.done("packages")
     # Compiled files carry no build folder and are never rewritten on the user's computer.
+    # -B and -f: a file that starting Python here had compiled would do both.
     run(
         python / "python.exe",
         "-I",
+        "-B",
         "-m",
         "compileall",
+        "-f",
         "-q",
         "-j",
         "4",
@@ -316,6 +331,8 @@ def build(out: Path, *, allow_dirty: bool, offline: bool) -> Path:
         "AVK",
         python / "Lib",
     )
+    if rewritten := rewritable(python):
+        raise SystemExit(f"Running would change {len(rewritten)} files, first {rewritten[0]}")
     steps.done("compiled")
     shutil.copyfile(HERE / "launcher.pyw", payload / "launcher.pyw")
     copy_windows_text(HERE / "avk.cmd", payload / "avk.cmd")

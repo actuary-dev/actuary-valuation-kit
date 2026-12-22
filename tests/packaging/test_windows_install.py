@@ -3,6 +3,7 @@
 import hashlib
 import importlib.util
 import json
+import py_compile
 import shutil
 import subprocess
 import sys
@@ -228,3 +229,16 @@ def test_empty_files_are_stored_not_compressed(build: ModuleType, tmp_path: Path
     with ZipFile(tmp_path / "out.zip") as archive:
         kinds = {info.filename: info.compress_type for info in archive.infolist()}
     assert kinds == {"empty.py": ZIP_STORED, "full.py": ZIP_DEFLATED}
+
+
+def test_a_compiled_file_that_running_would_replace_is_found(
+    build: ModuleType, tmp_path: Path
+) -> None:
+    for name, mode in (
+        ("fixed", py_compile.PycInvalidationMode.UNCHECKED_HASH),
+        ("dated", py_compile.PycInvalidationMode.TIMESTAMP),
+    ):
+        source = tmp_path / f"{name}.py"
+        source.write_text("x = 1", encoding="utf-8")
+        py_compile.compile(str(source), str(tmp_path / f"{name}.pyc"), invalidation_mode=mode)
+    assert build.rewritable(tmp_path) == ["dated.pyc"]
