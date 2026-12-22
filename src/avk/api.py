@@ -592,3 +592,11 @@ def answer_mapping(mapping: Mapping, field: str, **changes: Any) -> Mapping:
 def confirm_mapping(mapping: Mapping, by: str, questions: Sequence[Question]) -> Mapping:
     """Record the person's confirmation after all mapping questions have been answered."""
     return _confirm_mapping(mapping, by, questions)
+
+
+def rejected_policy_rows(source: SourceTable, mapping: Mapping, valuation_date: date) -> str:
+    """Export source row numbers and reasons for review without exposing policy data."""
+    from avk.onboarding.converting import convert
+
+    rejected = convert(source, mapping, import_fields(mapping.product), valuation_date).rejected
+    return rejected.select(rejected.columns[:2]).write_csv()

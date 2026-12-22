@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from "react";
-import { BarChart3, FileSpreadsheet, FolderOpen, GitCompare, Package, SlidersHorizontal, Table2, Users, Workflow } from "lucide-react";
+import { BarChart3, FileInput, FileSpreadsheet, FolderOpen, GitCompare, Package, SlidersHorizontal, Table2, Users, Workflow } from "lucide-react";
 
 export const SCREENS = [
   { id: "workspace", path: "/", label: "Workspaces", icon: FolderOpen, group: "Prepare", step: 1, hint: "Books, run files and recent runs" },
+  { id: "import", path: "/import", label: "Import policies", icon: FileInput, group: "Prepare", step: 0, hint: "Turn a policy extract into a reconciled book" },
   { id: "setup", path: "/setup", label: "Run setup", icon: SlidersHorizontal, group: "Prepare", step: 2, hint: "Run type, dates, cases, stresses and IFRS 17" },
   { id: "product", path: "/product", label: "Product", icon: Package, group: "Prepare", step: 3, hint: "Parameters and product features" },
   { id: "assumptions", path: "/assumptions", label: "Assumptions", icon: Table2, group: "Prepare", step: 4, hint: "Tables, curves and factors" },

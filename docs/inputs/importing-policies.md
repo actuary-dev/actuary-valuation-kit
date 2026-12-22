@@ -30,6 +30,9 @@ The new run file points to the imported book and writes results to
 For a valuation, supply the basis for the book and review its effective date, modal factors,
 reinsurance terms, expense units and projection term.
 
+The same workflow is a screen in [Valuation Studio](../studio.md): open **Import policies**, drop
+the file and follow the four steps.
+
 ## Answer mapping questions
 
 `avk import fields --product TERM` shows which columns the product reads and what

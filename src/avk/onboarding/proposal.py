@@ -3,6 +3,7 @@
 import re
 from collections import Counter
 from dataclasses import dataclass, replace
+from datetime import date
 from typing import Literal
 
 import polars as pl
@@ -306,6 +307,13 @@ def _identifier(source: SourceTable, field: str, column: str, p: ColumnProfile) 
     ]
 
 
+def date_label(fmt: str) -> str:
+    """The last day of 2024 as this format writes it, with the format for the command line."""
+    if fmt == "excel_serial":
+        return "Excel day numbers, like 45657"
+    return f"{date(2024, 12, 31).strftime(fmt)} ({fmt})"
+
+
 def _dates(
     source: SourceTable, f: PolicyField, m: FieldMapping, p: ColumnProfile
 ) -> list[Question]:
@@ -328,8 +336,9 @@ def _dates(
                     Question(
                         f.name,
                         "confirm",
-                        f"Should {m.source} supply {f.name} using {', '.join(choices)}?",
-                        tuple(Option(c, c) for c in choices),
+                        f"Should {m.source} supply {f.name}, with dates written like "
+                        f"{' or '.join(date_label(c) for c in choices)}?",
+                        tuple(Option(c, date_label(c)) for c in choices),
                         choices[0] if len(choices) == 1 else choices,
                         f"{m.reason} {p.days_above_12} of {p.non_blank} dates have a day above 12.",
                     )
@@ -350,7 +359,8 @@ def _dates(
             if p.first_bad_date:
                 reason += f" Check data row {p.first_bad_date} first."
     options = tuple(
-        Option(c, c, "Requires an explicit century pivot." if "%y" in c else "") for c in formats
+        Option(c, date_label(c), "Requires an explicit century pivot." if "%y" in c else "")
+        for c in formats
     )
     if suggested:
         options = (Option(suggested, "Use these formats together", reason), *options)

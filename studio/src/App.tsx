@@ -2,6 +2,7 @@ import * as Tooltip from "@radix-ui/react-tooltip";
 import { AssumptionsScreen } from "@/features/Assumptions";
 import { AuditScreen } from "@/features/Audit";
 import { CompareScreen } from "@/features/Compare";
+import { ImportScreen } from "@/features/Import";
 import { OperationsScreen } from "@/features/Operations";
 import { PoliciesScreen } from "@/features/Policies";
 import { ProductScreen } from "@/features/Product";
@@ -13,6 +14,7 @@ import { Sidebar, TopBar } from "@/shell/Shell";
 
 const SCREENS = {
   workspace: WorkspaceScreen,
+  import: ImportScreen,
   setup: SetupScreen,
   product: ProductScreen,
   assumptions: AssumptionsScreen,

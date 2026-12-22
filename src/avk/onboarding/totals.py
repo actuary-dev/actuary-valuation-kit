@@ -139,7 +139,8 @@ def reconcile(
         result.append(
             Total(
                 name,
-                " ".join(filter(None, (m.scale, m.unit))) or "currency units",
+                " ".join(filter(None, (None if m.scale == "1" else m.scale, m.unit)))
+                or "currency units",
                 source_total,
                 excluded_total,
                 rejected_total,

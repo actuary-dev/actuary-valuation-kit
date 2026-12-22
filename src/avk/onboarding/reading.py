@@ -492,7 +492,7 @@ def _finish(
     )
     labels = _labels(path, cleaned[:width], has_data[:width], findings)
     blank_mask = frame.select(pl.all_horizontal(blank)).to_series()
-    count = _row_finding(path, findings, "blank-rows", "info", "blank rows", blank_mask)
+    count = _row_finding(path, findings, "blank-rows", "info", "blank row(s)", blank_mask)
     if source_format != "parquet" and width:
         same_as_header = [
             pl.col(name)

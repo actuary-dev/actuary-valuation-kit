@@ -117,7 +117,7 @@ def test_preview_prints_control_totals_in_full(tmp_path, capsys):
     command = ["import", "preview", str(path), "--mapping", str(draft), "--date", "2021-01-01"]
     assert main([*command, "--control", "Premium Amount=123456790"]) == 0
     printed = capsys.readouterr().out
-    assert "Premium Amount (1 instalment): 123,456,790.35 = 0 excluded" in printed
+    assert "Premium Amount (instalment): 123,456,790.35 = 0 excluded" in printed
     assert "expected 123,456,790, found 123,456,790.35" in printed
     assert "factor 11.428571428571429" in printed
     assert "e+0" not in printed
