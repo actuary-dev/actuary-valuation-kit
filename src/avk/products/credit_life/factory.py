@@ -21,6 +21,7 @@ from avk.products.credit_life.preparation import (
     CreditLifePolicyValidator,
 )
 from avk.products.registry import ProductFactory
+from avk.products.shock_scope import ShockChannel
 from avk.products.term.bindings import IFRS_SCHEDULES, INITIAL, RENEWAL, SEX
 from avk.products.term.factory import SCENARIOS
 from avk.products.term.output_columns import BE_LAYER, PRESENT_VALUES
@@ -28,6 +29,26 @@ from avk.runtime.errors import ConfigError
 
 
 class CreditLifeFactory(ProductFactory):
+    shock_channels = {
+        "mortality": (
+            ShockChannel(
+                "direct",
+                "mortality_rate",
+                "sum_assured",
+                "lives_begin",
+                ("deaths", "death_benefits"),
+                ("Mortality_Flag", 0.0),
+            ),
+            ShockChannel(
+                "ceded", "reins_rate", "reins_sum_assured", "lives_begin", ("reins_premiums",)
+            ),
+        ),
+        # Lapse exposure is sum assured per policy.
+        "lapse": (
+            ShockChannel("direct", "monthly_lapse", "sum_assured", "lives_begin", ("lapses",)),
+        ),
+    }
+
     code, policy_table = "CREDIT_LIFE", "policies_credit_life"
     definition_class = CreditLife
     measurement = False

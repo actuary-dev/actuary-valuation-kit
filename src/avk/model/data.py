@@ -47,7 +47,9 @@ class ModelPoints[FrameT]:
 @dataclass(frozen=True)
 class ScenarioSet:
     """Economic variables `(S, M)` by name; scenario ids, weights and, for generated paths,
-    the seed of each (empty for the deterministic path); the measure; provenance."""
+    the seed of each (empty for the deterministic path); the measure; provenance.
+    Paths with the same simulation unit share random draws. Empty units mean unstated.
+    """
 
     variables: Mapping[str, npt.NDArray[np.float64]]
     ids: tuple[str, ...]
@@ -55,6 +57,7 @@ class ScenarioSet:
     measure: str
     provenance: Mapping[str, str]
     seeds: tuple[int, ...] = ()
+    units: tuple[int, ...] = ()
 
     def __post_init__(self) -> None:
         variables = {}
@@ -79,6 +82,10 @@ class ScenarioSet:
         if self.seeds and len(self.seeds) != shape[0]:
             raise ValueError("Scenario seeds, when given, are one per scenario")
         object.__setattr__(self, "seeds", tuple(int(seed) for seed in self.seeds))
+        units = tuple(int(unit) for unit in self.units)
+        if units and len(units) != shape[0]:
+            raise ValueError("Scenario units, when given, are one per scenario")
+        object.__setattr__(self, "units", units)
         if (
             weights.shape != (shape[0],)
             or not np.isfinite(weights).all()

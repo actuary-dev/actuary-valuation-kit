@@ -12,18 +12,18 @@ cashflows on the reference curve, income positive), and the path's guarantee cos
     c(k) = liability with the floor (k) - liability without it (k).
 
 With path probabilities `w(k)` summing to one, the guarantee cost is the weighted mean
-`m = sum(w(k) * c(k))` and its standard error is
+`m = sum(w(k) * c(k))`. With equal path weights and `G >= 2` independent units of equal
+size, let `u(g)` be the mean cost of the paths in unit `g` and `u_bar` the mean of those
+unit means. The standard error is
 
-    se = sqrt(n / (n - 1) * sum(w(k)**2 * (c(k) - m)**2)),
+    se = sqrt(sum((u(g) - u_bar)**2) / (G - 1)) / sqrt(G).
 
-which for equal weights is the sample standard deviation of `c` over `sqrt(n)`. Because both
-projections see the same path, `c(k)` is exactly the floor's effect on that path: no
-sampling noise from different paths enters the difference. The means and standard errors of
-the two liabilities and their correlation are reported beside it; without a floor the
-account follows the market, so that liability moves little with the path and the floor
-carries most of the variance. Each path's contribution `w(k) * c(k)` ranks the scenarios
-that drive
-the cost; each is described by its average return on investments over the first ten years
+An antithetic pair is one unit. The report gives a reason when the sampling design
+does not support a standard error. Both projections use the same path, so `c(k)`
+isolates the floor's effect on that path. The report gives the two liabilities' means
+and standard errors, and their correlation across paths. Each path's contribution
+`w(k) * c(k)` ranks the scenarios that drive the cost. Each is described by its average
+return on investments over the first ten years
 and its lowest twelve-month return, the interest the floor adds to the accounts in force,
 and the months in which the floor binds.
 
@@ -49,6 +49,7 @@ from avk.outputs.schema import SCENARIO
 from avk.runs.check import CheckReport, check
 from avk.runs.config import OutputRequestSpec, RunConfig
 from avk.runs.registry import run
+from avk.runs.scenario_statistics import mean_estimate
 from avk.runtime.errors import ConfigError, InputError, OutputError
 
 SWITCH = "crediting_floor_applies"
@@ -73,7 +74,7 @@ type FloatArray = npt.NDArray[np.float64]
 
 @dataclass(frozen=True)
 class GuaranteeCost:
-    """The paired floor on/off valuation and the scenarios that drive it."""
+    """The paired floor on/off valuation, with liability correlation across paths."""
 
     product: str
     measure: str
@@ -89,6 +90,9 @@ class GuaranteeCost:
     drivers: pl.DataFrame
     notes: tuple[str, ...]
     files: tuple[Path, ...]
+    independent_units: int | None = None
+    paths_per_unit: int | None = None
+    standard_error_reason: str | None = None
 
     def summary(self) -> dict[str, Any]:
         return {
@@ -104,17 +108,10 @@ class GuaranteeCost:
             "standard_error_without_floor": self.standard_error_without_floor,
             "correlation": self.correlation,
             "notes": list(self.notes),
+            "independent_units": self.independent_units,
+            "paths_per_unit": self.paths_per_unit,
+            "standard_error_reason": self.standard_error_reason,
         }
-
-
-def weighted_mean_and_error(values: FloatArray, weights: FloatArray) -> tuple[float, float | None]:
-    """The weighted mean and its standard error (None for a single path)."""
-    mean = math.fsum(weights * values)
-    count = len(values)
-    if count < 2:
-        return mean, None
-    spread = math.fsum(weights**2 * (values - mean) ** 2)
-    return mean, math.sqrt(count / (count - 1) * spread)
 
 
 def _correlation(a: FloatArray, b: FloatArray, weights: FloatArray) -> float | None:
@@ -275,9 +272,10 @@ def guarantee_cost(
     if not (np.isfinite(on).all() and np.isfinite(off).all()):
         raise InputError("A path's best-estimate liability is not finite")
     cost = on - off
-    mean, error = weighted_mean_and_error(cost, weights)
-    mean_on, error_on = weighted_mean_and_error(on, weights)
-    mean_off, error_off = weighted_mean_and_error(off, weights)
+    estimate = mean_estimate(cost, weights, scenarios.units)
+    estimate_on = mean_estimate(on, weights, scenarios.units)
+    estimate_off = mean_estimate(off, weights, scenarios.units)
+    mean = estimate.mean
     contribution = weights * cost
     paths = pl.DataFrame(
         {
@@ -291,10 +289,12 @@ def guarantee_cost(
             "Floor_Credit": paired["floor_credit"].to_numpy().astype(np.float64),
             "Floor_Binding_Months": paired["binding_months"].cast(pl.Int64),
             **{name: pl.Series(values) for name, values in _path_features(scenarios).items()},
+            "Simulation_Unit": pl.Series(scenarios.units or [None] * len(cost), dtype=pl.Int64),
         }
     )
     drivers = (
-        paths.sort("Contribution", descending=True, maintain_order=True)
+        paths.drop("Simulation_Unit")
+        .sort("Contribution", descending=True, maintain_order=True)
         .head(top)
         .with_columns(pl.col("Share_Of_Cost").cum_sum().alias("Cumulative_Share"))
     )
@@ -310,6 +310,15 @@ def guarantee_cost(
         NOTE_BEHAVIOUR,
         NOTE_NEW_BUSINESS,
     ]
+    reason = estimate.reason
+    if reason:
+        if not scenarios.units and scenarios.provenance.get("source") == "parquet":
+            reason = (
+                reason.removesuffix(".")
+                + " (state the sampling design with Paths_Per_Unit or avk.paths_per_unit "
+                "Parquet metadata)."
+            )
+        notes.append(reason)
     files = (
         destination / "guarantee_cost_paths.csv",
         destination / "guarantee_cost_drivers.csv",
@@ -320,16 +329,19 @@ def guarantee_cost(
         scenarios.measure,
         len(cost),
         mean,
-        error,
-        mean_on,
-        mean_off,
-        error_on,
-        error_off,
+        estimate.standard_error,
+        estimate_on.mean,
+        estimate_off.mean,
+        estimate_on.standard_error,
+        estimate_off.standard_error,
         _correlation(on, off, weights),
         paths,
         drivers,
         tuple(notes),
         files,
+        estimate.units,
+        estimate.paths_per_unit,
+        reason,
     )
     try:
         destination.mkdir(parents=True, exist_ok=True)

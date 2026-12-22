@@ -17,6 +17,7 @@ from typing import Any
 from avk.runs.jobs import service
 from avk.runs.jobs.manifest import Scrubber
 from avk.runs.jobs.store import Job, JobError, store_folder
+from avk.runs.operator.changes import CHANGE_METRICS
 from avk.runs.operator.compare import Comparison, Trace
 from avk.runs.operator.governance import describe, job_governance
 
@@ -122,6 +123,8 @@ def run_record(
             "step": comparison.step,
             "stale": comparison.stale,
             "warnings": list(comparison.warnings),
+            "change_metric": comparison.change_metric,
+            "change_definition": CHANGE_METRICS[comparison.change_metric].formula,
             "rows": _numbers(comparison.rows),
         }
     if trace is not None:

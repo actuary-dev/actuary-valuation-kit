@@ -65,6 +65,8 @@ def test_the_record_holds_no_paths_or_policy_rows(book, tmp_path):
     assert record["verification"] == {"ok": True, "problems": []}
     assert {r["name"] for r in record["results"]} >= {"TERM_Base_aggregate_output", "cases_impact"}
     assert record["comparison"]["shock"]["scenario"] == "mortality increase"
+    assert record["comparison"]["change_metric"] == "change_over_absolute_base"
+    assert record["comparison"]["change_definition"] == "(value - base) / |base|"
     assert "policies" not in record["trace"] and record["trace"]["policy_count"] == 8
 
 

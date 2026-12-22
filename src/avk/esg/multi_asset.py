@@ -222,6 +222,7 @@ class MultiAssetLognormalESG(EconomicScenarioGenerator):
             settings.measure,
             {**baseline.provenance, **self.provenance},
             tuple(seeds),
+            tuple(i // pair_size for i in range(settings.scenarios)),
         )
 
 

@@ -22,6 +22,7 @@ from avk.api import (
     ul_residual_additions,
     version,
 )
+from avk.cli_analysis import add_analysis_arguments, analysis_command
 from avk.cli_job import add_job_arguments, job_command
 from avk.cli_operator import add_operator_arguments, operator_command
 from avk.demo.generate import add_generate_arguments, generate
@@ -240,6 +241,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         _add_config_arguments(commands)
         add_job_arguments(commands)
         add_operator_arguments(commands)
+        add_analysis_arguments(commands)
         par = commands.add_parser("par", help="Investigate participating bonus supportability")
         par_actions = par.add_subparsers(dest="action", required=True)
         calibrate = par_actions.add_parser("calibrate", help="Solve the three bonus rates")
@@ -349,6 +351,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return job_command(args)
         if args.command in ("outputs", "compare", "trace", "report", "approvals"):
             return operator_command(args)
+        if args.command in ("contributions", "movement", "shock-scope", "convergence"):
+            return analysis_command(args)
         if args.command == "demo":
             print(
                 generate(args.folder, args.product, args.count, args.seed, features=args.features)
@@ -372,10 +376,23 @@ def main(argv: Sequence[str] | None = None) -> int:
                 )
         elif args.command == "guarantee-cost":
             cost = guarantee_cost(args.config, root=args.root, output=args.output, top=args.top)
-            error = "n/a" if cost.standard_error is None else f"{cost.standard_error:,.2f}"
+            if cost.standard_error is None:
+                precision = f"no standard error: {cost.standard_error_reason}"
+            else:
+                match cost.paths_per_unit:
+                    case 1:
+                        units = "paths"
+                    case 2:
+                        units = "pairs"
+                    case size:
+                        units = f"units of {size} paths"
+                precision = (
+                    f"standard error {cost.standard_error:,.2f} "
+                    f"from {cost.independent_units} independent {units}"
+                )
             print(
                 f"{cost.product} guarantee cost over {cost.scenarios} {cost.measure} paths: "
-                f"{cost.cost:,.2f} (standard error {error})"
+                f"{cost.cost:,.2f} ({precision})"
             )
             print(
                 f"  liability with the floor {cost.liability_with_floor:,.2f}, "

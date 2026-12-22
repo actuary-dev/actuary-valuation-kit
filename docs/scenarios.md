@@ -40,7 +40,7 @@ to the run file unless absolute.
 | `Assets` | CSV with exactly `variable,volatility`. Each asset must be a distinct declared variable. Volatility is an annual fraction, finite and nonnegative. |
 | `Correlations` | CSV with `risk,other,value` and every ordered pair of asset variables, including the diagonal. The matrix must be symmetric, have a unit diagonal and be positive semidefinite. Singular matrices are supported. |
 | `Risk_Free` | Required for `risk_neutral`. Names a declared variable outside `Assets`. Omit this setting for `real_world`. |
-| `Antithetic` | Optional Boolean, defaults to `false`. With `true`, the count must be even. Consecutive scenarios share a random stream and use opposite shocks. |
+| `Antithetic` | Optional Boolean, defaults to `false`. With `true`, the count must be even. Consecutive scenarios share a random stream and use opposite shocks. Each pair counts as one independent simulation unit for standard errors. |
 
 The generator uses PCG64 with NumPy child seed sequences. Increasing the path
 count preserves the existing paths when the seed and other settings are held
@@ -299,6 +299,16 @@ it for every month in the path, use finite values between zero and one, and
 make the per-scenario weights sum to one. AVK assumes equal weights if the
 column is omitted. It reads rows in scenario-number and month order. Set
 `Measure` in the receiving run file to match the measure used to build the paths.
+Optional Parquet metadata `avk.paths_per_unit` gives the number of consecutive paths
+in each independent simulation unit, in scenario-number order. Use `"1"` for
+independent paths or `"2"` for antithetic pairs. The Parquet writer adds this
+metadata when the units are known and form consecutive blocks of equal size.
+For a file whose writer cannot add metadata, set `Paths_Per_Unit` next to
+`Measure` in `Settings`. It must be a positive integer that divides the path count.
+If both declarations appear, they must agree. If neither appears, the sampling design
+is unstated, and a guarantee cost is reported without a standard error. Leave it
+unstated for a file that mixes a central or chosen path with sampled ones.
+
 Optional Parquet metadata `avk.central_id` names a central scenario by its ID
 as text. Set it to an ID present in the file. Optional metadata `avk.measure`
 records the measure the paths were built under. `avk scenarios` writes it for

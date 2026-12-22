@@ -4,6 +4,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from datetime import date
 from importlib.metadata import entry_points
+from types import MappingProxyType
 from typing import Any
 
 import numpy as np
@@ -19,6 +20,7 @@ from avk.outputs.grid_report import GridReport
 from avk.outputs.schema import OutputSchema
 from avk.products.capabilities import Capabilities, matrix_rows
 from avk.products.diagnostics import ProductDiagnostics
+from avk.products.shock_scope import ShockChannel
 from avk.runtime.errors import ConfigError
 
 STANDARD_SHOCKS = frozenset({"mortality", "morbidity", "lapse", "expense", "inflation", "interest"})
@@ -50,6 +52,7 @@ class ProductFactory(ABC):
     measurement_model = "GMM"
     recognition_issue_month_only = False
     supported_shocks = STANDARD_SHOCKS
+    shock_channels: Mapping[str, tuple[ShockChannel, ...]] = MappingProxyType({})
     capital_step = 1
     capital_bel_sign = 1.0
     policy_capital_output: str | None = None

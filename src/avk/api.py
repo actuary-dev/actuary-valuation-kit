@@ -8,6 +8,16 @@ from typing import Any
 
 import polars as pl
 
+from avk.analysis.contributions import Contributions as Contributions
+from avk.analysis.contributions import largest_contributions as largest_contributions
+from avk.analysis.contributions import policy_contributions as policy_contributions
+from avk.analysis.convergence import Convergence as Convergence
+from avk.analysis.convergence import convergence as convergence
+from avk.analysis.movement import MovementExplanation as MovementExplanation
+from avk.analysis.movement import MovementStep as MovementStep
+from avk.analysis.movement import explain_movement as explain_movement
+from avk.analysis.shock_scope import ShockScope as ShockScope
+from avk.analysis.shock_scope import shock_scope as shock_scope
 from avk.demo.generate import PRODUCTS as DEMO_PRODUCTS
 from avk.demo.generate import generate as _generate_demo
 from avk.inputs.rules import RULES
@@ -47,6 +57,10 @@ from avk.runs.operator import compare as _compare
 from avk.runs.operator import governance as _governance
 from avk.runs.operator import report as _report
 from avk.runs.operator.assumptions import AssumptionSet as AssumptionSet
+from avk.runs.operator.changes import CHANGE_METRICS as CHANGE_METRICS
+from avk.runs.operator.changes import CHANGE_OVER_ABSOLUTE_BASE as CHANGE_OVER_ABSOLUTE_BASE
+from avk.runs.operator.changes import CHANGE_OVER_SIGNED_BASE as CHANGE_OVER_SIGNED_BASE
+from avk.runs.operator.changes import ChangeMetric as ChangeMetric
 from avk.runs.operator.compare import Comparison as Comparison
 from avk.runs.operator.compare import ComparisonError as ComparisonError
 from avk.runs.operator.compare import Side as Side
@@ -262,10 +276,12 @@ def compare_jobs(
     step: int = 1,
     measures: Sequence[str] | None = None,
     products: Sequence[str] | None = None,
+    change_metric: str = CHANGE_OVER_ABSOLUTE_BASE,
 ) -> Comparison:
     """Compare a base with a shock at one projection step (default 1, the valuation-date
     row): a case of the same job, or a scenario of another job (its base by default). Both
-    jobs must have succeeded; changed inputs mark the comparison stale."""
+    jobs must have succeeded; changed inputs mark the comparison stale. `change_metric` (a key
+    of `CHANGE_METRICS`) is what `Relative_Change` divides by; every row records it."""
     return _compare.compare_jobs(
         base_job,
         shock_job,
@@ -275,6 +291,7 @@ def compare_jobs(
         step=step,
         measures=measures,
         products=products,
+        change_metric=change_metric,
     )
 
 

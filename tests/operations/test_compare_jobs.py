@@ -58,6 +58,14 @@ def test_case_comparison_matches_the_published_files(cases_job):
     assert comparison.row("TERM", RESERVE)["Change"] > 0
     assert comparison.row("TERM", DEATHS)["Change"] > 0
 
+    # Under the signed-base metric the comparison agrees with the job's case impact table.
+    signed = compare_jobs(job_id, store=store, change_metric="change_over_signed_base")
+    assert signed.change_metric == "change_over_signed_base"
+    impact = next(r for r in csv_rows(result.csv("cases_impact")) if r["Case"] == CASE)
+    for measure in (RESERVE, "MCEV_bel_BE"):
+        percentage = signed.row("TERM", measure)["Relative_Change"] * 100
+        assert percentage == pytest.approx(float(impact[f"{measure}_change_pct"]), rel=1e-12)
+
     # A book ratio: the change splits into the numerator's and the denominator's effects.
     bel_pp = comparison.row("TERM", "MCEV_bel_pp_BE")
     assert bel_pp["Base_Numerator"] == pytest.approx(float(base["MCEV_bel_BE"]), rel=1e-12)
@@ -174,6 +182,10 @@ def test_compare_and_trace_commands(cases_job, tmp_path, capsys):
     assert f"shock: job {job_id} scenario {CASE}" in out
     assert f"TERM {RESERVE} (closing stock):" in out and "[ok]" in out
     assert len(csv_rows(rows)) == 1
+    assert "relative change: (value - base) / |base| (change_over_absolute_base)" in out
+    signed = ["compare", job_id, "--store", str(store), "--measure", RESERVE]
+    assert main([*signed, "--change-metric", "change_over_signed_base"]) == 0
+    assert "(value - base) / base (change_over_signed_base)" in capsys.readouterr().out
     assert (
         main(
             [

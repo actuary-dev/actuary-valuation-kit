@@ -1,0 +1,214 @@
+"""Analysis commands: `avk contributions`, `movement`, `shock-scope` and `convergence`."""
+
+import argparse
+import math
+from pathlib import Path
+from typing import Any
+
+from avk.api import (
+    convergence,
+    explain_movement,
+    largest_contributions,
+    policy_contributions,
+    shock_scope,
+)
+
+
+def add_analysis_arguments(commands: Any) -> None:
+    contributions = commands.add_parser(
+        "contributions", help="Write what each policy adds to the headline figures"
+    )
+    contributions.add_argument("config", help="a single-path Valuation run file")
+    contributions.add_argument("--case", help="also project this case and show the change")
+    contributions.add_argument("--step", type=int, help="projection step (default: the headline's)")
+    contributions.add_argument("--measure", action="append", help="an output column (repeatable)")
+    contributions.add_argument(
+        "--published", type=Path, help="folder of a finished run whose figures must be equal"
+    )
+    contributions.add_argument("--top", type=int, default=5, help="policies to list (default 5)")
+    contributions.add_argument("--output", type=Path, help="folder for the files")
+    contributions.add_argument("--root", help="root folder of relative paths")
+
+    movement = commands.add_parser(
+        "movement", help="Explain the change in the headline figures between two valuations"
+    )
+    movement.add_argument("opening", help="the opening Valuation run file")
+    movement.add_argument("closing", help="the closing Valuation run file")
+    movement.add_argument("--product", help="the product, when the run files hold several")
+    movement.add_argument("--measure", action="append", help="an output column (repeatable)")
+    movement.add_argument(
+        "--interactions", action="store_true", help="also value each changed input alone"
+    )
+    movement.add_argument("--group-by", help="policy effects by this policy file column")
+    movement.add_argument(
+        "--minimum-group", type=int, default=1, help="pool groups of fewer policies (default 1)"
+    )
+    for side in ("opening", "closing"):
+        movement.add_argument(
+            f"--{side}-published", type=Path, help=f"folder of the {side} run as reported"
+        )
+    movement.add_argument("--output", type=Path, help="folder for the files")
+    movement.add_argument("--root", help="root folder of relative paths")
+
+    scope = commands.add_parser("shock-scope", help="Show how much of the book each shock reaches")
+    scope.add_argument("config", metavar="RUN_FILE", help="a single-path run file with cases")
+    scope.add_argument("--case", help="report only this case")
+    scope.add_argument("--output", type=Path, help="folder for the CSV and JSON reports")
+    scope.add_argument("--root", help="root folder of relative paths")
+
+    precision = commands.add_parser(
+        "convergence", help="Report sampling precision in a finished run"
+    )
+    precision.add_argument("config", metavar="RUN_FILE", help="a multi-path Valuation run file")
+    precision.add_argument("results", type=Path, help="folder of the finished valuation")
+    precision.add_argument("--measure", action="append", required=True, help="an aggregate column")
+    precision.add_argument("--step", type=int, help="projection step (default: the headline's)")
+    precision.add_argument("--percentile", type=float, action="append", help="quantile probability")
+    precision.add_argument("--cte", type=float, action="append", help="tail exclusion probability")
+    precision.add_argument("--tail", choices=("upper", "lower"), default="upper")
+    precision.add_argument("--confidence", type=float, default=0.95)
+    precision.add_argument("--output", type=Path, help="folder for the CSV and JSON reports")
+    precision.add_argument("--root", help="root folder of relative paths")
+
+
+def _amount(value: float | None) -> str:
+    return "undefined" if value is None or math.isnan(value) else f"{value:,.2f}"
+
+
+def _contributions(args: argparse.Namespace) -> int:
+    result = policy_contributions(
+        args.config,
+        output=args.output,
+        case=args.case,
+        measures=args.measure,
+        step=args.step,
+        published=args.published,
+        root=args.root,
+    )
+    for row in result.reconciliation.iter_rows(named=True):
+        proof = "equal bit for bit" if row["Exact"] else "DO NOT REPRODUCE IT"
+        line = (
+            f"{row['Product']} {row['Scenario']} {row['Measure']} at step {row['Step']}: "
+            f"{_amount(row['Headline'])}; {row['Policies']:,} policies {proof}"
+        )
+        if row["Matches_Published"] is not None:
+            line += (
+                "; equals the published figure"
+                if row["Matches_Published"]
+                else f"; PUBLISHED FIGURE IS {_amount(row['Published'])}"
+            )
+        print(line)
+    what = "change" if args.case else "amount"
+    by_product = result.reconciliation.partition_by("Product", maintain_order=True)
+    for path, rows in zip(result.files, by_product, strict=False):  # then the reconciliation
+        product = rows["Product"][0]
+        for measure in rows["Measure"].unique(maintain_order=True):
+            print(f"  {product} {measure}: largest policies by {what}")
+            for row in largest_contributions(path, measure, args.top).iter_rows(named=True):
+                who = row["Policy_Number"] or f"{row['Policies']:,} other policies"
+                share = "" if row["Share"] is None else f" ({row['Share']:.1%})"
+                print(f"    {who}: {_amount(row['Contribution'])}{share}")
+    for path in result.files:
+        print(path)
+    return 0 if result.reconciled else 1
+
+
+def _movement(args: argparse.Namespace) -> int:
+    result = explain_movement(
+        args.opening,
+        args.closing,
+        product=args.product,
+        measures=args.measure,
+        interactions=args.interactions,
+        opening_published=args.opening_published,
+        closing_published=args.closing_published,
+        group_by=args.group_by,
+        minimum_group=args.minimum_group,
+        output=args.output,
+        root=args.root,
+    )
+    for rows in result.walk.partition_by("Measure", maintain_order=True):
+        print(f"{result.product} {rows['Measure'][0]} over {result.months} months")
+        for row in rows.iter_rows(named=True):
+            effect = "" if row["Effect"] is None else _amount(row["Effect"])
+            line = f"  {row['Step']:<54}{effect:>18}{_amount(row['Value_After']):>18}"
+            if row["Interaction"] is not None:
+                line += f"  (alone {_amount(row['Alone'])})"
+            if row["Policies"] is not None:
+                line += f"  {row['Policies']:,} policies"
+            print(line)
+    for column, count in result.data_changes.items():
+        print(f"  {column} differs for {count:,} continuing policies")
+    for note in result.notes:
+        print(note)
+    for path in result.files:
+        print(path)
+    if not result.reconciled:
+        print("A RESIDUAL IS LARGER THAN ROUNDING")
+    return 0 if result.reconciled else 1
+
+
+def _shock_scope(args: argparse.Namespace) -> int:
+    result = shock_scope(args.config, case=args.case, output=args.output, root=args.root)
+    print("Product  Case  Shock  Side  Source  Affected / Policies  Exposure share  Effect change")
+    for row in result.rows.iter_rows(named=True):
+        share = row["Affected_Share"]
+        shown = "-" if share is None else f"{share:.1%}"
+        effect = (
+            "-"
+            if row["Effect_Measure"] is None
+            else f"{row['Effect_Measure']} {_amount(row['Effect_Change'])}"
+        )
+        print(
+            f"{row['Product']}  {row['Case']}  {row['Shock']}  {row['Side']}  {row['Rate_Source']}"
+            f"  {row['Affected_Policies']:,} / {row['Policies']:,}  {shown}  {effect}"
+        )
+    for warning in result.warnings:
+        print(warning)
+    for path in result.files:
+        print(path)
+    return 0
+
+
+def analysis_command(args: argparse.Namespace) -> int:
+    if args.command == "movement":
+        return _movement(args)
+    if args.command == "convergence":
+        return _convergence(args)
+    return _shock_scope(args) if args.command == "shock-scope" else _contributions(args)
+
+
+def _convergence(args: argparse.Namespace) -> int:
+    levels = {}
+    if args.percentile is not None:
+        levels["percentiles"] = args.percentile
+    if args.cte is not None:
+        levels["cte_levels"] = args.cte
+    result = convergence(
+        args.config,
+        args.results,
+        measures=args.measure,
+        step=args.step,
+        tail=args.tail,
+        confidence=args.confidence,
+        output=args.output,
+        root=args.root,
+        **levels,
+    )
+    full = result.panel["Paths"].max()
+    for row in result.panel.iter_rows(named=True):
+        if row["Paths"] != full:
+            continue
+        shown = {
+            name: "-" if row[name] is None else _amount(row[name])
+            for name in ("Estimate", "Standard_Error", "Lower", "Upper")
+        }
+        print(
+            f"{row['Measure']}  {row['Statistic']}  {shown['Estimate']}"
+            f"  error {shown['Standard_Error']}  interval {shown['Lower']} to {shown['Upper']}"
+        )
+        if row["Reason"]:
+            print(f"  {row['Reason']}")
+    for path in result.files:
+        print(path)
+    return 0

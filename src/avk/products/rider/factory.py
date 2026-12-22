@@ -25,6 +25,7 @@ from avk.products.rider.formulas import IfrsAccidentalDeath
 from avk.products.rider.output_columns import BE_LAYER, CI_BE_LAYER
 from avk.products.rider.preparation import RiderModelPointAdapter
 from avk.products.rider.validation import RiderPolicyValidator
+from avk.products.shock_scope import ShockChannel
 from avk.products.term.bindings import IFRS_SCHEDULES, INITIAL, RENEWAL, SEX
 from avk.products.term.factory import SCENARIOS
 from avk.runtime.errors import ConfigError
@@ -67,6 +68,26 @@ NET_RESERVES = tuple((name, name) for name in ("discounted_cf_with_reins", "net_
 
 class RiderFactory(ProductFactory):
     """Base factory; subclasses declare their definition, option and morbidity columns."""
+
+    shock_channels = {
+        "mortality": (
+            ShockChannel("direct", "mortality_rate", "sum_assured", "lives_begin", ("deaths",)),
+        ),
+        "morbidity": (
+            ShockChannel(
+                "direct",
+                "morbidity_rate",
+                "reinsured_benefit",
+                "lives_begin",
+                ("rider_event", "benefit_outgo"),
+            ),
+            ShockChannel(
+                "ceded", "reins_rate", "reins_sum_assured", "lives_begin", ("reins_premiums",)
+            ),
+        ),
+        # Lapse exposure is sum assured per policy.
+        "lapse": (ShockChannel("direct", "lapse_rate", "sum_assured", "lives_begin", ("lapses",)),),
+    }
 
     definition_class: type[Product]
     morbidity_columns: tuple[str, ...]

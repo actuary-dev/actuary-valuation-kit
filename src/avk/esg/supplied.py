@@ -11,6 +11,8 @@ The optional `avk.central_id` Parquet metadata identifies one of those paths.
 The optional `avk.measure` metadata labels the measure the paths were built under. A
 `real_world` or `risk_neutral` label must match `Measure`; a `deterministic` path may be
 read under any measure.
+The optional `avk.paths_per_unit` metadata or `Paths_Per_Unit` setting gives the
+number of consecutive paths in each independent simulation unit.
 
 The file is read in path tiles: the key columns first, then each variable for a range of
 scenario numbers at a time (at most about `INGEST_BYTES` of rows), so the whole file never
@@ -39,6 +41,7 @@ WEIGHT = "Weight"
 MEASURES = ("real_world", "risk_neutral", "deterministic")
 CENTRAL_ID_METADATA = "avk.central_id"
 MEASURE_METADATA = "avk.measure"
+PATHS_PER_UNIT_METADATA = "avk.paths_per_unit"
 # Most bytes of scenario rows (number, month and one variable) read at once.
 INGEST_BYTES = 64 * 2**20
 
@@ -88,11 +91,20 @@ class SuppliedScenarios(EconomicScenarioGenerator):
     def __init__(
         self, path: Path, variables: Sequence[ScenarioVariable], settings: Mapping[str, Any]
     ) -> None:
-        unknown = sorted(set(settings) - {"Measure"})
+        unknown = sorted(set(settings) - {"Measure", "Paths_Per_Unit"})
         if unknown:
-            raise InputError(f"Supplied scenarios accept only the setting Measure, not {unknown}")
+            raise InputError(
+                f"Supplied scenarios accept only the settings Measure and Paths_Per_Unit, "
+                f"not {unknown}"
+            )
         if settings.get("Measure") not in MEASURES:
             raise InputError(f"Supplied scenarios need Settings: Measure: one of {MEASURES}")
+        size = settings.get("Paths_Per_Unit")
+        if "Paths_Per_Unit" in settings and (
+            isinstance(size, bool) or not isinstance(size, int) or size < 1
+        ):
+            raise InputError("Supplied scenarios need Paths_Per_Unit to be a positive integer")
+        self.paths_per_unit: int | None = size
         self.path = path
         self.variables = tuple(variables)
         self.names = tuple(variable.name for variable in variables)
@@ -125,6 +137,7 @@ class SuppliedScenarios(EconomicScenarioGenerator):
         numbers = frame["Scenario"].unique(maintain_order=True)
         if not len(numbers):
             raise InputError(f"{where}: expected at least one scenario")
+        units = self._units(metadata.get(PATHS_PER_UNIT_METADATA), len(numbers), where)
         months = np.tile(np.arange(horizon), len(numbers))
         if frame.height != len(months) or not np.array_equal(frame["Month"].to_numpy(), months):
             raise InputError(f"{where}: every scenario needs months 0 to {horizon - 1}, once each")
@@ -167,7 +180,29 @@ class SuppliedScenarios(EconomicScenarioGenerator):
             self.measure,
             {"source": "parquet", "path": str(self.path), "sha256": digest, **central},
             tuple(int(seed[0]) for seed in seeds["Seed"].to_list()),
+            units,
         )
+
+    def _units(self, label: str | None, count: int, where: str) -> tuple[int, ...]:
+        size = self.paths_per_unit
+        if label is not None:
+            try:
+                declared = int(label) if label.isdecimal() else 0
+            except ValueError:
+                declared = 0
+            if declared < 1:
+                raise InputError(f"{where}: {PATHS_PER_UNIT_METADATA} must be a positive integer")
+            if size is not None and size != declared:
+                raise InputError(
+                    f"{where}: Paths_Per_Unit {size} conflicts with "
+                    f"{PATHS_PER_UNIT_METADATA} {declared}"
+                )
+            size = declared
+        if size is None:
+            return ()
+        if count % size:
+            raise InputError(f"{where}: the path count {count} must be a multiple of {size}")
+        return tuple(i // size for i in range(count))
 
     def _read_paths(self, name: str, first: int, last: int) -> pl.DataFrame:
         """The rows of scenarios numbered `first` to `last`, in scenario and month order."""

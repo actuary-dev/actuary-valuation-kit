@@ -89,6 +89,21 @@ def _bits(values):
     return np.ascontiguousarray(values).view(np.uint64)
 
 
+def test_deferred_paths_keep_independent_unit_ids(curves):
+    generator = HullWhiteRatesESG(VARIABLES, SETTINGS)
+    full = generator.generate(curves, HORIZON)
+    deferred = generator.generate_deferred(curves, HORIZON)
+    assert full.units == deferred.units == (0, 1, 2, 3, 4, 5)
+    tile = deferred.tile(1, 4)
+    assert tile.units == (1, 2, 3)
+    assert tile.ids == full.ids[1:4]
+    assert tile.seeds == full.seeds[1:4]
+    assert deferred.provenance == full.provenance == tile.provenance
+    np.testing.assert_array_equal(deferred.weights, full.weights)
+    for name, values in full.variables.items():
+        np.testing.assert_array_equal(_bits(tile.variables[name]), _bits(values[1:4]))
+
+
 def _discount_factors(scenarios):
     return np.cumprod(1 / (1 + scenarios.variables["reference_forward"]), axis=1)
 
