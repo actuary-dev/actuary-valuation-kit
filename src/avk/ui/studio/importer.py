@@ -1,0 +1,510 @@
+"""Persist Studio policy imports and publish reviewed books."""
+
+import re
+import shutil
+from dataclasses import asdict
+from datetime import date
+from ntpath import isreserved
+from pathlib import Path, PureWindowsPath
+from tempfile import TemporaryDirectory
+from typing import Any
+
+from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, ConfigDict, Field, FiniteFloat
+from starlette.concurrency import run_in_threadpool
+
+from avk import api
+from avk.runtime.progress import replace_file
+from avk.ui.studio.compose import Setup, base_path
+from avk.ui.studio.store import Store, new_id, read_json, write_json
+
+MAX_UPLOAD = 1024**3
+IDENTIFIER = re.compile(r"[0-9]{8}-[0-9]{6}-[a-f0-9]{4}")
+VERSION = re.compile(r"v[1-9]\d*\.json")
+
+
+class Body(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class FromPath(Body):
+    path: str
+
+
+class ReadOptions(Body):
+    sheet: str | None = None
+    delimiter: str | None = None
+    header_row: int | None = Field(default=None, ge=1)
+    encoding: str | None = None
+
+
+class Proposal(Body):
+    product: str
+    options: ReadOptions = Field(default_factory=ReadOptions)
+    mapping: str | None = None
+
+
+class Answer(Body):
+    field: str
+    changes: dict[str, Any]
+
+
+class Answers(Body):
+    answers: list[Answer] = Field(min_length=1)
+
+
+class Confirmation(Body):
+    by: str
+    name: str
+    note: str = ""
+
+
+class ControlBody(Body):
+    name: str
+    expected: FiniteFloat
+    tolerance: FiniteFloat = Field(default=0, ge=0)
+
+    def control(self) -> api.Control:
+        return api.Control(self.name, self.expected, self.tolerance)
+
+
+class Check(Body):
+    valuation_date: date
+    controls: list[ControlBody] = Field(default_factory=list)
+
+    def figures(self) -> list[api.Control]:
+        return [control.control() for control in self.controls]
+
+
+class Write(Check):
+    accept_rejected: str = ""
+
+
+class Use(Body):
+    workspace: str
+    run_file: str
+    allow_demo_basis: bool = False
+
+
+def _inside(folder: Path, name: str) -> Path:
+    candidate = folder / name
+    path = candidate.resolve()
+    if not path.is_relative_to(folder) or path == folder or path != candidate:
+        raise api.InputError("Choose a path inside its folder.")
+    return path
+
+
+def _upload_name(name: str) -> str:
+    leaf = PureWindowsPath(name).name
+    name = re.sub(r"[^A-Za-z0-9_.-]", "_", leaf).strip(" .")
+    if len(name) > 180:
+        suffix = Path(name).suffix[:12]
+        name = name[: 180 - len(suffix)].rstrip(" .") + suffix
+    if not name or isreserved(name):
+        raise api.InputError("Use a file name with letters or numbers and a file extension.")
+    return name
+
+
+def _state_path(folder: Path) -> Path:
+    return _inside(folder, "import-state.json")
+
+
+def _draft_path(folder: Path) -> Path:
+    return _inside(folder, "mapping-draft.json")
+
+
+def _public(state: dict[str, Any]) -> dict[str, Any]:
+    return {key: value for key, value in state.items() if key not in {"original", "book"}}
+
+
+def _source_path(folder: Path, state: dict[str, Any]) -> Path:
+    if state.get("original"):
+        return Path(state["original"])
+    return _inside(_inside(folder, "source"), state["name"])
+
+
+def _reader_error(error: api.InputError) -> HTTPException | None:
+    message = str(error)
+    for pattern, field in (
+        (r"more than one sheet has data \((.*)\)\. Set sheet\.$", "sheet"),
+        (r"choose a sheet from (.*)\.$", "sheet"),
+        (r"Set header_row to (\d+)\.$", "header_row"),
+        (r"Set delimiter\.$", "delimiter"),
+    ):
+        match = re.search(pattern, message)
+        if match:
+            choices: list[str | int]
+            if field == "sheet":
+                choices = [*match[1].split(", ")]
+            elif field == "header_row":
+                choices = [int(match[1])]
+            else:
+                choices = [",", ";", "\t", "|"]
+            return HTTPException(422, {"message": message, "field": field, "choices": choices})
+    return None
+
+
+def _read(path: Path, options: api.SourceOptions) -> api.SourceTable:
+    try:
+        return api.read_policy_source(path, options)
+    except api.InputError as error:
+        refusal = _reader_error(error)
+        if refusal:
+            raise refusal from None
+        raise
+
+
+def _versions(root: Path, product: str) -> list[tuple[dict[str, Any], api.Mapping]]:
+    entries = []
+    for directory in root.iterdir():
+        if directory.is_symlink() or not directory.is_dir():
+            continue
+        for file in directory.glob("v*.json"):
+            if not VERSION.fullmatch(file.name) or file.is_symlink() or not file.is_file():
+                continue
+            safe = _inside(_inside(root, directory.name), file.name)
+            try:
+                mapping = api.load_mapping(safe)
+            except api.InputError:
+                continue  # one damaged file must not hide the other saved matchings
+            if mapping.product == product and mapping.confirmed_by:
+                entries.append(
+                    (
+                        {
+                            "id": safe.relative_to(root).as_posix(),
+                            "name": mapping.name,
+                            "version": mapping.version,
+                            "confirmed_at": mapping.confirmed_at,
+                        },
+                        mapping,
+                    )
+                )
+    return sorted(
+        entries,
+        key=lambda entry: (entry[0]["confirmed_at"] or "", entry[0]["version"], entry[0]["id"]),
+        reverse=True,
+    )
+
+
+def _fit(mapping: api.Mapping, source: api.SourceTable) -> bool:
+    return all(
+        field.source is None or field.source in source.columns for field in mapping.fields.values()
+    )
+
+
+def _updated(
+    folder: Path,
+    state: dict[str, Any],
+    mapping: api.Mapping,
+    *,
+    confirmed: bool = False,
+    **changes: Any,
+) -> dict[str, Any]:
+    data = mapping.model_dump(mode="json")
+    state.update(mapping=data, preview=None, check=None, confirmed=confirmed, **changes)
+    write_json(_draft_path(folder), data)
+    write_json(_state_path(folder), state)
+    return _public(state)
+
+
+def _book(store: Store, state: dict[str, Any]) -> Path:
+    if not state.get("written"):
+        raise api.InputError("Write the policy book first.")
+    return _inside(_inside(store.home, "books"), state["book"])
+
+
+def _load_review(folder: Path, state: dict[str, Any]) -> tuple[api.Mapping, api.SourceTable]:
+    if not state.get("mapping"):
+        raise api.InputError("Match the columns for this file first.")
+    mapping = api.Mapping.model_validate(state["mapping"])
+    source = _read(_source_path(folder, state), mapping.reader)
+    if source.sha256 != state["source"]["fingerprint"]:
+        raise api.InputError("The extract changed. Review the columns again before continuing.")
+    return mapping, source
+
+
+def router(store: Store) -> APIRouter:
+    """Mount the policy import workflow for one Studio home."""
+    routes = APIRouter(prefix="/api/import")
+    imports = _inside(store.home, "imports")
+    mappings = _inside(store.home, "mappings")
+    imports.mkdir(exist_ok=True)
+    mappings.mkdir(exist_ok=True)
+
+    def session(session_id: str) -> tuple[Path, dict[str, Any]]:
+        if not IDENTIFIER.fullmatch(session_id):
+            raise KeyError("Import session not found. Start again to select a file.")
+        folder = _inside(imports, session_id)
+        state = read_json(_state_path(folder))
+        if not state:
+            raise KeyError("Import session not found. Start again to select a file.")
+        return folder, state
+
+    def create(name: str) -> tuple[Path, dict[str, Any]]:
+        session_id = new_id()
+        folder = _inside(imports, session_id)
+        folder.mkdir()
+        return folder, {"id": session_id, "name": name}
+
+    @routes.get("/products")
+    def products() -> dict[str, Any]:
+        supported, unavailable = [], []
+        for info in api.catalog():
+            try:
+                contract = api.import_fields(info.code)
+            except api.ConfigError as error:
+                unavailable.append(
+                    {"product": info.code, "label": info.label, "reason": str(error)}
+                )
+            else:
+                supported.append({"label": info.label, **asdict(contract)})
+        return {"products": supported, "unavailable": unavailable}
+
+    @routes.get("/mappings")
+    def versions(product: str) -> dict[str, Any]:
+        api.import_fields(product)
+        return {"mappings": [entry for entry, _ in _versions(mappings, product)]}
+
+    @routes.post("/sessions", status_code=201)
+    async def upload(name: str, request: Request) -> dict[str, Any]:
+        if request.headers.get("content-type", "").lower() != "application/octet-stream":
+            raise HTTPException(415, "Send the file as application/octet-stream.")
+        folder, state = await run_in_threadpool(create, _upload_name(name))
+        complete = False
+        try:
+            source = _inside(folder, "source")
+            await run_in_threadpool(source.mkdir)
+            path = _inside(source, state["name"])
+            size = 0
+            stream = await run_in_threadpool(path.open, "xb")
+            try:
+                async for chunk in request.stream():
+                    size += len(chunk)
+                    if size > MAX_UPLOAD:
+                        raise HTTPException(413, "Choose an extract no larger than 1 GB.")
+                    await run_in_threadpool(stream.write, chunk)
+            finally:
+                await run_in_threadpool(stream.close)
+            await run_in_threadpool(write_json, _state_path(folder), state)
+            complete = True
+            return _public(state)
+        except OSError:
+            raise api.InputError("Cannot save the extract. Check Studio folder access.") from None
+        finally:
+            if not complete:
+                await run_in_threadpool(shutil.rmtree, folder, True)
+
+    @routes.post("/sessions/from-path", status_code=201)
+    def from_path(body: FromPath) -> dict[str, Any]:
+        path = Path(body.path.strip()).expanduser()
+        if not path.is_absolute() or not path.is_file():
+            raise api.InputError("Enter the full path to an existing file on this computer.")
+        path = path.resolve()
+        folder, state = create(path.name)
+        state["original"] = str(path)
+        write_json(_state_path(folder), state)
+        return _public(state)
+
+    @routes.get("/sessions/{session_id}")
+    def get(session_id: str) -> dict[str, Any]:
+        with store.lock:
+            return _public(session(session_id)[1])
+
+    @routes.post("/sessions/{session_id}/propose")
+    def propose(session_id: str, body: Proposal) -> dict[str, Any]:
+        with store.lock:
+            folder, state = session(session_id)
+            if state.get("written"):
+                raise api.InputError("Start again to change the columns of a written book.")
+            api.import_fields(body.product)
+            entries = _versions(mappings, body.product)
+            choice = None
+            if body.mapping:
+                choice = next((entry for entry in entries if entry[0]["id"] == body.mapping), None)
+                if choice is None:
+                    raise api.InputError("That saved matching is unavailable. Choose another.")
+            options = asdict(choice[1].reader) if choice else {}
+            options.update(body.options.model_dump(exclude_none=True))
+            path = _source_path(folder, state)
+            source = _read(path, api.SourceOptions(**options))
+            if choice is None and body.mapping != "":
+                choice = next((entry for entry in entries if _fit(entry[1], source)), None)
+            reused = choice[0]["id"] if choice else None
+            if choice:
+                mapping = choice[1].model_copy(
+                    update={
+                        "reader": source.options,
+                        "unused": tuple(
+                            c
+                            for c in source.columns
+                            if c not in {f.source for f in choice[1].fields.values()}
+                        ),
+                    }
+                )
+                questions = api.mapping_questions(source, mapping)
+            else:
+                mapping, questions = api.propose_mapping(source, body.product)
+            return _updated(
+                folder,
+                state,
+                mapping,
+                reused=reused,
+                questions=asdict_questions(questions),
+                source={
+                    "rows": source.physical_rows,
+                    "blank_rows": source.blank_rows,
+                    "columns": source.columns,
+                    "findings": [asdict(finding) for finding in source.findings],
+                    "fingerprint": source.sha256,
+                },
+            )
+
+    @routes.post("/sessions/{session_id}/answers")
+    def answer(session_id: str, body: Answers) -> dict[str, Any]:
+        """Apply one or more answers together; an invalid one leaves all of them out."""
+        with store.lock:
+            folder, state = session(session_id)
+            if state.get("written"):
+                raise api.InputError("Start again to change the columns of a written book.")
+            mapping, source = _load_review(folder, state)
+            for item in body.answers:
+                if item.field == "unused" and item.changes == {"confirmed": True}:
+                    mapping = mapping.model_copy(update={"source_columns": source.columns})
+                    continue
+                if item.changes.keys() - api.FieldMapping.model_fields.keys():
+                    raise api.InputError("Choose a valid column matching option and try again.")
+                mapping = api.answer_mapping(mapping, item.field, **item.changes)
+            questions = asdict_questions(api.mapping_questions(source, mapping))
+            return _updated(folder, state, mapping, questions=questions)
+
+    @routes.post("/sessions/{session_id}/confirm")
+    def confirm(session_id: str, body: Confirmation) -> dict[str, Any]:
+        with store.lock:
+            folder, state = session(session_id)
+            if state.get("written"):
+                raise api.InputError("Start again to change the columns of a written book.")
+            mapping, source = _load_review(folder, state)
+            name = body.name.strip()
+            mapping_folder = re.sub(r"[\W_]+", "-", name.casefold()).strip("-")
+            if not mapping_folder or len(mapping_folder) > 160:
+                raise api.InputError("Enter a shorter matching name with letters or numbers.")
+            directory = _inside(mappings, mapping_folder)
+            for candidate in directory.glob("v*.json"):
+                _inside(directory, candidate.name)
+            reviewed = api.confirm_mapping(mapping, body.by, api.mapping_questions(source, mapping))
+            reviewed = reviewed.model_copy(
+                update={
+                    "name": name,
+                    "note": body.note,
+                    "source_columns": source.columns,
+                }
+            )
+            path = api.save_mapping(reviewed, mappings)
+            current = api.load_mapping(_inside(directory, path.name))
+            reviewed = reviewed.model_copy(
+                update={"version": current.version, "previous": current.previous}
+            )
+            return _updated(folder, state, reviewed, confirmed=True, questions=[])
+
+    @routes.post("/sessions/{session_id}/preview")
+    def preview(session_id: str, body: Check) -> dict[str, Any]:
+        with store.lock:
+            folder, state = session(session_id)
+            if not state.get("confirmed") or state.get("written"):
+                raise api.InputError("Confirm the columns of an unwritten book before checking it.")
+            mapping, source = _load_review(folder, state)
+            result = api.preview_import(source, mapping, body.valuation_date, body.figures())
+            if result.rows.rejected:
+                csv = api.rejected_policy_rows(source, mapping, body.valuation_date)
+                _inside(folder, "rejected.csv").write_text(csv, encoding="utf-8", newline="")
+            state.update(preview=asdict(result), check=body.model_dump(mode="json"))
+            write_json(_state_path(folder), state)
+            return _public(state)
+
+    @routes.post("/sessions/{session_id}/write")
+    def write(session_id: str, body: Write) -> dict[str, Any]:
+        with store.lock:
+            folder, state = session(session_id)
+            if state.get("written"):
+                return _public(state)
+            checked = body.model_dump(mode="json", exclude={"accept_rejected"})
+            if not state.get("confirmed") or checked != state.get("check"):
+                raise api.InputError("Check these figures before writing the book.")
+            mapping, source = _load_review(folder, state)
+            books = _inside(store.home, "books")
+            book = _inside(books, store.book_folder(mapping.name).name)
+            destination = _inside(book, "import")
+            with TemporaryDirectory(dir=books, prefix=".studio-import-") as stage:
+                result = api.write_import(
+                    source.path,
+                    mapping,
+                    Path(stage) / "import",
+                    body.valuation_date,
+                    body.figures(),
+                    body.accept_rejected,
+                )
+                manifest = read_json(_inside(result.folder, "import.json"))
+                if manifest["source"]["sha256"] != source.sha256:
+                    raise api.InputError(
+                        "The extract changed. Review the columns and check it again."
+                    )
+                book.mkdir()
+                replace_file(result.folder, destination)
+            state.update(
+                book=book.name,
+                preview=asdict(result.preview),
+                written={
+                    "policy_file": str(_inside(destination, result.policy_file.name)),
+                    "fingerprint": manifest["output"]["sha256"],
+                },
+            )
+            write_json(_state_path(folder), state)
+            return _public(state)
+
+    @routes.get("/basis")
+    def basis(workspace: str, file: str, product: str) -> dict[str, Any]:
+        path = base_path(store, Setup(workspace=workspace, run_file=file))
+        return {"items": api.basis_checklist(path, product)}
+
+    @routes.post("/sessions/{session_id}/use")
+    def use(session_id: str, body: Use) -> dict[str, Any]:
+        with store.lock:
+            folder, state = session(session_id)
+            if state.get("linked"):
+                return dict(state["linked"])
+            book = _book(store, state)
+            basis_file = base_path(store, Setup(workspace=body.workspace, run_file=body.run_file))
+            bundle = _inside(book, "import")
+            target = _inside(book, "valuation.json")
+            api.use_import(bundle, basis_file, target, body.allow_demo_basis)
+            workspace = store.add_workspace(book.name, book, origin="import")
+            result = {"workspace": workspace.id, "run_file": target.name}
+            state["linked"] = result
+            write_json(_state_path(folder), state)
+            return result
+
+    @routes.delete("/sessions/{session_id}", status_code=204)
+    def delete(session_id: str) -> Response:
+        with store.lock:
+            folder, _ = session(session_id)
+            shutil.rmtree(folder)
+        return Response(status_code=204)
+
+    @routes.get("/sessions/{session_id}/rejected")
+    def rejected(session_id: str) -> FileResponse:
+        with store.lock:
+            folder, state = session(session_id)
+            report = _inside(folder, "rejected.csv")
+            if (
+                not (state.get("preview") or {}).get("rows", {}).get("rejected")
+                or not report.is_file()
+            ):
+                raise KeyError("No rejected rows to download. Check the book first.")
+            return FileResponse(report, filename="rejected.csv", media_type="text/csv")
+
+    return routes
+
+
+def asdict_questions(questions: tuple[api.Question, ...]) -> list[dict[str, Any]]:
+    return [asdict(question) for question in questions]

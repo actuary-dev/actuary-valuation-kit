@@ -39,3 +39,6 @@ Output folders should be unique per run; files in an existing folder are replace
 To audit a run's calculations rather than its record, write an
 [Excel replica workbook](excel-replica.md) from the same run file: its provenance repeats
 these fingerprints and the kernel identities.
+
+To hand a finished run to a colleague, write a [review pack](review-packs.md): it quotes these
+fingerprints, reconciles the totals and can be checked without AVK.

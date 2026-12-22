@@ -1,6 +1,7 @@
 """Public library entry points; may use orchestration and runtime, never the UI."""
 
-from collections.abc import Callable, Mapping, Sequence
+from collections import abc
+from collections.abc import Callable, Sequence
 from datetime import date, datetime
 from importlib.metadata import version as distribution_version
 from pathlib import Path
@@ -21,11 +22,58 @@ from avk.analysis.shock_scope import shock_scope as shock_scope
 from avk.demo.generate import PRODUCTS as DEMO_PRODUCTS
 from avk.demo.generate import generate as _generate_demo
 from avk.inputs.rules import RULES
+from avk.onboarding.basis import BasisItem as BasisItem
+from avk.onboarding.basis import basis_checklist as basis_checklist
+from avk.onboarding.contracts import PolicyContract as PolicyContract
+from avk.onboarding.contracts import PolicyField as PolicyField
+from avk.onboarding.contracts import UnitChoice as UnitChoice
+from avk.onboarding.contracts import policy_contract as _policy_contract
+from avk.onboarding.converting import Exclusion as Exclusion
+from avk.onboarding.converting import Rejection as Rejection
+from avk.onboarding.importing import ImportExample as ImportExample
+from avk.onboarding.importing import ImportPreview as ImportPreview
+from avk.onboarding.importing import ImportResult as ImportResult
+from avk.onboarding.importing import ImportRows as ImportRows
+from avk.onboarding.importing import ImportVerification as ImportVerification
+from avk.onboarding.importing import preview_import as preview_import
+from avk.onboarding.importing import use_import as use_import
+from avk.onboarding.importing import verify_import as verify_import
+from avk.onboarding.importing import write_import as write_import
+from avk.onboarding.mapping import FieldMapping as FieldMapping
+from avk.onboarding.mapping import Mapping as Mapping
+from avk.onboarding.mapping import answer as _answer_mapping
+from avk.onboarding.mapping import confirm as _confirm_mapping
+from avk.onboarding.mapping import load_mapping as load_mapping
+from avk.onboarding.mapping import save_mapping as save_mapping
+from avk.onboarding.proposal import Option as Option
+from avk.onboarding.proposal import Question as Question
+from avk.onboarding.proposal import open_questions as _mapping_questions
+from avk.onboarding.proposal import propose as _propose_mapping
+from avk.onboarding.reading import read_source as _read_policy_source
+from avk.onboarding.source import SourceOptions as SourceOptions
+from avk.onboarding.source import SourceTable as SourceTable
+from avk.onboarding.totals import Control as Control
+from avk.onboarding.totals import ControlResult as ControlResult
+from avk.onboarding.totals import Total as Total
+from avk.onboarding.totals import TotalGroup as TotalGroup
 from avk.products.participating.scenario_report import par_supportability as par_supportability
 from avk.replication import Replica as Replica
 from avk.replication import VerifyReport as VerifyReport
 from avk.replication import replicate as replicate
 from avk.replication import verify_excel as verify_excel
+from avk.review import Correction as Correction
+from avk.review import PackChanges as PackChanges
+from avk.review import PackReplay as PackReplay
+from avk.review import PackVerification as PackVerification
+from avk.review import ReviewPack as ReviewPack
+from avk.review import TableReplay as TableReplay
+from avk.review import answer_correction as answer_correction
+from avk.review import compare_review_packs as compare_review_packs
+from avk.review import read_corrections as read_corrections
+from avk.review import replay_review_pack as replay_review_pack
+from avk.review import request_correction as request_correction
+from avk.review import verify_review_pack as verify_review_pack
+from avk.review import write_review_pack as write_review_pack
 from avk.runs import jobs as _jobs
 from avk.runs import scenario_statistics as _scenario_statistics
 from avk.runs.check import Check as Check
@@ -557,9 +605,11 @@ def combine_job(
     return _jobs.combine(job_id, store=store, qualification=qualification, progress=progress)
 
 
-def finding_rules() -> Mapping[str, str]:
+def finding_rules() -> abc.Mapping[str, str]:
     """The stable diagnostic codes and their meanings."""
     return RULES
+
+
 period_status = _jobs.period_status
 schedule_status = _jobs.schedule_status
 advance_schedule = _jobs.advance_schedule
@@ -583,3 +633,46 @@ queue_status = _jobs.queue_status
 requeue = _jobs.requeue
 set_queue_limits = _jobs.set_queue_limits
 work_queue = _jobs.work_queue
+
+
+def import_fields(product: str) -> PolicyContract:
+    """Describe each policy field and the source units and values AVK accepts."""
+    return _policy_contract(product)
+
+
+def read_policy_source(
+    path: str | Path,
+    options: SourceOptions = SourceOptions(),  # noqa: B008
+) -> SourceTable:
+    """Read a policy extract while preserving source row numbers and identifiers."""
+    return _read_policy_source(path, options)
+
+
+def propose_mapping(
+    source: SourceTable, product: str, name: str = ""
+) -> tuple[Mapping, tuple[Question, ...]]:
+    """Propose column matches and return the decisions an actuary still needs to make."""
+    return _propose_mapping(source, product, name)
+
+
+def mapping_questions(source: SourceTable, mapping: Mapping) -> tuple[Question, ...]:
+    """Check whether the extract and mapping leave any conversion decisions open."""
+    return _mapping_questions(source, mapping)
+
+
+def answer_mapping(mapping: Mapping, field: str, **changes: Any) -> Mapping:
+    """Apply answers to one field and clear any earlier confirmation."""
+    return _answer_mapping(mapping, field, **changes)
+
+
+def confirm_mapping(mapping: Mapping, by: str, questions: Sequence[Question]) -> Mapping:
+    """Record the person's confirmation after all mapping questions have been answered."""
+    return _confirm_mapping(mapping, by, questions)
+
+
+def rejected_policy_rows(source: SourceTable, mapping: Mapping, valuation_date: date) -> str:
+    """Export source row numbers and reasons for review without exposing policy data."""
+    from avk.onboarding.converting import convert
+
+    rejected = convert(source, mapping, import_fields(mapping.product), valuation_date).rejected
+    return rejected.select(rejected.columns[:2]).write_csv()

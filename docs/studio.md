@@ -70,6 +70,7 @@ keeps your changes on screen. They are saved when the studio answers again.
 | Screen | What it does |
 |---|---|
 | **Workspaces** | Link a folder of policy data, tables and run files, or generate an invented demo book for any demo product (unit-linked books can include the funding, settlement and pension variants). Lists the folder's run files with their run type, products and valuation date. |
+| **Import policies** | Turns a CSV, Excel or Parquet extract into a reconciled policy book in four steps: choose the file, match its columns and codes, check totals and rejected rows, then attach the book to a basis. Studio keeps an unfinished import, and reuses a confirmed column matching for the next extract. See [policy import](inputs/importing-policies.md). |
 | **Run setup** | The run file to start from and every change made to it: engine settings, valuation date, run type, products and riders, scenarios, sensitivity cases, stress sets, correlations, IFRS 17 options and dynamic lapse. **Validate** passes the composed run through AVK's input gate without projecting; **Run** projects it. |
 | **Product** | Each product's parameters and keyed feature tables, grouped by subject, with each field's rule; values outside a rule turn red. Also the output dictionary: every output column, the formula and basis it comes from, and its definition. |
 | **Assumptions** | Every table the run reads, grouped as mortality and morbidity, persistency, expenses and commission, interest and economic, factors and scales, reinsurance and analysis. Edit cells, paste or upload a CSV, or scale a selection with **Adjust values**. Keyed tables can be edited as a grid. |
@@ -77,6 +78,7 @@ keeps your changes on screen. They are saved when the studio answers again.
 | **Results** | Each run's status, headline measures at the reporting step, case impacts, IFRS 17 groups or roll-forward, charts by projection step, every output table and the run record with the SHA-256 of every input. **Edit and rerun** reloads a run's changes into the setup. |
 | **Compare** | Two runs side by side: headline and column differences, and the policies that moved most. |
 | **Audit workbook** | Writes and lists the formula-driven Excel workbooks of a completed run. |
+| **Review pack** | Writes a self-contained pack of a finished run, or of a run read against an earlier one, to hand to a reviewer: what needs attention, control totals, results, differences and open decisions. It records no approval. See [review packs](review-packs.md). |
 | **Operations** | The [operator guide](operator.md) on screen: validate a book, run it as a governed, research or plain job in the job store, watch, resume or cancel it, compare base and shock, trace an amount to its formula and policies, download the redacted run record and keep the approval register. |
 
 The number of changes to the base run file shows in the top bar, with **Discard** to drop

@@ -1,0 +1,17 @@
+<Configuration>
+  <!-- Windows Sandbox (Windows Pro or Enterprise): a computer that never had a developer tool.
+       Set HostFolder to the folder holding the built zip, its .sha256 file and
+       test-clean-machine.ps1. The result stays open on the sandbox's screen. -->
+  <Networking>Disable</Networking>
+  <MemoryInMB>6144</MemoryInMB>
+  <MappedFolders>
+    <MappedFolder>
+      <HostFolder>C:\avk-package</HostFolder>
+      <SandboxFolder>C:\package</SandboxFolder>
+      <ReadOnly>true</ReadOnly>
+    </MappedFolder>
+  </MappedFolders>
+  <LogonCommand>
+    <Command>powershell.exe -ExecutionPolicy Bypass -NoExit -Command "&amp; C:\package\test-clean-machine.ps1 -Package (Get-Item C:\package\AVK-Studio-*.zip).FullName -WorkRoot C:\avk-test"</Command>
+  </LogonCommand>
+</Configuration>
