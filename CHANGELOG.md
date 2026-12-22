@@ -18,6 +18,11 @@
   row taller, so projections start on row 10, and the overall verdict moves from
   `Checks!G5` to `Checks!H5`. No calculated value changes.
 
+- Stopping a run in Studio reports how it really ended. A run that has just
+  finished stays completed, a queued job is recorded as stopped, and a worker that
+  cannot start no longer holds up the jobs behind it. Studio also opens when its
+  printed link is pasted into a tab that already shows it.
+
 - Input checks now return typed findings: a stable code, the affected rows,
   the accepted values and what to change, the same for CSV and Parquet at any
   batch size. The check covers every product and the technical-provisions

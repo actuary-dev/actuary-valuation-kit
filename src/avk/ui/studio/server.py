@@ -533,8 +533,11 @@ def create_app(
     def stop(run_id: str) -> dict[str, Any]:
         meta = store.meta(run_id)
         if meta.job and meta.job in jobs.jobs:
-            jobs.stop(meta.job)
-        return live(store.update_meta(run_id, status="stopped", stage="stopped"))
+            jobs.stop(meta.job)  # records how the run really ended: it may just have finished
+            meta = store.meta(run_id)
+        elif meta.status in ("queued", "running"):  # left by a studio that has closed
+            meta = store.update_meta(run_id, status="stopped", stage="stopped")
+        return live(meta)
 
     @app.patch("/api/runs/{run_id}")
     def rename(run_id: str, body: dict[str, str]) -> dict[str, Any]:
@@ -684,7 +687,7 @@ def create_app(
                 data["status"], data["stage"] = job.status, job.stage
                 data["seconds"] = job.seconds
                 if job.status in ("failed", "stopped"):
-                    data["error"] = f"{job.error}: {job.message}"
+                    data["error"] = ": ".join(filter(None, (job.error, job.message)))
             elif data.get("status") in ("queued", "running"):
                 data["status"] = "interrupted"
             found.append(data)
