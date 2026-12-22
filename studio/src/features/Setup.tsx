@@ -6,8 +6,8 @@ import { Button, Card, Chip, Field, InfoTip, Input, NumberInput, Notice, PageHea
 import { useCapabilities } from "@/api/client";
 import { useRunSetup } from "@/hooks/useRunSetup";
 import { unsupportedRunTypes } from "@/lib/capabilities";
-import { cn, runTypeLabel, titleCase } from "@/lib/format";
-import { basisLabel, readable } from "@/lib/labels";
+import { cn, runTypeLabel } from "@/lib/format";
+import { basisLabel, productLabel, readable, tableLabel } from "@/lib/labels";
 import { navigate } from "@/shell/router";
 import { NeedRunFile } from "@/shell/Shell";
 
@@ -86,7 +86,7 @@ function RunCard() {
     <Card title="Run" subtitle="What is valued, when and how far">
       <div className="grid grid-cols-2 gap-4">
         <Field label="Run label" className="col-span-2" hint="Shown in results and comparisons">
-          <Input value={s.draft.label} placeholder={`${runTypeLabel(s.value<string>("Run_Type"))} ${s.products.map(titleCase).join(", ")}`} onChange={(e) => s.updateDraft((d) => ({ ...d, label: e.target.value }))} />
+          <Input value={s.draft.label} placeholder={`${runTypeLabel(s.value<string>("Run_Type"))} ${s.products.map(productLabel).join(", ")}`} onChange={(e) => s.updateDraft((d) => ({ ...d, label: e.target.value }))} />
         </Field>
         <Labelled label="Run type" {...field("Run_Type")} className="col-span-2" hint="Valuation: reserves, best estimate liability, profits and capital. Sensitivities: named cases. Stress capital: stresses combined by correlation. IFRS 17: the general model or the variable fee approach, with an optional roll-forward.">
           <Segmented label="Run type" value={runType} onChange={(v) => s.setValue("Run_Type", v)} options={RUN_TYPES} disabled={unsupported} />
@@ -104,16 +104,16 @@ function RunCard() {
           )}
         </Labelled>
         <Labelled label="Valuation date" {...field("Valuation_Date")} hint="Projection step 1 is the row reported at this date.">
-          <Input type="date" edited={s.isEdited("Valuation_Date")} value={normaliseDate(s.value<string>("Valuation_Date"))} onChange={(e) => s.setValue("Valuation_Date", e.target.value)} />
+          <Input type="date" aria-label="Valuation date" edited={s.isEdited("Valuation_Date")} value={normaliseDate(s.value<string>("Valuation_Date"))} onChange={(e) => s.setValue("Valuation_Date", e.target.value)} />
         </Labelled>
         <Labelled label="Fiscal year starts" {...field("fiscal_start_month")}>
           <Select edited={s.isEdited("fiscal_start_month")} value={String(s.value<number>("fiscal_start_month") ?? 1)} onChange={(v) => s.setValue("fiscal_start_month", Number(v))} options={MONTHS.map((m, i): [string, string] => [String(i + 1), m])} />
         </Labelled>
         <Labelled label="Projection term in years" {...field("Projection_Term")}>
-          <NumberInput edited={s.isEdited("Projection_Term")} value={s.value<number>("Projection_Term")} step={1} min={1} onChange={(v) => v !== null && s.setValue("Projection_Term", Math.max(1, Math.round(v)))} />
+          <NumberInput label="Projection term in years" edited={s.isEdited("Projection_Term")} value={s.value<number>("Projection_Term")} step={1} min={1} onChange={(v) => v !== null && s.setValue("Projection_Term", Math.max(1, Math.round(v)))} />
         </Labelled>
         <Labelled label="Policies in a batch" {...field("Batch_Size")} hint="How many policies are projected at once. The results do not depend on it.">
-          <NumberInput edited={s.isEdited("Batch_Size")} value={s.value<number>("Batch_Size")} step={1024} min={1} onChange={(v) => v !== null && s.setValue("Batch_Size", Math.max(1, Math.round(v)))} />
+          <NumberInput label="Policies in a batch" edited={s.isEdited("Batch_Size")} value={s.value<number>("Batch_Size")} step={1024} min={1} onChange={(v) => v !== null && s.setValue("Batch_Size", Math.max(1, Math.round(v)))} />
         </Labelled>
         <Labelled label="Policy-month cashflows" {...field("Output_seriatim_cf_flag")} hint="Also writes every output column for every policy and month. The files are large for a big book.">
           <Toggle checked={s.value<number>("Output_seriatim_cf_flag") === 1} onChange={(v) => s.setValue("Output_seriatim_cf_flag", v ? 1 : 0)} label={s.value<number>("Output_seriatim_cf_flag") === 1 ? "Written" : "Not written"} />
@@ -155,10 +155,11 @@ function normaliseDate(value: string | undefined): string {
 function ProductsCard() {
   const s = useRunSetup();
   const inputs = new Set((s.description.data?.inputs ?? []).map((i) => i.name));
-  const all = Object.values(s.catalog ?? {});
+  // What this run can value comes first.
+  const all = Object.values(s.catalog ?? {}).sort((a, b) => Number(inputs.has(b.policy_table)) - Number(inputs.has(a.policy_table)));
   const chosen = new Set(s.products);
   const toggle = (code: string) => {
-    const next = all.map((p) => p.code).filter((c) => (c === code ? !chosen.has(c) : chosen.has(c)));
+    const next = Object.keys(s.catalog ?? {}).filter((c) => (c === code ? !chosen.has(c) : chosen.has(c)));
     if (next.length) s.setValue("Products_to_run", next);
   };
   return (
@@ -170,11 +171,11 @@ function ProductsCard() {
             <label key={p.code} className={cn("flex cursor-pointer items-start gap-2 rounded-lg border border-border p-2.5 has-disabled:cursor-not-allowed", chosen.has(p.code) && "border-accent bg-accent-soft/50", !available && "bg-surface-2")}>
               <input type="checkbox" className="mt-0.5" checked={chosen.has(p.code)} disabled={!available && !chosen.has(p.code)} onChange={() => toggle(p.code)} />
               <span className="min-w-0">
-                <span className="block font-medium">{titleCase(p.code)}</span>
+                <span className="block font-medium">{productLabel(p.code)}</span>
                 <span className="type-caption block font-normal text-text-2">
                   {[readable(p.family), modelLabel(p.measurement_model), p.bases.map(basisLabel).join(", ")].join(" · ")}
                 </span>
-                {!available && <span className="type-caption block font-normal text-warn">Needs the table {p.policy_table}</span>}
+                {!available && <span className="type-caption block font-normal text-text-2">Needs the table <span className="font-mono text-[11px]">{p.policy_table}</span></span>}
               </span>
             </label>
           );
@@ -396,16 +397,16 @@ function ParamOverrides({ products, value, onChange }: { products: { code: strin
     <div className="flex flex-col gap-2">
       {entries.map((e) => (
         <div key={`${e.code}.${e.n}`} className="grid grid-cols-[7rem_minmax(0,1fr)_9rem_auto] items-center gap-2">
-          <span className="type-small text-text-2">{titleCase(e.code)}</span>
+          <span className="type-small text-text-2">{productLabel(e.code)}</span>
           <span className="min-w-0 truncate type-small font-medium" title={e.n}>{readable(e.n)}</span>
-          <NumberInput value={e.v} onChange={(v) => put(e.code, e.n, v)} />
+          <NumberInput label={readable(e.n)} value={e.v} onChange={(v) => put(e.code, e.n, v)} />
           <button className="rounded p-1 text-text-3 hover:text-neg" onClick={() => put(e.code, e.n, null)} aria-label={`Remove ${readable(e.n)}`}>
             <Trash2 size={13} />
           </button>
         </div>
       ))}
       <div className="flex items-center gap-2">
-        <Select label="Product" className="w-40" value={product} onChange={setProduct} options={products.map((p): [string, string] => [p.code, titleCase(p.code)])} />
+        <Select label="Product" className="w-40" value={product} onChange={setProduct} options={products.map((p): [string, string] => [p.code, productLabel(p.code)])} />
         <Select label="Parameter" className="min-w-0 flex-1" value={name} onChange={setName} options={[["", "Choose a parameter"], ...params.map((p): [string, string] => [p, `${readable(p)} (${p})`])]} />
         <Button size="sm" disabled={!name} onClick={() => { put(product, name, 0); setName(""); }}>
           Add
@@ -469,8 +470,8 @@ function StressCard() {
         </Field>
         <Field label="Operational risk: charge on premium and on best estimate liability" className="col-span-full">
           <div className="flex max-w-md gap-2">
-            <NumberInput value={(op.Premium_Charge as number) ?? null} placeholder="None" onChange={(v) => put("Operational_Risk", clean({ ...op, Premium_Charge: v }))} />
-            <NumberInput value={(op.BEL_Charge as number) ?? null} placeholder="None" onChange={(v) => put("Operational_Risk", clean({ ...op, BEL_Charge: v }))} />
+            <NumberInput label="Charge on premium" value={(op.Premium_Charge as number) ?? null} placeholder="None" onChange={(v) => put("Operational_Risk", clean({ ...op, Premium_Charge: v }))} />
+            <NumberInput label="Charge on best estimate liability" value={(op.BEL_Charge as number) ?? null} placeholder="None" onChange={(v) => put("Operational_Risk", clean({ ...op, BEL_Charge: v }))} />
           </div>
         </Field>
       </div>
@@ -511,7 +512,7 @@ function Ifrs17Card() {
           <NumberInput value={block.Reporting_Months as number} step={1} min={1} max={120} onChange={(v) => put("Reporting_Months", v === null ? null : Math.round(v))} />
         </Field>
         <Field label="Locked-in curves" hint="The table of curves by cohort">
-          <Select value={String(block.Locked_In_Curves ?? "")} onChange={(v) => put("Locked_In_Curves", v)} options={[["", vfa ? "Not needed here" : "Choose a table"], ...tables.map((t): [string, string] => [t, readable(t)])]} />
+          <Select value={String(block.Locked_In_Curves ?? "")} onChange={(v) => put("Locked_In_Curves", v)} options={[["", vfa ? "Not needed here" : "Choose a table"], ...tables.map((t): [string, string] => [t, tableLabel(t)])]} />
         </Field>
         <Field label="Current curve" hint="The name of a scenario or curve">
           <Input value={String(block.Current_Curve ?? "")} onChange={(e) => put("Current_Curve", e.target.value)} />
@@ -545,7 +546,7 @@ function Ifrs17Card() {
               <Input type="date" value={normaliseDate(opening.Valuation_Date as string)} onChange={(e) => put("Roll_Forward", { ...roll, Opening: { ...opening, Valuation_Date: e.target.value } })} />
             </Field>
             <Field label="Opening balances table">
-              <Select value={String(roll.Opening_Balances ?? "")} onChange={(v) => put("Roll_Forward", { ...roll, Opening_Balances: v })} options={tables.map((t): [string, string] => [t, readable(t)])} />
+              <Select value={String(roll.Opening_Balances ?? "")} onChange={(v) => put("Roll_Forward", { ...roll, Opening_Balances: v })} options={tables.map((t): [string, string] => [t, tableLabel(t)])} />
             </Field>
             <div className="col-span-full">
               <div className="type-caption mb-1 text-text-2">Opening policy data: the file of each table</div>

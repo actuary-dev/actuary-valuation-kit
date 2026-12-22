@@ -5,8 +5,8 @@ import { post, useCatalog, useOutput, useRun, useRuns } from "@/api/client";
 import type { AuditRecord, RunDetail } from "@/api/types";
 import { DataGrid, initialGrid, type GridState } from "@/components/DataGrid";
 import { Button, Card, Chip, Empty, Field, Input, Notice, NumberInput, PageHeader, Segmented, Select, Spinner, Stat, StatusChip, Unread } from "@/components/ui";
-import { cn, fmtSeconds, fmtTime, NONE, runTypeLabel, titleCase } from "@/lib/format";
-import { basisLabel } from "@/lib/labels";
+import { cn, fmtSeconds, fmtTime, NONE, runTypeLabel } from "@/lib/format";
+import { basisLabel, caseLabel, productLabel } from "@/lib/labels";
 import { active, stageLabel } from "@/lib/status";
 import { useDraft, useStudio } from "@/store/studio";
 
@@ -138,7 +138,7 @@ function AuditBody({ detail }: { detail: RunDetail }) {
                 </div>
               </div>
               {page.error && <div className="p-3"><Unread what="The policies" error={page.error} retry={page.refetch} busy={page.isFetching} /></div>}
-              {file ? <DataGrid what="policies" page={page.data} state={grid} onState={setGrid} loading={page.isFetching} selectable selected={selected} onToggle={toggle} keyColumn="Policy_Number" height="42vh" /> : <Notice className="m-3">This run wrote no policy results for {titleCase(product)}. Use First ones instead.</Notice>}
+              {file ? <DataGrid what="policies" page={page.data} state={grid} onState={setGrid} loading={page.isFetching} selectable selected={selected} onToggle={toggle} keyColumn="Policy_Number" height="42vh" /> : <Notice className="m-3">This run wrote no policy results for {productLabel(product)}. Use First ones instead.</Notice>}
             </>
           )}
         </Card>
@@ -146,11 +146,11 @@ function AuditBody({ detail }: { detail: RunDetail }) {
           <div className="flex flex-col gap-3">
             {products.length > 1 && (
               <Field label="Product">
-                <Select value={product} onChange={(v) => { setProduct(v); setPicked([]); }} options={products.map((p): [string, string] => [p, titleCase(p)])} />
+                <Select value={product} onChange={(v) => { setProduct(v); setPicked([]); }} options={products.map((p): [string, string] => [p, productLabel(p)])} />
               </Field>
             )}
             <Field label="Case" hint="The shocks of a case become the run parameters of the workbook">
-              <Select value={caseName} onChange={setCaseName} options={cases.length ? cases : ["Base"]} />
+              <Select value={caseName} onChange={setCaseName} options={(cases.length ? cases : ["Base"]).map((c): [string, string] => [c, caseLabel(c)])} />
             </Field>
             <Field label="Basis" hint="One basis keeps the workbook smaller">
               <Select value={basis} onChange={setBasis} options={[["", "Every basis"], ...(info?.bases ?? []).map((b): [string, string] => [b, basisLabel(b)])]} />
@@ -228,7 +228,7 @@ function AuditItem({ audit, run }: { audit: AuditRecord; run: string }) {
             {[
               fmtTime(audit.created),
               audit.request.policies.length ? `${audit.request.policies.length} chosen ${audit.request.policies.length === 1 ? "policy" : "policies"}` : `first ${audit.request.first} policies`,
-              audit.request.case ?? "Base",
+              caseLabel(audit.request.case ?? "Base"),
               audit.request.basis ? basisLabel(audit.request.basis) : "Every basis",
               audit.note,
             ].filter(Boolean).join(" · ")}

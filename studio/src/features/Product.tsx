@@ -5,8 +5,8 @@ import type { ProductInfo } from "@/api/types";
 import { PivotEditor } from "@/components/PivotEditor";
 import { Card, Chip, Empty, Input, NumberInput, Notice, PageHeader, Segmented, Spinner, Unread } from "@/components/ui";
 import { useRunSetup } from "@/hooks/useRunSetup";
-import { cn, exact, fmtNumber, titleCase } from "@/lib/format";
-import { basisLabel, columnLabel, readable } from "@/lib/labels";
+import { cn, exact, fmtNumber } from "@/lib/format";
+import { basisLabel, columnLabel, productLabel, readable, tableLabel } from "@/lib/labels";
 import { NeedRunFile } from "@/shell/Shell";
 
 const GROUPS: [string, RegExp][] = [
@@ -43,7 +43,7 @@ function ProductBody() {
       <PageHeader
         title="Product"
         subtitle="The parameters and features the formulas read. A change applies to the next run and is recorded with it; nothing has to be rebuilt."
-        actions={products.length > 1 ? <Segmented label="Product" value={product.code} onChange={setCode} options={products.map((p): [string, string] => [p.code, titleCase(p.code)])} /> : undefined}
+        actions={products.length > 1 ? <Segmented label="Product" value={product.code} onChange={setCode} options={products.map((p): [string, string] => [p.code, productLabel(p.code)])} /> : undefined}
       />
       <ProductHeader product={product} />
       <Segmented
@@ -68,7 +68,7 @@ function ProductHeader({ product }: { product: ProductInfo }) {
     ["Family", product.family === "rider" ? "Rider" : product.family === "savings" ? "Savings" : "Protection"],
     ["Measurement model", { GMM: "General model (GMM)", VFA: "Variable fee approach (VFA)" }[product.measurement_model] ?? product.measurement_model],
     ["Bases", product.bases.map(basisLabel).join(", ")],
-    ["Policy tables", [product.policy_table, ...product.companion_tables].map(readable).join(", ")],
+    ["Policy tables", [product.policy_table, ...product.companion_tables].map(tableLabel).join(", ")],
     ["Shocks", product.supported_shocks.map(readable).join(", ")],
     ["Tables read", String(product.tables.length)],
   ];
@@ -162,7 +162,7 @@ function Parameters({ product }: { product: ProductInfo }) {
                           {r.stored === null ? "Not stored" : fmtNumber(r.stored)}
                         </td>
                         <td className="py-1">
-                          <NumberInput className="h-8" edited={edited} value={edited ? edits[r.name] : (r.stored ?? r.fallback)} onChange={(v) => s.setParameter(column, r.name, v, r.stored)} />
+                          <NumberInput label={`${readable(r.name)} for this run`} className="h-8" edited={edited} value={edited ? edits[r.name] : (r.stored ?? r.fallback)} onChange={(v) => s.setParameter(column, r.name, v, r.stored)} />
                         </td>
                         <td>
                           {edited && (
@@ -190,7 +190,7 @@ function Features({ product }: { product: ProductInfo }) {
     return (
       <Card>
         <Empty icon={<BookOpen size={30} />} title="No feature tables">
-          The design of {titleCase(product.code)} is in its parameters and assumption tables. Change those instead.
+          The design of {productLabel(product.code)} is in its parameters and assumption tables. Change those instead.
         </Empty>
       </Card>
     );
@@ -200,7 +200,7 @@ function Features({ product }: { product: ProductInfo }) {
       <div className="grid content-start gap-1 sm:grid-cols-2 lg:grid-cols-1">
         {tables.map((t) => (
           <button key={t.name} onClick={() => setName(t.name)} className={cn("rounded-md px-3 py-2 text-left hover:bg-surface-2", t.name === active.name && "bg-accent-soft text-accent-text")}>
-            <div className="font-medium">{readable(t.name)}</div>
+            <div className="font-medium">{tableLabel(t.name)}</div>
             <div className="identifier">{t.name}</div>
             <div className="type-caption font-normal text-text-2">{t.fields.length} {t.fields.length === 1 ? "field" : "fields"}</div>
           </button>
@@ -217,7 +217,7 @@ function FeatureTable({ name, fields }: { name: string; fields: ProductInfo["tab
   if (!table.data) return table.error ? <Unread what="This table" error={table.error} retry={table.refetch} busy={table.isFetching} /> : <Spinner label="Loading the table" />;
   const edit = s.draft.tables[name];
   return (
-    <Card title={readable(name)} subtitle="Each row is a field, each column a variant, fund or key. A value outside the rule of its field turns red." padded={false}>
+    <Card title={tableLabel(name)} subtitle="Each row is a field, each column a variant, fund or key. A value outside the rule of its field turns red." padded={false}>
       <PivotEditor
         name={name}
         columns={edit?.columns ?? table.data.columns}

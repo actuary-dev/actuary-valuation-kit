@@ -4,8 +4,8 @@ import { useMovers, useOutput, usePair, useRun, useRuns, useSeries } from "@/api
 import type { PairCheck, PolicyComparison, RunDetail } from "@/api/types";
 import { LineChart } from "@/components/LineChart";
 import { Button, Card, Chip, Empty, Notice, Num, PageHeader, Select, Spinner, Unread } from "@/components/ui";
-import { cn, columnFormat, fmtCell, fmtNumber, fmtPct, fmtTime, NONE, runTypeLabel, titleCase } from "@/lib/format";
-import { columnLabel, outputLabel, readable } from "@/lib/labels";
+import { cn, columnFormat, fmtCell, fmtNumber, fmtPct, fmtTime, NONE, runTypeLabel } from "@/lib/format";
+import { caseLabel, columnLabel, outputLabel, productLabel, readable } from "@/lib/labels";
 import { commonPaths, projection, statisticLabel } from "@/lib/reporting";
 import { useStudio } from "@/store/studio";
 
@@ -148,8 +148,8 @@ function Comparison({ a, b }: { a: RunDetail; b: RunDetail }) {
       </div>
       {!pair.data && !pair.error && <Spinner label="Checking whether the runs can be compared" />}
       {(pair.data || pair.error) && pairs.map(({ a: ha, b: hb }) => (
-        <Card key={ha.file} title={`${titleCase(ha.product)} at projection step ${ha.step}`}
-          subtitle={[ha.case, statisticLabel(ha) === statisticLabel(hb!) ? statisticLabel(ha) : `A ${statisticLabel(ha)}, B ${statisticLabel(hb!)}`, ha.file].join(" · ")} padded={false}>
+        <Card key={ha.file} title={`${productLabel(ha.product)} at projection step ${ha.step}`}
+          subtitle={[caseLabel(ha.case), statisticLabel(ha) === statisticLabel(hb!) ? statisticLabel(ha) : `A ${statisticLabel(ha)}, B ${statisticLabel(hb!)}`, ha.file].join(" · ")} padded={false}>
           {(ha.measure !== hb!.measure || ha.statistic !== hb!.statistic || ha.step !== hb!.step) && (
             <Notice tone="warn" className="m-3">A and B show another statistic, measure or step here, so no differences are shown.</Notice>
           )}
@@ -253,7 +253,7 @@ function useCommonOutput(a: RunDetail, b: RunDetail, kind: "aggregate" | "seriat
   const problem = left.error?.message ?? right.error?.message ?? (first && second && !chosen ? "These outputs have no measure in common." : null);
   const controls = (
     <>
-      {common.length > 1 && <label className="flex items-center gap-2">Output <Select className="h-8 max-w-52" value={file.path} onChange={(v) => { setPath(v); setColumn(""); setSelected(""); }} options={common.map((f): [string, string] => [f.path, `${f.product ? `${titleCase(f.product)} · ` : ""}${outputLabel(f)}`])} /></label>}
+      {common.length > 1 && <label className="flex items-center gap-2">Output <Select className="h-8 max-w-52" value={file.path} onChange={(v) => { setPath(v); setColumn(""); setSelected(""); }} options={common.map((f): [string, string] => [f.path, `${f.product ? `${productLabel(f.product)} · ` : ""}${outputLabel(f)}`])} /></label>}
       {!!chosen && <label className="flex items-center gap-2">Measure <Select className="h-8 max-w-64" value={chosen} onChange={setColumn} options={columns.map((c): [string, string] => [c, columnLabel(c)])} /></label>}
     </>
   );

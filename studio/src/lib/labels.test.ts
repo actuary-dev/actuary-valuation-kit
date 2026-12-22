@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { WHOLE_NAMES, WORDS, basisLabel, columnLabel, outputLabel, readable } from "./labels";
+import { WHOLE_NAMES, WORDS, basisLabel, caseLabel, columnLabel, outputLabel, productLabel, readable, tableLabel } from "./labels";
 
 /** One dictionary of plain strings from the replica workbook's module. */
 function python(name: string): Record<string, string> {
@@ -33,5 +33,13 @@ describe("output files", () => {
     expect(outputLabel({ kind: "rollforward", path: "IFRS17_rollforward.csv", case: null })).toBe("IFRS 17 roll-forward");
     expect(outputLabel({ kind: "seriatim", path: "Opening/TERM_Base_seriatim_output.csv", case: "Base" })).toBe("Policy results · Base · Opening");
     expect(outputLabel({ kind: "table", path: "stress_losses.csv" })).toBe("Stress losses");
+  });
+});
+
+describe("products, tables and cases", () => {
+  it("read as words in sentence case", () => {
+    expect(["CREDIT_LIFE", "UNIT_LINKED", "TERM"].map(productLabel)).toEqual(["Credit life", "Unit-linked", "Term"]);
+    expect(["policies_term", "lapse_rates_ul", "policies_accidental_death", "mortality", "ifrs17_initial_expenses_term"].map(tableLabel)).toEqual(["Term policies", "Unit-linked lapse rates", "Accidental death policies", "Mortality", "Term IFRS 17 initial expenses"]);
+    expect(["StressCapital", "lapse_up", "Base"].map(caseLabel)).toEqual(["Stress capital", "lapse up", "Base"]);
   });
 });

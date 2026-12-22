@@ -5,8 +5,8 @@ import { request, useRuns } from "@/api/client";
 import type { RunMeta } from "@/api/types";
 import { confirmed } from "@/components/confirm";
 import { Button, Card, Empty, Field, Input, Notice, Num, PageHeader, Select, Spinner, StatusChip, Unread } from "@/components/ui";
-import { cn, fmtPct, titleCase } from "@/lib/format";
-import { columnLabel } from "@/lib/labels";
+import { cn, fmtPct } from "@/lib/format";
+import { columnLabel, productLabel } from "@/lib/labels";
 import { useStudio } from "@/store/studio";
 
 export interface Finding { rule: string; severity: "blocker" | "review" | "info"; message: string; remedy: string; where: string }
@@ -177,7 +177,7 @@ function ChangesCard({ pack, packs }: { pack: PackDetail; packs: PackSummary[] }
         <details><summary>Headline results against the earlier pack</summary>
           <Table label="Headline results against the earlier pack" headings={["Result", "Earlier", "Now", "Change", "Change %"]} numeric={[1, 2, 3, 4]}>
             {data.results.map((item) => <tr key={item.product + item.case + item.measure}>
-              <th scope="row" title={item.measure}>{columnLabel(item.measure)}<span className="block type-caption font-normal text-text-2">{[titleCase(item.product), item.case, item.units].filter(Boolean).join(" · ")}</span></th>
+              <th scope="row" title={item.measure}>{columnLabel(item.measure)}<span className="block type-caption font-normal text-text-2">{[productLabel(item.product), item.case, item.units].filter(Boolean).join(" · ")}</span></th>
               <td className="num">{figure(item.prior)}</td><td className="num">{figure(item.value)}</td><td className="num">{figure(item.change)}</td>
               <td className="num">{fmtPct(item.relative == null ? null : item.relative * 100)}</td></tr>)}
           </Table>

@@ -5,8 +5,8 @@ import { post, request, useCatalog, useHealth, useJob, useRunFiles, useRuns, use
 import type { Job, Workspace } from "@/api/types";
 import { confirmed } from "@/components/confirm";
 import { Button, Card, Chip, Dialog, Empty, Field, Input, NumberInput, Notice, PageHeader, Select, Spinner, StatusChip, Toggle, Unread } from "@/components/ui";
-import { cn, fmtSeconds, fmtTime, runTypeLabel, titleCase } from "@/lib/format";
-import { basisLabel } from "@/lib/labels";
+import { cn, fmtSeconds, fmtTime, runTypeLabel } from "@/lib/format";
+import { basisLabel, productLabel } from "@/lib/labels";
 import { active } from "@/lib/status";
 import { navigate } from "@/shell/router";
 import { draftChanges, useDraft, useStudio } from "@/store/studio";
@@ -122,7 +122,7 @@ export function WorkspaceScreen() {
                         {f.version === 2 && <Chip>Format 2</Chip>}
                       </div>
                       <div className="type-caption font-normal text-text-2">
-                        {f.products.map(titleCase).join(", ")} · valued {f.valuation_date}
+                        {f.products.map(productLabel).join(", ")} · valued {f.valuation_date}
                       </div>
                       <div className="type-caption font-normal text-text-3">{RUN_TYPE_HELP[f.run_type ?? ""] ?? ""}</div>
                     </button>
@@ -163,7 +163,7 @@ export function WorkspaceScreen() {
                         <button className="max-w-72 truncate text-left hover:underline" title={r.label}>{r.label}</button>
                       </td>
                       <td>{runTypeLabel(r.run_type)}</td>
-                      <td>{r.products.map(titleCase).join(", ")}</td>
+                      <td>{r.products.map(productLabel).join(", ")}</td>
                       <td>{r.valuation_date}</td>
                       <td>
                         <StatusChip status={r.status} />
@@ -214,7 +214,7 @@ function WorkspaceCard({ item, active, onSelect, onUnlink }: { item: Workspace; 
           <div className="type-caption truncate font-mono font-normal text-text-3" title={item.folder}>
             {item.folder}
           </div>
-          <div className="mt-1.5 flex gap-1">{demo ? <Chip>Demo · {titleCase(demo)}</Chip> : <Chip>Linked folder</Chip>}</div>
+          <div className="mt-1.5 flex gap-1">{demo ? <Chip>Demo · {productLabel(demo)}</Chip> : <Chip>Linked folder</Chip>}</div>
         </div>
       </button>
       <div className="absolute top-2 right-2 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
@@ -379,7 +379,7 @@ function DemoDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
     >
       <div className="grid grid-cols-2 gap-3">
         <Field label="Product" className="col-span-2">
-          <Select value={product} onChange={setProduct} options={(health.data?.demo_products ?? ["TERM"]).map((p): [string, string] => [p, titleCase(p)])} />
+          <Select value={product} onChange={setProduct} options={(health.data?.demo_products ?? ["TERM"]).map((p): [string, string] => [p, productLabel(p)])} />
         </Field>
         {info && (
           <div className="type-small col-span-2 text-text-2">

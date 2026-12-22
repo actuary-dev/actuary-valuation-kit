@@ -53,7 +53,7 @@ export function Card({ title, actions, children, className, subtitle, padded = t
   );
 }
 
-const chip = "type-caption inline-flex min-h-6 max-w-full items-center gap-1.5 rounded-full px-2.5 whitespace-nowrap";
+const chip = "font-sans tracking-normal type-caption inline-flex min-h-6 max-w-full items-center gap-1.5 rounded-full px-2.5 whitespace-nowrap";
 
 /** A short fact about something: its kind, format or unit. States use `StatusChip`. */
 export function Chip({ tone = "neutral", children, className, title }: { tone?: Tone; children: ReactNode; className?: string; title?: string }) {
@@ -103,10 +103,11 @@ export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputE
 });
 
 /** A number input that keeps the typed text while editing and reports finite numbers. */
-export function NumberInput({ value, onChange, edited, step, min, max, className, placeholder, disabled }: { value: number | null | undefined; onChange: (value: number | null) => void; edited?: boolean; step?: number | string; min?: number; max?: number; className?: string; placeholder?: string; disabled?: boolean }) {
+export function NumberInput({ value, onChange, edited, step, min, max, className, placeholder, disabled, label }: { label?: string; value: number | null | undefined; onChange: (value: number | null) => void; edited?: boolean; step?: number | string; min?: number; max?: number; className?: string; placeholder?: string; disabled?: boolean }) {
   return (
     <Input
       type="number"
+      aria-label={label}
       step={step ?? "any"}
       min={min}
       max={max}

@@ -6,8 +6,8 @@ import { DataGrid, initialGrid, type GridState } from "@/components/DataGrid";
 import { Button, Chip, Notice, PageHeader, Segmented, Stat, Unread } from "@/components/ui";
 import { useRunSetup } from "@/hooks/useRunSetup";
 import { headlineAmounts } from "@/lib/capabilities";
-import { fmtCompact } from "@/lib/format";
-import { readable } from "@/lib/labels";
+import { fmtCompact, fmtNumber, isCode } from "@/lib/format";
+import { readable, tableLabel } from "@/lib/labels";
 import { navigate } from "@/shell/router";
 import { NeedRunFile } from "@/shell/Shell";
 
@@ -74,7 +74,7 @@ function PoliciesBody() {
       <PageHeader
         title="Model points"
         subtitle="The policies the run reads. Select some to value only those, or to project up to 50 of them in an audit workbook."
-        actions={tables.length > 1 ? <Segmented label="Policy table" value={name} onChange={(v) => { setTableName(v); setGrid(initialGrid(100)); setFilters([]); }} options={tables.map((t): [string, string] => [t, readable(t)])} /> : undefined}
+        actions={tables.length > 1 ? <Segmented label="Policy table" value={name} onChange={(v) => { setTableName(v); setGrid(initialGrid(100)); setFilters([]); }} options={tables.map((t): [string, string] => [t, tableLabel(t)])} /> : undefined}
       />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Policies" value={summary.data?.rows.toLocaleString("en-GB") ?? (summary.error ? "n/a" : "…")} sub={summary.error ? "The summary could not be read" : name} />
@@ -101,7 +101,7 @@ function PoliciesBody() {
                       }}
                       className={on ? "type-caption rounded-full bg-accent px-2 py-0.5 text-on-accent" : "type-caption rounded-full bg-surface-2 px-2 py-0.5 font-normal text-text-2 hover:bg-accent-soft"}
                     >
-                      {value ?? "Blank"} · {count.toLocaleString("en-GB")}
+                      {value === null || value === "" ? "Blank" : typeof value !== "string" || Number.isNaN(Number(value)) || /^0\d/.test(value) ? value : isCode(c.name) ? String(Number(value)) : fmtNumber(Number(value))} · {count.toLocaleString("en-GB")}
                     </button>
                   );
                 })}
@@ -132,7 +132,7 @@ function PoliciesBody() {
         {selected.size > AUDIT_LIMIT && <Chip tone="warn">An audit workbook takes at most {AUDIT_LIMIT}</Chip>}
       </div>
       {problem && <Notice tone="error">{problem}</Notice>}
-      {page.data && !keyColumn && <Notice tone="warn">{readable(name)} has no policy number column, so its rows cannot be selected.</Notice>}
+      {page.data && !keyColumn && <Notice tone="warn">{tableLabel(name)} has no policy number column, so its rows cannot be selected.</Notice>}
       {filters.length > 0 && (
         <div className="flex items-center gap-2">
           <Filter size={14} className="text-text-3" aria-hidden="true" />

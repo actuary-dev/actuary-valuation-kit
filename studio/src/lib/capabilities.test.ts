@@ -18,7 +18,7 @@ describe("what a run can do", () => {
     expect(unsupportedRunTypes(table, ["TERM"])).toEqual({});
     const found = unsupportedRunTypes(table, ["TERM", "DEFERRED_ANNUITY"]);
     expect(Object.keys(found).sort()).toEqual(["IFRS17", "StressCapital", "TechnicalProvisions"]);
-    expect(found.IFRS17).toBe("not available for Deferred Annuity.");
+    expect(found.IFRS17).toBe("not available for Deferred annuity.");
   });
 });
 

@@ -65,6 +65,29 @@ const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 /** A basis code as a reader says it: `be` is Best estimate. */
 export const basisLabel = (basis: string) => BASES[basis.toLowerCase()] ?? sentence(basis.replace(/_/g, " "));
 
+const PRODUCTS: Record<string, string> = {
+  NONPAR_SAVINGS: "Non-participating savings",
+  UNIT_LINKED: "Unit-linked",
+};
+
+/** A product code as a reader says it: `CREDIT_LIFE` is Credit life. */
+export const productLabel = (code: string) => PRODUCTS[code.toUpperCase()] ?? sentence(code.replace(/_/g, " ").toLowerCase());
+
+// Input tables end with the product they belong to, some of them shortened.
+const TABLE_PRODUCTS = ["accidental_death", "critical_illness", "credit_life", "deferred_annuity", "immediate_annuity", "disability", "nonpar_savings", "universal_life", "par", "term", "ul", "rider"];
+const SHORT: Record<string, string> = { par: "PARTICIPATING", ul: "UNIT_LINKED" };
+
+/** An input table as a reader says it: `lapse_rates_term` is Term lapse rates. */
+export function tableLabel(name: string): string {
+  const product = TABLE_PRODUCTS.find((item) => name.endsWith(`_${item}`));
+  if (!product) return readable(name);
+  const what = readable(name.slice(0, -product.length - 1));
+  return `${productLabel(SHORT[product] ?? product)} ${/^[A-Z][a-z]/.test(what) ? what.charAt(0).toLowerCase() + what.slice(1) : what}`;
+}
+
+/** A case of a run. The engine names the single case of some run types after the type. */
+export const caseLabel = (name: string) => ({ StressCapital: "Stress capital", IFRS17: "IFRS 17" })[name] ?? name.replace(/_/g, " ");
+
 /** An AVK identifier as words: `reins_premiums` is Reinsurance premiums. */
 export function readable(name: string): string {
   if (name in WHOLE_NAMES) return WHOLE_NAMES[name];
@@ -100,5 +123,5 @@ const OUTPUTS: Record<string, string> = {
 export function outputLabel(file: { kind: string; path: string; case?: string | null }): string {
   const what = OUTPUTS[file.kind] ?? readable(file.path.split("/").at(-1)!.replace(/\.[^.]+$/, ""));
   const folder = file.path.split("/").slice(0, -1).join(" / ");
-  return [what, file.case?.replace(/_/g, " "), folder && folder !== file.case ? folder : ""].filter(Boolean).join(" · ");
+  return [what, file.case && caseLabel(file.case), folder && folder !== file.case ? folder : ""].filter(Boolean).join(" · ");
 }

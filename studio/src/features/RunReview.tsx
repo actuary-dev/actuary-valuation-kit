@@ -4,8 +4,8 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { create } from "zustand";
 import { approveScope, freezeScope, runScope, scopeKey, scopeStatus, short, usable, useRunScope, type RunScope, type ScopeBody } from "@/api/scopes";
 import { Button, Dialog, Field, Input, Notice, Num, StatusChip } from "@/components/ui";
-import { cn, fmtNumber, fmtSeconds, fmtTime, runTypeLabel, titleCase } from "@/lib/format";
-import { basisLabel } from "@/lib/labels";
+import { cn, fmtNumber, fmtSeconds, fmtTime, runTypeLabel } from "@/lib/format";
+import { basisLabel, productLabel } from "@/lib/labels";
 import { stageLabel } from "@/lib/status";
 import { navigate } from "@/shell/router";
 import { useConnection } from "@/store/connection";
@@ -41,10 +41,10 @@ export function timeText(scope: RunScope): string {
 /** The run's currency, or each one with what it belongs to; empty when none is stated. */
 export function currencyText(body: ScopeBody): string {
   if (body.currency) return body.currency;
-  const parts = Object.entries(body.currencies).map(([code, currency]) => [currency, titleCase(code)]);
+  const parts = Object.entries(body.currencies).map(([code, currency]) => [currency, productLabel(code)]);
   for (const [name, own] of Object.entries(body.case_inputs))
     for (const [code, currency] of Object.entries(own.currencies))
-      if (currency !== body.currencies[code]) parts.push([currency, `${titleCase(code)} in ${name}`]);
+      if (currency !== body.currencies[code]) parts.push([currency, `${productLabel(code)} in ${name}`]);
   return parts.some(([currency]) => currency) ? parts.map(([currency, what]) => `${currency ?? "Not stated"} (${what})`).join(", ") : "";
 }
 
@@ -91,7 +91,7 @@ export function ScopeFacts({ body, digest }: { body: ScopeBody; digest: string }
         <tbody>
           {body.products.map((code) => (
             <tr key={code}>
-              <td className="font-medium">{titleCase(code)}</td>
+              <td className="font-medium">{productLabel(code)}</td>
               <td className="num"><Num value={body.policies[code] ?? 0} format={count} /></td>
               <td className="num"><Num value={body.paths[code]?.count ?? 0} format={count} /></td>
               <td>{(body.bases[code] ?? []).map(basisLabel).join(", ")}</td>
@@ -108,7 +108,7 @@ export function ScopeFacts({ body, digest }: { body: ScopeBody; digest: string }
               <li key={name}>
                 <span className="font-medium">{name}</span>{" "}
                 <span className="text-text-2">
-                  {Object.entries(change.policies).map(([code, n]) => `${plural(n, "policy", "policies")} of ${titleCase(code)}`).join(", ")}. Replaces {Object.keys(change.inputs).join(", ")}.
+                  {Object.entries(change.policies).map(([code, n]) => `${plural(n, "policy", "policies")} of ${productLabel(code)}`).join(", ")}. Replaces {Object.keys(change.inputs).join(", ")}.
                 </span>
               </li>
             ))}

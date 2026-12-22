@@ -98,13 +98,6 @@ const RUN_TYPE_LABELS: Record<string, string> = {
 };
 export const runTypeLabel = (runType: string) => RUN_TYPE_LABELS[runType] ?? runType;
 
-export const titleCase = (code: string) =>
-  code
-    .toLowerCase()
-    .split("_")
-    .map((word) => (word === "ifrs17" ? "IFRS 17" : word.charAt(0).toUpperCase() + word.slice(1)))
-    .join(" ");
-
 export function download(name: string, text: string, type = "text/csv") {
   const url = URL.createObjectURL(new Blob([text], { type }));
   const link = document.createElement("a");

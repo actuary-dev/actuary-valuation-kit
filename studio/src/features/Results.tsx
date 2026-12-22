@@ -8,8 +8,8 @@ import { confirmed } from "@/components/confirm";
 import { DataGrid, initialGrid, type GridState } from "@/components/DataGrid";
 import { Bars, LineChart } from "@/components/LineChart";
 import { Button, Card, Chip, Dialog, Empty, Field, Input, Notice, Num, PageHeader, Segmented, Select, Spinner, Stat, StatusChip, Unread } from "@/components/ui";
-import { cn, columnFormat, fmtBytes, fmtCell, fmtCompact, fmtNumber, fmtPct, fmtSeconds, fmtTime, runTypeLabel, titleCase } from "@/lib/format";
-import { columnLabel, outputLabel, readable } from "@/lib/labels";
+import { cn, columnFormat, fmtBytes, fmtCell, fmtCompact, fmtNumber, fmtPct, fmtSeconds, fmtTime, runTypeLabel } from "@/lib/format";
+import { caseLabel, columnLabel, outputLabel, productLabel, readable } from "@/lib/labels";
 import { commonPaths, projection, statisticLabel } from "@/lib/reporting";
 import { active, stageLabel } from "@/lib/status";
 import { navigate } from "@/shell/router";
@@ -59,7 +59,7 @@ function RunItem({ run, open, onClick }: { run: RunMeta; open: boolean; onClick:
         <StatusChip status={run.status} detail={run.status === "running" && run.stage ? stageLabel(run.stage) : undefined} />
       </div>
       <div className="type-caption font-normal text-text-2">
-        {runTypeLabel(run.run_type)} · {run.products.map(titleCase).join(", ")} · {run.valuation_date}
+        {runTypeLabel(run.run_type)} · {run.products.map(productLabel).join(", ")} · {run.valuation_date}
       </div>
       <div className="type-caption font-normal text-text-2">
         {[fmtTime(run.created), fmtSeconds(run.seconds), run.changes ? count(run.changes, "change") : "Run file unchanged"].filter(Boolean).join(" · ")}
@@ -167,12 +167,12 @@ function RunView({ id }: { id: string }) {
             <button className="rounded p-1 text-text-3 hover:bg-surface-2 hover:text-text" onClick={() => setRenaming(true)} aria-label="Rename this run" title="Rename this run">
               <Pencil size={15} />
             </button>
+            <StatusChip status={run.status} detail={busy && run.stage ? stageLabel(run.stage) : undefined} />
           </span>
         }
-        subtitle={[runTypeLabel(run.run_type), run.products.map(titleCase).join(", "), `valued ${run.valuation_date}`, run.currency, `from ${run.run_file}`, fmtTime(run.created), fmtSeconds(run.seconds)].filter(Boolean).join(" · ")}
+        subtitle={[runTypeLabel(run.run_type), run.products.map(productLabel).join(", "), `valued ${run.valuation_date}`, run.currency, `from ${run.run_file}`, fmtTime(run.created), fmtSeconds(run.seconds)].filter(Boolean).join(" · ")}
         actions={
           <>
-            <StatusChip status={run.status} detail={busy && run.stage ? stageLabel(run.stage) : undefined} />
             {busy && (
               <Button variant="danger" icon={<Square size={13} />} onClick={() => stop.mutate()} busy={stop.isPending}>
                 Stop
@@ -279,6 +279,7 @@ function Overview({ detail }: { detail: RunDetail }) {
     <div className="flex flex-col gap-4">
       {detail.run.notes.length > 0 && (
         <Notice>
+          <div className="font-medium">Notes from the run</div>
           {detail.run.notes.map((n) => (
             <div key={n}>{n}</div>
           ))}
@@ -288,7 +289,7 @@ function Overview({ detail }: { detail: RunDetail }) {
         const base = items.find((h) => h.case === "Base") ?? items[0];
         const outputs = new Map((catalog.data?.[product]?.outputs ?? []).map((o) => [o.name, o]));
         return (
-          <Card key={product} title={`${titleCase(product)} at projection step ${base.step}`} subtitle={[base.case, statisticLabel(base), base.file].filter(Boolean).join(" · ")}>
+          <Card key={product} title={`${productLabel(product)} at projection step ${base.step}`} subtitle={[caseLabel(base.case), statisticLabel(base), base.file].filter(Boolean).join(" · ")}>
             {base.statistic !== "unavailable" && Object.keys(base.values).some((name) => name.includes("_pp")) && (
               <p className="type-small mb-3 text-text-2">Per-policy amounts use eligible lives as the denominator.</p>
             )}
@@ -341,8 +342,8 @@ function ImpactCard({ run, file }: { run: string; file: OutputFile }) {
           <tbody>
             {rows.map((r, i) => (
               <tr key={i}>
-                <td>{titleCase(String(r[pi]))}</td>
-                <td className="font-medium">{String(r[ci])}</td>
+                <td>{productLabel(String(r[pi]))}</td>
+                <td className="font-medium" title={String(r[ci])}>{caseLabel(String(r[ci]))}</td>
                 <td className="num"><Num value={r[value]} format={amount} /></td>
                 <td className="num"><Num value={change >= 0 ? r[change] : null} format={moved} /></td>
                 <td className="num">{fmtPct(pct >= 0 ? (r[pct] as number) : null)}</td>
@@ -352,7 +353,7 @@ function ImpactCard({ run, file }: { run: string; file: OutputFile }) {
         </table></div>
         <div>
           <p className="type-small mb-2 text-text-2">Change in {columnLabel(chosen).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}</p>
-          <Bars items={rows.filter((r) => r[ci] !== "Base").map((r) => ({ label: `${titleCase(String(r[pi]))} · ${r[ci]}`, value: change >= 0 ? (r[change] as number) : null }))} format={(v) => fmtCompact(v)} />
+          <Bars items={rows.filter((r) => r[ci] !== "Base").map((r) => ({ label: `${productLabel(String(r[pi]))} · ${caseLabel(String(r[ci]))}`, value: change >= 0 ? (r[change] as number) : null }))} format={(v) => fmtCompact(v)} />
         </div>
       </div>
     </Card>
@@ -400,7 +401,7 @@ export function Ifrs17Card({ run, file }: { run: string; file: OutputFile }) {
             </tr>
             {rows.map((r, i) => (
               <tr key={start + i}>
-                {keys.map((c) => <td key={c}>{c === "Product" ? titleCase(String(r[cols.indexOf(c)] ?? "")) : String(r[cols.indexOf(c)] ?? "")}</td>)}
+                {keys.map((c) => <td key={c}>{c === "Product" ? productLabel(String(r[cols.indexOf(c)] ?? "")) : String(r[cols.indexOf(c)] ?? "")}</td>)}
                 {values.map((c) => <td key={c} className="num"><Num value={r[cols.indexOf(c)]} format={format[c]} /></td>)}
               </tr>
             ))}
@@ -469,7 +470,7 @@ function Charts({ detail }: { detail: RunDetail }) {
         title={outputLabel(file)}
         subtitle={scenario ? `Path ${scenario} of ${paths.length} · ${file.path}` : file.path}
         actions={<div className="flex flex-wrap gap-2">
-          {aggregates.length > 1 && <label className="type-small flex items-center gap-2">Output <Select className="h-8 max-w-64" value={file.path} onChange={(v) => { setPath(v); setSelected(""); setColumns([]); setQuery(""); }} options={aggregates.map((f): [string, string] => [f.path, `${f.product ? `${titleCase(f.product)} · ` : ""}${outputLabel(f)}`])} /></label>}
+          {aggregates.length > 1 && <label className="type-small flex items-center gap-2">Output <Select className="h-8 max-w-64" value={file.path} onChange={(v) => { setPath(v); setSelected(""); setColumns([]); setQuery(""); }} options={aggregates.map((f): [string, string] => [f.path, `${f.product ? `${productLabel(f.product)} · ` : ""}${outputLabel(f)}`])} /></label>}
           {paths.length > 0 && <label className="type-small flex items-center gap-2">Path <Select className="h-8 max-w-40" value={scenario} onChange={setSelected} options={paths} /></label>}
         </div>}
       >
@@ -522,7 +523,7 @@ function Tables({ detail }: { detail: RunDetail }) {
             <div className="identifier truncate" title={f.path}>
               {f.path}
             </div>
-            <div className="type-caption font-normal text-text-2">{[f.product && titleCase(f.product), fmtBytes(f.size)].filter(Boolean).join(" · ")}</div>
+            <div className="type-caption font-normal text-text-2">{[f.product && productLabel(f.product), fmtBytes(f.size)].filter(Boolean).join(" · ")}</div>
           </button>
         ))}
       </div>
@@ -589,7 +590,7 @@ function Provenance({ detail }: { detail: RunDetail }) {
             <dd>{fmtTime(String(record.finished_at ?? ""))}</dd>
             {Object.entries(kernels).map(([code, identity]) => (
               <div key={code} className="contents">
-                <dt className="text-text-2">{titleCase(code)} kernel</dt>
+                <dt className="text-text-2">{productLabel(code)} kernel</dt>
                 <dd className="truncate font-mono text-[11px]" title={identity}>
                   {identity}
                 </dd>

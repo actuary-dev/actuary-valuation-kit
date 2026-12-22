@@ -5,8 +5,8 @@ import { post, qs, refused, request, useWorkspaces } from "@/api/client";
 import { submitScope, usable, useRunScope } from "@/api/scopes";
 import { confirmed } from "@/components/confirm";
 import { Button, Card, Chip, Empty, Field, Input, Notice, Num, NumberInput, PageHeader, radioKeys, Segmented, Select, Spinner, StatusChip, Toggle, Unread } from "@/components/ui";
-import { cn, columnFormat, download, fmtCell, fmtNumber, fmtPct, fmtTime, titleCase } from "@/lib/format";
-import { columnLabel, readable } from "@/lib/labels";
+import { cn, columnFormat, download, fmtCell, fmtNumber, fmtPct, fmtTime } from "@/lib/format";
+import { columnLabel, productLabel, readable } from "@/lib/labels";
 import { active, statusOf, TONE_CLASS } from "@/lib/status";
 import { useConnection } from "@/store/connection";
 import { toSetup, useDraft, useSaved, useStudio } from "@/store/studio";
@@ -514,7 +514,7 @@ function TraceTab({ places, jobId, firstMeasure }: { places: Places; jobId: stri
       >
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
           <Field label="Product">
-            <Select value={chosenProduct} onChange={setProduct} options={products.map((code): [string, string] => [code, titleCase(code)])} />
+            <Select value={chosenProduct} onChange={setProduct} options={products.map((code): [string, string] => [code, productLabel(code)])} />
           </Field>
           <Field label="Scenario">
             <Select value={scenario} onChange={setScenario} options={job.data.scenarios} />
@@ -748,7 +748,7 @@ function SimpleTable({ data, what, onRow, chosen }: { data: Rows; what: string; 
     if (value === null || value === "") return "";
     if (column === "State") return <StatusChip status={String(value)} />;
     if (column === "Action") return readable(String(value));
-    if (column === "Product") return titleCase(String(value));
+    if (column === "Product") return productLabel(String(value));
     if (/^(Submitted|Recorded|Effective)$/.test(column)) return fmtTime(String(value));
     if (column === "Measure" || column === "Output")
       return (
