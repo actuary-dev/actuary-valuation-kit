@@ -34,7 +34,7 @@ from avk.ui import logic
 from avk.ui.studio.compose import ComposeError, Setup, base_path, compose
 from avk.ui.studio.drafts import DraftStore, session_token
 from avk.ui.studio.jobs import Job, JobManager
-from avk.ui.studio.store import RunMeta, Store, new_id, now, read_json, write_json
+from avk.ui.studio.store import RunMeta, Store, new_id, now, read_json, stamps, write_json
 
 AGAIN = "Check and approve it again."
 
@@ -77,17 +77,9 @@ def setup_digest(store: Store, setup: Setup) -> str:
     return hashlib.sha256(json.dumps(data, sort_keys=True, default=str).encode()).hexdigest()
 
 
-def stamps(config: Path) -> dict[str, list[int]]:
-    """Size and modification time of every input file, to notice an edit without reading it."""
-    found = {}
-    for info in api.describe_run(config).inputs:
-        try:
-            state = Path(info.path).stat() if info.path else None
-        except OSError:
-            continue
-        if state is not None:
-            found[info.name] = [state.st_size, state.st_mtime_ns]
-    return found
+def input_files(config: Path) -> list[str]:
+    """The input tables a run file names itself, known before it is checked."""
+    return [str(info.path) for info in api.describe_run(config).inputs if info.path]
 
 
 def _moved(node: Any, source: Path, target: Path) -> Any:
@@ -219,7 +211,7 @@ class ScopeStore:
                     "label": setup.label,
                     "created": now(),
                     "setup": before,
-                    "stamps": stamps(folder / "run.json"),
+                    "stamps": stamps(input_files(folder / "run.json")),
                     "approval": None,
                 }
                 job = self.jobs.submit(
@@ -309,11 +301,12 @@ class ScopeStore:
                 reasons.append(f"The setup or {name} was edited after this check.")
         except (ComposeError, KeyError, OSError):
             reasons.append(f"{name} can no longer be read.")
-        try:
-            found = stamps(folder / "run.json")
-        except (api.AvkError, OSError):
-            found = {}
-        moved = sorted(key for key, stamp in data["stamps"].items() if found.get(key) != stamp)
+        # The check adds the files that only a case, stress set or generator names. A stamp taken
+        # before the check comes first: it also shows an edit made while the check was reading.
+        result = read_json(folder / "job" / "result.json", None) or {}
+        known = result.get("stamps", {}) | data["stamps"]
+        found = stamps(known)
+        moved = sorted({Path(key).name for key in known if found.get(key) != known[key]})
         if moved:
             named = ", ".join(moved[:5]) + (f" and {len(moved) - 5} more" if moved[5:] else "")
             reasons.append(f"Input files changed after this check: {named}.")

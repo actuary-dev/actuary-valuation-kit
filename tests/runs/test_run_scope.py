@@ -297,6 +297,8 @@ def test_each_case_is_bound_to_the_inputs_it_values(book: Path, tmp_path: Path):
     before = api.resolve_scope(book)
     assert before.body["case_inputs"]["First"]["policies"]["TERM"] == 4
     assert before.body["case_inputs"]["Second"]["policies"]["TERM"] == 7
+    assert {Path(path).name for path in before.files} >= {"cases.csv", "a.csv", "b.csv"}
+    assert "a.csv" not in json.dumps(before.as_dict())
     swap(a, b)
     after = api.resolve_scope(book)
     assert after.digest != before.digest

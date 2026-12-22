@@ -13,6 +13,7 @@ import json
 import re
 import secrets
 import threading
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -52,6 +53,18 @@ def write_json(path: Path, data: Any) -> None:
     temporary = path.with_suffix(path.suffix + ".tmp")
     temporary.write_text(json.dumps(data, indent=2, default=str) + "\n", encoding="utf-8")
     replace_file(temporary, path)
+
+
+def stamps(files: Iterable[str]) -> dict[str, list[int]]:
+    """Size and modification time of each file that exists, to notice an edit unread."""
+    found = {}
+    for name in files:
+        try:
+            state = Path(name).stat()
+        except OSError:
+            continue
+        found[name] = [state.st_size, state.st_mtime_ns]
+    return found
 
 
 def _is_run_file(path: Path) -> bool:

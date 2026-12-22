@@ -14,6 +14,7 @@ from typing import Any
 
 from avk import api
 from avk.runtime.progress import replace_file
+from avk.ui.studio.store import stamps
 
 
 def _write(path: Path, data: Any) -> None:
@@ -39,6 +40,7 @@ def _freeze(args: dict[str, Any]) -> dict[str, Any]:
         "scope": scope.as_dict(),
         "summaries": list(scope.summaries),
         "notes": list(scope.notes),
+        "stamps": stamps(scope.files),
     }
 
 

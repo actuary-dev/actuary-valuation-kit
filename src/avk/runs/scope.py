@@ -37,12 +37,17 @@ def _copy(value: Any, *, frozen: bool = False) -> Any:
 
 @dataclass(frozen=True)
 class RunScope:
-    """A checked run and its identity. Summaries and notes are outside the digest."""
+    """A checked run and its identity.
+
+    Summaries, notes and `files`, the paths of every file the check read, are outside the
+    digest and the record.
+    """
 
     digest: str
     body: Mapping[str, Any]
     summaries: tuple[str, ...] = ()
     notes: tuple[str, ...] = ()
+    files: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "body", _copy(self.body, frozen=True))
@@ -301,7 +306,13 @@ def _scope(
         },
         "build": _build(cfg, identity, products),
     }
-    return RunScope(scope_digest(body), body, report.product_summaries, tuple(report.notes))
+    return RunScope(
+        scope_digest(body),
+        body,
+        report.product_summaries,
+        tuple(report.notes),
+        tuple(sorted(recorded)),
+    )
 
 
 def resolve_scope(config: str | Path | RunConfig, *, root: str | Path | None = None) -> RunScope:

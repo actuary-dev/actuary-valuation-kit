@@ -243,7 +243,7 @@ function Overview({ detail }: { detail: RunDetail }) {
       })}
       {impact && <ImpactCard run={detail.run.id} file={impact} />}
       {ifrs17.map((file) => <Ifrs17Card key={file.path} run={detail.run.id} file={file} />)}
-      {!detail.headline.length && !impact && !ifrs17.length && <Notice>No headline figures for this run type; see Tables.</Notice>}
+      {detail.run.status === "completed" && !detail.headline.length && !impact && !ifrs17.length && <Notice>No headline figures for this run type; see Tables.</Notice>}
       {detail.changes.length > 0 && <ChangesCard detail={detail} />}
     </div>
   );

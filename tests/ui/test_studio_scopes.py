@@ -223,7 +223,7 @@ def test_a_changed_file_or_session_ends_a_scope(client: TestClient, books: Path)
     policies = books / "TERM" / "policies.csv"
     policies.write_bytes(policies.read_bytes().replace(b"\n", b"\r\n"))
     seen = client.get(f"/api/scopes/{scope['id']}").json()
-    assert seen["stale"] == ["Input files changed after this check: policies_term."]
+    assert seen["stale"] == ["Input files changed after this check: policies.csv."]
     start = {"scope": scope["id"], "digest": scope["digest"]}
     assert client.post("/api/runs", json=start).status_code == 409
 
@@ -240,6 +240,26 @@ def test_a_changed_file_or_session_ends_a_scope(client: TestClient, books: Path)
     client.delete("/api/session")
     assert client.post("/api/runs", json=start).status_code == 410
     assert not list(home.glob("drafts/*/scopes/*"))
+
+
+def test_a_changed_file_that_only_a_case_names_ends_a_scope(
+    client: TestClient, books: Path
+) -> None:
+    folder = books / "TERM"
+    other = shutil.copyfile(folder / "policies.csv", folder / "other.csv")
+    (folder / "cases.csv").write_text(
+        f"Name,Overrides.Policy_Data.policies_term\nOther,{other.as_posix()}\n", encoding="utf-8"
+    )
+    data = read_json(folder / "valuation.json", {})
+    data["Cases"] = {"CSV": str(folder / "cases.csv")}
+    (folder / "valuation.json").write_text(json.dumps(data), encoding="utf-8")
+    scope = approve(client, freeze(client, setup()))
+    assert scope["stale"] == []
+    assert "books" not in json.dumps(scope["scope"])
+    other.write_bytes(other.read_bytes().replace(b"\n", b"\r\n"))
+    start = {"scope": scope["id"], "digest": scope["digest"]}
+    refused = client.post("/api/runs", json=start)
+    assert refused.status_code == 409 and "other.csv" in refused.json()["detail"]
 
 
 def test_a_run_without_a_recorded_scope_is_not_rerun_blindly(client: TestClient) -> None:
