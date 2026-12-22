@@ -13,6 +13,7 @@ import json
 import platform
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass
+from importlib.metadata import version
 from pathlib import Path
 from statistics import median
 from typing import Any
@@ -203,11 +204,11 @@ def predict(
     sizes = {size for size, _ in points}
     spread = UNTESTED_SPREAD
     if len(points) >= 3 and len(sizes) >= 2:
-        missed = [
-            abs(_fit([*points[:i], *points[i + 1 :]], size) / actual - 1.0)
+        ratios = [
+            _fit([*points[:i], *points[i + 1 :]], size) / actual
             for i, (size, actual) in enumerate(points)
         ]
-        spread = max(LEAST_SPREAD, max(missed))
+        spread = max(LEAST_SPREAD, max(max(ratio, 1.0 / ratio) - 1.0 for ratio in ratios))
     if target.size > 4 * max(sizes):
         spread = max(spread, UNTESTED_SPREAD)  # far beyond anything recorded
     return seconds, seconds / (1.0 + spread), seconds * (1.0 + spread), len(points), max(sizes)
@@ -243,7 +244,12 @@ def estimate_run(
     target = workload(report)
     kernels = run_kernels(report.config)
     identities = {info.code: info.identity or "" for info in kernels}
-    records = read_history(history)
+    engine = version("actuary-valuation-kit")
+    records = [
+        record
+        for record in read_history(history)
+        if record.get("engine_version") == engine and not record.get("diagnostics_path")
+    ]
     missing = [info.identity or "" for info in kernels if not info.compiled]
     build = _build_seconds(missing, target.processor, records) if missing else 0.0
     found = predict(target, identities, records)
