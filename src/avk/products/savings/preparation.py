@@ -1,17 +1,18 @@
 """Savings model points: vectorized preparation from the run's validated tables."""
 
-import math
 from collections.abc import Mapping
+from dataclasses import replace
 
 import numpy as np
 import polars as pl
 
 from avk.inputs.policies import ModelPointAdapter, PreparationConfig, dates, numeric
+from avk.inputs.validation import Issue, Stage, row_finding
 from avk.model.data import ModelPoints, Table
 from avk.products.immediate_annuity.bindings import GENDER_CODES as ANNUITY_GENDERS
 from avk.products.immediate_annuity.bindings import MORTALITY_TABLE as ANNUITANT_MORTALITY
 from avk.products.immediate_annuity.bindings import TIMING_CODES
-from avk.products.immediate_annuity.preparation import parameter as annuity_parameter
+from avk.products.immediate_annuity.preparation import check_last_payment, parameter
 from avk.products.savings.bindings import (
     ANNUITY_FACTORS,
     COMMISSIONS,
@@ -25,7 +26,6 @@ from avk.products.savings.bindings import (
 )
 from avk.products.term.bindings import RENEWAL
 from avk.products.term.validation import GENDER_CODES
-from avk.runtime.errors import InputError
 
 # Policy keys that index a table directly: (column, table, table axis, error fragment).
 KEYED_LOOKUPS = (
@@ -47,6 +47,60 @@ INTEGER_FIELDS = frozenset(
 )
 # Premiums paid above the schedule by more than this share are rejected (rounding allowance).
 PAID_TOLERANCE = 1e-9
+
+
+def key_faults(
+    frame: pl.DataFrame,
+    tables: Mapping[str, Table],
+    policy_table: str,
+    lookups: tuple[tuple[str, str, int, str], ...],
+) -> list[Issue]:
+    """Each row and column is reported for its first missing key."""
+    faults = []
+    reported: dict[str, pl.Series] = {}
+    for column, name, axis, fragment in lookups:
+        keys = tables[name].axes[axis].keys
+        values = frame.select(numeric(column)).to_series()
+        unknown = ~values.is_in(list(keys)).fill_null(False)
+        if column in reported:
+            unknown = unknown & ~reported[column]
+        if unknown.any():
+            reported[column] = unknown | reported.get(column, unknown)
+            faults.append(
+                row_finding(
+                    "error",
+                    "basis.unknown_key",
+                    f"{policy_table}: {fragment} {name}",
+                    frame,
+                    unknown,
+                    column=column,
+                    accepted=f"a key listed in {name}",
+                    action=f"Use a {column} listed in {name} or correct the assumption table",
+                    stage=Stage.BASIS,
+                )
+            )
+    return faults
+
+
+def age_fault(
+    frame: pl.DataFrame,
+    mask: pl.Series,
+    message: str,
+    accepted: str,
+    *,
+    code: str = "basis.age_outside_table",
+) -> Issue:
+    return row_finding(
+        "error",
+        code,
+        message,
+        frame,
+        mask,
+        column="Age at Policy Start",
+        accepted=accepted,
+        action="Correct the entry age or policy dates, or review the assumption table",
+        stage=Stage.BASIS,
+    )
 
 
 def duration_in_months(frame: pl.DataFrame, config: PreparationConfig) -> pl.Expr:
@@ -93,16 +147,8 @@ class EndowmentModelPointAdapter(ModelPointAdapter):
                 return frame[name].cast(pl.String).rename("Product_Code")
         return pl.repeat(self.code, frame.height, dtype=pl.String, eager=True).alias("Product_Code")
 
-    def check_keys(self, frame: pl.DataFrame) -> None:
-        """Prove every keyed lookup lands on a table row before any field is derived."""
-        for column, name, axis, fragment in self.lookups:
-            keys = self.tables[name].axes[axis].keys
-            values = frame[column].cast(pl.String).str.replace_all(",", "").cast(pl.Float64)
-            if values.is_null().any() or (~values.is_in([float(k) for k in keys])).any():
-                raise InputError(f"{self.table}: {fragment} {name}")
-
     def prepare(self, frame: pl.DataFrame, config: PreparationConfig) -> ModelPoints[pl.DataFrame]:
-        self.check_keys(frame)
+        faults = key_faults(frame, self.tables, self.table, self.lookups)
         codes = self.dispatched_codes(frame, config)
         prepared = frame.with_columns(
             dates("Policy Start Date", frame.schema["Policy Start Date"]).alias(
@@ -122,7 +168,21 @@ class EndowmentModelPointAdapter(ModelPointAdapter):
             pl.col("Policy Number").cast(pl.String).alias("Policy_Number"),
             codes,
         )
-        self.check_premiums_paid(prepared)
+        faults.extend(self.premium_faults(frame, prepared))
+        first = self.tables["mortality"].axes[0].start
+        assert first is not None
+        minimum_age = prepared["Age_at_Entry"] + (prepared["Duration_in_Months"] - 1) // 12
+        below = (minimum_age < first) | (prepared["Age_at_Entry"] < first)
+        if below.any():
+            faults.append(
+                age_fault(
+                    frame,
+                    below,
+                    f"Policy age is below the first age of mortality ({first})",
+                    f"entry and attained ages at or above {first}",
+                )
+            )
+        self.refuse(faults)
         additions: list[pl.Series | pl.Expr] = []
         sum_assured = prepared["Maturity_Sum_Assured"].to_numpy()
         knots = self.tables[EXPENSES].values
@@ -141,11 +201,6 @@ class EndowmentModelPointAdapter(ModelPointAdapter):
         ):
             value = float(renewal[RENEWAL.index(category)])
             additions.append(pl.lit(value, dtype=pl.Float64).alias(field))
-        first = self.tables["mortality"].axes[0].start
-        assert first is not None
-        minimum_age = prepared["Age_at_Entry"] + (prepared["Duration_in_Months"] - 1) // 12
-        if (minimum_age < first).any() or (prepared["Age_at_Entry"] < first).any():
-            raise InputError(f"Policy age is below the first age of mortality ({first})")
         prepared = prepared.with_columns(additions)
         prepared = prepared.with_columns(
             pl.col(name).cast(pl.Int64 if name in INTEGER_FIELDS else pl.Float64)
@@ -153,37 +208,82 @@ class EndowmentModelPointAdapter(ModelPointAdapter):
         )
         return ModelPoints(prepared, self.fields)
 
-    def check_premiums_paid(self, prepared: pl.DataFrame) -> None:
-        """The opening account may not exceed the instalments scheduled to the valuation
-        date; a policy not yet issued has paid nothing."""
+    def premium_faults(
+        self, frame: pl.DataFrame, prepared: pl.DataFrame, *, eligible: pl.Series | None = None
+    ) -> list[Issue]:
+        """Check the schedule only on policies with a frequency that can be looked up."""
         factors = self.tables["premium_frequency_factors"]
         modal = dict(zip((int(k) for k in factors.axes[0].keys), factors.values, strict=True))
-        frequency = prepared["Premium_Frequency"].to_numpy()
-        if ((frequency <= 0) | (12 % np.maximum(frequency, 1) != 0)).any():
-            raise InputError(f"{self.table}: premium frequency must be 1, 2, 3, 4, 6 or 12")
+        frequency = prepared["Premium_Frequency"]
+        keys = frequency.is_in(list(modal))
+        regular = frequency.is_in([1, 2, 3, 4, 6, 12])
+        bad = keys & ~regular
+        faults = []
+        if bad.any():
+            faults.append(
+                row_finding(
+                    "error",
+                    "value.not_accepted",
+                    f"{self.table}: premium frequency must be 1, 2, 3, 4, 6 or 12",
+                    frame,
+                    bad,
+                    column="Premium Frequency",
+                    accepted="1, 2, 3, 4, 6 or 12",
+                    action="Use a frequency that divides 12 months evenly",
+                    stage=Stage.BASIS,
+                )
+            )
+        valid = keys & regular
+        if eligible is not None:
+            valid = valid & eligible
+        if not valid.any():
+            return faults
+
+        scheduled_rows = prepared.filter(valid)
+        frequency_values = scheduled_rows["Premium_Frequency"].to_numpy()
+        distinct = np.unique(frequency_values)
         instalment = (
-            prepared["Premium_Amount"].to_numpy()
-            * np.array([modal[int(f)] for f in np.unique(frequency)])[
-                np.searchsorted(np.unique(frequency), frequency)
+            scheduled_rows["Premium_Amount"].to_numpy()
+            * np.array([modal[int(f)] for f in distinct])[
+                np.searchsorted(distinct, frequency_values)
             ]
         )
         scheduled = (
             instalments_due(
-                prepared["Duration_in_Months"].to_numpy(),
-                frequency,
-                prepared["Premium_Payment_Term"].to_numpy(),
+                scheduled_rows["Duration_in_Months"].to_numpy(),
+                frequency_values,
+                scheduled_rows["Premium_Payment_Term"].to_numpy(),
             )
             * instalment
         )
-        paid = prepared["Premiums_Paid"].to_numpy()
+        paid = scheduled_rows["Premiums_Paid"].to_numpy()
         excess = paid > scheduled * (1 + PAID_TOLERANCE) + PAID_TOLERANCE
         if excess.any():
-            first = int(np.argmax(excess))
-            raise InputError(
-                f"{self.table}: 'Premiums Paid to Date' exceeds the instalments scheduled to the "
-                f"valuation date in {int(excess.sum())} row(s), first at data row {first + 1} "
-                f"({paid[first]:.2f} paid, {scheduled[first]:.2f} scheduled)"
+            mask = np.zeros(frame.height, dtype=bool)
+            mask[valid.arg_true().to_numpy()] = excess
+            finding = row_finding(
+                "error",
+                "fields.premiums_paid",
+                f"{self.table}: 'Premiums Paid to Date' exceeds the instalments scheduled to "
+                "the valuation date in {count} row(s), first at data row {row}",
+                frame,
+                pl.Series(mask),
+                column="Premiums Paid to Date",
+                accepted="no more than the premiums scheduled to the valuation date",
+                action="Correct the premiums paid or the policy's premium schedule",
+                stage=Stage.BASIS,
             )
+            amounts = zip(finding.sample, np.flatnonzero(excess), strict=False)
+            faults.append(
+                replace(
+                    finding,
+                    sample=tuple(
+                        replace(place, observed=f"{paid[i]:.2f} paid, {scheduled[i]:.2f} scheduled")
+                        for place, i in amounts
+                    ),
+                )
+            )
+        return faults
 
 
 DEFERRED_LOOKUPS = (
@@ -219,7 +319,7 @@ class DeferredAnnuityModelPointAdapter(EndowmentModelPointAdapter):
     lookups = DEFERRED_LOOKUPS
 
     def prepare(self, frame: pl.DataFrame, config: PreparationConfig) -> ModelPoints[pl.DataFrame]:
-        self.check_keys(frame)
+        faults = key_faults(frame, self.tables, self.table, self.lookups)
         codes = self.dispatched_codes(frame, config)
         start = dates("Policy Start Date", frame.schema["Policy Start Date"])
         status = pl.col("Policy Status").cast(pl.String)
@@ -255,60 +355,86 @@ class DeferredAnnuityModelPointAdapter(EndowmentModelPointAdapter):
             pl.col("Policy Number").cast(pl.String).alias("Policy_Number"),
             codes,
         )
-        self.check_deferred(prepared, config)
+        self.check_deferred(frame, prepared, config, faults)
         prepared = prepared.with_columns(
             pl.col(name).cast(pl.Int64 if name in DEFERRED_INTEGERS else pl.Float64)
             for name in self.fields
         )
         return ModelPoints(prepared, self.fields)
 
-    def check_deferred(self, prepared: pl.DataFrame, config: PreparationConfig) -> None:
-        """Ages within the tables, vesting before the terminal age, premiums paid within
-        the schedule, and a horizon reaching every policy's last possible payment."""
+    def check_deferred(
+        self,
+        frame: pl.DataFrame,
+        prepared: pl.DataFrame,
+        config: PreparationConfig,
+        faults: list[Issue],
+    ) -> None:
+        """The age and schedule domains, followed by the horizon to the last payment."""
         mortality = self.tables[ANNUITANT_MORTALITY]
         first = mortality.axes[0].start
         assert first is not None
-        terminal_age = annuity_parameter(self.tables, "annuity_terminal_age")
-        entry = prepared["Age_at_Entry"].to_numpy()
-        months = prepared["Duration_in_Months"].to_numpy()
-        vesting = prepared["Deferral_Months"].to_numpy()
-        if (entry + (months - 1) // 12 < first).any() or (entry < first).any():
-            raise InputError(f"Age at Policy Start is below the first age of {ANNUITANT_MORTALITY}")
+        terminal_age = parameter(self.tables, "annuity_terminal_age")
+        entry = prepared["Age_at_Entry"]
+        months = prepared["Duration_in_Months"]
+        vesting = prepared["Deferral_Months"]
+        below = (entry + (months - 1) // 12 < first) | (entry < first)
+        if below.any():
+            faults.append(
+                age_fault(
+                    frame,
+                    below,
+                    f"Age at Policy Start is below the first age of {ANNUITANT_MORTALITY}",
+                    f"entry and attained ages at or above {first}",
+                )
+            )
         vesting_age = entry + vesting // 12
         factors = self.tables[ANNUITY_FACTORS].axes[0]
         assert factors.start is not None
-        outside = (vesting_age < factors.start) | (vesting_age >= factors.start + factors.size)
+        last_age = factors.start + factors.size - 1
+        outside = ((vesting_age < factors.start) | (vesting_age > last_age)) & ~below
         if outside.any():
-            raise InputError(
-                f"{self.table}: the age at vesting of {int(outside.sum())} row(s) is outside "
-                f"{ANNUITY_FACTORS} (ages {factors.start} to {factors.start + factors.size - 1})"
+            faults.append(
+                age_fault(
+                    frame,
+                    outside,
+                    f"{self.table}: the age at vesting of {{count}} row(s) is outside "
+                    f"{ANNUITY_FACTORS} (ages {factors.start} to {last_age})",
+                    f"a vesting age from {factors.start} to {last_age}",
+                )
             )
-        if (vesting_age >= terminal_age).any():
-            raise InputError(
-                f"{self.table}: the age at vesting must be below the terminal age "
-                f"{terminal_age:g} (annuity_terminal_age)"
+        late = (vesting_age >= terminal_age) & ~(below | outside)
+        if late.any():
+            faults.append(
+                age_fault(
+                    frame,
+                    late,
+                    f"{self.table}: the age at vesting must be below the terminal age "
+                    f"{terminal_age:g} (annuity_terminal_age)",
+                    f"a vesting age below {terminal_age:g}",
+                    code="fields.eligibility",
+                )
             )
         terminal_month = (terminal_age - entry) * 12
-        alive = prepared["Payout_Alive"].to_numpy() == 1
-        reached = alive & (months >= terminal_month)
+        alive = prepared["Payout_Alive"] == 1
+        reached = alive & (months >= terminal_month) & ~(below | outside | late)
         if reached.any():
-            raise InputError(
-                f"{self.table}: {int(reached.sum())} living annuitant(s) have reached the "
-                f"terminal age {terminal_age:g}"
+            faults.append(
+                age_fault(
+                    frame,
+                    reached,
+                    f"{self.table}: {{count}} living annuitant(s) have reached "
+                    f"the terminal age {terminal_age:g}",
+                    f"attained ages below {terminal_age:g} for living annuitants",
+                    code="fields.eligibility",
+                )
             )
-        deferred = prepared["Deferred"].to_numpy() == 1
-        self.check_premiums_paid(prepared.filter(pl.Series(deferred)))
-        guarantee = prepared["Guarantee_Months"].to_numpy()
+        faults.extend(self.premium_faults(frame, prepared, eligible=prepared["Deferred"] == 1))
+        self.refuse(faults)
+        guarantee_end = (vesting + prepared["Guarantee_Months"]).to_numpy()
         last = np.where(
             prepared["Payout_Certain"].to_numpy() == 1,
-            vesting + guarantee,
-            np.maximum(terminal_month, vesting + guarantee),
+            guarantee_end,
+            np.maximum(terminal_month.to_numpy(), guarantee_end),
         )
-        steps = last - months
-        short = steps + 1 > config.projection_term * 12
-        if short.any():
-            raise InputError(
-                f"Projection_Term {config.projection_term} years ends before the last possible "
-                f"payment of {int(short.sum())} {self.code} policies; set it to at least "
-                f"{math.ceil((int(steps.max()) + 1) / 12)} years"
-            )
+        steps = last - months.to_numpy()
+        check_last_payment(self.code, frame, steps, config)

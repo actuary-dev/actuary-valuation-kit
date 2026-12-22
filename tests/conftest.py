@@ -1,8 +1,13 @@
 """Public seeded product regression configuration."""
 
+import json
 from pathlib import Path
 
+import polars as pl
 import pytest
+
+from avk.api import diagnose
+from avk.demo.generate import generate
 
 HEAVY = Path(__file__).with_name("heavy_tests.txt")
 
@@ -28,3 +33,58 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
         raise pytest.UsageError(
             "tests/heavy_tests.txt names tests that no longer exist: " + ", ".join(missing)
         )
+
+
+class Book:
+    """One demo book, edited, as a CSV file and as a Parquet text file with small row groups."""
+
+    def __init__(self, folder: Path, product: str, count: int = 8) -> None:
+        self.folder = folder
+        path = generate(folder, product, count, 209)
+        self.config = json.loads(path.read_text())
+        self.entry = next(
+            entry
+            for entry in self.config["Inputs"]["Replace"].values()
+            if Path(entry["Path"]).name == "policies.csv"
+        )
+        self.frame = pl.read_csv(self.entry["Path"], infer_schema_length=0)
+
+    def set(self, cells: dict[str, dict[int, str]]) -> "Book":
+        """Change cells, by column and row (from 0)."""
+        for column, values in cells.items():
+            series = self.frame[column].to_list()
+            for row, value in values.items():
+                series[row] = value
+            self.frame = self.frame.with_columns(pl.Series(column, series, dtype=pl.String))
+        return self
+
+    def write(self, source: str, batch: int = 8192) -> Path:
+        path = self.folder / f"book.{source}"
+        if source == "csv":
+            self.frame.write_csv(path)
+        else:
+            self.frame.write_parquet(path, row_group_size=3)
+        self.entry.update(Path=str(path), Source=source)
+        self.config["Batch_Size"] = batch
+        target = self.folder / f"{source}-{batch}.json"
+        target.write_text(json.dumps(self.config))
+        return target
+
+    def verdict(self, source: str, batch: int = 8192) -> dict:
+        result = diagnose(self.write(source, batch)).to_dict(reveal=True)
+        for item in result["findings"]:
+            item["file"] = None
+        return result
+
+    def one_verdict(self, batches: tuple[int, ...] = (1, 3, 8192)) -> list[dict]:
+        """The findings, after asserting that storage and batches do not change them."""
+        whole = self.verdict("csv")
+        for batch in batches:
+            assert self.verdict("parquet", batch) == whole
+        return [item for item in whole["findings"] if item["severity"] == "error"]
+
+
+@pytest.fixture
+def policy_book() -> type[Book]:
+    """`policy_book(folder, product, count)` is an editable demo book."""
+    return Book

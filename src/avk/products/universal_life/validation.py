@@ -8,8 +8,13 @@ from datetime import date
 import polars as pl
 
 from avk.inputs.policies import numeric
-from avk.inputs.validation import Issue, MaturityRule, PolicyValidator
-from avk.products.authoring import Number, PolicyChecks, months_in_force
+from avk.inputs.validation import Issue, MaturityRule, PolicyValidator, Stage
+from avk.products.authoring import DUPLICATE_ID, ROW_COUNT, Number, PolicyChecks, months_in_force
+from avk.products.immediate_annuity.validation import (
+    ignored_policy_status,
+    product_labels,
+    require_columns,
+)
 from avk.products.term.validation import GENDERS
 from avk.products.universal_life.bindings import CODE, OPTION_CODES
 
@@ -31,17 +36,21 @@ REQUIRED = (
     "Grace Months Elapsed",
 )
 NUMBERS = {
-    "Policy Term (Years)": Number(integer=True, minimum=0, strict=True),
-    "Premium Payment Term": Number(integer=True, minimum=0),
-    "Age at Policy Start": Number(integer=True, minimum=0),
-    "Distribution Channel": Number(integer=True, minimum=0),
+    "Policy Term (Years)": Number(
+        integer=True, minimum=0, strict=True, maximum=2.0**63, maximum_strict=True
+    ),
+    "Premium Payment Term": Number(integer=True, minimum=0, maximum=2.0**63, maximum_strict=True),
+    "Age at Policy Start": Number(integer=True, minimum=0, maximum=2.0**63, maximum_strict=True),
+    "Distribution Channel": Number(integer=True, minimum=0, maximum=2.0**63, maximum_strict=True),
     "Face Amount": Number(minimum=0, strict=True),
     "Planned Premium": Number(minimum=0),
-    "Premium Frequency": Number(integer=True, minimum=0, strict=True),
-    "Premium Pattern": Number(integer=True, minimum=0),
+    "Premium Frequency": Number(
+        integer=True, minimum=0, strict=True, maximum=2.0**63, maximum_strict=True
+    ),
+    "Premium Pattern": Number(integer=True, minimum=0, maximum=2.0**63, maximum_strict=True),
     "Account Value": Number(minimum=0),
     "Minimum Credited Rate": Number(minimum=-0.5, strict=True),
-    "Grace Months Elapsed": Number(integer=True, minimum=0),
+    "Grace Months Elapsed": Number(integer=True, minimum=0, maximum=2.0**63, maximum_strict=True),
 }
 # The highest minimum credited rate accepted: a guard against a percentage typed as a number.
 MAXIMUM_FLOOR = 0.25
@@ -54,57 +63,78 @@ class UniversalLifePolicyValidator(PolicyValidator):
         self.code = code
         self.prefix = f"[{code}] policy data"
 
+    def duplicate_template(self) -> str:
+        return f"{self.prefix}: {DUPLICATE_ID.format(column=self.identifier)}"
+
     def validate(self, frame: pl.DataFrame) -> list[Issue]:
         checks = PolicyChecks(self.prefix)
-        if not checks.required(frame, REQUIRED):
+        if not require_columns(checks, frame, REQUIRED):
             return checks.issues
         checks.identifiers(frame, "Policy Number")
         converted = checks.numbers(frame, NUMBERS)
         checks.dates(frame, "Policy Start Date")
         checks.labels(frame, "Gender", list(GENDERS))
         checks.labels(frame, "Death Benefit Option", list(OPTION_CODES))
-        for name in ("Product Code", "Product_Code"):
-            if name in frame.columns and (frame[name].cast(pl.String) != self.code).any():
-                checks.error(f"column '{name}' must be {self.code}")
+        product_labels(checks, frame, self.code)
+        ignored_policy_status(checks, frame)
         if any(issue.severity == "error" for issue in checks.issues):
             return checks.issues
-        beyond = converted["Premium Payment Term"] > converted["Policy Term (Years)"]
-        if beyond.any():
-            checks.error(
-                f"'Premium Payment Term' exceeds 'Policy Term (Years)'; {checks._rows(beyond)}"
-            )
-        high = converted["Minimum Credited Rate"] >= MAXIMUM_FLOOR
-        if high.any():
-            checks.error(
-                "column 'Minimum Credited Rate' is an annual rate as a fraction and must be "
-                f"below {MAXIMUM_FLOOR:g}; {checks._rows(high)}"
-            )
-        # A policy in grace has an empty account: it could not pay last month's charges.
-        in_grace = (converted["Grace Months Elapsed"] > 0) & (converted["Account Value"] > 0)
-        if in_grace.any():
-            checks.error(
-                "'Grace Months Elapsed' above 0 needs an 'Account Value' of 0 (a policy in "
-                f"grace could not pay its charges); {checks._rows(in_grace)}"
-            )
+        checks.stage = Stage.CROSS
+        checks.rows(
+            "error",
+            "fields.payment_term",
+            f"'Premium Payment Term' exceeds 'Policy Term (Years)'; {ROW_COUNT}",
+            frame,
+            converted["Premium Payment Term"] > converted["Policy Term (Years)"],
+            column="Premium Payment Term",
+            accepted="whole years at or below the policy term",
+            action="Correct either term so premiums end by the end of cover",
+        )
+        checks.rows(
+            "error",
+            "value.out_of_range",
+            "column 'Minimum Credited Rate' is an annual rate as a fraction and must be "
+            f"below {MAXIMUM_FLOOR:g}; {ROW_COUNT}",
+            frame,
+            converted["Minimum Credited Rate"] >= MAXIMUM_FLOOR,
+            column="Minimum Credited Rate",
+            accepted=f"an annual rate as a fraction below {MAXIMUM_FLOOR:g}",
+            action="Supply the rate as a fraction, for example 0.03 for 3%",
+        )
+        checks.rows(
+            "error",
+            "fields.state",
+            "'Grace Months Elapsed' above 0 needs an 'Account Value' of 0 (a policy in "
+            f"grace could not pay its charges); {ROW_COUNT}",
+            frame,
+            (converted["Grace Months Elapsed"] > 0) & (converted["Account Value"] > 0),
+            column="Account Value",
+            accepted="0 when Grace Months Elapsed is above 0",
+            action="Correct the account value or the months in grace",
+        )
         return checks.issues
 
     def validate_at(self, frame: pl.DataFrame, valuation_date: date) -> list[Issue]:
-        # The shared rule first: no policy may have matured before the valuation date.
         issues = super().validate_at(frame, valuation_date)
         if any(issue.severity == "error" for issue in issues):
             return issues
-        checks = PolicyChecks(self.prefix)
+        # Maturity takes precedence over the opening state for the whole book.
+        checks = PolicyChecks(self.prefix, stage=Stage.DATED + 1)
         start = checks.dates(frame, "Policy Start Date")
         months = frame.select(
             months_in_force(pl.lit(start), valuation_date).alias("months"),
             numeric("Account Value").alias("account"),
             numeric("Grace Months Elapsed").alias("grace"),
         )
-        unissued = (months["months"] < 1) & ((months["account"] > 0) | (months["grace"] > 0))
-        if unissued.any():
-            checks.error(
-                "a policy that starts after the valuation date has no account and no grace "
-                f"state: 'Account Value' and 'Grace Months Elapsed' must be 0; "
-                f"{checks._rows(unissued)}"
-            )
+        checks.rows(
+            "error",
+            "fields.state",
+            "a policy that starts after the valuation date has no account and no grace "
+            f"state: 'Account Value' and 'Grace Months Elapsed' must be 0; {ROW_COUNT}",
+            frame,
+            (months["months"] < 1) & ((months["account"] > 0) | (months["grace"] > 0)),
+            column="Policy Start Date",
+            accepted="a start month on or before valuation, or zero account and grace months",
+            action="Correct the start date or reset the account and grace months to zero",
+        )
         return [*issues, *checks.issues]
