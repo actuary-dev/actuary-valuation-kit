@@ -123,7 +123,7 @@ function ThreadExplorer({ threadId, name, setName, pins, setPins }: {
     <PageTitle title="Results explorer">Follow an audited answer from conversation to figures.</PageTitle>
     <ErrorMessage error={threads.error ?? thread.error ?? catalogue.error ?? answers.error} />
     <div className="explorer-layout">
-      <ExploreChat threads={threads.data ?? []} thread={threadId} view={current} answers={answers.data ?? []}
+      <ExploreChat threads={threads.data ?? []} thread={threadId} view={current} error={thread.error} answers={answers.data ?? []}
         form={{ text: draft.text, set: (text) => edit({ ...draft, text }), ref: composer,
           selection, blocked: partial, beginSubmit,
           scope: <div aria-live="polite" className="stack-small">

@@ -1,10 +1,14 @@
 import { useMutation } from "@tanstack/react-query";
-import { useRef, useState, type FormEvent } from "react";
+import { FlaskConical } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useApi, useApiQuery } from "@/api/provider";
 import type {
   ExperimentDetail, ExperimentRequest, ExperimentTarget, PairwiseReport, Promotion,
 } from "@/api/types";
-import { Button, Chip, ErrorMessage, Field, Panel, Select, Table, Waiting } from "@/components/ui";
+import {
+  Button, Chip, Empty, ErrorMessage, Field, Panel, Select, Status, Table, Waiting, Working,
+} from "@/components/ui";
+import { statusMeta } from "@/lib/status";
 import { change, comparisonText } from "@/lib/experiments";
 
 function Comparison({ report }: { report: PairwiseReport }) {
@@ -71,13 +75,14 @@ function CopyDiff({ promotion }: { promotion: Promotion }) {
   </div>;
 }
 
-function ExperimentResult({ detail }: { detail: ExperimentDetail }) {
+export function ExperimentResult({ detail }: { detail: ExperimentDetail }) {
   const [promote, setPromote] = useState(false);
-  if (detail.summary.status === "running") return <Waiting>Evaluation running…</Waiting>;
-  if (detail.summary.status === "failed") return <ErrorMessage error={detail.summary.error} />;
-  if (!detail.pairwise) return null;
+  if (detail.summary.status === "running") return <Working>Evaluation running…</Working>;
+  if (detail.summary.status === "failed") return <ErrorMessage
+    error={detail.summary.error || "The experiment failed. The service log has the reason."} />;
+  if (!detail.pairwise) return <Empty title="No comparison was recorded" icon={FlaskConical}>Start the experiment again to compare it.</Empty>;
   return <div className="stack">
-    <h3>{detail.summary.name}</h3>
+    <div className="section-heading"><h3>{detail.summary.name}</h3><Status value={detail.summary.status} /></div>
     <Comparison report={detail.pairwise} />
     {detail.promotion.length > 0 && <>
       <div><Button aria-expanded={promote} onClick={() => setPromote(!promote)}>Promote</Button></div>
@@ -104,6 +109,11 @@ export function TryChange() {
     enabled: live && Boolean(id),
     refetchInterval: (query) => query.state.data?.summary.status === "running" ? 700 : false,
   });
+  const finished = detail.data && detail.data.summary.status !== "running";
+  const listed = catalog.data?.experiments.find((run) => run.id === id)?.status;
+  const refresh = catalog.refetch;
+  // The list was read when the experiment started, so read it again once the experiment ends.
+  useEffect(() => { if (finished && listed === "running") void refresh(); }, [finished, listed, refresh]);
   const options = catalog.data?.settings ?? [];
   const option = options.find((item) => item.setting === setting);
   const numeric = option?.kind === "number" || option?.kind === "integer";
@@ -111,7 +121,7 @@ export function TryChange() {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!canSend || !option || !ready) return;
+    if (!canSend || !option || !ready || start.isPending) return;
     const filename = `${setting.slice("prompt.".length)}.md`;
     start.mutate({
       spec: { name: name.trim() || option.label, targets, overrides: [{
@@ -130,7 +140,7 @@ export function TryChange() {
       <div className="try-change-fields">
         <Field label="Tunable setting">
           <Select value={setting} onChange={(event) => {
-            setSetting(event.target.value); setValue(""); setSubset([]);
+            setSetting(event.target.value); setValue(""); setSubset([]); start.reset();
           }}>
             <option value="">Select a setting</option>
             {options.map((item) => <option key={item.setting} value={item.setting}>{item.label}</option>)}
@@ -164,6 +174,7 @@ export function TryChange() {
         </label>)}
       </fieldset>
       <div><Button type="submit" tone="primary" disabled={!canSend || !ready || start.isPending}>Start experiment</Button></div>
+      {start.isPending && <Working>Starting the experiment…</Working>}
       <ErrorMessage error={start.error} />
     </form>}
     <ErrorMessage error={catalog.error ?? detail.error} />
@@ -171,10 +182,10 @@ export function TryChange() {
       <Select value={id} onChange={(event) => setId(event.target.value)}>
         <option value="">Select an experiment</option>
         {catalog.data?.experiments.map((run) =>
-          <option key={run.id} value={run.id}>{run.name}</option>)}
+          <option key={run.id} value={run.id}>{run.name} · {statusMeta(run.status).label.toLowerCase()}</option>)}
       </Select>
     </Field>}
-    {id && detail.isPending && <Waiting>Loading experiment…</Waiting>}
+    {id && detail.isPending && !detail.error && <Waiting>Loading experiment…</Waiting>}
     {detail.data && <ExperimentResult key={detail.data.summary.id} detail={detail.data} />}
   </Panel>;
 }

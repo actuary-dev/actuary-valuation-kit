@@ -1,4 +1,4 @@
-import { Check, CircleMinus, X } from "lucide-react";
+import { Check, CircleMinus, ShieldCheck, X } from "lucide-react";
 import type { AuditReport, CheckId } from "@/api/types";
 import { Chip, Empty, Status } from "./ui";
 
@@ -33,10 +33,12 @@ export function Highlight({ text, tokens }: { text: string; tokens: string[] }) 
   })}{text.slice(cursor)}</>;
 }
 
-export function AuditReportView({ report, draft, showCaveats = true }: {
-  report?: AuditReport | null; draft?: string; showCaveats?: boolean;
+export function AuditReportView({ report, draft, showCaveats = true, pending = false }: {
+  report?: AuditReport | null; draft?: string; showCaveats?: boolean; pending?: boolean;
 }) {
-  if (!report) return <Empty title="Audit pending">The report appears when verification completes.</Empty>;
+  if (!report) return pending ?
+    <Empty title="Audit pending" icon={ShieldCheck}>The report appears when verification completes.</Empty> :
+    <Empty title="No audit report" icon={ShieldCheck}>This turn ended before the audit ran.</Empty>;
   const offenders = report.checks.flatMap((check) => check.offending ?? []);
   return <div className="stack">
     <div className="line"><Status value={report.verdict} />{report.attempt != null && <Chip>Attempt {report.attempt}</Chip>}</div>

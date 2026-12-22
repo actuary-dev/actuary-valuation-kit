@@ -1,13 +1,14 @@
 import {
-  Activity, ArrowUpRight, BookOpen, ChartNoAxesCombined, ChevronDown, Database, Files, Info, LayoutGrid,
+  Activity, BookOpen, ChartNoAxesCombined, ChevronDown, Database, Files, Info, LayoutGrid,
   MessageSquareText, Moon, Network, ShieldCheck, SlidersHorizontal, Sun, UserRound, ClipboardCheck,
-  UserCheck,
+  LoaderCircle, ShieldX, Unplug, UserCheck,
 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import type { Connection } from "@/api/connection";
 import { ApiProvider, sampleData, useConnection } from "@/api/provider";
 import type { Identity, Role } from "@/api/types";
-import { Button, Chip, Drawer, ErrorMessage, Field, Select, preserveFocus } from "@/components/ui";
+import { Button, Drawer, ErrorMessage, Field, Notice, Select, Status, preserveFocus } from "@/components/ui";
 import { titleCase } from "@/lib/format";
 import { href, useRoute, type Page } from "@/route";
 import { usePreferences } from "@/state";
@@ -22,22 +23,22 @@ import { Tuning } from "@/screens/Tuning";
 
 const nav = [
   { title: "Workspace", items: [
-    { id: "ask", label: "Ask & threads", icon: MessageSquareText, screen: Workspace },
-    { id: "explore", label: "Results explorer", icon: ChartNoAxesCombined, screen: Explore },
-    { id: "approvals", label: "Approvals", icon: ClipboardCheck, screen: Approvals },
-    { id: "review", label: "Review", icon: UserCheck, screen: Review },
-    { id: "audit", label: "Audit reports", icon: ShieldCheck, screen: AuditScreen },
-    { id: "records", label: "Evidence records", icon: Files, screen: Records },
-    { id: "tuning", label: "Tuning", icon: SlidersHorizontal, screen: Tuning },
+    { id: "ask", label: "Ask & threads", short: "Ask", icon: MessageSquareText, screen: Workspace },
+    { id: "explore", label: "Results explorer", short: "Explorer", icon: ChartNoAxesCombined, screen: Explore },
+    { id: "approvals", label: "Approvals", short: "Approvals", icon: ClipboardCheck, screen: Approvals },
+    { id: "review", label: "Review", short: "Review", icon: UserCheck, screen: Review },
+    { id: "audit", label: "Audit reports", short: "Audit", icon: ShieldCheck, screen: AuditScreen },
+    { id: "records", label: "Evidence records", short: "Evidence", icon: Files, screen: Records },
+    { id: "tuning", label: "Tuning", short: "Tuning", icon: SlidersHorizontal, screen: Tuning },
   ] },
   { title: "Catalogue", items: [
-    { id: "runs", label: "Runs", icon: Database, screen: Runs },
-    { id: "measures", label: "Measures", icon: LayoutGrid, screen: Measures },
-    { id: "jobs", label: "Jobs", icon: Activity, screen: Jobs },
-    { id: "methodology", label: "Methodology", icon: BookOpen, screen: Methodology },
-    { id: "capabilities", label: "Capabilities", icon: Network, screen: Capabilities },
+    { id: "runs", label: "Runs", short: "Runs", icon: Database, screen: Runs },
+    { id: "measures", label: "Measures", short: "Measures", icon: LayoutGrid, screen: Measures },
+    { id: "jobs", label: "Jobs", short: "Jobs", icon: Activity, screen: Jobs },
+    { id: "methodology", label: "Methodology", short: "Methods", icon: BookOpen, screen: Methodology },
+    { id: "capabilities", label: "Capabilities", short: "Products", icon: Network, screen: Capabilities },
   ] },
-  { title: "", items: [{ id: "about", label: "About", icon: Info, screen: About }] },
+  { title: "", items: [{ id: "about", label: "About", short: "About", icon: Info, screen: About }] },
 ] as const;
 const roles: Role[] = ["viewer", "requester", "reviewer", "admin"];
 
@@ -50,9 +51,10 @@ function Sidebar({ page }: { page: Page }) {
     <nav aria-label="Screens" className="nav-groups">
       {nav.map((group) => <div className="nav-group" key={group.title}>
         {group.title && <div className="nav-heading">{group.title}</div>}
-        {group.items.map(({ id, label, icon: Icon }) => <a key={id} href={href(id)}
+        {group.items.map(({ id, label, short, icon: Icon }) => <a key={id} href={href(id)}
           aria-current={page === id ? "page" : undefined} className="nav-link" title={label}>
-          <Icon size={17} aria-hidden="true" /><span>{label}</span>
+          <Icon size={17} aria-hidden="true" /><span className="nav-label">{label}</span>
+          <span className="nav-short" aria-hidden="true">{short}</span>
         </a>)}
       </div>)}
     </nav>
@@ -62,23 +64,46 @@ function Sidebar({ page }: { page: Page }) {
 function IdentityForm({ current, onSave }: { current: Identity; onSave: (value: Identity) => void }) {
   const [user, setUser] = useState(current.user);
   const [role, setRole] = useState(current.role);
+  const changed = Boolean(user.trim()) && (user.trim() !== current.user || role !== current.role);
   return <form className="stack" onSubmit={(event) => {
     event.preventDefault();
-    if (user.trim()) onSave({ user: user.trim(), role });
+    if (changed) onSave({ user: user.trim(), role });
   }}>
     <Field label="User"><input className="input" value={user} required maxLength={64} onChange={(event) => setUser(event.target.value)} /></Field>
     <Field label="Role"><Select value={role} onChange={(event) => setRole(event.target.value as Role)}>
       {roles.map((name) => <option key={name} value={name}>{titleCase(name)}</option>)}
     </Select></Field>
-    <div><Button tone="primary" type="submit">Switch identity <ArrowUpRight size={15} /></Button></div>
+    <div><Button tone="primary" type="submit" disabled={!changed}>Switch identity</Button></div>
+    <p className="muted">Switching clears unsent questions and loaded results in this tab.</p>
   </form>;
+}
+
+const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+function ConnectionBanner({ connection, retry }: { connection: Connection; retry: () => void }) {
+  if (connection.status === "connected") return <span className="sr-only">Connected to the AVK service.</span>;
+  if (connection.status === "connecting") return <Notice tone="neutral"><LoaderCircle size={16} className="busy" aria-hidden="true" />
+    <span>Connecting to the AVK service. A response can take up to 20 seconds.</span></Notice>;
+  const { status, retryAt } = connection;
+  return <Notice tone={status === "refused" ? "negative" : "warning"}>
+    {status === "refused" ? <ShieldX size={16} aria-hidden="true" /> : <Unplug size={16} aria-hidden="true" />}
+    <div className="stack-small">
+      <strong>{status === "reconnecting" ? "Reconnecting. Results may be out of date." :
+        status === "refused" ? "The service refused this identity." : "Service not reachable yet."}</strong>
+      <span>{status === "refused" && "Switch identity, or ask an admin for access. "}
+        {status === "unreachable" && <>From the agentic folder, start the service with <code>avk-agents serve</code>. </>}
+        {status === "reconnecting" && connection.contact && `Last contact at ${clock(connection.contact)}. `}
+        {retryAt ? `Next check at ${clock(retryAt)}.` : "Checking the connection now."}</span>
+    </div>
+    <Button className="notice-action" onClick={retry} disabled={!retryAt}>Retry connection</Button>
+  </Notice>;
 }
 
 export function App() {
   const { page, id } = useRoute();
-  const { identity, setIdentity, signOut, revision, theme, setTheme } = usePreferences();
+  const { identity, setIdentity, signOut, signedOut, dismissSignedOut, revision, theme, setTheme } = usePreferences();
   const cache = useQueryClient();
-  const connection = useConnection();
+  const { connection, retry, dismiss } = useConnection();
   const [roleOpen, setRoleOpen] = useState(false);
   const active = nav.flatMap((group) => [...group.items]).find((item) => item.id === page) ?? nav[0].items[0];
   const Screen = active.screen;
@@ -98,14 +123,12 @@ export function App() {
         <div className="topbar">
         <div className="breadcrumb"><span>Agent Console</span><span aria-hidden="true">/</span><strong>{active.label}</strong></div>
         <div className="topbar-actions">
-          {!sampleData && connection.status === "connected" && <Chip tone="positive">
-            <span className="status-dot" />Live service
-          </Chip>}
+          {!sampleData && <Status value={connection.status === "refused" ? "access_refused" : connection.status} />}
           <Button tone="ghost" className="identity-button" onClick={(event) => {
             preserveFocus(event.currentTarget);
             setRoleOpen(true);
           }} aria-label={`Switch role, current role ${identity.role}`}>
-            <UserRound size={15} /><span>{titleCase(identity.role)}</span><ChevronDown size={13} />
+            <UserRound size={15} /><span className="identity-name">{identity.user}</span><span>{titleCase(identity.role)}</span><ChevronDown size={13} aria-hidden="true" />
           </Button>
           {import.meta.env.MODE !== "showcase" && <Button tone="ghost" className="icon-button" aria-label={theme === "light" ? "Use dark theme" : "Use light theme"}
             onClick={() => setTheme(theme === "light" ? "dark" : "light")}>
@@ -114,29 +137,24 @@ export function App() {
         </div>
         </div>
         {sampleData && <div className="connection-banner sample-banner" role="status">
-          <strong>Sample data</strong> · Nothing is sent to a service.
+          <Database size={14} aria-hidden="true" /><strong>Sample data</strong><span>Recorded answers from an invented book. Nothing is sent to a service.</span>
         </div>}
       </header>
       <main id="main" tabIndex={-1} className="app-content">
         <div className="connection-status" role="status" aria-live="polite">
-          {sampleData ? null : connection.status === "connecting" ?
-              <div className="connection-banner">Connecting to the AVK service. A response can take up to 20 seconds.</div> :
-            connection.status === "connected" ? <span className="sr-only">Connected to the AVK service.</span> :
-            <div className="connection-banner">
-              <strong>{connection.status === "reconnecting" ?
-                "Reconnecting. Results may be out of date." : "Service not reachable yet."}</strong>
-              {connection.contact && <div>Last verified contact {new Date(connection.contact).toLocaleString()}.</div>}
-              <div>{connection.nextRetry ? `Next retry at ${new Date(connection.nextRetry).toLocaleTimeString()}.` :
-                "Checking the connection now."}</div>
-              {connection.status === "unreachable" && <div>From the agentic folder, start the service with <code>avk-agents serve</code>.</div>}
-              <Button onClick={connection.retry}>Retry connection</Button>
-            </div>}
-          {connection.changed && <div className="connection-banner">
-            The service switched workspaces. Earlier results and selections were cleared. Your question text was kept.
-          </div>}
+          {!sampleData && <ConnectionBanner connection={connection} retry={retry} />}
+          {"changed" in connection && connection.changed && <Notice>
+            <span>The service switched workspaces. Earlier results and selections were cleared. Your question text was kept.</span>
+            <Button className="notice-action" onClick={dismiss}>Dismiss</Button>
+          </Notice>}
+          {signedOut && <Notice tone="teal">
+            <span>{signedOut === "idle" ? "Signed out after 30 minutes without activity." : "Signed out."} You
+              are now {identity.user}, {titleCase(identity.role).toLowerCase()}.</span>
+            <Button className="notice-action" onClick={dismissSignedOut}>Dismiss</Button>
+          </Notice>}
         </div>
-        <ErrorMessage error={connection.error} />
-        {connection.api && <ApiProvider connection={{ ...connection, api: connection.api }}>
+        <ErrorMessage error={"error" in connection ? connection.error : undefined} />
+        {"api" in connection && <ApiProvider connection={connection}>
           <Screen key={JSON.stringify([page, revision, connection.workspace])} id={id} />
         </ApiProvider>}
       </main>

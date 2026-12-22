@@ -1,13 +1,16 @@
-import { FileCheck2, Fingerprint, Search } from "lucide-react";
+import { FileCheck2, Fingerprint, Search, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { useApiQuery } from "@/api/provider";
 import { AuditReportView } from "@/components/Audit";
 import { AnswerText, EvidenceDrawer } from "@/components/Evidence";
 import { JsonExport } from "@/components/JsonExport";
+import { RunRefs } from "@/components/Selection";
 import {
   Button, Empty, ErrorMessage, Field, PageTitle, Panel, Select, Status, Table, Waiting, preserveFocus,
 } from "@/components/ui";
 import { dateTime } from "@/lib/format";
+import { isActive } from "@/lib/status";
+import { useHeld } from "@/lib/useHeld";
 import { go, href } from "@/route";
 
 export function Records({ id }: { id?: string }) {
@@ -41,27 +44,27 @@ export function Records({ id }: { id?: string }) {
         </div>
       </div>
       <ErrorMessage error={answers.error} />
-      {answers.isPending && <Waiting />}
+      {answers.isPending && !answers.error && <Waiting>Loading records…</Waiting>}
       {tab === "answers" && (filteredAnswers.length ? <Table label="Answer records">
-        <thead><tr><th scope="col">Question</th><th scope="col">Status</th><th scope="col">Verdict</th><th scope="col">Recorded</th></tr></thead>
+        <thead><tr><th scope="col">Question</th><th scope="col">Status</th><th scope="col">Audit verdict</th><th scope="col">Recorded</th></tr></thead>
         <tbody>{filteredAnswers.map((record) => <tr key={record.answer_id}>
           <td className="wrap-cell"><a className="text-link" href={href("records", record.answer_id)}>{record.question}</a></td>
-          <td><Status value={record.status} /></td><td>{record.verdict ? <Status value={record.verdict} /> : "—"}</td>
+          <td><Status value={record.status} /></td><td>{record.verdict ? <Status value={record.verdict} /> : "–"}</td>
           <td>{dateTime(record.created_at)}</td>
         </tr>)}</tbody>
-      </Table> : answers.isSuccess && <Empty title="No matching answers" />)}
+      </Table> : answers.isSuccess && <Empty title={needle ? "No matching answers" : "No answers recorded"} icon={FileCheck2} />)}
       {tab === "evidence" && (evidenceRows.length ? <Table label="Evidence records">
-        <thead><tr><th scope="col">Measure</th><th scope="col" className="num">Value</th><th scope="col">Evidence ID</th><th scope="col">Runs</th></tr></thead>
+        <thead><tr><th scope="col">Figure</th><th scope="col" className="num">Value</th><th scope="col">Evidence ID</th><th scope="col">Runs</th></tr></thead>
         <tbody>{evidenceRows.map(({ row, record }, i) => <tr key={`${record.answer_id}-${row.evidence_id}-${i}`}>
-          <td className="wrap-cell"><Button tone="ghost" onClick={(event) => {
+          <td className="wrap-cell"><Button tone="ghost" className="cell-link" onClick={(event) => {
             preserveFocus(event.currentTarget); setSelected({ thread: record.thread_id, id: row.evidence_id });
           }}>{row.label}</Button></td><td className="num mono">{row.formatted}</td>
-          <td><code>{row.evidence_id}</code></td><td>{row.run_ids.join(", ")}</td>
+          <td><code>{row.evidence_id}</code></td><td className="wrap-cell"><RunRefs ids={row.run_ids} /></td>
         </tr>)}</tbody>
-      </Table> : answers.isSuccess && <Empty title="No matching evidence" />)}
+      </Table> : answers.isSuccess && <Empty title={needle ? "No matching evidence" : "No evidence recorded"} icon={Fingerprint} />)}
     </Panel>
     <ErrorMessage error={answer.error} />
-    {id && answer.isFetching && !selectedAnswer && <Waiting>Loading answer record…</Waiting>}
+    {id && answer.isPending && !answer.error && <Waiting>Loading answer record…</Waiting>}
     {selectedAnswer && <Panel className="padded stack">
       <div className="section-heading wrap"><div><div className="overline">Answer record</div><h2>{selectedAnswer.question}</h2></div>
         <div className="line">{selectedAnswer.verdict && <Status value={selectedAnswer.verdict} />}
@@ -77,7 +80,7 @@ export function Records({ id }: { id?: string }) {
 
 export function AuditScreen({ id }: { id?: string }) {
   const threads = useApiQuery(["threads"], (api) => api.threads());
-  const selected = id ?? threads.data?.find((thread) => thread.verdict)?.thread_id ?? threads.data?.[0]?.thread_id;
+  const selected = useHeld(id, threads.data?.find((thread) => thread.verdict)?.thread_id ?? threads.data?.[0]?.thread_id);
   const view = useApiQuery(["thread", selected], (api) => api.thread(selected!), { enabled: Boolean(selected) });
   const report = view.data?.audit ?? view.data?.answer?.audit;
   return <div className="page">
@@ -91,7 +94,9 @@ export function AuditScreen({ id }: { id?: string }) {
         {selected && <a className="text-link" href={href("ask", selected)}>Open thread</a>}
       </div>
       <ErrorMessage error={view.error ?? threads.error} />
-      {view.isFetching ? <Waiting /> : <AuditReportView report={report} draft={view.data?.draft?.markdown ?? view.data?.answer?.draft?.markdown} />}
+      {!selected && threads.isSuccess && <Empty title="No threads yet" icon={ShieldCheck}>Ask a question to get an audited answer.</Empty>}
+      {(selected ? view.isPending && !view.error : threads.isPending && !threads.error) && <Waiting>Loading the audit report…</Waiting>}
+      {view.data && <AuditReportView pending={isActive(view.data.summary.status)} report={report} draft={view.data.draft?.markdown ?? view.data.answer?.draft?.markdown} />}
     </Panel>
   </div>;
 }
