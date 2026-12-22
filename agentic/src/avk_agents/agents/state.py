@@ -91,6 +91,7 @@ class Scope(TypedDict, total=False):
     shock_family: str
     option: str
     read_only: bool
+    run_digests: dict[str, str]
     selection_digests: dict[str, str]  # product -> digest of the pair used without a selection
     period: list[str]  # opening and closing valuation dates (ISO)
     run_ids: dict[str, str]  # "<product>:<role>" -> run, e.g. "UNIT_LINKED:closing_valuation"

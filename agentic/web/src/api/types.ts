@@ -94,6 +94,7 @@ export type SelectionSource = "request" | "thread" | "question" | "clarified";
 export type RunSelection = {
   kind: "run_pair"; product: string; opening_run_id: string; closing_run_id: string;
   workspace_id?: string | null; measure?: string | null; basis?: string | null;
+  opening_fingerprint?: string | null; closing_fingerprint?: string | null;
 };
 export type SelectedRun = {
   run_id: string; run_type: RunType; valuation_date: string;

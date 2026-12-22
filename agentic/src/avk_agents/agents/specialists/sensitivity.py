@@ -44,13 +44,14 @@ async def base_template(work: Work, base_role: str = "base") -> str | None:
     templates: list[TemplateRef] = await work.engine("list_templates", product=work.product)
     run_id = work.role(base_role)
     for template in templates:
-        if template.source_run_id and template.source_run_id == run_id:
+        if (
+            run_id
+            and template.source_run_id == run_id
+            and template.run_type == "Valuation"
+            and not template.counterfactual_of
+        ):
             return template.template_id
-    valuations = sorted(
-        (t for t in templates if t.run_type == "Valuation" and t.counterfactual_of is None),
-        key=lambda t: t.valuation_date,
-    )
-    return valuations[-1].template_id if valuations else None
+    return None
 
 
 def _case(cases: list[str], shock: str, up: bool) -> str | None:

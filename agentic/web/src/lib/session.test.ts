@@ -22,9 +22,39 @@ it("isolates drafts by thread, identity and workspace", () => {
   expect(session.draft("one", "actuary", "next")).toBeUndefined();
   expect(session.draft("one", "reviewer", "first")).toBeUndefined();
   expect(session.draft("two", "actuary", "first")).toBeUndefined();
+  const close = session.openComposer("one", "actuary", "first");
   session.moveWorkspace("one", "two", "actuary");
-  expect(session.draft("one", "actuary", "first")).toBeUndefined();
-  expect(session.draft("two", "actuary", "first")).toEqual({ text: draft.text });
+  close();
+  expect(session.draft("one", "actuary", "first")).toEqual(draft);
+  expect(session.draft("two", "actuary", "first")).toBeUndefined();
+  expect(session.draft("two", "actuary", "first", "recovery")).toEqual({ text: draft.text });
+});
+
+it("recovers only the active question without overwriting destination drafts", () => {
+  const { session } = setup();
+  const active = { text: "Active question", choice: null };
+  session.saveDraft("one", "actuary", "first", active);
+  session.saveDraft("one", "actuary", "other", { text: "Other question" });
+  session.saveDraft("two", "actuary", "first", { text: "Destination question" });
+  const close = session.openComposer("one", "actuary", "first");
+  session.moveWorkspace("one", "two", "actuary");
+  close();
+  expect(session.draft("two", "actuary", "first", "recovery")).toEqual({ text: active.text });
+  expect(session.draft("two", "actuary", "other", "recovery")).toBeUndefined();
+  expect(session.draft("two", "reviewer", "first", "recovery")).toBeUndefined();
+  expect(session.draft("two", "actuary", "first")).toEqual({ text: "Destination question" });
+  expect(session.draft("two", "actuary", "other")).toBeUndefined();
+  expect(session.draft("one", "actuary", "first")).toEqual(active);
+  expect(session.draft("one", "actuary", "other")).toEqual({ text: "Other question" });
+});
+
+it("leaves all drafts in place when no composer is open", () => {
+  const { session } = setup();
+  session.saveDraft("one", "actuary", "first", { text: "Source draft" });
+  session.saveDraft("two", "actuary", "first", { text: "Destination draft" });
+  session.moveWorkspace("one", "two", "actuary");
+  expect(session.draft("two", "actuary", "first")).toEqual({ text: "Destination draft" });
+  expect(session.draft("one", "actuary", "first")).toEqual({ text: "Source draft" });
 });
 
 it("expires idle data and clears all console session data on sign-out", () => {

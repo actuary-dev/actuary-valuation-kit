@@ -11,7 +11,7 @@ import pytest
 from avk_agents.agents.context import NodeRun
 from avk_agents.agents.facts import from_result
 from avk_agents.agents.fixtures.world import AT, DATA, PRODUCT, DemoWorld, WorldGateway
-from avk_agents.agents.gateway import FakeGateway, FixtureCall
+from avk_agents.agents.gateway import FakeGateway, FixtureCall, ToolCallFailed
 from avk_agents.agents.models import ModelFactory
 from avk_agents.agents.runtime import AgentRuntime
 from avk_agents.agents.specialists.aoc import _templates, movement_attribute, movement_chain
@@ -127,14 +127,19 @@ def test_movement_sentence_uses_the_available_breakdown(
             response["contributions"] = []
         calls.append(FixtureCall(DATA, "attribute_movement", args, [response]))
     work = _work(tmp_path, FakeGateway(calls), opening, closing)
+    if case == "small_book":
+        with pytest.raises(ToolCallFailed, match="Attribution is unavailable"):
+            asyncio.run(movement_attribute(work))
+        assert not work.findings and not work.run.runtime.ledger.items("movement")
+        assert not work.run.update().get("audit_facts")
+        return
     asyncio.run(movement_attribute(work))
     findings = [finding for finding in work.findings if finding.kind == "movement"]
     assert len(findings) == 2
     sentence = findings[-1].statement
     assert fragment in sentence
-    if case != "small_book":
-        assert "largest contribution" in sentence
-    if case in {"listed", "unlisted", "suppressed", "small_book"}:
+    assert "largest contribution" in sentence
+    if case in {"listed", "unlisted", "suppressed"}:
         assert "reconcile to the movement" in sentence and "unresolved" not in sentence
     if case == "old":
         assert "unresolved" not in sentence and "reconcile to the movement" not in sentence
@@ -142,16 +147,11 @@ def test_movement_sentence_uses_the_available_breakdown(
         assert ph(remainder) in sentence and remainder.evidence_id in findings[-1].evidence_ids
     if case == "gap":
         assert any(f.kind == "caveat" and "tolerance" in f.statement for f in work.findings)
-    if case in {"unlisted", "suppressed", "small_book"}:
+    if case in {"unlisted", "suppressed"}:
         item = other_amount if case == "unlisted" else small_amount
         facts = work.run.update()["audit_facts"]
-        if case == "small_book":
-            assert item.evidence_id in facts["grouped_evidence_ids"]
-            assert item.evidence_id not in facts["cell_sizes"]
-            assert item.evidence_id not in findings[-1].evidence_ids
-        else:
-            assert item.evidence_id in findings[-1].evidence_ids and ph(item) in sentence
-            assert facts["cell_sizes"][item.evidence_id] == (10 if case == "unlisted" else 12)
+        assert item.evidence_id in findings[-1].evidence_ids and ph(item) in sentence
+        assert facts["cell_sizes"][item.evidence_id] == (10 if case == "unlisted" else 12)
 
 
 def test_demo_world_reports_omitted_groups_at_the_default_limit() -> None:

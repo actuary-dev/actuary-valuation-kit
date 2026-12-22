@@ -1,13 +1,33 @@
-import { readFileSync } from "node:fs";
-import { expect, it } from "vitest";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { build } from "vite";
+import { expect, it, vi } from "vitest";
 import { sampleMode } from "../../vite.config";
 
-it("includes the sample backend only when selected at build time", () => {
+it("selects sample mode at build time", () => {
   expect(sampleMode("production", undefined)).toBe(false);
   expect(sampleMode("development", "0")).toBe(false);
   expect(sampleMode("development", "1")).toBe(true);
   expect(sampleMode("showcase", undefined)).toBe(true);
-  const provider = readFileSync(new URL("./provider.tsx", import.meta.url), "utf8");
-  expect(provider).toMatch(/if \(__AVK_SAMPLE__\) \{[\s\S]*?import\("@\/mocks\/backend"\)/);
-  expect(provider.match(/@\/mocks\/backend/g)).toHaveLength(1);
 });
+
+it("excludes the sample backend from the production bundle", async () => {
+  const parent = tmpdir();
+  const outDir = mkdtempSync(join(parent, "avk-live-bundle-"));
+  const checker = fileURLToPath(new URL("../../scripts/check_live_bundle.mjs", import.meta.url));
+  vi.stubEnv("VITE_MOCK", "0");
+  try {
+    await build({
+      mode: "production", configLoader: "runner", logLevel: "silent",
+      build: { outDir, emptyOutDir: false },
+    });
+    expect(execFileSync(process.execPath, [checker, outDir], { encoding: "utf8" }))
+      .toContain("No recorded sample content found.");
+  } finally {
+    vi.unstubAllEnvs();
+    if (outDir.startsWith(join(parent, "avk-live-bundle-"))) rmSync(outDir, { recursive: true, force: true });
+  }
+}, 60_000);

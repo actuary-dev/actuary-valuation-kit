@@ -51,6 +51,8 @@ def attribute(
     min_cell: int,
 ) -> Movement:
     """Reconcile both books before performing an outer join on unique policy numbers."""
+    if min(before.height, after.height) < min_cell:
+        raise ValueError("Attribution is unavailable")
     total = delta(aggregate_a, aggregate_b)
     for frame, aggregate in ((before, aggregate_a), (after, aggregate_b)):
         if frame[POLICY].null_count() or frame[POLICY].n_unique() != frame.height:
@@ -90,8 +92,7 @@ def attribute(
     cells = []
     omitted = []
     other_policies = 0
-    # A book below the threshold has only its whole-book subtotal.
-    suppressed = math.fsum(other) if other and len(other) < min_cell else None
+    suppressed: float | None = None
     for index, driver in enumerate(ranked.drivers if ranked else ()):
         key, status = keys[int(driver.name)]
         policies = len(public[(key, status)])

@@ -505,6 +505,7 @@ class ActuarialDataService:
         measure: Measure,
         dimension: str,
         step: int,
+        min_cell: int,
     ) -> tuple[pl.DataFrame, list[InputDigest]]:
         names = _DIMENSIONS.get(dimension.lower())
         if not names:
@@ -525,6 +526,8 @@ class ActuarialDataService:
             raise Rejected("capability", "Attribution needs a single-scenario run")
         if "Projection_Step" in frame.columns:
             frame = frame.filter(pl.col("Projection_Step").cast(pl.Int64) == step)
+        if frame[movement.POLICY].drop_nulls().n_unique() < min_cell:
+            raise Rejected("guardrail", "Attribution is unavailable")
         columns = {c.lower(): c for c in frame.columns}
         dim = next((columns[k] for k in names if k in columns), None)
         sources = [source]
@@ -589,7 +592,10 @@ class ActuarialDataService:
         min_cell: int = 10,
     ) -> AttributionResult | ToolError:
         """Attribute a same-step aggregate movement after reconciling both seriatim books."""
-        a, b = self._run(run_a), self._run(run_b)
+        try:
+            a, b = self._run(run_a), self._run(run_b)
+        except Rejected:
+            raise KeyError("Unknown run") from None
         if top_n < 1 or min_cell < 10:
             raise Rejected(
                 "guardrail", "Request at least one contribution and at least ten policies per cell"
@@ -611,6 +617,8 @@ class ActuarialDataService:
         )
         if step is None:
             raise Rejected("capability", "The seriatim step is unavailable")
+        left, sources_a = self._policy_rows(a, product, definition, dimension, step, min_cell)
+        right, sources_b = self._policy_rows(b, product, definition, dimension, step, min_cell)
         (aggregate_a,), (aggregate_b,) = (
             self._read(a, measure, step=step),
             self._read(b, measure, step=step),
@@ -622,8 +630,6 @@ class ActuarialDataService:
             self.cache,
             tool="attribute_movement",
         )
-        left, sources_a = self._policy_rows(a, product, definition, dimension, step)
-        right, sources_b = self._policy_rows(b, product, definition, dimension, step)
         if aggregate_a.value is None or aggregate_b.value is None:
             raise Rejected("capability", "No aggregate amount was reported at the seriatim step")
         result = movement.attribute(

@@ -4,7 +4,7 @@ import json
 from uuid import uuid4
 
 from avk_agents.agents.gateway import ToolCallFailed, ToolGateway, validate
-from avk_agents.agents.selection import RUN_ID, bind, invalid_pair, official_ids
+from avk_agents.agents.selection import RUN_ID, bind, identity, invalid_pair, official_ids
 from avk_agents.agents.tools import ENGINE
 from avk_agents.config import Settings
 from avk_agents.schemas.provenance import RunRef, canonical_json, sha256_hex
@@ -66,7 +66,7 @@ async def resolve_selection(
     gateway: ToolGateway,
     workspace: str,
 ) -> BoundSelection | None:
-    """A supplied selection replaces the stored pair. An inherited pair must still verify."""
+    """Check caller expectations and preserve identities when a pair is resubmitted."""
     inherited = previous if request.selection is None else None
     selection = inherited.selection if inherited else request.selection
     ids = list(dict.fromkeys(RUN_ID.findall(request.question.lower())))
@@ -112,6 +112,19 @@ async def resolve_selection(
                 raise SelectionError(409, RESELECT) from None
             raise SelectionError(404, "Run not found.") from None
     a, b = refs
+    same_pair = previous and [a.run_id, b.run_id] == [
+        previous.opening.run_id,
+        previous.closing.run_id,
+    ]
+    for current, expected, stored in (
+        (a, selection.opening_fingerprint, previous.opening if previous else None),
+        (b, selection.closing_fingerprint, previous.closing if previous else None),
+    ):
+        if expected is not None:
+            if identity(current).fingerprint != expected:
+                raise SelectionError(409, RESELECT)
+        elif same_pair and identity(current) != stored:
+            raise SelectionError(409, RESELECT)
     problem = invalid_pair(selection, a, b, officials)
     if problem:
         if inherited:

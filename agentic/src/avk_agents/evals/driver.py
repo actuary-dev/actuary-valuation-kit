@@ -346,7 +346,7 @@ class Session:
         for _ in range(MAX_DECISIONS):
             if summary.status != "awaiting_human":
                 break
-            pending = (await manager.view(thread_id)).pending
+            pending = (await manager.view(thread_id, "reviewer")).pending
             if not pending:
                 break
             card = pending[0]
@@ -363,7 +363,7 @@ class Session:
             target=self.target,
             view=view,
             state=state,
-            events=manager.events(thread_id),
+            events=manager.wiring.ledger.events(thread_id),
             calls=tuple(self.gateway.calls[first_call:]),
             cards=tuple(cards),
             seconds=seconds,

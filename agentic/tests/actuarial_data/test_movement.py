@@ -97,7 +97,12 @@ def test_reconciled_books_can_have_a_movement_gap(gap: float, closes: bool) -> N
     before = _frame(["a"], ["A"], [100_000.0])
     after = _frame(["a"], ["A"], [100_010.0])
     aggregate_b = 100_010.0 + gap
+    with pytest.raises(ValueError, match="Attribution is unavailable"):
+        attribute(before, after, 100_000.0, aggregate_b, top_n=2, min_cell=2)
     for top_n, min_cell in [(1, 1), (2, 2)]:
+        if min_cell == 2:
+            before = _frame(["a", "b"], ["A", "A"], [100_000.0, 0.0])
+            after = _frame(["a", "b"], ["A", "A"], [100_010.0, 0.0])
         result = attribute(before, after, 100_000.0, aggregate_b, top_n=top_n, min_cell=min_cell)
         assert result.reconciles and result.closes is closes
         assert result.unexplained == math.fsum([aggregate_b - 100_000.0, -10.0])
@@ -119,15 +124,12 @@ def test_small_group_is_merged_before_ranking_even_when_named_other() -> None:
     assert full.suppressed is None and full.unexplained == short.unexplained == 0.0
 
 
-def test_undersized_book_has_only_a_whole_book_suppressed_amount() -> None:
+def test_undersized_book_discloses_nothing_at_any_limit() -> None:
     before = _frame(["a", "b"], ["A", "B"], [0.0, 0.0])
     after = _frame(["a", "b"], ["A", "B"], [2.0, 3.0])
-    short = attribute(before, after, 0.0, 5.0, top_n=1, min_cell=3)
-    full = attribute(before, after, 0.0, 5.0, top_n=3, min_cell=3)
-    assert short == full
-    assert full.cells == () and full.other_attributable is None
-    assert full.suppressed == 5.0 and full.suppressed_policies is None
-    assert full.unexplained == 0.0 and full.closes
+    for limit in (1, 3):
+        with pytest.raises(ValueError, match="Attribution is unavailable"):
+            attribute(before, after, 0.0, 5.0, top_n=limit, min_cell=3)
 
 
 def test_seeded_books_reconcile_without_disclosing_small_cells() -> None:
@@ -146,6 +148,10 @@ def test_seeded_books_reconcile_without_disclosing_small_cells() -> None:
             total = math.fsum(amounts)
             after = _frame(ids, groups, amounts)
             for top_n in range(1, len(sizes) + 2):
+                if len(ids) < min_cell:
+                    with pytest.raises(ValueError, match="Attribution is unavailable"):
+                        attribute(before, after, 0.0, total, top_n=top_n, min_cell=min_cell)
+                    continue
                 result = attribute(before, after, 0.0, total, top_n=top_n, min_cell=min_cell)
                 published = [c.movement for c in result.cells]
                 published += [
@@ -166,7 +172,7 @@ def test_seeded_books_reconcile_without_disclosing_small_cells() -> None:
         for signature, size in zip(signatures, sizes, strict=True):
             atoms[tuple(signature)] = atoms.get(tuple(signature), 0) + size
         if sum(sizes) < min_cell:
-            assert len(atoms) == 1  # Only the already public whole book.
+            assert len(atoms) == 1
         else:
             assert all(n >= min_cell for n in atoms.values())
 
@@ -208,6 +214,15 @@ def test_service_caches_and_replays_movement_breakdown(tmp_path: Path) -> None:
         for folder in folders
     ]
     args = (a, b, "ul.total_reserve", "portfolio")
+    from avk_agents.schemas.tools import ToolError
+
+    hidden = ActuarialDataService(settings, Principal(user_id="hidden", products=()))
+    denied = hidden.attribute_movement(*args)
+    missing = hidden.attribute_movement("run_" + "0" * 16, b, "ul.total_reserve", "portfolio")
+    assert isinstance(denied, ToolError) and denied == missing
+    refused = service.attribute_movement(*args, min_cell=34)
+    assert isinstance(refused, ToolError) and refused.code == "guardrail"
+    assert refused.message == "Attribution is unavailable"
     result = service.attribute_movement(*args, top_n=1)
     assert isinstance(result, AttributionResult), result
     assert result.closes and result.unexplained.value == 0.0
@@ -225,3 +240,15 @@ def test_service_caches_and_replays_movement_breakdown(tmp_path: Path) -> None:
         assert item.provenance.arguments and item.provenance.arguments["output"] == output
         assert restarted.get_evidence(item.evidence_id) == item
         assert getattr(replay, output) == item
+
+
+def test_undersized_book_rejected() -> None:
+    with pytest.raises(ValueError, match="Attribution is unavailable"):
+        attribute(
+            _frame(["a"], ["A"], [0.0]),
+            _frame(["a"], ["A"], [123.0]),
+            0,
+            123,
+            top_n=10,
+            min_cell=10,
+        )

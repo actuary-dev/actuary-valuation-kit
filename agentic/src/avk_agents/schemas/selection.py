@@ -16,6 +16,8 @@ class RunSelection(Frozen):
     workspace_id: str | None = None
     measure: str | None = None
     basis: str | None = None
+    opening_fingerprint: Sha256 | None = None
+    closing_fingerprint: Sha256 | None = None
 
 
 class BoundRun(Frozen):

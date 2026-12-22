@@ -3,7 +3,7 @@ import type { AnswerSelection, BoundSelection, EngineRun, RunSelection } from "@
 export type PairChoice = {
   product: string; opening: string; closing: string; measure?: string; basis?: string;
 };
-type Valuation = Pick<EngineRun, "run_id" | "valuation_date">;
+type Valuation = Pick<EngineRun, "run_id" | "valuation_date"> & { fingerprint?: string };
 type Pair = {
   product: string; opening?: Valuation; closing?: Valuation;
   measure?: string | null; basis?: string | null; workspace?: string | null;
@@ -34,7 +34,9 @@ export function selectionPayload(pair: Pair, workspace?: string): RunSelection |
       (pair.workspace && workspace && pair.workspace !== workspace)) return;
   return { kind: "run_pair", product, opening_run_id: opening.run_id, closing_run_id: closing.run_id,
     ...(workspace ? { workspace_id: workspace } : {}), ...(measure ? { measure } : {}),
-    ...(basis ? { basis } : {}) };
+    ...(basis ? { basis } : {}),
+    ...(opening.fingerprint ? { opening_fingerprint: opening.fingerprint } : {}),
+    ...(closing.fingerprint ? { closing_fingerprint: closing.fingerprint } : {}) };
 }
 
 export function figureChoice(ids: string[], valuations: EngineRun[], product: string | undefined,

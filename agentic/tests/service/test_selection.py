@@ -15,7 +15,7 @@ from avk_agents.service.app import create_app
 from avk_agents.service.wiring import StaticGateway
 from tests.agents import support
 from tests.agents.test_selection import CLOSE, NEW, OPEN, QUESTION, Book
-from tests.service.test_app import app_for, decide_all, settings_for, settle
+from tests.service.test_app import REVIEWER, app_for, decide_all, settings_for, settle
 
 
 def pair(a: str = OPEN, b: str = CLOSE, **options: str) -> dict[str, str]:
@@ -265,3 +265,153 @@ def test_changed_selection_before_release_withholds_figures(tmp_path: Path) -> N
         assert final["summary"]["status"] == "insufficient_evidence"
         assert not final["answer"]["appendix"]
         assert "What is known" not in final["answer"]["markdown"]
+
+
+def test_revoked_thread(tmp_path: Path) -> None:
+    world = Book()
+    with TestClient(app_for(tmp_path, world)) as client:
+        view = turn(client, selection=pair())
+        key = view["summary"]["thread_id"]
+        eid = view["evidence"][0]["evidence_id"]
+        del world.runs[OPEN]
+        url = f"/api/threads/{key}"
+        hidden = client.get(url).json()
+        assert not hidden["evidence"] and not hidden["findings"] and not hidden["draft"]
+        assert not hidden["answer"]
+        assert hidden["reason"] and hidden["summary"]["question"] == QUESTION
+        assert eid not in client.get(url + "/events").text
+        assert eid not in client.get(url + "/events", headers={"accept": "text/event-stream"}).text
+        assert client.get("/api/answers/" + view["answer"]["answer_id"]).status_code == 404
+        assert client.get("/api/answers").json() == []
+        assert client.get(f"/api/evidence/{eid}?thread_id={key}").status_code == 404
+
+
+@pytest.mark.parametrize("explicit", [True, False])
+def test_resubmitted_pair(tmp_path: Path, explicit: bool) -> None:
+    world = Book()
+    with TestClient(app_for(tmp_path, world)) as client:
+        view = turn(client, selection=pair())
+        original = world.runs[OPEN]
+        world.runs[OPEN] = replace(
+            original, ref=original.ref.model_copy(update={"config_sha256": "e" * 64})
+        )
+        fields = (
+            {"selection": pair(opening_fingerprint=view["selection"]["opening"]["fingerprint"])}
+            if explicit
+            else {"thread_id": view["summary"]["thread_id"], "selection": pair()}
+        )
+        response = client.post("/api/threads", json={"question": QUESTION, **fields})
+        assert response.status_code == 409 and "select the runs again" in response.text
+
+
+def test_pending_release_hides_evidence(tmp_path: Path) -> None:
+    app = app_for(tmp_path, Book())
+    with TestClient(app) as client:
+        key = client.post(
+            "/api/threads", json={"question": QUESTION, "selection": pair(), "tags": ["external"]}
+        ).json()["thread_id"]
+        view = settle(client, key)
+        assert view["pending"][0]["kind"] == "release_answer"
+        eid = next(iter(app.state.wiring.ledger.items(key)))
+        assert eid not in str(view) and not view["evidence"]
+        assert eid not in client.get(f"/api/threads/{key}/events").text
+        assert client.get(f"/api/evidence/{eid}?thread_id={key}").status_code == 404
+        assert decide_all(client, key, view)["evidence"]
+
+
+def test_selected_capital_fingerprint_checked_at_release(tmp_path: Path) -> None:
+    world = Book()
+    with TestClient(app_for(tmp_path, world)) as client:
+        key = client.post(
+            "/api/threads", json={"question": support.Q2, "selection": pair(), "tags": ["external"]}
+        ).json()["thread_id"]
+        view = settle(client, key)
+        assert view["pending"][0]["kind"] == "release_answer"
+        cap = run_id("capital-closing")
+        original = world.runs[cap]
+        world.runs[cap] = replace(
+            original, ref=original.ref.model_copy(update={"engine_build": "e" * 64})
+        )
+        final = decide_all(client, key, view)
+        assert final["summary"]["status"] == "insufficient_evidence"
+        assert not final["evidence"] and not final["answer"]["appendix"]
+        assert cap not in str(final)
+
+
+def test_a_reviewer_sees_what_they_are_asked_to_release(tmp_path: Path) -> None:
+    world = Book()
+    app = app_for(tmp_path, world)
+    with TestClient(app) as client:
+        key = client.post(
+            "/api/threads", json={"question": QUESTION, "selection": pair(), "tags": ["external"]}
+        ).json()["thread_id"]
+        settle(client, key)
+        url = f"/api/threads/{key}"
+        view = client.get(url, headers=REVIEWER).json()
+        eid = view["evidence"][0]["evidence_id"]
+        assert view["draft"] and view["pending"][0]["payload"]["draft"] == view["draft"]
+        (card,) = client.get("/api/interrupts", headers=REVIEWER).json()
+        assert card["payload"]["audit"]["verdict"] in ("pass", "qualified")
+        assert client.get(f"/api/evidence/{eid}?thread_id={key}", headers=REVIEWER).is_success
+        # The person who asked waits for the release, but still sees the work so far.
+        waiting = client.get(url).json()
+        assert not waiting["draft"] and "draft" not in waiting["pending"][0]["payload"]
+        assert waiting["plan"] and waiting["scope"]["run_ids"]
+        # A run that changed during the review withholds the draft from the reviewer too.
+        original = world.runs[OPEN]
+        world.runs[OPEN] = replace(
+            original, ref=original.ref.model_copy(update={"spec_sha256": "f" * 64})
+        )
+        changed = client.get(url, headers=REVIEWER).json()
+        assert not changed["draft"] and "draft" not in changed["pending"][0]["payload"]
+
+
+def test_progress_is_reported_before_the_figures_are_released(tmp_path: Path) -> None:
+    with TestClient(app_for(tmp_path, Book())) as client:
+        key = client.post(
+            "/api/threads", json={"question": QUESTION, "selection": pair(), "tags": ["external"]}
+        ).json()["thread_id"]
+        settle(client, key)
+        events = client.get(f"/api/threads/{key}/events").json()
+        assert events[0]["message"] == "Question received"
+        started = [e for e in events if e["kind"] == "node_started"]
+        assert started and all(e["payload"]["task_id"] and e["payload"]["agent"] for e in started)
+        shown = {name for e in events for name in e["payload"]}
+        assert not shown & {"arguments", "evidence_ids", "draft", "audit", "finding", "scope"}
+
+
+def test_earlier_answers_stay_readable_until_a_run_they_cite_is_revoked(tmp_path: Path) -> None:
+    world = Book()
+    with TestClient(app_for(tmp_path, world)) as client:
+        first = turn(client, selection=pair())
+        key = first["summary"]["thread_id"]
+        second = turn(client, thread_id=key, selection=pair(CLOSE, NEW))
+        ids = [v["answer"]["answer_id"] for v in (first, second)]
+        assert ids[0] != ids[1]
+        assert {a["answer_id"] for a in client.get("/api/answers").json()} == set(ids)
+        evidence = f"/api/evidence/{first['answer']['evidence_ids'][0]}?thread_id={key}"
+        assert client.get(evidence).is_success
+        del world.runs[OPEN]
+        assert [a["answer_id"] for a in client.get("/api/answers").json()] == [ids[1]]
+        assert client.get(f"/api/answers/{ids[0]}").status_code == 404
+        assert client.get(evidence).status_code == 404
+        assert client.get(f"/api/threads/{key}").json()["answer"]["answer_id"] == ids[1]
+
+
+def test_an_answer_without_its_thread_state_needs_only_access(tmp_path: Path) -> None:
+    """A copied workspace holds the released answers but not the graph's checkpoints."""
+    world = Book()
+    app = app_for(tmp_path, world)
+    with TestClient(app) as client:
+        view = turn(client, selection=pair())
+        key = view["summary"]["thread_id"]
+        events = client.get(f"/api/threads/{key}/events").json()
+        threads = app.state.threads
+
+        async def no_state(record: ThreadRecord) -> None:
+            return None
+
+        threads._snapshot, threads._leases = no_state, True
+        assert client.get(f"/api/threads/{key}").json()["answer"] == view["answer"]
+        assert client.get(f"/api/threads/{key}/events").json() == events
+        threads._leases = False
