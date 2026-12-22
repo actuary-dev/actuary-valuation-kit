@@ -17,6 +17,7 @@ Every record is JSON with sorted keys; unknown keys are rejected on reading.
 | `engine_version` | yes | `{"type": "string"}` |
 | `run_file` | yes | `{"description": "Absolute local path of the run file. Private.", "type": "string"}` |
 | `run_file_sha256` | yes | `{"type": "string"}` |
+| `frozen_sha256` | no | `{"anyOf": [{"type": "string"}, {"type": "null"}], "default": null}` |
 | `root` | no | `{"anyOf": [{"type": "string"}, {"type": "null"}], "default": null, "description": "Base folder passed as 'root', if any. Private."}` |
 | `snapshot` | no | `{"anyOf": [{"type": "string"}, {"type": "null"}], "default": null, "description": "Custodian snapshot folder to fill after a successful run. Private."}` |
 | `replay_of` | no | `{"anyOf": [{"type": "string"}, {"type": "null"}], "default": null, "description": "The job ID this job replays."}` |
@@ -37,6 +38,7 @@ Every record is JSON with sorted keys; unknown keys are rejected on reading.
 | `host` | yes | `{"type": "string"}` |
 | `claimed_at` | yes | `{"format": "date-time", "type": "string"}` |
 | `token` | yes | `{"description": "Random token distinguishing this claim.", "type": "string"}` |
+| `queue_reservation` | no | `{"anyOf": [{"type": "integer"}, {"type": "null"}], "default": null}` |
 
 ## `jobs/<job_id>/attempts/<attempt_id>/abandoned.json`
 
@@ -209,6 +211,32 @@ Including the nested definitions shared by the outcome and the snapshot index:
         "name": {
           "title": "Name",
           "type": "string"
+        },
+        "nans": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Count of floating-point NaNs.",
+          "title": "Nans"
+        },
+        "nulls": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Count of null values.",
+          "title": "Nulls"
         },
         "type": {
           "description": "Arrow type of the typed result column.",

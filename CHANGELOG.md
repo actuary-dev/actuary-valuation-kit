@@ -2,6 +2,44 @@
 
 ## Unreleased
 
+- Input checks now return typed findings: a stable code, the affected rows,
+  the accepted values and what to change, the same for CSV and Parquet at any
+  batch size. The check covers every product and the technical-provisions
+  settings before projection. Credit life refuses unknown or blank gender and
+  smoker labels, fractional ages and moratorium months, and amounts such as
+  `1,5`; a blank `Mode`, `Interest Accrue` or loading flag takes its default
+  with a warning. Unit-linked and participating books refuse an unknown
+  distribution channel in the check. Savings refuses fractional ages. Blank
+  policy numbers and ambiguous digit grouping are refused in every product.
+  `avk.api.diagnose` returns the findings and `finding_rules` explains the codes.
+
+- Add `avk contributions`, `avk shock-scope`, `avk movement` (term) and
+  `avk convergence`, with matching functions in `avk.api`. They tie a headline
+  to its policies, show how much of the book a shock reaches, explain the change
+  between two valuations and give the sampling precision of a multi-path run.
+
+- Run a monthly schedule from frozen deliveries, queue jobs by lane, build the
+  kernels one run file needs, and estimate a run from recorded runs. Each kernel
+  compiles once, and `pytest -n` runs tests in parallel.
+
+- Studio checks, approves, runs, reruns and launches one frozen scope. Every run
+  records the scope and its digest before projecting. `Scope_Digest` in a run
+  file makes the run refuse to project if anything it values has changed.
+
+- Import policy extracts from CSV, Excel or Parquet: matched columns with
+  reasons, reconciled totals, rejected rows with reasons, and a matching you can
+  reuse (`avk import`, Studio **Import policies**). Review packs for finished
+  runs can be verified offline, rebuilt and compared with an earlier pack, and
+  carry correction requests (`avk pack`, Studio **Review pack**). An offline
+  Windows package installs per user, upgrades, goes back and removes itself. It
+  is not signed.
+
+- Agent layer: questions are bound to the valuation runs you select, and the
+  pair is checked again before an answer is released. The movement drill-down
+  reports groups outside the list, suppressed groups and the unresolved amount
+  separately. The live console no longer falls back to sample data when the
+  service is slow or unreachable.
+
 - Studio's **Compare** screen first shows what the two runs share: run type,
   valuation date, horizon, AVK version, compiled formulas, input contents by
   digest, economic paths and currency. Differences that a reviewer must accept
