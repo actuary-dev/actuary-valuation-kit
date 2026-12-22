@@ -5,7 +5,7 @@ import re
 import shutil
 import zipfile
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import numpy as np
@@ -15,7 +15,19 @@ from avk.cli import main
 from avk.demo.generate import generate
 from avk.replication import capture, replicate, verify_excel, write_workbook
 from avk.replication.capture import MAX_POLICIES, Capture
-from avk.replication.workbook import SCALES, SCALES_HEAD, WorkbookError, plan_workbook
+from avk.replication.evaluate import Workbook
+from avk.replication.labels import component_label, number_kind, readable
+from avk.replication.workbook import (
+    ANNUAL_HEAD,
+    HEAD,
+    SCALES,
+    SCALES_HEAD,
+    WorkbookError,
+    annual_measures,
+    col_name,
+    plan_workbook,
+    projection_date,
+)
 from avk.runtime.errors import ConfigError
 
 FIXED = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
@@ -78,9 +90,10 @@ def test_layout_names_and_selector(term: Capture, tmp_path: Path) -> None:
     result = write_workbook(term, tmp_path / "term.xlsx", command="avk replicate ...")
     path = result.path
     sheets = _sheets(path)
-    assert sheets[:8] == [
+    assert sheets[:9] == [
         "ReadMe",
         "Control",
+        "Annual",
         "Checks",
         "Policy",
         "Testbed",
@@ -88,7 +101,7 @@ def test_layout_names_and_selector(term: Capture, tmp_path: Path) -> None:
         "Parameters",
         "Monthly",
     ]
-    for group in ("shared", "reserving", "be"):
+    for group in ("Shared", "Reserving", "Best estimate"):
         assert {f"Proj {group}", f"AVK {group}", f"Ref {group}"} <= set(sheets)
     assert sheets[-2:] == ["Definitions", "Constants"]
     workbook = _xml(path, "xl/workbook.xml")
@@ -100,11 +113,11 @@ def test_layout_names_and_selector(term: Capture, tmp_path: Path) -> None:
     assert "<dataValidation" in control and "'Testbed'!$A$6:$A$8" in control
     assert result.formulas > len(term.columns) * term.months
     assert result.reference_mode == "all"
-    projection = _sheet_xml(path, "Proj be")
-    # Every month of every column is a formula (row 9 onwards).
+    projection = _sheet_xml(path, "Proj Best estimate")
+    # Every month of every column is a formula, below the header rows.
     cells = re.findall(r'<c r="([A-Z]+)(\d+)"[^>]*><f>', projection)
-    rows = {int(row) for _, row in cells if int(row) >= 9}
-    assert rows == set(range(9, 9 + term.months))
+    rows = {int(row) for _, row in cells if int(row) > HEAD}
+    assert rows == set(range(HEAD + 1, HEAD + 1 + term.months))
     readme = _sheet_xml(path, "ReadMe")
     assert term.kernel.identity in readme
     assert "avk replicate ..." in readme
@@ -237,3 +250,47 @@ def test_real_excel_reproduces_every_column(term_book: Path, tmp_path: Path) -> 
     assert done.verification.ok, done.verification.to_markdown()
     again = verify_excel(done.path)
     assert [r.policy for r in again.results] == list(done.capture.policies)
+
+
+def test_readable_names_and_number_kinds() -> None:
+    assert readable("reins_premiums") == "Reinsurance premiums"
+    assert readable("bel_pp") == "Best estimate liability per policy"
+    assert readable("liability_if") == "Liability in force"
+    assert readable("as_close") == "Asset share close"
+    assert readable("Sum_Assured") == "Sum assured"
+    assert component_label("TermDecrementRates") == "Term decrement rates"
+    assert number_kind("mortality_rate", 0.02, False) == "rate"
+    assert number_kind("lives_end", 1.0, False) == "factor"
+    assert number_kind("policy_month", 372.0, True) == "whole"
+    assert number_kind("sum_assured", 80_000.0, True) == "money"
+    assert number_kind("premiums", 448.77, False) == "money"
+    assert number_kind("always_zero", 0.0, True) == "factor"
+
+
+def test_projection_dates_keep_month_ends() -> None:
+    assert projection_date(date(2025, 12, 31), 2) == date(2026, 2, 28)
+    assert projection_date(date(2026, 2, 28), 1) == date(2026, 3, 31)
+    assert projection_date(date(2026, 1, 15), 13) == date(2027, 2, 15)
+    assert projection_date(date(2026, 1, 30), 1) == date(2026, 2, 28)
+
+
+def test_annual_summary_totals_the_monthly_projection(term: Capture, tmp_path: Path) -> None:
+    """Every flow a month projects is in exactly one year, and stocks are read at year end."""
+    path = write_workbook(term, tmp_path / "annual.xlsx").path
+    measures = annual_measures(term)
+    assert [measure.group for measure in measures].count("flow") >= 3
+    assert {"lives", "liability"} <= {measure.group for measure in measures}
+    book = Workbook.load(path)
+    years = -(-(term.months - 1) // 12)
+    number = term.policies[1]
+    book.set("Control", "B4", number)
+    grid = term.policy_grid([measure.key for measure in measures], 1)
+    last = col_name(len(measures) + 1)
+    area = f"C{ANNUAL_HEAD + 1}:{last}{ANNUAL_HEAD + 1 + years}"
+    shown = np.array(book.get_area("Annual", area), dtype=float)
+    for j, measure in enumerate(measures):
+        if measure.group == "flow":
+            assert shown[:, j].sum() == pytest.approx(grid[j].sum(), rel=1e-9, abs=1e-9)
+        else:
+            ends = [min(12 * year, term.months - 1) for year in range(years + 1)]
+            assert shown[:, j] == pytest.approx(grid[j][ends], rel=1e-9, abs=1e-9)

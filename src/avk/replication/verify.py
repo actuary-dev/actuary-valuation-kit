@@ -23,8 +23,12 @@ import numpy.typing as npt
 from avk.model.ir import Col, walk
 from avk.replication.capture import Capture, Key
 from avk.replication.workbook import (
+    BASIS_COL,
     CHECK_HEAD,
+    ERROR_COL,
+    FIRST_MONTH_COL,
     HEAD,
+    NAME_COL,
     REL_TOL,
     SCALE_TOL,
     STATUS_COL,
@@ -244,13 +248,15 @@ try {
     $control.Range('__SELECTOR__').Value2 = $p
     $xl.Calculate()
     $lines.Add("P`t$p`t$($checks.Range('__OVERALL__').Text)")
-    $vals = $checks.Range("A__FIRST__:H$last").Value2
+    $vals = $checks.Range("A__FIRST__:__LAST__$last").Value2
     for ($i = 1; $i -le $vals.GetLength(0); $i++) {
-      if (-not $vals[$i,7]) { continue }
-      $e = $vals[$i,6]
+      if (-not $vals[$i,__STATUS__]) { continue }
+      $e = $vals[$i,__ERROR__]
+      $name = $vals[$i,__NAME__]
+      if (-not $name) { $name = $vals[$i,1] }
       $invariant = [Globalization.CultureInfo]::InvariantCulture
       if ($e -is [double]) { $e = $e.ToString('R', $invariant) }
-      $lines.Add("C`t$p`t$($vals[$i,1])`t$($vals[$i,3])`t$e`t$($vals[$i,7])`t$($vals[$i,8])")
+      $lines.Add("C`t$p`t$name`t$($vals[$i,__BASIS__])`t$e`t$($vals[$i,__STATUS__])`t$($vals[$i,__MONTH__])")
     }
   }
   [IO.File]::WriteAllLines($Out, $lines)
@@ -276,6 +282,12 @@ def excel_script() -> str:
         .replace("__SELECTOR__", SELECTOR[1])
         .replace("__OVERALL__", OVERALL[1])
         .replace("__FIRST__", str(CHECK_HEAD + 1))
+        .replace("__LAST__", col_name(FIRST_MONTH_COL))
+        .replace("__NAME__", str(NAME_COL + 1))
+        .replace("__BASIS__", str(BASIS_COL + 1))
+        .replace("__ERROR__", str(ERROR_COL + 1))
+        .replace("__STATUS__", str(STATUS_COL + 1))
+        .replace("__MONTH__", str(FIRST_MONTH_COL + 1))
     )
 
 

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Excel replica workbooks are redesigned. Control now shows the verdict, the
+  headline results beside AVK's and charts of the selected policy. A new Annual
+  sheet sums its cash flows by projection year. Columns carry a readable name
+  above AVK's, months carry their dates, and rates, factors, survivors and money
+  each have their own number format. Projection sheets are named for their basis
+  (`Proj Best estimate`). The selector stays at `Control!B4`; the header is one
+  row taller, so projections start on row 10, and the overall verdict moves from
+  `Checks!G5` to `Checks!H5`. No calculated value changes.
+
 - Studio's **Compare** screen first shows what the two runs share: run type,
   valuation date, horizon, AVK version, compiled formulas, input contents by
   digest, economic paths and currency. Differences that a reviewer must accept

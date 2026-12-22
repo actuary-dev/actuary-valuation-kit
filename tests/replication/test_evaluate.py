@@ -23,7 +23,7 @@ from avk.replication.evaluate import (
     FormulaError,
     Workbook,
 )
-from avk.replication.verify import verify_offline
+from avk.replication.verify import OVERALL, verify_offline
 from avk.replication.workbook import HEAD
 
 type Cells = Mapping[str, object]
@@ -462,20 +462,20 @@ def test_term_replica_reproduces_avk(term: tuple[object, object, Workbook]) -> N
             assert np.all(diff <= 1e-12 * np.abs(expected[finite]) + 1e-12 * scale), key
             if diff.size:
                 largest = max(largest, float(np.max(diff / np.maximum(scale, 1e-300))))
-        assert wb.get("Checks", "G5") == "PASS"
+        assert wb.get(*OVERALL) == "PASS"
     print(f"largest difference / column scale: {largest:.3g}")
 
 
 def test_term_checks_can_fail(term: tuple[object, object, Workbook]) -> None:
     cap, _, wb = term
     wb.set("Control", "B4", cap.policies[1])  # type: ignore[attr-defined]
-    assert wb.get("Checks", "G5") == "PASS"
+    assert wb.get(*OVERALL) == "PASS"
     age = wb.get("Testbed", "B7")  # the second policy's first kernel field
     assert isinstance(age, float)
     wb.set("Testbed", "B7", age + 1)
-    assert wb.get("Checks", "G5") == "FAIL"
+    assert wb.get(*OVERALL) == "FAIL"
     wb.set("Testbed", "B7", age)
-    assert wb.get("Checks", "G5") == "PASS"
+    assert wb.get(*OVERALL) == "PASS"
 
 
 def test_term_verify_offline(term: tuple[object, object, Workbook]) -> None:
