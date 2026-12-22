@@ -78,7 +78,7 @@ def create(client, **changes):
 
 def test_pack_remains_after_the_run_is_deleted(studio, tmp_path):
     store, client = studio
-    assert ok(client.get(BASE + "/")) == {"packs": [], "damaged": []}
+    assert ok(client.get(BASE + "/")) == {"packs": [], "damaged": [], "waiting": []}
     response = create(client)
     assert response.status_code == 201, response.text
     pack = response.json()
@@ -118,11 +118,15 @@ def test_pack_remains_after_the_run_is_deleted(studio, tmp_path):
     (folder / "report.html").write_text("changed", encoding="utf-8")
     assert not ok(client.post(url + "/verify"))["ok"]
     (folder / "findings.json").write_text("not a list", encoding="utf-8")
-    assert ok(client.get(BASE + "/")) == {"packs": [], "damaged": [pack["id"]]}
+    assert ok(client.get(BASE + "/")) == {
+        "packs": [],
+        "damaged": [pack["id"]],
+        "waiting": [],
+    }
 
     assert client.delete(url).status_code == 204
     assert not folder.exists() and not folder.with_suffix(".zip").exists()
-    assert ok(client.get(BASE + "/")) == {"packs": [], "damaged": []}
+    assert ok(client.get(BASE + "/")) == {"packs": [], "damaged": [], "waiting": []}
     assert client.get(url).status_code == 404
 
 
@@ -165,7 +169,7 @@ def test_refuses_unfinished_runs(studio, field):
     _, client = studio
     response = create(client, **{field: "waiting"})
     assert response.status_code == 422 and "completed run" in response.text
-    assert ok(client.get(BASE + "/")) == {"packs": [], "damaged": []}
+    assert ok(client.get(BASE + "/")) == {"packs": [], "damaged": [], "waiting": []}
 
 
 @pytest.mark.parametrize("pack_id", ["20991231-235959-ffff", "..%5Cruns", "%2e%2e%2fruns"])
@@ -179,3 +183,32 @@ def test_unknown_packs_and_paths_return_404(studio, pack_id):
     assert create(client, run=r"..\current").status_code == 404
     assert create(client, run="unknown").status_code == 404
     assert store.run_dir("current").exists()
+
+
+def test_a_reviewer_sees_what_is_new_and_asks_for_a_correction(studio):
+    store, client = studio
+    first = ok(create(client, run="reference", title="November"))
+    second = ok(create(client, title="December"))
+    url = f"{BASE}/{second['id']}"
+    changes = ok(client.get(url + "/changes", params={"prior": first["id"]}))
+    assert (changes["prior_title"], changes["title"], changes["exceptions"]) == (
+        "November",
+        "December",
+        0,
+    )
+    assert client.get(url + "/changes", params={"prior": "20991231-235959-ffff"}).status_code == 404
+    decision = second["decisions"][0]["id"]
+    asked = ok(
+        client.post(url + "/requests", json={"by": "B. Lee", "text": "Why?", "decision": decision})
+    )
+    assert client.post(url + "/requests", json={"by": "", "text": "Why?"}).status_code == 422
+    listed = ok(client.get(BASE + "/"))
+    assert listed["waiting"] == [asked] and listed["packs"][0]["products"] == ["TERM"]
+    assert ok(client.get(url))["corrections"] == [asked]
+    assert ok(client.get(f"{BASE}/{first['id']}"))["corrections"] == []
+    reply = {"by": "A. Actuary", "text": "Corrected.", "corrected": first["id"]}
+    answered = ok(client.post(f"{BASE}/requests/{asked['id']}/answer", json=reply))
+    assert answered["corrected_digest"] == first["digest"]
+    assert ok(client.get(BASE + "/"))["waiting"] == []
+    assert ok(client.post(url + "/verify"))["ok"]
+    assert (store.home / "packs" / "review-log.json").is_file()

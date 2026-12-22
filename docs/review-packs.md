@@ -93,6 +93,50 @@ the largest difference and where it is.
 A run that reads a database, or whose input files name other files, cannot be rebuilt this way. The
 pack says so.
 
+## The next month
+
+A reviewer who read last month's pack only needs what is new:
+
+```sh
+avk pack compare packs/november.zip packs/december.zip
+```
+
+| Group | Meaning |
+| --- | --- |
+| New | A point the earlier pack did not have |
+| Other figures than before | The same check in the same place, with other numbers |
+| Control | A control total that does not tie or could not be checked |
+| As before | The same point, word for word. It is still open |
+| Resolved | A point of the earlier pack that is gone |
+
+The first three are the exceptions. The command also lists every input that changed, says whether
+the policy import used the same column matching, and shows the headline figures that moved most.
+Both packs are verified first. This compares two packs with each other. It does not say that the
+earlier one was accepted.
+
+To use a saved column matching for the new extract, see
+[policy import](inputs/importing-policies.md#reuse-the-mapping-next-month).
+
+## Ask for a correction
+
+A pack never changes. A reviewer asks in a log beside the packs, and the preparer answers with a new
+pack:
+
+```sh
+avk pack request packs/december.zip --log packs/review-log.json --by "B. Lee" \
+  --decision D02 --text "Use the filed lapse table."
+avk pack answer C01 --log packs/review-log.json --by "A. Actuary" \
+  --text "Valued again on the filed table." --corrected packs/december-2.zip
+avk pack log packs/review-log.json
+```
+
+`log` lists the requests that still wait first. Each request keeps the fingerprint of the pack it is
+about, so the earlier pack can still be found, verified and rebuilt. Names are shown as stated. An
+answer is a reply, not an acceptance: the decision stays open.
+
+In Studio, **Review pack** shows requests that wait at the top, and each pack shows what is new since
+the latest earlier pack of the same products.
+
 ## What is never in a pack
 
 - Policy rows and policy numbers. `scope.json` lists the policy-level tables with their size and

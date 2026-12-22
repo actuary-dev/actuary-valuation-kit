@@ -50,11 +50,17 @@ from avk.replication import Replica as Replica
 from avk.replication import VerifyReport as VerifyReport
 from avk.replication import replicate as replicate
 from avk.replication import verify_excel as verify_excel
+from avk.review import Correction as Correction
+from avk.review import PackChanges as PackChanges
 from avk.review import PackReplay as PackReplay
 from avk.review import PackVerification as PackVerification
 from avk.review import ReviewPack as ReviewPack
 from avk.review import TableReplay as TableReplay
+from avk.review import answer_correction as answer_correction
+from avk.review import compare_review_packs as compare_review_packs
+from avk.review import read_corrections as read_corrections
 from avk.review import replay_review_pack as replay_review_pack
+from avk.review import request_correction as request_correction
 from avk.review import verify_review_pack as verify_review_pack
 from avk.review import write_review_pack as write_review_pack
 from avk.runs import jobs as _jobs

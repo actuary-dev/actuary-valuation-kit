@@ -3,7 +3,10 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunMeta } from "@/api/types";
-import { controlSummary, ReviewPackScreen, runOptions, splitFindings, type ControlTotal, type Finding, type PackDetail } from "./ReviewPack";
+import {
+  controlSummary, likelyPrior, ReviewPackScreen, runOptions, splitFindings,
+  type Changes, type ControlTotal, type Correction, type Finding, type PackDetail,
+} from "./ReviewPack";
 
 vi.mock("@/shell/router", () => ({ SCREENS: [], GROUPS: [], useScreen: () => "packs", navigate: () => {} }));
 
@@ -16,7 +19,7 @@ const control = (name: string, status: ControlTotal["status"]): ControlTotal => 
 });
 const pack: PackDetail = {
   id: "20260105-090000-abcd", title: "Year end", created: "2026-01-05T09:00:00+00:00", digest: "ab".repeat(32),
-  run_label: "Term b", reference_label: "Term a", attention: 2, open_decisions: 1,
+  products: ["TERM"], corrections: [], run_label: "Term b", reference_label: "Term a", attention: 2, open_decisions: 1,
   findings: [finding("info", "A note."), finding("review", "Currency is not recorded."), finding("blocker", "Policies do not tie.")],
   controls: [control("Policies read", "ties"), control("Policies written", "does not tie"), control("Policy file", "not available")],
   decisions: [{ id: "D01", question: "Are the results accepted?", why: "A second person checks.", role: "independent reviewer", finding: null, state: "open" }],
@@ -68,7 +71,7 @@ describe("Review pack", () => {
   it("needs a finished run, then shows what needs attention first and every decision open", async () => {
     serve({
       "GET /api/runs": { runs: [run("a"), run("b"), run("c", "running")] },
-      "GET /api/packs/": { packs: [], damaged: ["20250101-000000-ffff"] },
+      "GET /api/packs/": { packs: [], damaged: ["20250101-000000-ffff"], waiting: [] },
       "POST /api/packs/": pack,
     });
     await render();
@@ -91,6 +94,51 @@ describe("Review pack", () => {
     expect(Array.from(host.querySelectorAll("td")).filter((cell) => cell.textContent === "Open")).toHaveLength(1);
     const controls = Array.from(host.querySelectorAll("button")).map((item) => item.textContent?.toLowerCase() ?? "");
     expect(controls.filter((label) => /approve|accept|sign/.test(label))).toEqual([]);
+  });
+
+  it("shows only the exceptions since the last pack and keeps a request waiting until it is answered", async () => {
+    const earlier = { ...pack, id: "20251205-090000-abcd", title: "November", created: "2025-12-05T09:00:00+00:00", digest: "cd".repeat(32) };
+    const request: Correction = { id: "C01", pack_digest: pack.digest, decision: "D01", text: "Use the filed table.", by: "B. Lee",
+      at: "2026-01-06T09:00:00+00:00", answer: null, answered_by: null, answered_at: null, corrected_digest: null };
+    const changes: Changes = { prior_title: "November", exceptions: 1, new_points: [finding("review", "9 rows were rejected.")], changed_points: [],
+      repeated_points: [finding("review", "Known.")], resolved_points: [], failing_controls: [],
+      inputs: [{ name: "lapse_rates_term", role: "assumption", change: "changed" }], unchanged_inputs: 14, column_matching: "Same column matching: Monthly, version 1.",
+      results: [], results_only_in_one: [] };
+    serve({
+      "GET /api/runs": { runs: [run("a")] },
+      "GET /api/packs/": { packs: [pack, earlier], damaged: [], waiting: [request] },
+      ["GET /api/packs/" + pack.id]: { ...pack, corrections: [request] },
+      [`GET /api/packs/${pack.id}/changes?prior=${earlier.id}`]: changes,
+      "POST /api/packs/requests/C01/answer": { ...request, answer: "Done." },
+    });
+    await render();
+    await until(() => expect(host.textContent).toContain("1 request waiting for an answer"));
+    await act(async () => button("Year end").click());
+    await until(() => expect(host.textContent).toContain("1 exception to look at. 1 point as before, 0 resolved."));
+    expect(host.textContent).toContain("9 rows were rejected.");
+    expect(host.textContent).toContain("lapse_rates_term (changed)");
+    expect(host.textContent).toContain("Same column matching: Monthly, version 1.");
+    expect(host.textContent).toContain("Waiting for an answer");
+    expect(button("Send the answer").disabled).toBe(true);
+    const form = button("Send the answer").closest("form")!;
+    const type = (input: HTMLInputElement, value: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const inputs = form.querySelectorAll("input");
+    await type(inputs[0], "Done.");
+    await type(inputs[1], "A. Actuary");
+    await act(async () => button("Send the answer").click());
+    await until(() => expect(requests.mock.calls.some(([url]) => url === "/api/packs/requests/C01/answer")).toBe(true));
+    const sent = requests.mock.calls.find(([url]) => url === "/api/packs/requests/C01/answer")![1].body;
+    expect(JSON.parse(String(sent))).toEqual({ by: "A. Actuary", text: "Done.", corrected: null });
+  });
+
+  it("suggests the latest earlier pack of the same products", () => {
+    const at = (id: string, created: string, products = ["TERM"]) => ({ ...pack, id, created, products });
+    const packs = [at("new", "2026-03"), at("feb", "2026-02"), at("jan", "2026-01"), at("other", "2026-02-20", ["CREDIT_LIFE"])];
+    expect(likelyPrior(packs, packs[0])).toBe("feb");
+    expect(likelyPrior(packs, packs[2])).toBe("");
   });
 
   it("offers completed runs only and never counts an unchecked control as tying", () => {

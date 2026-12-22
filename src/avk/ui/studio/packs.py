@@ -30,6 +30,22 @@ class CreatePack(BaseModel):
     include_basis: bool = False
 
 
+class AskCorrection(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    by: str
+    text: str
+    decision: str | None = None
+
+
+class AnswerCorrection(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    by: str
+    text: str
+    corrected: str | None = None  # a pack of this Studio
+
+
 def _local(path: Path) -> bool:
     return not path.is_symlink() and not path.is_junction() and path.resolve() == path
 
@@ -61,7 +77,9 @@ def _summary(folder: Path) -> tuple[dict[str, Any], list[dict[str, Any]], list[d
     labels = _object(folder.with_suffix(".json"))
     findings = _array(folder, "findings.json")
     decisions = _array(folder, "decisions.json")
+    run = (_object(folder / "scope.json").get("runs") or [{}])[-1]
     summary = {
+        "products": [item.get("product") for item in run.get("products") or ()],
         "id": folder.name,
         "title": overview.get("title"),
         "created": overview.get("created"),
@@ -135,6 +153,14 @@ def router(store: Store) -> APIRouter:
     """Mount the review pack routes for one Studio home."""
     routes = APIRouter(prefix="/api/packs")
     root = store.home / "packs"
+    log = root / "review-log.json"
+
+    def corrections(digest: str | None = None) -> list[dict[str, Any]]:
+        return [
+            asdict(item)
+            for item in api.read_corrections(log)
+            if digest is None or item.pack_digest == digest
+        ]
 
     def pack_folder(pack_id: str) -> Path:
         folder = root / pack_id
@@ -183,7 +209,7 @@ def router(store: Store) -> APIRouter:
                     archive=True,
                 )
                 write_json(labels, {"run_label": run_label, "reference_label": reference_label})
-                return _detail(folder)
+                return _detail(folder) | {"corrections": []}
             except Exception:
                 shutil.rmtree(folder, ignore_errors=True)
                 archive.unlink(missing_ok=True)
@@ -203,12 +229,39 @@ def router(store: Store) -> APIRouter:
                         packs.append(_summary(folder)[0])
                     except (HTTPException, api.InputError):
                         damaged.append(folder.name)  # the others can still be read
-            return {"packs": packs, "damaged": damaged}
+            waiting = [item for item in corrections() if item["answer"] is None]
+            return {"packs": packs, "damaged": damaged, "waiting": waiting}
 
     @routes.get("/{pack_id}")
     def detail(pack_id: str) -> dict[str, Any]:
         with store.lock:
-            return _detail(pack_folder(pack_id))
+            found = _detail(pack_folder(pack_id))
+            return found | {"corrections": corrections(found["digest"])}
+
+    @routes.get("/{pack_id}/changes")
+    def changes(pack_id: str, prior: str) -> dict[str, Any]:
+        """What is new since an earlier pack; both are checked against their fingerprints."""
+        with store.lock:
+            found = api.compare_review_packs(pack_folder(prior), pack_folder(pack_id))
+            return asdict(found) | {"exceptions": found.exceptions}
+
+    @routes.post("/{pack_id}/requests", status_code=201)
+    def ask(pack_id: str, body: AskCorrection) -> dict[str, Any]:
+        with store.lock:
+            folder = pack_folder(pack_id)
+            made = api.request_correction(
+                folder, log, by=body.by, text=body.text, decision=body.decision
+            )
+            return asdict(made)
+
+    @routes.post("/requests/{request_id}/answer")
+    def answer(request_id: str, body: AnswerCorrection) -> dict[str, Any]:
+        with store.lock:
+            corrected = None if body.corrected is None else pack_folder(body.corrected)
+            made = api.answer_correction(
+                log, request_id, by=body.by, text=body.text, corrected=corrected
+            )
+            return asdict(made)
 
     @routes.get("/{pack_id}/report")
     def report(pack_id: str) -> FileResponse:

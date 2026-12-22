@@ -14,12 +14,25 @@ export interface ControlTotal {
 }
 export interface Decision { id: string; question: string; why: string; role: string; finding: string | null; state: string }
 export interface PackSummary {
-  id: string; title: string; created: string; digest: string; run_label: string | null;
+  id: string; title: string; created: string; digest: string; products: string[]; run_label: string | null;
   reference_label: string | null; attention: number; open_decisions: number;
 }
 export interface PackDetail extends PackSummary {
   findings: Finding[]; controls: ControlTotal[]; decisions: Decision[]; files: Record<string, string>;
+  corrections: Correction[];
 }
+export interface Correction {
+  id: string; pack_digest: string; decision: string | null; text: string; by: string; at: string;
+  answer: string | null; answered_by: string | null; answered_at: string | null; corrected_digest: string | null;
+}
+export interface Changes {
+  prior_title: string; exceptions: number; new_points: Finding[]; changed_points: Finding[];
+  repeated_points: Finding[]; resolved_points: Finding[]; failing_controls: string[];
+  inputs: { name: string; role: string; change: string }[]; unchanged_inputs: number; column_matching: string;
+  results: { product: string; case: string; measure: string; units: string; prior: number | null; value: number | null; change: number | null; relative: number | null }[];
+  results_only_in_one: string[];
+}
+interface PackList { packs: PackSummary[]; damaged: string[]; waiting: Correction[] }
 interface Verification { ok: boolean; digest: string | null; files: number; problems: string[] }
 interface NewPack { run: string; reference: string | null; title: string; prepared_by: string; include_basis: boolean }
 
@@ -49,6 +62,13 @@ export function controlSummary(controls: ControlTotal[]) {
 export function runOptions(runs: RunMeta[], without = ""): [string, string][] {
   return runs.filter((run) => run.status === "completed" && run.id !== without)
     .map((run) => [run.id, `${run.label} · ${run.valuation_date} · ${run.created.slice(0, 16).replace("T", " ")}`]);
+}
+
+/** The latest earlier pack of the same products: the one a reviewer most likely read last. */
+export function likelyPrior(packs: PackSummary[], pack: PackSummary) {
+  const same = (item: PackSummary) => [...item.products].sort().join() === [...pack.products].sort().join();
+  return packs.filter((item) => item.created < pack.created && same(item))
+    .sort((a, b) => b.created.localeCompare(a.created))[0]?.id ?? "";
 }
 
 function Problem({ error }: { error: unknown }) {
@@ -117,7 +137,111 @@ function CreateCard({ onCreated }: { onCreated: (pack: PackDetail) => void }) {
   </Card>;
 }
 
-function PackView({ pack, onDeleted }: { pack: PackDetail; onDeleted: () => void }) {
+function Points({ label, items }: { label: string; items: Finding[] }) {
+  return <>{items.map((item, i) => <li key={label + i} className="rounded-md border-l-4 border-warn bg-surface-2 p-3">
+    <p><strong>{label}</strong> · {item.message}</p>{item.remedy && <p className="type-small text-text-2">{item.remedy}</p>}
+  </li>)}</>;
+}
+
+/** Only the exceptions since the pack the reviewer read last; the rest is one line. */
+function ChangesCard({ pack, packs }: { pack: PackDetail; packs: PackSummary[] }) {
+  const [chosen, setChosen] = useState<string>();
+  const prior = chosen ?? likelyPrior(packs, pack);
+  const others = packs.filter((item) => item.id !== pack.id);
+  const changes = useQuery({
+    queryKey: ["pack-changes", pack.id, prior], enabled: !!prior, retry: false, staleTime: Infinity,
+    queryFn: () => request<Changes>(`${base}${pack.id}/changes?prior=${encodeURIComponent(prior)}`),
+  });
+  if (!others.length) return null;
+  const data = changes.data;
+  return <Card title="Since an earlier pack" subtitle="What someone who read the earlier pack still has to look at.">
+    <Field label="Earlier pack" className="max-w-xl"><Select value={prior} onChange={setChosen} options={[["", "Choose a pack"],
+      ...others.map((item): [string, string] => [item.id, `${item.title} · ${when(item.created)}`])]} /></Field>
+    {prior && changes.isLoading && <Spinner label="Comparing the packs" />}
+    <div className="mt-3 space-y-3"><Problem error={changes.error} />
+      {data && <>
+        <p className="type-subhead" role="status">{data.exceptions ? `${plural(data.exceptions, "exception")} to look at.` : "No new point and every control ties."}
+          {" "}{plural(data.repeated_points.length, "point")} as before, {data.resolved_points.length} resolved.</p>
+        {data.exceptions > 0 && <ul className="space-y-2">
+          {data.failing_controls.map((name) => <li key={name} className="rounded-md border-l-4 border-neg bg-surface-2 p-3"><strong>Control</strong> · {name} does not tie or could not be checked.</li>)}
+          <Points label="New" items={data.new_points} /><Points label="Other figures than before" items={data.changed_points} />
+        </ul>}
+        <p className="type-small">{data.inputs.length ? `Inputs that differ: ${data.inputs.map((item) => `${item.name} (${item.change})`).join(", ")}. ` : "Every input is the same. "}
+          {data.inputs.length > 0 && `${plural(data.unchanged_inputs, "input")} are the same. `}{data.column_matching}</p>
+        <details><summary>Headline results against the earlier pack</summary>
+          <Table label="Headline results against the earlier pack" headings={["Result", "Earlier", "Now", "Change", "Change %"]} numeric={[1, 2, 3, 4]}>
+            {data.results.map((item) => <tr key={item.product + item.case + item.measure}>
+              <th scope="row">{item.measure}<span className="block type-caption">{item.product} · {item.case} · {item.units}</span></th>
+              <td className="num">{figure(item.prior)}</td><td className="num">{figure(item.value)}</td><td className="num">{figure(item.change)}</td>
+              <td className="num">{item.relative == null ? "—" : (item.relative * 100).toFixed(2) + "%"}</td></tr>)}
+          </Table>
+          {data.results_only_in_one.length > 0 && <p className="mt-2 type-small">{data.results_only_in_one.join(", ")}.</p>}
+        </details>
+      </>}
+    </div>
+  </Card>;
+}
+
+/** Two short fields and a button: used to ask for a correction and to answer one. */
+function NoteForm({ label, action, send, children, onDone }: {
+  label: string; action: string; send: (by: string, text: string) => Promise<unknown>; children?: ReactNode; onDone: () => void;
+}) {
+  const [by, setBy] = useState("");
+  const [text, setText] = useState("");
+  const save = useMutation({ mutationFn: () => send(by.trim(), text.trim()), onSuccess: () => { setText(""); onDone(); } });
+  return <form className="space-y-3 rounded-md border p-3" onSubmit={(event) => { event.preventDefault(); save.mutate(); }}>
+    <Field label={label}><Input value={text} onChange={(event) => setText(event.target.value)} /></Field>
+    {children}
+    <Field label="Your name" hint="Shown as stated." className="max-w-xs"><Input value={by} onChange={(event) => setBy(event.target.value)} /></Field>
+    <Problem error={save.error} />
+    <Button size="sm" busy={save.isPending} disabled={!by.trim() || !text.trim()}>{action}</Button>
+  </form>;
+}
+
+function AskCard({ pack, onAsked }: { pack: PackDetail; onAsked: () => void }) {
+  const [decision, setDecision] = useState("");
+  return <Card title="Corrections" subtitle="Ask for something to be corrected or explained. The pack itself never changes: a correction is a new pack.">
+    {pack.corrections.length > 0 && <ul className="mb-3 space-y-2">{pack.corrections.map((item) => <li key={item.id} className="rounded-md bg-surface-2 p-3">
+      <p><strong>{item.id}</strong>{item.decision ? ` on ${item.decision}` : ""} · {item.text}</p>
+      <p className="type-small text-text-2">Asked by {item.by}, {when(item.at)}</p>
+      {item.answer != null ? <p className="mt-1">Answer by {item.answered_by}: {item.answer}{item.corrected_digest && <span className="block break-all type-small text-text-2">Corrected pack {item.corrected_digest}</span>}</p>
+        : <p className="mt-1 type-small text-warn">Waiting for an answer</p>}
+    </li>)}</ul>}
+    <NoteForm label="What should be corrected or explained?" action="Ask for a correction" onDone={onAsked}
+      send={(by, text) => post(base + pack.id + "/requests", { by, text, decision: decision || null })}>
+      <Field label="About" className="max-w-xl"><Select value={decision} onChange={setDecision} options={[["", "The pack as a whole"],
+        ...pack.decisions.map((item): [string, string] => [item.id, `${item.id} · ${item.finding ? item.why : item.question}`])]} /></Field>
+    </NoteForm>
+  </Card>;
+}
+
+function WaitingCard({ waiting, packs, open, onAnswered }: {
+  waiting: Correction[]; packs: PackSummary[]; open: (id: string) => void; onAnswered: () => void;
+}) {
+  const [corrected, setCorrected] = useState<Record<string, string>>({});
+  if (!waiting.length) return null;
+  return <Card title={plural(waiting.length, "request") + " waiting for an answer"}>
+    <ul className="space-y-3">{waiting.map((item) => {
+      const pack = packs.find((entry) => entry.digest === item.pack_digest);
+      return <li key={item.id} className="space-y-2">
+        <p><strong>{item.id}</strong>{item.decision ? ` on ${item.decision}` : ""} · {item.text}</p>
+        <p className="type-small text-text-2">Asked by {item.by}, {when(item.at)}, about {pack
+          ? <button type="button" className="text-accent-text underline" onClick={() => open(pack.id)}>{pack.title}</button> : "a pack that is no longer here"}</p>
+        <details><summary>Answer</summary><div className="mt-2">
+          <NoteForm label="Answer" action="Send the answer" onDone={onAnswered}
+            send={(by, text) => post(`${base}requests/${item.id}/answer`, { by, text, corrected: corrected[item.id] || null })}>
+            <Field label="Corrected pack (if you made one)" className="max-w-xl"><Select value={corrected[item.id] ?? ""}
+              onChange={(value) => setCorrected({ ...corrected, [item.id]: value })} options={[["", "No new pack"],
+                ...packs.filter((entry) => entry.digest !== item.pack_digest).map((entry): [string, string] => [entry.id, `${entry.title} · ${when(entry.created)}`])]} /></Field>
+          </NoteForm></div></details>
+      </li>;
+    })}</ul>
+  </Card>;
+}
+
+function PackView({ pack, packs, onDeleted, onAsked }: {
+  pack: PackDetail; packs: PackSummary[]; onDeleted: () => void; onAsked: () => void;
+}) {
   const [copied, setCopied] = useState(false);
   const { attention, information } = splitFindings(pack.findings);
   const verify = useMutation({ mutationFn: () => post<Verification>(base + pack.id + "/verify") });
@@ -153,6 +277,7 @@ function PackView({ pack, onDeleted }: { pack: PackDetail; onDeleted: () => void
         <p className="mt-1 type-small text-text-2">Send it to the reviewer separately. They compare it to see that nothing changed on the way.</p>
       </div>
     </Card>
+    <ChangesCard pack={pack} packs={packs} />
     <Card title="What needs attention">
       {attention.length === 0 ? <p>No finding needs a decision beyond the sign-offs.</p> : <ul className="space-y-2">
         {attention.map((item, i) => <li key={i} className={cn("rounded-md border-l-4 bg-surface-2 p-3", item.severity === "blocker" ? "border-neg" : "border-warn")}>
@@ -184,26 +309,34 @@ function PackView({ pack, onDeleted }: { pack: PackDetail; onDeleted: () => void
         </tr>)}
       </Table>
     </Card>
+    <AskCard pack={pack} onAsked={onAsked} />
   </div>;
 }
 
 export function ReviewPackScreen() {
   const cache = useQueryClient();
   const [open, setOpen] = useState<string | null>(null);
-  const list = useQuery({ queryKey: ["packs"], queryFn: () => request<{ packs: PackSummary[]; damaged: string[] }>(base), retry: false });
+  const list = useQuery({ queryKey: ["packs"], queryFn: () => request<PackList>(base), retry: false });
   const detail = useQuery({
     queryKey: ["pack", open], queryFn: () => request<PackDetail>(base + open), enabled: !!open, retry: false,
-    staleTime: Infinity, // a written pack never changes
+    staleTime: Infinity, // a written pack never changes; asking for a correction refreshes it
   });
   const view = useRef<HTMLDivElement>(null);
+  const shown = detail.data?.id;
   useEffect(() => {
-    if (detail.data) view.current?.focus({ preventScroll: true });
-    if (detail.data) view.current?.scrollIntoView?.({ block: "start", behavior: "smooth" });
-  }, [detail.data]);
+    if (!shown) return;
+    view.current?.focus({ preventScroll: true });
+    view.current?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+  }, [shown]);
   const refresh = () => void cache.invalidateQueries({ queryKey: ["packs"] });
+  const noted = () => {
+    void cache.invalidateQueries({ queryKey: ["pack"] });
+    refresh();
+  };
   const packs = list.data?.packs ?? [];
   return <div className="flex min-w-0 flex-col gap-4">
     <PageHeader title="Review pack" subtitle="Hand a finished run to a colleague: scope, inputs, control totals, results, differences and what is still undecided." />
+    <WaitingCard waiting={list.data?.waiting ?? []} packs={packs} open={setOpen} onAnswered={noted} />
     <CreateCard onCreated={(pack) => {
       cache.setQueryData(["pack", pack.id], pack);
       setOpen(pack.id);
@@ -212,7 +345,7 @@ export function ReviewPackScreen() {
     <div ref={view} tabIndex={-1} className="scroll-mt-2 outline-none">
       {open && detail.isLoading && <Spinner label="Opening the pack" />}
       {open && <Problem error={detail.error} />}
-      {open && detail.data && <PackView key={detail.data.id} pack={detail.data} onDeleted={() => {
+      {open && detail.data && <PackView key={detail.data.id} pack={detail.data} packs={packs} onAsked={noted} onDeleted={() => {
         cache.removeQueries({ queryKey: ["pack", open] });
         setOpen(null);
         refresh();
