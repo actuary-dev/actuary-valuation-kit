@@ -11,9 +11,9 @@ from numba import vectorize
 from numpy.typing import NDArray
 
 from avk.inputs.policies import ModelPointAdapter, PreparationConfig, dates, numeric
-from avk.inputs.validation import Issue, Stage, row_finding
 from avk.model import arithmetic  # noqa: F401 - compile-time math.fma support
 from avk.model.data import ModelPoints, Table
+from avk.products.authoring import age_faults, key_faults
 from avk.products.credit_life.validation import DEFAULTS, NUMERIC
 from avk.products.credit_life.validation import (
     CreditLifePolicyValidator as CreditLifePolicyValidator,
@@ -98,58 +98,39 @@ class CreditLifeModelPointAdapter(ModelPointAdapter):
             .clip(lower_bound=0)
             .alias("Moratorium_Period_ind"),
         )
-        faults: list[Issue] = []
-        channel = "Distribution Channel"
-        channel_codes = prepared["Distribution_Channel"]
-        reported = pl.repeat(False, frame.height, dtype=pl.Boolean, eager=True)
-        for name in ("lapse_rates_credit_life", "commissions_credit_life"):
-            unknown = ~channel_codes.is_in(list(self.tables[name].axes[1].keys)) & ~reported
-            if unknown.any():
-                reported = reported | unknown
-                faults.append(
-                    row_finding(
-                        "error",
-                        "basis.unknown_key",
-                        f"channel not in {name}",
-                        frame,
-                        unknown,
-                        table=self.table,
-                        column=channel,
-                        identifier="Policy ID",
-                        accepted=f"a key listed in {name}",
-                        action=f"Correct the distribution channel or extend {name}",
-                        stage=Stage.BASIS,
-                    )
-                )
+        lookups = tuple(
+            ("Distribution Channel", name, 1, "channel not in")
+            for name in ("lapse_rates_credit_life", "commissions_credit_life")
+        )
+        faults = key_faults(
+            frame,
+            self.tables,
+            self.table,
+            lookups,
+            prefix="",
+            identifier="Policy ID",
+            action="Correct the distribution channel or extend {name}",
+        )
         entry = prepared["Age_at_Policy_Start"]
         age = entry + (prepared["Duration_in_Months"] - 1) // 12
-        reported = pl.repeat(False, frame.height, dtype=pl.Boolean, eager=True)
-        for name in (
+        names = (
             "mortality",
             "reinsurance_mortality_credit_life",
             "mortality_loadings_credit_life/reserving",
             "mortality_loadings_credit_life/be",
-        ):
-            first = self.tables[name].axes[0].start
-            assert first is not None
-            below = ((age < first) | (entry < first)) & ~reported
-            if below.any():
-                reported = reported | below
-                faults.append(
-                    row_finding(
-                        "error",
-                        "basis.age_outside_table",
-                        f"Policy age is below the first age of {name} ({first})",
-                        frame,
-                        below,
-                        table=self.table,
-                        column="Age at Policy Start",
-                        identifier="Policy ID",
-                        accepted=f"entry and attained ages at or above {first}",
-                        action="Correct the entry age or start date, or extend the age table",
-                        stage=Stage.BASIS,
-                    )
-                )
+        )
+        faults.extend(
+            age_faults(
+                frame,
+                self.tables,
+                names,
+                entry,
+                age,
+                identifier="Policy ID",
+                table=self.table,
+                action="Correct the entry age or start date, or extend the age table",
+            )
+        )
         self.refuse(faults)
         months = config.projection_term * 12
         loan = prepared["Loan_Amount"].to_numpy()

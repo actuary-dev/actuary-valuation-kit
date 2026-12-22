@@ -6,6 +6,7 @@ from collections.abc import Mapping
 import polars as pl
 
 from avk.inputs.policies import ModelPointAdapter, PreparationConfig, dates, numeric
+from avk.inputs.validation import Stage
 from avk.model.data import ModelPoints, Table
 from avk.products.participating.bindings import (
     BONUS_RATES_TABLE,
@@ -29,14 +30,15 @@ from avk.products.participating.formulas import (
     VARIANT_FEATURES,
 )
 from avk.products.participating.validation import (
-    check_policies_against_tables,
-    check_tables,
     equity_weight,
     expected_return,
     keyed_frames,
+    policies_against_tables_findings,
+    table_findings,
     whole_months,
 )
-from avk.runtime.errors import ConfigError, InputError
+from avk.products.unit_linked.validation import RowRules
+from avk.runtime.errors import ConfigError
 
 # Prepared policy fields read straight from raw columns: (field, column).
 RAW_FIELDS = (
@@ -94,18 +96,15 @@ class ParticipatingModelPointAdapter(ModelPointAdapter):
 
     def _check_tables(self) -> None:
         if not self._tables_checked:
-            messages = check_tables(self.tables)
-            if messages:
-                raise InputError("\n".join(messages))
+            self.refuse(table_findings(self.tables))
             self._tables_checked = True
 
     def prepare(self, frame: pl.DataFrame, config: PreparationConfig) -> ModelPoints[pl.DataFrame]:
         require_run_type(config.run_type)
         codes = self.dispatched_codes(frame, config)
         self._check_tables()
-        messages = check_policies_against_tables(frame, self.tables, config.valuation_date)
-        if messages:
-            raise InputError("\n".join(messages))
+        faults = policies_against_tables_findings(frame, self.tables, config.valuation_date)
+        self.refuse(faults)
         prepared = self._policy_fields(frame, codes, config)
         prepared = self._table_fields(prepared)
         if self.capital is None:
@@ -123,8 +122,17 @@ class ParticipatingModelPointAdapter(ModelPointAdapter):
                 how="left",
                 maintain_order="left",
             ).drop("_capital_key")
-            if any(prepared[field].null_count() for field in POLICY_CAPITAL_FIELDS):
-                raise InputError(f"{POLICY_CAPITAL_TABLE}: every policy needs a capital row")
+            r = RowRules(frame, self.table, Stage.COMPANION)
+            r.add(
+                prepared.select(
+                    pl.any_horizontal(pl.col(c).is_null() for c in POLICY_CAPITAL_FIELDS)
+                ).to_series(),
+                "Policy Number",
+                "companion.missing_row",
+                "one capital row per policy",
+                message=f"{POLICY_CAPITAL_TABLE}: every policy needs a capital row",
+            )
+            self.refuse(r.faults)
         prepared = prepared.with_columns(
             pl.col(name).cast(pl.Int64 if name in INTEGER_FIELDS else pl.Float64)
             for name in self.fields

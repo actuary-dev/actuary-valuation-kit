@@ -15,9 +15,14 @@ import polars as pl
 from avk.inputs.policies import ModelPointAdapter, PreparationConfig, dates, numeric
 from avk.inputs.validation import Issue, Stage, row_finding
 from avk.model.data import ModelPoints, Table
-from avk.products.authoring import months_in_force, product_codes
-from avk.products.immediate_annuity.preparation import parameter, parameter_fault
-from avk.products.savings.preparation import age_fault, key_faults
+from avk.products.authoring import (
+    age_faults,
+    key_faults,
+    months_in_force,
+    parameter,
+    parameter_fault,
+    product_codes,
+)
 from avk.products.term.bindings import RENEWAL
 from avk.products.term.validation import GENDER_CODES
 from avk.products.universal_life.bindings import (
@@ -97,7 +102,7 @@ class UniversalLifeModelPointAdapter(ModelPointAdapter):
         return grace
 
     def prepare(self, frame: pl.DataFrame, config: PreparationConfig) -> ModelPoints[pl.DataFrame]:
-        faults = key_faults(frame, self.tables, self.table, KEYED_LOOKUPS)
+        faults = key_faults(frame, self.tables, self.table, KEYED_LOOKUPS, include_table=False)
         try:
             grace = self.check_parameters()
         except InputError as error:
@@ -195,23 +200,7 @@ class UniversalLifeModelPointAdapter(ModelPointAdapter):
         entry = prepared["Age_at_Entry"]
         # Before the policy starts nothing is charged, so the entry age is the youngest read.
         attained = entry + (prepared["Duration_in_Months"] - 1).clip(lower_bound=0) // 12
-        reported = pl.repeat(False, frame.height, dtype=pl.Boolean, eager=True)
-        faults = []
-        for name in ("mortality", COI_RATES):
-            first = self.tables[name].axes[0].start
-            assert first is not None
-            below = ((entry < first) | (attained < first)) & ~reported
-            if below.any():
-                reported = reported | below
-                faults.append(
-                    age_fault(
-                        frame,
-                        below,
-                        f"Policy age is below the first age of {name} ({first})",
-                        f"entry and attained ages at or above {first}",
-                    )
-                )
-        return faults
+        return age_faults(frame, self.tables, ("mortality", COI_RATES), entry, attained)
 
     def check_horizon(
         self, frame: pl.DataFrame, prepared: pl.DataFrame, config: PreparationConfig

@@ -12,14 +12,11 @@ from avk.products.authoring import (
     Number,
     PolicyChecks,
     ambiguous,
+    ignored_policy_status,
     months_in_force,
+    product_labels,
 )
 from avk.products.immediate_annuity.bindings import TIMING_CODES
-from avk.products.immediate_annuity.validation import (
-    ignored_policy_status,
-    product_labels,
-    require_columns,
-)
 from avk.products.savings.bindings import DEFERRED_STATUS
 from avk.products.term.validation import GENDERS
 
@@ -59,7 +56,7 @@ class EndowmentPolicyValidator(PolicyValidator):
 
     def validate(self, frame: pl.DataFrame) -> list[Issue]:
         checks = PolicyChecks(self.prefix)
-        if not require_columns(checks, frame, ENDOWMENT_REQUIRED):
+        if not checks.required(frame, ENDOWMENT_REQUIRED, sample=True):
             return checks.issues
         checks.identifiers(frame, self.identifier)
         checks.dates(frame, "Policy Start Date")
@@ -209,7 +206,7 @@ class DeferredAnnuityPolicyValidator(PolicyValidator):
 
     def validate(self, frame: pl.DataFrame) -> list[Issue]:
         checks = PolicyChecks(self.prefix)
-        if not require_columns(checks, frame, DEFERRED_REQUIRED):
+        if not checks.required(frame, DEFERRED_REQUIRED, sample=True):
             return checks.issues
         checks.identifiers(frame, "Policy Number")
         converted = checks.numbers(frame, DEFERRED_NUMBERS)

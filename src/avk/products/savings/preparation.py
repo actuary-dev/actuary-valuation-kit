@@ -9,10 +9,11 @@ import polars as pl
 from avk.inputs.policies import ModelPointAdapter, PreparationConfig, dates, numeric
 from avk.inputs.validation import Issue, Stage, row_finding
 from avk.model.data import ModelPoints, Table
+from avk.products.authoring import age_faults, key_faults, parameter
 from avk.products.immediate_annuity.bindings import GENDER_CODES as ANNUITY_GENDERS
 from avk.products.immediate_annuity.bindings import MORTALITY_TABLE as ANNUITANT_MORTALITY
 from avk.products.immediate_annuity.bindings import TIMING_CODES
-from avk.products.immediate_annuity.preparation import check_last_payment, parameter
+from avk.products.immediate_annuity.preparation import check_last_payment
 from avk.products.savings.bindings import (
     ANNUITY_FACTORS,
     COMMISSIONS,
@@ -47,39 +48,6 @@ INTEGER_FIELDS = frozenset(
 )
 # Premiums paid above the schedule by more than this share are rejected (rounding allowance).
 PAID_TOLERANCE = 1e-9
-
-
-def key_faults(
-    frame: pl.DataFrame,
-    tables: Mapping[str, Table],
-    policy_table: str,
-    lookups: tuple[tuple[str, str, int, str], ...],
-) -> list[Issue]:
-    """Each row and column is reported for its first missing key."""
-    faults = []
-    reported: dict[str, pl.Series] = {}
-    for column, name, axis, fragment in lookups:
-        keys = tables[name].axes[axis].keys
-        values = frame.select(numeric(column)).to_series()
-        unknown = ~values.is_in(list(keys)).fill_null(False)
-        if column in reported:
-            unknown = unknown & ~reported[column]
-        if unknown.any():
-            reported[column] = unknown | reported.get(column, unknown)
-            faults.append(
-                row_finding(
-                    "error",
-                    "basis.unknown_key",
-                    f"{policy_table}: {fragment} {name}",
-                    frame,
-                    unknown,
-                    column=column,
-                    accepted=f"a key listed in {name}",
-                    action=f"Use a {column} listed in {name} or correct the assumption table",
-                    stage=Stage.BASIS,
-                )
-            )
-    return faults
 
 
 def age_fault(
@@ -148,7 +116,7 @@ class EndowmentModelPointAdapter(ModelPointAdapter):
         return pl.repeat(self.code, frame.height, dtype=pl.String, eager=True).alias("Product_Code")
 
     def prepare(self, frame: pl.DataFrame, config: PreparationConfig) -> ModelPoints[pl.DataFrame]:
-        faults = key_faults(frame, self.tables, self.table, self.lookups)
+        faults = key_faults(frame, self.tables, self.table, self.lookups, include_table=False)
         codes = self.dispatched_codes(frame, config)
         prepared = frame.with_columns(
             dates("Policy Start Date", frame.schema["Policy Start Date"]).alias(
@@ -169,19 +137,16 @@ class EndowmentModelPointAdapter(ModelPointAdapter):
             codes,
         )
         faults.extend(self.premium_faults(frame, prepared))
-        first = self.tables["mortality"].axes[0].start
-        assert first is not None
-        minimum_age = prepared["Age_at_Entry"] + (prepared["Duration_in_Months"] - 1) // 12
-        below = (minimum_age < first) | (prepared["Age_at_Entry"] < first)
-        if below.any():
-            faults.append(
-                age_fault(
-                    frame,
-                    below,
-                    f"Policy age is below the first age of mortality ({first})",
-                    f"entry and attained ages at or above {first}",
-                )
+        entry = prepared["Age_at_Entry"]
+        faults.extend(
+            age_faults(
+                frame,
+                self.tables,
+                ("mortality",),
+                entry,
+                entry + (prepared["Duration_in_Months"] - 1) // 12,
             )
+        )
         self.refuse(faults)
         additions: list[pl.Series | pl.Expr] = []
         sum_assured = prepared["Maturity_Sum_Assured"].to_numpy()
@@ -319,7 +284,7 @@ class DeferredAnnuityModelPointAdapter(EndowmentModelPointAdapter):
     lookups = DEFERRED_LOOKUPS
 
     def prepare(self, frame: pl.DataFrame, config: PreparationConfig) -> ModelPoints[pl.DataFrame]:
-        faults = key_faults(frame, self.tables, self.table, self.lookups)
+        faults = key_faults(frame, self.tables, self.table, self.lookups, include_table=False)
         codes = self.dispatched_codes(frame, config)
         start = dates("Policy Start Date", frame.schema["Policy Start Date"])
         status = pl.col("Policy Status").cast(pl.String)
@@ -378,15 +343,16 @@ class DeferredAnnuityModelPointAdapter(EndowmentModelPointAdapter):
         months = prepared["Duration_in_Months"]
         vesting = prepared["Deferral_Months"]
         below = (entry + (months - 1) // 12 < first) | (entry < first)
-        if below.any():
-            faults.append(
-                age_fault(
-                    frame,
-                    below,
-                    f"Age at Policy Start is below the first age of {ANNUITANT_MORTALITY}",
-                    f"entry and attained ages at or above {first}",
-                )
+        faults.extend(
+            age_faults(
+                frame,
+                self.tables,
+                (ANNUITANT_MORTALITY,),
+                entry,
+                entry + (months - 1) // 12,
+                message="Age at Policy Start is below the first age of {name}",
             )
+        )
         vesting_age = entry + vesting // 12
         factors = self.tables[ANNUITY_FACTORS].axes[0]
         assert factors.start is not None

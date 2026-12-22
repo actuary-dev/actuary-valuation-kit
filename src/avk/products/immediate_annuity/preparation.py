@@ -12,9 +12,15 @@ import numpy as np
 import polars as pl
 
 from avk.inputs.policies import ModelPointAdapter, PreparationConfig, dates, numeric
-from avk.inputs.validation import Issue, Stage, row_finding
+from avk.inputs.validation import Stage, row_finding
 from avk.model.data import ModelPoints, Table
-from avk.products.authoring import months_in_force, product_codes
+from avk.products.authoring import (
+    age_faults,
+    months_in_force,
+    parameter,
+    parameter_fault,
+    product_codes,
+)
 from avk.products.immediate_annuity.bindings import (
     GENDER_CODES,
     MORTALITY_TABLE,
@@ -23,41 +29,6 @@ from avk.products.immediate_annuity.bindings import (
     TIMING_CODES,
 )
 from avk.runtime.errors import InputError
-
-
-def parameter_fault(
-    name: str,
-    message: str,
-    accepted: str,
-    *,
-    table: str = "product_parameters",
-    code: str = "basis.invalid_parameter",
-) -> InputError:
-    """A setting of the basis that no policy can be prepared with; it is about no policy row."""
-    finding = Issue(
-        "error",
-        message,
-        code,
-        table=table,
-        column=name,
-        accepted=accepted,
-        action=f"Supply {accepted} in the basis",
-        stage=Stage.BASIS,
-    )
-    return InputError(message, findings=(finding,))
-
-
-def parameter(tables: Mapping[str, Table], name: str) -> float:
-    """Read one product parameter from the loaded table."""
-    loaded = tables["product_parameters"]
-    keys = loaded.axes[0].keys
-    if name not in keys:
-        raise parameter_fault(
-            name,
-            f"product_parameters: missing parameter {name}",
-            f"a value for {name} in product_parameters",
-        )
-    return float(loaded.values[keys.index(name)].ravel()[0])
 
 
 class ImmediateAnnuityModelPointAdapter(ModelPointAdapter):
@@ -119,21 +90,14 @@ class ImmediateAnnuityModelPointAdapter(ModelPointAdapter):
         terminal_month = (terminal_age - entry) * 12
         below = entry < first
         reached = alive & (months >= terminal_month) & ~below
-        faults = []
-        if below.any():
-            faults.append(
-                row_finding(
-                    "error",
-                    "basis.age_outside_table",
-                    f"Age at Policy Start is below the first age of {MORTALITY_TABLE}",
-                    frame,
-                    below,
-                    column="Age at Policy Start",
-                    accepted=f"entry ages at or above {first}",
-                    action="Correct the entry age or extend the mortality table",
-                    stage=Stage.BASIS,
-                )
-            )
+        faults = age_faults(
+            frame,
+            self.tables,
+            (MORTALITY_TABLE,),
+            entry,
+            message="Age at Policy Start is below the first age of {name}",
+            action="Correct the entry age or extend the mortality table",
+        )
         if reached.any():
             faults.append(
                 row_finding(

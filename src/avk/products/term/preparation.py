@@ -8,6 +8,7 @@ import polars as pl
 from avk.inputs.policies import ModelPointAdapter, PreparationConfig, dates, numeric
 from avk.inputs.validation import Issue, Stage, row_finding
 from avk.model.data import ModelPoints, Table
+from avk.products.authoring import age_faults, key_faults
 from avk.products.term.bindings import RENEWAL
 from avk.products.term.validation import GENDER_CODES, SMOKING_CODES
 from avk.runtime.errors import InputError
@@ -37,31 +38,7 @@ class TermModelPointAdapter(ModelPointAdapter):
 
     def key_faults(self, frame: pl.DataFrame) -> list[Issue]:
         """Rows whose keyed lookups would miss their table, each for the first table it misses."""
-        found: list[Issue] = []
-        reported: dict[str, pl.Series] = {}
-        for column, name, axis, fragment in KEYED_LOOKUPS:
-            keys = self.tables[name].axes[axis].keys
-            values = frame.select(numeric(column)).to_series()
-            unknown = ~values.is_in(list(keys)).fill_null(False)
-            if column in reported:
-                unknown = unknown & ~reported[column]
-            if unknown.any():
-                reported[column] = unknown | reported.get(column, unknown)
-                found.append(
-                    row_finding(
-                        "error",
-                        "basis.unknown_key",
-                        f"{fragment} {name}",
-                        frame,
-                        unknown,
-                        table=self.table,
-                        column=column,
-                        accepted=f"a key listed in {name}",
-                        action=f"Use a {column} listed in {name} or correct the assumption table",
-                        stage=Stage.BASIS,
-                    )
-                )
-        return found
+        return key_faults(frame, self.tables, self.table, KEYED_LOOKUPS, prefix="")
 
     def prepare_status(self, prepared: pl.DataFrame) -> pl.DataFrame:
         if "Policy_Status" not in prepared.columns:
@@ -93,32 +70,16 @@ class TermModelPointAdapter(ModelPointAdapter):
     ) -> list[Issue]:
         """Rows whose entry or attained age lies before the first age of a table, each for the
         first such table."""
-        found: list[Issue] = []
-        reported = pl.repeat(False, prepared.height, dtype=pl.Boolean, eager=True)
-        # Month-zero lookups are evaluated even for future or matured policies.
-        entry_age = prepared["Age_at_Entry"]
-        minimum_age = entry_age + (prepared["Duration_in_Months"] - 1) // 12
-        for name in names:
-            first = self.tables[name].axes[0].start
-            assert first is not None
-            below = ((minimum_age < first) | (entry_age < first)) & ~reported
-            if below.any():
-                reported = reported | below
-                found.append(
-                    row_finding(
-                        "error",
-                        "basis.age_outside_table",
-                        f"Policy age is below the first age of {name} ({first})",
-                        frame,
-                        below,
-                        table=self.table,
-                        column="Age at Policy Start",
-                        accepted=f"entry and attained ages at or above {first}",
-                        action="Correct the entry age or start date, or extend the age table",
-                        stage=Stage.BASIS,
-                    )
-                )
-        return found
+        entry = prepared["Age_at_Entry"]
+        return age_faults(
+            frame,
+            self.tables,
+            names,
+            entry,
+            entry + (prepared["Duration_in_Months"] - 1) // 12,
+            table=self.table,
+            action="Correct the entry age or start date, or extend the age table",
+        )
 
     def prepare(self, frame: pl.DataFrame, config: PreparationConfig) -> ModelPoints[pl.DataFrame]:
         faults = self.key_faults(frame)

@@ -4,11 +4,13 @@ import polars as pl
 
 from avk.inputs.policies import dates, numeric
 from avk.inputs.validation import Issue, MaturityRule, PolicyValidator, row_finding
-from avk.products.authoring import ROW_COUNT, PolicyChecks, ambiguous, blank_text
-from avk.products.immediate_annuity.validation import (
+from avk.products.authoring import (
+    ROW_COUNT,
+    PolicyChecks,
+    ambiguous,
+    blank_text,
     ignored_policy_status,
     product_labels,
-    require_columns,
 )
 from avk.products.term.validation import GENDER_CODES, SMOKING_CODES
 
@@ -45,8 +47,7 @@ class CreditLifePolicyValidator(PolicyValidator):
 
     def validate(self, frame: pl.DataFrame) -> list[Issue]:
         checks = PolicyChecks("[CREDIT_LIFE] policy data")
-        if not require_columns(
-            checks,
+        if not checks.required(
             frame,
             REQUIRED,
             identifier=self.identifier,

@@ -7,15 +7,14 @@ from datetime import date
 import polars as pl
 
 from avk.inputs.policies import numeric
-from avk.inputs.validation import Issue, MaturityRule, PolicyValidator, Stage, row_finding
+from avk.inputs.validation import Issue, MaturityRule, PolicyValidator, Stage
 from avk.products.authoring import (
     DUPLICATE_ID,
     ROW_COUNT,
     Number,
     PolicyChecks,
-    ambiguous,
-    blank_text,
     months_in_force,
+    product_labels,
 )
 from avk.products.immediate_annuity.bindings import (
     CODE,
@@ -43,78 +42,6 @@ NUMBERS = {
 }
 
 
-def require_columns(
-    checks: PolicyChecks,
-    frame: pl.DataFrame,
-    columns: tuple[str, ...],
-    *,
-    identifier: str = "Policy Number",
-    missing_message: str | None = None,
-) -> bool:
-    if frame.is_empty():
-        return checks.required(frame, columns)
-    missing = sorted(set(columns) - set(frame.columns))
-    if not missing:
-        return True
-    template = missing_message or f"{checks.prefix}: missing required column(s): {{missing}}"
-    checks.issues.append(
-        row_finding(
-            "error",
-            "policy.missing_column",
-            template.format(missing=missing),
-            frame,
-            pl.repeat(True, frame.height, dtype=pl.Boolean, eager=True),
-            column=", ".join(missing),
-            identifier=identifier,
-            accepted="all required columns",
-            action="Add the missing columns to the extract",
-            stage=Stage.STRUCTURE,
-        )
-    )
-    return False
-
-
-def product_labels(
-    checks: PolicyChecks, frame: pl.DataFrame, code: str, *, identifier: str = "Policy Number"
-) -> None:
-    for column in ("Product Code", "Product_Code"):
-        if column in frame.columns:
-            checks.rows(
-                "error",
-                "policy.product_mismatch",
-                f"column '{column}' must be {code}",
-                frame,
-                (frame[column].cast(pl.String) != code).fill_null(True),
-                column=column,
-                identifier=identifier,
-                accepted=code,
-                action=f"Use the product label {code} for these policies",
-            )
-
-
-def ignored_policy_status(
-    checks: PolicyChecks, frame: pl.DataFrame, *, identifier: str = "Policy Number"
-) -> None:
-    for column in ("Policy Status", "Policy_Status"):
-        if column not in frame.columns:
-            continue
-        valid = (frame.select(numeric(column)).to_series() == 1).fill_null(False)
-        grouping = ambiguous(frame, column)
-        if grouping is not None:
-            valid = valid & ~grouping
-        checks.rows(
-            "warning",
-            "fields.ignored",
-            f"Policy Status is not read: every row is projected as in force; {ROW_COUNT}",
-            frame,
-            ~blank_text(frame[column]) & ~valid,
-            column=column,
-            identifier=identifier,
-            accepted="1 or blank",
-            action="Confirm the extract should be projected in force, or consult the model owner",
-        )
-
-
 class ImmediateAnnuityPolicyValidator(PolicyValidator):
     def __init__(self, code: str = CODE) -> None:
         self.code = code
@@ -130,7 +57,7 @@ class ImmediateAnnuityPolicyValidator(PolicyValidator):
 
     def validate(self, frame: pl.DataFrame) -> list[Issue]:
         checks = PolicyChecks(self.prefix)
-        if not require_columns(checks, frame, REQUIRED):
+        if not checks.required(frame, REQUIRED, sample=True):
             return checks.issues
         checks.identifiers(frame, "Policy Number")
         checks.numbers(frame, NUMBERS)

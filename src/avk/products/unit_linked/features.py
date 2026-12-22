@@ -7,6 +7,7 @@ from typing import Literal
 import numpy as np
 import polars as pl
 
+from avk.inputs.validation import Issue, Stage
 from avk.products.unit_linked.bindings import ASSET_CLASSES, MAX_FUND_SLOTS
 
 Kind = Literal["flag", "code", "int", "rate", "amount", "multiple"]
@@ -229,33 +230,70 @@ def _number(value: float) -> str:
     return f"{value:g}"
 
 
+def table_fault(table: str, message: str, column: str | None = None) -> Issue:
+    return Issue(
+        "error",
+        message,
+        "basis.invalid_table",
+        table=table,
+        column=column,
+        accepted=message,
+        action=f"Correct {table} before preparing policies",
+        stage=Stage.BASIS,
+    )
+
+
 def check_rules(frame: pl.DataFrame, rules: tuple[FieldRule, ...], table: str) -> list[str]:
+    return [f.message for f in rule_findings(frame, rules, table)]
+
+
+def rule_findings(frame: pl.DataFrame, rules: tuple[FieldRule, ...], table: str) -> list[Issue]:
     """Messages for every field of `frame` (one column per rule) that breaks its rule."""
     messages = []
     for rule in rules:
         if rule.name not in frame.columns:
-            messages.append(f"{table}: missing field {rule.name}")
+            messages.append(table_fault(table, f"{table}: missing field {rule.name}", rule.name))
             continue
         values = frame[rule.name].cast(pl.Float64, strict=False).to_numpy()
         prefix = f"{table}: {rule.name}"
         if not np.isfinite(values).all():
-            messages.append(f"{prefix} must be finite")
+            messages.append(table_fault(table, f"{prefix} must be finite", rule.name))
             continue
         if rule.allowed is not None:
             if not np.isin(values, sorted(rule.allowed)).all():
                 allowed = ", ".join(_number(v) for v in sorted(rule.allowed))
-                messages.append(f"{prefix} must be one of [{allowed}]")
+                messages.append(
+                    table_fault(table, f"{prefix} must be one of [{allowed}]", rule.name)
+                )
             continue
         if rule.kind == "int" and not np.equal(values, np.floor(values)).all():
-            messages.append(f"{prefix} must be an integer")
+            messages.append(table_fault(table, f"{prefix} must be an integer", rule.name))
+        if rule.name in ("variant_id", "regime_id", "revival_years"):
+            scaled = values * 12 if rule.name == "revival_years" else values
+            if (scaled >= 2**63).any():
+                messages.append(
+                    table_fault(table, f"{prefix} exceeds the model point integer range", rule.name)
+                )
         if rule.minimum is not None:
             if rule.minimum_open and (values <= rule.minimum).any():
-                messages.append(f"{prefix} must exceed {_number(rule.minimum)}")
+                messages.append(
+                    table_fault(table, f"{prefix} must exceed {_number(rule.minimum)}", rule.name)
+                )
             elif not rule.minimum_open and (values < rule.minimum).any():
-                messages.append(f"{prefix} must be at least {_number(rule.minimum)}")
+                messages.append(
+                    table_fault(
+                        table, f"{prefix} must be at least {_number(rule.minimum)}", rule.name
+                    )
+                )
         if rule.maximum is not None:
             if rule.maximum_open and (values >= rule.maximum).any():
-                messages.append(f"{prefix} must be below {_number(rule.maximum)}")
+                messages.append(
+                    table_fault(table, f"{prefix} must be below {_number(rule.maximum)}", rule.name)
+                )
             elif not rule.maximum_open and (values > rule.maximum).any():
-                messages.append(f"{prefix} must be at most {_number(rule.maximum)}")
+                messages.append(
+                    table_fault(
+                        table, f"{prefix} must be at most {_number(rule.maximum)}", rule.name
+                    )
+                )
     return messages

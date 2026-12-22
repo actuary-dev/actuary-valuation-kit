@@ -20,9 +20,10 @@ from avk.assumptions.context import AssumptionBinding, declare
 from avk.assumptions.models import InterestCurveAssumption, MortalityAssumption
 from avk.inputs.policies import dates, numeric
 from avk.inputs.validation import Issue, Stage, row_finding
+from avk.model.data import Table
 from avk.model.lang import Binding
 from avk.outputs.schema import CALENDAR, POLICY, STEP, Entry
-from avk.runtime.errors import Severity
+from avk.runtime.errors import InputError, Severity
 
 # Output layer suffixes are shared across all product families.
 LAYERS = {"reserving": "reserving", "be": "BE", "mc": "MC"}
@@ -189,7 +190,15 @@ class PolicyChecks:
             )
         )
 
-    def required(self, frame: pl.DataFrame, columns: Sequence[str]) -> bool:
+    def required(
+        self,
+        frame: pl.DataFrame,
+        columns: Sequence[str],
+        *,
+        identifier: str = "Policy Number",
+        missing_message: str | None = None,
+        sample: bool = False,
+    ) -> bool:
         """False (with an error) when the table is empty or a required column is missing."""
         if frame.is_empty():
             self.issues.append(
@@ -206,10 +215,27 @@ class PolicyChecks:
             )
             return False
         missing = sorted(set(columns) - set(frame.columns))
-        if missing:
+        if not missing:
+            return True
+        if not sample and missing_message is None:
             self.missing_columns(frame, missing, f"missing required column(s): {missing}")
             return False
-        return True
+        template = missing_message or f"{self.prefix}: missing required column(s): {{missing}}"
+        self.issues.append(
+            row_finding(
+                "error",
+                "policy.missing_column",
+                template.format(missing=missing),
+                frame,
+                pl.repeat(True, frame.height, dtype=pl.Boolean, eager=True),
+                column=", ".join(missing),
+                identifier=identifier,
+                accepted="all required columns",
+                action="Add the missing columns to the extract",
+                stage=Stage.STRUCTURE,
+            )
+        )
+        return False
 
     def identifiers(self, frame: pl.DataFrame, column: str) -> None:
         blank = blank_text(frame[column])
@@ -363,3 +389,163 @@ class PolicyChecks:
     @staticmethod
     def _rows(mask: pl.Series) -> str:
         return f"{mask.sum()} row(s), first at data row {int(mask.arg_max() or 0) + 1}"
+
+
+def parameter_fault(
+    name: str,
+    message: str,
+    accepted: str,
+    *,
+    table: str = "product_parameters",
+    code: str = "basis.invalid_parameter",
+) -> InputError:
+    """A setting of the basis that no policy can be prepared with; it is about no policy row."""
+    finding = Issue(
+        "error",
+        message,
+        code,
+        table=table,
+        column=name,
+        accepted=accepted,
+        action=f"Supply {accepted} in the basis",
+        stage=Stage.BASIS,
+    )
+    return InputError(message, findings=(finding,))
+
+
+def parameter(tables: Mapping[str, Table], name: str) -> float:
+    """Read one product parameter from the loaded table."""
+    loaded = tables["product_parameters"]
+    keys = loaded.axes[0].keys
+    if name not in keys:
+        raise parameter_fault(
+            name,
+            f"product_parameters: missing parameter {name}",
+            f"a value for {name} in product_parameters",
+        )
+    return float(loaded.values[keys.index(name)].ravel()[0])
+
+
+def product_labels(
+    checks: PolicyChecks, frame: pl.DataFrame, code: str, *, identifier: str = "Policy Number"
+) -> None:
+    for column in ("Product Code", "Product_Code"):
+        if column in frame.columns:
+            checks.rows(
+                "error",
+                "policy.product_mismatch",
+                f"column '{column}' must be {code}",
+                frame,
+                (frame[column].cast(pl.String) != code).fill_null(True),
+                column=column,
+                identifier=identifier,
+                accepted=code,
+                action=f"Use the product label {code} for these policies",
+            )
+
+
+def ignored_policy_status(
+    checks: PolicyChecks, frame: pl.DataFrame, *, identifier: str = "Policy Number"
+) -> None:
+    for column in ("Policy Status", "Policy_Status"):
+        if column not in frame.columns:
+            continue
+        valid = (frame.select(numeric(column)).to_series() == 1).fill_null(False)
+        grouping = ambiguous(frame, column)
+        if grouping is not None:
+            valid = valid & ~grouping
+        checks.rows(
+            "warning",
+            "fields.ignored",
+            f"Policy Status is not read: every row is projected as in force; {ROW_COUNT}",
+            frame,
+            ~blank_text(frame[column]) & ~valid,
+            column=column,
+            identifier=identifier,
+            accepted="1 or blank",
+            action="Confirm the extract should be projected in force, or consult the model owner",
+        )
+
+
+def key_faults(
+    frame: pl.DataFrame,
+    tables: Mapping[str, Table],
+    policy_table: str,
+    lookups: tuple[tuple[str, str, int, str], ...],
+    *,
+    include_table: bool = True,
+    prefix: str | None = None,
+    identifier: str = "Policy Number",
+    action: str = "Use a {column} listed in {name} or correct the assumption table",
+) -> list[Issue]:
+    """Each row and column is reported for its first missing key."""
+    faults = []
+    reported: dict[str, pl.Series] = {}
+    for column, name, axis, fragment in lookups:
+        keys = tables[name].axes[axis].keys
+        values = frame.select(numeric(column)).to_series()
+        unknown = ~values.is_in(list(keys)).fill_null(False)
+        if column in reported:
+            unknown = unknown & ~reported[column]
+        if unknown.any():
+            reported[column] = unknown | reported.get(column, unknown)
+            faults.append(
+                row_finding(
+                    "error",
+                    "basis.unknown_key",
+                    (prefix if prefix is not None else f"{policy_table}: ") + f"{fragment} {name}",
+                    frame,
+                    unknown,
+                    column=column,
+                    identifier=identifier,
+                    table=policy_table if include_table else None,
+                    accepted=f"a key listed in {name}",
+                    action=action.format(column=column, name=name),
+                    stage=Stage.BASIS,
+                )
+            )
+    return faults
+
+
+def age_faults(
+    frame: pl.DataFrame,
+    tables: Mapping[str, Table],
+    names: tuple[str, ...],
+    entry: pl.Series,
+    attained: pl.Series | None = None,
+    *,
+    table: str | None = None,
+    identifier: str = "Policy Number",
+    message: str = "Policy age is below the first age of {name} ({first})",
+    action: str = "Correct the entry age or policy dates, or review the assumption table",
+) -> list[Issue]:
+    faults = []
+    reported = pl.repeat(False, frame.height, dtype=pl.Boolean, eager=True)
+    for name in names:
+        first = tables[name].axes[0].start
+        assert first is not None
+        below = (entry < first) & ~reported
+        if attained is not None:
+            below = below | ((attained < first) & ~reported)
+        if below.any():
+            reported = reported | below
+            faults.append(
+                row_finding(
+                    "error",
+                    "basis.age_outside_table",
+                    message.format(name=name, first=first),
+                    frame,
+                    below,
+                    table=table,
+                    column="Age at Policy Start",
+                    identifier=identifier,
+                    accepted=(
+                        f"entry and attained ages at or above {first}"
+                        if attained is not None
+                        else f"entry ages at or above {first}"
+                    ),
+                    action=action,
+                    stage=Stage.BASIS,
+                )
+            )
+    return faults

@@ -9,11 +9,14 @@ import polars as pl
 
 from avk.inputs.policies import numeric
 from avk.inputs.validation import Issue, MaturityRule, PolicyValidator, Stage
-from avk.products.authoring import DUPLICATE_ID, ROW_COUNT, Number, PolicyChecks, months_in_force
-from avk.products.immediate_annuity.validation import (
+from avk.products.authoring import (
+    DUPLICATE_ID,
+    ROW_COUNT,
+    Number,
+    PolicyChecks,
     ignored_policy_status,
+    months_in_force,
     product_labels,
-    require_columns,
 )
 from avk.products.term.validation import GENDERS
 from avk.products.universal_life.bindings import CODE, OPTION_CODES
@@ -68,7 +71,7 @@ class UniversalLifePolicyValidator(PolicyValidator):
 
     def validate(self, frame: pl.DataFrame) -> list[Issue]:
         checks = PolicyChecks(self.prefix)
-        if not require_columns(checks, frame, REQUIRED):
+        if not checks.required(frame, REQUIRED, sample=True):
             return checks.issues
         checks.identifiers(frame, "Policy Number")
         converted = checks.numbers(frame, NUMBERS)

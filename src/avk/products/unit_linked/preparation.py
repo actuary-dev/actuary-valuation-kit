@@ -8,6 +8,7 @@ import numpy as np
 import polars as pl
 
 from avk.inputs.policies import ModelPointAdapter, PreparationConfig, dates, numeric
+from avk.inputs.validation import Issue, Stage
 from avk.model.data import ModelPoints, Table
 from avk.products.unit_linked.bindings import (
     ASSET_CLASSES,
@@ -16,6 +17,7 @@ from avk.products.unit_linked.bindings import (
     GENDER_CODES,
     HOLDINGS_TABLE,
     MAX_FUND_SLOTS,
+    POLICY_TABLE,
     SMOKER_CODES,
     STATUS_DPF,
     STRATEGY_COLUMN,
@@ -26,20 +28,22 @@ from avk.products.unit_linked.bindings import (
 from avk.products.unit_linked.compliance_inputs import case_from_row
 from avk.products.unit_linked.formulas import FIELDS, REGIME_FIELDS, SLOT_FIELDS, VARIANT_FEATURES
 from avk.products.unit_linked.illustration import FIRST_ADDITION_YEAR, Gross, project
-from avk.products.unit_linked.strategies import prepare_strategies, strategy_policy_messages
+from avk.products.unit_linked.strategies import prepare_strategies, strategy_policy_findings
 from avk.products.unit_linked.validation import (
     ALLOCATION_TOLERANCE,
     HOLDING_NUMBERS,
     POLICY_COLUMNS,
     POLICY_HISTORY,
     POLICY_LAST_PREMIUM,
-    check_policies_against_tables,
-    check_tables,
+    SOURCE_ROW,
+    RowRules,
     keyed_frames,
     months_elapsed,
-    settlement_horizon_messages,
+    policies_against_tables_findings,
+    settlement_horizon_findings,
+    table_findings,
 )
-from avk.runtime.errors import ConfigError, InputError
+from avk.runtime.errors import ConfigError, keep_first_stage
 
 # Prepared policy fields from raw columns: (field, column, integer).
 POLICY_FIELDS = (
@@ -82,11 +86,16 @@ def recognition_rows(
     issued = policies.filter(months_elapsed(start, snapshot) == 0).select(
         *POLICY_COLUMNS, *(name for name in optional if name in policies.columns)
     )
-    if issued.select((numeric("Policy Status") == STATUS_DPF).any()).item():
-        raise InputError(
-            f"{HOLDINGS_TABLE}: recognition requires issue fund allocations for policies "
-            "reported in the DPF"
-        )
+    r = RowRules(policies, POLICY_TABLE, Stage.COMPANION)
+    r.add(
+        (months_elapsed(start, snapshot) == 0) & (numeric("Policy Status") == STATUS_DPF),
+        "Policy Status",
+        "fields.state",
+        "issue fund allocations",
+        message=f"{HOLDINGS_TABLE}: recognition requires issue fund allocations for policies "
+        "reported in the DPF",
+    )
+    ModelPointAdapter.refuse(r.faults)
     reset = (
         "Policy Status",
         *POLICY_HISTORY,
@@ -152,26 +161,33 @@ class UnitLinkedModelPointAdapter(ModelPointAdapter):
 
     def _check_tables(self) -> None:
         if not self._tables_checked:
-            messages = check_tables(self.tables)
-            if messages:
-                raise InputError("\n".join(messages))
+            self.refuse(table_findings(self.tables))
             self._tables_checked = True
 
     def prepare(self, frame: pl.DataFrame, config: PreparationConfig) -> ModelPoints[pl.DataFrame]:
         if self.holdings is None:
             raise ConfigError(f"{self.code}: preparation needs the {HOLDINGS_TABLE} table")
         require_run_type(config.run_type)
-        if config.run_type == "IFRS17" and (frame["Measurement Model"] != "VFA").any():
-            raise InputError(f"{self.table}: Measurement Model must be VFA for IFRS17")
+        run = RowRules(frame, self.table, Stage.BASIS)
+        if config.run_type == "IFRS17":
+            run.add(
+                frame["Measurement Model"] != "VFA",
+                "Measurement Model",
+                "value.not_accepted",
+                "Measurement Model must be VFA for IFRS17",
+            )
         codes = self.dispatched_codes(frame, config)
         self._check_tables()
         frame = frame.with_columns(pl.col("Policy Number").cast(pl.String).alias(KEY))
-        holdings = self.holdings.with_columns(
-            pl.col("Policy Number").cast(pl.String).alias(KEY)
-        ).filter(pl.col(KEY).is_in(frame[KEY].implode()))
-        messages = check_policies_against_tables(frame, holdings, self.tables)
-        if messages:
-            raise InputError("\n".join(messages))
+        holdings = (
+            self.holdings.with_row_index(SOURCE_ROW, offset=1)
+            .with_columns(pl.col("Policy Number").cast(pl.String).alias(KEY))
+            .filter(pl.col(KEY).is_in(frame[KEY].implode()))
+        )
+        faults = policies_against_tables_findings(
+            frame, holdings, self.tables, config.valuation_date, all_holdings=self.holdings
+        )
+        self.refuse(keep_first_stage(run.faults + faults))
         keyed = keyed_frames(self.tables)
         funds = (
             keyed[FUNDS_TABLE]
@@ -182,14 +198,13 @@ class UnitLinkedModelPointAdapter(ModelPointAdapter):
         prepared = self._dpf_fields(prepared, holdings, funds)
         prepared = self._slot_fields(prepared, holdings, funds)
         prepared = prepare_strategies(prepared, self.tables)
-        messages = (
-            topup_messages(prepared, frame, holdings)
-            + strategy_policy_messages(prepared)
-            + highest_nav_messages(prepared)
-            + settlement_horizon_messages(prepared, config.projection_term)
+        faults = (
+            topup_findings(prepared, frame, holdings)
+            + strategy_policy_findings(prepared)
+            + highest_nav_findings(prepared, holdings, funds)
+            + settlement_horizon_findings(prepared, config.projection_term)
         )
-        if messages:
-            raise InputError("\n".join(messages))
+        self.refuse(keep_first_stage(faults))
         if config.run_type == "IFRS17":
             prepared = prepared.with_columns(
                 numeric("Profitability Group")
@@ -357,24 +372,50 @@ class UnitLinkedModelPointAdapter(ModelPointAdapter):
 def topup_messages(
     prepared: pl.DataFrame, policies: pl.DataFrame, holdings: pl.DataFrame
 ) -> list[str]:
-    enabled = prepared.filter(pl.col("V_topup_on") == 1)
-    columns = [column for _, column, _ in TOPUP_POLICY_FIELDS if column not in policies.columns]
-    if enabled.height and (columns or TOPUP_UNITS not in holdings.columns):
-        return [
-            f"UNIT_LINKED: topup_on requires policy columns "
-            f"{[column for _, column, _ in TOPUP_POLICY_FIELDS]} and holding column {TOPUP_UNITS}"
-        ]
-    topup_value = pl.sum_horizontal(f"Fund_{k}_Topup_Value" for k in range(1, MAX_FUND_SLOTS + 1))
-    if prepared.filter(
-        (pl.col("V_topup_on") == 0)
-        & pl.any_horizontal(
-            *(pl.col(name) != 0 for name, _, _ in TOPUP_POLICY_FIELDS), topup_value != 0
+    return [f.message for f in topup_findings(prepared, policies, holdings)]
+
+
+def topup_findings(
+    prepared: pl.DataFrame, policies: pl.DataFrame, holdings: pl.DataFrame
+) -> list[Issue]:
+    r = RowRules(policies, POLICY_TABLE, Stage.BASIS + 2)
+    enabled = pl.col("V_topup_on") == 1
+    missing = [c for _, c, _ in TOPUP_POLICY_FIELDS if c not in policies.columns]
+    if TOPUP_UNITS not in holdings.columns:
+        missing.append(TOPUP_UNITS)
+    for c in missing:
+        r.add(
+            prepared.select(enabled).to_series(),
+            c,
+            "policy.missing_column",
+            "all top-up fields",
+            message=f"UNIT_LINKED: topup_on requires policy columns "
+            f"{[column for _, column, _ in TOPUP_POLICY_FIELDS]} "
+            f"and holding column {TOPUP_UNITS}",
         )
-    ).height:
-        return ["UNIT_LINKED: nonzero top-up inputs require topup_on"]
-    if enabled.is_empty():
-        return []
-    messages = []
+    topup_value = pl.sum_horizontal(f"Fund_{k}_Topup_Value" for k in range(1, MAX_FUND_SLOTS + 1))
+    for name, column, _ in TOPUP_POLICY_FIELDS:
+        r.add(
+            prepared.select(~enabled & (pl.col(name) != 0)).to_series(),
+            column,
+            "fields.state",
+            "zero when top-ups are disabled",
+            message="UNIT_LINKED: nonzero top-up inputs require topup_on",
+        )
+    if TOPUP_UNITS in holdings.columns:
+        h = RowRules(holdings, HOLDINGS_TABLE, r.stage)
+        disabled = prepared.filter(~enabled)["Policy Number"].cast(pl.String)
+        h.add(
+            pl.col("Policy Number").cast(pl.String).is_in(disabled.implode())
+            & (numeric(TOPUP_UNITS) != 0),
+            TOPUP_UNITS,
+            "fields.state",
+            "zero when top-ups are disabled",
+            message="UNIT_LINKED: nonzero top-up inputs require topup_on",
+        )
+        r.faults.extend(h.faults)
+    if missing or not (prepared["V_topup_on"] == 1).any():
+        return r.faults
     single = pl.col("Single_Top_Up_Premium") > 0
     month = pl.col("Single_Top_Up_Policy_Month")
     duration = pl.col("Duration_in_Months")
@@ -416,13 +457,32 @@ def topup_messages(
             "top-up premiums require positive topup_sa_multiple",
         ),
     )
-    for condition, message in checks:
-        if enabled.filter(condition).height:
-            messages.append(f"UNIT_LINKED: {message}")
-    return messages
+    columns = (
+        "Single Top-Up Policy Month",
+        "Regular Top-Up Premium",
+        "Policy Status",
+        "Last Top-Up Policy Month",
+        "Policy Number",
+        "Product Variant",
+    )
+    for column, (condition, message) in zip(columns, checks, strict=True):
+        r.add(
+            prepared.select(enabled & condition).to_series(),
+            column,
+            "fields.state",
+            message,
+            message=f"UNIT_LINKED: {message}",
+        )
+    return r.faults
 
 
 def highest_nav_messages(prepared: pl.DataFrame) -> list[str]:
+    return [f.message for f in highest_nav_findings(prepared)]
+
+
+def highest_nav_findings(
+    prepared: pl.DataFrame, holdings: pl.DataFrame | None = None, funds: pl.DataFrame | None = None
+) -> list[Issue]:
     start = pl.col("V_highest_nav_start_month")
     enabled = prepared.filter(start > 0)
     if enabled.is_empty():
@@ -436,12 +496,57 @@ def highest_nav_messages(prepared: pl.DataFrame) -> list[str]:
         seed = pl.col(f"Fund_{k}_Guaranteed_Price")
         nav = pl.col(f"Fund_{k}_Unit_Price")
         bad_seed.append(slot & ((during & (seed < nav)) | (~during & (seed != 0))))
-    messages = []
-    if enabled.filter(pl.any_horizontal(guaranteed) & (start > pl.col("Policy_Term") * 12)).height:
-        messages.append("UNIT_LINKED: highest_nav_start_month cannot follow maturity")
-    if enabled.filter(pl.any_horizontal(bad_seed)).height:
-        messages.append(
-            f"{HOLDINGS_TABLE}: Guaranteed Unit Price must be at least current NAV inside "
-            "the highest-NAV window and zero before it"
+    r = RowRules(prepared, POLICY_TABLE, Stage.BASIS + 2)
+    r.add(
+        (start > 0) & pl.any_horizontal(guaranteed) & (start > pl.col("Policy_Term") * 12),
+        "Policy Term (Years)",
+        "fields.eligibility",
+        "a term reaching highest_nav_start_month",
+        message="UNIT_LINKED: highest_nav_start_month cannot follow maturity",
+    )
+    message = (
+        f"{HOLDINGS_TABLE}: Guaranteed Unit Price must be at least current NAV "
+        "inside the highest-NAV window and zero before it"
+    )
+    if holdings is None or funds is None:
+        r.add(
+            (start > 0) & pl.any_horizontal(bad_seed),
+            "Policy Number",
+            "fields.state",
+            "a valid guarantee",
+            message=message,
         )
-    return messages
+    elif enabled.filter(pl.any_horizontal(bad_seed)).height:
+        joined = (
+            holdings.with_columns(pl.col("Fund Code").cast(pl.String))
+            .join(
+                funds.select(
+                    pl.col("key").alias("Fund Code"), "unit_price", "guarantee_type", "is_dpf"
+                ),
+                on="Fund Code",
+                how="left",
+                maintain_order="left",
+            )
+            .join(
+                prepared.select(KEY, "V_highest_nav_start_month", "Duration_in_Months").unique(KEY),
+                on=KEY,
+                how="left",
+                maintain_order="left",
+            )
+        )
+        seed = numeric("Guaranteed Unit Price")
+        h = RowRules(holdings, HOLDINGS_TABLE, r.stage)
+        h.add(
+            joined.select(
+                (start > 0)
+                & (pl.col("guarantee_type") == 1)
+                & (pl.col("is_dpf") == 0)
+                & pl.when(during).then(seed < pl.col("unit_price")).otherwise(seed != 0)
+            ).to_series(),
+            "Guaranteed Unit Price",
+            "fields.state",
+            "current NAV or higher inside the window and zero before",
+            message=message,
+        )
+        r.faults.extend(h.faults)
+    return r.faults
