@@ -22,6 +22,10 @@
   kernels one run file needs, and estimate a run from recorded runs. Each kernel
   compiles once, and `pytest -n` runs tests in parallel.
 
+- IFRS 17 with a cost-of-capital risk adjustment uses the correlation matrix that
+  was checked, and the guarantee cost stops when an input changes between its two
+  projections. Results are unchanged when no file changes during a run.
+
 - Studio checks, approves, runs, reruns and launches one frozen scope. Every run
   records the scope and its digest before projecting. `Scope_Digest` in a run
   file makes the run refuse to project if anything it values has changed.
