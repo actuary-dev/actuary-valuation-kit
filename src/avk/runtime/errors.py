@@ -141,7 +141,8 @@ def _add(left: int | None, right: int | None) -> int | None:
 
 def merge_findings(findings: Iterable[Finding]) -> list[Finding]:
     """One finding per rule and place: counts add up, the sample keeps the first rows. Ordered
-    by first affected row, then rule, so the result does not depend on how rows were batched."""
+    by first affected row, then rule, and findings without a row last, so the result does not
+    depend on how rows were batched."""
     merged: dict[tuple[Any, ...], Finding] = {}
     for item in findings:
         key = (
@@ -181,6 +182,7 @@ def merge_findings(findings: Iterable[Finding]) -> list[Finding]:
         for _, item in sorted(
             merged.items(),
             key=lambda entry: (
+                entry[1].row is None,
                 entry[1].row or 0,
                 entry[1].code,
                 entry[1].column or "",

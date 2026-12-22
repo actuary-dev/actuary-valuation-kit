@@ -7,7 +7,7 @@ import json
 import logging
 import mmap
 from collections.abc import Iterable, Iterator, Mapping
-from contextlib import closing, contextmanager
+from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -26,9 +26,10 @@ from avk.assumptions.context import (
 )
 from avk.assumptions.models import InterestCurveAssumption, ProductParameters, TabularAssumption
 from avk.esg import registry as generators
+from avk.inputs.book import BookFindings, DayMonthRule, UniqueIdentifierRule, near_names
 from avk.inputs.registry import InputSpec
 from avk.inputs.sources import ResolvedInputs, Sources
-from avk.inputs.validation import BookRule, Issue, batch_scope, book_issues
+from avk.inputs.validation import Issue, Stage, batch_scope, book_issues, row_finding
 from avk.model.compiler import bound
 from avk.model.data import ModelPoints, ScenarioSet, Table
 from avk.model.manifest import Manifest
@@ -45,6 +46,33 @@ if TYPE_CHECKING:
     from avk.runs.cases import Case
     from avk.runs.ifrs17_settings import MeasurementSettings
     from avk.runs.stresses import Stress
+
+
+@dataclass(frozen=True)
+class _Origin:
+    """Where one product's policy rows came from when a file holds several products: per source,
+    its path and the data rows taken from it. No parts: the rows are the file's own."""
+
+    parts: tuple[tuple[str | None, pl.Series], ...] = ()
+
+    def locate(self, finding: Finding, table: str) -> Finding:
+        """The same finding with the rows of its source. The sample keeps to one file."""
+        if not self.parts or finding.row is None or finding.table not in (None, table):
+            return finding
+        placed = [(item, self._place(item.row)) for item in finding.sample if item.row is not None]
+        file = placed[0][1][0]
+        return replace(
+            finding,
+            file=file or finding.file,
+            sample=tuple(replace(item, row=row) for item, (path, row) in placed if path == file),
+        )
+
+    def _place(self, row: int) -> tuple[str | None, int]:
+        for path, rows in self.parts:
+            if row <= rows.len():
+                return path, int(rows[row - 1])
+            row -= rows.len()
+        raise IndexError("policy row outside the product's sources")
 
 
 @dataclass
@@ -71,7 +99,7 @@ class CheckReport:
     companions: dict[str, pl.DataFrame] = field(default_factory=dict)
     prepared_mapping: mmap.mmap | None = field(default=None, repr=False)
     findings: list[Finding] = field(default_factory=list)
-    _batch_notes: dict[str, str] = field(default_factory=dict, repr=False)
+    origin: "_Origin" = field(default_factory=lambda: _Origin(), repr=False)
 
     def release_prepared_pages(self) -> None:
         """Release clean prepared pages on platforms supporting mmap advice."""
@@ -205,7 +233,8 @@ def _companions(
 
 def _finding_context(finding: Finding, factory: ProductFactory, inputs: ResolvedInputs) -> Finding:
     table = finding.table
-    if table is None and (finding.column is not None or finding.sample):
+    about_rows = finding.column is not None or finding.sample or finding.code.startswith("policy.")
+    if table is None and about_rows:
         table = factory.policy_table
     file = finding.file
     if file is None and table is not None and table in inputs.locations:
@@ -238,19 +267,15 @@ def _carry_findings(report: CheckReport, factory: ProductFactory | None = None) 
         raise
 
 
-def _raise_errors(
-    issues: list[Issue], report: CheckReport, factory: ProductFactory, *, row_offset: int = 0
-) -> None:
-    errors = [issue.message for issue in issues if issue.severity == "error"]
+def _raise_errors(issues: list[Issue], report: CheckReport, factory: ProductFactory) -> None:
     findings = [
-        _finding_context(issue.shifted(row_offset), factory, report.inputs) for issue in issues
+        _finding_context(report.origin.locate(item, factory.policy_table), factory, report.inputs)
+        for item in issues
     ]
-    report.notes.extend(issue.message for issue in issues if issue.severity == "warning")
-    for issue, finding in zip(issues, findings, strict=True):
-        if issue.severity == "warning" and finding.message != issue.message:
-            report._batch_notes[finding.message] = issue.message
+    errors = [item.message for item in findings if item.severity == "error"]
     if errors:
         raise InputError("\n".join(errors), findings=findings)
+    report.notes.extend(item.message for item in findings if item.severity == "warning")
     report.findings.extend(findings)
 
 
@@ -307,6 +332,85 @@ def check_decrements(report: CheckReport, parameters: Mapping[str, Any]) -> None
             report.findings.extend(child.findings[before:])
 
 
+class _Spool:
+    """Prepared batches of a streamed book on disk, read back as one memory-mapped frame."""
+
+    def __init__(self, inputs: ResolvedInputs) -> None:
+        self.inputs = inputs
+        self.path = inputs.temporary()
+        self.fields: tuple[str, ...] = ()
+        self._schema: Any = None
+        self._handle: Any = None
+        self._writer: Any = None
+
+    def write(self, points: ModelPoints[pl.DataFrame]) -> None:
+        import pyarrow.ipc as ipc  # type: ignore[import-untyped]
+
+        if self._schema is None:
+            self.fields = points.fields
+            self._schema = points.frame.schema
+            # Status is a numeric model field with NaN for missing values. Other raw columns
+            # retain the Parquet file's own fixed schema; the adapters declare the remaining
+            # derived column types.
+            if "Policy_Status" in self._schema:
+                self._schema["Policy_Status"] = pl.Float64()
+        table = points.frame.cast(self._schema).to_arrow(compat_level=pl.CompatLevel.newest())
+        if self._writer is None:
+            self._handle = self.path.open("wb")
+            self._writer = ipc.new_file(self._handle, table.schema)
+        self._writer.write_table(table)
+
+    def close(self) -> None:
+        if self._writer is not None:
+            self._writer.close()
+            self._handle.close()
+            self._writer = None
+
+    def read(self, report: CheckReport) -> ModelPoints[pl.DataFrame]:
+        import pyarrow as pa
+        import pyarrow.ipc as ipc
+
+        report.streamed_policies = True
+        # Own the mapping so clean pages can be discarded after each physical batch.
+        # Arrow view types and no rechunking retain zero-copy prepared columns.
+        mapping = self.inputs.map_prepared(self.path)
+        report.prepared_mapping = mapping
+        with ipc.open_file(pa.BufferReader(mapping)) as reader:
+            frame = pl.from_arrow(reader.read_all(), rechunk=False)
+        assert isinstance(frame, pl.DataFrame)
+        report.release_prepared_pages()
+        return ModelPoints(frame, self.fields)
+
+
+def _unrequested(
+    factory: ProductFactory, raw: pl.DataFrame, cfg: RunConfig, table: str
+) -> Finding | None:
+    """Rows of a product the run does not ask for."""
+    message = f"{table}: product code not in Products_to_run"
+    accepted = ", ".join(cfg.products_to_run)
+    action = "Add the product to Products_to_run, or remove its rows"
+    try:
+        codes = factory.model_point_adapter({}).product_codes(raw)
+        mask = codes.is_null() | ~codes.is_in(cfg.products_to_run)
+    except pl.exceptions.PolarsError:
+        return Finding("error", message, "product.not_requested", table=table, action=action)
+    if not mask.any():
+        return None
+    column = next((name for name in ("Product_Code", "Product Code") if name in raw.columns), None)
+    return row_finding(
+        "error",
+        "product.not_requested",
+        message,
+        raw,
+        mask,
+        table=table,
+        column=column,
+        accepted=accepted,
+        action=action,
+        identifier=factory.validator().identifier,
+    )
+
+
 def _prepare(
     factory: ProductFactory,
     inputs: ResolvedInputs,
@@ -314,175 +418,131 @@ def _prepare(
     report: CheckReport,
     raw: pl.DataFrame | None = None,
     *,
-    batch: bool = False,
     recognition: bool = False,
-    rules: tuple[BookRule, ...] = (),
-    first_row: int = 1,
 ) -> ModelPoints[pl.DataFrame]:
-    if (
-        not recognition
-        and raw is None
-        and inputs.location(factory.policy_table).source == "parquet"
-    ):
-        import sqlite3
-
-        import pyarrow as pa  # type: ignore[import-untyped]
-        import pyarrow.ipc as ipc  # type: ignore[import-untyped]
-
-        companions = _companions(factory, inputs, report)
-        spool = inputs.temporary()
-        fields: tuple[str, ...] = ()
-        # Book-wide rules see every batch in one pass; their verdict follows the last batch.
-        book = factory.validator().book_rules()
-        seen = 0
-        with spool.open("wb") as handle:
-            writer = None
-            schema = None
-            try:
-                for rows in inputs.policy_batches(factory.policy_table, cfg.batch_size):
-                    prepared = _prepare(
-                        factory,
-                        inputs,
-                        cfg,
-                        report,
-                        rows,
-                        batch=True,
-                        rules=book,
-                        first_row=seen + 1,
-                    )
-                    seen += rows.height
-                    fields = prepared.fields
-                    if schema is None:
-                        schema = prepared.frame.schema
-                        # Status is a numeric model field with NaN for missing values.
-                        # Other raw columns retain the Parquet file's own fixed schema;
-                        # the adapters declare the remaining derived column types.
-                        if "Policy_Status" in schema:
-                            schema["Policy_Status"] = pl.Float64()
-                    table = prepared.frame.cast(schema).to_arrow(
-                        compat_level=pl.CompatLevel.newest()
-                    )
-                    if writer is None:
-                        writer = ipc.new_file(handle, table.schema)
-                    writer.write_table(table)
-            finally:
-                if writer is not None:
-                    writer.close()
-        if writer is None:
-            raise _policy_error(
-                factory, inputs, "policy.empty", f"{factory.policy_table}: has no policies"
-            )
-        _raise_errors(book_issues(book), report, factory)
-        # An exact on-disk index bounds duplicate-check scratch independently of the
-        # book. Arrow reads one record batch, never a whole identifier column.
-        index = spool.with_suffix(".sqlite")
-        orphans: list[Issue] = []
-        try:
-            with closing(sqlite3.connect(index)) as connection:
-                connection.execute("PRAGMA cache_size=-2048")
-                connection.execute("CREATE TABLE ids (value PRIMARY KEY) WITHOUT ROWID")
-                # Close the spool explicitly: Arrow's reader keeps a path-opened file
-                # open after its block, and Windows cannot remove an open file.
-                with pa.OSFile(str(spool), "rb") as source, ipc.open_file(source) as reader:
-                    column = reader.schema.get_field_index("Policy_Number")
-                    for i in range(reader.num_record_batches):
-                        identifiers = reader.get_batch(i).column(column).to_pylist()
-                        connection.executemany("INSERT INTO ids VALUES (?)", zip(identifiers))
-                if companions:
-                    assert schema is not None
-                    dtype = schema["Policy_Number"]
-
-                    def known(values: pl.Series) -> pl.Series:
-                        """Policy numbers present in the streamed book (index lookups)."""
-                        probe = values.cast(dtype, strict=False)
-                        candidates = probe.drop_nulls().unique().to_list()
-                        found: list[Any] = []
-                        for start in range(0, len(candidates), 900):
-                            chunk = candidates[start : start + 900]
-                            marks = ",".join("?" * len(chunk))
-                            found.extend(
-                                row[0]
-                                for row in connection.execute(
-                                    f"SELECT value FROM ids WHERE value IN ({marks})", chunk
-                                )
-                            )
-                        return probe.is_in(pl.Series(found, dtype=dtype).implode()).fill_null(False)
-
-                    orphans = factory.validator().companion_orphans(known, companions)
-        except sqlite3.IntegrityError as exc:
-            message = f"{factory.policy_table}: duplicate value(s) in identifier column"
-            raise _policy_error(factory, inputs, "policy.duplicate_id", message) from exc
-        finally:
-            index.unlink(missing_ok=True)
-        _raise_errors(orphans, report, factory)
-        report.streamed_policies = True
-        report.notes[:] = list(dict.fromkeys(report.notes))
-        # Own the mapping so clean pages can be discarded after each physical batch.
-        # Arrow view types and no rechunking retain zero-copy prepared columns.
-        mapping = inputs.map_prepared(spool)
-        report.prepared_mapping = mapping
-        with ipc.open_file(pa.BufferReader(mapping)) as reader:
-            frame = pl.from_arrow(reader.read_all(), rechunk=False)
-        assert isinstance(frame, pl.DataFrame)
-        report.release_prepared_pages()
-        return ModelPoints(frame, fields)
-    raw = inputs.read(factory.policy_table) if raw is None else raw
-    if recognition:
-        companions = _companions(factory, inputs, report)
-        raw, snapshot_companions = factory.recognition_tables(raw, companions, cfg.valuation_date)
-        companions = dict(snapshot_companions)
+    """Validate and prepare the whole book: one frame, or the batches of a Parquet file. Both
+    are folded by the same rules, so the verdict depends on the rows alone."""
+    table = factory.policy_table
     validator = factory.recognition_validator() if recognition else factory.validator()
-    if batch:
-        # One streamed batch: the caller's `rules` observe it for the whole book.
-        with batch_scope():
-            issues = validator.validate_at(raw, cfg.valuation_date)
-    else:
-        issues = validator.validate_at(raw, cfg.valuation_date)
-    if any(issue.severity == "error" for issue in issues):
-        # Keep validation messages and report any row for an unrequested product.
-        unrequested = False
-        try:
-            codes = factory.model_point_adapter({}).product_codes(raw)
-            unrequested = codes.is_null().any() or (~codes.is_in(cfg.products_to_run)).any()
-        except pl.exceptions.PolarsError:
-            unrequested = True
-        if unrequested:
-            issues.append(
-                Finding(
-                    "error",
-                    f"{factory.policy_table}: product code not in Products_to_run",
-                    "product.not_requested",
-                    table=factory.policy_table,
-                )
-            )
-    _raise_errors(issues, report, factory, row_offset=first_row - 1)
-    for rule in rules:
-        rule.observe(raw, first_row)
-    tables = MappingProxyType(dict(report.tables))
-    if not recognition:
-        companions = _companions(factory, inputs, report)
-    if companions:
-        _raise_errors(
-            validator.validate_companions(raw, companions, cfg.valuation_date), report, factory
+    companions: dict[str, pl.DataFrame] | None = None
+    batches: Iterable[pl.DataFrame]
+    spool = None
+    if recognition:
+        raw = inputs.read(table) if raw is None else raw
+        raw, snapshot = factory.recognition_tables(
+            raw, _companions(factory, inputs, report), cfg.valuation_date
         )
-        adapter = factory.companion_adapter(tables, MappingProxyType(companions))
+        companions = dict(snapshot)
+        batches = (raw,)
+    elif raw is None and inputs.location(table).source == "parquet":
+        spool = _Spool(inputs)
+        batches = inputs.policy_batches(table, cfg.batch_size)
     else:
-        adapter = factory.model_point_adapter(tables)
+        batches = (inputs.read(table) if raw is None else raw,)
+
+    book = BookFindings(table)
+    unrequested = BookFindings(table)
+    duplicates = validator.duplicate_template()
+    identifiers = UniqueIdentifierRule(
+        validator.identifier, duplicates or f"{table}: duplicate value(s) in identifier column"
+    )
+    # Verdicts of the book rules stand only once every row rule has passed.
+    rules = validator.book_rules()
+    written = [DayMonthRule(name) for name in validator.day_first_dates]
+    adapter = None
+    points = None
     try:
-        points = adapter.prepare(raw, cfg)
-    except pl.exceptions.PolarsError as exc:
-        raise InputError(f"{factory.policy_table}: cannot prepare model points: {exc}") from exc
-    if companions and not batch:
-        numbers = points.frame["Policy_Number"]
-
-        def known(values: pl.Series) -> pl.Series:
-            """Policy numbers present in the book."""
-            return (
-                values.cast(numbers.dtype, strict=False).is_in(numbers.implode()).fill_null(False)
-            )
-
-        _raise_errors(validator.companion_orphans(known, companions), report, factory)
+        for rows in batches:
+            first_row = book.rows + 1
+            book.rows += rows.height
+            unrequested.rows = book.rows
+            with batch_scope():
+                issues = [
+                    _near_missing(item, rows)
+                    for item in validator.validate_at(rows, cfg.valuation_date)
+                    if duplicates is None or item.code != "policy.duplicate_id"
+                ]
+            passed = book.add(issues, first_row=first_row)
+            for order in written:
+                order.observe(rows, first_row)
+            named = validator.identifier in rows.columns
+            if named:
+                identifiers.observe(rows, first_row)
+            stray = _unrequested(factory, rows, cfg, table)
+            if stray is not None:
+                unrequested.add([stray], first_row=first_row)
+            if not passed or book.refusal is not None:
+                continue
+            for rule in rules:
+                rule.observe(rows, first_row)
+            stage = int(Stage.COMPANION)
+            try:
+                if adapter is None:
+                    if companions is None:
+                        companions = _companions(factory, inputs, report)
+                    tables = MappingProxyType(dict(report.tables))
+                    adapter = (
+                        factory.companion_adapter(tables, MappingProxyType(companions))
+                        if companions
+                        else factory.model_point_adapter(tables)
+                    )
+                if companions:
+                    linked = validator.validate_companions(rows, companions, cfg.valuation_date)
+                    if not book.add(linked, first_row=first_row, stage=stage):
+                        continue
+                stage = int(Stage.BASIS)
+                prepared = adapter.prepare(rows, cfg)
+            except pl.exceptions.PolarsError as exc:
+                failure = InputError(f"{table}: cannot prepare model points: {exc}")
+                book.refuse(failure, first_row=first_row, stage=stage)
+                continue
+            except AvkError as exc:
+                book.refuse(exc, first_row=first_row, stage=stage)
+                continue
+            if not named:
+                numbers = prepared.frame["Policy_Number"].rename(validator.identifier)
+                identifiers.observe(numbers.to_frame(), first_row)
+            if spool is None:
+                points = prepared
+            elif not book.failed:
+                spool.write(prepared)
+        if book.rows == 0 and not book.failed:
+            raise _policy_error(factory, inputs, "policy.empty", f"{table}: has no policies")
+        if spool is not None or duplicates is not None:
+            book.add(identifiers.issues(), first_row=1)
+        for order in written:
+            book.add(order.issues(), first_row=1)
+        if not book.failed:
+            book.add(book_issues(rules), first_row=1, stage=Stage.BOOK)
+        found = book.verdict({name: frame.height for name, frame in (companions or {}).items()})
+        failed = [item.stage for item in found if item.severity == "error"]
+        if failed and failed[0] <= Stage.BOOK:
+            found += unrequested.verdict()
+        _raise_errors(found, report, factory)
+        if book.refusal is not None:
+            raise book.refusal
+        if companions:
+            orphans = validator.companion_orphans(identifiers.contains, companions)
+            _raise_errors(orphans, report, factory)
+    finally:
+        identifiers.close()
+        if spool is not None:
+            spool.close()
+    if spool is not None:
+        return spool.read(report)
+    assert points is not None
     return points
+
+
+def _near_missing(finding: Finding, frame: pl.DataFrame) -> Finding:
+    """Point at a column that differs from a missing one only in case, spaces or underscores."""
+    if finding.code != "policy.missing_column" or finding.column is None:
+        return finding
+    near = near_names(finding.column.split(", "), frame.columns)
+    if not near:
+        return finding
+    hint = f"Found {', '.join(repr(name) for name in near)}; the name must match exactly"
+    return replace(finding, action=f"{finding.action}. {hint}" if finding.action else hint)
 
 
 def _check_single(
@@ -495,12 +555,13 @@ def _check_single(
     defer_dumps: bool = False,
     shared: CheckReport | None = None,
     recognition: bool = False,
+    origin: _Origin | None = None,
 ) -> CheckReport:
     cfg = config if isinstance(config, RunConfig) else load_run_config(config)
     base_root = Path(root or cfg.root_folder or Path.cwd()).resolve()
     factory = run_factory(cfg)
     inputs = _resolve_inputs(cfg, base_root) if inputs is None else inputs
-    report = CheckReport(cfg, inputs, recognition_snapshot=recognition)
+    report = CheckReport(cfg, inputs, recognition_snapshot=recognition, origin=origin or _Origin())
     with _carry_findings(report, factory):
         _prepare_single(report, factory, base_root, dump_inputs, raw, defer_dumps, shared)
     return report
@@ -632,6 +693,7 @@ def _check_base(
     registry = ProductRegistry.default()
     factories = [registry.for_code(code) for code in cfg.products_to_run]
     collected: dict[str, list[pl.DataFrame]] = {code: [] for code in cfg.products_to_run}
+    origins: dict[str, list[tuple[str | None, pl.Series]]] = {code: [] for code in collected}
     seen: set[tuple[str, str | None]] = set()
     for factory in factories:
         location = inputs.location(factory.policy_table)
@@ -649,13 +711,14 @@ def _check_base(
                 f"cannot derive product code: {exc}"
             )
             raise _policy_error(factory, inputs, "product.not_requested", message) from exc
-        if codes.is_null().any() or (~codes.is_in(cfg.products_to_run)).any():
-            message = f"{factory.policy_table}: product code not in Products_to_run"
-            raise _policy_error(factory, inputs, "product.not_requested", message)
+        stray = _unrequested(factory, raw, cfg, factory.policy_table)
+        if stray is not None:
+            raise InputError(stray.message, findings=[_finding_context(stray, factory, inputs)])
         points = ModelPoints(raw.with_columns(codes.alias("Product_Code")), ())
         for code in group_by_code(points):
             # Keep original labels so validation can check that the option matches the product.
             collected[code].append(raw.filter(codes == code))
+            origins[code].append((location.path, (codes == code).arg_true() + 1))
     report = CheckReport(cfg, inputs)
     with _carry_findings(report):
         for factory in factories:
@@ -684,13 +747,13 @@ def _check_base(
                 dump_inputs=Path(dump_inputs) / factory.code if dump_inputs is not None else None,
                 inputs=inputs,
                 raw=raw,
+                origin=_Origin(tuple(origins[factory.code])),
                 defer_dumps=True,
                 shared=shared.products.get(factory.code) if shared is not None else None,
             )
             report.products[factory.code] = child
             report.notes.extend(child.notes)
             report.findings.extend(child.findings)
-            report._batch_notes.update(child._batch_notes)
         if dump_inputs is not None:
             for factory in factories:
                 child = report.products[factory.code]
@@ -976,10 +1039,7 @@ def _report_findings(
     """The report's findings, then its notes that no finding explains, then whatever its
     cases add: a case repeats nothing the base run already says."""
     yield from report.findings
-    explained = {
-        report._batch_notes.get(item.message, item.message)
-        for item in (*report.findings, *explained_by)
-    }
+    explained = {item.message for item in (*report.findings, *explained_by)}
     for note in report.notes:
         if note not in explained:
             yield Finding("info", note, "note", case=case)
@@ -1049,11 +1109,7 @@ def preflight(
         assert message is not None
         return [Check("inputs", False, message, result.findings)]
     assert report is not None
-    by_message = {
-        report._batch_notes.get(item.message, item.message): item
-        for item in reversed(result.findings)
-        if item.case is None
-    }
+    by_message = {item.message: item for item in reversed(result.findings) if item.case is None}
     return [
         Check("inputs", True, "Input preparation passed"),
         *[Check("product", True, text) for text in result.summaries],
