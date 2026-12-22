@@ -1,6 +1,6 @@
 import { Activity, ArrowUpRight, BookOpen, Check, RefreshCw, Search } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { useApi, useApiQuery } from "@/api/provider";
+import { sampleData, useApi, useApiQuery } from "@/api/provider";
 import type { DocsSearch } from "@/api/client";
 import type { JobView, Passage, Scope } from "@/api/types";
 import { PassageBody } from "@/components/Evidence";
@@ -105,7 +105,7 @@ export function Capabilities() {
           <th scope="col">Bases</th><th scope="col">IFRS 17</th><th scope="col">Steps (months)</th><th scope="col">Shocks and metrics</th></tr></thead>
         <tbody>{products.map(([product, capability]) => <tr key={product}>
           <th scope="row">{productName(product)}</th><td className="wrap-cell">{capability.run_types.map(runTypeName).join(", ")}</td>
-          <td>{capability.native_cases ? <span className="line positive"><Check size={14} />Yes</span> : "No"}</td>
+          <td>{capability.native_cases ? <Chip tone="positive"><Check size={14} aria-hidden="true" />Yes</Chip> : "No"}</td>
           <td>{capability.bases.map(basisName).join(", ")}</td><td>{capability.ifrs17_model ?? "–"}</td>
           <td>Per policy {capability.seriatim_step}<br />Capital {capability.capital_step ?? "–"}</td>
           <td><details><summary>View</summary><div className="wrap-cell">{capability.supported_shocks.map(titleCase).join(", ") || "No shocks"}</div>
@@ -117,15 +117,14 @@ export function Capabilities() {
 }
 
 export function About() {
-  const { mode } = useApi();
   const service = useApiQuery(["info"], (api) => api.info());
   return <div className="page">
     <PageTitle title="About Agent Console">Service, engine and tool server information.</PageTitle>
     <Panel className="padded stack">
       <ErrorMessage error={service.error} />{service.isPending && !service.error && <Waiting>Loading service details…</Waiting>}
       {service.data && <>
-        <div className="section-heading"><h2>Actuary Valuation Kit</h2><Chip tone={mode === "demo" ? "warning" : "positive"}>
-          {mode === "demo" ? "Sample data" : "Live service"}</Chip></div>
+        <div className="section-heading"><h2>Actuary Valuation Kit</h2><Chip tone={sampleData ? "warning" : "positive"}>
+          {sampleData ? "Sample data" : "Live service"}</Chip></div>
         <Details fields={[
           ["Service version", service.data.version], ["Engine version", service.data.engine_version],
           ["Engine build", service.data.engine_build], ["Model provider", titleCase(service.data.model_provider)],

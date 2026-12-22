@@ -6,6 +6,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type { Connection } from "@/api/connection";
+import { HttpError } from "@/api/client";
 import { ApiProvider, sampleData, useConnection } from "@/api/provider";
 import type { Identity, Role } from "@/api/types";
 import { Button, Drawer, ErrorMessage, Field, Notice, Select, Status, preserveFocus } from "@/components/ui";
@@ -153,7 +154,7 @@ export function App() {
             <Button className="notice-action" onClick={dismissSignedOut}>Dismiss</Button>
           </Notice>}
         </div>
-        <ErrorMessage error={"error" in connection ? connection.error : undefined} />
+        <ErrorMessage error={"error" in connection && connection.error instanceof HttpError ? connection.error : undefined} />
         {"api" in connection && <ApiProvider connection={connection}>
           <Screen key={JSON.stringify([page, revision, connection.workspace])} id={id} />
         </ApiProvider>}

@@ -9,6 +9,7 @@ import {
   Button, Empty, ErrorMessage, Field, PageTitle, Panel, Select, Status, Table, Waiting, preserveFocus,
 } from "@/components/ui";
 import { dateTime } from "@/lib/format";
+import { figureName } from "@/lib/names";
 import { isActive } from "@/lib/status";
 import { useHeld } from "@/lib/useHeld";
 import { go, href } from "@/route";
@@ -58,7 +59,7 @@ export function Records({ id }: { id?: string }) {
         <tbody>{evidenceRows.map(({ row, record }, i) => <tr key={`${record.answer_id}-${row.evidence_id}-${i}`}>
           <td className="wrap-cell"><Button tone="ghost" className="cell-link" onClick={(event) => {
             preserveFocus(event.currentTarget); setSelected({ thread: record.thread_id, id: row.evidence_id });
-          }}>{row.label}</Button></td><td className="num mono">{row.formatted}</td>
+          }}>{figureName(row.label)}</Button></td><td className="num mono">{row.formatted}</td>
           <td><code>{row.evidence_id}</code></td><td className="wrap-cell"><RunRefs ids={row.run_ids} /></td>
         </tr>)}</tbody>
       </Table> : answers.isSuccess && <Empty title={needle ? "No matching evidence" : "No evidence recorded"} icon={Fingerprint} />)}

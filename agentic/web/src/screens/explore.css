@@ -10,7 +10,7 @@
 
 .explorer-layout {
   display: grid;
-  grid-template-columns: minmax(270px, .85fr) minmax(0, 1.65fr);
+  grid-template-columns: minmax(310px, .85fr) minmax(0, 1.65fr);
   align-items: start;
   gap: 18px;
 }
@@ -101,9 +101,15 @@
 .explorer-bar-track { width: 100%; position: relative; height: 21px; background: var(--surface-2); border-radius: 4px; }
 .explorer-bar-track::after { position: absolute; content: ""; background: var(--border-strong); width: 1px; inset: 0 auto 0 50%; }
 .explorer-bar-track > span { position: absolute; inset-block: 2px; border-radius: 3px; }
-.explorer-rise { background: var(--pos); }
-.explorer-fall { background: var(--neg); }
-.explorer-total { background: var(--chart-1); }
+.explorer-rise { background: var(--rise); }
+.explorer-fall { background: var(--fall); }
+.explorer-total { background: var(--total); }
+.explorer-scale { display: flex; justify-content: space-between; margin-top: -6px; color: var(--text-3); font: 11px/1.4 var(--font-mono); }
+.explorer-task { padding: 3px 4px 3px 9px; border: 1px solid var(--border); border-radius: 7px; font-size: 12px; }
+.explorer-ladder-label { position: absolute; color: var(--text-3); font: 11px/1 var(--font-mono); pointer-events: none; }
+.explorer-ladder-label.top { top: 4%; left: 9.5%; }
+.explorer-ladder-label.zero { top: calc(50% - 6px); left: 3.5%; }
+.explorer-ladder-label.end { bottom: 5%; right: 5%; }
 .explorer-axis-scroll { overflow: auto; min-width: 0; max-width: 100%; }
 .explorer-multiples { display: grid; gap: 12px; }
 .explorer-waterfall { min-width: 0; padding: 12px; display: grid; gap: 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 9px; }
@@ -112,11 +118,11 @@
 .explorer-step[data-linked="true"] { background: var(--accent-soft); }
 .explorer-step-plot { position: relative; height: 115px; border-bottom: 1px solid var(--border-strong); }
 .explorer-step-plot span { position: absolute; inset-inline: 18%; border-radius: 2px; }
-.explorer-axis-labels { text-align: center; color: var(--text-2); font-size: 11px; gap: 3px; overflow-wrap: anywhere; }
+.explorer-axis-labels { text-align: center; color: var(--text-2); font-size: 11px; gap: 3px; hyphens: auto; }
 .explorer-residual { padding-top: 7px; border-top: 1px solid var(--border); }
 .explorer-ladder-plot {
   position: relative;
-  min-height: 240px;
+  min-height: 260px;
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: 7px;
@@ -137,10 +143,10 @@
 .explorer-legend > span { display: inline-flex; align-items: center; gap: 5px; }
 .explorer-legend i { width: 10px; height: 10px; border-radius: 50%; }
 
-@media (max-width: 1150px) {
+@media (max-width: 1500px) {
   .explorer-bases { grid-template-columns: minmax(0, 1fr); }
 }
-@media (max-width: 720px) {
+@media (max-width: 860px) {
   .explorer-layout { grid-template-columns: minmax(0, 1fr); }
   .explorer-chat .section-heading, .explorer-composer .section-heading { flex-wrap: wrap; }
   .explorer-conversation { max-height: 56vh; }

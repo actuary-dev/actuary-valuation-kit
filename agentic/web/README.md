@@ -6,6 +6,7 @@ with `avk-agents serve` from `agentic`. The live console checks `/api/info` and
 retries automatically with capped backoff, on window focus, and when the
 browser comes online. During a disconnect the current screen stays readable
 and shows when it last verified contact. Sending resumes after reconnection.
+[State machines](STATES.md) lists every state and what the reader sees in it.
 
 Set `VITE_MOCK=1` before starting Vite to use the recorded sample. Showcase builds
 always use the sample. Both display a permanent Sample data banner and send

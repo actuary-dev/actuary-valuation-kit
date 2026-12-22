@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import type { ThreadEvent } from "@/api/types";
 import catalogue from "@/mocks/fixtures/catalogue.json";
 import recordings from "@/mocks/fixtures/threads.json";
-import { activityRows, stepName, toolName } from "./names";
+import { activityRows, figureName, purposeName, signName, stepName, toolName } from "./names";
 import { statusMeta, threadStatus } from "./status";
 
 const events = Object.values(recordings.events) as unknown as ThreadEvent[][];
@@ -37,4 +37,19 @@ it("uses one word and colour for equivalent states", () => {
   expect(threadStatus({ status: "running", verdict: "qualified" })).toBe("running");
   expect(statusMeta("some_new_state")).toMatchObject({ label: "Some new state", tone: "neutral" });
   expect(stepName("aoc")).toBe("Analysis of change");
+});
+
+it("names a run by its purpose, without the job that made it", () => {
+  expect(purposeName("Interest shock ladder for UNIT_LINKED: directional [shock_ladder job_ecb0d36fbb217866: interest up 0.02]"))
+    .toBe("Interest shock ladder for Unit Linked: directional · Interest up 0.02");
+  expect(purposeName("Official closing valuation (IFRS 17)")).toBe("Official closing valuation (IFRS 17)");
+});
+
+it("names a figure and its sign convention without code", () => {
+  expect(figureName("attribution.delta (IFRS 17 CSM roll-forward: opening, all groups)"))
+    .toBe("Change in IFRS 17 CSM roll-forward: opening, all groups");
+  expect(figureName("identities.check_sum.component_sum")).toBe("Component sum");
+  expect(figureName("Change in UL total reserve (UNIT_LINKED, Base), step 1")).toBe("Change in UL total reserve (UNIT_LINKED, Base), step 1");
+  expect(signName("ri_csm_balance")).toBe("RI CSM balance");
+  expect(signName("capital_requirement")).toBe("Capital requirement");
 });

@@ -17,12 +17,12 @@ function Comparison({ report }: { report: PairwiseReport }) {
       {report.no_regression ? "No regression" : "Regression detected"}
     </Chip></p>
     <Table label="Metric comparison">
-      <thead><tr><th>Metric</th><th>Baseline</th><th>Variant</th><th>Threshold</th><th>Verdict</th></tr></thead>
+      <thead><tr><th>Metric</th><th className="num">Baseline</th><th className="num">Variant</th><th className="num">Threshold</th><th>Verdict</th></tr></thead>
       <tbody>{report.metrics.map((row) => <tr key={row.name}>
         <th scope="row">{row.name.replaceAll("_", " ").replace(".", " · ")}</th>
-        <td>{comparisonText(row.baseline, row.unit)}</td>
-        <td>{comparisonText(row.variant, row.unit)}</td>
-        <td>{row.threshold === null ? "—" : `${row.rule} ${comparisonText(row.threshold, row.unit)}`}</td>
+        <td className="num">{comparisonText(row.baseline, row.unit)}</td>
+        <td className="num">{comparisonText(row.variant, row.unit)}</td>
+        <td className="num">{row.threshold === null ? "–" : `${row.rule} ${comparisonText(row.threshold, row.unit)}`}</td>
         <td>{row.no_regression === null ? "Not measured" :
           <Chip tone={row.no_regression ? "positive" : "negative"}>
             {row.no_regression ? "No regression" : "Regression"}
@@ -36,7 +36,7 @@ function Comparison({ report }: { report: PairwiseReport }) {
     <details>
       <summary>Example comparison</summary>
       <Table label="Example comparison">
-        <thead><tr><th>Example</th><th>Expectation</th><th>Audit</th><th>Latency</th><th>Tokens</th></tr></thead>
+        <thead><tr><th>Example</th><th>Expectation</th><th>Audit</th><th className="num">Latency</th><th className="num">Tokens</th></tr></thead>
         <tbody>{report.examples.map(({ id, target, baseline, variant }) => <tr key={`${target}/${id}`}>
           <th scope="row">{id}<span className="run-id">{target}</span></th>
           <td>
@@ -46,8 +46,8 @@ function Comparison({ report }: { report: PairwiseReport }) {
             {variant.problems.map((problem, index) => <p key={index}>{problem}</p>)}
           </td>
           <td>{change(baseline.audit_verdict, variant.audit_verdict)}</td>
-          <td>{change(comparisonText(baseline.seconds, "seconds"), comparisonText(variant.seconds, "seconds"))}</td>
-          <td>{change(comparisonText(baseline.tokens, "tokens"), comparisonText(variant.tokens, "tokens"))}</td>
+          <td className="num">{change(comparisonText(baseline.seconds, "seconds"), comparisonText(variant.seconds, "seconds"))}</td>
+          <td className="num">{change(comparisonText(baseline.tokens, "tokens"), comparisonText(variant.tokens, "tokens"))}</td>
         </tr>)}</tbody>
       </Table>
     </details>
@@ -132,7 +132,7 @@ export function TryChange() {
     });
   }
 
-  return <Panel className="stack try-change">
+  return <Panel className="stack padded try-change">
     <h2>Try a change</h2>
     {!live && <p>Connect to the live service to run tuning experiments.</p>}
     {live && identity.role !== "admin" && <p>An admin can start a tuning experiment.</p>}

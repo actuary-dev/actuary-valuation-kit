@@ -1,6 +1,6 @@
 /** Readable names for identifiers. Screens show the identifier as secondary text. */
 import type { EvidenceItem, ThreadEvent } from "@/api/types";
-import { formatValue, titleCase } from "./format";
+import { formatValue, productName, titleCase } from "./format";
 import { statusMeta } from "./status";
 
 const tools: Record<string, string> = {
@@ -48,6 +48,24 @@ const bases: Record<string, string> = {
 export const basisName = (id: string) => bases[id] ?? titleCase(id);
 /** Decision titles arrive with a bare task number. */
 export const decisionTitle = (title: string) => title.replace(/\bfor (t\d+)$/, "for task $1");
+/** A run's purpose in words: product codes named, and the engine's "[shock_ladder job_1: Base]" tag cut to its case. */
+export const purposeName = (purpose: string) => purpose.replace(/\b[A-Z]+(?:_[A-Z]+)+\b/g, productName)
+  .replace(/\s*\[\w+ job_\w+: ([^\]]+)\]$/, (_tag, part: string) => ` · ${part.replace(/^./, (letter) => letter.toUpperCase())}`);
+const acronyms = /\b(csm|ri|ifrs|bel|mcev|pv)\b/gi;
+/** A measure's sign convention in words. */
+export const signName = (sign: string) => titleCase(sign).replace(acronyms, (word) => word.toUpperCase());
+const figures: Record<string, string> = {
+  "attribution.delta": "Change in", "attribution.pct_change": "Percentage change in", "ratios.book_ratio": "Ratio of",
+  "crossbasis.bridge": "Bridge between bases,", "sensitivity.asymmetry_ratio": "Asymmetry ratio of",
+  "sensitivity.convexity": "Convexity of", "sensitivity.effective_duration": "Effective duration of",
+};
+/** An evidence label in words. The engine labels some figures with the function that computed them. */
+export function figureName(label: string) {
+  const [, id, subject] = /^([a-z_]+\.[a-z_.]+)(?: \((.*)\))?$/.exec(label) ?? [];
+  if (!id) return label;
+  if (figures[id] && subject) return `${figures[id]} ${subject}`;
+  return titleCase(id.split(".").slice(1).join(" ").replace(/^(sequential|rank_drivers|check_sum|bite|kink_locator) /, "")) + (subject ? `: ${subject}` : "");
+}
 /** The short form of a run ID. */
 export const shortRun = (id: string) => id.replace(/^run_/, "").slice(-8);
 
@@ -119,4 +137,5 @@ export function activityRows(events: readonly ThreadEvent[]): ActivityRow[] {
 }
 
 /** A figure in a table, with zero as a dash. Labels and answers keep the exact value. */
-export const tableValue = (item: Pick<EvidenceItem, "unit" | "value">) => item.value === 0 ? "–" : formatValue(item);
+export const tableValue = (item: Pick<EvidenceItem, "unit" | "value">) =>
+  item.value === 0 ? "–" : item.value == null ? "n/a" : formatValue(item);

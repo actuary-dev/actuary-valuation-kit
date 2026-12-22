@@ -9,6 +9,7 @@ import { Selection } from "@/components/Selection";
 import { figureChoice, resolvePair, selectionPayload } from "@/lib/selection";
 import { useDraft } from "@/lib/useDraft";
 import { dateTime, productName } from "@/lib/format";
+import { basisName, shortRun } from "@/lib/names";
 import { ExploreBoard, views, type BoardView, type Pin } from "./ExploreBoard";
 import { ExploreChat, type FigureSelection } from "./ExploreChat";
 import "./explore.css";
@@ -115,7 +116,7 @@ function ThreadExplorer({ threadId, name, setName, pins, setPins }: {
       {id && !candidates.some((run) => run.run_id === id) &&
         <option value={id}>{id}{missing(id) && " · not in the current list"}</option>}
       {candidates.map((run) => <option key={run.run_id} value={run.run_id}>
-        {dateTime(run.valuation_date)} · {run.run_id.slice(-8)}
+        {dateTime(run.valuation_date)} · run {shortRun(run.run_id)}
       </option>)}
     </>;
   }
@@ -130,13 +131,13 @@ function ThreadExplorer({ threadId, name, setName, pins, setPins }: {
             {selection ? <>
               <Selection {...scope} missing={missing} />
               {(selection.measure || selection.basis) && <span>
-                {[selection.measure, selection.basis].filter(Boolean).join(" · ")}
+                {[selection.measure, selection.basis && basisName(selection.basis)].filter(Boolean).join(" · ")}
               </span>}
-              <Button tone="ghost" onClick={() => { setConflict(undefined); edit({ ...draft, choice: null }); }}>Remove</Button>
+              <Button tone="ghost" className="self-start" onClick={() => { setConflict(undefined); edit({ ...draft, choice: null }); }}>Remove</Button>
             </> : <span>{partial ? "Choose different opening and closing valuations in date order, or remove the selection." :
               current?.selection ? "No selection will be sent. A follow-up uses this thread’s bound valuations." :
                 "No selection will be sent. The service will ask which valuations to compare when there is more than one possibility."}</span>}
-            {partial && <Button tone="ghost" onClick={() => edit({ ...draft, choice: null })}>Remove</Button>}
+            {partial && <Button tone="ghost" className="self-start" onClick={() => edit({ ...draft, choice: null })}>Remove</Button>}
             {conflict && <p>{conflict}</p>}
           </div>,
         }} active={active} onChart={(record, evidence) => pin(record, undefined, evidence)}

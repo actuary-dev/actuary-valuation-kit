@@ -6,15 +6,18 @@ import { useApi, useApiQuery } from "@/api/provider";
 import type { AnswerRecord, EvidenceItem, OnlineQueueItem, ReviewQueueItem, ReviewRecord } from "@/api/types";
 import { AuditReportView } from "@/components/Audit";
 import { AnswerText, EvidenceDrawer } from "@/components/Evidence";
+import { RunRefs } from "@/components/Selection";
 import {
   Button, Chip, Empty, ErrorMessage, Field, Notice, PageTitle, Panel, Select, Status, Table, Waiting, preserveFocus,
 } from "@/components/ui";
 import { dateTime, titleCase } from "@/lib/format";
+import { figureName } from "@/lib/names";
 import {
   applyAction, criteria, draftProblems, emptyDraft, failureLabel, failures, flagLabels, fromEditable,
   historyRows, nextWaiting, queueGroups, reviewBlock, reviewRequest, shortcut, verdictLabel, verdicts,
   type Criterion, type ReviewAction, type ReviewDraft,
 } from "@/lib/review";
+import { statusMeta } from "@/lib/status";
 import { useHeld } from "@/lib/useHeld";
 import { go, href } from "@/route";
 import { OnlineAnnotation, OnlineQuality } from "./OnlineQuality";
@@ -51,7 +54,7 @@ function AnswerPanel({ item, answer, evidence, error, retry }: {
   const [selected, setSelected] = useState<{ thread: string; id: string } | null>(null);
   return <Panel className="padded stack">
     <div className="section-heading wrap">
-      <div><div className="overline">{item.status === "answered" ? "Released answer" : titleCase(item.status)}</div>
+      <div><div className="overline">{item.status === "answered" ? "Released answer" : statusMeta(item.status).label}</div>
         <h2>{item.question}</h2></div>
       <div className="line">{item.verdict && <Status value={item.verdict} />}
         {item.flags.map((flag) => <Chip key={flag} tone="warning">{flagLabels[flag]}</Chip>)}</div>
@@ -67,10 +70,10 @@ function AnswerPanel({ item, answer, evidence, error, retry }: {
       {answer.appendix.length ? <Table label="Evidence appendix">
         <thead><tr><th scope="col">Figure</th><th scope="col" className="num">Value</th><th scope="col">Runs</th><th scope="col">Computation</th></tr></thead>
         <tbody>{answer.appendix.map((row) => <tr key={row.evidence_id}>
-          <td className="wrap-cell"><Button tone="ghost" onClick={(event) => {
+          <td className="wrap-cell"><Button tone="ghost" className="cell-link" onClick={(event) => {
             preserveFocus(event.currentTarget); setSelected({ thread: answer.thread_id, id: row.evidence_id });
-          }}>{row.label}</Button></td>
-          <td className="num mono">{row.formatted}</td><td>{row.run_ids.join(", ")}</td>
+          }}>{figureName(row.label)}</Button></td>
+          <td className="num mono">{row.formatted}</td><td className="wrap-cell"><RunRefs ids={row.run_ids} /></td>
           <td className="wrap-cell"><code>{row.query_or_function}</code></td>
         </tr>)}</tbody>
       </Table> : <p className="muted">This answer cites no figures.</p>}
@@ -238,7 +241,7 @@ export function Review({ id }: { id?: string }) {
     {data && <div className="review-progress" aria-label="Review progress">
       <span><strong>{data.signed_off}</strong> signed off</span>
       <span><strong>{data.reviewed}</strong> of <strong>{data.released}</strong> released answers reviewed</span>
-      <span className="muted">The M1 exit criterion needs 30 answers signed off by a reviewer who did not ask them.</span>
+      <span className="muted">The release target is 30 answers signed off by a reviewer who did not ask them.</span>
     </div>}
     {canReadOnline && <OnlineQuality scores={scores.data} waiting={annotations.data?.waiting}
       window={window} setWindow={setWindow} error={scores.error} />}

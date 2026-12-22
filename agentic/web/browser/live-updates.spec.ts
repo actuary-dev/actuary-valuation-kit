@@ -6,6 +6,8 @@ import recordings from "../src/mocks/fixtures/threads.json" with { type: "json" 
 type RecordedRun = { run_id: string; purpose?: string | null; valuation_date?: string | null; engine_build?: string };
 const runs = catalog.runs as RecordedRun[];
 const answer = (page: Page) => page.locator("p").filter({ hasText: /The primary driver is the/ });
+const readable = (date: string) => new Date(date).toLocaleDateString("en-GB",
+  { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const movement = /Change in UL total reserve, reserving basis.*30,587,985\.31/;
 
 test("unkeyed appendix metadata is never attributed to a saved run", async ({ page }) => {
@@ -41,11 +43,11 @@ test("unkeyed appendix metadata is never attributed to a saved run", async ({ pa
   const dialog = page.getByRole("dialog");
   const saved = dialog.locator(".inset.stack").filter({ hasText: savedId });
   const producing = dialog.locator(".inset.stack").filter({ hasText: engine.run_id });
-  await expect(producing).toContainText(engine.valuation_date!);
-  await expect(saved).not.toContainText(engine.valuation_date!);
+  await expect(producing).toContainText(readable(engine.valuation_date!));
+  await expect(saved).not.toContainText(readable(engine.valuation_date!));
   await expect(saved).not.toContainText(engine.engine_build!);
   await dialog.getByText("Recorded appendix metadata").click();
-  await expect(dialog.locator("details").filter({ hasText: "Recorded appendix metadata" })).toContainText(engine.valuation_date!);
+  await expect(dialog.locator("details").filter({ hasText: "Recorded appendix metadata" })).toContainText(readable(engine.valuation_date!));
 });
 
 test("a live thread updates when another caller resumes a pending decision", async ({ page }) => {

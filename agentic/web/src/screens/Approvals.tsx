@@ -12,7 +12,7 @@ import {
 } from "@/components/ui";
 import { answerBody } from "@/lib/answer";
 import { dateTime, number, titleCase } from "@/lib/format";
-import { decisionTitle } from "@/lib/names";
+import { decisionTitle, purposeName } from "@/lib/names";
 import { mayDecide } from "@/api/roles";
 import { href } from "@/route";
 
@@ -149,7 +149,7 @@ export function ApprovalCard({ item, highlighted, owner, inline = false }: {
     </fieldset>}
     {kind === "approve_compute" && <div className="stack">
       <Details fields={[
-        ["Purpose", string(payload.purpose)], ["Compute class", string(cost?.compute_class) ?? string(payload.compute_class)],
+        ["Purpose", purposeName(string(payload.purpose) ?? "") || null], ["Compute class", titleCase(string(cost?.compute_class) ?? string(payload.compute_class) ?? "") || null],
         ["Estimated cost", typeof cost?.estimated_seconds === "number" ? `${number(cost.estimated_seconds, 1)} s` : null],
         ["Projections", typeof cost?.projections === "number" ? number(cost.projections) : null],
         ["Policy months", typeof cost?.policy_months === "number" ? number(cost.policy_months) : null],
