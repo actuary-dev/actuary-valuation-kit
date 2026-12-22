@@ -32,9 +32,10 @@ class Occurrence:
 class Finding:
     """One diagnostic. `Finding(severity, message)` alone is valid; rules add the rest.
 
-    A `template` may hold `{count}`, `{total}`, `{row}` (the first affected data row) and
-    `{ids}` (the sampled policy numbers). The message is then rendered from the template, so it
-    stays right when findings of several batches are merged or their rows are shifted."""
+    A `template` may hold `{count}`, `{total}`, `{row}` (the first affected data row),
+    `{needed}` and `{ids}` (the sampled policy numbers). The message is then rendered from the
+    template, so it stays right when findings of several batches are merged or their rows are
+    shifted."""
 
     severity: Severity
     message: str = ""
@@ -52,6 +53,8 @@ class Finding:
     # Rules of a later stage run only once every earlier stage has passed (`keep_first_stage`).
     stage: int = field(default=0, repr=False)
     template: str | None = field(default=None, repr=False, compare=False)
+    # The least value that would satisfy every affected row: the largest over the batches.
+    needed: int | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "sample", tuple(self.sample)[:SAMPLE_LIMIT])
@@ -66,10 +69,11 @@ class Finding:
             "{count}": "" if self.count is None else str(self.count),
             "{total}": "" if self.total is None else str(self.total),
             "{row}": "" if self.row is None else str(self.row),
+            "{needed}": "" if self.needed is None else str(self.needed),
             "{ids}": ", ".join(ids) + more if reveal else WITHHELD,
         }
         # One pass over the template: a policy number is never itself read as a token.
-        return re.sub(r"\{(?:count|total|row|ids)\}", lambda m: tokens[m[0]], self.template)
+        return re.sub(r"\{(?:count|total|row|needed|ids)\}", lambda m: tokens[m[0]], self.template)
 
     @property
     def row(self) -> int | None:
@@ -139,8 +143,13 @@ def _add(left: int | None, right: int | None) -> int | None:
     return right if left is None else left if right is None else left + right
 
 
+def _most(left: int | None, right: int | None) -> int | None:
+    return right if left is None else left if right is None else max(left, right)
+
+
 def merge_findings(findings: Iterable[Finding]) -> list[Finding]:
-    """One finding per rule and place: counts add up, the sample keeps the first rows. Ordered
+    """One finding per rule and place: counts add up, the largest need counts and the
+    sample keeps the first rows. Ordered
     by first affected row, then rule, and findings without a row last, so the result does not
     depend on how rows were batched."""
     merged: dict[tuple[Any, ...], Finding] = {}
@@ -176,6 +185,7 @@ def merge_findings(findings: Iterable[Finding]) -> list[Finding]:
             count=_add(seen.count, item.count),
             total=_add(seen.total, item.total),
             sample=tuple(sample),
+            needed=_most(seen.needed, item.needed),
         )
     return [
         item

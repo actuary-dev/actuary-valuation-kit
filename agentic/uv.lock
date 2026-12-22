@@ -49,6 +49,7 @@ dev = [
     { name = "mypy", specifier = ">=2.3,<2.4" },
     { name = "nbmake", specifier = ">=1.5,<2" },
     { name = "pytest", specifier = ">=9,<10" },
+    { name = "pytest-xdist", specifier = ">=3.8,<4" },
     { name = "ruff", specifier = ">=0.16,<0.17" },
     { name = "xlsxwriter", specifier = ">=3.2,<4" },
 ]

@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -9,7 +10,7 @@ from avk import api
 from avk.ui.studio import importer
 from avk.ui.studio.compose import ComposeError, Setup, compose
 from avk.ui.studio.importer import router
-from avk.ui.studio.store import Store, read_run_file, write_json
+from avk.ui.studio.store import Store, write_json
 
 BASE = "/api/import"
 RAW = {"Content-Type": "application/octet-stream"}
@@ -105,7 +106,7 @@ def test_import_and_reuse(tmp_path):
     store = Store(tmp_path / "home")
     http = client(store)
     demo = api.generate_demo(tmp_path / "basis", "TERM", 3, 209)
-    data = read_run_file(demo)
+    data = json.loads(demo.read_text(encoding="utf-8"))
     data["Valuation_Date"] = CHECK["valuation_date"]
     demo = demo.with_name("basis.json")
     write_json(demo, data)

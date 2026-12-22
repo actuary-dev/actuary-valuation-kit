@@ -51,6 +51,7 @@ def row_finding(
     stage: int = Stage.ROW,
     identifier: str = "Policy Number",
     product: str | None = None,
+    needed: int | None = None,
 ) -> Finding:
     """The finding of one rule over raw policy rows: `mask` is True where a row fails it. Rows
     count from 1 within `frame`; the run gate shifts them to the row of the source."""
@@ -83,6 +84,7 @@ def row_finding(
         ),
         product=product,
         stage=stage,
+        needed=needed,
     )
 
 
