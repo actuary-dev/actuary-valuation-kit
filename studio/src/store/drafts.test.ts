@@ -12,11 +12,15 @@ class Server {
   state: "new" | "active" | "ended" = "active";
   drafts = new Map<string, { draft: Draft; revision: number }>();
   puts = 0;
+  /** What the studio refuses a request with, by method; null while it accepts. */
+  refuse: { method: string; status: number; detail: string } | null = null;
+  locked = false;
 
   answer = async (path: string, init?: RequestInit): Promise<Response> => {
     if (!this.up) throw new TypeError("Failed to fetch");
     const url = new URL(path, "http://studio");
     const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+    if (this.locked) return reply({ detail: "Open the studio from its link." }, 401);
     if (url.pathname === "/api/session" && init?.method === "DELETE") {
       this.drafts.clear();
       this.session = "next";
@@ -24,6 +28,7 @@ class Server {
     }
     if (url.pathname === "/api/session") return reply({ id: this.session, state: this.state, drafts: [] });
     if (url.pathname !== "/api/draft") return reply({});
+    if (this.refuse && (init?.method ?? "GET") === this.refuse.method) return reply({ detail: this.refuse.detail }, this.refuse.status);
     const key = draftKey(url.searchParams.get("workspace"), url.searchParams.get("file"));
     const held = this.drafts.get(key);
     if (init?.method !== "PUT") return reply({ draft: held?.draft ?? null, revision: held?.revision ?? 0 });
@@ -182,5 +187,103 @@ describe("drafts", () => {
     server.up = true;
     await loadDraft(KEY);
     expect(useStudio.getState().drafts[KEY].label).toBe("stored");
+  });
+
+  it("keep the first edit made after a session ended, without waiting for the next check", async () => {
+    await open();
+    edit("old");
+    await tick(600);
+    server.session = "two";
+    server.drafts.clear();
+    edit("late");
+    await tick(600);
+    expect(useSession.getState()).toMatchObject({ id: "two" });
+    expect(useSession.getState().ended).toBeTruthy();
+    useStudio.getState().setWorkspace("term", "valuation.json");
+    await tick();
+    edit("after");
+    await tick(600);
+    expect(useStudio.getState().drafts[KEY]?.label).toBe("after");
+    expect(server.drafts.get(KEY)?.draft.label).toBe("after");
+  });
+
+  it("say why the stored changes could not be read, and read them on request", async () => {
+    server.drafts.set(KEY, { draft: { ...emptyDraft(), label: "kept" }, revision: 4 });
+    server.refuse = { method: "GET", status: 500, detail: "The stored changes are damaged." };
+    await open();
+    expect(useStudio.getState().saved[KEY]).toMatchObject({ state: "unread", problem: "The stored changes are damaged." });
+    edit("must not replace what was not read");
+    await tick(600);
+    expect(server.puts).toBe(0);
+    server.refuse = null;
+    await loadDraft(KEY);
+    expect(useStudio.getState().drafts[KEY].label).toBe("kept");
+  });
+
+  it("say why a save was refused and save again on request", async () => {
+    await open();
+    server.refuse = { method: "PUT", status: 422, detail: "The edited table is too large." };
+    edit("refused");
+    await tick(600);
+    expect(useStudio.getState().saved[KEY]).toMatchObject({ state: "refused", problem: "The edited table is too large." });
+    server.refuse = null;
+    await saveAll();
+    expect(useStudio.getState().saved[KEY]).toEqual({ revision: 1, state: "saved" });
+  });
+
+  it("stay in conflict while the person keeps editing", async () => {
+    await open();
+    server.drafts.set(KEY, { draft: { ...emptyDraft(), label: "other tab" }, revision: 3 });
+    edit("mine");
+    await tick(600);
+    expect(useStudio.getState().saved[KEY].state).toBe("conflict");
+    const puts = server.puts;
+    edit("mine, further");
+    expect(useStudio.getState().saved[KEY].state).toBe("conflict");
+    await tick(600);
+    expect(server.puts).toBe(puts);
+    await settle(KEY, "mine");
+    expect(server.drafts.get(KEY)?.draft.label).toBe("mine, further");
+  });
+
+  it("load for a run file left while the studio was silent once it is opened again", async () => {
+    await open();
+    server.drafts.set(draftKey("term", "cases.json"), { draft: { ...emptyDraft(), label: "cases" }, revision: 2 });
+    server.up = false;
+    useStudio.getState().setRunFile("cases.json");
+    await tick();
+    useStudio.getState().setRunFile("valuation.json");
+    server.up = true;
+    await tick(2_100);
+    useStudio.getState().setRunFile("cases.json");
+    await tick();
+    expect(useStudio.getState().saved[draftKey("term", "cases.json")].state).toBe("saved");
+    expect(useStudio.getState().drafts[draftKey("term", "cases.json")].label).toBe("cases");
+  });
+});
+
+describe("the connection", () => {
+  it("is not called online before the studio has answered", async () => {
+    useConnection.setState({ state: "connecting", verified: null });
+    server.up = false;
+    stop = followDrafts(reconnected);
+    expect(useConnection.getState().state).toBe("connecting");
+    await tick();
+    expect(useConnection.getState().state).toBe("offline");
+    server.up = true;
+    await tick(2_100);
+    expect(useConnection.getState().state).toBe("online");
+  });
+
+  it("opens a locked page again once this browser has opened the link", async () => {
+    await open();
+    server.locked = true;
+    await saveAll();
+    await loadDraft(draftKey("term", "cases.json"));
+    expect(useConnection.getState().state).toBe("locked");
+    server.locked = false;
+    await tick(2_100);
+    expect(useConnection.getState().state).toBe("online");
+    expect(reconnected).toHaveBeenCalled();
   });
 });

@@ -1,8 +1,9 @@
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Search } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Cell, TablePage } from "@/api/types";
-import { cn, fmtNumber } from "@/lib/format";
-import { Input } from "./ui";
+import { cn, columnFormat, fmtNumber, isCode } from "@/lib/format";
+import { columnLabel } from "@/lib/labels";
+import { Input, Num, Spinner } from "./ui";
 
 export interface GridState {
   offset: number;
@@ -26,6 +27,7 @@ export function DataGrid({
   keyColumn,
   height = "60vh",
   toolbar,
+  what = "rows",
   columnTitle,
   rowClass,
 }: {
@@ -39,6 +41,8 @@ export function DataGrid({
   keyColumn?: string;
   height?: string;
   toolbar?: ReactNode;
+  /** What a row is, for the count and the empty state. */
+  what?: string;
   columnTitle?: (column: string) => string | undefined;
   rowClass?: (row: Cell[]) => string | undefined;
 }) {
@@ -49,29 +53,37 @@ export function DataGrid({
   const pageKeys = keyIndex >= 0 ? (page?.rows ?? []).map((row) => String(row[keyIndex])) : [];
   const allOnPage = pageKeys.length > 0 && pageKeys.every((key) => selected?.has(key));
 
+  // One format per column: codes and counts as they are, amounts with aligned decimals.
+  const formats = columns.map((column, i) => {
+    if (page?.dtypes[column] === "int") return isCode(column) ? String : fmtNumber;
+    return columnFormat((page?.rows ?? []).map((row) => row[i]));
+  });
+
   return (
     <div className="flex min-h-0 flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
-        <div className="relative w-64">
-          <Search size={14} className="absolute top-2.5 left-2.5 text-text-3" />
-          <Input value={state.q} placeholder="Search text columns" className="h-8 pl-8" onChange={(e) => onState({ ...state, q: e.target.value, offset: 0 })} />
+        <div className="relative w-56">
+          <Search size={14} className="absolute top-[9px] left-2.5 text-text-3" aria-hidden="true" />
+          <Input value={state.q} placeholder="Search text columns" aria-label="Search text columns" className="h-8 pl-8" onChange={(e) => onState({ ...state, q: e.target.value, offset: 0 })} />
         </div>
         {toolbar}
         <div className="type-small ml-auto flex items-center gap-2 text-text-2">
-          {loading && <span className="text-text-3">Loading…</span>}
-          <span>
-            {total ? `${(state.offset + 1).toLocaleString()}–${last.toLocaleString()} of ${total.toLocaleString()}` : "No rows"}
+          {loading && page && <span role="status">Loading…</span>}
+          <span className="tabular-nums">
+            {total ? `${(state.offset + 1).toLocaleString("en-GB")}–${last.toLocaleString("en-GB")} of ${total.toLocaleString("en-GB")} ${what}` : page ? `No ${what}` : ""}
           </span>
-          <button className="rounded p-1 hover:bg-surface-2 disabled:opacity-40" disabled={state.offset === 0} onClick={() => onState({ ...state, offset: Math.max(0, state.offset - state.limit) })} aria-label="Previous page">
+          <button className="rounded-md border border-border p-1 hover:bg-surface-2 disabled:opacity-40" disabled={state.offset === 0} onClick={() => onState({ ...state, offset: Math.max(0, state.offset - state.limit) })} aria-label="Previous page">
             <ChevronLeft size={16} />
           </button>
-          <button className="rounded p-1 hover:bg-surface-2 disabled:opacity-40" disabled={last >= total} onClick={() => onState({ ...state, offset: state.offset + state.limit })} aria-label="Next page">
+          <button className="rounded-md border border-border p-1 hover:bg-surface-2 disabled:opacity-40" disabled={last >= total} onClick={() => onState({ ...state, offset: state.offset + state.limit })} aria-label="Next page">
             <ChevronRight size={16} />
           </button>
         </div>
       </div>
       <div className="scroll-thin min-h-0 overflow-auto" style={{ maxHeight: height }}>
-        <table className="grid-table w-full">
+        {!page && loading && <Spinner label={`Loading the ${what}`} />}
+        {page && !page.rows.length && <p className="type-small px-4 py-8 text-center text-text-2">{state.q ? `Nothing matches “${state.q}”.` : `There are no ${what} here.`}</p>}
+        <table className={cn("grid-table w-full", !page?.rows.length && "hidden")}>
           <thead>
             <tr>
               {selectable && (
@@ -81,11 +93,17 @@ export function DataGrid({
               )}
               {columns.map((column) => {
                 const numeric = page?.dtypes[column] === "int" || page?.dtypes[column] === "float";
+                const sorted = state.sort === column;
+                const label = columnLabel(column);
                 return (
-                  <th key={column} className={cn(numeric && "num")} title={columnTitle?.(column)}>
-                    <button className="inline-flex items-center gap-1 hover:text-text" onClick={() => onState({ ...state, sort: column, desc: state.sort === column ? !state.desc : false, offset: 0 })}>
-                      {column}
-                      {state.sort === column && (state.desc ? <ArrowDown size={12} /> : <ArrowUp size={12} />)}
+                  <th key={column} className={cn("align-bottom", numeric && "num")} title={[columnTitle?.(column), column].filter(Boolean).join("\n")} aria-sort={sorted ? (state.desc ? "descending" : "ascending") : undefined}>
+                    <button className={cn("inline-flex flex-col hover:text-text", numeric ? "items-end" : "items-start")} onClick={() => onState({ ...state, sort: column, desc: sorted ? !state.desc : false, offset: 0 })}>
+                      <span className="inline-flex items-center gap-1">
+                        {sorted && numeric && (state.desc ? <ArrowDown size={12} aria-hidden="true" /> : <ArrowUp size={12} aria-hidden="true" />)}
+                        {label}
+                        {sorted && !numeric && (state.desc ? <ArrowDown size={12} aria-hidden="true" /> : <ArrowUp size={12} aria-hidden="true" />)}
+                      </span>
+                      {label !== column && <span className="identifier">{column}</span>}
                     </button>
                   </th>
                 );
@@ -106,8 +124,8 @@ export function DataGrid({
                   {row.map((value, i) => {
                     const numeric = typeof value === "number";
                     return (
-                      <td key={columns[i]} className={cn(numeric && "num")} title={value === null ? "" : String(value)}>
-                        {numeric ? fmtNumber(value) : value === null ? <span className="text-text-3">–</span> : String(value)}
+                      <td key={columns[i]} className={cn(numeric && "num")} title={value === null ? "No value" : numeric ? undefined : String(value)}>
+                        {numeric && page?.dtypes[columns[i]] === "int" ? formats[i](value) : numeric ? <Num value={value} format={formats[i]} /> : value === null || value === "" ? <span className="text-text-3" aria-label="No value" /> : String(value)}
                       </td>
                     );
                   })}

@@ -68,7 +68,7 @@ describe("review screens", () => {
       run: { id }, files: [{ kind: "seriatim", path: "TERM_seriatim_output.csv" }],
     }) as RunDetail;
     const html = renderToStaticMarkup(<Movers a={run("a")} b={run("b")} />);
-    for (const amount of ["20,031", "20,151", "+100", "+50", "-30", "+120", "00001"]) {
+    for (const amount of ["20,031", "20,151", "+100", "+50", "(30)", "+120", "00001"]) {
       expect(html).toContain(amount);
     }
   });
@@ -85,9 +85,9 @@ describe("review screens", () => {
     const file = { kind: "rollforward", path: "IFRS17_rollforward.csv" } as OutputFile;
     const html = renderToStaticMarkup(<Ifrs17Card run="term" file={file} />);
     expect(html).toContain("501");
-    expect(html).toContain("-9,500");
+    expect(html).toContain("(9,500");
     expect(html).toContain("1 missing");
-    expect(html).toContain(">0<");
+    expect(html).toContain(">–<");
   });
 
   it("aligns the selected path by step, preserving unmatched and missing values", () => {

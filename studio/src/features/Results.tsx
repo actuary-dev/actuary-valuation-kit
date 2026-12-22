@@ -1,80 +1,123 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { BarChart3, Copy, Download, FileSpreadsheet, GitCompare, Pencil, RotateCw, Search, Square, Trash2 } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { BarChart3, Check, Copy, Download, FileSpreadsheet, GitCompare, Pencil, RotateCw, Search, Square, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { request, useCatalog, useOutput, useRun, useRuns, useSeries } from "@/api/client";
 import { rerun } from "@/api/scopes";
 import type { OutputFile, RunDetail, RunMeta } from "@/api/types";
+import { confirmed } from "@/components/confirm";
 import { DataGrid, initialGrid, type GridState } from "@/components/DataGrid";
 import { Bars, LineChart } from "@/components/LineChart";
-import { Button, Card, Chip, Empty, Input, Notice, PageHeader, Segmented, Select, Spinner, Stat } from "@/components/ui";
-import { cn, columnLabel, fmtBytes, fmtCompact, fmtNumber, fmtPct, fmtSeconds, fmtTime, titleCase } from "@/lib/format";
+import { Button, Card, Chip, Dialog, Empty, Field, Input, Notice, Num, PageHeader, Segmented, Select, Spinner, Stat, StatusChip, Unread } from "@/components/ui";
+import { cn, columnFormat, fmtBytes, fmtCell, fmtCompact, fmtNumber, fmtPct, fmtSeconds, fmtTime, runTypeLabel, titleCase } from "@/lib/format";
+import { columnLabel, outputLabel, readable } from "@/lib/labels";
 import { commonPaths, projection, statisticLabel } from "@/lib/reporting";
+import { active, stageLabel } from "@/lib/status";
 import { navigate } from "@/shell/router";
 import { loadDraft as loadStored } from "@/store/drafts";
-import { draftChanges, draftKey, fromSetup, useStudio } from "@/store/studio";
+import { draftChanges, draftKey, fromSetup, known, useStudio } from "@/store/studio";
 
 export function ResultsScreen() {
   const { openRun, setOpenRun, workspace } = useStudio();
   const runs = useRuns();
   const [all, setAll] = useState(false);
-  const list = (runs.data?.runs ?? []).filter((r) => all || !workspace || r.workspace === workspace);
-  const active = openRun && runs.data?.runs.some((r) => r.id === openRun) ? openRun : list[0]?.id ?? null;
+  const every = runs.data?.runs ?? [];
+  const list = every.filter((r) => all || !workspace || r.workspace === workspace);
+  // A run that has just started is open before the list knows it; a run of another workspace
+  // stays out of this one, unless every run is listed.
+  const elsewhere = every.some((r) => r.id === openRun) && !list.some((r) => r.id === openRun);
+  const open = openRun && !elsewhere ? openRun : list[0]?.id ?? null;
   return (
-    <div className="grid h-full grid-cols-1 gap-4 xl:grid-cols-[var(--list-width)_minmax(0,1fr)]">
-      <div className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-surface">
+    <div className="grid h-full grid-cols-1 content-start gap-4 xl:grid-cols-[var(--list-width)_minmax(0,1fr)] xl:content-stretch">
+      <section aria-label="Runs" className="flex max-h-64 min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-surface xl:max-h-none">
         <div className="flex items-center gap-2 border-b border-border px-3 py-2.5">
           <span className="type-subhead flex-1">Runs</span>
           <Segmented label="Runs listed" value={all ? "all" : "ws"} onChange={(v) => setAll(v === "all")} options={[["ws", "This workspace"], ["all", "All"]]} />
         </div>
         <div className="scroll-thin min-h-0 flex-1 overflow-auto p-2">
           {list.map((r) => (
-            <RunItem key={r.id} run={r} active={r.id === active} onClick={() => setOpenRun(r.id)} />
+            <RunItem key={r.id} run={r} open={r.id === open} onClick={() => setOpenRun(r.id)} />
           ))}
-          {!list.length && <div className="type-small p-3 text-text-2">No runs yet.</div>}
+          {runs.isPending && <Spinner label="Loading the runs" />}
+          {runs.error && !runs.data && <Unread what="The list of runs" error={runs.error} retry={runs.refetch} busy={runs.isFetching} />}
+          {runs.isSuccess && !list.length && <div className="type-small p-3 text-text-2">{every.length ? "No runs in this workspace yet." : "No runs yet."}</div>}
         </div>
+      </section>
+      <div className="min-w-0">
+        {open ? <RunView key={open} id={open} /> : runs.isSuccess && <Empty icon={<BarChart3 size={30} />} title="No run to show">Press Check and run in the top bar to value the current setup.</Empty>}
       </div>
-      <div className="min-w-0">{active ? <RunView key={active} id={active} /> : <Empty icon={<BarChart3 size={34} />} title="No run selected">Press Run in the top bar to value the current setup.</Empty>}</div>
     </div>
   );
 }
 
-function RunItem({ run, active, onClick }: { run: RunMeta; active: boolean; onClick: () => void }) {
+const count = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
+
+function RunItem({ run, open, onClick }: { run: RunMeta; open: boolean; onClick: () => void }) {
   return (
-    <button onClick={onClick} className={cn("mb-1 flex w-full flex-col gap-1 rounded-md px-2.5 py-2 text-left hover:bg-surface-2", active && "bg-accent-soft")}>
+    <button onClick={onClick} aria-current={open || undefined} className={cn("mb-1 flex w-full flex-col gap-0.5 rounded-md px-2.5 py-2 text-left hover:bg-surface-2", open && "bg-accent-soft hover:bg-accent-soft")}>
       <div className="flex items-center gap-2">
-        <span className={cn("min-w-0 flex-1 truncate text-[13px] font-semibold", active && "text-accent-text")}>{run.label}</span>
-        <Chip status={run.status}>{run.status === "running" ? run.stage || "running" : run.status}</Chip>
+        <span title={run.label} className={cn("min-w-0 flex-1 truncate text-[13px] font-semibold", open && "text-accent-text")}>{run.label}</span>
+        <StatusChip status={run.status} detail={run.status === "running" && run.stage ? stageLabel(run.stage) : undefined} />
       </div>
       <div className="type-caption font-normal text-text-2">
-        {run.run_type} · {run.products.map(titleCase).join(", ")} · {run.valuation_date}
+        {runTypeLabel(run.run_type)} · {run.products.map(titleCase).join(", ")} · {run.valuation_date}
       </div>
-      <div className="type-caption font-normal text-text-3">
-        {fmtTime(run.created)}
-        {run.seconds ? ` · ${fmtSeconds(run.seconds)}` : ""}
-        {run.changes ? ` · ${run.changes} change${run.changes === 1 ? "" : "s"}` : " · base run file"}
+      <div className="type-caption font-normal text-text-2">
+        {[fmtTime(run.created), fmtSeconds(run.seconds), run.changes ? count(run.changes, "change") : "Run file unchanged"].filter(Boolean).join(" · ")}
       </div>
     </button>
   );
 }
 
+function Rename({ run, onClose }: { run: RunMeta; onClose: () => void }) {
+  const client = useQueryClient();
+  const [label, setLabel] = useState(run.label);
+  const save = useMutation({
+    mutationFn: () => request(`/api/runs/${run.id}`, { method: "PATCH", body: JSON.stringify({ label: label.trim() }) }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["run", run.id] });
+      void client.invalidateQueries({ queryKey: ["runs"] });
+      onClose();
+    },
+  });
+  const same = !label.trim() || label.trim() === run.label;
+  return (
+    <Dialog
+      open
+      onOpenChange={(next) => !next && onClose()}
+      title="Rename the run"
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" disabled={same} busy={save.isPending} onClick={() => save.mutate()}>Rename</Button>
+        </>
+      }
+    >
+      <form onSubmit={(event) => { event.preventDefault(); if (!same && !save.isPending) save.mutate(); }}>
+        <Field label="Name"><Input value={label} maxLength={200} onChange={(e) => setLabel(e.target.value)} autoFocus /></Field>
+      </form>
+      {save.error && <Notice tone="error" className="mt-3">{save.error.message}</Notice>}
+    </Dialog>
+  );
+}
+
+type Tab = "overview" | "charts" | "tables" | "provenance" | "logs";
+
 function RunView({ id }: { id: string }) {
   const detail = useRun(id);
   const client = useQueryClient();
   const { loadDraft, setOpenRun, setCompare, compare, setAuditRun } = useStudio();
-  const [tab, setTab] = useState<"overview" | "charts" | "tables" | "provenance" | "logs">("overview");
-  const stop = useMutation({ mutationFn: () => request(`/api/runs/${id}/stop`, { method: "POST" }), onSuccess: () => client.invalidateQueries({ queryKey: ["run", id] }) });
+  const [picked, setTab] = useState<Tab | null>(null);
+  const [renaming, setRenaming] = useState(false);
+  const refresh = () => {
+    void client.invalidateQueries({ queryKey: ["run", id] });
+    void client.invalidateQueries({ queryKey: ["runs"] });
+  };
+  const stop = useMutation({ mutationFn: () => request(`/api/runs/${id}/stop`, { method: "POST" }), onSettled: refresh });
   const remove = useMutation({
     mutationFn: () => request(`/api/runs/${id}`, { method: "DELETE" }),
     onSuccess: () => {
       setOpenRun(null);
-      client.invalidateQueries({ queryKey: ["runs"] });
-    },
-  });
-  const rename = useMutation({
-    mutationFn: (label: string) => request(`/api/runs/${id}`, { method: "PATCH", body: JSON.stringify({ label }) }),
-    onSuccess: () => {
-      client.invalidateQueries({ queryKey: ["run", id] });
-      client.invalidateQueries({ queryKey: ["runs"] });
+      return client.invalidateQueries({ queryKey: ["runs"] });
     },
   });
   const again = useMutation({
@@ -84,27 +127,52 @@ function RunView({ id }: { id: string }) {
       setOpenRun(started.run.id);
     },
   });
+  const edit = useMutation({
+    mutationFn: async ({ run, setup }: RunDetail) => {
+      const key = draftKey(run.workspace, run.run_file);
+      await loadStored(key).catch(() => undefined);
+      const { drafts, saved } = useStudio.getState();
+      if (!known(saved[key])) throw new Error(`Your changes to ${run.run_file} could not be read, so this run's setup was not opened over them. Try again.`);
+      const changes = drafts[key] ? draftChanges(drafts[key]) : 0;
+      if (changes && !(await confirmed({ title: `Replace your ${count(changes, "change")}?`, body: `You have ${count(changes, "change")} to ${run.run_file}. Opening the setup of this run replaces ${changes === 1 ? "it" : "them"}.`, action: "Replace", danger: true }))) return;
+      loadDraft(run.workspace, run.run_file, fromSetup(setup));
+      navigate("setup");
+    },
+  });
+  const status = detail.data?.run.status;
   useEffect(() => {
-    if (detail.data && detail.data.run.status !== "running" && detail.data.run.status !== "queued") client.invalidateQueries({ queryKey: ["runs"] });
-  }, [detail.data?.run.status]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (detail.isLoading || !detail.data) return <Spinner />;
+    if (status && !active(status)) void client.invalidateQueries({ queryKey: ["runs"] });
+  }, [status, client]);
+  if (!detail.data) {
+    if (!detail.error) return <Spinner label="Loading the run" />;
+    return (
+      <Unread what="This run" error={detail.error} retry={detail.refetch} busy={detail.isFetching}>
+        <Button size="sm" onClick={() => setOpenRun(null)}>Show the latest run</Button>
+      </Unread>
+    );
+  }
   const { run } = detail.data;
-  const busy = run.status === "running" || run.status === "queued";
+  const busy = active(run.status);
+  const problem = again.error ?? edit.error ?? stop.error ?? remove.error;
+  const tab = picked ?? (run.status === "failed" ? "logs" : "overview");
+  const askRemove = async () => {
+    if (await confirmed({ title: "Delete this run?", body: `“${run.label}”, its outputs and its audit workbooks are deleted. This cannot be undone.`, action: "Delete", danger: true })) remove.mutate();
+  };
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
         title={
-          <span className="inline-flex items-center gap-3">
-            {run.label}
-            <button className="text-text-3 hover:text-text" onClick={() => { const label = prompt("Run label", run.label); if (label) rename.mutate(label); }} aria-label="Rename">
+          <span className="inline-flex max-w-full items-center gap-2.5">
+            <span className="min-w-0 truncate" title={run.label}>{run.label}</span>
+            <button className="rounded p-1 text-text-3 hover:bg-surface-2 hover:text-text" onClick={() => setRenaming(true)} aria-label="Rename this run" title="Rename this run">
               <Pencil size={15} />
             </button>
           </span>
         }
-        subtitle={`${run.run_type} · ${run.products.map(titleCase).join(", ")} · valued ${run.valuation_date}${run.currency ? ` · ${run.currency}` : ""} · from ${run.run_file} · ${fmtTime(run.created)}${run.seconds ? ` · ${fmtSeconds(run.seconds)}` : ""}`}
+        subtitle={[runTypeLabel(run.run_type), run.products.map(titleCase).join(", "), `valued ${run.valuation_date}`, run.currency, `from ${run.run_file}`, fmtTime(run.created), fmtSeconds(run.seconds)].filter(Boolean).join(" · ")}
         actions={
           <>
-            <Chip status={run.status}>{busy ? `${run.stage || run.status} ${fmtSeconds(run.seconds)}` : run.status}</Chip>
+            <StatusChip status={run.status} detail={busy && run.stage ? stageLabel(run.stage) : undefined} />
             {busy && (
               <Button variant="danger" icon={<Square size={13} />} onClick={() => stop.mutate()} busy={stop.isPending}>
                 Stop
@@ -113,19 +181,7 @@ function RunView({ id }: { id: string }) {
             <Button icon={<RotateCw size={14} />} disabled={busy} busy={again.isPending} onClick={() => again.mutate()} title="Run exactly the same scope again. It is refused if an input or the engine has changed.">
               Rerun
             </Button>
-            <Button
-              icon={<Copy size={14} />}
-              title="Open this run's setup in the editor to change it and run again"
-              onClick={async () => {
-                const key = draftKey(run.workspace, run.run_file);
-                await loadStored(key).catch(() => undefined);
-                const held = useStudio.getState().drafts[key];
-                const changes = held ? draftChanges(held) : 0;
-                if (changes && !confirm(`Replace your ${changes} unsaved change${changes === 1 ? "" : "s"} to ${run.run_file} with this run's setup?`)) return;
-                loadDraft(run.workspace, run.run_file, fromSetup(detail.data!.setup));
-                navigate("setup");
-              }}
-            >
+            <Button icon={<Copy size={14} />} busy={edit.isPending} title="Open the setup of this run in the editor, to change it and run again" onClick={() => edit.mutate(detail.data)}>
               Edit and rerun
             </Button>
             <Button icon={<GitCompare size={14} />} disabled={run.status !== "completed"} onClick={() => { setCompare([compare[0] && compare[0] !== id ? compare[0] : null, id]); navigate("compare"); }}>
@@ -134,50 +190,55 @@ function RunView({ id }: { id: string }) {
             <Button variant="primary" icon={<FileSpreadsheet size={14} />} disabled={run.status !== "completed"} onClick={() => { setAuditRun(id); navigate("audit"); }}>
               Audit workbook
             </Button>
-            <Button variant="ghost" icon={<Trash2 size={14} />} disabled={busy} onClick={() => confirm(`Delete run "${run.label}" with its outputs and audit workbooks? This cannot be undone.`) && remove.mutate()} aria-label="Delete run" />
+            <Button variant="ghost" icon={<Trash2 size={14} />} disabled={busy} busy={remove.isPending} onClick={() => void askRemove()} aria-label="Delete this run" title="Delete this run" />
           </>
         }
       />
+      {renaming && <Rename run={run} onClose={() => setRenaming(false)} />}
+      {problem && (
+        <Notice tone="error">
+          <div role="alert">{problem.message}</div>
+        </Notice>
+      )}
       {run.status === "failed" && (
         <Notice tone="error">
-          <div className="font-mono text-[12px] whitespace-pre-wrap">{run.error}</div>
+          <p className="font-semibold">This run failed. It has no complete results.</p>
+          {run.error && <div className="mt-1 font-mono text-[12px] whitespace-pre-wrap">{run.error}</div>}
         </Notice>
       )}
-      {again.error && (
-        <Notice tone="error">
-          <div role="alert">{again.error.message}</div>
-        </Notice>
-      )}
+      {run.status === "stopped" && <Notice>This run was stopped before it finished, so its results are not complete. Press Rerun to start it again.</Notice>}
+      {run.status === "interrupted" && <Notice tone="warn">The studio closed while this run was in progress, so its results are not complete. Press Rerun to start it again.</Notice>}
       {!!detail.data.drift.length && (
         <Notice tone="warn">
-          <p>What this run found is no longer what was approved. Check and approve the new scope with Edit and rerun.</p>
+          <p>What this run found is no longer what was approved. Press Edit and rerun, then check and approve it again.</p>
           <ul className="list-disc pl-5">
             {detail.data.drift.map((line) => <li key={line}>{line}</li>)}
           </ul>
         </Notice>
       )}
-      {run.status === "interrupted" && <Notice tone="warn">The studio stopped while this run was in progress. Press Rerun to start it again.</Notice>}
       {busy ? (
         <Progress detail={detail.data} />
       ) : (
         <>
-          <Segmented
-            label="Results view"
-            value={tab}
-            onChange={setTab}
-            options={[
-              ["overview", "Overview"],
-              ["charts", "Charts"],
-              ["tables", `Tables (${detail.data.files.filter((f) => f.kind !== "record").length})`],
-              ["provenance", "Changes and provenance"],
-              ["logs", "Logs"],
-            ]}
-          />
+          <div className="scroll-thin overflow-x-auto">
+            <Segmented
+              label="Results view"
+              value={tab}
+              onChange={setTab}
+              options={[
+                ["overview", "Overview"],
+                ["charts", "Charts"],
+                ["tables", `Tables (${detail.data.files.filter((f) => f.kind !== "record").length})`],
+                ["provenance", "Changes and provenance"],
+                ["logs", "Logs"],
+              ]}
+            />
+          </div>
           {tab === "overview" && <Overview detail={detail.data} />}
           {tab === "charts" && <Charts detail={detail.data} />}
           {tab === "tables" && <Tables detail={detail.data} />}
           {tab === "provenance" && <Provenance detail={detail.data} />}
-          {tab === "logs" && <Logs id={id} />}
+          {tab === "logs" && <Card title="Logs"><Logs id={id} /></Card>}
         </>
       )}
     </div>
@@ -190,17 +251,17 @@ function Progress({ detail }: { detail: RunDetail }) {
   const stage = detail.run.status === "queued" ? "queued" : detail.run.stage || "starting";
   const at = Math.max(0, STAGES.indexOf(stage));
   return (
-    <Card title="Running" subtitle="Validation, then projection in fixed blocks of 1,024 policies, then the output files">
-      <div className="flex items-center gap-2">
+    <Card title={detail.run.status === "queued" ? "Waiting to start" : "Under way"} subtitle="Validation, then projection in fixed blocks of 1,024 policies, then the output files">
+      <ol className="flex flex-wrap items-center gap-x-2 gap-y-3">
         {STAGES.map((name, i) => (
-          <div key={name} className="flex flex-1 items-center gap-2">
-            <div className={cn("grid size-6 place-items-center rounded-full text-[11px] font-semibold", i < at ? "bg-pos text-white" : i === at ? "animate-pulse bg-accent text-on-accent" : "bg-surface-2 text-text-3")}>{i + 1}</div>
-            <span className={cn("type-small", i === at ? "font-semibold" : "text-text-2")}>{name}</span>
-            {i < STAGES.length - 1 && <div className="h-px flex-1 bg-border" />}
-          </div>
+          <li key={name} aria-current={i === at ? "step" : undefined} className="flex flex-1 items-center gap-2">
+            <span className={cn("grid size-6 shrink-0 place-items-center rounded-full text-[11px] font-semibold", i < at ? "bg-pos-soft text-pos" : i === at ? "animate-pulse bg-accent text-on-accent" : "bg-surface-2 text-text-2")}>{i < at ? <Check size={13} aria-label="Done" /> : i + 1}</span>
+            <span className={cn("type-small", i === at ? "font-semibold" : "text-text-2")}>{stageLabel(name)}</span>
+            {i < STAGES.length - 1 && <span className="h-px min-w-3 flex-1 bg-border" />}
+          </li>
         ))}
-      </div>
-      <div className="type-small mt-3 text-text-2">Elapsed {fmtSeconds(detail.run.seconds) || "0 s"}. A product is compiled once and then loaded from the cache.</div>
+      </ol>
+      <div className="type-small mt-3 text-text-2">{fmtSeconds(detail.run.seconds) || "0 s"} so far. The first run of a product also compiles it; later runs load it from the cache.</div>
       <div className="mt-3">
         <Logs id={detail.run.id} live />
       </div>
@@ -227,14 +288,14 @@ function Overview({ detail }: { detail: RunDetail }) {
         const base = items.find((h) => h.case === "Base") ?? items[0];
         const outputs = new Map((catalog.data?.[product]?.outputs ?? []).map((o) => [o.name, o]));
         return (
-          <Card key={product} title={`${titleCase(product)} · projection step ${base.step}`} subtitle={`${base.case} · ${statisticLabel(base)} · ${base.file}`}>
+          <Card key={product} title={`${titleCase(product)} at projection step ${base.step}`} subtitle={[base.case, statisticLabel(base), base.file].filter(Boolean).join(" · ")}>
             {base.statistic !== "unavailable" && Object.keys(base.values).some((name) => name.includes("_pp")) && (
               <p className="type-small mb-3 text-text-2">Per-policy amounts use eligible lives as the denominator.</p>
             )}
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-5">
               {Object.entries(base.values).map(([metric, value]) => (
-                <div key={metric} title={outputs.get(metric)?.definition}>
-                  <Stat label={columnLabel(metric)} value={value !== null && Math.abs(value) >= 1e4 ? fmtCompact(value) : fmtNumber(value)} sub={value !== null && Math.abs(value) >= 1e4 ? fmtNumber(value) : undefined} />
+                <div key={metric} title={[outputs.get(metric)?.definition, metric].filter(Boolean).join("\n")}>
+                  <Stat label={columnLabel(metric)} value={value !== null && Math.abs(value) >= 1e4 ? fmtCompact(value) : fmtCell(value)} sub={value !== null && Math.abs(value) >= 1e4 ? fmtCell(value) : undefined} />
                 </div>
               ))}
             </div>
@@ -243,7 +304,7 @@ function Overview({ detail }: { detail: RunDetail }) {
       })}
       {impact && <ImpactCard run={detail.run.id} file={impact} />}
       {ifrs17.map((file) => <Ifrs17Card key={file.path} run={detail.run.id} file={file} />)}
-      {detail.run.status === "completed" && !detail.headline.length && !impact && !ifrs17.length && <Notice>No headline figures for this run type; see Tables.</Notice>}
+      {detail.run.status === "completed" && !detail.headline.length && !impact && !ifrs17.length && <Notice>This run type has no headline figures. Its results are under Tables.</Notice>}
       {detail.changes.length > 0 && <ChangesCard detail={detail} />}
     </div>
   );
@@ -252,7 +313,7 @@ function Overview({ detail }: { detail: RunDetail }) {
 function ImpactCard({ run, file }: { run: string; file: OutputFile }) {
   const table = useOutput(run, file.path, { limit: 500 });
   const [metric, setMetric] = useState<string>("");
-  if (!table.data) return <Spinner />;
+  if (!table.data) return table.error ? <Unread what="The case impacts" error={table.error} retry={table.refetch} busy={table.isFetching} /> : <Spinner label="Loading the case impacts" />;
   const cols = table.data.columns;
   const metrics = cols.filter((c) => !["Product", "Case"].includes(c) && !c.endsWith("_change") && !c.endsWith("_change_pct"));
   const chosen = metric || metrics[0];
@@ -262,10 +323,12 @@ function ImpactCard({ run, file }: { run: string; file: OutputFile }) {
   const change = cols.indexOf(`${chosen}_change`);
   const pct = cols.indexOf(`${chosen}_change_pct`);
   const value = cols.indexOf(chosen);
+  const amount = columnFormat(rows.map((r) => r[value]));
+  const moved = columnFormat(rows.map((r) => r[change]));
   return (
-    <Card title="Case impacts" subtitle={rows.length < table.data.total ? `Showing the first ${rows.length} of ${table.data.total} case rows. See Tables for all cases.` : "Each case against the base at the product’s impact step"} actions={<Select className="h-8 w-72" value={chosen} onChange={setMetric} options={metrics.map((m): [string, string] => [m, columnLabel(m)])} />}>
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <table className="grid-table w-full">
+    <Card title="Case impacts" subtitle={rows.length < table.data.total ? `Showing the first ${rows.length} of ${table.data.total} case rows. See Tables for all cases.` : "Each case against the base at the product’s impact step"} actions={<Select label="Measure" className="h-8 w-72" value={chosen} onChange={setMetric} options={metrics.map((m): [string, string] => [m, columnLabel(m)])} />}>
+      <div className="grid grid-cols-1 items-start gap-5 2xl:grid-cols-2">
+        <div className="scroll-thin max-h-[26rem] overflow-auto rounded-lg border border-border"><table className="grid-table w-full">
           <thead>
             <tr>
               <th>Product</th>
@@ -278,16 +341,19 @@ function ImpactCard({ run, file }: { run: string; file: OutputFile }) {
           <tbody>
             {rows.map((r, i) => (
               <tr key={i}>
-                <td>{String(r[pi])}</td>
+                <td>{titleCase(String(r[pi]))}</td>
                 <td className="font-medium">{String(r[ci])}</td>
-                <td className="num">{fmtNumber(r[value])}</td>
-                <td className={cn("num", Number(r[change]) > 0 ? "text-pos" : Number(r[change]) < 0 ? "text-neg" : "")}>{change >= 0 ? fmtNumber(r[change]) : "–"}</td>
-                <td className="num">{pct >= 0 ? fmtPct(r[pct] as number) : "–"}</td>
+                <td className="num"><Num value={r[value]} format={amount} /></td>
+                <td className="num"><Num value={change >= 0 ? r[change] : null} format={moved} /></td>
+                <td className="num">{fmtPct(pct >= 0 ? (r[pct] as number) : null)}</td>
               </tr>
             ))}
           </tbody>
-        </table>
-        <Bars items={rows.filter((r) => r[ci] !== "Base").map((r) => ({ label: `${r[pi]} · ${r[ci]}`, value: change >= 0 ? (r[change] as number) : null }))} format={(v) => fmtCompact(v)} />
+        </table></div>
+        <div>
+          <p className="type-small mb-2 text-text-2">Change in {columnLabel(chosen).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}</p>
+          <Bars items={rows.filter((r) => r[ci] !== "Base").map((r) => ({ label: `${titleCase(String(r[pi]))} · ${r[ci]}`, value: change >= 0 ? (r[change] as number) : null }))} format={(v) => fmtCompact(v)} />
+        </div>
       </div>
     </Card>
   );
@@ -297,18 +363,18 @@ export function Ifrs17Card({ run, file }: { run: string; file: OutputFile }) {
   const [offset, setOffset] = useState(0);
   const limit = 10;
   const table = useOutput(run, file.path, { offset, limit });
-  if (table.error) return <Notice tone="error">{table.error.message}</Notice>;
-  if (!table.data) return <Spinner />;
+  if (!table.data) return table.error ? <Unread what="The contract groups" error={table.error} retry={table.refetch} busy={table.isFetching} /> : <Spinner label="Loading the contract groups" />;
   const { columns: cols, rows, total, totals, offset: start } = table.data;
   const keys = ["Product", "portfolio", "cohort", "profitability"].filter((c) => cols.includes(c));
-  if (!totals || !keys.length) return <Notice>Group totals unavailable for {file.path}. See Tables for the source rows.</Notice>;
+  if (!totals || !keys.length) return <Notice>There are no group totals for {file.path}. Its rows are under Tables.</Notice>;
   const values = Object.keys(totals);
-  const title = file.kind === "rollforward" ? "IFRS 17 · CSM and loss movements" : "IFRS 17 · Contract groups";
+  const format = Object.fromEntries(values.map((c) => [c, columnFormat([totals[c].value, ...rows.map((r) => r[cols.indexOf(c)])])]));
+  const title = file.kind === "rollforward" ? "IFRS 17 roll-forward" : "IFRS 17 contract groups";
   const range = total ? `${start + 1}–${start + rows.length} of ${fmtNumber(total)} groups` : "No groups";
   return (
     <Card
       title={title}
-      subtitle={`${range} · ${file.path} · Run ${run}`}
+      subtitle={`${range} · ${file.path}`}
       actions={total > limit && <>
         <Button size="sm" disabled={table.isFetching || !start} onClick={() => setOffset(Math.max(0, start - limit))}>Previous</Button>
         <Button size="sm" disabled={table.isFetching || start + rows.length >= total} onClick={() => setOffset(start + limit)}>Next</Button>
@@ -319,8 +385,8 @@ export function Ifrs17Card({ run, file }: { run: string; file: OutputFile }) {
         <table className="grid-table w-full">
           <thead>
             <tr>
-              {keys.map((c) => <th key={c}>{columnLabel(c)}</th>)}
-              {values.map((c) => <th key={c} className="num">{columnLabel(c)}</th>)}
+              {keys.map((c) => <th key={c} title={c}>{columnLabel(c)}</th>)}
+              {values.map((c) => <th key={c} title={c} className="num">{columnLabel(c)}</th>)}
             </tr>
           </thead>
           <tbody>
@@ -328,14 +394,14 @@ export function Ifrs17Card({ run, file }: { run: string; file: OutputFile }) {
               <td colSpan={keys.length}>All {fmtNumber(total)} groups</td>
               {values.map((c) => (
                 <td key={c} className="num">
-                  {totals[c].missing > 0 ? <span className="type-caption text-warn">{totals[c].missing} missing</span> : fmtNumber(totals[c].value)}
+                  {totals[c].missing > 0 ? <span className="type-caption text-warn">{totals[c].missing} missing</span> : <Num value={totals[c].value} format={format[c]} />}
                 </td>
               ))}
             </tr>
             {rows.map((r, i) => (
               <tr key={start + i}>
-                {keys.map((c) => <td key={c}>{String(r[cols.indexOf(c)] ?? "–")}</td>)}
-                {values.map((c) => <td key={c} className="num">{fmtNumber(r[cols.indexOf(c)])}</td>)}
+                {keys.map((c) => <td key={c}>{c === "Product" ? titleCase(String(r[cols.indexOf(c)] ?? "")) : String(r[cols.indexOf(c)] ?? "")}</td>)}
+                {values.map((c) => <td key={c} className="num"><Num value={r[cols.indexOf(c)]} format={format[c]} /></td>)}
               </tr>
             ))}
           </tbody>
@@ -347,7 +413,7 @@ export function Ifrs17Card({ run, file }: { run: string; file: OutputFile }) {
 
 function ChangesCard({ detail }: { detail: RunDetail }) {
   return (
-    <Card title="What this run changed" subtitle={`Against ${detail.run.run_file} in workspace ${detail.run.workspace}`} padded={false}>
+    <Card title="What this run changed" subtitle={`Compared with ${detail.run.run_file} as it is stored`} padded={false}>
       <table className="grid-table w-full">
         <thead>
           <tr>
@@ -360,11 +426,11 @@ function ChangesCard({ detail }: { detail: RunDetail }) {
           {detail.changes.map((c, i) => (
             <tr key={i}>
               <td>
-                <Chip>{c.kind}</Chip>
+                <Chip>{readable(c.kind)}</Chip>
               </td>
               <td className="font-medium">{c.name}</td>
               <td className="max-w-[40rem] truncate font-mono text-[12px]" title={c.detail}>
-                {c.detail}
+                {c.detail.replace(" -> ", " → ")}
               </td>
             </tr>
           ))}
@@ -393,38 +459,41 @@ function Charts({ detail }: { detail: RunDetail }) {
   const ready = !!page && !error && chosen.length > 0;
   const series = useSeries(detail.run.id, file?.path ?? null, ready ? ["Projection_Step", ...chosen] : [], scenario);
   const data = series.data && projection(series.data, chosen);
-  if (!aggregates.length) return <Notice>No aggregate output in this run.</Notice>;
+  if (!aggregates.length) return <Notice>This run has no totals by projection step, so there is nothing to plot.</Notice>;
   const outputs = new Map((product?.outputs ?? []).map((o) => [o.name, o]));
   const toggle = (c: string) => setColumns(chosen.includes(c) ? chosen.filter((x) => x !== c) : [...chosen, c].slice(-8));
-  const problem = head.error?.message ?? error ?? series.error?.message ?? (page && !chosen.length ? "No numeric measures to plot." : null);
+  const problem = head.error?.message ?? error ?? series.error?.message ?? (page && !chosen.length ? "This output has no numeric columns to plot." : null);
   return (
-    <div className="grid grid-cols-1 gap-4 2xl:grid-cols-[minmax(0,1fr)_320px]">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
       <Card
-        title="By projection step"
-        subtitle={scenario ? `Individual path ${scenario} · ${paths.length} available` : file.path}
+        title={outputLabel(file)}
+        subtitle={scenario ? `Path ${scenario} of ${paths.length} · ${file.path}` : file.path}
         actions={<div className="flex flex-wrap gap-2">
-          {aggregates.length > 1 && <label className="type-small">Output <Select className="h-8 max-w-64" value={file.path} onChange={(v) => { setPath(v); setSelected(""); setColumns([]); setQuery(""); }} options={aggregates.map((f) => f.path)} /></label>}
-          {paths.length > 0 && <label className="type-small">Path <Select className="h-8 max-w-40" value={scenario} onChange={setSelected} options={paths} /></label>}
+          {aggregates.length > 1 && <label className="type-small flex items-center gap-2">Output <Select className="h-8 max-w-64" value={file.path} onChange={(v) => { setPath(v); setSelected(""); setColumns([]); setQuery(""); }} options={aggregates.map((f): [string, string] => [f.path, `${f.product ? `${titleCase(f.product)} · ` : ""}${outputLabel(f)}`])} /></label>}
+          {paths.length > 0 && <label className="type-small flex items-center gap-2">Path <Select className="h-8 max-w-40" value={scenario} onChange={setSelected} options={paths} /></label>}
         </div>}
       >
-        {problem ? <Notice tone="warn">{problem}</Notice> : !series.data ? <Spinner /> : !data ? (
-          <Notice tone="warn">Check the projection steps for missing or duplicate keys.</Notice>
+        {problem ? <Notice tone="warn">{problem}</Notice> : !series.data ? <Spinner label="Loading the series" /> : !data ? (
+          <Notice tone="warn">Some projection steps are missing or appear twice, so the lines cannot be drawn.</Notice>
         ) : <LineChart x={data.x} series={chosen.map((c, i) => ({ name: columnLabel(c), values: data.series[i] }))} height={340} />}
       </Card>
-      <Card title="Columns" padded={false}>
+      <Card title="Lines to draw" subtitle="Up to 8 at a time" padded={false}>
         <div className="border-b border-border p-2">
           <div className="relative">
-            <Search size={14} className="absolute top-2.5 left-2.5 text-text-3" />
-            <Input className="h-8 pl-8" placeholder="Find a column" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <Search size={14} className="absolute top-[9px] left-2.5 text-text-3" aria-hidden="true" />
+            <Input className="h-8 pl-8" placeholder="Find a column" aria-label="Find a column" value={query} onChange={(e) => setQuery(e.target.value)} />
           </div>
         </div>
         <div className="scroll-thin max-h-[420px] overflow-auto p-1">
           {numeric
-            .filter((c) => !query || c.toLowerCase().includes(query.toLowerCase()))
+            .filter((c) => !query || `${c} ${columnLabel(c)}`.toLowerCase().includes(query.trim().toLowerCase()))
             .map((c) => (
-              <label key={c} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 hover:bg-surface-2" title={outputs.get(c)?.definition}>
-                <input type="checkbox" checked={chosen.includes(c)} onChange={() => toggle(c)} />
-                <span className="truncate text-[12px]">{c}</span>
+              <label key={c} className="flex cursor-pointer items-start gap-2 rounded px-2 py-1.5 hover:bg-surface-2" title={[outputs.get(c)?.definition, c].filter(Boolean).join("\n")}>
+                <input type="checkbox" className="mt-0.5" checked={chosen.includes(c)} onChange={() => toggle(c)} />
+                <span className="min-w-0">
+                  <span className="type-small block">{columnLabel(c)}</span>
+                  <span className="identifier block truncate">{c}</span>
+                </span>
               </label>
             ))}
         </div>
@@ -441,22 +510,24 @@ function Tables({ detail }: { detail: RunDetail }) {
   const page = useOutput(detail.run.id, file?.path ?? null, grid);
   const catalog = useCatalog();
   const outputs = new Map((file?.product ? catalog.data?.[file.product]?.outputs ?? [] : []).map((o) => [o.name, o]));
-  if (!file) return <Notice>No output files.</Notice>;
+  if (!file) return <Notice>This run has no output files.</Notice>;
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
-      <div className="flex flex-col gap-1">
+    <div className="grid grid-cols-1 gap-4 xl:grid-cols-[260px_minmax(0,1fr)]">
+      <div className="scroll-thin grid max-h-48 content-start gap-1 overflow-auto sm:grid-cols-2 xl:max-h-none xl:grid-cols-1">
         {files.map((f) => (
-          <button key={f.path} onClick={() => { setPath(f.path); setGrid(initialGrid(200)); }} className={cn("rounded-md px-3 py-2 text-left hover:bg-surface-2", f.path === file.path && "bg-accent-soft text-accent-text")}>
-            <div className="truncate text-[13px] font-medium" title={f.path}>
+          <button key={f.path} onClick={() => { setPath(f.path); setGrid(initialGrid(200)); }} aria-current={f.path === file.path || undefined} className={cn("min-w-0 rounded-md px-3 py-2 text-left hover:bg-surface-2", f.path === file.path && "bg-accent-soft text-accent-text")}>
+            <div className="truncate text-[13px] font-medium" title={outputLabel(f)}>
+              {outputLabel(f)}
+            </div>
+            <div className="identifier truncate" title={f.path}>
               {f.path}
             </div>
-            <div className="type-caption font-normal text-text-2">
-              {f.kind.replace("_", " ")} · {fmtBytes(f.size)}
-            </div>
+            <div className="type-caption font-normal text-text-2">{[f.product && titleCase(f.product), fmtBytes(f.size)].filter(Boolean).join(" · ")}</div>
           </button>
         ))}
       </div>
       <div className="min-w-0 overflow-hidden rounded-xl border border-border bg-surface">
+        {page.error && <div className="p-3"><Unread what="This table" error={page.error} retry={page.refetch} busy={page.isFetching} /></div>}
         <DataGrid
           page={page.data}
           state={grid}
@@ -466,7 +537,7 @@ function Tables({ detail }: { detail: RunDetail }) {
           columnTitle={(c) => outputs.get(c)?.definition}
           toolbar={
             <a className="type-small inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1 hover:bg-surface-2" href={`/api/runs/${detail.run.id}/download?path=${encodeURIComponent(`output/${file.path}`)}`}>
-              <Download size={13} /> Download
+              <Download size={13} aria-hidden="true" /> Download CSV
             </a>
           }
         />
@@ -484,11 +555,11 @@ function Provenance({ detail }: { detail: RunDetail }) {
   const build = (record.build as Record<string, string>) ?? {};
   return (
     <div className="flex flex-col gap-4">
-      {detail.changes.length > 0 ? <ChangesCard detail={detail} /> : <Notice>The run used the base run file unchanged.</Notice>}
-      <Card title="Scope" subtitle="One digest over every setting, input and output choice and the engine build">
+      {detail.changes.length > 0 ? <ChangesCard detail={detail} /> : <Notice>This run used {run.run_file} as it is stored, with no changes.</Notice>}
+      <Card title="Scope" subtitle="One fingerprint of every setting, input, output choice and the engine build">
         {run.digest ? (
           <dl className="type-small grid grid-cols-[8rem_minmax(0,1fr)] gap-y-1.5">
-            <dt className="text-text-2">Digest</dt>
+            <dt className="text-text-2">Fingerprint</dt>
             <dd className="font-mono text-[12px] break-all">{run.digest}</dd>
             <dt className="text-text-2">Approved to run</dt>
             <dd>{run.approved.at ? `${run.approved.by || "No name given"}, ${fmtTime(run.approved.at)}` : "Started without a review"}</dd>
@@ -518,7 +589,7 @@ function Provenance({ detail }: { detail: RunDetail }) {
             <dd>{fmtTime(String(record.finished_at ?? ""))}</dd>
             {Object.entries(kernels).map(([code, identity]) => (
               <div key={code} className="contents">
-                <dt className="text-text-2">Kernel {code}</dt>
+                <dt className="text-text-2">{titleCase(code)} kernel</dt>
                 <dd className="truncate font-mono text-[11px]" title={identity}>
                   {identity}
                 </dd>
@@ -526,12 +597,12 @@ function Provenance({ detail }: { detail: RunDetail }) {
             ))}
           </dl>
         </Card>
-        <Card title="Timings (seconds)">
+        <Card title="Timings" subtitle="Seconds">
           <dl className="type-small grid grid-cols-[1fr_auto] gap-y-1">
             {Object.entries(timings).map(([k, v]) => (
               <div key={k} className="contents">
-                <dt className="text-text-2">{k}</dt>
-                <dd className="text-right">{v.toFixed(2)}</dd>
+                <dt className="text-text-2">{readable(k)}</dt>
+                <dd className="text-right tabular-nums">{v.toFixed(2)}</dd>
               </div>
             ))}
           </dl>
@@ -540,13 +611,13 @@ function Provenance({ detail }: { detail: RunDetail }) {
           <div className="flex flex-col gap-1.5">
             {["run.json", "setup.json", "changes.json", "output/run_record.json"].map((f) => (
               <a key={f} className="type-small inline-flex items-center gap-2 text-accent-text hover:underline" href={`/api/runs/${detail.run.id}/download?path=${encodeURIComponent(f)}`}>
-                <Download size={13} /> {f}
+                <Download size={13} aria-hidden="true" /> {f}
               </a>
             ))}
           </div>
         </Card>
       </div>
-      <Card title={`Input fingerprints (${inputs.length})`} subtitle="SHA-256 of every file the run read, as recorded by AVK; the audit workbook's ReadMe records the same" padded={false}>
+      <Card title={`Input fingerprints (${inputs.length})`} subtitle="The SHA-256 of every file this run read. The read-me sheet of the audit workbook records the same." padded={false}>
         <div className="scroll-thin max-h-[40vh] overflow-auto">
           <table className="grid-table w-full">
             <thead>
@@ -573,25 +644,21 @@ function Provenance({ detail }: { detail: RunDetail }) {
 }
 
 function Logs({ id, live }: { id: string; live?: boolean }) {
-  const [data, setData] = useState<{ logs: { name: string; text: string }[] } | null>(null);
-  useEffect(() => {
-    let stop = false;
-    const load = () => request<{ logs: { name: string; text: string }[] }>(`/api/runs/${id}/log`).then((d) => !stop && setData(d));
-    load();
-    const timer = live ? setInterval(load, 1500) : undefined;
-    return () => {
-      stop = true;
-      if (timer) clearInterval(timer);
-    };
-  }, [id, live]);
-  if (!data) return <Spinner />;
-  if (!data.logs.length) return <div className="type-small text-text-2">No log output yet.</div>;
+  const read = useQuery({
+    queryKey: ["run-log", id, !!live],
+    queryFn: () => request<{ logs: { name: string; text: string }[] }>(`/api/runs/${id}/log`),
+    refetchInterval: live ? 1500 : false,
+    staleTime: 0,
+  });
+  if (!read.data) return read.error ? <Unread what="The log" error={read.error} retry={read.refetch} busy={read.isFetching} /> : <Spinner label="Loading the log" />;
+  const logs = read.data.logs.filter((log) => log.text.trim());
+  if (!logs.length) return <div className="type-small text-text-2">{live ? "Nothing in the log yet." : "The log of this run is empty."}</div>;
   return (
     <div className="flex flex-col gap-3">
-      {data.logs.map((l) => (
+      {logs.map((l) => (
         <div key={l.name}>
-          <div className="type-caption mb-1 text-text-2">{l.name}</div>
-          <pre className="scroll-thin max-h-80 overflow-auto rounded-lg bg-surface-2 p-3 font-mono text-[12px] leading-5 whitespace-pre-wrap">{l.text}</pre>
+          <div className="identifier mb-1">{l.name}</div>
+          <pre tabIndex={0} aria-label={l.name} className="scroll-thin max-h-80 overflow-auto rounded-lg bg-surface-2 p-3 font-mono text-[12px] leading-5 whitespace-pre-wrap">{l.text}</pre>
         </div>
       ))}
     </div>

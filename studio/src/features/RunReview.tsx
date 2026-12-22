@@ -2,9 +2,11 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Fingerprint, Play, RefreshCw, ShieldCheck } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { create } from "zustand";
-import { approveScope, freezeScope, runScope, scopeKey, short, usable, useRunScope, type RunScope, type ScopeBody } from "@/api/scopes";
-import { Button, Chip, Dialog, Field, Input, Notice, Spinner } from "@/components/ui";
-import { fmtNumber, fmtSeconds, fmtTime, runTypeLabel, titleCase } from "@/lib/format";
+import { approveScope, freezeScope, runScope, scopeKey, scopeStatus, short, usable, useRunScope, type RunScope, type ScopeBody } from "@/api/scopes";
+import { Button, Dialog, Field, Input, Notice, Num, StatusChip } from "@/components/ui";
+import { cn, fmtNumber, fmtSeconds, fmtTime, runTypeLabel, titleCase } from "@/lib/format";
+import { basisLabel } from "@/lib/labels";
+import { stageLabel } from "@/lib/status";
 import { navigate } from "@/shell/router";
 import { useConnection } from "@/store/connection";
 import { saveAll } from "@/store/drafts";
@@ -24,13 +26,8 @@ const plural = (n: number, one: string, many = `${one}s`) => `${count(n)} ${n ==
 
 /** Where the current setup stands: not checked, checked, approved, or changed since. */
 export function ScopeState({ scope }: { scope: RunScope | null | undefined }) {
-  const settled = useSaved()?.state === "saved";
-  if (!scope) return <Chip>Not checked</Chip>;
-  if (scope.state === "checking") return <Chip status="running">Checking</Chip>;
-  if (scope.state !== "ready") return <Chip status="failed">Check failed</Chip>;
-  if (scope.stale.length) return <Chip status="interrupted">Changed since the check</Chip>;
-  if (!settled) return <Chip>Saving changes</Chip>;
-  return <Chip status={scope.approval ? "completed" : "queued"}>{scope.approval ? "Approved" : "Checked"} · {short(scope.digest)}</Chip>;
+  const status = scopeStatus(scope, useSaved());
+  return <StatusChip status={status} detail={status === "checked" || status === "approved" ? <span className="font-mono text-[11px]" title={`Scope ${scope?.digest}`}>{short(scope?.digest)}</span> : undefined} />;
 }
 
 /** The time to expect, stated with the run it is judged from, or that there is none. */
@@ -81,6 +78,7 @@ export function ScopeFacts({ body, digest }: { body: ScopeBody; digest: string }
           </span>
         </Fact>
       </dl>
+      <div className="overflow-x-auto rounded-lg border border-border">
       <table className="grid-table w-full">
         <thead>
           <tr>
@@ -94,13 +92,14 @@ export function ScopeFacts({ body, digest }: { body: ScopeBody; digest: string }
           {body.products.map((code) => (
             <tr key={code}>
               <td className="font-medium">{titleCase(code)}</td>
-              <td className="num">{count(body.policies[code] ?? 0)}</td>
-              <td className="num">{count(body.paths[code]?.count ?? 0)}</td>
-              <td>{(body.bases[code] ?? []).join(", ")}</td>
+              <td className="num"><Num value={body.policies[code] ?? 0} format={count} /></td>
+              <td className="num"><Num value={body.paths[code]?.count ?? 0} format={count} /></td>
+              <td>{(body.bases[code] ?? []).map(basisLabel).join(", ")}</td>
             </tr>
           ))}
         </tbody>
       </table>
+      </div>
       {own.length > 0 && (
         <div>
           <h3 className="type-subhead mb-1">Cases with their own inputs</h3>
@@ -148,13 +147,17 @@ function Review() {
     },
     onSuccess: keep,
   });
-  const approve = useMutation({
-    mutationFn: (start: boolean) =>
-      approveScope(scope!.id, scope!.digest!, by, setup()).then(async (approved) => {
-        keep(approved);
-        if (!start) return null;
-        return (await runScope(approved.id, approved.digest!, setup())).run;
-      }),
+  const approved = usable(scope) ? scope.approval : null;
+  const start = async (from: RunScope) => (await runScope(from.id, from.digest!, setup())).run;
+  // "approve" records the approval; "both" goes on to start the run; "run" starts what is
+  // already approved, so that the name and time of the approval stay as they were given.
+  const act = useMutation({
+    mutationFn: async (what: "approve" | "both" | "run") => {
+      if (what === "run") return start(scope!);
+      const next = await approveScope(scope!.id, scope!.digest!, by.trim(), setup());
+      keep(next);
+      return what === "both" ? start(next) : null;
+    },
     onSuccess: (run) => {
       hide();
       if (!run) return;
@@ -171,31 +174,36 @@ function Review() {
   useEffect(() => {
     if (asked.current || !current.isFetchedAfterMount) return;
     asked.current = true;
-    if (!usable(scope) && scope?.state !== "checking") mutate();
+    if (!usable(scope) && !(scope?.state === "checking" && !scope.stale.length)) mutate();
   }, [current.isFetchedAfterMount, scope, mutate]);
 
   // A refused approval says why the check is stale, which is shown below anyway.
-  const problem = check.error ?? (scope?.stale.length ? null : approve.error) ?? current.error;
+  const problem = check.error ?? (scope?.stale.length ? null : act.error) ?? current.error;
   const waiting = check.isPending || !current.data || (scope?.state === "checking" && !check.error);
+  const working = check.isPending || act.isPending;
   const checkAgain = () => {
-    approve.reset(); // a refusal of the earlier check says nothing about this one
+    act.reset(); // a refusal of the earlier check says nothing about this one
     check.mutate();
   };
   const again = (
-    <Button icon={<RefreshCw size={14} />} busy={check.isPending} disabled={!online} onClick={checkAgain}>
+    <Button icon={<RefreshCw size={14} />} busy={check.isPending} disabled={!online || working} onClick={checkAgain}>
       Check again
     </Button>
   );
-  if (waiting && !problem) return <Spinner label={scope?.stage ? `Checking: ${scope.stage}` : "Checking every setting and input"} />;
+  if (waiting && !problem) return <Checking stage={scope?.stage ?? ""} />;
+  const renamed = !approved || (!!by.trim() && by.trim() !== approved.by);
   return (
     <div className="flex flex-col gap-4">
       {problem && <Notice tone="error"><div role="alert">{problem.message}</div></Notice>}
       {scope?.state === "failed" && (
         <Notice tone="error">
-          <div role="alert" className="font-mono text-[12px] whitespace-pre-wrap">{scope.error}</div>
+          <div role="alert">
+            <strong className="block">The check did not pass. Correct the setup or its inputs, then check again.</strong>
+            <span className="font-mono text-[12px] break-words whitespace-pre-wrap">{scope.error}</span>
+          </div>
         </Notice>
       )}
-      {scope?.state === "interrupted" && <Notice tone="warn">The studio stopped during this check.</Notice>}
+      {scope?.state === "interrupted" && <Notice tone="warn">The studio stopped during this check. Check again to continue.</Notice>}
       {!!scope?.stale.length && (
         <Notice tone="warn">
           <div role="alert">{scope.stale.join(" ")}</div>
@@ -237,19 +245,21 @@ function Review() {
         </>
       )}
       {scope?.approval && <Notice tone="ok">Approved{scope.approval.by ? ` by ${scope.approval.by}` : ""} on {fmtTime(scope.approval.at)}.</Notice>}
-      <div className="flex flex-wrap items-end gap-2 border-t border-border pt-4">
+      <div className="flex flex-wrap items-start gap-x-3 gap-y-2 border-t border-border pt-4">
         {usable(scope) ? (
           <>
-            <Field label="Approved by" hint="Optional here. A governed job needs a name." className="min-w-56 flex-1">
-              <Input value={by} maxLength={120} autoComplete="name" onChange={(e) => setBy(e.target.value)} />
+            <Field label={approved ? "Approve again as" : "Approved by"} hint="Optional here. A governed job needs a name." className="min-w-56 flex-1">
+              <Input value={by} maxLength={120} autoComplete="name" disabled={working} onChange={(e) => setBy(e.target.value)} />
             </Field>
-            <div className="flex flex-wrap gap-2 pb-5">
+            <div className="flex flex-wrap gap-2 pt-5">
               {again}
-              <Button icon={<ShieldCheck size={15} />} disabled={!online} busy={approve.isPending && approve.variables === false} onClick={() => approve.mutate(false)}>
-                Approve only
-              </Button>
-              <Button variant="primary" icon={<Play size={15} />} disabled={!online} busy={approve.isPending && approve.variables === true} onClick={() => approve.mutate(true)}>
-                Approve and run
+              {renamed && (
+                <Button icon={<ShieldCheck size={15} />} disabled={!online || working} busy={act.isPending && act.variables === "approve"} onClick={() => act.mutate("approve")}>
+                  Approve only
+                </Button>
+              )}
+              <Button variant="primary" icon={<Play size={15} />} disabled={!online || working} busy={act.isPending && act.variables !== "approve"} onClick={() => act.mutate(approved ? "run" : "both")}>
+                {approved ? "Run as approved" : "Approve and run"}
               </Button>
             </div>
           </>
@@ -257,6 +267,22 @@ function Review() {
           again
         )}
       </div>
+    </div>
+  );
+}
+
+const CHECK_STAGES = ["queued", "starting", "validating"];
+
+/** The check under way, with what it is doing now. */
+function Checking({ stage }: { stage: string }) {
+  const at = Math.max(0, CHECK_STAGES.indexOf(stage));
+  return (
+    <div className="px-2 py-10 text-center" role="status">
+      <div className="mx-auto h-2 max-w-sm overflow-hidden rounded-full bg-surface-2">
+        <div className={cn("progress-live h-full rounded-full bg-accent transition-[width] duration-500")} style={{ width: `${25 + 30 * at}%` }} />
+      </div>
+      <div className="type-subhead mt-4">Checking every setting and input</div>
+      <div className="type-small text-text-2">{stage ? stageLabel(stage) : "Saving your changes first"}. Nothing is projected yet.</div>
     </div>
   );
 }

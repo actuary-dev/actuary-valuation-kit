@@ -4,20 +4,22 @@ import { useMemo, useState } from "react";
 import { post, useCatalog, useOutput, useRun, useRuns } from "@/api/client";
 import type { AuditRecord, RunDetail } from "@/api/types";
 import { DataGrid, initialGrid, type GridState } from "@/components/DataGrid";
-import { Button, Card, Chip, Empty, Field, Notice, NumberInput, PageHeader, Segmented, Select, Spinner, Stat } from "@/components/ui";
-import { cn, fmtSeconds, fmtTime, titleCase } from "@/lib/format";
+import { Button, Card, Chip, Empty, Field, Input, Notice, NumberInput, PageHeader, Segmented, Select, Spinner, Stat, StatusChip, Unread } from "@/components/ui";
+import { cn, fmtSeconds, fmtTime, NONE, runTypeLabel, titleCase } from "@/lib/format";
+import { basisLabel } from "@/lib/labels";
+import { active, stageLabel } from "@/lib/status";
 import { useDraft, useStudio } from "@/store/studio";
 
 const LIMIT = 50;
 
 const SHEETS: [string, string][] = [
   ["Control", "Policy selector (cell B4), the overall check and the workbook's facts"],
-  ["Checks", "Excel against AVK for the selected policy: seriatim results, key indices and every column"],
-  ["Policy / Testbed", "The selected policy's kernel inputs as named cells; every testbed policy as read and prepared"],
-  ["Parameters, Monthly, T <table>", "Product and run parameters, the scenario path, curves and every assumption table the kernel reads"],
-  ["Proj <basis>", "The projection: one column per AVK column, one row per month, every cell a live formula"],
-  ["AVK <basis> / Ref <basis>", "AVK's own values in the same cells, for the selected policy and the whole testbed"],
-  ["AVK results", "The run's seriatim results for every testbed policy, reconciled with AVK"],
+  ["Checks", "Excel against AVK for the selected policy: policy results, key rows and every column"],
+  ["Policy and Testbed", "The inputs of the selected policy as named cells, and every chosen policy as read and prepared"],
+  ["Parameters, Monthly and one sheet per table", "Product and run parameters, the scenario path, curves and every assumption table that is read"],
+  ["Proj, one per basis", "The projection: one column per AVK column, one row per month, every cell a live formula"],
+  ["AVK and Ref, one per basis", "AVK's own values in the same cells, for the selected policy and for every chosen policy"],
+  ["AVK results", "The policy results of the run for every chosen policy, reconciled with AVK"],
   ["Definitions", "Each column's definition, AVK formula, Excel formula, source line and the outputs it feeds"],
 ];
 
@@ -31,17 +33,19 @@ export function AuditScreen() {
     <div className="flex flex-col gap-4">
       <PageHeader
         title="Audit workbook"
-        subtitle="A formula-driven Excel workbook that recalculates AVK's projection for up to 50 model points, generated from the same compiled formulas as the kernel, checked cell by cell against AVK and reconciled with the run's own results."
-        actions={<Select className="w-full max-w-[28rem]" value={id ?? ""} onChange={(v) => setAuditRun(v || null)} options={[["", done.length ? "Choose a completed run…" : "No completed run yet"], ...done.map((r): [string, string] => [r.id, `${r.label} · ${r.run_type} · ${fmtTime(r.created)}`])]} />}
+        subtitle="An Excel workbook of live formulas that recalculates the projection for up to 50 policies. It is written from the same formulas as the engine, checked against it cell by cell and reconciled with the results of the run."
+        actions={<Select label="Run" className="w-[26rem] max-w-full" value={id ?? ""} onChange={(v) => setAuditRun(v || null)} options={[["", done.length ? "Choose a completed run" : runs.isSuccess ? "No completed run yet" : "Loading the runs"], ...done.map((r): [string, string] => [r.id, `${r.label} · ${runTypeLabel(r.run_type)} · ${fmtTime(r.created)}`])]} />}
       />
-      {!id ? (
+      {!runs.data ? (
+        runs.error ? <Unread what="The list of runs" error={runs.error} retry={runs.refetch} busy={runs.isFetching} /> : <Spinner label="Loading the runs" />
+      ) : !id ? (
         <Card>
-          <Empty icon={<FileSpreadsheet size={34} />} title="Run first">
-            The workbook is written from a completed run, so it reconciles with exactly the results that run produced.
+          <Empty icon={<FileSpreadsheet size={30} />} title="No completed run yet">
+            The workbook is written from a completed run, so that it reconciles with exactly the results of that run. Press Check and run in the top bar first.
           </Empty>
         </Card>
       ) : !detail.data ? (
-        <Spinner />
+        detail.error ? <Unread what="This run" error={detail.error} retry={detail.refetch} busy={detail.isFetching} /> : <Spinner label="Loading the run" />
       ) : (
         <AuditBody key={id} detail={detail.data} />
       )}
@@ -58,8 +62,10 @@ function AuditBody({ detail }: { detail: RunDetail }) {
   const info = catalog.data?.[product];
   const seriatimFiles = detail.files.filter((f) => f.kind === "seriatim" && f.product === product);
   const cases = Array.from(new Set(seriatimFiles.map((f) => f.case ?? "Base")));
-  const [caseName, setCaseName] = useState("Base");
-  const file = seriatimFiles.find((f) => (f.case ?? "Base") === caseName) ?? seriatimFiles[0];
+  const [picks, setCaseName] = useState("Base");
+  // Another product may not have the chosen case: the one shown is always the one written.
+  const caseName = cases.includes(picks) ? picks : cases[0] ?? "Base";
+  const file = seriatimFiles.find((f) => (f.case ?? "Base") === caseName);
   const [basis, setBasis] = useState("");
   const [scenario, setScenario] = useState("");
   const [reference, setReference] = useState("auto");
@@ -103,35 +109,36 @@ function AuditBody({ detail }: { detail: RunDetail }) {
 
   return (
     <div className="flex flex-col gap-4">
-      {!valuation && <Notice tone="warn">This is a {detail.run.run_type} run. The workbook projects its inputs on the valuation basis; the {detail.run.run_type} aggregation itself (stress combination, IFRS 17 grouping) is outside the workbook, so there is no seriatim reconciliation.</Notice>}
-      <div className="grid grid-cols-1 gap-4 2xl:grid-cols-[minmax(0,1fr)_420px]">
+      {!valuation && <Notice tone="warn">This is a run of type {runTypeLabel(detail.run.run_type)}. The workbook projects its policies, but not how the run combines them (stresses, IFRS 17 groups), so it is not reconciled with the policy results of the run.</Notice>}
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
         <Card
-          title="Model points"
-          subtitle={`Choose up to ${LIMIT} policies valued in this run. The workbook projects one at a time, switched by its selector, so its size does not grow with the testbed.`}
-          actions={<Segmented label="How to choose policies" value={mode} onChange={setMode} options={[["pick", `Pick (${picked.length})`], ["first", "First N"]]} />}
+          title="Policies to include"
+          subtitle={`Up to ${LIMIT} policies valued in this run. The workbook projects one at a time, chosen with its selector, so more policies hardly make it larger.`}
+          actions={<Segmented label="How to choose policies" value={mode} onChange={setMode} options={[["pick", `Choose (${picked.length})`], ["first", "First ones"]]} />}
           padded={false}
         >
           {mode === "first" ? (
             <div className="flex items-end gap-3 p-4">
-              <Field label="The run's first N policies (1–50)">
+              <Field label="How many, from the start of the run" hint={`1 to ${LIMIT}`}>
                 <NumberInput value={first} step={1} min={1} max={LIMIT} onChange={(v) => setFirst(v === null ? null : Math.min(LIMIT, Math.max(1, Math.round(v))))} />
               </Field>
             </div>
           ) : (
             <>
               <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
-                <Button size="sm" disabled={!fromSelection.length} onClick={() => setPicked(fromSelection.slice(0, LIMIT))} title="The policies selected on Model points that this run valued">
-                  Use Model points selection ({fromSelection.length})
+                <Button size="sm" disabled={!fromSelection.length} onClick={() => setPicked(fromSelection.slice(0, LIMIT))} title="The policies selected under Model points that this run valued">
+                  Use the selection from Model points ({fromSelection.length})
                 </Button>
                 <Button size="sm" variant="ghost" disabled={!picked.length} onClick={() => setPicked([])}>
                   Clear
                 </Button>
-                {picked.length >= LIMIT && <Chip status="stopped">limit of {LIMIT} reached</Chip>}
+                {picked.length >= LIMIT && <Chip tone="warn">Limit of {LIMIT} reached</Chip>}
                 <div className="type-caption ml-auto max-w-[50%] truncate font-normal text-text-2" title={picked.join(", ")}>
                   {picked.join(", ")}
                 </div>
               </div>
-              {file ? <DataGrid page={page.data} state={grid} onState={setGrid} loading={page.isFetching} selectable selected={selected} onToggle={toggle} keyColumn="Policy_Number" height="42vh" /> : <Notice className="m-3">No seriatim output for {product} in this run.</Notice>}
+              {page.error && <div className="p-3"><Unread what="The policies" error={page.error} retry={page.refetch} busy={page.isFetching} /></div>}
+              {file ? <DataGrid what="policies" page={page.data} state={grid} onState={setGrid} loading={page.isFetching} selectable selected={selected} onToggle={toggle} keyColumn="Policy_Number" height="42vh" /> : <Notice className="m-3">This run wrote no policy results for {titleCase(product)}. Use First ones instead.</Notice>}
             </>
           )}
         </Card>
@@ -142,32 +149,33 @@ function AuditBody({ detail }: { detail: RunDetail }) {
                 <Select value={product} onChange={(v) => { setProduct(v); setPicked([]); }} options={products.map((p): [string, string] => [p, titleCase(p)])} />
               </Field>
             )}
-            <Field label="Case" hint="A sensitivity case's shocks become the workbook's run parameters">
+            <Field label="Case" hint="The shocks of a case become the run parameters of the workbook">
               <Select value={caseName} onChange={setCaseName} options={cases.length ? cases : ["Base"]} />
             </Field>
-            <Field label="Bases" hint="One basis keeps the workbook smaller: the shared columns and whatever that basis reads stay in">
-              <Select value={basis} onChange={setBasis} options={[["", "Every basis"], ...(info?.bases ?? []).map((b): [string, string] => [b, b])]} />
+            <Field label="Basis" hint="One basis keeps the workbook smaller">
+              <Select value={basis} onChange={setBasis} options={[["", "Every basis"], ...(info?.bases ?? []).map((b): [string, string] => [b, basisLabel(b)])]} />
             </Field>
-            <Field label="Scenario id" hint="Blank: the run's first scenario path">
-              <input className="h-9 rounded-md border border-border bg-surface px-2.5" value={scenario} onChange={(e) => setScenario(e.target.value)} placeholder="first" />
+            <Field label="Scenario path" hint="Leave empty for the first path of the run">
+              <Input value={scenario} onChange={(e) => setScenario(e.target.value)} placeholder="First path" />
             </Field>
-            <Field label="AVK values stored for the checks">
+            <Field label="AVK values to store for the checks">
               <Select
                 value={reference}
                 onChange={setReference}
                 options={[
-                  ["auto", "Every column while it fits (recommended)"],
+                  ["auto", "Every column while it fits"],
                   ["all", "Every column"],
                   ["outputs", "Output columns only"],
-                  ["none", "None (formulas only)"],
+                  ["none", "None, formulas only"],
                 ]}
               />
             </Field>
-            <Field label="Verification after writing">
-              <Segmented label="Verify with" value={verify} onChange={setVerify} options={[["offline", "AVK evaluator"], ["excel", "Microsoft Excel"], ["none", "None"]]} />
-            </Field>
-            <div className="type-caption font-normal text-text-2">
-              {verify === "offline" ? "AVK recalculates every formula of the written workbook itself, for every testbed policy, and compares each column with the kernel." : verify === "excel" ? "Excel opens the workbook, selects each policy, recalculates and reads the Checks sheet (Windows with Excel installed)." : "Write the workbook only."}
+            <div className="flex flex-col gap-1">
+              <span className="type-caption text-text-2">Check after writing</span>
+              <Segmented label="Check after writing" value={verify} onChange={setVerify} options={[["offline", "AVK"], ["excel", "Excel"], ["none", "None"]]} />
+              <span className="type-caption font-normal text-text-2">
+                {verify === "offline" ? "AVK recalculates every formula of the workbook for every chosen policy and compares each column with the engine." : verify === "excel" ? "Excel opens the workbook, selects each policy, recalculates and reads the Checks sheet. Needs Windows with Excel." : "The workbook is written and not checked."}
+              </span>
             </div>
             {generate.error && <Notice tone="error">{(generate.error as Error).message}</Notice>}
             <Button variant="primary" icon={<FileSpreadsheet size={15} />} busy={generate.isPending} disabled={mode === "pick" ? !picked.length : !first} onClick={() => generate.mutate()}>
@@ -177,7 +185,7 @@ function AuditBody({ detail }: { detail: RunDetail }) {
         </Card>
       </div>
       <History detail={detail} />
-      <Card title="What the workbook holds" subtitle="Formulas are translated from AVK's compiled formula tree, never written by hand, so a change to a product reaches the workbook the next time it is generated">
+      <Card title="What the workbook holds" subtitle="Its formulas are translated from those of the product, never written by hand, so a change to a product reaches the next workbook">
         <div className="grid grid-cols-1 gap-x-8 gap-y-2 lg:grid-cols-2">
           {SHEETS.map(([sheet, text]) => (
             <div key={sheet} className="type-small">
@@ -186,7 +194,7 @@ function AuditBody({ detail }: { detail: RunDetail }) {
           ))}
         </div>
         <div className="type-small mt-3 text-text-2">
-          Check rule per column and month: |Excel − AVK| ≤ 1e-9 × |AVK| + 1e-12 × scale, where scale is the largest AVK value of the column and of the columns its formula reads. Excel and AVK both use IEEE double precision in the same evaluation order.
+          Rule for each column and month: |Excel − AVK| ≤ 1e-9 × |AVK| + 1e-12 × scale. The scale is the largest AVK value of the column and of the columns its formula reads.
         </div>
       </Card>
     </div>
@@ -210,55 +218,61 @@ function AuditItem({ audit, run }: { audit: AuditRecord; run: string }) {
   const [open, setOpen] = useState(false);
   const r = audit.result;
   const v = r?.verification;
-  const busy = audit.status === "queued" || audit.status === "running";
   return (
     <div className="p-4">
       <div className="flex flex-wrap items-center gap-3">
-        <FileSpreadsheet size={18} className="text-accent" />
-        <div className="min-w-0 flex-1">
-          <div className="font-semibold">{audit.file.split("/").pop()}</div>
+        <FileSpreadsheet size={18} className="text-accent" aria-hidden="true" />
+        <div className="min-w-56 flex-1">
+          <div className="font-semibold break-words">{audit.file.split("/").pop()}</div>
           <div className="type-caption font-normal text-text-2">
-            {fmtTime(audit.created)} · {audit.request.policies.length ? `${audit.request.policies.length} policies` : `first ${audit.request.first}`} · {audit.request.case ?? "Base"} · {audit.request.basis ?? "every basis"} · {audit.note}
+            {[
+              fmtTime(audit.created),
+              audit.request.policies.length ? `${audit.request.policies.length} chosen ${audit.request.policies.length === 1 ? "policy" : "policies"}` : `first ${audit.request.first} policies`,
+              audit.request.case ?? "Base",
+              audit.request.basis ? basisLabel(audit.request.basis) : "Every basis",
+              audit.note,
+            ].filter(Boolean).join(" · ")}
           </div>
         </div>
-        <Chip status={audit.status}>{busy ? `${audit.stage || audit.status} ${fmtSeconds(audit.seconds ?? 0)}` : audit.status}</Chip>
-        {v && <Chip status={v.ok ? "PASS" : "FAIL"}>{v.ok ? "verified PASS" : "verification FAIL"}</Chip>}
+        <StatusChip status={audit.status} detail={active(audit.status) ? [audit.stage && stageLabel(audit.stage), fmtSeconds(audit.seconds ?? 0)].filter(Boolean).join(" · ") : undefined} />
+        {v && <StatusChip status={v.ok ? "PASS" : "FAIL"} detail="checks" />}
         {r && (
           <a className="inline-flex h-8 items-center gap-1.5 rounded-md bg-accent px-3 text-[13px] font-medium text-on-accent hover:brightness-110" href={`/api/runs/${run}/download?path=${encodeURIComponent(audit.file)}`}>
-            <Download size={14} /> Download .xlsx
+            <Download size={14} aria-hidden="true" /> Download
           </a>
         )}
         {v && (
           <Button size="sm" variant="ghost" icon={<ListChecks size={14} />} onClick={() => setOpen(!open)}>
-            {open ? "Hide checks" : "Checks"}
+            {open ? "Hide checks" : "Show checks"}
           </Button>
         )}
       </div>
-      {audit.status === "failed" && <Notice tone="error" className="mt-3">{audit.error}</Notice>}
+      {audit.status === "failed" && <Notice tone="error" className="mt-3">{audit.error || "The workbook could not be written. Generate it again."}</Notice>}
+      {(audit.status === "interrupted" || audit.status === "stopped") && <Notice tone="warn" className="mt-3">The studio closed before this workbook was written. Generate it again.</Notice>}
       {r && (
         <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-5">
-          <Stat label="Testbed" value={`${r.policies} policies`} sub={`scenario ${r.scenario} of ${r.scenario_count}`} />
-          <Stat label="Projection" value={`${r.columns} × ${r.months}`} sub="columns × months" />
-          <Stat label="Live formulas" value={r.formulas.toLocaleString()} />
-          <Stat label="AVK reference" value={r.reference_mode} sub={`${r.reference_columns} columns stored`} />
-          <Stat label="Reconciled with" value={r.reconciled_with ? "run seriatim" : "–"} sub={r.reconciled_with?.split(/[\\/]/).pop() ?? "no run file"} />
+          <Stat label="Policies" value={r.policies} sub={`Scenario ${r.scenario} of ${r.scenario_count}`} />
+          <Stat label="Projection" value={`${r.columns} × ${r.months}`} sub="Columns by months" />
+          <Stat label="Live formulas" value={r.formulas.toLocaleString("en-GB")} />
+          <Stat label="AVK values stored" value={r.reference_columns} sub={{ all: "Every column", outputs: "Output columns", none: "None" }[r.reference_mode] ?? r.reference_mode} />
+          <Stat label="Reconciled with the run" value={r.reconciled_with ? "Yes" : "No"} sub={r.reconciled_with?.split(/[\\/]/).pop() ?? "No policy results to compare"} />
         </div>
       )}
       {open && v && (
         <div className="mt-3 overflow-hidden rounded-lg border border-border">
           <div className="type-small flex items-center gap-2 border-b border-border bg-surface-2 px-3 py-2">
             {v.ok ? <CheckCircle2 size={15} className="text-pos" /> : <XCircle size={15} className="text-neg" />}
-            {v.engine}: {v.results.length} policies in {v.seconds.toFixed(1)} s
+            {v.engine}: {v.results.length} {v.results.length === 1 ? "policy" : "policies"} checked in {fmtSeconds(v.seconds)}
           </div>
           <table className="grid-table w-full">
             <thead>
               <tr>
                 <th>Policy</th>
-                <th>Status</th>
+                <th>Result</th>
                 <th className="num">Checks</th>
                 <th>Workbook says</th>
-                <th className="num">Largest error / tolerance</th>
-                <th>In</th>
+                <th className="num">Largest error, as a share of the tolerance</th>
+                <th>Where</th>
               </tr>
             </thead>
             <tbody>
@@ -266,11 +280,11 @@ function AuditItem({ audit, run }: { audit: AuditRecord; run: string }) {
                 <tr key={row.policy} className={cn(row.status !== "PASS" && "bg-neg-soft")}>
                   <td className="font-medium">{row.policy}</td>
                   <td>
-                    <Chip status={row.status}>{row.status}</Chip>
+                    <StatusChip status={row.status} />
                   </td>
                   <td className="num">{row.checks}</td>
-                  <td>{row.workbook_status ?? "–"}</td>
-                  <td className="num">{row.largest === null ? "–" : row.largest.toPrecision(3)}</td>
+                  <td>{row.workbook_status ?? NONE}</td>
+                  <td className="num">{row.largest === null ? NONE : row.largest === 0 ? "–" : row.largest.toPrecision(3)}</td>
                   <td>{row.largest_check}</td>
                 </tr>
               ))}
@@ -281,7 +295,7 @@ function AuditItem({ audit, run }: { audit: AuditRecord; run: string }) {
               <div className="type-caption mb-1 text-neg">Failures</div>
               {v.results.flatMap((x) => x.failures.map((f) => ({ ...f, policy: x.policy }))).slice(0, 100).map((f, i) => (
                 <div key={i} className="type-small font-mono">
-                  {f.policy} · {f.check} · {f.basis} · {f.error === null ? "inf" : f.error.toPrecision(3)} · first {f.first}
+                  {f.policy} · {f.check} · {f.basis} · {f.error === null ? "no finite value" : f.error.toPrecision(3)} · first {f.first}
                 </div>
               ))}
             </div>
