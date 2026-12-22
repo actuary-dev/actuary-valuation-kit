@@ -5,6 +5,7 @@ import type { PolicyIds } from "@/api/types";
 import { DataGrid, initialGrid, type GridState } from "@/components/DataGrid";
 import { Button, Chip, Notice, PageHeader, Segmented, Spinner, Stat } from "@/components/ui";
 import { useRunSetup } from "@/hooks/useRunSetup";
+import { headlineAmounts } from "@/lib/capabilities";
 import { fmtCompact } from "@/lib/format";
 import { navigate } from "@/shell/router";
 import { NeedRunFile } from "@/shell/Shell";
@@ -65,21 +66,20 @@ function PoliciesBody() {
 
   if (!name) return <Notice tone="warn">The run has no policy table.</Notice>;
   const categorical = (summary.data?.columns ?? []).filter((c) => c.values && c.distinct > 1 && c.distinct <= 25);
-  const amount = (pattern: RegExp) => summary.data?.columns.find((c) => pattern.test(c.name) && c.total !== undefined);
-  const sumAssured = amount(/^sum assured$/i);
-  const premium = amount(/annualised premium|premium amount/i);
+  const amounts = headlineAmounts(summary.data?.columns ?? []);
 
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
         title="Model points"
         subtitle="Browse the policy data the run reads. Select policies to value a subset, or to project them in the audit workbook (up to 50)."
-        actions={tables.length > 1 ? <Segmented value={name} onChange={(v) => { setTableName(v); setGrid(initialGrid(100)); setFilters([]); }} options={tables.map((t): [string, string] => [t, t])} /> : undefined}
+        actions={tables.length > 1 ? <Segmented label="Policy table" value={name} onChange={(v) => { setTableName(v); setGrid(initialGrid(100)); setFilters([]); }} options={tables.map((t): [string, string] => [t, t])} /> : undefined}
       />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Policies (rows)" value={summary.data?.rows.toLocaleString() ?? "…"} />
-        <Stat label="Sum assured" value={fmtCompact(sumAssured?.total ?? null)} sub={sumAssured ? `${fmtCompact(sumAssured.minimum ?? null)} to ${fmtCompact(sumAssured.maximum ?? null)}` : undefined} />
-        <Stat label="Annualised premium" value={fmtCompact(premium?.total ?? null)} sub={premium?.name} />
+        {amounts.map((c) => (
+          <Stat key={c.name} label={`Total ${c.name}`} value={fmtCompact(c.total)} sub={`${fmtCompact(c.minimum)} to ${fmtCompact(c.maximum)} a policy`} />
+        ))}
         <Stat label="Selected" value={s.draft.selected.length.toLocaleString()} sub={s.draft.scope === "selected" ? "the run values only these" : "the run values the whole book"} />
       </div>
       {categorical.length > 0 && (
@@ -124,7 +124,7 @@ function PoliciesBody() {
           Clear
         </Button>
         <span className="mx-2 h-5 w-px bg-border" />
-        <Segmented value={s.draft.scope} onChange={(scope) => s.updateDraft((d) => ({ ...d, scope }))} options={[["all", "Run the whole book"], ["selected", "Run selected only"]]} />
+        <Segmented label="Policies to value" value={s.draft.scope} onChange={(scope) => s.updateDraft((d) => ({ ...d, scope }))} options={[["all", "Run the whole book"], ["selected", "Run selected only"]]} />
         <Button size="sm" variant="primary" icon={<FileSpreadsheet size={13} />} className="ml-auto" disabled={!selected.size} onClick={() => navigate("audit")}>
           Audit workbook for the selection
         </Button>

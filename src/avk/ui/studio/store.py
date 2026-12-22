@@ -140,6 +140,11 @@ class RunMeta:
     kernels: dict[str, str] = field(default_factory=dict)
     changes: int = 0
     policies: int | None = None
+    digest: str = ""  # the scope this run was started with; empty in runs of earlier studios
+    approved: dict[str, str] = field(default_factory=dict)  # by (as typed) and at
+    rerun_of: str = ""
+    currency: str | None = None
+    policy_months: int = 0
 
 
 class Store:

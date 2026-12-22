@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { BarChart3, Copy, Download, FileSpreadsheet, GitCompare, Pencil, Search, Square, Trash2 } from "lucide-react";
+import { BarChart3, Copy, Download, FileSpreadsheet, GitCompare, Pencil, RotateCw, Search, Square, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { request, useCatalog, useOutput, useRun, useRuns, useSeries } from "@/api/client";
+import { rerun } from "@/api/scopes";
 import type { OutputFile, RunDetail, RunMeta } from "@/api/types";
 import { DataGrid, initialGrid, type GridState } from "@/components/DataGrid";
 import { Bars, LineChart } from "@/components/LineChart";
@@ -23,7 +24,7 @@ export function ResultsScreen() {
       <div className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-surface">
         <div className="flex items-center gap-2 border-b border-border px-3 py-2.5">
           <span className="type-subhead flex-1">Runs</span>
-          <Segmented value={all ? "all" : "ws"} onChange={(v) => setAll(v === "all")} options={[["ws", "This workspace"], ["all", "All"]]} />
+          <Segmented label="Runs listed" value={all ? "all" : "ws"} onChange={(v) => setAll(v === "all")} options={[["ws", "This workspace"], ["all", "All"]]} />
         </div>
         <div className="scroll-thin min-h-0 flex-1 overflow-auto p-2">
           {list.map((r) => (
@@ -76,6 +77,13 @@ function RunView({ id }: { id: string }) {
       client.invalidateQueries({ queryKey: ["runs"] });
     },
   });
+  const again = useMutation({
+    mutationFn: () => rerun(id),
+    onSuccess: (started) => {
+      void client.invalidateQueries({ queryKey: ["runs"] });
+      setOpenRun(started.run.id);
+    },
+  });
   useEffect(() => {
     if (detail.data && detail.data.run.status !== "running" && detail.data.run.status !== "queued") client.invalidateQueries({ queryKey: ["runs"] });
   }, [detail.data?.run.status]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -93,7 +101,7 @@ function RunView({ id }: { id: string }) {
             </button>
           </span>
         }
-        subtitle={`${run.run_type} · ${run.products.map(titleCase).join(", ")} · valued ${run.valuation_date} · from ${run.run_file} · ${fmtTime(run.created)}${run.seconds ? ` · ${fmtSeconds(run.seconds)}` : ""}`}
+        subtitle={`${run.run_type} · ${run.products.map(titleCase).join(", ")} · valued ${run.valuation_date}${run.currency ? ` · ${run.currency}` : ""} · from ${run.run_file} · ${fmtTime(run.created)}${run.seconds ? ` · ${fmtSeconds(run.seconds)}` : ""}`}
         actions={
           <>
             <Chip status={run.status}>{busy ? `${run.stage || run.status} ${fmtSeconds(run.seconds)}` : run.status}</Chip>
@@ -102,6 +110,9 @@ function RunView({ id }: { id: string }) {
                 Stop
               </Button>
             )}
+            <Button icon={<RotateCw size={14} />} disabled={busy} busy={again.isPending} onClick={() => again.mutate()} title="Run exactly the same scope again. It is refused if an input or the engine has changed.">
+              Rerun
+            </Button>
             <Button
               icon={<Copy size={14} />}
               title="Open this run's setup in the editor to change it and run again"
@@ -132,12 +143,26 @@ function RunView({ id }: { id: string }) {
           <div className="font-mono text-[12px] whitespace-pre-wrap">{run.error}</div>
         </Notice>
       )}
-      {run.status === "interrupted" && <Notice tone="warn">The studio stopped while this run was in progress. Rerun it with Edit and rerun.</Notice>}
+      {again.error && (
+        <Notice tone="error">
+          <div role="alert">{again.error.message}</div>
+        </Notice>
+      )}
+      {!!detail.data.drift.length && (
+        <Notice tone="warn">
+          <p>What this run found is no longer what was approved. Check and approve the new scope with Edit and rerun.</p>
+          <ul className="list-disc pl-5">
+            {detail.data.drift.map((line) => <li key={line}>{line}</li>)}
+          </ul>
+        </Notice>
+      )}
+      {run.status === "interrupted" && <Notice tone="warn">The studio stopped while this run was in progress. Press Rerun to start it again.</Notice>}
       {busy ? (
         <Progress detail={detail.data} />
       ) : (
         <>
           <Segmented
+            label="Results view"
             value={tab}
             onChange={setTab}
             options={[
@@ -455,9 +480,33 @@ function Provenance({ detail }: { detail: RunDetail }) {
   const inputs = Object.values((record.inputs as Record<string, { path: string; sha256: string }>) ?? {});
   const kernels = (record.kernel_identities as Record<string, string>) ?? {};
   const timings = (record.timings as Record<string, number>) ?? {};
+  const { run } = detail;
+  const build = (record.build as Record<string, string>) ?? {};
   return (
     <div className="flex flex-col gap-4">
       {detail.changes.length > 0 ? <ChangesCard detail={detail} /> : <Notice>The run used the base run file unchanged.</Notice>}
+      <Card title="Scope" subtitle="One digest over every setting, input and output choice and the engine build">
+        {run.digest ? (
+          <dl className="type-small grid grid-cols-[8rem_minmax(0,1fr)] gap-y-1.5">
+            <dt className="text-text-2">Digest</dt>
+            <dd className="font-mono text-[12px] break-all">{run.digest}</dd>
+            <dt className="text-text-2">Approved to run</dt>
+            <dd>{run.approved.at ? `${run.approved.by || "No name given"}, ${fmtTime(run.approved.at)}` : "Started without a review"}</dd>
+            <dt className="text-text-2">Currency</dt>
+            <dd>{run.currency ?? "Not stated"}</dd>
+            <dt className="text-text-2">Engine build</dt>
+            <dd className="break-all">{build.build_id ?? "Not recorded"}</dd>
+            {run.rerun_of && (
+              <>
+                <dt className="text-text-2">Rerun of</dt>
+                <dd className="font-mono text-[12px]">{run.rerun_of}</dd>
+              </>
+            )}
+          </dl>
+        ) : (
+          <p className="type-small text-text-2">This run did not record its scope.</p>
+        )}
+      </Card>
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
         <Card title="Engine">
           <dl className="type-small grid grid-cols-[8rem_1fr] gap-y-1.5">

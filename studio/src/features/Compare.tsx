@@ -21,10 +21,10 @@ export function CompareScreen() {
       <PageHeader title="Compare" subtitle="Two completed runs: what differs in their setup, their headline figures, each output by projection step and the policies that moved most." />
       <div className="flex flex-wrap items-center gap-2">
         <span className="type-small font-semibold">A</span>
-        <Select className="w-full max-w-[26rem]" value={a ?? ""} onChange={(v) => setCompare([v || null, b])} options={options} />
+        <Select label="Run A" className="w-full max-w-[26rem]" value={a ?? ""} onChange={(v) => setCompare([v || null, b])} options={options} />
         <Button variant="ghost" icon={<ArrowLeftRight size={14} />} onClick={() => setCompare([b, a])} aria-label="Swap" />
         <span className="type-small font-semibold">B</span>
-        <Select className="w-full max-w-[26rem]" value={b ?? ""} onChange={(v) => setCompare([a, v || null])} options={options} />
+        <Select label="Run B" className="w-full max-w-[26rem]" value={b ?? ""} onChange={(v) => setCompare([a, v || null])} options={options} />
       </div>
       {!a || !b ? (
         <Card>
@@ -45,6 +45,7 @@ function settingsDiff(a: Record<string, unknown>, b: Record<string, unknown>) {
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
   keys.delete("Inputs");
   keys.delete("Output_path");
+  keys.delete("Scope_Digest");
   return Array.from(keys)
     .filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]))
     .map((k) => ({ key: k, a: a[k], b: b[k] }));
@@ -63,6 +64,8 @@ function inputDiff(a: Record<string, unknown>, b: Record<string, unknown>) {
 }
 
 function Comparison({ a, b }: { a: RunDetail; b: RunDetail }) {
+  const pair = usePair(a.run.id, b.run.id);
+  const blocked = pair.data?.blocked ?? false;
   const settings = settingsDiff(a.run_file, b.run_file);
   const inputs = inputDiff(a.run_file, b.run_file);
   const pairs = a.headline
@@ -128,7 +131,8 @@ function Comparison({ a, b }: { a: RunDetail; b: RunDetail }) {
           </div>
         </Card>
       </div>
-      {pairs.map(({ a: ha, b: hb }) => (
+      {!pair.data && !pair.error && <Spinner label="Checking whether the runs can be compared" />}
+      {(pair.data || pair.error) && pairs.map(({ a: ha, b: hb }) => (
         <Card key={ha.file} title={`${titleCase(ha.product)} · ${ha.case} · step ${ha.step}`}
           subtitle={`${ha.file} · A · ${statisticLabel(ha)}  /  B · ${statisticLabel(hb!)}`} padded={false}>
           {(ha.measure !== hb!.measure || ha.statistic !== hb!.statistic || ha.step !== hb!.step) && (
@@ -148,7 +152,7 @@ function Comparison({ a, b }: { a: RunDetail; b: RunDetail }) {
               {Object.keys(ha.values).map((m) => {
                 const va = ha.values[m];
                 const vb = hb!.values[m];
-                const comparable = ha.measure === hb!.measure && ha.statistic === hb!.statistic && ha.step === hb!.step;
+                const comparable = !blocked && ha.measure === hb!.measure && ha.statistic === hb!.statistic && ha.step === hb!.step;
                 const diff = comparable && va !== null && vb !== null && vb !== undefined ? vb - va : null;
                 const pct = diff !== null && va ? (diff / Math.abs(va)) * 100 : null;
                 return (
@@ -165,8 +169,8 @@ function Comparison({ a, b }: { a: RunDetail; b: RunDetail }) {
           </table>
         </Card>
       ))}
-      <Overlay a={a} b={b} />
-      <Movers a={a} b={b} />
+      {pair.data && <Overlay a={a} b={b} blocked={blocked} />}
+      {pair.data && !blocked && <Movers a={a} b={b} pair={pair.data.digest} />}
     </div>
   );
 }
@@ -177,12 +181,12 @@ const pairTone: Record<PairCheck["status"], string> = { same: "text-text-3", dif
 export function Comparability({ a, b }: { a: string; b: string }) {
   const pair = usePair(a, b);
   if (!pair.data) return pair.error ? <Notice tone="warn">{String(pair.error.message)}</Notice> : null;
-  const { checks, review } = pair.data;
+  const { checks, review, blocked } = pair.data;
   const open = checks.filter((c) => c.status !== "same");
   return (
     <Card
       title="Can B be read against A?"
-      subtitle={review ? `${review} difference${review === 1 ? "" : "s"} to accept before reading B − A as one movement` : "The run records agree on every recorded aspect"}
+      subtitle={blocked ? "No. Amounts in different currencies cannot be subtracted, so differences are not shown." : review ? `${review} difference${review === 1 ? "" : "s"} to accept before reading B − A as one movement` : "The run records agree on every recorded aspect"}
       padded={false}
     >
       <table className="grid-table w-full">
@@ -200,6 +204,7 @@ export function Comparability({ a, b }: { a: string; b: string }) {
               <td className={cn("font-medium", pairTone[c.status])}>
                 {c.aspect}
                 {c.effect === "review" && <span className="type-caption ml-2 text-warn">review</span>}
+                {c.effect === "block" && <span className="type-caption ml-2 text-neg">blocks</span>}
               </td>
               <td className="max-w-[12rem] truncate font-mono text-[12px]" title={c.a ?? ""}>{c.a ?? "–"}</td>
               <td className="max-w-[12rem] truncate font-mono text-[12px]" title={c.b ?? ""}>{c.b ?? "–"}</td>
@@ -239,7 +244,7 @@ function useCommonOutput(a: RunDetail, b: RunDetail, kind: "aggregate" | "seriat
   return { file, first, second, chosen, selected, setSelected, problem, controls };
 }
 
-export function Overlay({ a, b }: { a: RunDetail; b: RunDetail }) {
+export function Overlay({ a, b, blocked = false }: { a: RunDetail; b: RunDetail; blocked?: boolean }) {
   const { file, first, second, chosen, selected, setSelected, problem, controls } = useCommonOutput(a, b, "aggregate");
   const { paths, error, unmatched } = commonPaths(first, second);
   const scenario = paths.includes(selected) ? selected : paths[0];
@@ -269,7 +274,7 @@ export function Overlay({ a, b }: { a: RunDetail; b: RunDetail }) {
           series={[
             { name: `A · ${columnLabel(chosen)}`, values: data.series[0] },
             { name: `B · ${columnLabel(chosen)}`, values: data.series[1], dashed: true },
-            { name: "B − A", values: data.series[2] },
+            ...(blocked ? [] : [{ name: "B − A", values: data.series[2] }]),
           ]}
         />
       )}
@@ -319,9 +324,9 @@ function MovementSummary({ report: m }: { report: PolicyComparison }) {
   );
 }
 
-export function Movers({ a, b }: { a: RunDetail; b: RunDetail }) {
+export function Movers({ a, b, pair }: { a: RunDetail; b: RunDetail; pair?: string | null }) {
   const { file, chosen, selected, setSelected, problem, controls } = useCommonOutput(a, b, "seriatim");
-  const report = useMovers(a.run.id, b.run.id, file?.path, chosen, selected || undefined);
+  const report = useMovers(a.run.id, b.run.id, file?.path, chosen, selected || undefined, pair);
   if (!file) return null;
   const issue = problem ?? report.error?.message;
   const m = report.data;

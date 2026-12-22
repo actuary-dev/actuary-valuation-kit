@@ -30,7 +30,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
-from avk.ui.studio.compose import TableEdit
+from avk.ui.studio.compose import Setup, TableEdit
 from avk.ui.studio.store import read_json, write_json
 
 IDLE = timedelta(hours=8)
@@ -52,6 +52,12 @@ class Draft(BaseModel):
     files: dict[str, TableEdit] = Field(default_factory=dict)
     scope: Literal["all", "selected"] = "all"
     selected: list[str] = Field(default_factory=list)
+
+    def setup(self, workspace: str, run_file: str) -> Setup:
+        """The run these edits ask for."""
+        edits = self.model_dump(exclude={"scope", "selected"})
+        policies = self.selected if self.scope == "selected" else None
+        return Setup(workspace=workspace, run_file=run_file, policies=policies, **edits)
 
 
 class SaveDraft(BaseModel):
@@ -144,6 +150,9 @@ class DraftStore:
         self.lock = threading.RLock()
         self.private = make_private(root)
 
+    def ended_message(self) -> str:
+        return ENDED.format(limit=_duration(self.idle))
+
     def _folder(self, token: str) -> Path:
         return self.root / hashlib.sha256(token.encode()).hexdigest()[:40]
 
@@ -235,6 +244,11 @@ class DraftStore:
         with self.lock:
             return self._read(self.require(token) / self._name(workspace, run_file))
 
+    def setup(self, token: str | None, workspace: str, run_file: str) -> Setup:
+        """The run the stored draft asks for; the unchanged run file when there is none."""
+        held = self.get(token, workspace, run_file)
+        return Draft(**(held.draft if held else {})).setup(workspace, run_file)
+
     def put(
         self, token: str | None, workspace: str, run_file: str, draft: Draft, revision: int
     ) -> StoredDraft:
@@ -288,6 +302,10 @@ def cookie_names(home: Path) -> tuple[str, str]:
     return f"avk_access_{mark}", f"avk_session_{mark}"
 
 
+def session_token(request: Request, home: Path) -> str | None:
+    return request.cookies.get(cookie_names(home)[1])
+
+
 def _set_cookie(response: Response, name: str, value: str) -> None:
     # No Max-Age: the cookie ends with the browser. Scripts cannot read it.
     response.set_cookie(name, value, httponly=True, samesite="strict", path="/")
@@ -300,10 +318,10 @@ def router(store: DraftStore, home: Path, key: str | None = None) -> APIRouter:
     access_cookie, session_cookie = cookie_names(home)
 
     def token(request: Request) -> str | None:
-        return request.cookies.get(session_cookie)
+        return session_token(request, home)
 
     def ended() -> HTTPException:
-        return HTTPException(410, ENDED.format(limit=_duration(store.idle)))
+        return HTTPException(410, store.ended_message())
 
     def describe(held: str, state: str) -> dict[str, Any]:
         return {

@@ -212,6 +212,12 @@ export interface RunMeta {
   kernels: Record<string, string>;
   changes: number;
   policies: number | null;
+  /** The scope the run was started with; empty in runs of earlier studios. */
+  digest: string;
+  approved: { by?: string; at?: string };
+  rerun_of: string;
+  currency: string | null;
+  policy_months: number;
 }
 
 export interface Change {
@@ -261,7 +267,7 @@ export interface MeasureInfo {
 export interface PairCheck {
   aspect: string;
   status: "same" | "differs" | "unknown";
-  effect: "" | "review" | "info";
+  effect: "" | "review" | "info" | "block";
   a: string | null;
   b: string | null;
   detail: string;
@@ -270,6 +276,10 @@ export interface PairCheck {
 export interface RunPair {
   checks: PairCheck[];
   review: number;
+  /** Whether the two runs' amounts cannot be subtracted at all. */
+  blocked: boolean;
+  /** Identifies this ordered pair of scopes; null when a record predates them. */
+  digest: string | null;
 }
 
 export interface PolicyComparison {
@@ -358,4 +368,6 @@ export interface RunDetail {
   files: OutputFile[];
   headline: Headline[];
   audits: AuditRecord[];
+  /** What differs between the approved scope and the one a refused run found. */
+  drift: string[];
 }

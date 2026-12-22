@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useConnection } from "@/store/connection";
+import type { Capability } from "@/lib/capabilities";
 import type {
   ColumnSummary,
   Description,
@@ -12,7 +13,6 @@ import type {
   RunDetail,
   RunFileInfo,
   RunMeta,
-  Setup,
   TablePage,
   Workspace,
 } from "./types";
@@ -98,6 +98,10 @@ export const useCatalog = () =>
     staleTime: Infinity,
     select: (data) => Object.fromEntries(data.products.map((p) => [p.code, p])) as Record<string, ProductInfo>,
   });
+
+/** What the engine says each product supports, one row per product, run mode and basis. */
+export const useCapabilities = () =>
+  useQuery({ queryKey: ["capabilities"], queryFn: () => request<{ capabilities: Capability[] }>("/api/capabilities"), staleTime: Infinity, select: (data) => data.capabilities });
 
 export const useWorkspaces = () =>
   useQuery({ queryKey: ["workspaces"], queryFn: () => request<{ workspaces: Workspace[] }>("/api/workspaces") });
@@ -236,10 +240,11 @@ export const useSeries = (run: string | null, path: string | null, columns: stri
     staleTime: Infinity,
   });
 
-export const useMovers = (run: string, other: string, path: string | undefined, column: string, scenario?: string) =>
+/** `pair` is the digest the comparison was opened with: the studio refuses another pair of runs. */
+export const useMovers = (run: string, other: string, path: string | undefined, column: string, scenario?: string, pair?: string | null) =>
   useQuery({
-    queryKey: ["movers", run, other, path, column, scenario],
-    queryFn: () => request<PolicyComparison>(`/api/runs/${run}/movers${qs({ other, path, column, scenario })}`),
+    queryKey: ["movers", run, other, path, column, scenario, pair],
+    queryFn: () => request<PolicyComparison>(`/api/runs/${run}/movers${qs({ other, path, column, scenario, pair })}`),
     enabled: !!path && !!column,
     retry: false,
     staleTime: Infinity,
@@ -252,6 +257,3 @@ export const usePair = (run: string, other: string) =>
     retry: false,
     staleTime: Infinity,
   });
-
-export const startRun = (setup: Setup) => post<{ run: RunMeta; job: Job }>("/api/runs", { setup });
-export const startCheck = (setup: Setup) => post<Job>("/api/check", { setup });

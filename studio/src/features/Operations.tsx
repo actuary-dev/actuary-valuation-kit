@@ -2,9 +2,11 @@ import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tan
 import { ArrowRight, Ban, CheckCircle2, Download, FlaskConical, GitCompare, ListChecks, Loader2, Play, RotateCw, Scale, ShieldCheck, ShieldX, Sigma, Stamp } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { post, qs, request, useWorkspaces } from "@/api/client";
-import { Button, Card, Chip, Empty, Field, Input, Notice, NumberInput, PageHeader, Segmented, Select, Spinner, Toggle } from "@/components/ui";
+import { submitScope, usable, useRunScope } from "@/api/scopes";
+import { Button, Card, Chip, Empty, Field, Input, Notice, NumberInput, PageHeader, radioKeys, Segmented, Select, Spinner, Toggle } from "@/components/ui";
 import { cn, fmtNumber } from "@/lib/format";
-import { useStudio } from "@/store/studio";
+import { toSetup, useDraft, useSaved, useStudio } from "@/store/studio";
+import { ScopeFacts, ScopeState, useReview } from "./RunReview";
 
 // The operator's view of the job store and the approval register (src/avk/ui/studio/operations.py).
 
@@ -98,6 +100,7 @@ export function OperationsScreen() {
         </div>
       </Card>
       <Segmented<Tab>
+        label="Operations view"
         value={tab}
         onChange={setTab}
         options={[
@@ -122,17 +125,78 @@ interface Places {
   register: string;
 }
 
-function RunTab({ places, onLaunched }: { places: Places; onLaunched: (id: string) => void }) {
+type Mode = "governed" | "research" | "plain";
+
+/** Launch the run being set up, with the digest that was approved, or another run file. */
+export function RunTab({ places, onLaunched }: { places: Places; onLaunched: (id: string) => void }) {
+  const [source, setSource] = useState<"scope" | "file">("scope");
+  return (
+    <div className="flex flex-col gap-3">
+      <Segmented
+        label="What to launch"
+        value={source}
+        onChange={setSource}
+        options={[
+          ["scope", "The run set up here"],
+          ["file", "Another run file"],
+        ]}
+      />
+      {source === "scope" ? <LaunchScope places={places} onLaunched={onLaunched} /> : <LaunchFile places={places} onLaunched={onLaunched} />}
+    </div>
+  );
+}
+
+function LaunchScope({ places, onLaunched }: { places: Places; onLaunched: (id: string) => void }) {
   const { workspace, runFile } = useStudio();
-  const workspaces = useWorkspaces();
-  const folder = workspaces.data?.workspaces.find((w) => w.id === workspace)?.folder;
+  const draft = useDraft();
+  const book = useWorkspaces().data?.workspaces.find((w) => w.id === workspace)?.name;
+  const found = useRunScope(workspace, runFile);
+  const review = useReview((s) => s.show);
+  const saved = useSaved()?.state === "saved";
+  const [mode, setMode] = useState<Mode>("governed");
+  const [basis, setBasis] = useState("be");
+  // Always the scope of the workspace and run file chosen now, never one kept from before.
+  const scope = found.data?.scope ?? null;
+  const approved = usable(scope) && saved && scope.approval ? scope : null;
+  const nameless = mode === "governed" && !!approved && !approved.approval!.by;
+  const launch = useMutation({
+    mutationFn: () => submitScope(approved!.id, { ...places, digest: approved!.digest, setup: toSetup(workspace!, runFile!, draft), mode, basis: basis || null }),
+    onSuccess: (r) => r.job_id && onLaunched(r.job_id),
+    onError: () => void found.refetch(),
+  });
+  if (!workspace || !runFile) return <Notice>Choose a workspace and a run file in the bar above, or launch another run file.</Notice>;
+  return (
+    <Card
+      title={`${book ?? workspace} · ${runFile}`}
+      subtitle="The job runs exactly the scope you approved, with your edits. A governed run is also refused unless the assumption set is approved for the basis."
+      actions={found.data && <ScopeState scope={scope} />}
+    >
+      {found.error && <Notice tone="error">{message(found.error)}</Notice>}
+      {scope?.stale.map((line) => <Notice key={line} tone="warn" className="mb-3">{line}</Notice>)}
+      {approved && <ScopeFacts body={approved.scope} digest={approved.digest} />}
+      <LaunchChoices mode={mode} setMode={setMode} basis={basis} setBasis={setBasis} />
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <Button icon={<ShieldCheck size={15} />} variant={approved && !nameless ? "secondary" : "primary"} disabled={!saved} onClick={review}>
+          {approved ? "Review again" : "Check and approve"}
+        </Button>
+        <Button variant={approved && !nameless ? "primary" : "secondary"} icon={<Play size={15} />} disabled={!approved || nameless} busy={launch.isPending} onClick={() => launch.mutate()}>
+          Launch job
+        </Button>
+        <span className="type-small text-text-2">
+          {nameless ? "A governed job needs a name on its approval." : approved ? `Approved${approved.approval!.by ? ` by ${approved.approval!.by}` : ""}.` : "Approve the scope before launching."}
+        </span>
+      </div>
+      {launch.error && <Notice tone="error" className="mt-3">{message(launch.error)}</Notice>}
+      {launch.data && !launch.data.job_id && <Notice tone="error" className="mt-3">{launch.data.message}</Notice>}
+    </Card>
+  );
+}
+
+function LaunchFile({ places, onLaunched }: { places: Places; onLaunched: (id: string) => void }) {
   const [file, setFile] = useState("");
   const [root, setRoot] = useState("");
-  const [mode, setMode] = useState<"governed" | "research" | "plain">("governed");
+  const [mode, setMode] = useState<Mode>("governed");
   const [basis, setBasis] = useState("be");
-  useEffect(() => {
-    if (!file && folder && runFile) setFile(`${folder}/${runFile}`);
-  }, [file, folder, runFile]);
   const validate = useMutation({
     mutationFn: () => post<{ ok: boolean; lines: string[]; assumptions: string[] }>("/api/operator/validate", { ...places, run_file: file, root: root || null }),
   });
@@ -140,44 +204,16 @@ function RunTab({ places, onLaunched }: { places: Places; onLaunched: (id: strin
     mutationFn: () => post<{ job_id: string | null; message: string }>("/api/operator/jobs", { ...places, run_file: file, root: root || null, mode, basis: basis || null }),
   });
   return (
-    <Card title="Validate and run" subtitle="Validate checks settings, inputs and tables as avk check does. A governed run is refused unless the assumption set is approved for the basis.">
+    <Card title="Another run file" subtitle="The file as it is on disk, without edits made in the studio. Validate checks settings, inputs and tables as avk check does. A governed run is refused unless the assumption set is approved for the basis.">
       <div className="grid gap-3 md:grid-cols-2">
-        <Field label="Run file" hint="Defaults to the run file chosen on Workspaces">
+        <Field label="Run file">
           <Input value={file} onChange={(e) => setFile(e.target.value)} placeholder="C:/books/term/run.json" />
         </Field>
         <Field label="Root folder (optional)">
           <Input value={root} onChange={(e) => setRoot(e.target.value)} />
         </Field>
-        <Field label="Basis" hint="For governed and research runs">
-          <Input value={basis} onChange={(e) => setBasis(e.target.value)} disabled={mode === "plain"} />
-        </Field>
       </div>
-      <div className="mt-4">
-        <div className="type-caption mb-1.5 text-text-2">Run as</div>
-        <div className="grid grid-cols-1 gap-2 md:grid-cols-3" role="radiogroup">
-          {MODES.map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              role="radio"
-              aria-checked={mode === m.id}
-              onClick={() => setMode(m.id)}
-              className={cn(
-                "flex items-start gap-3 rounded-xl border p-3 text-left transition",
-                mode === m.id ? "border-accent bg-accent-soft/60 ring-1 ring-accent" : "border-border bg-surface hover:bg-surface-2",
-              )}
-            >
-              <span className={cn("grid size-9 shrink-0 place-items-center rounded-lg", m.tone)}>
-                <m.icon size={17} />
-              </span>
-              <span>
-                <span className="block font-semibold">{m.label}</span>
-                <span className="type-caption block font-normal text-text-2">{m.text}</span>
-              </span>
-            </button>
-          ))}
-        </div>
-      </div>
+      <LaunchChoices mode={mode} setMode={setMode} basis={basis} setBasis={setBasis} />
       <div className="mt-4 flex flex-wrap gap-2">
         <Button icon={<ShieldCheck size={15} />} disabled={!file} busy={validate.isPending} onClick={() => validate.mutate()}>
           Validate
@@ -200,6 +236,45 @@ function RunTab({ places, onLaunched }: { places: Places; onLaunched: (id: strin
       {launch.error && <Notice tone="error" className="mt-3">{message(launch.error)}</Notice>}
       {launch.data && !launch.data.job_id && <Notice tone="error" className="mt-3">{launch.data.message}</Notice>}
     </Card>
+  );
+}
+
+function LaunchChoices({ mode, setMode, basis, setBasis }: { mode: Mode; setMode: (mode: Mode) => void; basis: string; setBasis: (basis: string) => void }) {
+  return (
+    <div className="mt-4 flex flex-col gap-3">
+      <div>
+        <div className="type-caption mb-1.5 text-text-2" id="run-as">
+          Run as
+        </div>
+        <div className="grid grid-cols-1 gap-2 md:grid-cols-3" role="radiogroup" aria-labelledby="run-as" onKeyDown={radioKeys}>
+          {MODES.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              role="radio"
+              aria-checked={mode === m.id}
+              tabIndex={mode === m.id ? 0 : -1}
+              onClick={() => setMode(m.id)}
+              className={cn(
+                "flex items-start gap-3 rounded-xl border p-3 text-left transition",
+                mode === m.id ? "border-accent bg-accent-soft/60 ring-1 ring-accent" : "border-border bg-surface hover:bg-surface-2",
+              )}
+            >
+              <span className={cn("grid size-9 shrink-0 place-items-center rounded-lg", m.tone)}>
+                <m.icon size={17} />
+              </span>
+              <span>
+                <span className="block font-semibold">{m.label}</span>
+                <span className="type-caption block font-normal text-text-2">{m.text}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <Field label="Basis" hint="For governed and research runs" className="max-w-xs">
+        <Input value={basis} onChange={(e) => setBasis(e.target.value)} disabled={mode === "plain"} />
+      </Field>
+    </div>
   );
 }
 
