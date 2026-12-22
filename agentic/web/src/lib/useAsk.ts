@@ -14,7 +14,9 @@ export function useAsk(page: "ask" | "explore", beginSubmit: () => Submission, o
   const ask = useMutation({
     mutationFn: ({ request }: { request: AskRequest; draft: Submission }) => api.ask(request),
     onError: (_error, { draft }) => draft.refused(),
-    onSuccess() {
+    // Here and not in send: React Query drops a call's own callbacks once the composer has unmounted.
+    onSuccess(_summary, { draft }) {
+      draft.accepted();
       for (const key of ["threads", "thread", "answers"]) {
         void cache.invalidateQueries({ predicate: (query) => query.queryKey[3] === key });
       }
@@ -25,9 +27,11 @@ export function useAsk(page: "ask" | "explore", beginSubmit: () => Submission, o
     if (sending.current) return;
     sending.current = true;
     const origin = window.location.hash;
-    const draft = beginSubmit();
+    const { accepted, refused } = beginSubmit();
+    let current = false;
+    const draft = { accepted: () => current = accepted(), refused };
     ask.mutate({ request, draft }, { onSuccess: (summary) => {
-      if (draft.accepted() && window.location.hash === origin) {
+      if (current && window.location.hash === origin) {
         onAccepted?.();
         go(page, summary.thread_id);
       }

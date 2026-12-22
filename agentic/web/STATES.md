@@ -39,6 +39,8 @@ are streamed. An answer the audit qualified shows as "Qualified" in every list.
 
 Opening another thread clears the events and closes the previous stream. A question is sent
 once: the composer stays locked until the service answers, and keeps the text if it refuses.
+Leaving the page while a question is sending settles its draft the same way, without opening
+the new thread.
 
 ## Decisions
 
