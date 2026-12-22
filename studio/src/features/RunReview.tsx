@@ -174,10 +174,15 @@ function Review() {
     if (!usable(scope) && scope?.state !== "checking") mutate();
   }, [current.isFetchedAfterMount, scope, mutate]);
 
-  const problem = check.error ?? approve.error ?? current.error;
+  // A refused approval says why the check is stale, which is shown below anyway.
+  const problem = check.error ?? (scope?.stale.length ? null : approve.error) ?? current.error;
   const waiting = check.isPending || !current.data || (scope?.state === "checking" && !check.error);
+  const checkAgain = () => {
+    approve.reset(); // a refusal of the earlier check says nothing about this one
+    check.mutate();
+  };
   const again = (
-    <Button icon={<RefreshCw size={14} />} busy={check.isPending} disabled={!online} onClick={() => check.mutate()}>
+    <Button icon={<RefreshCw size={14} />} busy={check.isPending} disabled={!online} onClick={checkAgain}>
       Check again
     </Button>
   );

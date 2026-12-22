@@ -4,10 +4,11 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { scopeKey, usable, type RunScope } from "@/api/scopes";
 import type { RunDetail } from "@/api/types";
+import { useConnection } from "@/store/connection";
 import { emptyDraft, useStudio } from "@/store/studio";
 import { Comparability, CompareScreen } from "./Compare";
 import { RunTab } from "./Operations";
-import { currencyText, ScopeFacts, timeText } from "./RunReview";
+import { currencyText, RunReview, ScopeFacts, timeText, useReview } from "./RunReview";
 
 const scope = (workspace: string, change: Partial<RunScope> = {}): RunScope => ({
   id: `id-${workspace}`,
@@ -102,6 +103,36 @@ describe("launching the run set up here", () => {
     expect(nameless).toContain("needs a name");
     useStudio.getState().updateDraft((d) => ({ ...d, settings: { Projection_Term: 13 } }));
     expect(launchButton(launch(scope("a")))).toContain('disabled=""');
+  });
+});
+
+describe("the review", () => {
+  it("drops a refused approval once a new check passes", async () => {
+    const stale = "Input files changed after this check: a.csv.";
+    let changed = false; // the file is edited between the first check and its approval
+    vi.stubGlobal("fetch", async (url: string) => {
+      const refused = url.endsWith("/approve");
+      changed = refused || (changed && url.includes("?"));
+      const current = scope("a", { approval: null, stale: changed ? [stale] : [] });
+      const body = refused ? { detail: `${stale} Check and approve it again.` } : url.includes("?") ? { scope: current } : current;
+      return new Response(JSON.stringify(body), { status: refused ? 409 : 200 });
+    });
+    useConnection.setState({ state: "online" });
+    useStudio.setState({ workspace: "a", runFile: "valuation.json", drafts: {}, saved: { "a::valuation.json": { revision: 1, state: "saved" } } });
+    useReview.setState({ open: true });
+    render(<RunReview />, [[scopeKey("a", "valuation.json"), { scope: scope("a", { approval: null }) }]]);
+    const settle = () => act(() => new Promise((done) => setTimeout(done, 20)));
+    const press = async (name: string) => {
+      act(() => Array.from(document.querySelectorAll("button")).find((b) => b.textContent === name)!.click());
+      await settle();
+    };
+    const alerts = () => Array.from(document.querySelectorAll("[role=alert]")).map((e) => e.textContent);
+    await settle();
+    await press("Approve only");
+    expect(alerts()).toEqual([stale]); // said once
+    await press("Check again");
+    expect(alerts()).toEqual([]);
+    useReview.setState({ open: false });
   });
 });
 

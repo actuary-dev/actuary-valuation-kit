@@ -140,6 +140,7 @@ def test_the_approved_scope_is_what_runs_and_reruns(client: TestClient, books: P
     pair = client.get(f"/api/runs/{again['run']['id']}/pair?other={first['run']['id']}").json()
     assert pair["checks"][0]["aspect"] == "Run scope" and pair["checks"][0]["status"] == "same"
     assert len(pair["digest"]) == 64 and pair["blocked"] is False
+    assert pair["review"] == 0  # nothing to accept between a run and its rerun
 
     timed = freeze(client, edited)["timing"]
     assert timed["low"] == timed["high"] and timed["policy_months"] == 3 * 20 * 12

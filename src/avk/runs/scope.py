@@ -338,6 +338,8 @@ def record_scope(
     """Keep the actual scope in failure evidence even when a pin stops projection."""
     scope = _scope(cfg, root, report, record["inputs"], record["build"])
     record.update(scope=scope.as_dict(), scope_digest=scope.digest, currency=scope.body["currency"])
+    if cfg._path is not None:
+        record["run_file"] = str(cfg._path.resolve())
     pin = expected if expected is not None else cfg.scope_digest
     if pin is not None and not re.fullmatch("[a-f0-9]{64}", pin):
         raise ConfigError("expected_scope must be 64 lower-case hex characters")

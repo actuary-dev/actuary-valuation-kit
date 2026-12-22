@@ -90,6 +90,22 @@ def test_policy_changes_are_expected_only_across_dates():
     assert by_aspect(a, later)[aspect].effect == INFO
 
 
+def test_the_run_file_is_compared_by_its_settings_and_not_as_an_input():
+    def run(sha: str, **changes: Any) -> dict[str, Any]:
+        path = rf"C:\runs\{sha}\run.json"
+        inputs = record()["inputs"] | {path: {"path": path, "sha256": sha}}
+        return record(inputs=inputs, **changes)
+
+    a, b = run("r1"), run("r2")
+    assert "run.json" in by_aspect(a, b)["Input contents"].detail
+    a["run_file"], b["run_file"] = r"C:\runs\r1\run.json", r"C:\runs\r2\run.json"
+    assert by_aspect(a, b)["Input contents"].status == SAME
+    assert by_aspect(a, b)["Input contents"].a == "2 files"
+    # An older record cannot say which of its files is the run file.
+    del a["run_file"]
+    assert "run.json" in by_aspect(a, b)["Input contents"].detail
+
+
 def test_currency_is_compared_by_product_and_case():
     def mixed(base: str | None, case: str = "EUR") -> dict[str, Any]:
         cases = {"Rebased": {"currencies": {"TERM": case}}}

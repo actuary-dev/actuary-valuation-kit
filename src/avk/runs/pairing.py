@@ -70,8 +70,8 @@ def _name(path: str) -> str:
     return PureWindowsPath(path).name
 
 
-def _digests(record: Mapping[str, Any]) -> dict[str, set[str]]:
-    """File name to the digests of the inputs with that name."""
+def _digests(record: Mapping[str, Any], run_file: object) -> dict[str, set[str]]:
+    """File name to the digests of the inputs with that name, leaving out the run file."""
     found: dict[str, set[str]] = {}
     inputs = record.get("inputs")
     if not isinstance(inputs, Mapping):
@@ -79,12 +79,20 @@ def _digests(record: Mapping[str, Any]) -> dict[str, set[str]]:
     for key, entry in inputs.items():
         if not isinstance(entry, Mapping) or not isinstance(entry.get("sha256"), str):
             continue
+        if run_file is not None and key == run_file:
+            continue
         found.setdefault(_name(str(entry.get("path") or key)), set()).add(entry["sha256"])
     return found
 
 
 def _inputs(a: Mapping[str, Any], b: Mapping[str, Any]) -> PairCheck:
-    left, right = _digests(a), _digests(b)
+    # "Cases and settings" compares what the run files say. Their bytes also hold the output
+    # folder and the pinned digest, so they would differ between a run and its rerun.
+    files = [record.get("run_file") for record in (a, b)]
+    left, right = (
+        _digests(record, file if all(files) else None)
+        for record, file in zip((a, b), files, strict=True)
+    )
     if not left or not right:
         return PairCheck("Input contents", UNKNOWN, REVIEW, None, None, "Not recorded.")
     changed = sorted(n for n in left.keys() & right.keys() if left[n] != right[n])
