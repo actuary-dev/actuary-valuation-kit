@@ -92,10 +92,7 @@ def interpretation(result: IntakeResult, question: str) -> str:
     products = products_phrase(result.products)
     if result.family == "movement_driver":
         basis = BASIS_WORDS.get(result.measure_family or "reserving", "reserve")
-        text = (
-            f"Movement in the {products} {basis}, between the latest completed official "
-            "valuation and its predecessor from the same template."
-        )
+        text = f"Movement in the {products} {basis}."
         if (result.measure_family or "reserving") == "reserving":
             text += " The best-estimate reserve and the IFRS 17 balances are context only."
         if result.read_only:
@@ -184,6 +181,12 @@ async def intake(state: AnalysisState, runtime: Runtime[AgentRuntime]) -> dict[s
             reason=result.refusal or "outside the agent layer's scope",
             scope=scope_from(result, question),
         )
+    bound = state.get("selection")
+    if bound and not result.products:
+        updates: dict[str, Any] = {"products": (bound.selection.product,)}
+        if result.family == "movement_driver" and not result.interpretations:
+            updates["ambiguity"] = None
+        result = result.model_copy(update=updates)
     if needs_clarification(result):
         if clarifications < run.runtime.settings.graph_int(
             "max_clarifications", MAX_CLARIFICATIONS

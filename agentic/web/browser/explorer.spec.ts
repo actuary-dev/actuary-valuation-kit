@@ -8,6 +8,10 @@ const board = (page: Page) => page.getByRole("region", { name: "Results board" }
 async function ask(page: Page, question: RegExp, external = false) {
   await page.getByRole("link", { name: "New thread" }).click();
   await page.getByRole("button", { name: question }).click();
+  if (!question.source.includes("primary driver")) {
+    const remove = page.getByRole("button", { name: "Remove", exact: true });
+    if (await remove.isVisible()) await remove.click();
+  }
   if (external) await page.getByRole("checkbox", { name: "External release review" }).check();
   await page.getByRole("button", { name: "Ask", exact: true }).click();
   await expect(checks(page)).toBeVisible();
@@ -35,22 +39,22 @@ async function openFigureAndPin(page: Page) {
   await expect(provenance).toContainText("Engine build");
   await expect(provenance).toContainText("Input digests");
   await provenance.getByRole("button", { name: "Ask about this" }).click();
-  await expect(page.getByRole("textbox", { name: "Continue this thread" })).toHaveValue(/UNIT_LINKED.*run_/);
+  await expect(page.getByRole("textbox", { name: "Continue this thread" })).toHaveValue(/Explain ul\.total_reserve/);
+  await expect(page.locator(".explorer-composer")).toContainText("Opening");
+  await expect(page.locator(".explorer-composer")).toContainText("Closing");
   await figure.click();
   await provenance.getByRole("button", { name: "Pin figure" }).click();
   await expect(board(page).getByLabel("First answer")).toHaveValue(/.+/);
 }
 
 test("mock explorer reviews Q1, opens provenance and compares pinned answers", async ({ page }) => {
-  let probed = false;
   const extraRequests: string[] = [];
   page.on("request", (request) => {
-    if (new URL(request.url()).pathname.startsWith("/api/") && probed) extraRequests.push(request.url());
+    if (new URL(request.url()).pathname.startsWith("/api/")) extraRequests.push(request.url());
   });
   await page.route((url) => url.pathname.startsWith("/api/"), (route) => route.abort());
   await page.goto("/#/explore");
-  await expect(page.getByText("Demo data", { exact: true })).toBeVisible();
-  probed = true;
+  await expect(page.getByText("Sample data", { exact: true })).toBeVisible();
   await reviewAndVerify(page, /primary driver behind the increased reserves/);
   await board(page).getByRole("button", { name: "Movement", exact: true }).click();
   await expect(board(page).getByLabel("Aligned movement charts")).toBeVisible();

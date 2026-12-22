@@ -263,6 +263,7 @@ def create_app(
         engine = services.get(ENGINE)
         capabilities = await tool(principal, ENGINE, "describe_capabilities")
         return ServiceInfo(
+            workspace_id=threads.workspace_id,
             version=VERSION,
             engine_version=engine_version(),
             engine_build=engine.engine.wheel_sha256 if engine is not None else None,

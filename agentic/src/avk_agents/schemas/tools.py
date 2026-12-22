@@ -141,9 +141,15 @@ class AttributionResult(Frozen):
     total: EvidenceItem
     seriatim_reconciles: bool  # sum of seriatim rows equals the aggregate (G8)
     contributions: tuple[Contribution, ...]
-    unexplained: EvidenceItem  # total minus sum of contributions
+    unexplained: EvidenceItem  # unresolved movement in results with a closure verdict
     aggregate_a: EvidenceItem | None = None  # step-matched parent of the total movement
     aggregate_b: EvidenceItem | None = None
+    other_attributable: EvidenceItem | None = None
+    other_groups: int = 0
+    other_policies: int = 0
+    suppressed: EvidenceItem | None = None
+    suppressed_policies: int | None = None
+    closes: bool | None = None
 
 
 class AssumptionSetRef(Frozen):

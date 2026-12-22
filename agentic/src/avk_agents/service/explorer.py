@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from decimal import Decimal
 from typing import Any, Literal, Protocol
 
+from avk_agents.agents.selection import by_date as _by_date
 from avk_agents.agents.tools import DATA, ENGINE
 from avk_agents.schemas.data import Waterfall
 from avk_agents.schemas.engine import AocResult, JobStatus, LadderResult
@@ -166,22 +167,6 @@ def _measure_groups(product: str) -> dict[str, list[Measure]]:
     for measures in groups.values():
         measures.sort(key=lambda m: (m.key not in preferred, m.kind != "column"))
     return groups
-
-
-def _by_date(runs: Sequence[RunRef], anchor: RunRef, run_type: str) -> RunRef | None:
-    if anchor.run_type == run_type:
-        return anchor
-    matches = [
-        run
-        for run in runs
-        if run.run_type == run_type and run.valuation_date == anchor.valuation_date
-    ]
-    exact = [r for r in matches if anchor.template_id and r.template_id == anchor.template_id]
-    if exact:
-        return exact[0] if len(exact) == 1 else None
-    # A different registered template is a different book. Older workspaces may omit templates.
-    legacy = [r for r in matches if not (anchor.template_id and r.template_id)]
-    return legacy[0] if len(legacy) == 1 else None
 
 
 class Explorer:

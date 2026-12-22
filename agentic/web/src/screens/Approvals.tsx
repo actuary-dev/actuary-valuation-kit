@@ -31,7 +31,7 @@ function string(value: Json | undefined) { return typeof value === "string" ? va
 export function ApprovalCard({ item, highlighted, owner, inline = false }: {
   item: PendingInterrupt; highlighted: boolean; owner?: string; inline?: boolean;
 }) {
-  const { api, identity } = useApi();
+  const { api, identity, canSend } = useApi();
   const queryClient = useQueryClient();
   const { payload, kind } = item;
   const spec = payload.spec ?? payload.request ?? payload.proposed_spec;
@@ -48,6 +48,9 @@ export function ApprovalCard({ item, highlighted, owner, inline = false }: {
   const preferred = choices.find((option) => option.preferred)?.value;
   const [choice, setChoice] = useState(string(payload.default) ?? preferred ?? choices[0]?.value ?? "");
   const [freeText, setFreeText] = useState("");
+  const [opening, setOpening] = useState("");
+  const [closing, setClosing] = useState("");
+  const valuationChoice = payload.run_role === "valuation";
   const [edit, setEdit] = useState(false);
   const [specText, setSpecText] = useState(JSON.stringify(spec ?? {}, null, 2));
   const [note, setNote] = useState("");
@@ -65,13 +68,22 @@ export function ApprovalCard({ item, highlighted, owner, inline = false }: {
     },
   });
   function decide(decision: Decision) {
-    if (!canDecide || outcome.isPending || !item.allowed_decisions.includes(decision)) return;
+    if (!canSend || !canDecide || outcome.isPending || !item.allowed_decisions.includes(decision)) return;
     setValidation(undefined);
     let value: Fields = {};
     if (decision === "choice") {
-      const text = (choice === "free-text" ? freeText : choice).trim();
-      if (!text) { setValidation("Choose an interpretation or enter one."); return; }
-      value = { choice: text };
+      if (choice === "free-text" && valuationChoice) {
+        const ids = [opening.trim(), closing.trim()];
+        if (ids.some((id) => !id) || ids[0] === ids[1]) {
+          setValidation("Enter different opening and closing run IDs.");
+          return;
+        }
+        value = { opening_run_id: ids[0], closing_run_id: ids[1] };
+      } else {
+        const text = (choice === "free-text" ? freeText : choice).trim();
+        if (!text) { setValidation("Choose an interpretation or enter one."); return; }
+        value = { choice: text };
+      }
     }
     if (decision === "edit") {
       try {
@@ -99,9 +111,16 @@ export function ApprovalCard({ item, highlighted, owner, inline = false }: {
         <span>{option.label}{option.detail && <small>{option.detail}</small>}</span>
       </label>)}
       <label className="choice"><input type="radio" name={item.interrupt_id} checked={choice === "free-text"}
-        onChange={() => setChoice("free-text")} />Enter a different scope</label>
-      {choice === "free-text" && <Field label="Scope"><input className="input" value={freeText}
-        onChange={(event) => setFreeText(event.target.value)} /></Field>}
+        onChange={() => setChoice("free-text")} />
+        {valuationChoice ? "Enter a different valuation pair" : "Enter a different scope"}
+      </label>
+      {choice === "free-text" && (valuationChoice ? <>
+        <Field label="Opening run ID"><input className="input" value={opening}
+          onChange={(event) => setOpening(event.target.value)} /></Field>
+        <Field label="Closing run ID"><input className="input" value={closing}
+          onChange={(event) => setClosing(event.target.value)} /></Field>
+      </> : <Field label="Scope"><input className="input" value={freeText}
+        onChange={(event) => setFreeText(event.target.value)} /></Field>)}
     </fieldset>}
     {kind === "approve_compute" && <div className="stack">
       <Details fields={[
@@ -145,7 +164,7 @@ export function ApprovalCard({ item, highlighted, owner, inline = false }: {
             <Button key={decision} onClick={() => setEdit(true)} disabled={outcome.isPending}>Edit spec</Button> :
             <Button key={decision} tone={decision === "reject" ? "danger" :
               ["approve", "release", "choice", "edit"].includes(decision) ? "primary" : "plain"}
-              disabled={outcome.isPending} onClick={() => decide(decision)}>{actions[decision]}</Button>)}
+              disabled={!canSend || outcome.isPending} onClick={() => decide(decision)}>{actions[decision]}</Button>)}
           {edit && <Button tone="ghost" onClick={() => setEdit(false)}>Cancel edit</Button>}
         </div>
         {outcome.isPending && <Waiting>Submitting decision…</Waiting>}

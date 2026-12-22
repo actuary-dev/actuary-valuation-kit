@@ -6,8 +6,10 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useApi, useApiQuery } from "@/api/provider";
-import type { EventKind, Plan, TaskResult, ThreadEvent, ThreadSummary, ThreadView } from "@/api/types";
+import type { AskRequest, EventKind, Plan, TaskResult, ThreadEvent, ThreadSummary, ThreadView } from "@/api/types";
 import { AuditReportView } from "@/components/Audit";
+import { AnswerRuns, Selection } from "@/components/Selection";
+import { useDraft } from "@/lib/useDraft";
 import { AnswerText } from "@/components/Evidence";
 import { WaterfallView, readWaterfall } from "@/components/Waterfall";
 import { Button, Chip, Empty, ErrorMessage, Notice, PageTitle, Panel, Status, Waiting } from "@/components/ui";
@@ -33,13 +35,13 @@ function isActive(status?: ThreadSummary["status"]) {
 }
 
 function useEvents(id?: string, active = false) {
-  const { api, mode, identity } = useApi();
+  const { api, mode, identity, canSend } = useApi();
   const client = useQueryClient();
   const [state, setState] = useState("connecting");
   const [events, setEvents] = useState<ThreadEvent[]>([]);
   const [error, setError] = useState<unknown>();
   useEffect(() => {
-    setEvents([]);
+    if (!canSend) return;
     setError(undefined);
     setState(active ? "connecting" : "recorded");
     if (!id) return;
@@ -55,7 +57,7 @@ function useEvents(id?: string, active = false) {
       signal: abort.signal, after: 0, onState: setState,
       onEvent(event) {
         if (event.thread_id !== id) return;
-        setEvents((previous) => [...previous, event]);
+        setEvents((previous) => previous.some(({ seq }) => seq === event.seq) ? previous : [...previous, event]);
         void client.invalidateQueries({ queryKey: [...prefix, "thread", id] });
         if (["answer", "interrupt", "status", "error", "job"].includes(event.kind)) {
           for (const key of ["threads", "interrupts", "answers", "jobs"]) {
@@ -65,7 +67,7 @@ function useEvents(id?: string, active = false) {
       },
     }).catch((reason: unknown) => { if (!abort.signal.aborted) setError(reason); });
     return () => abort.abort();
-  }, [api, id, active, client, identity.user, identity.role, mode]);
+  }, [api, id, active, client, canSend, identity.user, identity.role, mode]);
   return { events, state, error };
 }
 
@@ -158,32 +160,46 @@ function ThreadList({ threads, selected, error }: { threads: ThreadSummary[]; se
   </Panel>;
 }
 
-function Composer({ view }: { view?: ThreadView }) {
-  const { api, identity } = useApi();
-  const client = useQueryClient();
-  const [question, setQuestion] = useState("");
-  const [external, setExternal] = useState(false);
+function Composer({ view, draftThread }: { view?: ThreadView; draftThread?: string }) {
   const [fresh, setFresh] = useState(!view);
+  return <QuestionForm key={fresh ? "" : view?.summary.thread_id}
+    view={view} draftThread={draftThread} fresh={fresh} toggle={() => setFresh(!fresh)} />;
+}
+
+function QuestionForm({ view, draftThread, fresh, toggle }: {
+  view?: ThreadView; draftThread?: string; fresh: boolean; toggle: () => void;
+}) {
+  const { api, identity, canSend } = useApi();
+  const client = useQueryClient();
+  const thread = fresh ? undefined : view?.summary.thread_id;
+  const { draft, edit, beginSubmit } = useDraft(thread ?? draftThread);
+  const question = draft.text;
+  const setQuestion = (text: string) => edit({ ...draft, text });
+  const [external, setExternal] = useState(false);
   const questionId = useId();
   const questionInput = useRef<HTMLTextAreaElement>(null);
   const ask = useMutation({
-    mutationFn: () => api.ask({ question: question.trim(), thread_id: fresh ? null : view?.summary.thread_id,
-      tags: external ? ["external"] : [] }),
-    onSuccess: (summary) => {
-      setQuestion("");
-      setExternal(false);
+    mutationFn: ({ request }: { request: AskRequest; draft: ReturnType<typeof beginSubmit> }) =>
+      api.ask(request),
+    onError: (_error, { draft }) => draft.refused(),
+    onSuccess: () => {
       for (const key of ["threads", "thread", "answers"]) void client.invalidateQueries({ predicate: (query) => query.queryKey[3] === key });
-      go("ask", summary.thread_id);
     },
   });
   const blocked = identity.role === "viewer" || (!fresh && (view?.summary.status === "awaiting_human" || view?.summary.status === "running"));
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!blocked && question.trim().length >= 3) ask.mutate();
+    if (!canSend || blocked || ask.isPending || question.trim().length < 3) return;
+    const origin = window.location.hash;
+    const pending = beginSubmit();
+    const request = { question: question.trim(), thread_id: thread ?? null, tags: external ? ["external"] : [] };
+    ask.mutate({ request, draft: pending }, { onSuccess: (summary) => {
+      if (pending.accepted() && window.location.hash === origin) go("ask", summary.thread_id);
+    } });
   }
   return <form className="composer" onSubmit={submit}>
     <div className="section-heading"><label htmlFor={questionId}>{fresh ? "Ask a valuation question" : "Continue this thread"}</label>
-      {view && <button type="button" className="text-button" onClick={() => setFresh(!fresh)}>{fresh ? "Continue thread" : "Ask in new thread"}</button>}</div>
+      {view && <button type="button" className="text-button" onClick={toggle}>{fresh ? "Continue thread" : "Ask in new thread"}</button>}</div>
     {fresh && <div className="suggestions" aria-label="Suggested questions">
       {suggestions.map((suggestion) => <button type="button" key={suggestion} disabled={blocked}
         onClick={() => { setQuestion(suggestion); questionInput.current?.focus(); }}>
@@ -191,13 +207,13 @@ function Composer({ view }: { view?: ThreadView }) {
       </button>)}
     </div>}
     <textarea id={questionId} ref={questionInput} className="input" placeholder="Ask about a reserve movement, reporting basis or sensitivity…"
-      value={question} onChange={(event) => setQuestion(event.target.value)} rows={2} maxLength={2000} disabled={blocked} />
+      value={question} onChange={(event) => setQuestion(event.target.value)} rows={2} maxLength={2000} readOnly={identity.role === "viewer"} />
     {blocked && <p className="muted">
       {identity.role === "viewer" ? "Switch to a requester or reviewer to submit questions." :
         "The current turn needs to finish before you can continue it."}</p>}
     <div className="section-heading">
       <label className="checkbox"><input type="checkbox" checked={external} onChange={(event) => setExternal(event.target.checked)} disabled={blocked} />External release review</label>
-      <Button type="submit" tone="primary" disabled={blocked || ask.isPending || question.trim().length < 3}>
+      <Button type="submit" tone="primary" disabled={!canSend || blocked || ask.isPending || question.trim().length < 3}>
         <Send size={15} />{ask.isPending ? "Submitting…" : "Ask"}
       </Button>
     </div>
@@ -212,6 +228,10 @@ function ThreadPanel({ view }: { view: ThreadView }) {
     <div className="thread-header">
       <div className="line"><span className="overline">Current thread</span><Status value={view.summary.status} /></div>
       <h2>{view.summary.question}</h2>
+      {view.answer?.extra?.selection ? <AnswerRuns selection={view.answer.extra.selection} /> :
+        view.selection &&
+        <Selection product={view.selection.selection.product}
+          opening={view.selection.opening} closing={view.selection.closing} />}
       <div className="line muted">
         <Clock3 size={14} />{dateTime(view.summary.updated_at)}
         {typeof view.scope?.product === "string" && <><span aria-hidden="true">·</span><span>{view.scope.product}</span></>}
@@ -257,7 +277,7 @@ export function Workspace({ id }: { id?: string }) {
       <ThreadList threads={threads.data ?? []} selected={selected} error={threads.error} />
       {thread.data ? <ThreadPanel key={`answer-${selected}`} view={thread.data} /> : <Panel className="answer-panel">
         {thread.isFetching || (threads.isPending && id !== "new") ? <Waiting>Loading thread…</Waiting> : <>
-          <ErrorMessage error={thread.error} /><Composer key={id} />
+          <ErrorMessage error={thread.error} /><Composer key={selected ?? id} draftThread={selected} />
         </>}
       </Panel>}
       {thread.data && <Timeline key={`activity-${selected}`} id={thread.data.summary.thread_id} active={isActive(thread.data.summary.status)} />}

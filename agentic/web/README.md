@@ -1,14 +1,28 @@
 # AVK Agent Console
 
 From `agentic/web`, run `npm ci`, then `npm run dev`. Vite uses port 5174 and
-proxies `/api` to the local AVK service at `127.0.0.1:8770`. The console probes
-`/api/info` when selecting an identity or starting the app. Set `VITE_MOCK=1`
-to use demo data regardless of service availability. When the console falls
-back to demo data, reload after starting the service to reconnect.
+proxies `/api` to the local AVK service at `127.0.0.1:8770`. Start the service
+with `avk-agents serve` from `agentic`. The live console checks `/api/info` and
+retries automatically with capped backoff, on window focus, and when the
+browser comes online. During a disconnect the current screen stays readable
+and shows when it last verified contact. Sending resumes after reconnection.
+
+Set `VITE_MOCK=1` before starting Vite to use the recorded sample. Showcase builds
+always use the sample. Both display a permanent Sample data banner and send
+no requests to the service. Live builds exclude the recording.
 
 The role switcher sets the service's development identity headers. The service
-authorises each action. The demo keeps questions and decisions in memory for
-the current page session.
+authorises each action. Unsent questions and run choices are stored by user,
+workspace and thread in this browser tab. The browser removes idle drafts and
+identity after 30 minutes. Switching identity or selecting **Sign out of this
+browser** clears the drafts and cached results. The theme is saved separately.
+If the service changes workspaces, the console retains draft question text and
+clears earlier selections and cached results.
+
+In **Results explorer**, select an opening and closing valuation for one
+product. The composer previews the selection included with the question, and
+**Remove** omits it from the request. A follow-up without a selection retains
+the service's bound pair. Answer turns display the valuations recorded on the answer.
 
 ## Checks and builds
 
@@ -16,6 +30,7 @@ the current page session.
 - `npm run test:browser` exercises the demo in a browser. Set `PLAYWRIGHT_CHANNEL=chrome`
   to use installed Chrome. The browser suite saves screenshots under `screenshots/`.
 - `npm run build` writes the package assets to `../src/avk_agents/service/static/`.
+  Run `npm run check:bundle -- <live-build-directory>` to check for recorded sample content.
 - `npm run build:showcase` writes `dist-showcase/index.html` with bundled fonts,
   styles, scripts and forced demo mode. Open it directly from disk. Run `npm run test:showcase`
   with installed Chrome after building it to check the walkthroughs, sandbox and themes.
@@ -31,10 +46,11 @@ validates them against the wire schemas and checks their consistency; without
 
 With the service running on the demo workspace (`avk-agents serve`),
 `AVK_LIVE=1 npx playwright test browser/live.spec.ts` drives the console against
-it with no mocked routes; the other browser specs use the recorded demo data.
-`PLAYWRIGHT_CHANNEL=chrome` (or `msedge`) runs the specs on an installed browser
-instead of a downloaded one. The demo transport and its recordings load as a
-separate chunk, only when no service answers.
+it with no mocked routes. The other specs need no service. Playwright starts one
+console with the recorded sample and one in live mode, whose specs answer the API
+calls themselves. They use ports 5174 and 5175, or `PLAYWRIGHT_PORT` and the one
+after it. `PLAYWRIGHT_CHANNEL=chrome` (or `msedge`)
+uses an installed browser.
 
 ## WP8 integration
 

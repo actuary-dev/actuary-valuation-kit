@@ -2,9 +2,10 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight, GitBranch, Plus, Send } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useApi } from "@/api/provider";
-import type { AnswerRecord, EvidenceItem, ThreadEvent, ThreadSummary, ThreadView } from "@/api/types";
+import type { AskRequest, RunSelection, AnswerRecord, EvidenceItem, ThreadEvent, ThreadSummary, ThreadView } from "@/api/types";
 import { suggestions } from "@/api/walkthroughs";
 import { AuditReportView } from "@/components/Audit";
+import { AnswerRuns } from "@/components/Selection";
 import { AnswerText } from "@/components/Evidence";
 import { Button, Chip, ErrorMessage, Panel, Select, Status, Waiting } from "@/components/ui";
 import { conversation, equivalentFigure, fields, phaseNames, releasedBridge, turnActivity } from "@/lib/explorer";
@@ -19,11 +20,11 @@ export type FigureSelection = {
 };
 
 function useActivity(thread: string | undefined, status: ThreadSummary["status"] | undefined) {
-  const { api, mode, identity } = useApi();
+  const { api, mode, identity, canSend } = useApi();
   const cache = useQueryClient();
   const [snapshot, setSnapshot] = useState<{ thread?: string; events: ThreadEvent[]; error?: unknown }>({ events: [] });
   useEffect(() => {
-    if (!thread) return;
+    if (!thread || !canSend) return;
     const abort = new AbortController();
     const prefix = [mode, identity.user, identity.role];
     function add(events: ThreadEvent[]) {
@@ -59,7 +60,7 @@ function useActivity(thread: string | undefined, status: ThreadSummary["status"]
       }));
     });
     return () => abort.abort();
-  }, [api, cache, identity.role, identity.user, mode, status, thread]);
+  }, [api, cache, canSend, identity.role, identity.user, mode, status, thread]);
   return snapshot.thread === thread ? snapshot : { events: [] };
 }
 
@@ -131,45 +132,56 @@ function Orchestration({ activity, view, record }: {
 }
 
 function Composer({ thread, view, form }: {
-  thread?: string; view?: ThreadView; form: { text: string; set: (text: string) => void; ref: React.RefObject<HTMLTextAreaElement> };
+  thread?: string; view?: ThreadView; form: {
+    text: string; set: (text: string) => void; ref: React.RefObject<HTMLTextAreaElement>;
+    selection?: RunSelection; blocked: boolean; scope: React.ReactNode; beginSubmit: () => { accepted: () => boolean; refused: () => void };
+  };
 }) {
-  const { api, identity, mode } = useApi();
+  const { api, identity, canSend } = useApi();
   const cache = useQueryClient();
   const id = useId();
   const [external, setExternal] = useState(false);
   const ask = useMutation({
-    mutationFn: () => api.ask({ question: form.text.trim(), thread_id: thread,
-      tags: external ? ["external"] : [] }),
-    onSuccess(summary) {
-      form.set("");
-      setExternal(false);
-      cache.setQueryData<ThreadView>([mode, identity.user, identity.role, "thread", summary.thread_id], { summary });
+    mutationFn: ({ request }: { request: AskRequest; draft: ReturnType<typeof form.beginSubmit> }) =>
+      api.ask(request),
+    onError: (_error, { draft }) => draft.refused(),
+    onSuccess() {
       for (const key of ["threads", "thread", "answers"]) {
         void cache.invalidateQueries({ predicate: (query) => query.queryKey[3] === key });
       }
-      go("explore", summary.thread_id);
     },
   });
-  const blocked = identity.role === "viewer" || Boolean(thread && (!view ||
+  const unavailable = !canSend || identity.role === "viewer" || Boolean(thread && (!view ||
     ["awaiting_human", "running"].includes(view.summary.status)));
   return <form className="explorer-composer" onSubmit={(event) => {
     event.preventDefault();
-    if (!blocked && !ask.isPending && form.text.trim().length >= 3) ask.mutate();
+    if (unavailable || form.blocked || ask.isPending || form.text.trim().length < 3) return;
+    const origin = window.location.hash;
+    const request: AskRequest = { question: form.text.trim(), thread_id: thread,
+      tags: external ? ["external"] : [], selection: form.selection };
+    const draft = form.beginSubmit();
+    ask.mutate({ request, draft }, { onSuccess: (summary) => {
+      if (draft.accepted() && window.location.hash === origin) {
+        setExternal(false);
+        go("explore", summary.thread_id);
+      }
+    } });
   }}>
     {!thread && <div className="suggestions" aria-label="Suggested questions">
       {suggestions.map((question) => <button type="button" key={question}
-        onClick={() => { form.set(question); form.ref.current?.focus(); }} disabled={blocked}>
+        onClick={() => { form.set(question); form.ref.current?.focus(); }} disabled={identity.role === "viewer"}>
         <ArrowUpRight size={15} aria-hidden="true" />{question}
       </button>)}
     </div>}
     <label htmlFor={id}>{thread ? "Continue this thread" : "Ask a valuation question"}</label>
+    {form.scope}
     <textarea ref={form.ref} id={id} className="input" value={form.text} rows={3}
       placeholder="Ask about a valuation, movement or sensitivity…" maxLength={2000}
       onChange={(event) => form.set(event.target.value)} readOnly={identity.role === "viewer"} />
     <div className="section-heading">
-      <label className="checkbox"><input type="checkbox" checked={external} disabled={blocked}
+      <label className="checkbox"><input type="checkbox" checked={external} disabled={identity.role === "viewer"}
         onChange={(event) => setExternal(event.target.checked)} />External release review</label>
-      <Button type="submit" tone="primary" disabled={blocked || ask.isPending || form.text.trim().length < 3}>
+      <Button type="submit" tone="primary" disabled={unavailable || form.blocked || ask.isPending || form.text.trim().length < 3}>
         <Send size={15} />{ask.isPending ? "Submitting…" : "Ask"}
       </Button>
     </div>
@@ -178,11 +190,11 @@ function Composer({ thread, view, form }: {
   </form>;
 }
 
-export function ExploreChat({ threads, thread, view, answers, form, active, onFigure, onChart, onThread }: {
+export function ExploreChat({ threads, thread, view, answers, form, active, onFigure, onChart }: {
   threads: ThreadSummary[]; thread?: string; view?: ThreadView; answers: AnswerRecord[];
   form: React.ComponentProps<typeof Composer>["form"]; active?: FigureSelection;
   onFigure: (selection: FigureSelection) => void;
-  onChart: (record: AnswerRecord, evidence?: EvidenceItem[]) => void; onThread: () => void;
+  onChart: (record: AnswerRecord, evidence?: EvidenceItem[]) => void;
 }) {
   const activity = useActivity(thread, view?.summary.status);
   const history = conversation(thread, answers, view?.answer);
@@ -197,10 +209,9 @@ export function ExploreChat({ threads, thread, view, answers, form, active, onFi
   return <Panel className="explorer-chat">
     <div className="explorer-chat-head">
       <div className="section-heading"><h2>Conversation</h2>
-        <a className="button" href={href("explore", "new")} onClick={onThread}><Plus size={16} />New thread</a>
+        <a className="button" href={href("explore", "new")}><Plus size={16} />New thread</a>
       </div>
       <Select aria-label="Threads" value={thread ?? ""} onChange={(event) => {
-        onThread();
         go("explore", event.target.value || "new");
       }}>
         <option value="">Select a thread</option>
@@ -221,6 +232,7 @@ export function ExploreChat({ threads, thread, view, answers, form, active, onFi
         return <article className="explorer-turn" key={record.answer_id}
           ref={!live && index === history.length - 1 ? latest : undefined}>
           <p className="explorer-question">{record.question}</p>
+          {record.extra?.selection && <AnswerRuns selection={record.extra.selection} />}
           <Orchestration activity={trace} record={record} view={current ? view : undefined} />
           {record.status !== "answered" && <div className="line"><Status value={record.status} /></div>}
           <AnswerText record={record} evidence={evidence} onEvidence={(id, item) =>

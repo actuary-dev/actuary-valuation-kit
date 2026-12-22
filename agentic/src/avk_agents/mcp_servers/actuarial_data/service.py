@@ -639,6 +639,11 @@ class ActuarialDataService:
                     unit=total.unit,
                     measure=measure,
                     source=total,
+                    filters=(
+                        {**total.filters, "attribution_cell": selection["output"]}
+                        if selection.get("output") in {"other_attributable", "suppressed"}
+                        else None
+                    ),
                     runs=(run_a, run_b),
                     sources=(
                         *aggregate_a.provenance.source_files,
@@ -682,9 +687,27 @@ class ActuarialDataService:
             total=total,
             seriatim_reconciles=result.reconciles,
             contributions=contributions,
-            unexplained=item("Unexplained movement", result.unexplained, output="unexplained"),
+            unexplained=item("Unresolved movement", result.unexplained, output="unexplained"),
             aggregate_a=aggregate_a,
             aggregate_b=aggregate_b,
+            other_attributable=(
+                item(
+                    "Other attributable movement",
+                    result.other_attributable,
+                    output="other_attributable",
+                )
+                if result.other_attributable is not None
+                else None
+            ),
+            other_groups=result.other_groups,
+            other_policies=result.other_policies,
+            suppressed=(
+                item("Suppressed movement", result.suppressed, output="suppressed")
+                if result.suppressed is not None
+                else None
+            ),
+            suppressed_policies=result.suppressed_policies,
+            closes=result.closes,
         )
 
     def _assumption_set(self, set_id: str) -> RegisteredSet:

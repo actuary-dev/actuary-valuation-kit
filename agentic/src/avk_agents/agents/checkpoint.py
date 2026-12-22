@@ -38,6 +38,7 @@ STATE_MODULES = (
     "avk_agents.schemas.data",
     "avk_agents.schemas.catalog",
     "avk_agents.schemas.service",
+    "avk_agents.schemas.selection",
     "avk_agents.agents.state",
 )
 

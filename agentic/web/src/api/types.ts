@@ -88,9 +88,28 @@ export interface AnswerRecord {
   status: Status; verdict: Verdict | null; markdown: string; draft_sha256: string; draft?: Draft | null;
   evidence_ids: string[]; appendix: Appendix[]; citations: string[]; approvals: ApprovalRecord[];
   audit: AuditReport | null; prompt_hashes?: Record<string, string>; models?: Record<string, string>;
-  tool_versions?: Record<string, string>; created_at: string; extra?: Fields;
+  tool_versions?: Record<string, string>; created_at: string; extra?: Fields & { selection?: AnswerSelection | null };
 }
-export interface AskRequest { question: string; thread_id?: string | null; tags?: string[] }
+export type SelectionSource = "request" | "thread" | "question" | "clarified";
+export type RunSelection = {
+  kind: "run_pair"; product: string; opening_run_id: string; closing_run_id: string;
+  workspace_id?: string | null; measure?: string | null; basis?: string | null;
+};
+export type SelectedRun = {
+  run_id: string; run_type: RunType; valuation_date: string;
+  template_id?: string | null; fingerprint: string;
+};
+export type BoundSelection = {
+  selection: RunSelection; opening: SelectedRun; closing: SelectedRun;
+  source: SelectionSource; digest: string;
+};
+export type AnswerSelection = {
+  product: string | null; run_ids: Record<string, string>; dates: Record<string, string>;
+  digest: string | null; source: SelectionSource | "latest";
+};
+export interface AskRequest {
+  question: string; thread_id?: string | null; tags?: string[]; selection?: RunSelection | null;
+}
 export interface ThreadSummary {
   thread_id: string; question: string; status: Status; verdict?: Verdict | null;
   created_at: string; updated_at: string; user_id: string;
@@ -111,7 +130,7 @@ export interface JobView {
   run_ids: string[]; elapsed_seconds: number; estimate_seconds?: number | null; error?: string | null;
 }
 export interface ThreadView {
-  summary: ThreadSummary; scope?: Fields; plan?: Plan | null; task_results?: TaskResult[];
+  summary: ThreadSummary; selection?: BoundSelection | null; scope?: Fields; plan?: Plan | null; task_results?: TaskResult[];
   findings?: Finding[]; evidence?: EvidenceItem[]; approvals?: ApprovalRecord[]; jobs?: JobView[];
   draft?: Draft | null; audit?: AuditReport | null; answer?: AnswerRecord | null; pending?: PendingInterrupt[];
 }
@@ -127,7 +146,7 @@ export interface CapabilityMatrix { products: Record<string, ProductCapabilities
 export interface ServiceInfo {
   version: string; engine_version: string; engine_build: string | null;
   model_provider: "anthropic" | "offline"; models: Record<string, string>; servers: ServerInfo[];
-  runs: number; capabilities?: CapabilityMatrix | null; user?: Fields;
+  runs: number; workspace_id?: string; capabilities?: CapabilityMatrix | null; user?: Fields;
 }
 interface RunBase { run_id: string; run_type: RunType; products: string[]; cases: string[] }
 export interface EngineRun extends RunBase {

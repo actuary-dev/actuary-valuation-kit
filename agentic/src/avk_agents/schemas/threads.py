@@ -13,6 +13,7 @@ from typing import Any
 
 from .plan import ThreadStatus, Verdict
 from .provenance import Frozen
+from .selection import BoundSelection
 from .service import ThreadSummary
 from .tools import Principal
 
@@ -42,6 +43,7 @@ class ThreadRecord(Frozen):
     model_tokens: int | None = None
     start_pending: bool = False
     decision: PendingDecision | None = None
+    selection: BoundSelection | None = None
 
     def summary(self) -> ThreadSummary:
         return ThreadSummary(

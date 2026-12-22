@@ -190,11 +190,22 @@ ATTRIBUTION: dict[str, tuple[tuple[str, str, int, float], ...]] = {
         ("ul_classic", "stayer", 3_380, 0.27),
         ("ul_classic", "new", 640, 0.09),
         ("other", "exit", 37, 0.04),
+        ("ul_growth", "exit", 7, 0.02),
     ),
     "portfolio": (
-        ("retail", "stayer", 6_950, 0.71),
+        ("retail", "stayer", 6_770, 0.71),
         ("corporate", "stayer", 640, 0.15),
         ("retail", "new", 610, 0.12),
+        ("direct", "stayer", 30, 0.002),
+        ("workplace", "stayer", 30, 0.002),
+        ("affinity", "stayer", 30, 0.002),
+        ("advised", "stayer", 30, 0.002),
+        ("regional", "stayer", 30, 0.002),
+        ("partner", "stayer", 30, 0.002),
+        ("branch", "exit", 44, 0.002),
+        ("mutual", "new", 10, 0.002),
+        ("broker", "new", 10, 0.002),
+        ("association", "new", 10, 0.002),
     ),
 }
 TOP_UP = 0.02  # top-up and maturity outgo per unit of the unit reserve, invented
@@ -664,6 +675,12 @@ class DemoWorld:
         top_n: int = 10,
         min_cell: int = 10,
     ) -> AttributionResult | ToolError:
+        from math import fsum
+
+        from avk_agents.analytics.identities import check_sum
+
+        if top_n < 1 or min_cell < 10:
+            return ToolError(code="guardrail", message="Invalid display limit or cell size")
         a_run, b_run = self.runs.get(run_a), self.runs.get(run_b)
         cells = ATTRIBUTION.get(dimension)
         if a_run is None or b_run is None or cells is None:
@@ -682,12 +699,28 @@ class DemoWorld:
             label="Movement attributed",
             sign="signed_movement",
         )
+        amounts = [
+            (key, status, policies, round(movement * share, 2))
+            for key, status, policies, share in cells
+        ]
+        closure = check_sum(movement, [row[3] for row in amounts])
+        public = [row for row in amounts if row[0] != "other" and row[2] >= min_cell]
+        hidden = [row for row in amounts if row[0] == "other" or row[2] < min_cell]
+        hidden_policies = sum(row[2] for row in hidden)
+        if hidden and hidden_policies < min_cell and public:
+            merge = min(public, key=lambda row: (row[2], row[0], row[1]))
+            public.remove(merge)
+            hidden.append(merge)
+            hidden_policies += merge[2]
+        suppressed = fsum(row[3] for row in hidden) if hidden else None
+        if hidden_policies >= min_cell:
+            assert suppressed is not None
+            public.append(("other", "all", hidden_policies, suppressed))
+        ordered = sorted(public, key=lambda row: (-abs(row[3]), row[0], row[1]))
         contributions: list[Contribution] = []
-        explained = 0.0
-        ordered = sorted(cells, key=lambda cell: -abs(cell[3]))
-        for rank, (key, status, policies, share) in enumerate(ordered[:top_n], start=1):
-            amount = round(movement * share, 2)
-            explained += amount
+        for rank, (key, status, policies, amount) in enumerate(ordered[:top_n], start=1):
+            if key == "other":
+                suppressed = None
             item = self.source_item(
                 b_run,
                 measure,
@@ -706,15 +739,34 @@ class DemoWorld:
                     rank=rank,
                 )
             )
-        unexplained = self.source_item(
-            b_run,
-            measure,
-            movement - explained,
-            tool="attribute_movement",
-            label="Movement not attributed to a cell",
-            sign="signed_movement",
-        )
-        del min_cell
+
+        def subtotal(label: str, amount: float, output: str) -> EvidenceItem:
+            item = self.source_item(
+                b_run,
+                measure,
+                amount,
+                tool="attribute_movement",
+                label=label,
+                sign="signed_movement",
+            )
+            arguments = {
+                "run_a": run_a,
+                "run_b": run_b,
+                "measure": measure,
+                "dimension": dimension,
+                "top_n": top_n,
+                "min_cell": min_cell,
+                "output": output,
+            }
+            provenance = item.provenance.model_copy(
+                update={
+                    "arguments": arguments,
+                    "arguments_sha256": sha256_hex(canonical_json(arguments)),
+                }
+            )
+            return self._keep(seal(item.model_copy(update={"provenance": provenance})))
+
+        omitted = [row for row in ordered[top_n:] if row[0] != "other"]
         return AttributionResult(
             run_a=run_a,
             run_b=run_b,
@@ -723,7 +775,27 @@ class DemoWorld:
             total=total,
             seriatim_reconciles=True,
             contributions=tuple(contributions),
-            unexplained=unexplained,
+            unexplained=subtotal("Unresolved movement", closure.residual, "unexplained"),
+            other_attributable=(
+                subtotal(
+                    "Other attributable movement",
+                    fsum(row[3] for row in omitted),
+                    "other_attributable",
+                )
+                if omitted
+                else None
+            ),
+            other_groups=len(omitted),
+            other_policies=sum(row[2] for row in omitted),
+            suppressed=(
+                subtotal("Suppressed movement", suppressed, "suppressed")
+                if suppressed is not None
+                else None
+            ),
+            suppressed_policies=(
+                hidden_policies if suppressed is not None and hidden_policies >= min_cell else None
+            ),
+            closes=closure.holds,
         )
 
     def get_rollforward(

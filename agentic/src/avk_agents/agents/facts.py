@@ -123,8 +123,19 @@ def from_result(tool: str, arguments: Mapping[str, Any], value: Any) -> Facts:
         facts = merge_facts(facts, lineage([value.run_a, value.run_b]))
     elif isinstance(value, AttributionResult):
         cells = {c.contribution.evidence_id: c.policies for c in value.contributions}
+        grouped = []
+        if value.other_attributable is not None:
+            key = value.other_attributable.evidence_id
+            grouped.append(key)
+            cells[key] = value.other_policies
+        if value.suppressed is not None:
+            key = value.suppressed.evidence_id
+            grouped.append(key)
+            if value.suppressed_policies is not None:
+                cells[key] = value.suppressed_policies
         facts = {
             "cell_sizes": cells,
+            "grouped_evidence_ids": grouped,
             "variant_names": sorted({c.key for c in value.contributions} - {"other"}),
         }
     elif isinstance(value, Waterfall):

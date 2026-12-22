@@ -24,6 +24,7 @@ from .plan import (
     Verdict,
 )
 from .provenance import EvidenceItem, Frozen
+from .selection import BoundSelection, RunSelection
 
 EventKind = Literal[
     "status",
@@ -48,6 +49,7 @@ InterruptKind = Literal[
 
 
 class AskRequest(Frozen):
+    selection: RunSelection | None = None
     question: str = Field(min_length=3, max_length=2000)
     thread_id: str | None = None  # continue a thread; None starts one
     tags: tuple[str, ...] = ()  # e.g. "external" forces the release interrupt
@@ -103,6 +105,7 @@ class JobView(Frozen):
 
 
 class ThreadView(Frozen):
+    selection: BoundSelection | None = None
     summary: ThreadSummary
     scope: dict[str, Any] = {}
     plan: Plan | None = None
@@ -125,6 +128,7 @@ class ServerInfo(Frozen):
 
 
 class ServiceInfo(Frozen):
+    workspace_id: str
     version: str
     engine_version: str
     engine_build: str | None

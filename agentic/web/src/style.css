@@ -1,5 +1,11 @@
 @import "./theme.css";
 
+.app-header { position: sticky; top: 0; z-index: 2; }
+.sample-banner { background: var(--surface); }
+.connection-status:empty { display: none; }
+.connection-banner { padding: .75rem 1rem; border-bottom: 1px solid currentColor; }
+.connection-banner .button { margin-top: .5rem; }
+
 :root { --rail-width: 213px; --top-height: 60px; }
 body { margin: 0; font: 14px/1.55 var(--font-sans); color: var(--text); background: var(--bg); }
 h1, h2, h3, p, dl, dd, blockquote { margin: 0; }
@@ -34,7 +40,7 @@ mark { background: var(--signal-soft); color: var(--warn); padding: 1px 3px; bor
 .nav-link:hover, .nav-link[aria-current] { color: white; background: var(--rail-2); }
 .nav-link[aria-current]::before { content: ""; position: absolute; inset: 8px auto 8px 0; width: 3px; background: #f0a73c; border-radius: 3px; }
 .nav-link[aria-current] svg { color: #f0a73c; }
-.topbar { min-height: var(--top-height); position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 25px; background: var(--surface); border-bottom: 1px solid var(--border); }
+.topbar { min-height: var(--top-height); display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 25px; background: var(--surface); border-bottom: 1px solid var(--border); }
 .topbar-actions, .breadcrumb { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .breadcrumb { color: var(--text-3); font-size: 13px; }
 .breadcrumb strong { color: var(--text); }

@@ -271,6 +271,7 @@ async def movement_attribute(work: Work) -> None:
     if opening is None or closing is None:
         work.fail("opening or closing run missing from scope")
         return
+    min_cell = 10
     for dimension in ("variant_id", "portfolio"):
         result: AttributionResult = await work.data(
             "attribute_movement",
@@ -279,7 +280,7 @@ async def movement_attribute(work: Work) -> None:
             measure=headline,
             dimension=dimension,
             top_n=10,
-            min_cell=10,
+            min_cell=min_cell,
         )
         if not result.seriatim_reconciles:
             work.caveat(
@@ -287,18 +288,52 @@ async def movement_attribute(work: Work) -> None:
                 f"the drill-down by {dimension.replace('_', ' ')} is indicative only."
             )
         top = min(result.contributions, key=lambda c: c.rank, default=None)
-        if top is None:
-            continue
-        who = STATUS_WORDS.get(top.status, top.status)
-        key = top.key if top.key != "other" else "the merged small cells"
-        work.finding(
-            f"By {dimension.replace('_', ' ').replace(' id', '')}, the largest contribution "
-            f"comes from {who} in `{key}`: {ph(top.contribution)}, with "
-            f"{ph(result.unexplained)} unexplained.",
-            items=(top.contribution, result.unexplained, result.total),
-            kind="movement",
-            direction=direction(top.contribution),
-        )
+        sentences: list[str] = []
+        items: list[EvidenceItem] = [result.total]
+        if top is not None:
+            group = (
+                "the merged group"
+                if top.key == "other"
+                else f"{STATUS_WORDS.get(top.status, top.status)} in `{top.key}`"
+            )
+            label = dimension.replace("_", " ").removesuffix(" id")
+            sentences.append(
+                f"By {label}, the largest contribution comes from {group}, "
+                f"at {ph(top.contribution)}."
+            )
+            items.append(top.contribution)
+        parts: list[str] = []
+        if result.other_attributable is not None:
+            parts.append(f"{ph(result.other_attributable)} is in other groups outside the list")
+            items.append(result.other_attributable)
+        if result.suppressed is not None:
+            if result.suppressed_policies is not None and result.suppressed_policies >= min_cell:
+                parts.append(f"{ph(result.suppressed)} is in groups too small to name")
+                items.append(result.suppressed)
+            else:
+                parts.append("the movement is in groups too small to name")
+        if result.seriatim_reconciles and result.closes:
+            parts.append("the groups reconcile to the movement")
+        elif result.closes is False or not result.seriatim_reconciles:
+            parts.append(f"{ph(result.unexplained)} is unresolved")
+            items.append(result.unexplained)
+            if result.seriatim_reconciles:
+                work.caveat("The drill-down leaves an unresolved movement beyond value tolerance.")
+        else:
+            parts.append(f"{ph(result.unexplained)} falls outside the listed groups")
+            items.append(result.unexplained)
+        if parts:
+            detail = (
+                " and ".join((", ".join(parts[:-1]), parts[-1])) if len(parts) > 1 else parts[0]
+            )
+            sentences.append(detail[:1].upper() + detail[1:] + ".")
+        if sentences:
+            work.finding(
+                " ".join(sentences),
+                items=tuple(items),
+                kind="movement",
+                direction=direction(top.contribution) if top is not None else None,
+            )
     work.caveat(
         "The seriatim drill-down reconciles at the seriatim step while the headline figure is "
         "the reported valuation-date step."
@@ -312,11 +347,6 @@ async def _templates(work: Work) -> tuple[str, str] | None:
     by_run = {t.source_run_id: t.template_id for t in templates if t.source_run_id}
     if opening in by_run and closing in by_run:
         return by_run[opening], by_run[closing]
-    valuations = sorted(
-        (t for t in templates if t.run_type == "Valuation"), key=lambda t: t.valuation_date
-    )
-    if len(valuations) >= 2:
-        return valuations[-2].template_id, valuations[-1].template_id
     return None
 
 

@@ -176,6 +176,7 @@ class Settings:
     # AVK_AGENTS_THREAD_LEASE_SECONDS: how long a replica's claim on a running thread lasts
     # without a heartbeat (renewed every third of it).
     thread_lease_seconds: float = 30.0
+    workspace_id: str | None = None
 
     def tuning_value(self, setting: str) -> OverrideValue | None:
         return next((item.value for item in self.tuning if item.setting == setting), None)
@@ -282,6 +283,7 @@ class Settings:
             governance_store=Path(governance) if governance else None,
             engine_lock=Path(lock) if lock else None,
             database_url=database or None,
+            workspace_id=env.get("AVK_AGENTS_WORKSPACE_ID", "").strip() or None,
             online_sample_rate=_sample_rate("AVK_AGENTS_ONLINE_SAMPLE_RATE", 1.0),
             online_review_sample_rate=_sample_rate("AVK_AGENTS_ONLINE_REVIEW_SAMPLE_RATE", 0.0),
             object_store_url=env.get("AVK_AGENTS_OBJECT_STORE_URL", "").strip() or None,

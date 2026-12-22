@@ -51,7 +51,7 @@ test("the file replays Q1–Q3 without network requests or browser errors", asyn
   expect(description.match(/[.!?](?:\s|$)/g)?.length).toBeLessThanOrEqual(4);
 
   await page.goto(showcase.href);
-  await expect(page.getByText("Demo data", { exact: true })).toBeVisible();
+  await expect(page.getByText("Sample data", { exact: true })).toBeVisible();
 
   // Q1: 1,031,299,785.20 − 1,000,711,799.89 = 30,587,985.31, with a closed AoC.
   await ask(page, /primary driver behind the increased reserves/);
@@ -104,7 +104,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.setContent('<iframe title="Showcase" sandbox="allow-scripts" width="1280" height="820"></iframe>');
     await page.locator("iframe").evaluate((frame: HTMLIFrameElement, source) => { frame.srcdoc = source; }, html);
     const frame = page.frameLocator("iframe");
-    await expect(frame.getByText("Demo data", { exact: true })).toBeVisible();
+    await expect(frame.getByText("Sample data", { exact: true })).toBeVisible();
     await expect(frame.getByRole("main")).toHaveCSS("color-scheme", theme);
     // The recorded palette uses near-white on deep green or near-black on off-white.
     await expect(frame.locator("body")).toHaveCSS("color", theme === "dark" ? "rgb(233, 239, 237)" : "rgb(28, 27, 24)");
@@ -124,7 +124,7 @@ for (const theme of ["light", "dark"] as const) {
 test("shows recorded tuning and offers a selectable path in a sandbox", async ({ page }) => {
   const assertQuiet = monitor(page);
   await page.goto(showcase.href);
-  await expect(page.getByText("Demo data", { exact: true })).toBeVisible();
+  await expect(page.getByText("Sample data", { exact: true })).toBeVisible();
   const html = readFileSync(showcase, "utf8");
   await page.setContent('<iframe title="Showcase" sandbox="allow-scripts" width="1280" height="820"></iframe>');
   await page.locator("iframe").evaluate((frame: HTMLIFrameElement, source) => { frame.srcdoc = source; }, html);

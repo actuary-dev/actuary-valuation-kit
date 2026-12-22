@@ -28,6 +28,7 @@ from avk_agents.schemas.plan import (
     ThreadStatus,
 )
 from avk_agents.schemas.provenance import EvidenceItem, Frozen
+from avk_agents.schemas.selection import BoundSelection
 
 Family = Literal["movement_driver", "cross_basis", "asymmetry", "refuse", "unknown"]
 ComputeStatus = Literal[
@@ -90,6 +91,7 @@ class Scope(TypedDict, total=False):
     shock_family: str
     option: str
     read_only: bool
+    selection_digests: dict[str, str]  # product -> digest of the pair used without a selection
     period: list[str]  # opening and closing valuation dates (ISO)
     run_ids: dict[str, str]  # "<product>:<role>" -> run, e.g. "UNIT_LINKED:closing_valuation"
     dates: dict[str, str]  # "<product>:<role>" -> valuation date (ISO)
@@ -131,6 +133,10 @@ class AnalysisState(TypedDict, total=False):
     tags: list[str]
     intake: IntakeResult | None
     clarifications: int
+    selection: BoundSelection | None
+    workspace_id: str | None
+    run_cards: int
+    run_choices: dict[str, str]
     scope: Scope
     plan: Plan | None
     plan_feedback: list[str]  # validator errors and failed audit checks, for the planner
@@ -149,6 +155,7 @@ class AnalysisState(TypedDict, total=False):
     attempts: int  # planning attempts; an audit failure starts the next one
     status: ThreadStatus
     reason: str | None  # why the thread ended without an answer
+    withhold: bool  # the compared runs no longer verify: no figure from them may be shown
     markdown: str | None  # the rendered answer
     answer_id: str | None
     released_at: datetime | None  # when the audited answer was released (answer id)
@@ -189,6 +196,8 @@ def initial_state(
     thread_id: str,
     user: dict[str, Any],
     tags: tuple[str, ...] = (),
+    selection: BoundSelection | None = None,
+    workspace_id: str | None = None,
 ) -> AnalysisState:
     """The input a new thread starts from."""
     return AnalysisState(
@@ -198,6 +207,8 @@ def initial_state(
         tags=list(tags),
         intake=None,
         clarifications=0,
+        selection=selection,
+        workspace_id=workspace_id,
         scope=Scope(),
         plan=None,
         plan_feedback=[],
@@ -216,6 +227,7 @@ def initial_state(
         attempts=1,
         status="running",
         reason=None,
+        withhold=False,
         markdown=None,
         answer_id=None,
         tool_calls=0,

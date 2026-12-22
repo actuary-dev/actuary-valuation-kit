@@ -21,6 +21,11 @@ path. Set `AVK_AGENTS_REPO` to the matching engine checkout if the commands cann
 | `ledger.duckdb`, `checkpoints.sqlite` | Hash-chained audit and evidence records, thread events, and resumable graph state |
 | `docs-index.duckdb` | Methodology passages keyed by repository commit |
 | `keys/` | Workspace approval signing and policy pseudonym keys |
+| `workspace.json` | A random workspace id, so a selection made in one workspace is refused in another |
+
+With Postgres the workspace id follows from the database address instead of `workspace.json`, so
+every replica agrees on it. Set `AVK_AGENTS_WORKSPACE_ID` to choose it, for example when replicas
+reach one database under different host names.
 
 Set `AVK_AGENTS_GOVERNANCE_STORE` if governance records live outside the workspace, and
 `AVK_AGENTS_REGULATORY_CORPUS` for licensed extracts kept outside the repository. Preserve old
@@ -39,7 +44,8 @@ uv run avk-agents serve
 ```
 
 Open the console at `http://127.0.0.1:8770/`. For a one-shot question in the same workspace,
-stop the service and use `uv run avk-agents ask "<question>"`. A pending decision can be reviewed
+stop the service and use `uv run avk-agents ask "<question>"`. Add `--product`, `--opening` and
+`--closing` to compare two particular valuation runs. A pending decision can be reviewed
 in the console after restarting the service. The service starts one engine worker and uses
 in-process MCP servers by default. Pass `--transport stdio` to run the three MCP commands as
 child processes.
