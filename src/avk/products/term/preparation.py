@@ -6,7 +6,9 @@ import numpy as np
 import polars as pl
 
 from avk.inputs.policies import ModelPointAdapter, PreparationConfig, dates, numeric
+from avk.inputs.validation import Issue, Stage, row_finding
 from avk.model.data import ModelPoints, Table
+from avk.products.authoring import age_faults, key_faults
 from avk.products.term.bindings import RENEWAL
 from avk.products.term.validation import GENDER_CODES, SMOKING_CODES
 from avk.runtime.errors import InputError
@@ -34,16 +36,53 @@ class TermModelPointAdapter(ModelPointAdapter):
                 return frame[name].cast(pl.String).rename("Product_Code")
         return pl.repeat(self.code, frame.height, dtype=pl.String, eager=True).alias("Product_Code")
 
-    def check_keys(self, frame: pl.DataFrame) -> None:
-        """Prove every keyed lookup lands on a table row before any field is derived."""
-        for column, name, axis, fragment in KEYED_LOOKUPS:
-            keys = self.tables[name].axes[axis].keys
-            values = frame[column].cast(pl.Float64, strict=False)
-            if values.is_null().any() or (~values.is_in(list(keys))).any():
-                raise InputError(f"{fragment} {name}")
+    def key_faults(self, frame: pl.DataFrame) -> list[Issue]:
+        """Rows whose keyed lookups would miss their table, each for the first table it misses."""
+        return key_faults(frame, self.tables, self.table, KEYED_LOOKUPS, prefix="")
+
+    def prepare_status(self, prepared: pl.DataFrame) -> pl.DataFrame:
+        if "Policy_Status" not in prepared.columns:
+            if "Policy Status" not in prepared.columns:
+                message = f"{self.table}: missing required column 'Policy Status'"
+                finding = Issue(
+                    "error",
+                    message,
+                    "policy.missing_column",
+                    table=self.table,
+                    column="Policy Status",
+                    accepted="a Policy Status column",
+                    action="Add the Policy Status column to the extract",
+                    count=prepared.height,
+                    total=prepared.height,
+                    stage=Stage.BASIS,
+                )
+                raise InputError(message, findings=(finding,))
+            prepared = prepared.with_columns(pl.col("Policy Status").alias("Policy_Status"))
+        if prepared.schema["Policy_Status"] == pl.String:
+            # Text blanks are accepted; a streamed book stores the status as a number.
+            prepared = prepared.with_columns(numeric("Policy_Status"))
+        if prepared["Policy_Status"].null_count() == prepared.height:
+            prepared = prepared.with_columns(pl.lit(float("nan")).alias("Policy_Status"))
+        return prepared
+
+    def age_faults(
+        self, frame: pl.DataFrame, prepared: pl.DataFrame, names: tuple[str, ...]
+    ) -> list[Issue]:
+        """Rows whose entry or attained age lies before the first age of a table, each for the
+        first such table."""
+        entry = prepared["Age_at_Entry"]
+        return age_faults(
+            frame,
+            self.tables,
+            names,
+            entry,
+            entry + (prepared["Duration_in_Months"] - 1) // 12,
+            table=self.table,
+            action="Correct the entry age or start date, or extend the age table",
+        )
 
     def prepare(self, frame: pl.DataFrame, config: PreparationConfig) -> ModelPoints[pl.DataFrame]:
-        self.check_keys(frame)
+        faults = self.key_faults(frame)
         codes = self.dispatched_codes(frame, config)
         start = dates("Policy Start Date", frame.schema["Policy Start Date"])
         duration = (
@@ -70,12 +109,7 @@ class TermModelPointAdapter(ModelPointAdapter):
             pl.col("Policy Number").cast(pl.String).alias("Policy_Number"),
             codes,
         )
-        if "Policy_Status" not in prepared.columns:
-            if "Policy Status" not in prepared.columns:
-                raise InputError(f"{self.table}: missing required column 'Policy Status'")
-            prepared = prepared.with_columns(pl.col("Policy Status").alias("Policy_Status"))
-        if prepared["Policy_Status"].null_count() == prepared.height:
-            prepared = prepared.with_columns(pl.lit(float("nan")).alias("Policy_Status"))
+        prepared = self.prepare_status(prepared)
         additions: list[pl.Series | pl.Expr] = []
         sa = prepared["Sum_Assured"].to_numpy()
         smoker = prepared["Smoking_Status_Code"].to_numpy()
@@ -86,13 +120,34 @@ class TermModelPointAdapter(ModelPointAdapter):
             values = self.tables[name].values
             # Work over the tiny table categories, never over policy rows.
             result = np.empty(prepared.height, dtype=np.float64)
+            below = np.zeros(prepared.height, dtype=np.bool_)
             for code in np.unique(smoker):
                 bands = values[values[:, 2] == code]
                 bands = bands[np.argsort(bands[:, 0])]
                 mask = smoker == code
-                if not len(bands) or (sa[mask] < bands[0, 0]).any():
-                    raise InputError(f"Sum Assured is below the first sum-assured band of {name}")
-                result[mask] = bands[np.searchsorted(bands[:, 0], sa[mask], side="right") - 1, 3]
+                if not len(bands):
+                    below[mask] = True
+                    continue
+                amounts = sa[mask]
+                indices = np.searchsorted(bands[:, 0], amounts, side="right") - 1
+                below[mask] = amounts < bands[0, 0]
+                result[mask] = bands[indices, 3]
+            if below.any():
+                faults.append(
+                    row_finding(
+                        "error",
+                        "basis.below_band",
+                        f"Sum Assured is below the first sum-assured band of {name}",
+                        frame,
+                        pl.Series(below),
+                        table=self.table,
+                        column="Sum Assured",
+                        accepted="an amount at or above the first band for the smoking status",
+                        action="Correct Sum Assured or supply a band that covers the amount "
+                        "for the smoking status",
+                        stage=Stage.BASIS,
+                    )
+                )
             additions.append(pl.Series(field, result))
         for name, prefix in (
             ("expenses_term", "initial"),
@@ -115,11 +170,6 @@ class TermModelPointAdapter(ModelPointAdapter):
         ):
             value = float(renewal[RENEWAL.index(category)])
             additions.append(pl.lit(value, dtype=pl.Float64).alias(field))
-        # Month-zero lookups are evaluated even for future or matured policies.
-        minimum_age = prepared["Age_at_Entry"] + (prepared["Duration_in_Months"] - 1) // 12
-        for name in ("mortality", "reinsurance_mortality"):
-            first = self.tables[name].axes[0].start
-            assert first is not None
-            if (minimum_age < first).any() or (prepared["Age_at_Entry"] < first).any():
-                raise InputError(f"Policy age is below the first age of {name} ({first})")
+        faults += self.age_faults(frame, prepared, ("mortality", "reinsurance_mortality"))
+        self.refuse(faults)
         return ModelPoints(prepared.with_columns(additions), self.fields)

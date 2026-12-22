@@ -9,7 +9,6 @@ from avk.products.rider.validation import OPTIONS
 from avk.products.term.bindings import RENEWAL
 from avk.products.term.preparation import TermModelPointAdapter
 from avk.products.term.validation import GENDER_CODES, SMOKING_CODES
-from avk.runtime.errors import InputError
 
 
 class RiderModelPointAdapter(TermModelPointAdapter):
@@ -21,7 +20,7 @@ class RiderModelPointAdapter(TermModelPointAdapter):
         ).to_series()
 
     def prepare(self, frame: pl.DataFrame, config: PreparationConfig) -> ModelPoints[pl.DataFrame]:
-        self.check_keys(frame)
+        faults = self.key_faults(frame)
         codes = self.dispatched_codes(frame, config)
         start = dates("Policy Start Date", frame.schema["Policy Start Date"])
         duration = (
@@ -51,12 +50,7 @@ class RiderModelPointAdapter(TermModelPointAdapter):
             pl.col("Policy Number").cast(pl.String).alias("Policy_Number"),
             codes,
         )
-        if "Policy_Status" not in prepared.columns:
-            if "Policy Status" not in prepared.columns:
-                raise InputError(f"{self.table}: missing required column 'Policy Status'")
-            prepared = prepared.with_columns(pl.col("Policy Status").alias("Policy_Status"))
-        if prepared["Policy_Status"].null_count() == prepared.height:
-            prepared = prepared.with_columns(pl.lit(float("nan")).alias("Policy_Status"))
+        prepared = self.prepare_status(prepared)
         sa = prepared["Sum_Assured"].to_numpy()
         additions: list[pl.Series | pl.Expr] = []
         for name, prefix in (
@@ -78,9 +72,5 @@ class RiderModelPointAdapter(TermModelPointAdapter):
             ("Claim expenses", "claim_expense_percent"),
         ):
             additions.append(pl.lit(float(renewal[RENEWAL.index(category)])).alias(field))
-        minimum_age = prepared["Age_at_Entry"] + (prepared["Duration_in_Months"] - 1) // 12
-        first = self.tables["mortality"].axes[0].start
-        assert first is not None
-        if (minimum_age < first).any() or (prepared["Age_at_Entry"] < first).any():
-            raise InputError(f"Policy age is below the first age of mortality ({first})")
+        self.refuse(faults + self.age_faults(frame, prepared, ("mortality",)))
         return ModelPoints(prepared.with_columns(additions), self.fields)

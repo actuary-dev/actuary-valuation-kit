@@ -4,6 +4,7 @@ A run file is the JSON or YAML file you pass to `avk run`, `avk check` and the
 other commands. A file ending in `.json` is read as JSON; any other file is read
 as YAML. This page covers the two run-file versions, how the paths in a run file
 are found, and how to move a run file to version 2 without changing a result.
+See [input diagnostics](diagnostics.md) for validation findings and rule codes.
 
 ## Two versions, one calculation
 

@@ -10,6 +10,7 @@ from avk.api import (
     capabilities,
     check,
     compile,
+    diagnose,
     guarantee_cost,
     migrate_run_file,
     par_calibrate,
@@ -203,6 +204,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         checker.add_argument("config")
         checker.add_argument("--root")
         checker.add_argument("--dump-inputs")
+        checker.add_argument("--json", action="store_true", help="print the diagnosis as JSON")
+        checker.add_argument(
+            "--show-values",
+            action="store_true",
+            help="print policy numbers, values and full paths (requires --json)",
+        )
         compiler = commands.add_parser(
             "compile",
             help="Build product kernels into the cache (every product if none named)",
@@ -436,10 +443,21 @@ def main(argv: Sequence[str] | None = None) -> int:
                     )
                     print(f"  {mode:<20} {summary}")
         elif args.command == "check":
+            import json
+
+            if args.show_values and not args.json:
+                checker.error("--show-values requires --json")
+            if args.json:
+                diagnosis = diagnose(args.config, root=args.root, dump_inputs=args.dump_inputs)
+                print(json.dumps(diagnosis.to_dict(reveal=args.show_values), indent=2))
+                return 0 if diagnosis.ok else 1
             report = check(args.config, root=args.root, dump_inputs=args.dump_inputs)
             print("Input check passed")
             for text in report.product_summaries:
                 print(f"  {text}")
+            for finding in report.all_findings:
+                label = "warning" if finding.severity == "warning" else "note"
+                print(f"  {label}: {finding.message}")
         elif args.command == "compile":
             infos = compile(args.codes, device=args.device, explain=args.explain, listing=args.list)
             for number, info in enumerate(infos):

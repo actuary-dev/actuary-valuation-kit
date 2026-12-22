@@ -19,8 +19,11 @@ from avk.inputs.validation import (
     MaturityRule,
     PolicyValidator,
     SingleValueRule,
+    Stage,
 )
 from avk.model.data import Table
+from avk.products.authoring import age_faults, blank_text, key_faults, parameter_fault
+from avk.products.authoring import parameter as read_parameter
 from avk.products.participating import features
 from avk.products.participating.bindings import (
     BONUS_RATES_TABLE,
@@ -49,6 +52,9 @@ from avk.products.participating.bindings import (
     STATUSES,
     VARIANTS_TABLE,
 )
+from avk.products.unit_linked.features import rule_findings, table_fault
+from avk.products.unit_linked.validation import RowRules, structure
+from avk.runtime.errors import keep_first_stage
 
 WEIGHT_TOLERANCE = 1e-12
 RETURN_TOLERANCE = 1e-12
@@ -127,11 +133,6 @@ def completed_years(birth: pl.Expr, start: pl.Expr) -> pl.Expr:
     return (start.dt.year() - birth.dt.year() - before.cast(pl.Int32)).cast(pl.Int64)
 
 
-def _missing(frame: pl.DataFrame, columns: tuple[str, ...], table: str) -> list[str]:
-    missing = [c for c in columns if c not in frame.columns]
-    return [f"{table}: missing required column(s) {missing}"] if missing else []
-
-
 class ParticipatingPolicyValidator(PolicyValidator):
     # Whole months elapsed reach the term on the maturity date: matured before valuation.
     maturity_rule = MaturityRule("Policy Start Date", "Policy Term (Years)", adjust_day=True)
@@ -143,18 +144,19 @@ class ParticipatingPolicyValidator(PolicyValidator):
         """One Currency per run, over the whole book rather than one validated batch."""
         return (SingleValueRule(POLICY_TABLE, "Currency", CURRENCY_REMEDY),)
 
+    day_first_dates = (*DATE_COLUMNS, *OPTIONAL_VALUE_COLUMNS)
+
+    def duplicate_template(self) -> str:
+        return f"{POLICY_TABLE}: Policy Number must be unique ({{count}} policy(ies): {{ids}})"
+
     def validate(self, frame: pl.DataFrame) -> list[Issue]:
-        """Rules on the policy rows alone; dates against the run in `validate_at`."""
-        return [Issue("error", m) for m in policy_messages(frame, self.code)]
+        return policy_findings(frame, self.code)
 
     def validate_at(self, frame: pl.DataFrame, valuation_date: date) -> list[Issue]:
-        issues = self.validate(frame)
-        if issues:
+        issues = super().validate_at(frame, valuation_date)
+        if any(i.severity == "error" and i.stage < Stage.DATED for i in issues):
             return issues
-        messages = dated_messages(frame, valuation_date)
-        if messages:
-            return [Issue("error", m) for m in messages]
-        return super().validate_at(frame, valuation_date)
+        return keep_first_stage(issues + dated_findings(frame, valuation_date))
 
     def validate_companions(
         self, policies: pl.DataFrame, companions: Mapping[str, pl.DataFrame], valuation_date: date
@@ -165,179 +167,147 @@ class ParticipatingPolicyValidator(PolicyValidator):
                 Issue(
                     "error",
                     f"{POLICY_CAPITAL_TABLE}: expected Policy_Number and both capital fields",
+                    "companion.invalid",
+                    table=POLICY_CAPITAL_TABLE,
+                    stage=Stage.COMPANION,
                 )
             ]
-        numbers = table["Policy_Number"].cast(pl.String)
-        if (
-            numbers.null_count()
-            or (numbers.str.strip_chars() == "").any()
-            or numbers.n_unique() != len(numbers)
-        ):
-            return [
-                Issue(
-                    "error",
-                    f"{POLICY_CAPITAL_TABLE}: policy identifiers must be nonempty and unique",
-                )
-            ]
-        values = table.select(
-            pl.col(field).cast(pl.Float64, strict=False) for field in POLICY_CAPITAL_FIELDS
+        ids = table["Policy_Number"].cast(pl.String)
+        scoped = ids.is_in(policies["Policy Number"].cast(pl.String).implode())
+        r = RowRules(table, POLICY_CAPITAL_TABLE, Stage.COMPANION, identifier="Policy_Number")
+        r.add(
+            scoped & ids.is_duplicated(),
+            "Policy_Number",
+            "companion.duplicate",
+            "policy identifiers must be nonempty and unique",
         )
-        if values.select(
-            pl.any_horizontal(
-                (~pl.col(field).is_finite() | (pl.col(field) < 0)).fill_null(True)
-                for field in POLICY_CAPITAL_FIELDS
-            ).any()
-        ).item():
-            return [
-                Issue("error", f"{POLICY_CAPITAL_TABLE}: capital must be finite and nonnegative")
-            ]
-        return []
+        for c in POLICY_CAPITAL_FIELDS:
+            values = table[c].cast(pl.Float64, strict=False)
+            r.add(
+                scoped & (~values.is_finite().fill_null(False) | (values < 0)),
+                c,
+                "companion.invalid",
+                "capital must be finite and nonnegative",
+            )
+        p = RowRules(policies, POLICY_TABLE, Stage.COMPANION)
+        p.add(
+            ~policies["Policy Number"].cast(pl.String).is_in(ids.implode()),
+            "Policy Number",
+            "companion.missing_row",
+            "one capital row per policy",
+            message=f"{POLICY_CAPITAL_TABLE}: every policy needs a capital row",
+        )
+        return r.faults + p.faults
 
     def companion_orphans(
         self, known: Callable[[pl.Series], pl.Series], companions: Mapping[str, pl.DataFrame]
     ) -> list[Issue]:
-        numbers = companions[POLICY_CAPITAL_TABLE]["Policy_Number"]
-        if (~known(numbers)).any():
-            return [Issue("error", f"{POLICY_CAPITAL_TABLE}: unknown policy identifier")]
-        return []
+        table = companions[POLICY_CAPITAL_TABLE]
+        if "Policy_Number" not in table.columns:
+            return []
+        ids = table["Policy_Number"]
+        r = RowRules(table, POLICY_CAPITAL_TABLE, Stage.COMPANION, identifier="Policy_Number")
+        r.add(
+            blank_text(ids),
+            "Policy_Number",
+            "companion.invalid",
+            "policy identifiers must be nonempty and unique",
+        )
+        r.add(
+            ~known(ids) & ~blank_text(ids),
+            "Policy_Number",
+            "companion.orphan",
+            "unknown policy identifier",
+            "a policy number in the book",
+        )
+        return r.faults
 
 
 def policy_messages(frame: pl.DataFrame, code: str = CODE) -> list[str]:
-    """Structural and code rules of the raw policy rows."""
-    table = POLICY_TABLE
-    if frame.is_empty():
-        return [f"{table}: has no policies"]
-    messages = _missing(frame, POLICY_COLUMNS, table)
-    if messages:
-        return messages
-    required = tuple(c for c in POLICY_COLUMNS if c not in OPTIONAL_VALUE_COLUMNS)
-    nulls = [c for c in required if frame[c].null_count()]
-    if nulls:
-        return [f"{table}: missing value(s) in {nulls}"]
-    values = frame.select(numeric(c) for c in NUMBER_COLUMNS)
-    bad = [c for c in NUMBER_COLUMNS if values[c].null_count() or not values[c].is_finite().all()]
-    if bad:
-        messages.append(f"{table}: non-numeric or non-finite value(s) in {bad}")
-    parsed = frame.select(
-        dates(c, frame.schema[c]) for c in (*DATE_COLUMNS, *OPTIONAL_VALUE_COLUMNS)
+    return [f.message for f in policy_findings(frame, code)]
+
+
+def policy_findings(frame: pl.DataFrame, code: str = CODE) -> list[Issue]:
+    if missing := structure(frame, POLICY_COLUMNS, POLICY_TABLE):
+        return missing
+    r = RowRules(frame, POLICY_TABLE, Stage.BLANK)
+    r.blanks(tuple(c for c in POLICY_COLUMNS if c not in OPTIONAL_VALUE_COLUMNS))
+    if r.faults:
+        return r.faults + r.group_warnings()
+    r.stage = Stage.FORMAT
+    values = r.formats(NUMBER_COLUMNS, (*DATE_COLUMNS, *OPTIONAL_VALUE_COLUMNS))
+    if r.faults:
+        return r.faults + r.group_warnings()
+    r.domains(
+        values,
+        code,
+        {
+            "Gender": tuple(GENDER_CODES),
+            "Smoking Status": tuple(SMOKER_CODES),
+            "Measurement Model": MEASUREMENT_MODELS,
+        },
+        INTEGER_COLUMNS,
+        CODE_COLUMNS,
+        AMOUNT_COLUMNS,
+        "Policy Number must be unique ({count} policy(ies): {ids})",
+        named=True,
     )
-    unparsed = [c for c in DATE_COLUMNS if parsed[c].null_count()]
-    revival = frame["Revival Date"]
-    if (revival.is_not_null() & parsed["Revival Date"].is_null()).any():
-        unparsed.append("Revival Date")
-    if unparsed:
-        messages.append(f"{table}: unparseable date(s) in {unparsed}")
-    if messages:
-        return messages
-    number = frame["Policy Number"]
-    if number.is_duplicated().any():
-        messages.append(
-            named(
-                table,
-                "Policy Number must be unique",
-                number.filter(number.is_duplicated()).unique(maintain_order=True),
-            )
-        )
-    if (frame["Product Code"].cast(pl.String) != code).any():
-        messages.append(f"{table}: Product Code must be {code}")
-    for column, allowed in (
-        ("Gender", tuple(GENDER_CODES)),
-        ("Smoking Status", tuple(SMOKER_CODES)),
-        ("Measurement Model", MEASUREMENT_MODELS),
-    ):
-        wrong = ~frame[column].cast(pl.String).is_in(allowed)
-        if wrong.any():
-            messages.append(
-                named(table, f"{column} must be one of {list(allowed)}", number.filter(wrong))
-            )
-    for column in INTEGER_COLUMNS:
-        series = values[column]
-        wrong = (series != series.floor()) | (series < 0)
-        if wrong.any():
-            messages.append(
-                named(table, f"{column} must be a nonnegative integer", number.filter(wrong))
-            )
-    for column, codes in CODE_COLUMNS.items():
-        wrong = ~values[column].is_in([float(a) for a in codes])
-        if wrong.any():
-            messages.append(
-                named(table, f"{column} must be one of {list(codes)}", number.filter(wrong))
-            )
-    negative = [c for c in AMOUNT_COLUMNS if (values[c] < 0).any()]
-    if negative:
-        messages.append(f"{table}: amounts must be nonnegative: {negative}")
-    for column in ("EMR", "Asset Share Scaling"):
-        wrong = values[column] <= 0
-        if wrong.any():
-            messages.append(named(table, f"{column} must be positive", number.filter(wrong)))
-    if messages:
-        return messages
-    age = parsed.select(
+    for c in ("EMR", "Asset Share Scaling"):
+        r.add(values[c] <= 0, c, "value.out_of_range", f"{c} must be positive")
+    if r.faults:
+        return r.faults + r.group_warnings()
+    r.stage = Stage.CROSS
+    age = values.select(
         completed_years(pl.col("Date of Birth"), pl.col("Policy Start Date"))
     ).to_series()
-    wrong = age.cast(pl.Float64) != values["Age at Policy Start"]
-    if wrong.any():
-        messages.append(
-            named(
-                table,
-                "Age at Policy Start must equal completed years from Date of Birth to "
-                "Policy Start Date",
-                number.filter(wrong),
-            )
-        )
-    status = values["Policy Status"]
-    has_revival = parsed["Revival Date"].is_not_null()
-    wrong = has_revival != (status == STATUS_REVIVED)
-    if wrong.any():
-        messages.append(
-            named(
-                table,
-                "Revival Date is required for Policy Status 2 and must be empty otherwise",
-                number.filter(wrong),
-            )
-        )
-    return messages
+    r.add(
+        age.cast(pl.Float64) != values["Age at Policy Start"],
+        "Age at Policy Start",
+        "fields.age",
+        "Age at Policy Start must equal completed years from Date of Birth to Policy Start Date",
+    )
+    r.add(
+        values["Revival Date"].is_not_null() != (values["Policy Status"] == STATUS_REVIVED),
+        "Revival Date",
+        "fields.state",
+        "Revival Date is required for Policy Status 2 and must be empty otherwise",
+    )
+    return r.faults + r.group_warnings()
 
 
 def dated_messages(frame: pl.DataFrame, valuation_date: date) -> list[str]:
-    """Rules against the run's valuation date (rows already passed `policy_messages`)."""
-    table = POLICY_TABLE
-    number = frame["Policy Number"]
+    return [f.message for f in dated_findings(frame, valuation_date)]
+
+
+def dated_findings(frame: pl.DataFrame, valuation_date: date) -> list[Issue]:
+    r = RowRules(frame, POLICY_TABLE, Stage.DATED, named=True)
     parsed = frame.select(
         dates(c, frame.schema[c]) for c in (*DATE_COLUMNS, *OPTIONAL_VALUE_COLUMNS)
     )
-    messages = []
-    wrong = parsed["Valuation Date"] != valuation_date
-    if wrong.any():
-        messages.append(
-            named(
-                table,
-                f"Valuation Date must equal the run's valuation date {valuation_date.isoformat()}",
-                number.filter(wrong),
-            )
-        )
     start, since, revival = (
-        parsed[c] for c in ("Policy Start Date", "Status Date", "Revival Date")
+        parsed["Policy Start Date"],
+        parsed["Status Date"],
+        parsed["Revival Date"],
     )
-    wrong = (start > since) | (since > valuation_date)
-    if wrong.any():
-        messages.append(
-            named(
-                table,
-                "dates must satisfy Policy Start Date <= Status Date <= valuation date",
-                number.filter(wrong),
-            )
-        )
-    wrong = revival.is_not_null() & ((revival < since) | (revival > valuation_date))
-    if wrong.any():
-        messages.append(
-            named(
-                table,
-                "dates must satisfy Status Date <= Revival Date <= valuation date",
-                number.filter(wrong),
-            )
-        )
-    return messages
+    r.add(
+        parsed["Valuation Date"] != valuation_date,
+        "Valuation Date",
+        "fields.dates",
+        f"Valuation Date must equal the run's valuation date {valuation_date.isoformat()}",
+    )
+    r.add(
+        (start > since) | (since > valuation_date),
+        "Status Date",
+        "fields.dates",
+        "dates must satisfy Policy Start Date <= Status Date <= valuation date",
+    )
+    r.add(
+        revival.is_not_null() & ((revival < since) | (revival > valuation_date)),
+        "Revival Date",
+        "fields.dates",
+        "dates must satisfy Status Date <= Revival Date <= valuation date",
+    )
+    return r.faults
 
 
 # Tables ---------------------------------------------------------------------------------
@@ -364,11 +334,9 @@ def bonus_scale(tables: Mapping[str, Table], field: str) -> Table:
 
 def parameter(tables: Mapping[str, Table], name: str) -> float:
     """One value of the product's column of `product_parameters`."""
-    table = tables["product_parameters"]
-    keys = table.axes[0].keys
-    if name not in keys:
+    if name not in tables["product_parameters"].axes[0].keys and name in PARAMETER_DEFAULTS:
         return PARAMETER_DEFAULTS[name]
-    return float(np.asarray(table.values).reshape(len(keys), -1)[keys.index(name), 0])
+    return read_parameter(tables, name)
 
 
 def expected_return(mix: pl.DataFrame) -> float:
@@ -385,29 +353,42 @@ def _year_frame(table: Table, field: str) -> pl.DataFrame:
 
 
 def check_tables(tables: Mapping[str, Table]) -> list[str]:
+    return [f.message for f in table_findings(tables)]
+
+
+def _parameter_finding(name: str, message: str) -> Issue:
+    return parameter_fault(name, message, message).findings[0]
+
+
+def table_findings(tables: Mapping[str, Table]) -> list[Issue]:
     """Rules of the product and regulation tables, before any policy uses them."""
     frames = keyed_frames(tables)
     variants, rates = frames[VARIANTS_TABLE], frames[BONUS_RATES_TABLE]
     regulation, mix = frames[REGULATION_TABLE], frames[FUND_MIX_TABLE]
     messages = [
-        *features.check_rules(variants, features.VARIANT_FIELDS, VARIANTS_TABLE),
-        *features.check_rules(rates, features.BONUS_RATE_FIELDS, BONUS_RATES_TABLE),
-        *features.check_rules(regulation, features.REGULATION_FIELDS, REGULATION_TABLE),
-        *features.check_rules(mix, features.FUND_MIX_FIELDS, FUND_MIX_TABLE),
+        *rule_findings(variants, features.VARIANT_FIELDS, VARIANTS_TABLE),
+        *rule_findings(rates, features.BONUS_RATE_FIELDS, BONUS_RATES_TABLE),
+        *rule_findings(regulation, features.REGULATION_FIELDS, REGULATION_TABLE),
+        *rule_findings(mix, features.FUND_MIX_FIELDS, FUND_MIX_TABLE),
     ]
     derived = features.DERIVED_BONUS_RATE
     if derived.name in rates.columns:
-        messages.extend(features.check_rules(rates, (derived,), BONUS_RATES_TABLE))
+        messages.extend(rule_findings(rates, (derived,), BONUS_RATES_TABLE))
     elif (rates["bonus_mode"] == 1).any():
-        messages.append(f"{BONUS_RATES_TABLE}: {derived.name} is required when bonus_mode is 1")
+        messages.append(
+            table_fault(
+                BONUS_RATES_TABLE,
+                f"{BONUS_RATES_TABLE}: {derived.name} is required when bonus_mode is 1",
+            )
+        )
     for rule in features.BONUS_SCALE_FIELDS:
         frame = _year_frame(bonus_scale(tables, rule.name), rule.name)
-        messages.extend(features.check_rules(frame, (rule,), BONUS_SCALES_TABLE))
+        messages.extend(rule_findings(frame, (rule,), BONUS_SCALES_TABLE))
     for name, rules in (
         (GSV_SCALES_TABLE, features.GSV_SCALE_FIELDS),
         (DECLARED_RATES_TABLE, features.DECLARED_RATE_FIELDS),
     ):
-        messages.extend(features.check_rules(_year_frame(tables[name], rules[0].name), rules, name))
+        messages.extend(rule_findings(_year_frame(tables[name], rules[0].name), rules, name))
     if messages:
         return messages
     for frame, name, field in (
@@ -415,12 +396,20 @@ def check_tables(tables: Mapping[str, Table]) -> list[str]:
         (regulation, REGULATION_TABLE, "regime_id"),
     ):
         if frame[field].is_duplicated().any():
-            messages.append(f"{name}: {field} must be unique")
+            messages.append(table_fault(name, f"{name}: {field} must be unique"))
     if not set(variants["regime_id"].to_list()) <= set(regulation["regime_id"].to_list()):
-        messages.append(f"{VARIANTS_TABLE}: regime_id must exist in {REGULATION_TABLE}")
+        messages.append(
+            table_fault(
+                VARIANTS_TABLE, f"{VARIANTS_TABLE}: regime_id must exist in {REGULATION_TABLE}"
+            )
+        )
     if set(rates["key"]) != set(variants["key"]):
         messages.append(
-            f"{BONUS_RATES_TABLE}: keys must be exactly the Product Variants of {VARIANTS_TABLE}"
+            table_fault(
+                BONUS_RATES_TABLE,
+                f"{BONUS_RATES_TABLE}: keys must be exactly the Product Variants "
+                f"of {VARIANTS_TABLE}",
+            )
         )
     variant_ids = {int(v) for v in variants["variant_id"]}
     regime_ids = {int(v) for v in regulation["regime_id"]}
@@ -433,74 +422,113 @@ def check_tables(tables: Mapping[str, Table]) -> list[str]:
         if {int(k) for k in table.axes[1].keys} != ids:
             source = VARIANTS_TABLE if owner == "variant_id" else REGULATION_TABLE
             message = f"{name}: keys must be exactly the {owner}s of {source}"
-            if message not in messages:
-                messages.append(message)
+            if not any(item.message == message for item in messages):
+                messages.append(table_fault(name, message))
     if messages:
         return messages
-    messages.extend(_variant_messages(tables, variants))
-    messages.extend(_regulation_messages(tables, regulation))
-    messages.extend(_bonus_rule_messages(rates))
-    messages.extend(_lapse_response_messages(tables))
+    messages.extend(_variant_findings(tables, variants))
+    messages.extend(_regulation_findings(tables, regulation))
+    messages.extend(_bonus_rule_findings(rates))
+    messages.extend(_lapse_response_findings(tables))
     weights = float(mix["weight"].sum())
     if abs(weights - 1) > WEIGHT_TOLERANCE:
-        messages.append(f"{FUND_MIX_TABLE}: weights must sum to 1")
+        messages.append(table_fault(FUND_MIX_TABLE, f"{FUND_MIX_TABLE}: weights must sum to 1"))
     for name in ("nh_capital_flat", "nh_capital_ratio", "nf_capital_flat", "nf_capital_ratio"):
         if parameter(tables, name) < 0:
-            messages.append(f"product_parameters: {name} must be nonnegative")
+            messages.append(
+                _parameter_finding(name, f"product_parameters: {name} must be nonnegative")
+            )
     if not 0 <= parameter(tables, "nsp_threshold") <= 1:
-        messages.append("product_parameters: nsp_threshold must be between 0 and 1")
+        messages.append(
+            _parameter_finding(
+                "nsp_threshold", "product_parameters: nsp_threshold must be between 0 and 1"
+            )
+        )
     if parameter(tables, "stress_capital_source") not in (0, 1):
-        messages.append("product_parameters: stress_capital_source must be 0 or 1")
+        messages.append(
+            _parameter_finding(
+                "stress_capital_source", "product_parameters: stress_capital_source must be 0 or 1"
+            )
+        )
     net = expected_return(mix) - parameter(tables, "investment_expense")
     curves = tables[FUND_CURVES_TABLE]
     column = curves.axes[1].keys.index("par_fund_return")
     if (np.abs(np.asarray(curves.values)[:, column] - net) > RETURN_TOLERANCE).any():
         messages.append(
-            f"{FUND_CURVES_TABLE}: par_fund_return must equal the expected net return of "
-            f"{FUND_MIX_TABLE} (sum of weight x expected_return less investment_expense) "
-            "in every year"
+            table_fault(
+                FUND_CURVES_TABLE,
+                f"{FUND_CURVES_TABLE}: par_fund_return must equal the expected net return of "
+                f"{FUND_MIX_TABLE} (sum of weight x expected_return less investment_expense) "
+                "in every year",
+            )
         )
     return messages
 
 
 def _bonus_rule_messages(rates: pl.DataFrame) -> list[str]:
+    return [f.message for f in _bonus_rule_findings(rates)]
+
+
+def _bonus_rule_findings(rates: pl.DataFrame) -> list[Issue]:
     messages = []
     for row in rates.iter_rows(named=True):
         prefix = f"{BONUS_RATES_TABLE}: variant {row['key']}"
         if row["dynamic_bonus"] == 0:
             if row["dynamic_lapses"] == 1:
-                messages.append(f"{prefix}: dynamic_lapses requires dynamic_bonus")
+                messages.append(
+                    table_fault(
+                        BONUS_RATES_TABLE, f"{prefix}: dynamic_lapses requires dynamic_bonus"
+                    )
+                )
             continue
         floor, cap = row["rule_rate_floor"], row["rule_rate_cap"]
         if floor > cap:
-            messages.append(f"{prefix}: rule_rate_floor must not exceed rule_rate_cap")
+            messages.append(
+                table_fault(
+                    BONUS_RATES_TABLE, f"{prefix}: rule_rate_floor must not exceed rule_rate_cap"
+                )
+            )
             continue
         step = row["rule_rate_step"]
         for field in ("rule_max_cut", "rule_max_rise"):
             # Rounding to the step must not carry a change past its limit.
             steps = row[field] / step if step > 0 else 0.0
             if abs(steps - round(steps)) > STEP_TOLERANCE * max(1.0, abs(steps)):
-                messages.append(f"{prefix}: {field} must be a whole multiple of rule_rate_step")
+                messages.append(
+                    table_fault(
+                        BONUS_RATES_TABLE,
+                        f"{prefix}: {field} must be a whole multiple of rule_rate_step",
+                    )
+                )
         fields = ("rate_be", "rate_be_derived") if row["bonus_mode"] == 1 else ("rate_be",)
         for field in fields:
             if not floor <= row[field] <= cap:
                 messages.append(
-                    f"{prefix}: {field} must be between rule_rate_floor and rule_rate_cap"
+                    table_fault(
+                        BONUS_RATES_TABLE,
+                        f"{prefix}: {field} must be between rule_rate_floor and rule_rate_cap",
+                    )
                 )
     return messages
 
 
 def _lapse_response_messages(tables: Mapping[str, Table]) -> list[str]:
+    return [f.message for f in _lapse_response_findings(tables)]
+
+
+def _lapse_response_findings(tables: Mapping[str, Table]) -> list[Issue]:
     keys = tables["product_parameters"].axes[0].keys
     missing = [name for name in DYNAMIC_LAPSE_PARAMETERS if name not in keys]
     if missing:
         return [
-            f"product_parameters: required variable {name!r} is missing or NA for {CODE}"
+            _parameter_finding(
+                name, f"product_parameters: required variable {name!r} is missing or NA for {CODE}"
+            )
             for name in missing
         ]
     cut, rise, floor, cap = (parameter(tables, name) for name in DYNAMIC_LAPSE_PARAMETERS)
     return [
-        f"product_parameters: {name} {message}"
+        _parameter_finding(name, f"product_parameters: {name} {message}")
         for name, (valid, message) in zip(
             DYNAMIC_LAPSE_PARAMETERS,
             (
@@ -516,6 +544,10 @@ def _lapse_response_messages(tables: Mapping[str, Table]) -> list[str]:
 
 
 def _variant_messages(tables: Mapping[str, Table], variants: pl.DataFrame) -> list[str]:
+    return [f.message for f in _variant_findings(tables, variants)]
+
+
+def _variant_findings(tables: Mapping[str, Table], variants: pl.DataFrame) -> list[Issue]:
     messages = []
     in_force = bonus_scale(tables, "terminal_in_force")
     paid_up = bonus_scale(tables, "terminal_paid_up")
@@ -523,16 +555,27 @@ def _variant_messages(tables: Mapping[str, Table], variants: pl.DataFrame) -> li
     for row in variants.iter_rows(named=True):  # over variants, never policies
         name = f"{VARIANTS_TABLE}: variant {row['key']}"
         if row["min_entry_age"] > row["max_entry_age"]:
-            messages.append(f"{name}: min_entry_age must not exceed max_entry_age")
+            messages.append(
+                table_fault(VARIANTS_TABLE, f"{name}: min_entry_age must not exceed max_entry_age")
+            )
         if row["min_term"] > row["max_term"]:
-            messages.append(f"{name}: min_term must not exceed max_term")
+            messages.append(
+                table_fault(VARIANTS_TABLE, f"{name}: min_term must not exceed max_term")
+            )
         limited = [row[f"limited_ppt_{k}"] for k in range(1, LIMITED_TERM_SLOTS + 1)]
         if any(term >= row["max_term"] for term in limited if term > 0):
-            messages.append(f"{name}: a limited premium term must be below max_term")
+            messages.append(
+                table_fault(
+                    VARIANTS_TABLE, f"{name}: a limited premium term must be below max_term"
+                )
+            )
         if years < row["max_term"]:
             messages.append(
-                f"{BONUS_SCALES_TABLE}: the scales must cover every completed year up to "
-                f"max_term (variant {row['key']})"
+                table_fault(
+                    BONUS_SCALES_TABLE,
+                    f"{BONUS_SCALES_TABLE}: the scales must cover every completed year up to "
+                    f"max_term (variant {row['key']})",
+                )
             )
         column = in_force.axes[1].keys.index(int(row["variant_id"]))
         early = int(row["terminal_bonus_first_year"]) - 1  # completed years 1 .. first - 1
@@ -540,32 +583,48 @@ def _variant_messages(tables: Mapping[str, Table], variants: pl.DataFrame) -> li
             paid_up.values[:early, column] != 0
         ).any():
             messages.append(
-                f"{BONUS_SCALES_TABLE}: terminal rates must be nil below "
-                f"terminal_bonus_first_year (variant {row['key']})"
+                table_fault(
+                    BONUS_SCALES_TABLE,
+                    f"{BONUS_SCALES_TABLE}: terminal rates must be nil below "
+                    f"terminal_bonus_first_year (variant {row['key']})",
+                )
             )
     return messages
 
 
 def _regulation_messages(tables: Mapping[str, Table], regulation: pl.DataFrame) -> list[str]:
+    return [f.message for f in _regulation_findings(tables, regulation)]
+
+
+def _regulation_findings(tables: Mapping[str, Table], regulation: pl.DataFrame) -> list[Issue]:
     messages = []
     gsv_years = tables[GSV_SCALES_TABLE].axes[0].size
     for row in regulation.iter_rows(named=True):  # over regimes
         name = f"{REGULATION_TABLE}: regime {row['key']}"
         if row["death_multiple_age_2"] > row["death_multiple_age_3"]:
             messages.append(
-                f"{name}: death-multiple band ages must satisfy "
-                "0 < death_multiple_age_2 <= death_multiple_age_3"
+                table_fault(
+                    REGULATION_TABLE,
+                    f"{name}: death-multiple band ages must satisfy "
+                    "0 < death_multiple_age_2 <= death_multiple_age_3",
+                )
             )
         share = row["policyholder_share"]
         if abs(row["shareholder_fraction"] - (1 - share) / share) > FRACTION_TOLERANCE:
             messages.append(
-                f"{name}: shareholder_fraction must equal "
-                "(1 - policyholder_share) / policyholder_share"
+                table_fault(
+                    REGULATION_TABLE,
+                    f"{name}: shareholder_fraction must equal "
+                    "(1 - policyholder_share) / policyholder_share",
+                )
             )
         if gsv_years < row["gsv_prescribed_years"]:
             messages.append(
-                f"{GSV_SCALES_TABLE}: the scale must hold at least gsv_prescribed_years "
-                f"policy years (regime {row['key']})"
+                table_fault(
+                    GSV_SCALES_TABLE,
+                    f"{GSV_SCALES_TABLE}: the scale must hold at least gsv_prescribed_years "
+                    f"policy years (regime {row['key']})",
+                )
             )
     return messages
 
@@ -608,23 +667,40 @@ def _close(actual: pl.Expr, expected: pl.Expr) -> pl.Expr:
 def check_policies_against_tables(
     policies: pl.DataFrame, tables: Mapping[str, Table], valuation_date: date
 ) -> list[str]:
+    return [f.message for f in policies_against_tables_findings(policies, tables, valuation_date)]
+
+
+def policies_against_tables_findings(
+    policies: pl.DataFrame, tables: Mapping[str, Table], valuation_date: date
+) -> list[Issue]:
     """Eligibility and status rules: policy rows joined to their variant and regime."""
     table = POLICY_TABLE
     frames = keyed_frames(tables)
     variants, regulation = frames[VARIANTS_TABLE], frames[REGULATION_TABLE]
     terms = policy_terms(policies, valuation_date)
-    unknown = terms.filter(~pl.col("variant").is_in(variants["key"].implode()))
-    if unknown.height:
-        return [
-            named(
-                table,
-                f"Product Variant must exist in {VARIANTS_TABLE} (exact match)",
-                unknown["Policy Number"],
-            )
-        ]
-    joined = terms.join(variants.rename({"key": "variant"}), on="variant", how="left").join(
-        regulation.drop("key"), on="regime_id", how="left"
+    r = RowRules(policies, table, Stage.BASIS, named=True)
+    lookups = tuple(
+        ("Distribution Channel", name, 1, "channel not in")
+        for name in ("lapse_rates_par", "commissions_par")
+        if name in tables
     )
+    r.faults.extend(key_faults(policies, tables, table, lookups))
+    # Validate the entry age before the formula applies the female setback.
+    if "mortality" in tables:
+        entry = terms["age"]
+        r.faults.extend(age_faults(policies, tables, ("mortality",), entry, table=table))
+    r.add(
+        ~terms["variant"].is_in(variants["key"].implode()),
+        "Product Variant",
+        "basis.unknown_key",
+        f"Product Variant must exist in {VARIANTS_TABLE} (exact match)",
+    )
+    if r.faults:
+        return r.faults
+    r.stage = Stage.BASIS + 1
+    joined = terms.join(
+        variants.rename({"key": "variant"}), on="variant", how="left", maintain_order="left"
+    ).join(regulation.drop("key"), on="regime_id", how="left", maintain_order="left")
     modal = pl.lit(0.0)
     minimum = pl.lit(0.0)
     for frequency, mode in MODES.items():
@@ -651,38 +727,54 @@ def check_policies_against_tables(
     )
     rules = (
         (
+            "Age at Policy Start",
+            "fields.eligibility",
             "Age at Policy Start must lie within the variant's entry ages "
             "(min_entry_age to max_entry_age)",
             (pl.col("age") < pl.col("min_entry_age")) | (pl.col("age") > pl.col("max_entry_age")),
         ),
         (
+            "Age at Policy Start",
+            "fields.eligibility",
             "Age at Policy Start plus Policy Term (Years) must not exceed the variant's "
             "max_maturity_age",
             pl.col("age") + pl.col("term") > pl.col("max_maturity_age"),
         ),
         (
+            "Policy Term (Years)",
+            "fields.eligibility",
             "Policy Term (Years) must lie within the variant's terms (min_term to max_term)",
             (pl.col("term") < pl.col("min_term")) | (pl.col("term") > pl.col("max_term")),
         ),
         (
+            "Premium Payment Term (Years)",
+            "fields.eligibility",
             "Premium Payment Term (Years) must equal the term or a limited term the variant "
             "offers below it",
             ~((pl.col("ppt") == pl.col("term")) | (limited & (pl.col("ppt") < pl.col("term")))),
         ),
         (
+            "Sum Assured",
+            "fields.eligibility",
             "Sum Assured must be at least the variant's min_sum_assured",
             pl.col("sum_assured") < pl.col("min_sum_assured"),
         ),
         (
+            "Annualised Premium",
+            "fields.eligibility",
             "Annualised Premium must be at least the variant's minimum for the premium mode",
             pl.col("premium") < minimum,
         ),
         (
+            "Premiums Paid To Date",
+            "fields.premiums_paid",
             "Premiums Paid To Date must equal Instalments Paid x instalment "
             "(Annualised Premium x modal factor / Premium Frequency)",
             ~_close(pl.col("paid"), pl.col("instalments") * instalment),
         ),
         (
+            "Instalments Paid",
+            "fields.premiums_paid",
             "Instalments Paid must equal the instalments due to date for Policy Status 0 "
             "and 2, and be fewer for Policy Status 1",
             pl.when(paid_up)
@@ -690,11 +782,15 @@ def check_policies_against_tables(
             .otherwise(pl.col("instalments") != due),
         ),
         (
+            "Instalments Paid",
+            "fields.paid_up",
             "a paid-up policy (Policy Status 1) must have paid the regime's paid_up_years "
             "of premiums",
             paid_up & (pl.col("instalments") < pl.col("paid_up_years") * pl.col("frequency")),
         ),
         (
+            "Paid Up Sum Assured",
+            "fields.paid_up",
             "Paid Up Sum Assured must equal Sum Assured x Instalments Paid / instalments "
             "payable for Policy Status 1 and be 0 otherwise",
             pl.when(paid_up)
@@ -707,21 +803,26 @@ def check_policies_against_tables(
             .otherwise(pl.col("paid_up_sum_assured") != 0),
         ),
         (
+            "Revival Date",
+            "fields.dates",
             "a revived policy (Policy Status 2) must be revived within the regime's "
             "revival_years of its Status Date",
             revived & (pl.col("revival_date") > revival_limit),
         ),
         (
+            "Vested Reversionary Bonus",
+            "fields.state",
             "a policy at duration 0 carries no Vested Reversionary Bonus or Opening Asset Share",
-            (pl.col("duration") == 0) & ((pl.col("vested") != 0) | (pl.col("asset_share") != 0)),
+            (pl.col("duration") == 0) & (pl.col("vested") != 0),
+        ),
+        (
+            "Opening Asset Share",
+            "fields.state",
+            "a policy at duration 0 carries no Vested Reversionary Bonus or Opening Asset Share",
+            (pl.col("duration") == 0) & (pl.col("asset_share") != 0),
         ),
     )
-    failing = joined.select(
-        pl.col("Policy Number"), *(rule.alias(str(i)) for i, (_, rule) in enumerate(rules))
-    )
-    messages = []
-    for i, (text, _) in enumerate(rules):
-        numbers = failing.filter(pl.col(str(i)))["Policy Number"]
-        if numbers.len():
-            messages.append(named(table, text, numbers))
-    return messages
+    failing = joined.select(rule.alias(str(i)) for i, (_, _, _, rule) in enumerate(rules))
+    for i, (column, code, text, _) in enumerate(rules):
+        r.add(failing[str(i)], column, code, text)
+    return r.faults

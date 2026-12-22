@@ -8,10 +8,14 @@ import numpy.typing as npt
 import polars as pl
 
 from avk.assumptions.context import AssumptionContext
-from avk.inputs.policies import dates, numeric
-from avk.inputs.validation import Issue, MaturityRule, PolicyValidator
+from avk.inputs.policies import numeric
+from avk.inputs.validation import Issue, MaturityRule, PolicyValidator, Stage, row_finding
 from avk.model.lang import Binding, Product
+from avk.products.authoring import DUPLICATE_ID, ROW_COUNT, PolicyChecks, blank_text
+from avk.products.authoring import GROUPED as GROUPED
+from avk.products.authoring import ambiguous as ambiguous
 from avk.products.term.bindings import SEX
+from avk.runtime.errors import Occurrence
 
 REQUIRED = (
     "Policy Number",
@@ -45,177 +49,166 @@ FREQUENCIES = (1, 2, 3, 4, 6, 12)
 # The demo writes 1 and a blank is accepted. Any other code needs a model-owner decision.
 STATUS_COLUMNS = ("Policy_Status", "Policy Status")
 STATUSES = (1.0,)
-# Comma thousands groups only. "1,200.50" is unambiguous; "1,5" or "12,00" may be decimals.
-GROUPED = r"^\s*[+-]?\d{1,3}(,\d{3})+(\.\d*)?\s*$"
 TERMS = ("Policy Term (Years)", "Premium Payment Term")
-
-
-def rows(mask: pl.Series) -> str:
-    """Affected row count and the first data row (from 1), never the values themselves."""
-    return f"{mask.sum()} row(s), first at data row {int(mask.arg_max() or 0) + 1}"
-
-
-def ambiguous(frame: pl.DataFrame, column: str) -> pl.Series | None:
-    """Text values whose commas are not thousands groups; None for a numeric column."""
-    if frame.schema[column] != pl.String:
-        return None
-    text = frame[column]
-    return (text.str.contains(",", literal=True) & ~text.str.contains(GROUPED)).fill_null(False)
+AGE = "Age at Policy Start"
 
 
 class TermPolicyValidator(PolicyValidator):
     maturity_rule = MaturityRule("Policy Start Date", "Policy Term (Years)")
 
-    def __init__(self, code: str) -> None:
+    def __init__(self, code: str, *, premium_column: str = "Premium Amount") -> None:
         self.prefix = f"[{code}] policy data"
+        self.premium_column = premium_column
+
+    def duplicate_template(self) -> str:
+        return f"{self.prefix}: {DUPLICATE_ID.format(column=self.identifier)}"
 
     def validate(self, frame: pl.DataFrame) -> list[Issue]:
-        prefix = self.prefix
-        if frame.is_empty():
-            return [Issue("error", f"{prefix} has no policies")]
-        missing = sorted(set(REQUIRED) - set(frame.columns))
-        if missing:
-            return [Issue("error", f"{prefix}: missing required column(s): {missing}")]
-        issues = []
-        if frame["Policy Number"].is_duplicated().any():
-            issues.append(
-                Issue("error", f"{prefix}: duplicate value(s) in identifier column 'Policy Number'")
-            )
-        if frame["Policy Number"].is_null().any():
-            issues.append(Issue("error", f"{prefix}: missing identifier in 'Policy Number'"))
+        checks = PolicyChecks(self.prefix)
+        required = tuple(
+            self.premium_column if name == "Premium Amount" else name for name in REQUIRED
+        )
+        if not checks.required(frame, required):
+            return checks.issues
+        checks.identifiers(frame, self.identifier)
         numeric_columns = (
             "Sum Assured",
-            "Premium Amount",
-            "Age at Policy Start",
-            "Policy Term (Years)",
-            "Premium Payment Term",
+            self.premium_column,
+            AGE,
+            *TERMS,
             "Premium Frequency",
             "Distribution Channel",
         )
         converted = frame.select(numeric(column) for column in numeric_columns)
-        valid = set()
+        readable = {}
         for column in numeric_columns:
             series = converted[column]
-            grouping = ambiguous(frame, column)
+            valid = checks.numeric_format(
+                frame,
+                column,
+                series,
+                f"column '{column}' has non-numeric value(s) or non-finite value(s)",
+            )
             fractional = series != series.floor()
-            if grouping is not None and grouping.any():
-                # Checked before the comma-stripping conversion, which reads "1,5" as 15.
-                issues.append(
-                    Issue(
-                        "error",
-                        f"{prefix}: column '{column}' has ambiguous digit grouping; "
-                        f"{rows(grouping)}. Write numbers without separators or with comma "
-                        "thousands groups such as 1,200.50",
-                    )
+            if column in TERMS or column == AGE:
+                is_term = column in TERMS
+                negative = series <= 0 if is_term else series < 0
+                domain = "whole years above 0" if is_term else "whole years at or above 0"
+                sign = "non-positive" if is_term else "negative"
+                action = (
+                    "Supply the term as a positive whole number of years"
+                    if is_term
+                    else "Supply the age in completed years at the policy start"
                 )
-            elif series.is_null().any() or (~series.is_finite()).any():
-                issues.append(
-                    Issue(
-                        "error",
-                        f"{prefix}: column '{column}' has non-numeric value(s) "
-                        "or non-finite value(s)",
-                    )
+                checks.rows(
+                    "error",
+                    "value.out_of_range",
+                    f"column '{column}' has {sign} value(s)",
+                    frame,
+                    valid & negative,
+                    column=column,
+                    accepted=domain if is_term else "numbers at or above 0",
+                    action=action,
                 )
-            elif column in TERMS:
-                if (series <= 0).any():
-                    issues.append(
-                        Issue("error", f"{prefix}: column '{column}' has non-positive value(s)")
-                    )
-                elif fractional.any():
-                    # Terms count whole policy years. Preparation must not shorten 2.75 to 2,
-                    # and a fractional policy term would never reach its maturity month.
-                    issues.append(
-                        Issue(
-                            "error",
-                            f"{prefix}: column '{column}' must be a whole number of years; "
-                            f"{fractional.sum()} row(s) are not, first at data row "
-                            f"{int(fractional.arg_max() or 0) + 1}",
-                        )
-                    )
-                else:
-                    valid.add(column)
+                remedy = "" if is_term else f". {action}"
+                checks.rows(
+                    "error",
+                    "value.not_whole",
+                    f"column '{column}' must be a whole number of years; "
+                    f"{{count}} row(s) are not, first at data row {{row}}{remedy}",
+                    frame,
+                    valid & ~negative & fractional,
+                    column=column,
+                    accepted=domain,
+                    action=action,
+                )
+                valid = valid & ~negative & ~fractional
             elif column == "Premium Frequency":
-                wrong = ~series.is_in([float(f) for f in FREQUENCIES])
-                if wrong.any():
-                    issues.append(
-                        Issue(
-                            "error",
-                            f"{prefix}: column '{column}' must be one of {list(FREQUENCIES)} "
-                            f"instalments a year; {rows(wrong)}. A single premium is one annual "
-                            "instalment: Premium Frequency 1 and Premium Payment Term 1",
-                        )
-                    )
+                checks.rows(
+                    "error",
+                    "value.not_accepted",
+                    f"column '{column}' must be one of {list(FREQUENCIES)} instalments a year; "
+                    f"{ROW_COUNT}. A single premium is one annual instalment: Premium Frequency "
+                    "1 and Premium Payment Term 1",
+                    frame,
+                    valid & ~series.is_in(list(FREQUENCIES)),
+                    column=column,
+                    accepted="1, 2, 3, 4, 6 or 12 instalments a year",
+                    action="Use a permitted frequency, with frequency and payment term 1 "
+                    "for a single premium",
+                )
             elif column == "Distribution Channel":
-                if fractional.any():
-                    issues.append(
-                        Issue(
-                            "error",
-                            f"{prefix}: column '{column}' must be a whole number; "
-                            f"{rows(fractional)}",
-                        )
-                    )
-            elif (series < 0).any():
-                issues.append(Issue("error", f"{prefix}: column '{column}' has negative value(s)"))
-            elif column == "Age at Policy Start" and fractional.any():
-                # Preparation reads the entry age as completed years; 31.9 would become 31.
-                issues.append(
-                    Issue(
-                        "error",
-                        f"{prefix}: column '{column}' must be a whole number of years; "
-                        f"{fractional.sum()} row(s) are not, first at data row "
-                        f"{int(fractional.arg_max() or 0) + 1}. Supply the age in completed "
-                        "years at the policy start",
-                    )
+                checks.rows(
+                    "error",
+                    "value.not_whole",
+                    f"column '{column}' must be a whole number; {ROW_COUNT}",
+                    frame,
+                    valid & fractional,
+                    column=column,
+                    accepted="whole numbers",
+                    action="Supply a whole-number distribution channel code",
                 )
-        if valid == set(TERMS):
-            late = converted["Premium Payment Term"] > converted["Policy Term (Years)"]
-            if late.any():
-                issues.append(
-                    Issue(
-                        "error",
-                        f"{prefix}: 'Premium Payment Term' exceeds 'Policy Term (Years)'; "
-                        f"{rows(late)}. A premium cannot fall due after the cover ends; "
-                        "correct either term",
-                    )
+            else:
+                checks.rows(
+                    "error",
+                    "value.out_of_range",
+                    f"column '{column}' has negative value(s)",
+                    frame,
+                    valid & (series < 0),
+                    column=column,
+                    accepted="numbers at or above 0",
+                    action="Supply a nonnegative amount",
                 )
+            readable[column] = valid
+
+        term, payment = TERMS
+        late = readable[payment] & readable[term] & (converted[payment] > converted[term])
+        checks.rows(
+            "error",
+            "fields.payment_term",
+            f"'{payment}' exceeds '{term}'; {ROW_COUNT}. A premium cannot fall due after "
+            "the cover ends; correct either term",
+            frame,
+            late,
+            column=payment,
+            accepted="whole years at or below the policy term",
+            action="Correct either term so premiums end by the end of cover",
+        )
         status = next((c for c in STATUS_COLUMNS if c in frame.columns), None)
         if status is not None:
-            # A blank is an empty cell, an empty quoted text or spaces.
-            blank = frame[status].cast(pl.String).str.strip_chars().replace("", None).is_null()
             code = frame.select(numeric(status)).to_series()
-            wrong = ~blank & ~code.is_in(list(STATUSES)).fill_null(False)
-            if wrong.any():
-                issues.append(
-                    Issue(
-                        "error",
-                        f"{prefix}: unrecognised {status.replace('_', ' ')} value(s); "
-                        f"{rows(wrong)}. The template projects every policy as in force and "
-                        "premium-paying, so Policy Status must be 1 or blank. Remove lapsed, "
-                        "paid-up, claim and other policies from the extract, or ask the model "
-                        "owner to define their treatment",
-                    )
-                )
-        if (
-            frame.select(dates("Policy Start Date", frame.schema["Policy Start Date"]))
-            .to_series()
-            .is_null()
-            .any()
-        ):
-            issues.append(
-                Issue(
-                    "error", f"{prefix}: date column 'Policy Start Date' has unparseable value(s)"
-                )
+            wrong = ~code.is_in(list(STATUSES)).fill_null(False)
+            grouping = ambiguous(frame, status)
+            if grouping is not None:
+                wrong = wrong | grouping
+            checks.rows(
+                "error",
+                "value.not_accepted",
+                f"unrecognised {status.replace('_', ' ')} value(s); {ROW_COUNT}. The template "
+                "projects every policy as in force and premium-paying, so Policy Status must "
+                "be 1 or blank. Remove lapsed, paid-up, claim and other policies from the "
+                "extract, or ask the model owner to define their treatment",
+                frame,
+                ~blank_text(frame[status]) & wrong,
+                column=status,
+                accepted="1 or blank",
+                action="Use 1 or blank for active policies, and remove policies in other statuses",
             )
-        for column, allowed in (("Gender", GENDERS), ("Smoking Status", SMOKING)):
-            if frame[column].is_null().any() or (~frame[column].is_in(allowed)).any():
-                issues.append(
-                    Issue("error", f"{prefix}: unrecognised {column} value(s); expected {allowed}")
-                )
-        if (converted["Premium Amount"] == 0).any():
-            issues.append(
-                Issue("warning", f"{prefix}: column 'Premium Amount' has row(s) with zero premium")
-            )
-        return issues
+        checks.dates(frame, "Policy Start Date")
+        checks.labels(frame, "Gender", GENDERS)
+        checks.labels(frame, "Smoking Status", SMOKING)
+        premium = self.premium_column
+        checks.rows(
+            "warning",
+            "value.zero",
+            f"column '{premium}' has row(s) with zero premium",
+            frame,
+            readable[premium] & (converted[premium] == 0),
+            column=premium,
+            accepted="a nonnegative premium",
+            action="Confirm or correct the zero premium",
+        )
+        return checks.issues
 
 
 Parameters = Mapping[str, float | npt.NDArray[np.float64]]
@@ -300,11 +293,22 @@ def decrement_domain(
     for basis, context in contexts.items():
         name, mad = basis_margin(definition, "mad_mortality", basis, context.params)
         if not math.isfinite(mad) or 1 + mad < 0:
+            # Show a table probability after the failed margin check.
+            reference = float(context.tables["mortality"].table.values.max())
+            observed = reference * (1 + mad)
             issues.append(
                 Issue(
                     "error",
                     f"{code}: {basis} mortality probability is below 0 after margins "
                     f"(1 + {name} {mad:.6g} = {1 + mad:.6g}). Use a margin of at least -1",
+                    "decrement.below_zero",
+                    table="mortality",
+                    accepted="between 0 and 1",
+                    action="Use a mortality margin of at least -1",
+                    count=1,
+                    total=1,
+                    sample=(Occurrence(observed=str(observed)),),
+                    stage=Stage.BASIS,
                 )
             )
         table = context.tables[LAPSE_TABLE].table
@@ -326,9 +330,9 @@ def decrement_domain(
         lower = np.maximum(0.0, rate - shocks[:, 2])
         shocked = np.minimum(np.maximum((rate + shocks[:, 0]) * shocks[:, 1], lower), 1.0)
         final = shocked * (1 + mad)
-        for kind, bad, label in (
-            ("exceeds 1", ~(final <= 1.0), "largest"),
-            ("is below 0", ~(final >= 0.0), "smallest"),
+        for kind, bad, label, rule in (
+            ("exceeds 1", ~(final <= 1.0), "largest", "decrement.above_one"),
+            ("is below 0", ~(final >= 0.0), "smallest", "decrement.below_zero"),
         ):
             if not bad.any():
                 continue
@@ -354,6 +358,15 @@ def decrement_domain(
                     "Final "
                     "probabilities are not capped: change the table rate, the margin or the "
                     "shock so that every reachable probability lies within [0, 1]",
+                    rule,
+                    table=LAPSE_TABLE,
+                    accepted="between 0 and 1",
+                    action="Change the table rate, margin or shock to keep probabilities "
+                    "between 0 and 1",
+                    count=int(bad.sum()),
+                    total=final.size,
+                    sample=(Occurrence(observed=str(float(final[cell, column]))),),
+                    stage=Stage.BASIS,
                 )
             )
     return issues
@@ -373,14 +386,22 @@ def runoff(code: str, points: pl.DataFrame, months: int) -> list[Issue]:
     latest = maturity.max()
     assert isinstance(latest, int)
     years = math.ceil((latest + 1) / 12)
+    action = f"Set Projection_Term to at least {years} years for the full runoff"
     return [
-        Issue(
+        row_finding(
             "warning",
+            "horizon.truncated",
             f"{code}: truncated projection: Projection_Term {months // 12} years ends before "
-            f"the maturity of {short.sum()} of {points.height} policies (first at data row "
-            f"{int(short.arg_max() or 0) + 1}). Cashflows after projection step {months - 1} "
+            f"the maturity of {{count}} of {{total}} policies (first at data row {{row}}). "
+            f"Cashflows after projection step {months - 1} "
             "are excluded, so reserves and present values are a research projection, not a "
-            f"complete reserve. Set Projection_Term to at least {years} years for the full "
-            "runoff",
+            f"complete reserve. {action}",
+            points.with_columns(pl.col("Policy_Term").alias(TERMS[0])),
+            short,
+            column=TERMS[0],
+            accepted="a policy term that ends within the projection",
+            action=action,
+            stage=Stage.HORIZON,
+            identifier="Policy_Number",
         )
     ]

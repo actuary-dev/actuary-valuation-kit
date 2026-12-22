@@ -53,18 +53,20 @@ Each row is one policy. Every column is required.
 
 | Column | Type and rule |
 |---|---|
-| Policy Number | Text, unique. |
+| Policy Number | Nonblank text, unique. |
 | Policy Start Date | Date. The policy must not have matured before the valuation date. |
 | Policy Term (Years) | Whole number, positive. |
 | Premium Payment Term | Whole number, positive, at most the policy term. It is a key of `surrender_values_nonpar_savings`. |
-| Age at Policy Start | Integer, nonnegative. |
+| Age at Policy Start | Whole years, nonnegative. Entry and attained ages must be at or above the first age of `mortality`. |
 | Gender | `M`, `F`, `Male` or `Female`. |
 | Distribution Channel | Integer. It is a key of `surrender_rates_nonpar_savings` and `commissions_nonpar_savings`. |
 | Premium Amount | Annual premium before the modal factor, nonnegative. |
-| Premium Frequency | 1, 2, 4 or 12 instalments a year. It is a key of `premium_frequency_factors`. |
+| Premium Frequency | 1, 2, 3, 4, 6 or 12 instalments a year. The number must be a key of `premium_frequency_factors`. |
 | Maturity Sum Assured | Guaranteed maturity benefit, nonnegative. A zero value produces a warning. |
 | Death Sum Assured | Guaranteed death sum assured, nonnegative. |
 | Premiums Paid to Date | The opening account, nonnegative. It may not exceed the instalments scheduled to the valuation date, and is 0 for a policy issued after it. |
+| Product Code or Product_Code | Optional. Use `NONPAR_SAVINGS` when present. |
+| Policy Status or Policy_Status | Optional and ignored. A value other than 1 or blank warns because every row is projected as in force. |
 
 Durations follow the family-wide convention: the valuation month counts. A policy issued in
 the valuation month is in policy month 1 at the valuation date. Projection month `t` is
@@ -258,22 +260,23 @@ Each row is one policy. Every column is required.
 
 | Column | Type and rule |
 |---|---|
-| Policy Number | Text, unique. |
+| Policy Number | Nonblank text, unique. |
 | Policy Start Date | Date. |
-| Age at Policy Start | Integer, nonnegative, at least the first age of `annuitant_mortality`. |
+| Age at Policy Start | Whole years, nonnegative. Entry and attained ages must be at or above the first age of `annuitant_mortality`. |
 | Gender | `M`, `F`, `Male` or `Female`. |
 | Distribution Channel | Integer. It is a key of the surrender rate, surrender charge and commission tables. |
 | Deferral Period (Years) | Whole number, positive. The vesting month is policy month 12 × deferral years. The age at vesting (entry age plus deferral years) must be an age of `annuity_factors_deferred_annuity` and below the terminal age. |
 | Premium Amount | Annual premium before the modal factor, nonnegative. |
-| Premium Frequency | 1, 2, 4 or 12 instalments a year. It is a key of `premium_frequency_factors`. |
+| Premium Frequency | 1, 2, 3, 4, 6 or 12 instalments a year. The number must be a key of `premium_frequency_factors`. |
 | Premium Payment Term | Whole number of years, nonnegative, at most the deferral period. |
-| Guaranteed Crediting Rate | Annual rate credited to the account in deferral, above -1. |
+| Guaranteed Crediting Rate | Annual rate credited to the account in deferral as a fraction, above -1. A rate of 0.25 or more warns. |
 | Account Value | The account at the valuation date, nonnegative. It is read for a policy in deferral. For a policy in payment it is ignored, with a warning when nonzero. |
 | Premiums Paid to Date | Nonnegative: the death benefit's guaranteed minimum. For a policy in deferral it may not exceed the instalments scheduled to the valuation date, and it is 0 for a policy issued after it. |
 | Guarantee Period (Months) | Whole number, nonnegative. It is a key of `annuity_factors_deferred_annuity`. The first payments after vesting, up to this many, are paid whether or not the annuitant lives. |
 | Payment Timing | `Advance` (start of the month) or `Arrears` (end of the month). |
 | Policy Status | `Deferred`, `In Payment` or `Guarantee Only` (the annuitant has died and guaranteed payments remain). |
 | Monthly Income | The income in payment, at most two decimals. It must be positive for a policy in payment. For a policy in deferral it is ignored, with a warning when nonzero: vesting sets the income. |
+| Product Code or Product_Code | Optional. Use `DEFERRED_ANNUITY` when present. |
 
 Durations follow the family-wide convention: the valuation month counts. These state rules
 are checked before projection:

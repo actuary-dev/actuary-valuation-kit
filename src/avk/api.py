@@ -1,6 +1,6 @@
 """Public library entry points; may use orchestration and runtime, never the UI."""
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import date, datetime
 from importlib.metadata import version as distribution_version
 from pathlib import Path
@@ -10,6 +10,7 @@ import polars as pl
 
 from avk.demo.generate import PRODUCTS as DEMO_PRODUCTS
 from avk.demo.generate import generate as _generate_demo
+from avk.inputs.rules import RULES
 from avk.products.participating.scenario_report import par_supportability as par_supportability
 from avk.replication import Replica as Replica
 from avk.replication import VerifyReport as VerifyReport
@@ -19,7 +20,9 @@ from avk.runs import jobs as _jobs
 from avk.runs import scenario_statistics as _scenario_statistics
 from avk.runs.check import Check as Check
 from avk.runs.check import CheckReport as CheckReport
+from avk.runs.check import Diagnosis as Diagnosis
 from avk.runs.check import check as check
+from avk.runs.check import diagnose as diagnose
 from avk.runs.check import preflight as preflight
 from avk.runs.compile import KernelInfo as KernelInfo
 from avk.runs.compile import compile_products
@@ -79,9 +82,11 @@ from avk.runs.workbench import describe_run as describe_run
 from avk.runs.workbench import read_input as read_input
 from avk.runtime.errors import AvkError as AvkError
 from avk.runtime.errors import ConfigError as ConfigError
+from avk.runtime.errors import Finding as Finding
 from avk.runtime.errors import FormulaError as FormulaError
 from avk.runtime.errors import InputError as InputError
 from avk.runtime.errors import KernelError as KernelError
+from avk.runtime.errors import Occurrence as Occurrence
 from avk.runtime.errors import OutputError as OutputError
 
 summarize_scenarios = _scenario_statistics.summarize
@@ -515,3 +520,8 @@ def combine_job(
     is missing, lost, conflicting or from an unqualified mixed environment; `qualification`
     names a record accepting mixed environments."""
     return _jobs.combine(job_id, store=store, qualification=qualification, progress=progress)
+
+
+def finding_rules() -> Mapping[str, str]:
+    """The stable diagnostic codes and their meanings."""
+    return RULES

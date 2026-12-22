@@ -108,22 +108,23 @@ Each row is one policy. Every column is required.
 
 | Column | Type and rule |
 |---|---|
-| Policy Number | Text, unique. |
+| Policy Number | Nonblank text, unique. |
 | Policy Start Date | Date. The policy must not have matured before the valuation date. |
 | Policy Term (Years) | Whole number, positive. The projection must reach the maturity month. |
 | Premium Payment Term | Whole number of years of planned premiums, at most the policy term. |
-| Age at Policy Start | Integer, nonnegative, within `mortality` and `coi_rates_universal_life`. |
+| Age at Policy Start | Whole years, nonnegative. Entry and attained ages must be at or above the first age of `mortality` and `coi_rates_universal_life`. |
 | Gender | `M`, `F`, `Male` or `Female`. |
 | Distribution Channel | Integer key of the surrender rate, surrender charge and commission tables. |
 | Face Amount | Positive. |
 | Death Benefit Option | `Level` or `Increasing`. |
 | Planned Premium | The planned annual premium, nonnegative (0: no premium). |
-| Premium Frequency | 1, 2, 4 or 12, a key of `premium_frequency_factors`. |
+| Premium Frequency | 1, 2, 3, 4, 6 or 12 instalments a year. The number must be a key of `premium_frequency_factors`. |
 | Premium Pattern | Integer key of `premium_patterns_universal_life`. |
 | Account Value | The account at the valuation date, nonnegative; 0 for a policy not yet issued. |
 | Minimum Credited Rate | The contractual floor as an annual fraction, above -0.5 and below 0.25. |
 | Grace Months Elapsed | Whole number of consecutive months in grace at the valuation date, below `grace_period_months`. Above 0 needs an Account Value of 0; 0 for a policy not yet issued. |
-| Product Code | Optional; `UNIVERSAL_LIFE` when present. |
+| Product Code or Product_Code | Optional. Use `UNIVERSAL_LIFE` when present. |
+| Policy Status or Policy_Status | Optional and ignored. A value other than 1 or blank warns because every row is projected as in force. |
 
 The opening account and grace state are the in-force state: the projection never re-derives
 them.

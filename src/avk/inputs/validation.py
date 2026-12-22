@@ -9,17 +9,81 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import date
-from typing import ClassVar, Literal
+from enum import IntEnum
+from typing import ClassVar
 
 import polars as pl
 
 from avk.inputs.policies import dates, numeric
+from avk.runtime.errors import SAMPLE_LIMIT, Finding, Occurrence, Severity
+
+# A rule's result. `Issue("error", message)` remains valid; rules supply the other fields.
+Issue = Finding
 
 
-@dataclass(frozen=True)
-class Issue:
-    severity: Literal["error", "warning"]
-    message: str
+class Stage(IntEnum):
+    """When a rule runs. A rule of a later stage assumes that every earlier stage passed on the
+    whole book, so a streamed book reports only the first stage that has errors."""
+
+    STRUCTURE = 0  # the table has rows and every required column
+    BLANK = 1  # no required value is missing
+    FORMAT = 2  # numbers and dates can be read
+    ROW = 3  # each value lies in its accepted domain
+    CROSS = 4  # fields of one row agree
+    DATED = 5  # rows agree with the valuation date
+    BOOK = 6  # invariants of the whole book
+    COMPANION = 7  # companion rows agree with their policies
+    BASIS = 8  # rows agree with the run's assumption tables
+    HORIZON = 9  # the projection reaches the end of every policy
+
+
+def row_finding(
+    severity: Severity,
+    code: str,
+    template: str,
+    frame: pl.DataFrame,
+    mask: pl.Series,
+    *,
+    table: str | None = None,
+    column: str | None = None,
+    accepted: str | None = None,
+    action: str | None = None,
+    stage: int = Stage.ROW,
+    identifier: str = "Policy Number",
+    product: str | None = None,
+) -> Finding:
+    """The finding of one rule over raw policy rows: `mask` is True where a row fails it. Rows
+    count from 1 within `frame`; the run gate shifts them to the row of the source."""
+    places = mask.fill_null(False).arg_true()
+    shown = places.head(SAMPLE_LIMIT).to_list()
+
+    def text(name: str | None) -> list[str | None]:
+        if name is None or name not in frame.columns:
+            return [None] * len(shown)
+        cells = frame[name].gather(shown)
+        written = cells.cast(pl.String, strict=False)
+        if cells.dtype.is_float():
+            # A CSV table reads -1 as a number, whose text would be -1.0.
+            written = written.str.strip_suffix(".0")
+        return ["" if value is None else value for value in written]
+
+    return Finding(
+        severity,
+        code=code,
+        template=template,
+        table=table,
+        column=column,
+        accepted=accepted,
+        action=action,
+        count=places.len(),
+        total=frame.height,
+        sample=tuple(
+            Occurrence(row + 1, policy, value)
+            for row, policy, value in zip(shown, text(identifier), text(column), strict=True)
+        ),
+        product=product,
+        stage=stage,
+    )
 
 
 class BookRule(ABC):
@@ -82,10 +146,19 @@ class SingleValueRule(BookRule):
         return [
             Issue(
                 "error",
-                f"{self.table}: a run holds a single {self.column}; {self.differing} of "
-                f"{self.rows} row(s) differ from the {self.column} of data row 1, first at "
-                f"data row {self.first_differing}; the book holds {distinct} distinct values. "
+                code="book.mixed_value",
+                template=f"{self.table}: a run holds a single {self.column}; {{count}} of "
+                f"{{total}} row(s) differ from the {self.column} of data row 1, first at "
+                f"data row {{row}}; the book holds {distinct} distinct values. "
                 f"{self.remedy}",
+                table=self.table,
+                column=self.column,
+                accepted=f"one {self.column} for the whole book",
+                action=self.remedy,
+                count=self.differing,
+                total=self.rows,
+                sample=(Occurrence(self.first_differing),),
+                stage=Stage.BOOK,
             )
         ]
 
@@ -133,6 +206,11 @@ class MaturityRule:
 class PolicyValidator(ABC):
     """Checks raw policy rows before preparation; never raises for a data problem."""
 
+    # The raw column naming each policy; its text is the policy number of the run.
+    identifier: ClassVar[str] = "Policy Number"
+    # Text date columns read day first, which the run gate checks over the whole book.
+    day_first_dates: ClassVar[tuple[str, ...]] = ("Policy Start Date",)
+
     @property
     @abstractmethod
     def maturity_rule(self) -> MaturityRule:
@@ -140,6 +218,11 @@ class PolicyValidator(ABC):
 
     @abstractmethod
     def validate(self, frame: pl.DataFrame) -> list[Issue]: ...
+
+    def duplicate_template(self) -> str | None:
+        """The message for a repeated policy number, which the run gate finds over the whole
+        book; None leaves a book read as one frame to `validate`."""
+        return None
 
     def book_rules(self) -> tuple[BookRule, ...]:
         """Fresh book-wide rules for one run; none unless the product declares them."""
@@ -149,11 +232,22 @@ class PolicyValidator(ABC):
         """Row rules, then (for a whole book, not a `batch_scope` batch) the book rules."""
         issues = self.validate(frame)
         if not any(issue.severity == "error" for issue in issues):
-            expired = frame.filter(self.maturity_rule.expired(frame, valuation_date))
-            if expired.height:
+            maturity = self.maturity_rule
+            expired = frame.select(maturity.expired(frame, valuation_date)).to_series()
+            if expired.any():
                 issues.append(
-                    Issue(
-                        "error", f"{expired.height} policy row(s) matured before the valuation date"
+                    row_finding(
+                        "error",
+                        "policy.matured",
+                        "{count} policy row(s) matured before the valuation date",
+                        frame,
+                        expired,
+                        column=maturity.term_column,
+                        accepted=f"a maturity date on or after {valuation_date.isoformat()}",
+                        action="Remove matured policies from the extract, or correct the start "
+                        "date, the term or the valuation date",
+                        stage=Stage.DATED,
+                        identifier=self.identifier,
                     )
                 )
         if not _BATCH.get() and not any(issue.severity == "error" for issue in issues):
