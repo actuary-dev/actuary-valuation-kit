@@ -3,10 +3,11 @@ import {
   MessageSquareText, Moon, Network, ShieldCheck, SlidersHorizontal, Sun, UserRound, ClipboardCheck,
   UserCheck,
 } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { ApiProvider, useConnection } from "@/api/provider";
+import { ApiProvider, sampleData, useConnection } from "@/api/provider";
 import type { Identity, Role } from "@/api/types";
-import { Button, Chip, Drawer, ErrorMessage, Field, Select, Waiting, preserveFocus } from "@/components/ui";
+import { Button, Chip, Drawer, ErrorMessage, Field, Select, preserveFocus } from "@/components/ui";
 import { titleCase } from "@/lib/format";
 import { href, useRoute, type Page } from "@/route";
 import { usePreferences } from "@/state";
@@ -75,7 +76,8 @@ function IdentityForm({ current, onSave }: { current: Identity; onSave: (value: 
 
 export function App() {
   const { page, id } = useRoute();
-  const { identity, setIdentity, theme, setTheme } = usePreferences();
+  const { identity, setIdentity, signOut, revision, theme, setTheme } = usePreferences();
+  const cache = useQueryClient();
   const connection = useConnection();
   const [roleOpen, setRoleOpen] = useState(false);
   const active = nav.flatMap((group) => [...group.items]).find((item) => item.id === page) ?? nav[0].items[0];
@@ -92,11 +94,12 @@ export function App() {
     }}>Skip to content</a>
     <div className="sidebar-rail"><Sidebar page={page} /></div>
     <div className="app-main">
-      <header className="topbar">
+      <header className="app-header">
+        <div className="topbar">
         <div className="breadcrumb"><span>Agent Console</span><span aria-hidden="true">/</span><strong>{active.label}</strong></div>
         <div className="topbar-actions">
-          {connection.data && <Chip tone={connection.data.mode === "demo" ? "warning" : "positive"}>
-            <span className="status-dot" />{connection.data.mode === "demo" ? "Demo data" : "Live service"}
+          {!sampleData && connection.status === "connected" && <Chip tone="positive">
+            <span className="status-dot" />Live service
           </Chip>}
           <Button tone="ghost" className="identity-button" onClick={(event) => {
             preserveFocus(event.currentTarget);
@@ -109,19 +112,43 @@ export function App() {
             {theme === "light" ? <Moon size={17} /> : <Sun size={17} />}
           </Button>}
         </div>
+        </div>
+        {sampleData && <div className="connection-banner sample-banner" role="status">
+          <strong>Sample data</strong> · Nothing is sent to a service.
+        </div>}
       </header>
       <main id="main" tabIndex={-1} className="app-content">
-        {connection.isPending ? <Waiting>Connecting to Agent Console…</Waiting> : connection.isError ?
-          <div className="stack"><ErrorMessage error={connection.error} />
-            <Button onClick={() => void connection.refetch()}>Retry connection</Button></div> :
-          <ApiProvider connection={connection.data}>
-            <Screen key={page} id={id} />
-          </ApiProvider>}
+        <div className="connection-status" role="status" aria-live="polite">
+          {sampleData ? null : connection.status === "connecting" ?
+              <div className="connection-banner">Connecting to the AVK service. A response can take up to 20 seconds.</div> :
+            connection.status === "connected" ? <span className="sr-only">Connected to the AVK service.</span> :
+            <div className="connection-banner">
+              <strong>{connection.status === "reconnecting" ?
+                "Reconnecting. Results may be out of date." : "Service not reachable yet."}</strong>
+              {connection.contact && <div>Last verified contact {new Date(connection.contact).toLocaleString()}.</div>}
+              <div>{connection.nextRetry ? `Next retry at ${new Date(connection.nextRetry).toLocaleTimeString()}.` :
+                "Checking the connection now."}</div>
+              {connection.status === "unreachable" && <div>From the agentic folder, start the service with <code>avk-agents serve</code>.</div>}
+              <Button onClick={connection.retry}>Retry connection</Button>
+            </div>}
+          {connection.changed && <div className="connection-banner">
+            The service switched workspaces. Earlier results and selections were cleared. Your question text was kept.
+          </div>}
+        </div>
+        <ErrorMessage error={connection.error} />
+        {connection.api && <ApiProvider connection={{ ...connection, api: connection.api }}>
+          <Screen key={JSON.stringify([page, revision, connection.workspace])} id={id} />
+        </ApiProvider>}
       </main>
     </div>
     <Drawer title="Switch identity" description="Set the user and role sent to the AVK service."
       open={roleOpen} modal onClose={() => setRoleOpen(false)}>
-      {roleOpen && <IdentityForm current={identity} onSave={(value) => { setIdentity(value); setRoleOpen(false); }} />}
+      {roleOpen && <div className="stack">
+        <IdentityForm current={identity} onSave={(value) => {
+          cache.clear(); setIdentity(value); setRoleOpen(false);
+        }} />
+        <Button onClick={() => { cache.clear(); signOut(); setRoleOpen(false); }}>Sign out of this browser</Button>
+      </div>}
     </Drawer>
   </div>;
 }

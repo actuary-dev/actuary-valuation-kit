@@ -79,7 +79,7 @@ function RunDetails({ id, run }: { id: string; run?: Run }) {
 }
 
 function CompareRuns({ runs }: { runs: Run[] }) {
-  const { api } = useApi();
+  const { api, canSend } = useApi();
   const [a, setA] = useState("");
   const [b, setB] = useState("");
   const [measure, setMeasure] = useState("");
@@ -98,7 +98,7 @@ function CompareRuns({ runs }: { runs: Run[] }) {
   });
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (a && b && active) comparison.mutate();
+    if (canSend && a && b && active) comparison.mutate();
   }
   return <Panel className="padded stack">
     <div className="section-heading"><h2>Compare two runs</h2><ArrowLeftRight size={20} /></div>
@@ -115,7 +115,7 @@ function CompareRuns({ runs }: { runs: Run[] }) {
       <Field label="Group by (optional)"><input className="input" placeholder="Product, Portfolio" value={groupBy} onChange={(event) => {
         setGroupBy(event.target.value); comparison.reset();
       }} /></Field>
-      <Button tone="primary" type="submit" disabled={!a || !b || !active || comparison.isPending}>Compare</Button>
+      <Button tone="primary" type="submit" disabled={!canSend || !a || !b || !active || comparison.isPending}>Compare</Button>
     </form>
     <ErrorMessage error={comparison.error ?? measures.error} />
     {comparison.isPending && <Waiting>Comparing runs…</Waiting>}

@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "build:showcase": "tsc -b && vite build --mode showcase",
     "typecheck": "tsc -b",
+    "check:bundle": "node scripts/check_live_bundle.mjs",
     "test": "vitest run",
     "test:browser": "playwright test",
     "test:showcase": "playwright test --config playwright.showcase.config.ts"

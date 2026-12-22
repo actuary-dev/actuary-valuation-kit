@@ -83,7 +83,7 @@ function AnswerPanel({ item, answer, evidence }: {
 }
 
 function RubricPanel({ item, onRecorded }: { item: ReviewQueueItem; onRecorded: (record: ReviewRecord) => void }) {
-  const { api, identity } = useApi();
+  const { api, identity, canSend } = useApi();
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<ReviewDraft>(emptyDraft);
   const [active, setActive] = useState<Criterion>("clarity");
@@ -172,7 +172,7 @@ function RubricPanel({ item, onRecorded }: { item: ReviewQueueItem; onRecorded: 
     {!blocked && problems.length > 0 && <ul className="review-problems" aria-live="polite">
       {problems.map((problem) => <li key={problem}>{problem}</li>)}</ul>}
     <ErrorMessage error={save.error} />
-    <Button tone="primary" disabled={!ready} onClick={() => save.mutate()}>
+    <Button tone="primary" disabled={!canSend || !ready} onClick={() => save.mutate()}>
       <CheckCircle2 size={16} />{save.isPending ? "Recording…" : "Record review"}</Button>
     <p className="muted review-keys"><Keyboard size={14} aria-hidden="true" />
       <span><kbd>1</kbd>–<kbd>5</kbd> score · <kbd>↑</kbd><kbd>↓</kbd> criterion · <kbd>S</kbd> <kbd>C</kbd> <kbd>R</kbd> verdict · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> record</span></p>

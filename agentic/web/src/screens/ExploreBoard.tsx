@@ -156,6 +156,7 @@ function Movement({ scope, thread, ctx }: { scope?: ExplorerPair; thread?: Threa
   const fallback = record?.status === "answered" && matches ? answerMovement(record, thread?.evidence) : null;
   const bridges = query.data?.bridges ?? [];
   return <div className="stack">
+    {!scope && <Empty title="Select two valuations">Choose the opening and closing valuations for one product.</Empty>}
     {scope && query.isPending && <Waiting>Loading analysis of change…</Waiting>}
     <ErrorMessage error={query.error} />
     {query.data === null && (fallback

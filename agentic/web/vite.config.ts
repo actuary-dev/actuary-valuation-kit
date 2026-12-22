@@ -2,12 +2,18 @@ import { fileURLToPath, URL } from "node:url";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vitest/config";
+import { loadEnv } from "vite";
 import { viteSingleFile } from "vite-plugin-singlefile";
 
 const showcaseDescription = "An Agent Console demo for Actuary Valuation Kit. Explore recorded invented demo threads, evidence chips, approvals and waterfalls.";
 const showcaseCsp = "default-src 'none'; connect-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data:; base-uri 'none'; form-action 'none'";
 
+export function sampleMode(mode: string, mock: string | undefined) {
+  return mode === "showcase" || mock === "1";
+}
+
 export default defineConfig(({ mode }) => ({
+  define: { __AVK_SAMPLE__: JSON.stringify(sampleMode(mode, loadEnv(mode, process.cwd(), "VITE_").VITE_MOCK)) },
   base: "./",
   plugins: [react(), tailwindcss(), ...(mode === "showcase" ? [{
     name: "showcase-head",

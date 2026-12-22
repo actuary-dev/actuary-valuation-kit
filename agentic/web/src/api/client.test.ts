@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createHttpClient, selectBackend } from "./client";
+import { createHttpClient, probeService, retryDelay } from "./client";
 import { streamEvents } from "./events";
 
 const identity = { user: "demo-actuary", role: "reviewer" } as const;
@@ -24,25 +24,39 @@ describe("service transport", () => {
     expect(new Headers(fetcher.mock.calls[0]?.[1]?.headers).get("X-AVK-User")).toBe("demo-actuary");
   });
 
-  it("selects demo when the service cannot be reached", async () => {
-    const live = createHttpClient(identity, vi.fn<typeof fetch>().mockRejectedValue(new TypeError()));
-    const demo = createHttpClient(identity, vi.fn<typeof fetch>().mockResolvedValue(Response.json(info)));
-    expect(await selectBackend(live, async () => demo, false)).toEqual({ mode: "demo", api: demo });
+  it("waits for a slow service", async () => {
+    vi.useFakeTimers();
+    try {
+      const live = createHttpClient(identity, (_url, options) => new Promise((resolve, reject) => {
+        const timer = setTimeout(() => resolve(Response.json(info)), 4000);
+        options?.signal?.addEventListener("abort", () => {
+          clearTimeout(timer);
+          reject(options.signal?.reason);
+        }, { once: true });
+      }));
+      const result = probeService(live);
+      await vi.advanceTimersByTimeAsync(4000);
+      await expect(result).resolves.toEqual(info);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("backs off and caps the delay", () => {
+    expect([1, 2, 3, 4, 5, 6, 9].map(retryDelay)).toEqual([1000, 2000, 4000, 8000, 16000, 30000, 30000]);
   });
 
   it("keeps service authorisation errors visible", async () => {
     const denied = createHttpClient(identity, vi.fn<typeof fetch>().mockResolvedValue(
       Response.json({ detail: "Forbidden" }, { status: 403 }),
     ));
-    await expect(selectBackend(denied, async () => denied, false)).rejects.toThrow("Forbidden");
+    await expect(probeService(denied)).rejects.toThrow("Forbidden");
   });
 
-  it("selects demo when the development proxy cannot connect", async () => {
-    const live = createHttpClient(identity, vi.fn<typeof fetch>().mockResolvedValue(
-      new Response(null, { status: 500 }),
-    ));
-    const demo = createHttpClient(identity, vi.fn<typeof fetch>());
-    expect(await selectBackend(live, async () => demo, false)).toEqual({ mode: "demo", api: demo });
+  it.each([undefined, 500, 503])("stays live when the service is unreachable (%s)", async (status) => {
+    const live = createHttpClient(identity, vi.fn<typeof fetch>().mockImplementation(async () => {
+      if (status === undefined) throw new TypeError();
+      return new Response(null, { status });
+    }));
+    await expect(probeService(live)).rejects.toThrow("could not be reached");
   });
 
   it("reconnects at the last sequence, including split frames and replays", async () => {

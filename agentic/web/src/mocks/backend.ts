@@ -6,8 +6,9 @@ import type {
   AnswerRecord, Appendix, BasesView, ComparisonResult, EvidenceItem, ExplorerPair, Identity, JobView,
   LaddersView, Measure, MovementView, Passage, PendingInterrupt, Run, RunDescription, ServiceInfo,
   ThreadEvent, ThreadView, TuningView, Waterfall,
-  ReviewFlag, ReviewQueueItem, ReviewRecord,
+  ReviewFlag, ReviewQueueItem, ReviewRecord, BoundSelection, RunSelection,
 } from "@/api/types";
+import { isValuation } from "@/lib/explorer";
 import catalogue from "./fixtures/catalogue.json";
 import passages from "./fixtures/passages.json";
 import recordings from "./fixtures/threads.json";
@@ -75,6 +76,49 @@ function notFound<T>(value: T | undefined | null, name: string): T {
   return value;
 }
 
+const workspace_id = "recorded-sample";
+const valuations = catalog.runs.filter(isValuation);
+function bind(selection: RunSelection, source: BoundSelection["source"]): BoundSelection {
+  if (selection.workspace_id && selection.workspace_id !== workspace_id) {
+    throw new HttpError(409, "Please select runs in the current workspace.");
+  }
+  function selected(id: string) {
+    const run = notFound(valuations.find((run) => run.run_id === id), "Run");
+    if (!run.products.includes(selection.product)) throw new HttpError(422, "Choose valuations for one product.");
+    return { run_id: id, run_type: run.run_type, valuation_date: run.valuation_date,
+      template_id: run.template_id, fingerprint: run.spec_sha256 };
+  }
+  const opening = selected(selection.opening_run_id);
+  const closing = selected(selection.closing_run_id);
+  if (opening.run_id === closing.run_id || opening.valuation_date > closing.valuation_date) {
+    throw new HttpError(422, "Choose different opening and closing valuations in date order.");
+  }
+  const pair = { selection: { ...selection, workspace_id }, opening, closing };
+  return { ...pair, source, digest: demoDigest(pair) };
+}
+
+function recordedSelection(view: ThreadView): BoundSelection | undefined {
+  const roles = view.scope?.run_ids;
+  if (!roles || typeof roles !== "object" || Array.isArray(roles)) return;
+  const openings = Object.entries(roles).filter(([key]) => key.endsWith(":opening_valuation"));
+  if (openings.length !== 1) return;
+  const [role, opening_run_id] = openings[0];
+  const product = role.split(":")[0];
+  const closing_run_id = roles[`${product}:closing_valuation`];
+  if (typeof opening_run_id !== "string" || typeof closing_run_id !== "string") return;
+  // Some recordings predate valuation-pair binding.
+  if (![opening_run_id, closing_run_id].every((id) => valuations.some((run) => run.run_id === id))) return;
+  return bind({ kind: "run_pair", product, opening_run_id, closing_run_id }, "question");
+}
+
+let sample: ReturnType<typeof createDemoStore> | undefined;
+let sampleSession = 0;
+export function sampleClient(identity: Identity, session: number) {
+  if (!sample || session !== sampleSession) sample = createDemoStore();
+  sampleSession = session;
+  return sample.client(identity);
+}
+
 export function createDemoStore() {
   const views = new Map<string, ThreadView>();
   const records = new Map<string, AnswerRecord>();
@@ -92,7 +136,7 @@ export function createDemoStore() {
     for (const item of view.evidence ?? []) items.set(item.evidence_id, item);
     ledger.set(id, items);
   }
-  for (const view of seeds.threads) remember(structuredClone(view));
+  for (const view of seeds.threads) remember({ ...structuredClone(view), selection: recordedSelection(view) });
 
   function addEvent(id: string, kind: ThreadEvent["kind"], message: string,
     detail: Pick<ThreadEvent, "node" | "payload"> = {}) {
@@ -141,7 +185,7 @@ export function createDemoStore() {
 
   function client(identity: Identity): AgentApi {
     return {
-      info: async () => ({ ...catalog.info, user: { user_id: identity.user, role: identity.role } }),
+      info: async () => ({ ...catalog.info, workspace_id, user: { user_id: identity.user, role: identity.role } }),
       tuning: async () => structuredClone(tuningView),
       experiments: async () => ({ experiments: [], settings: [], targets: [] }),
       experiment: async () => { throw new Error("Experiment unavailable in demo mode."); },
@@ -157,13 +201,21 @@ export function createDemoStore() {
         const before = request.thread_id ? current(id) : undefined;
         if (before?.pending?.length) throw new HttpError(409, "Resolve the pending decision before continuing.");
         if (before?.summary.status === "running") throw new HttpError(409, "The thread is already running.");
-        const source = seeds.threads.find((view) => view.summary.question.toLowerCase() === request.question.trim().toLowerCase());
+        const selection = request.selection ? bind(request.selection, "request") :
+          before?.selection ? bind(before.selection.selection, "thread") : undefined;
+        const source = seeds.threads.find((view) => {
+          if (view.summary.question.toLowerCase() !== request.question.trim().toLowerCase()) return false;
+          if (!selection) return true;
+          const recorded = recordedSelection(view);
+          return recorded?.selection.product === selection.selection.product &&
+            recorded.opening.run_id === selection.opening.run_id && recorded.closing.run_id === selection.closing.run_id;
+        });
         const now = new Date().toISOString();
         const summary = {
           thread_id: id, question: request.question, status: "running" as const, verdict: null,
           created_at: before?.summary.created_at ?? now, updated_at: now, user_id: identity.user,
         };
-        const view = { summary };
+        const view = { summary, selection };
         views.set(id, view);
         addEvent(id, "status", "Question received");
         const review = request.tags?.includes("external") && source?.summary.status === "answered";
@@ -173,7 +225,7 @@ export function createDemoStore() {
         function advance() {
           const next = replay[offset++];
           if (next) {
-            if (next.kind === "plan" && source?.plan) views.set(id, { summary, plan: source.plan });
+            if (next.kind === "plan" && source?.plan) views.set(id, { ...view, plan: source.plan });
             const payload = review && ["finding", "draft", "interrupt"].includes(next.kind)
               ? { kind: next.payload?.kind ?? null } : next.payload;
             addEvent(id, next.kind, next.message, { node: next.node, payload });
@@ -187,11 +239,21 @@ export function createDemoStore() {
               "The demo has no evidence for this question. Choose a suggested walkthrough to replay its recorded evidence."),
           };
           const verdict = source?.summary.verdict ?? finished.answer?.verdict ?? null;
+          const bound = selection ?? (source ? recordedSelection(source) : undefined);
+          const metadata = bound && {
+            product: bound.selection.product, source: selection?.source ?? "latest" as const,
+            digest: bound.digest,
+            run_ids: { [`${bound.selection.product}:opening_valuation`]: bound.opening.run_id,
+              [`${bound.selection.product}:closing_valuation`]: bound.closing.run_id },
+            dates: { [`${bound.selection.product}:opening_valuation`]: bound.opening.valuation_date,
+              [`${bound.selection.product}:closing_valuation`]: bound.closing.valuation_date },
+          };
           const updated: ThreadView = {
-            ...finished, summary: { ...summary, status: source?.summary.status ?? "insufficient_evidence",
+            ...finished, selection: bound, summary: { ...summary, status: source?.summary.status ?? "insufficient_evidence",
               verdict, updated_at: new Date().toISOString() },
             answer: finished.answer ? { ...finished.answer, answer_id: `demo-${uuid()}`,
-              user_id: identity.user, thread_id: id, question: request.question, created_at: new Date().toISOString() } : null,
+              user_id: identity.user, thread_id: id, question: request.question, created_at: new Date().toISOString(),
+              extra: { ...finished.answer.extra, selection: metadata ?? null } } : null,
             pending: source?.pending?.map((item) => ({ ...item, interrupt_id: uuid(), thread_id: id })),
           };
           if (review && updated.answer) {

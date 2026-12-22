@@ -12,7 +12,7 @@ async function switchIdentity(page: Page, user: string, role: string) {
 test("a reviewer signs off with the keyboard and rejects into the annotation record", async ({ page }) => {
   await page.route((url) => url.pathname.startsWith("/api/"), (route) => route.abort());
   await page.goto("/");
-  await expect(page.getByText("Demo data", { exact: true })).toBeVisible();
+  await expect(page.getByText("Sample data", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Review", exact: true }).click();
   await expect(page).toHaveURL(/#\/review$/);
   await expect(page.getByRole("heading", { name: "Review", exact: true })).toBeVisible();

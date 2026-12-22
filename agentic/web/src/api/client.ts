@@ -60,9 +60,18 @@ function withQuery(path: string, params: object) {
   return query.size ? `${path}?${query}` : path;
 }
 
-export function createHttpClient(identity: Identity, fetcher: typeof fetch = fetch): AgentApi {
+export function createHttpClient(identity: Identity, fetcher: typeof fetch = fetch,
+  connection?: { canSend: () => boolean; unavailable: () => void },
+): AgentApi {
   const headers = { "X-AVK-User": identity.user, "X-AVK-Role": identity.role };
   async function request<T>(path: string, body?: object, signal?: AbortSignal): Promise<T> {
+    if (body && connection && !connection.canSend()) {
+      throw new Unreachable("Reconnect to the AVK service before sending.");
+    }
+    function unavailable() {
+      connection?.unavailable();
+      return new Unreachable("The AVK service could not be reached.");
+    }
     let response: Response;
     try {
       response = await fetcher(`/api${path}`, {
@@ -72,14 +81,14 @@ export function createHttpClient(identity: Identity, fetcher: typeof fetch = fet
       });
     } catch (error) {
       if (signal?.aborted) throw error;
-      throw new Unreachable("The AVK service could not be reached.");
+      throw unavailable();
     }
 
     const json = response.headers.get("content-type")?.includes("json");
     const missingInfo = path === "/info" && !json &&
       (response.ok || response.status === 404 || response.status >= 500);
     if ([502, 503, 504].includes(response.status) || missingInfo) {
-      throw new Unreachable("The AVK service could not be reached.");
+      throw unavailable();
     }
     if (!response.ok) {
       const content = json ? await response.json().catch(() => null) : null;
@@ -133,19 +142,18 @@ export function createHttpClient(identity: Identity, fetcher: typeof fetch = fet
   };
 }
 
-/** The live service when it answers, else the demo transport, loaded only then (its recorded
- * fixtures are a separate chunk the live console never downloads). */
-export async function selectBackend(live: AgentApi, demo: () => Promise<AgentApi>, forceDemo: boolean) {
-  if (forceDemo) return { mode: "demo", api: await demo() } as const;
-  const probe = new AbortController();
-  const timeout = setTimeout(() => probe.abort(), 2500);
+
+export function retryDelay(failures: number) {
+  return Math.min(30_000, 1000 * 2 ** (failures - 1));
+}
+
+export async function probeService(api: AgentApi, signal?: AbortSignal) {
+  const timeout = AbortSignal.timeout(20_000);
+  const probe = signal ? AbortSignal.any([signal, timeout]) : timeout;
   try {
-    await live.info(probe.signal);
-    return { mode: "live", api: live } as const;
+    return await api.info(probe);
   } catch (error) {
-    if (!(error instanceof Unreachable) && !probe.signal.aborted) throw error;
-    return { mode: "demo", api: await demo() } as const;
-  } finally {
-    clearTimeout(timeout);
+    if (timeout.aborted) throw new Unreachable("The service did not respond within 20 seconds.");
+    throw error;
   }
 }

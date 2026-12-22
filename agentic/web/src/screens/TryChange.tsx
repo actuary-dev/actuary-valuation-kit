@@ -87,7 +87,7 @@ function ExperimentResult({ detail }: { detail: ExperimentDetail }) {
 }
 
 export function TryChange() {
-  const { api, mode, identity } = useApi();
+  const { api, mode, identity, canSend } = useApi();
   const live = mode === "live";
   const catalog = useApiQuery(["experiments"], (client) => client.experiments(), { enabled: live });
   const [id, setId] = useState("");
@@ -111,7 +111,7 @@ export function TryChange() {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!option || !ready) return;
+    if (!canSend || !option || !ready) return;
     const filename = `${setting.slice("prompt.".length)}.md`;
     start.mutate({
       spec: { name: name.trim() || option.label, targets, overrides: [{
@@ -163,7 +163,7 @@ export function TryChange() {
           }} /> {target === "world" ? "World (offline)" : target}
         </label>)}
       </fieldset>
-      <div><Button type="submit" tone="primary" disabled={!ready || start.isPending}>Start experiment</Button></div>
+      <div><Button type="submit" tone="primary" disabled={!canSend || !ready || start.isPending}>Start experiment</Button></div>
       <ErrorMessage error={start.error} />
     </form>}
     <ErrorMessage error={catalog.error ?? detail.error} />

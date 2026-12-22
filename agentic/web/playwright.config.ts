@@ -1,16 +1,25 @@
 import { defineConfig, devices } from "@playwright/test";
 
+// These specs use the live console and answer its API calls themselves, except live.spec.ts, which
+// needs a running service.
+const live = ["**/connection.spec.ts", "**/experiments.spec.ts", "**/live.spec.ts",
+  "**/live-updates.spec.ts", "**/online-review.spec.ts"];
+const address = (port: number) => `http://127.0.0.1:${port}`;
+const server = (port: number, sample: "0" | "1") => ({
+  command: `node node_modules/vite/bin/vite.js --host 127.0.0.1 --port ${port}`,
+  url: address(port), reuseExistingServer: false, env: { VITE_MOCK: sample },
+});
+
 export default defineConfig({
   testDir: "browser",
   testIgnore: "**/showcase.spec.ts",
   workers: 1,
   // PLAYWRIGHT_CHANNEL=chrome (or msedge) uses an installed browser instead of a downloaded one.
-  use: { ...devices["Desktop Chrome"], baseURL: "http://127.0.0.1:5174", trace: "retain-on-failure",
+  use: { ...devices["Desktop Chrome"], baseURL: address(5174), trace: "retain-on-failure",
     channel: process.env.PLAYWRIGHT_CHANNEL || undefined },
-  webServer: {
-    command: "node node_modules/vite/bin/vite.js --host 127.0.0.1",
-    url: "http://127.0.0.1:5174",
-    reuseExistingServer: !process.env.CI,
-    env: { VITE_MOCK: "0" },
-  },
+  projects: [
+    { name: "sample", testIgnore: ["**/showcase.spec.ts", ...live] },
+    { name: "live", testMatch: live, use: { baseURL: address(5175) } },
+  ],
+  webServer: [server(5174, "1"), server(5175, "0")],
 });

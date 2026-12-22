@@ -5,7 +5,7 @@ test("opens tuning from Workspace, collapses groups, searches and copies a sourc
   await page.route((url) => url.pathname.startsWith("/api/"), (route) => route.abort());
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/");
-  await expect(page.getByText("Demo data", { exact: true })).toBeVisible();
+  await expect(page.getByText("Sample data", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Tuning", exact: true }).click();
   await expect(page).toHaveURL(/#\/tuning$/);
   await expect(page.getByRole("heading", { name: "Tuning", exact: true })).toBeVisible();

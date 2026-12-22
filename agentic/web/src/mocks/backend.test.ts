@@ -61,6 +61,31 @@ describe("wire recordings of the live service on the demo workspace", () => {
     expect((await reviewer.interrupts()).some((item) => item.interrupt_id === override.interrupt_id)).toBe(false);
   });
 
+  it("binds the requested valuation pair and carries it into a follow-up", async () => {
+    vi.useFakeTimers();
+    try {
+      const api = createDemoStore().client(identity);
+      const { selection } = await api.thread(recordings.threads[0].summary.thread_id);
+      if (!selection) throw new Error("The walkthrough requires two recorded valuations.");
+      const request = { question: suggestions[0], selection: selection.selection };
+      const { thread_id } = await api.ask(request);
+      await vi.runAllTimersAsync();
+      const result = await api.thread(thread_id);
+      expect(result.selection).toMatchObject({ selection: request.selection, source: "request" });
+      expect(result.answer?.extra?.selection?.run_ids).toEqual({
+        "UNIT_LINKED:opening_valuation": selection.opening.run_id,
+        "UNIT_LINKED:closing_valuation": selection.closing.run_id,
+      });
+      await api.ask({ question: "Explain these valuations", thread_id });
+      await vi.runAllTimersAsync();
+      expect((await api.thread(thread_id)).selection).toMatchObject({
+        selection: request.selection, source: "thread",
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps prior answers and their evidence available after a follow-up", async () => {
     vi.useFakeTimers();
     try {
