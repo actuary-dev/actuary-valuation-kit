@@ -106,6 +106,8 @@ def strategy_policy_messages(prepared: pl.DataFrame) -> list[str]:
 
 
 def strategy_policy_findings(prepared: pl.DataFrame) -> list[Issue]:
+    if (prepared["Strategy_Mode"] == 0).all(ignore_nulls=False):
+        return []
     faults = []
     active = pl.col("Strategy_Mode") != 0
     checks = [

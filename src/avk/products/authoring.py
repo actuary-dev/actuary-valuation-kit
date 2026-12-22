@@ -516,6 +516,7 @@ def age_faults(
     *,
     table: str | None = None,
     identifier: str = "Policy Number",
+    age_label: str = "entry",
     message: str = "Policy age is below the first age of {name} ({first})",
     action: str = "Correct the entry age or policy dates, or review the assumption table",
 ) -> list[Issue]:
@@ -542,7 +543,7 @@ def age_faults(
                     accepted=(
                         f"entry and attained ages at or above {first}"
                         if attained is not None
-                        else f"entry ages at or above {first}"
+                        else f"{age_label} ages at or above {first}"
                     ),
                     action=action,
                     stage=Stage.BASIS,

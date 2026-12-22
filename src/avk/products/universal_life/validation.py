@@ -122,7 +122,7 @@ class UniversalLifePolicyValidator(PolicyValidator):
         if any(issue.severity == "error" for issue in issues):
             return issues
         # Maturity takes precedence over the opening state for the whole book.
-        checks = PolicyChecks(self.prefix, stage=Stage.DATED + 1)
+        checks = PolicyChecks(self.prefix, stage=Stage.AFTER_DATES)
         start = checks.dates(frame, "Policy Start Date")
         months = frame.select(
             months_in_force(pl.lit(start), valuation_date).alias("months"),

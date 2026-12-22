@@ -22,7 +22,7 @@ from avk.inputs.validation import (
     Stage,
 )
 from avk.model.data import Table
-from avk.products.authoring import age_faults, blank_text, key_faults, parameter_fault
+from avk.products.authoring import blank_text, key_faults, parameter_fault
 from avk.products.authoring import parameter as read_parameter
 from avk.products.participating import features
 from avk.products.participating.bindings import (
@@ -135,6 +135,7 @@ def completed_years(birth: pl.Expr, start: pl.Expr) -> pl.Expr:
 
 class ParticipatingPolicyValidator(PolicyValidator):
     # Whole months elapsed reach the term on the maturity date: matured before valuation.
+    maturity_stage = Stage.AFTER_DATES
     maturity_rule = MaturityRule("Policy Start Date", "Policy Term (Years)", adjust_day=True)
 
     def __init__(self, code: str = CODE) -> None:
@@ -685,10 +686,6 @@ def policies_against_tables_findings(
         if name in tables
     )
     r.faults.extend(key_faults(policies, tables, table, lookups))
-    # Validate the entry age before the formula applies the female setback.
-    if "mortality" in tables:
-        entry = terms["age"]
-        r.faults.extend(age_faults(policies, tables, ("mortality",), entry, table=table))
     r.add(
         ~terms["variant"].is_in(variants["key"].implode()),
         "Product Variant",

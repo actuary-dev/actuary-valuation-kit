@@ -14,6 +14,9 @@ ID = "Policy Number"
 CHANNEL = "Distribution Channel"
 AGE = "Age at Policy Start"
 batches = pytest.mark.parametrize("batch", (1, 2, 3))
+formats = pytest.mark.parametrize(
+    ("source", "batch"), [("csv", 8192), ("parquet", 1), ("parquet", 3)]
+)
 
 
 @both
@@ -142,9 +145,7 @@ def test_structure(policy_book, tmp_path, batch, product):
     assert f["observed"] is None and len(f["sample"]) == 5
 
 
-@pytest.mark.parametrize(
-    ("product", "name"), [(UL, "mortality"), (UL, "mortality_charges_ul"), (PAR, "mortality")]
-)
+@pytest.mark.parametrize(("product", "name"), [(UL, "mortality"), (UL, "mortality_charges_ul")])
 def test_age_floor(policy_book, tmp_path, product, name):
     book = policy_book(tmp_path, product, 4)
     path = book.config["Inputs"]["Replace"][name]["Path"]
@@ -233,11 +234,9 @@ def test_unknown_funds_in_different_batches(policy_book, tmp_path, batch):
         .alias("Fund Code")
     ).write_csv(path)
     [f] = book.one_verdict((batch,))
-    assert (
-        f["message"]
-        == "policy_funds_ul: Fund Code must exist in ul_funds (exact match): ['AAA', 'ZZZ']"
-    )
-    assert f["count"] == 2 and [p["row"] for p in f["sample"]] == [1, rows.height]
+    assert f["message"] == "policy_funds_ul: Fund Code must exist in ul_funds (exact match)"
+    assert f["count"] == 2
+    assert [(p["row"], p["observed"]) for p in f["sample"]] == [(1, "ZZZ"), (rows.height, "AAA")]
 
 
 def test_bad_allocation_is_not_used_in_totals(policy_book, tmp_path):
@@ -267,3 +266,184 @@ def test_variant_key_fits_integer_field():
     rule = next(r for r in VARIANT_FIELDS if r.name == "variant_id")
     [f] = rule_findings(pl.DataFrame({"variant_id": [1e20]}), (rule,), "ul_variants")
     assert f.code == "basis.invalid_table" and f.column == "variant_id" and not f.sample
+
+
+@formats
+@pytest.mark.parametrize("table", ["mortality", "mortality_charges_ul"])
+@pytest.mark.parametrize(
+    ("start", "first_age", "refused"),
+    [("2011-12-31", 41, False), ("2025-12-31", 27, False), ("2025-12-31", 28, True)],
+)
+def test_unit_linked_attained_age_floor(
+    policy_book, tmp_path, table, start, first_age, refused, source, batch
+):
+    book = policy_book(tmp_path, UL, 1).set(
+        {
+            AGE: {0: "27"},
+            "Date of Birth": {0: f"{int(start[:4]) - 27}{start[4:]}"},
+            "Policy Start Date": {0: start},
+            "Status Date": {0: start},
+            "Policy Term (Years)": {0: "25"},
+        }
+    )
+    trim_age_table(book, table, first_age)
+    findings = book.verdict(source, batch)["findings"]
+    errors = [f["code"] for f in findings if f["severity"] == "error"]
+    assert errors == (["basis.age_outside_table"] if refused else [])
+
+
+def trim_age_table(book, table, first_age):
+    path = book.config["Inputs"]["Replace"][table]["Path"]
+    pl.read_csv(path).filter(pl.col("age") >= first_age).write_csv(path)
+
+
+@formats
+def test_participating_mortality_clamps(policy_book, tmp_path, source, batch):
+    book = policy_book(tmp_path, PAR, 4)
+    trim_age_table(book, "mortality", 60)
+    assert not [f for f in book.verdict(source, batch)["findings"] if f["severity"] == "error"]
+
+
+def test_unknown_fund_is_redacted(policy_book, tmp_path):
+    book = policy_book(tmp_path, UL, 4)
+    path = book.config["Inputs"]["Replace"][HOLDINGS_TABLE]["Path"]
+    code = "SYNTHETIC_UNKNOWN_FUND"
+    pl.read_csv(path).with_columns(
+        pl.when(pl.int_range(pl.len()) == 0)
+        .then(pl.lit(code))
+        .otherwise(pl.col("Fund Code"))
+        .alias("Fund Code")
+    ).write_csv(path)
+    with pytest.raises(InputError) as caught:
+        check(book.write("csv"))
+    [finding] = caught.value.findings
+    assert finding.code == "basis.unknown_key"
+    assert finding.observed == code
+    assert code not in str(finding.to_dict(reveal=False))
+
+
+@formats
+@pytest.mark.parametrize(
+    ("units", "allocation", "code", "column", "row"),
+    [
+        (None, "2", "value.missing", "Units", 1),
+        ("0", "NaN", "value.not_numeric", "Premium Allocation", 2),
+    ],
+)
+def test_holdings_early_returns(
+    policy_book, tmp_path, units, allocation, code, column, row, source, batch
+):
+    book = policy_book(tmp_path, UL, 6)
+    path = book.config["Inputs"]["Replace"][HOLDINGS_TABLE]["Path"]
+    pl.read_csv(path, infer_schema_length=0).with_columns(
+        pl.when(pl.int_range(pl.len()) == 0)
+        .then(pl.lit(units))
+        .otherwise(pl.col("Units"))
+        .alias("Units"),
+        pl.when(pl.int_range(pl.len()) == 1)
+        .then(pl.lit(allocation))
+        .otherwise(pl.col("Premium Allocation"))
+        .alias("Premium Allocation"),
+    ).write_csv(path)
+    [finding] = book.verdict(source, batch)["findings"]
+    assert (finding["code"], finding["column"], finding["row"]) == (code, column, row)
+
+
+@both
+@formats
+def test_snapshot_date_precedes_maturity(policy_book, tmp_path, product, source, batch):
+    book = policy_book(tmp_path, product, 4)
+    age = int(book.frame[AGE][0])
+    book.set(
+        {
+            "Policy Start Date": {0: "1990-01-01"},
+            "Date of Birth": {0: f"{1990 - age}-01-01"},
+            "Valuation Date": {3: "2025-12-30"},
+        }
+    )
+    [finding] = book.verdict(source, batch)["findings"]
+    assert (finding["code"], finding["column"], finding["row"]) == (
+        "fields.dates",
+        "Valuation Date",
+        4,
+    )
+
+
+@formats
+@pytest.mark.parametrize("fault", ["allocation", "fund"])
+def test_recognition_keeps_holding_source_row(policy_book, tmp_path, fault, source, batch):
+    from avk.runs.check import _check_single
+
+    book = policy_book(tmp_path, UL, 4)
+    book.config["Run_Type"] = "IFRS17"
+    age = int(book.frame[AGE][3])
+    book.set(
+        {
+            "Policy Start Date": {3: "2026-01-01"},
+            "Status Date": {3: "2026-01-01"},
+            "Date of Birth": {3: f"{2026 - age}-01-01"},
+            "Policy Status": {3: "0"},
+            "Measurement Model": {3: "VFA"},
+            "Paid Up Sum Assured": {3: "0"},
+        }
+    )
+    path = book.config["Inputs"]["Replace"][HOLDINGS_TABLE]["Path"]
+    column = "Premium Allocation" if fault == "allocation" else "Fund Code"
+    value = "2" if fault == "allocation" else "SYNTHETIC_UNKNOWN"
+    holdings = pl.read_csv(path, infer_schema_length=0)
+    holdings = (
+        holdings.unique(ID, keep="first", maintain_order=True)
+        .sort(ID)
+        .with_columns(pl.lit("1").alias("Premium Allocation"))
+    )
+    holdings.with_columns(
+        pl.when(pl.col(ID) == book.frame[ID][3])
+        .then(pl.lit(value))
+        .otherwise(pl.col(column))
+        .alias(column)
+    ).write_csv(path)
+    with pytest.raises(InputError) as caught:
+        _check_single(book.write(source, batch), recognition=True)
+    findings = caught.value.findings
+    codes = (
+        {"value.out_of_range", "companion.mismatch"}
+        if fault == "allocation"
+        else {"basis.unknown_key"}
+    )
+    assert {f.code for f in findings} == codes and len(findings) == len(codes)
+    [finding] = [f for f in findings if f.column == column]
+    assert (finding.row, finding.policy_id, finding.observed) == (4, book.frame[ID][3], value)
+
+
+@formats
+@pytest.mark.parametrize("first_age", [26, 27])
+def test_future_start_age_floor(policy_book, tmp_path, first_age, source, batch):
+    from avk.runs.check import _check_single
+
+    book = policy_book(tmp_path, UL, 1).set(
+        {
+            AGE: {0: "27"},
+            "Policy Start Date": {0: "2026-01-01"},
+            "Status Date": {0: "2026-01-01"},
+            "Date of Birth": {0: "1999-01-01"},
+            "Policy Status": {0: "0"},
+            "Measurement Model": {0: "VFA"},
+            "Paid Up Sum Assured": {0: "0"},
+        }
+    )
+    book.config["Run_Type"] = "IFRS17"
+    trim_age_table(book, "mortality", first_age)
+    config = book.write(source, batch)
+    if first_age == 26:
+        _check_single(config, recognition=True)
+    else:
+        with pytest.raises(InputError) as caught:
+            _check_single(config, recognition=True)
+        [finding] = caught.value.findings
+        assert finding.code == "basis.age_outside_table"
+
+
+def test_strategy_messages_without_active_strategies():
+    from avk.products.unit_linked.strategies import strategy_policy_messages
+
+    assert strategy_policy_messages(pl.DataFrame({"Strategy_Mode": [0]})) == []
