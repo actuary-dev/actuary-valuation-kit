@@ -4,7 +4,6 @@ Vectorised over policies with prefix-stable seeded streams from SeedSequence([se
 History fields are approximate invented values, consistent in sign and order only.
 """
 
-import json
 from datetime import date
 from importlib.resources import files
 from pathlib import Path
@@ -13,10 +12,10 @@ from typing import Any
 import numpy as np
 import polars as pl
 
+from avk.demo.common import VALUATION, Locations, save, valuation_config
 from avk.demo.unit_linked import DPF_CODE, FUNDS
 from avk.products.unit_linked.bindings import CODE, HOLDINGS_TABLE, POLICY_TABLE
 
-VALUATION = "2025-12-31"
 OPENING_VALUATION = "2025-06-30"
 REPORTING_MONTHS = 6
 FIRST_YEAR = 2006  # starts are monthly from 2006-01 to 2025-12
@@ -53,7 +52,7 @@ def ul_book(
     count: int,
     seed: int,
     *,
-    valuation: str = VALUATION,
+    valuation: str = VALUATION.isoformat(),
     for_ifrs17: bool = False,
     features: bool = False,
 ) -> tuple[pl.DataFrame, pl.DataFrame]:
@@ -106,7 +105,7 @@ def ul_book(
     dpf = ~single & (lock_in > 0) & (duration <= lock_in) & (duration >= 2) & (draw < 0.12)
     if for_ifrs17:
         # Keep issue elections available for all new business in both reporting periods.
-        dpf &= start_year < date.fromisoformat(VALUATION).year
+        dpf &= start_year < VALUATION.year
     rpu = ~single & ~pension & (duration > 62) & (draw < 0.08)
     status = np.where(dpf, 1, np.where(rpu, 2, 0))
     # The month premiums stopped: inside the lock-in for status 1, within the 36-month
@@ -236,12 +235,14 @@ def _holdings(
 ) -> pl.DataFrame:
     """One to five selectable funds per policy; a status-1 policy holds the DPF alone."""
     count = policies.height
-    selectable = [
-        fund for fund in FUNDS if fund[0] != DPF_CODE and (not exclude_highest_nav or fund[4] != 1)
-    ]
-    codes = np.array([f[0] for f in selectable])
-    prices = np.array([f[2] for f in selectable])
-    guaranteed = np.array([f[4] > 0 for f in selectable])
+    selectable = {
+        code: fund
+        for code, fund in FUNDS.items()
+        if fund["selectable"] and (not exclude_highest_nav or fund["guarantee_type"] != 1)
+    }
+    codes = np.array(list(selectable))
+    prices = np.array([f["unit_price"] for f in selectable.values()])
+    guaranteed = np.array([f["guarantee_type"] > 0 for f in selectable.values()])
     held = rng.choice(FUND_COUNTS[0], count, p=FUND_COUNTS[1])
     chosen = np.argsort(rng.random((count, len(selectable))), axis=1)[:, :5]
     present = np.arange(5)[None, :] < held[:, None]
@@ -256,7 +257,7 @@ def _holdings(
     rows = np.nonzero(present & (status[:, None] != 1))
     numbers = policies["Policy Number"].to_numpy()
     entries = policies["Policy Start Date"].to_numpy()
-    dpf_price = next(f[2] for f in FUNDS if f[0] == DPF_CODE)
+    dpf_price = FUNDS[DPF_CODE]["unit_price"]
     dpf = np.nonzero(status == 1)[0]
     funds = pl.DataFrame(
         {
@@ -319,7 +320,7 @@ def _write_ifrs17(
     )
     opening.write_csv(folder / "opening_policies.csv")
     opening_funds.write_csv(folder / "opening_policy_funds.csv")
-    prices = {fund[0]: fund[2] for fund in FUNDS}
+    prices = {code: fund["unit_price"] for code, fund in FUNDS.items()}
     opening_amounts = opening_funds.group_by("Policy Number").agg(
         (pl.col("Units") * pl.col("Fund Code").replace_strict(prices, return_dtype=pl.Float64))
         .sum()
@@ -361,42 +362,31 @@ def _write_ifrs17(
         POLICY_TABLE: {"Path": str(folder / "ifrs_policies.csv")},
         HOLDINGS_TABLE: {"Path": str(folder / "ifrs_policy_funds.csv")},
     }
-    measurement = {
-        **config,
-        "Run_Type": "IFRS17",
-        "Output_path": str(folder / "output/measurement"),
-        "Inputs": {"Replace": inputs},
-        "IFRS17": settings,
-    }
-    rollforward = {
-        **measurement,
-        "Output_path": str(folder / "output/rollforward"),
-        "Inputs": {
-            "Replace": {**inputs, "opening_balances": {"Path": str(folder / "balances.csv")}}
-        },
-        "IFRS17": {
-            **settings,
-            "Roll_Forward": {
-                "Opening": {
-                    "Valuation_Date": OPENING_VALUATION,
-                    "Policy_Data": {
-                        POLICY_TABLE: str(folder / "opening_policies.csv"),
-                        HOLDINGS_TABLE: str(folder / "opening_policy_funds.csv"),
-                    },
-                },
-                "Opening_Balances": "opening_balances",
-            },
+    measurement = {**config, "Run_Type": "IFRS17", "Inputs": {"Replace": inputs}}
+    save(folder, "measurement", measurement, IFRS17=settings)
+    balances_file = {"opening_balances": {"Path": str(folder / "balances.csv")}}
+    opening_run = {
+        "Valuation_Date": OPENING_VALUATION,
+        "Policy_Data": {
+            POLICY_TABLE: str(folder / "opening_policies.csv"),
+            HOLDINGS_TABLE: str(folder / "opening_policy_funds.csv"),
         },
     }
-    for mode, run in (("measurement", measurement), ("rollforward", rollforward)):
-        (folder / f"{mode}.json").write_text(json.dumps(run, indent=2) + "\n")
+    roll_forward = {"Opening": opening_run, "Opening_Balances": "opening_balances"}
+    save(
+        folder,
+        "rollforward",
+        measurement,
+        Inputs={"Replace": inputs | balances_file},
+        IFRS17={**settings, "Roll_Forward": roll_forward},
+    )
 
 
 def generate_ul(
     folder: Path,
     count: int,
     seed: int,
-    locations: dict[str, dict[str, str]],
+    locations: Locations,
     horizon: int,
     *,
     features: bool = False,
@@ -405,33 +395,10 @@ def generate_ul(
     policies, holdings = ul_book(count, seed, features=features)
     policies.write_csv(folder / "policies.csv")
     holdings.write_csv(folder / "policy_funds.csv")
-    config = {
-        "Valuation_Date": VALUATION,
-        "fiscal_start_month": 1,
-        "Projection_Term": horizon,
-        "Run_Type": "Valuation",
-        "Products_to_run": [CODE],
-        "Output_path": str(folder / "output/valuation"),
-        "Output_seriatim_cf_flag": 0,
-        "Batch_Size": 8192,
-        "Inputs": {
-            "Replace": {
-                **locations,
-                POLICY_TABLE: {"Path": str(folder / "policies.csv")},
-                HOLDINGS_TABLE: {"Path": str(folder / "policy_funds.csv")},
-            }
-        },
-    }
-    result = folder / "valuation.json"
-    result.write_text(json.dumps(config, indent=2) + "\n")
+    books = {POLICY_TABLE: "policies.csv", HOLDINGS_TABLE: "policy_funds.csv"}
+    config = valuation_config(folder, CODE, horizon, locations, **books)
     preset = files("avk.presets").joinpath("solvency_ii_unit_linked.yaml")
     (folder / "stress-source.yaml").write_bytes(preset.read_bytes())
-    capital = {
-        **config,
-        "Run_Type": "StressCapital",
-        "Output_path": str(folder / "output/capital"),
-        "Stress_Set": "stress-source.yaml",
-    }
-    (folder / "capital.json").write_text(json.dumps(capital, indent=2) + "\n")
+    save(folder, "capital", config, Run_Type="StressCapital", Stress_Set="stress-source.yaml")
     _write_ifrs17(folder, config, count, seed, features=features)
-    return result
+    return save(folder, "valuation", config)

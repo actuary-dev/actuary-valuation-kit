@@ -8,13 +8,13 @@ and history use bounded NumPy batches, with the history rolled forward by policy
 """
 
 import json
-from datetime import date
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import polars as pl
 
+from avk.demo.common import VALUATION, Locations, records, save, valuation_config
 from avk.demo.mortality import base_mortality
 from avk.demo.participating import (
     CHANNEL_COMMISSION,
@@ -36,171 +36,13 @@ from avk.demo.participating import (
 from avk.products.participating.bindings import BONUS_RATES_TABLE, CODE, MODES, POLICY_TABLE
 from avk.runs.par_scenarios import generate_par_scenarios
 
-VALUATION = date(2025, 12, 31)
 VARIANT_NAMES = tuple(VARIANTS)
 DEATH_PREMIUM_FLOOR = REGIMES["IRDAI_2024"]["death_premium_floor"]
 BATCH_SIZE = 2048  # bound the working size of the month-by-policy arrays
 
-# Archetypes (design 5.18): purpose, variant index, start, age, gender, smoker, term,
-# ppt, frequency, AP, SA, status, instalments paid when paid-up, scaling, extras.
-Archetype = tuple[str, int, str, int, str, str, int, int, int, float, float, int, int, float]
-ARCHETYPES: tuple[Archetype, ...] = (
-    ("new business", 0, "2025-12-31", 35, "M", "NS", 20, 20, 1, 90000, 1000000, 0, 0, 1.0),
-    (
-        "105% of premiums floor",
-        0,
-        "2024-12-31",
-        40,
-        "M",
-        "NS",
-        15,
-        15,
-        1,
-        200000,
-        1400000,
-        0,
-        0,
-        1.0,
-    ),
-    ("7x AP floor", 0, "2023-12-31", 45, "M", "NS", 12, 12, 1, 100000, 600000, 0, 0, 1.0),
-    ("completed years 9", 0, "2016-12-31", 30, "F", "NS", 20, 20, 1, 106000, 1200000, 0, 0, 1.0),
-    ("completed years 11", 0, "2014-12-31", 38, "F", "NS", 20, 20, 1, 142000, 1600000, 0, 0, 1.0),
-    (
-        "limited pay after its term",
-        0,
-        "2013-12-31",
-        36,
-        "M",
-        "NS",
-        20,
-        10,
-        1,
-        196000,
-        1500000,
-        0,
-        0,
-        1.0,
-    ),
-    ("paid-up early", 0, "2016-12-31", 34, "M", "NS", 20, 20, 1, 86000, 960000, 1, 4, 1.0),
-    ("paid-up late", 0, "2007-06-30", 40, "F", "NS", 20, 20, 1, 117000, 1300000, 1, 12, 1.0),
-    ("duration 18 months", 0, "2024-06-30", 33, "M", "NS", 20, 20, 1, 81000, 900000, 0, 0, 1.0),
-    ("SSV crossover", 0, "2021-12-31", 37, "M", "NS", 20, 20, 1, 125000, 1400000, 0, 0, 1.0),
-    ("maximum entry age", 0, "2020-12-31", 60, "M", "NS", 15, 15, 1, 166000, 1500000, 0, 0, 1.0),
-    (
-        "minimum age, maximum term",
-        0,
-        "2025-12-31",
-        18,
-        "F",
-        "NS",
-        30,
-        30,
-        1,
-        57000,
-        750000,
-        0,
-        0,
-        1.0,
-    ),
-    ("monthly mode", 0, "2019-12-31", 31, "M", "NS", 20, 20, 12, 64000, 720000, 0, 0, 1.0),
-    (
-        "asset share below guarantee",
-        0,
-        "2012-12-31",
-        44,
-        "M",
-        "NS",
-        20,
-        20,
-        1,
-        138000,
-        1500000,
-        0,
-        0,
-        0.62,
-    ),
-    (
-        "asset share above guarantee",
-        0,
-        "2011-12-31",
-        29,
-        "F",
-        "NS",
-        20,
-        20,
-        1,
-        113000,
-        1275000,
-        0,
-        0,
-        1.28,
-    ),
-    ("revived", 0, "2017-12-31", 39, "M", "NS", 20, 20, 1, 100000, 1100000, 2, 0, 1.0),
-    (
-        "second variant, half-yearly, smoker",
-        1,
-        "2018-12-31",
-        32,
-        "M",
-        "S",
-        20,
-        20,
-        2,
-        134000,
-        1500000,
-        0,
-        0,
-        1.0,
-    ),
-    (
-        "second variant, quarterly, limited 5",
-        1,
-        "2022-12-31",
-        40,
-        "F",
-        "NS",
-        15,
-        5,
-        4,
-        300000,
-        1290000,
-        0,
-        0,
-        1.0,
-    ),
-    (
-        "quarterly, long duration",
-        0,
-        "2010-12-31",
-        42,
-        "M",
-        "NS",
-        25,
-        25,
-        4,
-        150000,
-        1800000,
-        0,
-        0,
-        1.0,
-    ),
-    (
-        "second variant, limited 10 after its term",
-        1,
-        "2014-06-30",
-        50,
-        "M",
-        "NS",
-        20,
-        10,
-        1,
-        180000,
-        1600000,
-        0,
-        0,
-        1.0,
-    ),
-)
+# One policy for each mechanism, in the column order of `demo/data/par_archetypes.csv`. The
+# policy pays `paid_up_after` instalments before it becomes paid-up.
+ARCHETYPES = tuple(tuple(row.values()) for row in records("par_archetypes"))
 # Archetype extras: (index, column, value).
 EXTRAS = (
     (10, "EMR", 1.5),
@@ -391,68 +233,19 @@ def _random_part(count: int, seed: int) -> pl.DataFrame:
 
 
 def _archetype_part() -> pl.DataFrame:
-    columns: dict[str, list[Any]] = {
-        name: []
-        for name in (
-            "variant",
-            "duration",
-            "age",
-            "gender",
-            "smoker",
-            "term",
-            "ppt",
-            "frequency",
-            "premium",
-            "sum_assured",
-            "status",
-            "paid_up_after",
-            "scaling",
-        )
-    }
-    for (
-        _,
-        variant,
-        start,
-        age,
-        gender,
-        smoker,
-        term,
-        ppt,
-        freq,
-        ap,
-        sa,
-        status,
-        k,
-        scale,
-    ) in ARCHETYPES:
-        begin = date.fromisoformat(start)
-        months = (
-            (VALUATION.year - begin.year) * 12
-            + VALUATION.month
-            - begin.month
-            - (begin.day > VALUATION.day)
-        )
-        for name, value in zip(
-            columns,
-            (
-                variant,
-                months,
-                age,
-                gender,
-                smoker,
-                term,
-                ppt,
-                freq,
-                float(ap),
-                float(sa),
-                status,
-                k,
-                scale,
-            ),
-            strict=True,
-        ):
-            columns[name].append(value)
-    frame = pl.DataFrame(columns).with_columns(
+    begin = pl.col("start").str.to_date()
+    months = (
+        (VALUATION.year - begin.dt.year()) * 12
+        + VALUATION.month
+        - begin.dt.month()
+        - (begin.dt.day() > VALUATION.day)
+    )
+    frame = pl.DataFrame(records("par_archetypes")).select(
+        "variant",
+        months.cast(pl.Int64).alias("duration"),
+        *("age", "gender", "smoker", "term", "ppt", "frequency"),
+        pl.col("premium", "sum_assured").cast(pl.Float64),
+        *("status", "paid_up_after", "scaling"),
         pl.lit(1.0).alias("EMR"),
         pl.lit(0, dtype=pl.Int64).alias("Underwriting Class"),
         pl.lit(0.0).alias("Flat Extra"),
@@ -690,33 +483,16 @@ def _write_action_examples(folder: Path, config: dict[str, Any], valuation: Path
         ("participating_static_paths", sources),
         ("participating_dynamic", {**sources, BONUS_RATES_TABLE: {"Path": str(bonus)}}),
     ):
-        example = {
-            **config,
-            "Output_path": str(folder / "output" / name),
-            "Inputs": {"Replace": replacements, "Scenarios": scenarios},
-        }
-        (folder / f"{name}.json").write_text(json.dumps(example, indent=2) + "\n")
+        inputs = {"Replace": replacements, "Scenarios": scenarios}
+        save(folder, name, config, Inputs=inputs)
 
 
-def generate_par(
-    folder: Path, count: int, seed: int, locations: dict[str, dict[str, str]], horizon: int
-) -> Path:
+def generate_par(folder: Path, count: int, seed: int, locations: Locations, horizon: int) -> Path:
     """Write the book, the invalid records and complete participating run configurations."""
     par_book(count, seed).write_csv(folder / "policies.csv")
     invalid_book().write_csv(folder / "invalid_policies.csv")
-    config = {
-        "Valuation_Date": VALUATION.isoformat(),
-        "fiscal_start_month": 1,
-        "Projection_Term": horizon,
-        "Run_Type": "Valuation",
-        "Products_to_run": [CODE],
-        "Output_path": str(folder / "output/valuation"),
-        "Output_seriatim_cf_flag": 0,
-        "Batch_Size": 8192,
-        "Inputs": {"Replace": {**locations, POLICY_TABLE: {"Path": str(folder / "policies.csv")}}},
-    }
-    result = folder / "valuation.json"
-    result.write_text(json.dumps(config, indent=2) + "\n")
+    config = valuation_config(folder, CODE, horizon, locations, **{POLICY_TABLE: "policies.csv"})
+    result = save(folder, "valuation", config)
     _write_action_examples(folder, config, result)
     stress = stress_set(PARAMETERS)
     stress_path = folder / "basis/PARTICIPATING"
@@ -727,15 +503,7 @@ def generate_par(
     )
     stress["Correlation"] = "basis/PARTICIPATING/par_correlations.csv"
     (stress_path / "stress-source.json").write_text(json.dumps(stress, indent=2) + "\n")
-    for name, run_type, settings in (
-        ("capital", "StressCapital", {"Stress_Set": "basis/PARTICIPATING/stress-source.json"}),
-        ("measurement", "IFRS17", {"IFRS17": IFRS17_SETTINGS}),
-    ):
-        mode = {
-            **config,
-            "Run_Type": run_type,
-            "Output_path": str(folder / "output" / name),
-            **settings,
-        }
-        (folder / f"{name}.json").write_text(json.dumps(mode, indent=2) + "\n")
+    source = "basis/PARTICIPATING/stress-source.json"
+    save(folder, "capital", config, Run_Type="StressCapital", Stress_Set=source)
+    save(folder, "measurement", config, Run_Type="IFRS17", IFRS17=IFRS17_SETTINGS)
     return result

@@ -1,0 +1,16 @@
+field,PAR_ENDOWMENT,PAR_ENDOWMENT_PLUS
+rate_reserving,0.0255,0.023
+rate_be,0.0375,0.0375
+rate_mc,0.034,0.0305
+payout_target,1.0,1.0
+bonus_mode,0,0
+estate_absorbs,1,1
+coverage_unit_basis,0,1
+dynamic_bonus,0.0,0.0
+rule_sensitivity,0.5,0.5
+rule_max_cut,0.002,0.002
+rule_max_rise,0.001,0.001
+rule_rate_floor,0.0,0.0
+rule_rate_cap,0.0385,0.0385
+rule_rate_step,0.001,0.001
+dynamic_lapses,0.0,0.0

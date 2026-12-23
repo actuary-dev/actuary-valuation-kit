@@ -7,14 +7,20 @@ verification status of each. Values are built from plain arithmetic only (no `ex
 the written files are identical on every platform.
 """
 
-from collections.abc import Callable
 from typing import Any
 
-from avk.products.participating.bindings import CODE
+from avk.demo.common import (
+    Put,
+    by_column,
+    channel_rows,
+    curve_rows,
+    keyed_rows,
+    step,
+    year_key_rows,
+)
 
 YEARS = 40  # completed-year, policy-year and curve rows written for every table
 FIRST_DECLARATION, LAST_DECLARATION = 2000, 2025
-Put = Callable[[str, list[dict[str, Any]], str], None]
 
 # Invented issue pricing assumes continuance to death or maturity. The 5% net
 # rate allows for tax and fund costs and leaves a margin against the central
@@ -22,103 +28,11 @@ Put = Callable[[str, list[dict[str, Any]], str], None]
 # death claim expenses reduce premium EPV. Benefits use the demo BE mortality,
 # compound reversionary bonus and the terminal rates below.
 PRICING_INTEREST = 0.05
-PRICING_REVERSIONARY = 0.0375
 PRICING_DISPERSION = 0.03
 
-VARIANTS: dict[str, dict[str, float]] = {
-    "PAR_ENDOWMENT": {
-        "variant_id": 0,
-        "regime_id": 0,
-        "benefit_form": 1,
-        "min_entry_age": 18,
-        "max_entry_age": 60,
-        "max_maturity_age": 75,
-        "min_term": 10,
-        "max_term": 30,
-        "limited_ppt_1": 5,
-        "limited_ppt_2": 7,
-        "limited_ppt_3": 10,
-        "limited_ppt_4": 12,
-        "min_sum_assured": 100000,
-        "min_premium_annual": 20000,
-        "min_premium_half_yearly": 20000,
-        "min_premium_quarterly": 24000,
-        "min_premium_monthly": 24000,
-        "modal_factor_annual": 1.0,
-        "modal_factor_half_yearly": 1.015,
-        "modal_factor_quarterly": 1.03,
-        "modal_factor_monthly": 1.05,
-        "interim_bonus_on": 1,
-        "terminal_bonus_first_year": 10,
-        "bonus_sv_first_year": 5,
-        "bonus_sv_start_rate": 0.25,
-        "bonus_sv_maturity_rate": 0.85,
-        "ssv_basis": 0,
-    },
-    "PAR_ENDOWMENT_PLUS": {
-        "variant_id": 1,
-        "regime_id": 0,
-        "benefit_form": 1,
-        "min_entry_age": 18,
-        "max_entry_age": 55,
-        "max_maturity_age": 70,
-        "min_term": 12,
-        "max_term": 25,
-        "limited_ppt_1": 5,
-        "limited_ppt_2": 10,
-        "limited_ppt_3": 0,
-        "limited_ppt_4": 0,
-        "min_sum_assured": 250000,
-        "min_premium_annual": 30000,
-        "min_premium_half_yearly": 30000,
-        "min_premium_quarterly": 30000,
-        "min_premium_monthly": 30000,
-        "modal_factor_annual": 1.0,
-        "modal_factor_half_yearly": 1.025,
-        "modal_factor_quarterly": 1.04,
-        "modal_factor_monthly": 1.055,
-        "interim_bonus_on": 1,
-        "terminal_bonus_first_year": 8,
-        "bonus_sv_first_year": 4,
-        "bonus_sv_start_rate": 0.3,
-        "bonus_sv_maturity_rate": 0.8,
-        "ssv_basis": 2,
-    },
-}
-
-DYNAMIC_BONUS = {
-    "dynamic_bonus": 0.0,
-    "rule_sensitivity": 0.5,
-    "rule_max_cut": 0.002,
-    "rule_max_rise": 0.001,
-    "rule_rate_floor": 0.0,
-    "rule_rate_cap": 0.0385,
-    "rule_rate_step": 0.001,
-    "dynamic_lapses": 0.0,
-}
-
-BONUS_RATES: dict[str, dict[str, float]] = {
-    "PAR_ENDOWMENT": {
-        "rate_reserving": 0.0255,
-        "rate_be": PRICING_REVERSIONARY,
-        "rate_mc": 0.034,
-        "payout_target": 1.0,
-        "bonus_mode": 0,
-        "estate_absorbs": 1,
-        "coverage_unit_basis": 0,
-        **DYNAMIC_BONUS,
-    },
-    "PAR_ENDOWMENT_PLUS": {
-        "rate_reserving": 0.023,
-        "rate_be": PRICING_REVERSIONARY,
-        "rate_mc": 0.0305,
-        "payout_target": 1.0,
-        "bonus_mode": 0,
-        "estate_absorbs": 1,
-        "coverage_unit_basis": 1,
-        **DYNAMIC_BONUS,
-    },
-}
+VARIANTS = by_column("par_variants")
+BONUS_RATES = by_column("par_bonus_rates")
+PRICING_REVERSIONARY = BONUS_RATES["PAR_ENDOWMENT"]["rate_be"]
 
 # Prescribed constants of the regime (see the product page for each citation and status).
 REGIMES: dict[str, dict[str, float]] = {
@@ -162,6 +76,7 @@ IFRS17_ILLIQUIDITY = 0.002
 LAPSE_RATES = (0.10, 0.075, 0.06, 0.055, 0.05, 0.045, 0.04, 0.04, 0.035, 0.035, 0.025)
 CHANNEL_LAPSE = (1.0, 1.15)
 CHANNEL_COMMISSION = (1.0, 0.8)
+COMMISSION = {1: 0.20, 2: 0.06, 4: 0.04}  # by the policy year it starts in
 
 PARAMETERS = {
     "mortality_experience_pct": 0.9,
@@ -214,94 +129,47 @@ PARAMETERS = {
 
 def stress_set(parameters: dict[str, float]) -> dict[str, Any]:
     """Nine best-estimate liability stresses and five invented capital modules."""
-
-    def case(
-        name: str, target: str, shock: dict[str, float], module: str, rule: str
-    ) -> dict[str, Any]:
-        return {
-            "Name": name,
-            "Risk": name,
-            "Method": "revaluation",
-            "Shocks": {target: shock},
-            "Module": module,
-            "Module_Rule": rule,
-        }
-
-    mortality = "root_sum_square"
-    module_names = ["mortality", "discontinuance", "expense", "equity", "interest"]
+    p = {key.removeprefix("stress_"): value for key, value in parameters.items()}
+    catastrophe = {"Additive": p["mortality_catastrophe"], "Start_Month": 1, "End_Month": 12}
+    # Stress, shocked assumption, shock and capital module.
+    cases = (
+        ("mortality_level", "mortality", {"Multiplicative": 1 + p["mortality_level"]}, "mortality"),
+        ("mortality_catastrophe", "mortality", catastrophe, "mortality"),
+        ("lapse_up", "lapse", {"Multiplicative": 1 + p["lapse_up"]}, "discontinuance"),
+        ("lapse_down", "lapse", {"Multiplicative": 1 - p["lapse_down"]}, "discontinuance"),
+        ("expense_level", "expense", {"Multiplicative": 1 + p["expense_level"]}, "expense"),
+        ("expense_inflation", "inflation", {"Additive": p["expense_inflation"]}, "expense"),
+        ("equity", "equity", {"Additive": p["equity"]}, "equity"),
+        ("interest_up", "interest", {"Additive": p["interest_up"]}, "interest"),
+        ("interest_down", "interest", {"Additive": -p["interest_down"]}, "interest"),
+    )
+    rules = {
+        "mortality": "root_sum_square",
+        "discontinuance": "max",
+        "expense": "sum",
+        "equity": "sum",
+        "interest": "max",
+    }
+    modules = list(rules)
     return {
         "Cases": [
-            case(
-                "mortality_level",
-                "mortality",
-                {"Multiplicative": 1 + parameters["stress_mortality_level"]},
-                "mortality",
-                mortality,
-            ),
-            case(
-                "mortality_catastrophe",
-                "mortality",
-                {
-                    "Additive": parameters["stress_mortality_catastrophe"],
-                    "Start_Month": 1,
-                    "End_Month": 12,
-                },
-                "mortality",
-                mortality,
-            ),
-            case(
-                "lapse_up",
-                "lapse",
-                {"Multiplicative": 1 + parameters["stress_lapse_up"]},
-                "discontinuance",
-                "max",
-            ),
-            case(
-                "lapse_down",
-                "lapse",
-                {"Multiplicative": 1 - parameters["stress_lapse_down"]},
-                "discontinuance",
-                "max",
-            ),
-            case(
-                "expense_level",
-                "expense",
-                {"Multiplicative": 1 + parameters["stress_expense_level"]},
-                "expense",
-                "sum",
-            ),
-            case(
-                "expense_inflation",
-                "inflation",
-                {"Additive": parameters["stress_expense_inflation"]},
-                "expense",
-                "sum",
-            ),
-            case("equity", "equity", {"Additive": parameters["stress_equity"]}, "equity", "sum"),
-            case(
-                "interest_up",
-                "interest",
-                {"Additive": parameters["stress_interest_up"]},
-                "interest",
-                "max",
-            ),
-            case(
-                "interest_down",
-                "interest",
-                {"Additive": -parameters["stress_interest_down"]},
-                "interest",
-                "max",
-            ),
+            {
+                "Name": name,
+                "Risk": name,
+                "Method": "revaluation",
+                "Shocks": {target: shock},
+                "Module": module,
+                "Module_Rule": rules[module],
+            }
+            for name, target, shock, module in cases
         ],
         "Settings": {
             "Aggregation": "policy",
             "Cost_of_Capital_Rate": parameters["ifrs17_coc_rate"],
             "Discount_Curve": "reference_forward",
         },
-        "Scopes": {"nonhedgeable": module_names[:4], "nonfinancial": module_names[:3]},
-        "Correlation": {
-            a: {b: 1.0 if a == b else 0.25 for b in module_names} for a in module_names
-        },
+        "Scopes": {"nonhedgeable": modules[:4], "nonfinancial": modules[:3]},
+        "Correlation": {a: {b: 1.0 if a == b else 0.25 for b in modules} for a in modules},
     }
 
 
@@ -379,122 +247,45 @@ def spot_rate(term: int) -> float:
 
 
 def commission_rate(year: int) -> float:
-    return 0.20 if year == 1 else 0.06 if year <= 3 else 0.04
-
-
-def keyed_rows(table: dict[str, dict[str, float]]) -> list[dict[str, Any]]:
-    return [
-        {"key": key, "field": field, "value": float(value)}
-        for key, fields in table.items()
-        for field, value in fields.items()
-    ]
+    return step(COMMISSION, year)
 
 
 def par_basis(put: Put, *, years: int = YEARS) -> None:
     """Write the participating tables through `put` (name, rows, short format name)."""
+    variants = {int(fields["variant_id"]): name for name, fields in VARIANTS.items()}
     fields = ("id", "name", "kind", "size", "recovery_years", "expense_inflation_add")
-    put(
-        "par_scenario_paths",
-        [dict(zip(fields, row, strict=True)) for row in SCENARIO_PATHS],
-        "par_scenario_paths",
-    )
+    paths = [dict(zip(fields, row, strict=True)) for row in SCENARIO_PATHS]
+    put("par_scenario_paths", paths, "par_scenario_paths")
     put("par_variants", keyed_rows(VARIANTS), "ul_keyed")
     put("par_bonus_rates", keyed_rows(BONUS_RATES), "ul_keyed")
     put("par_regulation", keyed_rows(REGIMES), "ul_keyed")
-    put(
-        "par_fund_mix",
-        keyed_rows(
-            {
-                name: {
-                    "weight": weight,
-                    "expected_return": expected,
-                    "volatility": volatility,
-                    "is_equity": equity,
-                }
-                for name, (weight, expected, volatility, equity) in FUND_MIX.items()
-            }
-        ),
-        "ul_keyed",
-    )
-    put(
-        "par_bonus_scales",
-        [
-            {"year": y, "key": int(fields["variant_id"]), "field": field, "value": value}
-            for y in range(1, YEARS + 1)
-            for name, fields in VARIANTS.items()
-            for field, value in zip(
-                ("terminal_in_force", "terminal_paid_up"), terminal_rates(name, y), strict=True
-            )
-        ],
-        "ul_year_key",
-    )
-    put(
-        "par_gsv_scales",
-        [
-            {"year": y, "key": 0, "field": "premium_rate", "value": rate}
-            for y, rate in enumerate(GSV_PREMIUM_RATES, start=1)
-        ],
-        "ul_year_key",
-    )
-    put(
-        "par_declared_rates",
-        [
-            {
-                "year": year,
-                "key": int(fields["variant_id"]),
-                "field": "declared_rate",
-                "value": declared_rate(name, year),
-            }
-            for year in range(FIRST_DECLARATION, LAST_DECLARATION + 1)
-            for name, fields in VARIANTS.items()
-        ],
-        "calendar_key",
-    )
-    put(
-        "par_fund_curves",
-        [
-            {"year": y, "field": field, "value": value}
-            for y in range(1, years + 1)
-            for field, value in (
-                ("par_fund_return", net_fund_return()),
-                ("expense_inflation_add", 0.0),
-            )
-        ],
-        "curves",
-    )
-    put(
-        "par_spot_rates",
-        [
-            {"year": y, "field": field, "value": value}
-            for y in range(1, years + 1)
-            for field, value in (
-                ("risk_free", spot_rate(y)),
-                ("ifrs17", spot_rate(y) + IFRS17_ILLIQUIDITY),
-            )
-        ],
-        "curves",
-    )
-    put(
-        "lapse_rates_par",
-        [
-            {"year": y, "channel": c, "value": rate * factor}
-            for y, rate in enumerate(LAPSE_RATES, start=1)
-            for c, factor in enumerate(CHANNEL_LAPSE)
-        ],
-        "lapse",
-    )
-    put(
-        "commissions_par",
-        [
-            {"year": y, "channel": c, "value": commission_rate(y) * factor}
-            for y in range(1, 5)
-            for c, factor in enumerate(CHANNEL_COMMISSION)
-        ],
-        "commission",
-    )
+    asset = ("weight", "expected_return", "volatility", "is_equity")
+    mix = {name: dict(zip(asset, values, strict=True)) for name, values in FUND_MIX.items()}
+    put("par_fund_mix", keyed_rows(mix), "ul_keyed")
 
+    def terminal(year: int, key: int) -> dict[str, float]:
+        in_force, paid_up = terminal_rates(variants[key], year)
+        return {"terminal_in_force": in_force, "terminal_paid_up": paid_up}
 
-def parameter_rows() -> list[dict[str, Any]]:
-    return [
-        {"product": CODE, "parameter": key, "value": value} for key, value in PARAMETERS.items()
+    put("par_bonus_scales", year_key_rows(range(1, YEARS + 1), variants, terminal), "ul_year_key")
+    surrender = [
+        {"year": y, "key": 0, "field": "premium_rate", "value": rate}
+        for y, rate in enumerate(GSV_PREMIUM_RATES, start=1)
     ]
+    put("par_gsv_scales", surrender, "ul_year_key")
+    declared = year_key_rows(
+        range(FIRST_DECLARATION, LAST_DECLARATION + 1),
+        variants,
+        lambda y, k: {"declared_rate": declared_rate(variants[k], y)},
+    )
+    put("par_declared_rates", declared, "calendar_key")
+    fund = {"par_fund_return": net_fund_return(), "expense_inflation_add": 0.0}
+    put("par_fund_curves", curve_rows(years, fund), "curves")
+    spot = curve_rows(
+        years, lambda y: {"risk_free": spot_rate(y), "ifrs17": spot_rate(y) + IFRS17_ILLIQUIDITY}
+    )
+    put("par_spot_rates", spot, "curves")
+    lapses = channel_rows(len(LAPSE_RATES), lambda y, c: LAPSE_RATES[y - 1] * CHANNEL_LAPSE[c])
+    put("lapse_rates_par", lapses, "lapse")
+    commissions = channel_rows(4, lambda y, c: commission_rate(y) * CHANNEL_COMMISSION[c])
+    put("commissions_par", commissions, "commission")
