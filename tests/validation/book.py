@@ -160,7 +160,11 @@ def agree(
         paths.append(folder / f"{name}{text}.parquet")
         frame.select(expected.columns).sort(order).write_parquet(paths[-1])
     classes: Any = {
-        name: "identifier" if name in keys else "decrement" if name.startswith("LIVES") else "value"
+        name: "identifier"
+        if name in keys
+        else "decrement"
+        if name.startswith("DECREMENTS_")
+        else "value"
         for name in expected.columns
     }
     compare(paths[0], paths[1], classes=classes).assert_ok()

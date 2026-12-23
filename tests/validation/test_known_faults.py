@@ -64,3 +64,34 @@ def test_current_curve_discounts_from_the_first_month(tmp_path, code):
     assert "Current_Curve" not in json.loads(path.read_text())["IFRS17"]
     current = check(path).scenarios.variables["ifrs_current"][0]
     assert (current[1:13] > 0).all()
+
+
+UNUSED = pytest.mark.xfail(
+    strict=True,
+    raises=AssertionError,
+    reason="Term asks for the setting, then neither uses it nor says that it does not.",
+)
+
+
+@pytest.mark.parametrize(
+    "setting",
+    [
+        "Inflation",
+        pytest.param("Use Male Mortality for Female", marks=UNUSED),
+        pytest.param("Setback in years", marks=UNUSED),
+        pytest.param("Reinsurance Retention Limit proportion", marks=UNUSED),
+    ],
+)
+def test_a_setting_moves_a_figure_or_is_reported(tmp_path, setting):
+    path = Book(tmp_path, "TERM", 6).folder / "valuation.json"
+    before = [f.read_bytes() for f in run(path, output=tmp_path / "before").files]
+    table = tmp_path / "basis" / "product_parameters.csv"
+    chosen = (pl.col("product") == "TERM") & (pl.col("parameter") == setting)
+    moved = pl.when(chosen).then(pl.col("value") * 0.5 + 1).otherwise(pl.col("value"))
+    if "proportion" in setting:
+        moved = pl.when(chosen).then(0.25).otherwise(pl.col("value"))
+    pl.read_csv(table).with_columns(moved.alias("value")).write_csv(table)
+    report = check(path)
+    told = [str(item) for item in (*report.findings, *report.notes)]
+    after = [f.read_bytes() for f in run(path, output=tmp_path / "after").files]
+    assert before != after or any(setting in text for text in told)

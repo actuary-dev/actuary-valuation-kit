@@ -268,29 +268,60 @@ def _outgo(v: Columns, rates: list[float], ceded: list[float]) -> list[float]:
     return [0.0, *out[1:]]
 
 
+def _cession(p: Policy, tables: Tables, v: Columns, ceded: list[float], shocks: Shocks) -> None:
+    """The reinsurer's own death rate gives the premium; the recovery follows our deaths."""
+    loading = tables.loading("reinsurance_mortality_loadings_term", p.smoker, p.cover)
+    v["ceded_cover"], v["ri_premiums"], v["ri_recoveries"] = ceded, [], []
+    for t, cover in enumerate(ceded):
+        month, q = p.duration + t, 0.0
+        if month > 0:
+            age = p.age + (month - 1) // 12
+            q = shocks.mortality.rate(tables.by_age("reinsurance_mortality", age, p.sex), t)
+        v["ri_premiums"].append(monthly(min(q * loading, 1.0)) * cover * v["begin"][t])
+        v["ri_recoveries"].append(cover * v["deaths"][t])
+
+
+def reserves(p: Policy, tables: Tables, months: int) -> Columns:
+    """The prudent projection with the reserve for each policy, before and after reinsurance."""
+    return _reserving(p, tables, months, Shocks(), _prices(tables, months, Shock()))
+
+
+def _reserving(
+    p: Policy, tables: Tables, months: int, shocks: Shocks, prices: list[float]
+) -> Columns:
+    v = _lives(p, tables, months, shocks, True)
+    _amounts(p, tables, v, shocks, prices, True)
+    vroi = curve(tables, "interest_rates", "vroi", months)
+    lives = [max(end + out, 1e-6) for end, out in zip(v["end"], v["maturities"], strict=True)]
+
+    def held(outgo: list[float]) -> list[float]:
+        return [max(x / n, 0.0) for x, n in zip(later(outgo, vroi), lives, strict=True)]
+
+    v["net_outgo"] = _outgo(v, vroi, [0.0] * months)
+    v["gross_reserve"] = held(v["net_outgo"])
+    # The month's cession covers what the retention and last month's reserve do not.
+    kept = tables.parameter("Reinsurance Retention Limit abs")
+    ceded = [0.0, *(max(p.cover - kept - x, 0.0) for x in v["gross_reserve"][:-1])]
+    _cession(p, tables, v, ceded, shocks)
+    v["net_reserve"] = held(
+        [
+            outgo + premium - recovery
+            for outgo, premium, recovery in zip(
+                v["net_outgo"], v["ri_premiums"], v["ri_recoveries"], strict=True
+            )
+        ]
+    )
+    return v
+
+
 def project(p: Policy, tables: Tables, months: int, shocks: Shocks | None = None) -> Columns:
     """Best-estimate cash flows of one policy with its reinsurance and IFRS 17 expenses."""
     shocks = shocks or Shocks()
     prices = _prices(tables, months, shocks.inflation)
-    prudent = _lives(p, tables, months, shocks, True)
-    _amounts(p, tables, prudent, shocks, prices, True)
-    vroi = curve(tables, "interest_rates", "vroi", months)
-    reserve = later(_outgo(prudent, vroi, [0.0] * months), vroi)
-    held = [
-        max(value / max(end + matured, 1e-6), 0.0)
-        for value, end, matured in zip(reserve, prudent["end"], prudent["maturities"], strict=True)
-    ]
-    # The month's cession covers what the retention and last month's reserve do not.
-    ceded = [0.0] + [
-        max(p.cover - tables.parameter("Reinsurance Retention Limit abs") - held[t - 1], 0.0)
-        for t in range(1, months)
-    ]
+    prudent = _reserving(p, tables, months, shocks, prices)
     v = _lives(p, tables, months, shocks, False)
     _amounts(p, tables, v, shocks, prices, False)
-    v["ceded_cover"] = ceded
-    v["reserve_per_policy"] = [0.0, *held[1:]]
-    v["ri_premiums"], v["ri_recoveries"] = [], []
-    loading = tables.loading("reinsurance_mortality_loadings_term", p.smoker, p.cover)
+    _cession(p, tables, v, prudent["ceded_cover"], shocks)
     usual = tables.parameter("Inflation")
     for name in ("acquisition", "maintenance", "claim_expense", "coverage"):
         v[name] = []
@@ -299,14 +330,6 @@ def project(p: Policy, tables: Tables, months: int, shocks: Shocks | None = None
         month, e = p.duration + t, shocks.expense
         times, plus = (e.multiply, e.add) if e.on(t) else (1.0, 0.0)
         year = (month - 1) // 12 + 1
-        q = 0.0
-        if month > 0:
-            q = shocks.mortality.rate(
-                tables.by_age("reinsurance_mortality", p.age + year - 1, p.sex), t
-            )
-        q = monthly(min(q * loading, 1.0))
-        v["ri_premiums"].append(q * ceded[t] * v["begin"][t])
-        v["ri_recoveries"].append(ceded[t] * v["deaths"][t])
         # A case moves prices only against the inflation the yearly schedules already hold.
         price = prices[t] / (1 + usual) ** ((t - 1) / 12) if t else 1.0
         anniversary = t > 0 and month > 0 and (month - 1) % 12 == 0
