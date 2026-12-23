@@ -28,6 +28,7 @@ from avk.api import (
 from avk.cli_analysis import add_analysis_arguments, analysis_command
 from avk.cli_job import add_job_arguments, job_command
 from avk.cli_operator import add_operator_arguments, operator_command
+from avk.cli_text import AvkParser, counted, describe, shown_path
 from avk.conformance.commands import add_product_check_arguments, product_check_command
 from avk.demo.generate import add_generate_arguments, generate
 from avk.journey.commands import add_journey_arguments, journey_command
@@ -195,9 +196,14 @@ def _config_command(args: argparse.Namespace) -> int:
 def main(argv: Sequence[str] | None = None) -> int:
     """Return 0 on success, 1 for AvkError; argparse exits 2 for usage errors."""
     try:
-        parser = argparse.ArgumentParser(prog="avk", description="Actuarial projection models")
+        parser = AvkParser(
+            prog="avk",
+            description="Actuary Valuation Kit: check, run, explain and audit a valuation.",
+        )
         parser.add_argument("--version", action="version", version=version())
-        commands = parser.add_subparsers(dest="command")
+        commands = parser.add_subparsers(
+            dest="command", prog="avk", parser_class=argparse.ArgumentParser
+        )
         runner = commands.add_parser("run", help="Validate, project and write one run")
         runner.add_argument("config")
         runner.add_argument("--root")
@@ -244,7 +250,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             action="store_true",
             help="print code, composition, bases and identity (compiles nothing)",
         )
-        manifest = commands.add_parser("capability-manifest", help="Show run support as JSON")
+        manifest = commands.add_parser(
+            "capability-manifest", help="Print each product's run support as JSON"
+        )
         manifest.add_argument("codes", nargs="*", metavar="CODE", help="products (default: all)")
         matrix = commands.add_parser(
             "capabilities", help="List the run modes and bases each product supports"
@@ -350,6 +358,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             default="none",
             help="recalculate the workbook for every testbed policy and compare with AVK",
         )
+        describe(parser)
         args = parser.parse_args(argv)
         if args.command == "replicate":
             done = replicate(
@@ -491,12 +500,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                 for code, identity in result.kernels.items()
             )
             print(
-                f"{result.run_type} complete: {len(result.files)} files written (kernel {kernels})"
+                f"{result.run_type} complete: {counted(len(result.files), 'file')} written "
+                f"(kernel {kernels})"
             )
             for note in result.notes:
                 print(f"  {note}")
             for path in result.files:
-                print(f"  {path}")
+                print(f"  {shown_path(path)}")
         elif args.command == "capability-manifest":
             import json
 
@@ -616,8 +626,13 @@ def _estimate_command(args: argparse.Namespace) -> int:
 def _add_schedule_arguments(commands: Any) -> None:
     group = commands.add_parser("schedule", help="Inspect and advance monthly jobs")
     actions = group.add_subparsers(dest="action", required=True)
-    for action in ("status", "advance", "restate", "retry"):
-        parser = actions.add_parser(action)
+    for action, about in (
+        ("status", "Show where each month stands"),
+        ("advance", "Run the next step of every month that is ready"),
+        ("restate", "Run a finished month again, with a reason"),
+        ("retry", "Try a failed month again"),
+    ):
+        parser = actions.add_parser(action, help=about)
         parser.add_argument("file")
         parser.add_argument("--store", required=True)
         parser.add_argument("--period", required=action in ("restate", "retry"))

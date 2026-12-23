@@ -504,7 +504,7 @@ def _field_questions(
                 f"What scale does {column} use?",
                 tuple(Option(u.value, u.label, u.evidence) for u in SCALES),
                 "1",
-                "Check how many currency units one source unit represents.",
+                "Check how much one unit in your file is worth.",
             )
         )
     if m.unit == "instalment":

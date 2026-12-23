@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
+import book from "../../../src/avk/outputs/labels.json";
 
 export const cn = (...inputs: ClassValue[]) => twMerge(clsx(inputs));
 
@@ -22,6 +23,31 @@ export function fmtNumber(value: unknown, digits?: number): string {
   return number.toExponential(4);
 }
 
+/** What stands where there is no number: a dash means zero. */
+export const NONE = "n/a";
+
+/** A number to read: zero as a dash and a negative in brackets, as in AVK's workbooks. */
+export function fmtCell(value: unknown, format: (value: number) => string = fmtNumber): string {
+  if (value === null || value === undefined || value === "") return NONE;
+  const number = Number(value);
+  if (!Number.isFinite(number)) return String(value);
+  if (number === 0) return "–";
+  return number < 0 ? `(${format(-number)})` : format(number);
+}
+
+/** One number of decimals for a whole column, from its largest value, so that digits align. */
+export function columnFormat(values: unknown[]): (value: number) => string {
+  const numbers = values.filter((value): value is number => typeof value === "number" && Number.isFinite(value));
+  const largest = numbers.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
+  const digits = numbers.every(Number.isInteger) ? 0 : largest >= 1000 ? 2 : largest >= 1 ? 4 : 6;
+  const format = new Intl.NumberFormat("en-GB", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  // A value too small for the column keeps its own digits rather than reading as nothing.
+  return (value) => (value !== 0 && Math.abs(value) < 0.5 * 10 ** -digits ? value.toExponential(2) : format.format(value));
+}
+
+/** Whether a column names or places a row: policy numbers, years and steps read without separators. */
+export const isCode = (column: string) => /(^|[_ ])(id|policy|number|no|code|year|yyyy|month|step|date|age|cohort|seed|term|duration)s?$/i.test(column);
+
 /** The exact stored value, for tooltips (shortest round-trip form). */
 export const exact = (value: unknown) => (value === null || value === undefined ? "" : String(value));
 
@@ -30,8 +56,9 @@ export const exact = (value: unknown) => (value === null || value === undefined 
 export const shown = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? String(Number(value.toPrecision(15))) : exact(value));
 
 export function fmtCompact(value: number | null | undefined): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) return "–";
-  const size = Math.abs(value);
+  if (value === null || value === undefined || !Number.isFinite(value)) return NONE;
+  if (value < 0) return `(${fmtCompact(-value)})`;
+  const size = value;
   if (size >= 1e9) return `${(value / 1e9).toFixed(2)}bn`;
   if (size >= 1e6) return `${(value / 1e6).toFixed(2)}m`;
   if (size >= 1e4) return `${(value / 1e3).toFixed(1)}k`;
@@ -39,8 +66,9 @@ export function fmtCompact(value: number | null | undefined): string {
 }
 
 export function fmtPct(value: number | null | undefined, digits = 2): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) return "–";
-  return `${value >= 0 ? "+" : ""}${value.toFixed(digits)}%`;
+  if (value === null || value === undefined || !Number.isFinite(value)) return NONE;
+  if (value === 0) return "–";
+  return value > 0 ? `+${value.toFixed(digits)}%` : `(${Math.abs(value).toFixed(digits)}%)`;
 }
 
 export function fmtBytes(size: number): string {
@@ -57,32 +85,13 @@ export function fmtTime(stamp: string): string {
 
 export function fmtSeconds(seconds: number): string {
   if (!seconds) return "";
+  if (seconds < 1) return "under 1 s";
   if (seconds < 60) return `${seconds.toFixed(1)} s`;
   return `${Math.floor(seconds / 60)} min ${Math.round(seconds % 60)} s`;
 }
 
-/** Output column names into readable labels: cashflows_be_reserves_BE -> be reserves (BE). */
-export function columnLabel(name: string): string {
-  const basis = name.match(/_(reserving|BE|MC|mc|be)$/)?.[1];
-  let core = basis ? name.slice(0, -basis.length - 1) : name;
-  core = core.replace(/^(cashflows|decrements|MCEV|IFRS17)_/, "");
-  const text = core.replace(/_/g, " ").replace(/\b(csm|bel|ra|pvfp|fcc)\b/gi, (token) => token.toUpperCase());
-  return basis ? `${text} (${basis === "reserving" ? "reserving" : basis.toUpperCase()})` : text;
-}
-
-const RUN_TYPE_LABELS: Record<string, string> = {
-  StressCapital: "Stress capital",
-  IFRS17: "IFRS 17",
-  TechnicalProvisions: "Technical provisions",
-};
+const RUN_TYPE_LABELS: Record<string, string> = book.run_types;
 export const runTypeLabel = (runType: string) => RUN_TYPE_LABELS[runType] ?? runType;
-
-export const titleCase = (code: string) =>
-  code
-    .toLowerCase()
-    .split("_")
-    .map((word) => (word === "ifrs17" ? "IFRS 17" : word.charAt(0).toUpperCase() + word.slice(1)))
-    .join(" ");
 
 export function download(name: string, text: string, type = "text/csv") {
   const url = URL.createObjectURL(new Blob([text], { type }));

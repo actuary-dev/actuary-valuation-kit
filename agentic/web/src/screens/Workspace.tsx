@@ -1,21 +1,27 @@
 import {
   Activity, ArrowDown, ArrowRight, ArrowUpRight, BookOpen, CheckCircle2, ChevronRight, CircleDot,
-  ClipboardCheck, Clock3, FileCheck2, Fingerprint, GitBranch, Layers3, ListTree, MessageSquareText,
+  ClipboardCheck, Clock3, FileCheck2, Fingerprint, GitBranch, Layers3, ListTree, LoaderCircle, MessageSquareText,
   Plus, Search, Send, ShieldCheck, Workflow, Wrench,
 } from "lucide-react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
+import { useActivity } from "@/api/activity";
 import { useApi, useApiQuery } from "@/api/provider";
-import type { AskRequest, EventKind, Plan, TaskResult, ThreadEvent, ThreadSummary, ThreadView } from "@/api/types";
+import type { EventKind, Plan, TaskResult, ThreadSummary, ThreadView } from "@/api/types";
 import { AuditReportView } from "@/components/Audit";
 import { AnswerRuns, Selection } from "@/components/Selection";
+import { useAsk } from "@/lib/useAsk";
 import { useDraft } from "@/lib/useDraft";
+import { useHeld } from "@/lib/useHeld";
 import { AnswerText } from "@/components/Evidence";
 import { WaterfallView, readWaterfall } from "@/components/Waterfall";
-import { Button, Chip, Empty, ErrorMessage, Notice, PageTitle, Panel, Status, Waiting } from "@/components/ui";
-import { dateTime, eventTime, titleCase } from "@/lib/format";
+import {
+  Button, Chip, Empty, ErrorMessage, FieldBlock, Notice, PageTitle, Panel, Status, Waiting, Working,
+} from "@/components/ui";
+import { dateTime, eventTime, productName, titleCase } from "@/lib/format";
+import { activityRows, decisionTitle, stepName } from "@/lib/names";
+import { isActive, statusMeta, threadStatus } from "@/lib/status";
 import { suggestions } from "@/api/walkthroughs";
-import { go, href } from "@/route";
+import { href } from "@/route";
 
 const icons: Record<EventKind, typeof Activity> = {
   status: CircleDot, node_started: Workflow, node_finished: CheckCircle2, scope: Search,
@@ -30,72 +36,37 @@ const tabs = [
 ] as const;
 type Tab = typeof tabs[number]["id"];
 
-function isActive(status?: ThreadSummary["status"]) {
-  return status === "running" || status === "awaiting_human";
-}
-
-function useEvents(id?: string, active = false) {
-  const { api, mode, identity, canSend } = useApi();
-  const client = useQueryClient();
-  const [state, setState] = useState("connecting");
-  const [events, setEvents] = useState<ThreadEvent[]>([]);
-  const [error, setError] = useState<unknown>();
-  useEffect(() => {
-    if (!canSend) return;
-    setError(undefined);
-    setState(active ? "connecting" : "recorded");
-    if (!id) return;
-    let disposed = false;
-    const abort = new AbortController();
-    if (!active) {
-      void api.events(id).then((items) => { if (!disposed) setEvents(items); },
-        (reason: unknown) => { if (!disposed) setError(reason); });
-      return () => { disposed = true; };
-    }
-    const prefix = [mode, identity.user, identity.role];
-    void api.stream(id, {
-      signal: abort.signal, after: 0, onState: setState,
-      onEvent(event) {
-        if (event.thread_id !== id) return;
-        setEvents((previous) => previous.some(({ seq }) => seq === event.seq) ? previous : [...previous, event]);
-        void client.invalidateQueries({ queryKey: [...prefix, "thread", id] });
-        if (["answer", "interrupt", "status", "error", "job"].includes(event.kind)) {
-          for (const key of ["threads", "interrupts", "answers", "jobs"]) {
-            void client.invalidateQueries({ queryKey: [...prefix, key] });
-          }
-        }
-      },
-    }).catch((reason: unknown) => { if (!abort.signal.aborted) setError(reason); });
-    return () => abort.abort();
-  }, [api, id, active, client, canSend, identity.user, identity.role, mode]);
-  return { events, state, error };
-}
-
-function Timeline({ id, active }: { id: string; active: boolean }) {
-  const { events, error, state } = useEvents(id, active);
+function Timeline({ id, status }: { id: string; status: ThreadSummary["status"] }) {
+  const { events, stream } = useActivity(id, status);
+  const rows = activityRows(events);
+  const live = isActive(status);
   return <Panel className="timeline-panel">
     <div className="panel-head">
-      <div><Activity size={17} /><h2>Activity</h2></div>
-      <Chip tone={state === "connected" ? "teal" : "neutral"}><span className="status-dot" />
-        {state === "connected" ? "Live" : titleCase(state)}</Chip>
+      <div><Activity size={17} aria-hidden="true" /><h2>Activity</h2></div>
+      <Status value={stream.status} />
     </div>
-    <ErrorMessage error={error} />
-    <ol className="timeline" aria-label="Thread activity" aria-live={active ? "polite" : "off"}>
-      {events.map((event) => {
-        const Icon = icons[event.kind];
-        const detail = event.payload?.detail;
-        return <li key={event.seq}>
-          <div className={`event-icon ${event.kind === "answer" ? "teal" : ""}`}><Icon size={14} /></div>
-          <div className="event-copy"><time dateTime={event.at}>{eventTime(event.at)}</time>
-            <strong>{event.message}</strong>
-            {typeof detail === "string" ? <p>{detail}</p> : event.node && <p>{titleCase(event.node)}</p>}
-            {event.payload && Object.keys(event.payload).some((key) => key !== "detail") &&
-              <details><summary>Event details</summary><pre className="data-block">{JSON.stringify(event.payload, null, 2)}</pre></details>}
+    <ErrorMessage error={stream.status === "stopped" ? stream.error : undefined} />
+    {rows.length > 0 && <ol className="timeline" aria-label="Thread activity" aria-live={live ? "polite" : "off"}>
+      {rows.map((row) => {
+        const Icon = icons[row.kind];
+        const payloads = row.events.flatMap(({ payload }) => payload &&
+          Object.keys(payload).some((key) => key !== "detail") ? [payload] : []);
+        return <li key={row.key}>
+          <div className={`event-icon ${row.kind === "answer" ? "teal" : ""}`}>
+            {row.open && live ? <LoaderCircle size={14} className="busy" aria-hidden="true" /> : <Icon size={14} aria-hidden="true" />}</div>
+          <div className="event-copy">
+            <div className="event-title"><strong title={row.kind.startsWith("tool") ? row.id : undefined}>{row.title}</strong><time dateTime={row.at}>{eventTime(row.at)}</time></div>
+            {row.note && <p>{row.note}</p>}
+            {row.id && !row.kind.startsWith("tool") && <code>{row.id}</code>}
+            {payloads.length > 0 && <details><summary>Event details</summary>
+              {payloads.map((payload, index) => <FieldBlock key={index} value={payload} />)}</details>}
           </div>
         </li>;
       })}
-    </ol>
-    {!events.length && !error && <p className="timeline-empty">Waiting for activity…</p>}
+    </ol>}
+    {!rows.length && stream.status !== "stopped" && <p className="timeline-empty">
+      {stream.status === "recorded" ? "No activity was recorded." : stream.status === "paused" ?
+        "Activity continues when the service reconnects." : "Waiting for activity…"}</p>}
   </Panel>;
 }
 
@@ -123,7 +94,7 @@ function TaskGraph({ plan, results = [] }: { plan: Plan; results?: TaskResult[] 
         <div className="task-row">{plan.tasks.filter((task) => depths.get(task.id) === depth).map((task) => {
           const result = results.find((entry) => entry.task_id === task.id);
           return <article className="task" key={task.id}>
-            <div className="line"><code>{task.id}</code><Chip>{titleCase(task.agent)}</Chip>{result && <Status value={result.status} />}</div>
+            <div className="line"><code>{task.id}</code><Chip>{stepName(task.agent)}</Chip>{result && <Status value={result.status} />}</div>
             <strong>{task.objective}</strong>
             {!!task.depends_on?.length && <div className="line muted"><GitBranch size={13} />Depends on {task.depends_on.join(", ")}</div>}
             {task.compute && task.compute !== "none" && <div className="muted">Compute · {titleCase(task.compute)}</div>}
@@ -137,7 +108,9 @@ function TaskGraph({ plan, results = [] }: { plan: Plan; results?: TaskResult[] 
   </div>;
 }
 
-function ThreadList({ threads, selected, error }: { threads: ThreadSummary[]; selected?: string; error: unknown }) {
+function ThreadList({ threads, selected, loading, error }: {
+  threads: ThreadSummary[]; selected?: string; loading: boolean; error: unknown;
+}) {
   const [filter, setFilter] = useState("");
   const results = threads.filter((thread) => thread.question.toLowerCase().includes(filter.trim().toLowerCase()));
   return <Panel className="threads-panel">
@@ -151,12 +124,13 @@ function ThreadList({ threads, selected, error }: { threads: ThreadSummary[]; se
       {results.map((thread) => <li key={thread.thread_id}>
         <a className="thread-link" href={href("ask", thread.thread_id)} aria-current={selected === thread.thread_id ? "location" : undefined}>
           <span className="thread-question">{thread.question}</span>
-          <span className="thread-meta"><Status value={thread.status === "answered" && thread.verdict === "qualified" ? "qualified" : thread.status} />
+          <span className="thread-meta"><Status value={threadStatus(thread)} />
             <ChevronRight size={14} aria-hidden="true" /></span>
         </a>
       </li>)}
     </ul>
-    {!results.length && !error && <p className="timeline-empty">{filter ? "No matching threads." : "No questions yet."}</p>}
+    {loading && !error && <Waiting>Loading threads…</Waiting>}
+    {!loading && !results.length && !error && <p className="timeline-empty">{filter ? "No matching threads." : "No questions yet."}</p>}
   </Panel>;
 }
 
@@ -169,33 +143,20 @@ function Composer({ view, draftThread }: { view?: ThreadView; draftThread?: stri
 function QuestionForm({ view, draftThread, fresh, toggle }: {
   view?: ThreadView; draftThread?: string; fresh: boolean; toggle: () => void;
 }) {
-  const { api, identity, canSend } = useApi();
-  const client = useQueryClient();
+  const { identity, canSend } = useApi();
   const thread = fresh ? undefined : view?.summary.thread_id;
-  const { draft, edit, beginSubmit } = useDraft(thread ?? draftThread);
+  const { draft, edit, beginSubmit, sending } = useDraft(thread ?? draftThread);
   const question = draft.text;
   const setQuestion = (text: string) => edit({ ...draft, text });
   const [external, setExternal] = useState(false);
   const questionId = useId();
   const questionInput = useRef<HTMLTextAreaElement>(null);
-  const ask = useMutation({
-    mutationFn: ({ request }: { request: AskRequest; draft: ReturnType<typeof beginSubmit> }) =>
-      api.ask(request),
-    onError: (_error, { draft }) => draft.refused(),
-    onSuccess: () => {
-      for (const key of ["threads", "thread", "answers"]) void client.invalidateQueries({ predicate: (query) => query.queryKey[3] === key });
-    },
-  });
+  const ask = useAsk("ask", { beginSubmit, sending });
   const blocked = identity.role === "viewer" || (!fresh && (view?.summary.status === "awaiting_human" || view?.summary.status === "running"));
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!canSend || blocked || ask.isPending || question.trim().length < 3) return;
-    const origin = window.location.hash;
-    const pending = beginSubmit();
-    const request = { question: question.trim(), thread_id: thread ?? null, tags: external ? ["external"] : [] };
-    ask.mutate({ request, draft: pending }, { onSuccess: (summary) => {
-      if (pending.accepted() && window.location.hash === origin) go("ask", summary.thread_id);
-    } });
+    if (!canSend || blocked || ask.pending || question.trim().length < 3) return;
+    ask.send({ question: question.trim(), thread_id: thread ?? null, tags: external ? ["external"] : [] });
   }
   return <form className="composer" onSubmit={submit}>
     <div className="section-heading"><label htmlFor={questionId}>{fresh ? "Ask a valuation question" : "Continue this thread"}</label>
@@ -213,28 +174,42 @@ function QuestionForm({ view, draftThread, fresh, toggle }: {
         "The current turn needs to finish before you can continue it."}</p>}
     <div className="section-heading">
       <label className="checkbox"><input type="checkbox" checked={external} onChange={(event) => setExternal(event.target.checked)} disabled={blocked} />External release review</label>
-      <Button type="submit" tone="primary" disabled={!canSend || blocked || ask.isPending || question.trim().length < 3}>
-        <Send size={15} />{ask.isPending ? "Submitting…" : "Ask"}
+      <Button type="submit" tone="primary" disabled={!canSend || blocked || ask.pending || question.trim().length < 3}>
+        <Send size={15} />{ask.pending ? "Submitting…" : "Ask"}
       </Button>
     </div>
     <ErrorMessage error={ask.error} />
   </form>;
 }
 
-function ThreadPanel({ view }: { view: ThreadView }) {
+/** What the current turn is waiting for, when it has no answer of its own yet. */
+function Turn({ view }: { view: ThreadView }) {
+  const { status } = view.summary;
+  const card = view.pending?.[0];
+  if (status === "running") return <Working>Gathering evidence and checking the answer…</Working>;
+  if (status === "awaiting_human") return <Notice><ClipboardCheck size={17} aria-hidden="true" />
+    <div><strong>{card ? decisionTitle(card.title) : "A decision is needed before this turn can continue."}</strong><br />
+      <a className="text-link" href={href("approvals", card?.interrupt_id)}>Review decision <ArrowRight size={14} aria-hidden="true" /></a></div>
+  </Notice>;
+  return view.answer ? null : <Empty title={statusMeta(status).label} icon={statusMeta(status).icon}>
+    No released answer is available for this turn.</Empty>;
+}
+
+function ThreadPanel({ view, error, retry }: { view: ThreadView; error: unknown; retry: () => void }) {
   const [tab, setTab] = useState<Tab>("answer");
+  const active = isActive(view.summary.status);
   const aoc = readWaterfall(view.answer?.extra?.aoc_waterfall);
   return <Panel className="answer-panel">
     <div className="thread-header">
-      <div className="line"><span className="overline">Current thread</span><Status value={view.summary.status} /></div>
+      <div className="line"><span className="overline">Current thread</span><Status value={threadStatus(view.summary)} /></div>
       <h2>{view.summary.question}</h2>
       {view.answer?.extra?.selection ? <AnswerRuns selection={view.answer.extra.selection} /> :
         view.selection &&
         <Selection product={view.selection.selection.product}
           opening={view.selection.opening} closing={view.selection.closing} />}
       <div className="line muted">
-        <Clock3 size={14} />{dateTime(view.summary.updated_at)}
-        {typeof view.scope?.product === "string" && <><span aria-hidden="true">·</span><span>{view.scope.product}</span></>}
+        <Clock3 size={14} aria-hidden="true" />Updated {dateTime(view.summary.updated_at)}
+        {typeof view.scope?.product === "string" && <><span aria-hidden="true">·</span><span>{productName(view.scope.product)}</span></>}
       </div>
     </div>
     <div className="tabs" aria-label="Thread views">
@@ -243,22 +218,22 @@ function ThreadPanel({ view }: { view: ThreadView }) {
     </div>
     <div className="thread-body" aria-label={tabs.find((item) => item.id === tab)?.label}>
       {tab === "answer" && <div className="stack">
-        {view.answer ? <>
+        <ErrorMessage error={error} retry={retry} />
+        <Turn view={view} />
+        {view.answer && <>
           <div className="section-heading">
-            <span className="overline">Audit verdict</span>
+            <span className="overline">{active ? "Earlier answer" : "Audit verdict"}</span>
             {view.answer.verdict && <Status value={view.answer.verdict} />}
           </div>
           <AnswerText record={view.answer} evidence={view.evidence} />
           {aoc && <div className="answer-chart"><WaterfallView data={aoc} title="Analysis of change" /></div>}
-          <a className="text-link" href={href("records", view.answer.answer_id)}>Open answer record <ArrowRight size={14} /></a>
-        </> : view.pending?.length ? <Notice><ClipboardCheck size={17} />
-          <div><strong>{view.pending[0].title}</strong><br /><a className="text-link" href={href("approvals", view.pending[0].interrupt_id)}>Review decision <ArrowRight size={14} /></a></div>
-        </Notice> : view.summary.status === "running" ? <Waiting>Gathering evidence and checking the answer…</Waiting> :
-          <Empty title={titleCase(view.summary.status)}>No released answer is available for this turn.</Empty>}
+          <a className="text-link" href={href("records", view.answer.answer_id)}>Open answer record <ArrowRight size={14} aria-hidden="true" /></a>
+        </>}
       </div>}
       {tab === "plan" && (view.plan ? <TaskGraph plan={view.plan} results={view.task_results} /> :
-        <Empty title="Plan pending">The task graph appears after the scope is resolved.</Empty>)}
-      {tab === "audit" && <AuditReportView report={view.audit ?? view.answer?.audit} draft={view.draft?.markdown ?? view.answer?.draft?.markdown} />}
+        active ? <Empty title="Plan pending" icon={GitBranch}>The task plan appears after the scope is resolved.</Empty> :
+          <Empty title="No task plan" icon={GitBranch}>This turn ended before a plan was written.</Empty>)}
+      {tab === "audit" && <AuditReportView pending={active} report={view.audit ?? view.answer?.audit} draft={view.draft?.markdown ?? view.answer?.draft?.markdown} />}
     </div>
     <Composer view={view} />
   </Panel>;
@@ -266,7 +241,8 @@ function ThreadPanel({ view }: { view: ThreadView }) {
 
 export function Workspace({ id }: { id?: string }) {
   const threads = useApiQuery(["threads"], (api) => api.threads(), { refetchInterval: 10_000 });
-  const selected = id === "new" ? undefined : id ?? threads.data?.[0]?.thread_id;
+  const held = useHeld(id === "new" ? undefined : id, threads.data?.[0]?.thread_id);
+  const selected = id === "new" ? undefined : held;
   const thread = useApiQuery(["thread", selected], (api) => api.thread(selected!), {
     enabled: Boolean(selected),
     refetchInterval: (query) => isActive(query.state.data?.summary.status) ? 5000 : false,
@@ -274,13 +250,15 @@ export function Workspace({ id }: { id?: string }) {
   return <div className="page">
     <PageTitle title="Ask & threads">Ask a valuation question and follow the evidence through to the audited answer.</PageTitle>
     <div className="workspace-grid">
-      <ThreadList threads={threads.data ?? []} selected={selected} error={threads.error} />
-      {thread.data ? <ThreadPanel key={`answer-${selected}`} view={thread.data} /> : <Panel className="answer-panel">
-        {thread.isFetching || (threads.isPending && id !== "new") ? <Waiting>Loading thread…</Waiting> : <>
-          <ErrorMessage error={thread.error} /><Composer key={selected ?? id} draftThread={selected} />
-        </>}
-      </Panel>}
-      {thread.data && <Timeline key={`activity-${selected}`} id={thread.data.summary.thread_id} active={isActive(thread.data.summary.status)} />}
+      <ThreadList threads={threads.data ?? []} selected={selected} loading={threads.isPending} error={threads.error} />
+      {thread.data ? <ThreadPanel key={`answer-${selected}`} view={thread.data} error={thread.error} retry={() => void thread.refetch()} /> :
+        <Panel className="answer-panel">
+          {id !== "new" && !thread.error && (selected ? thread.isPending : threads.isPending) ? <Waiting>Loading thread…</Waiting> : <>
+            {thread.error && <div className="padded"><ErrorMessage error={thread.error} retry={() => void thread.refetch()} /></div>}
+            <Composer key={selected ?? id} draftThread={selected} />
+          </>}
+        </Panel>}
+      {thread.data && <Timeline key={`activity-${selected}`} id={thread.data.summary.thread_id} status={thread.data.summary.status} />}
     </div>
   </div>;
 }

@@ -11,11 +11,11 @@ from avk.runs.operator.compare import Side, _differences, compare_frames
 
 # A hand-made dictionary: one flow, one stock and a book ratio whose numerator is exported.
 DICTIONARY = {
-    ("X", "premiums"): {"Kind": "flow", "Units": "currency", "Source": "premiums"},
-    ("X", "reserve"): {"Kind": "closing stock", "Units": "currency"},
+    ("X", "premiums"): {"Kind": "flow", "Units": "$", "Source": "premiums"},
+    ("X", "reserve"): {"Kind": "closing stock", "Units": "$"},
     ("X", "reserve_pp"): {
         "Kind": "book ratio",
-        "Units": "currency per life",
+        "Units": "$",
         "Numerator_Output": "reserve",
         "Ratio_Sign": 1.0,
     },
@@ -167,7 +167,7 @@ def test_scenario_paths_are_compared_path_by_path():
             {
                 "Scenario": ["p1", "p1", "p2", "p2"],
                 "Projection_Step": [0, 1, 0, 1],
-                "premiums": [0.0, values["p1"], 0.0, values["p2"]],
+                "PREMIUMS": [0.0, values["p1"], 0.0, values["p2"]],
             }
         )
 

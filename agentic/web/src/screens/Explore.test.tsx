@@ -7,6 +7,7 @@ import { expect, it, vi } from "vitest";
 import { ApiProvider } from "@/api/provider";
 import type { EngineRun } from "@/api/types";
 import { isValuation } from "@/lib/explorer";
+import { dateTime } from "@/lib/format";
 import { createDemoStore } from "@/mocks/backend";
 import { browserSession, usePreferences } from "@/state";
 import { Explore } from "./Explore";
@@ -46,7 +47,7 @@ it("isolates a chosen pair by thread and sends the pair shown in the composer", 
   const composer = () => host.querySelector<HTMLFormElement>(".explorer-composer")!;
   const expectValuation = (run: EngineRun) => {
     expect(composer().querySelector(`[title="${run.run_id}"]`)?.textContent)
-      .toContain(run.valuation_date);
+      .toContain(dateTime(run.valuation_date));
   };
   try {
     await show(originalId);

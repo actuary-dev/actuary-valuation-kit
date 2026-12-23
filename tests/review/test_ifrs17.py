@@ -147,8 +147,8 @@ def test_the_worked_example_ties_everywhere(tables, section):
     assert line(found, "group", "2025").result == "new"
     closing = line(found, "csm closing", "2024")
     assert (closing.value, closing.against, closing.difference) == (80.0, 80.0, 0.0)
-    assert closing.source == "IFRS17_rollforward:csm_closing"
-    assert "csm_opening" in closing.against_source
+    assert closing.source == "IFRS17_rollforward:CSM_CLOSING"
+    assert "CSM_OPENING" in closing.against_source
     assert closing.tolerance == pytest.approx(1e-6 * 80 + 1e-5)
     total = line(found, "ri_csm closing")
     assert (total.value, total.against) == (-34.0, -34.0)
@@ -158,8 +158,8 @@ def test_rates_and_release_are_shown_with_their_columns(tables, section):
     found = section(tables)
     best = line(found, "bel current less locked", "2024")
     assert (best.value, best.against, best.difference) == (900.0, 880.0, 20.0)
-    assert best.source == "TERM_IFRS17_group_output:bel_current"
-    assert best.against_source == "TERM_IFRS17_group_output:bel_locked"
+    assert best.source == "TERM_IFRS17_group_output:BEL_CURRENT"
+    assert best.against_source == "TERM_IFRS17_group_output:BEL_LOCKED"
     assert line(found, "ri_bel current less locked").difference == -2.0
     fraction = line(found, "release_fraction", "2025")
     assert (fraction.value, fraction.against) == (0.25, 0.25)
@@ -350,8 +350,8 @@ def test_the_report_lists_the_groups_only_when_they_are_few():
     found = ifrs17_section(classified(folder, ("UNIT_LINKED",), CASES))
     assert found is not None
     text = report._ifrs17(found, False)
-    assert "240 group(s): 240 continuing, 0 new, 0 gone. They are too many to list here" in text
-    assert "All groups" in text
+    assert "240 groups: 240 continuing, 0 new, 0 gone. They are too many to list here" in text
+    assert "Contractual service margin, all groups" in text
     assert len(text) < 20_000
 
 
@@ -400,7 +400,7 @@ def test_a_removed_finding_fails_too(finished, tmp_path):
     changed = Path(shutil.copytree(finished, tmp_path / "changed"))
     table = changed / "IFRS17_rollforward.csv"
     frame = pl.read_csv(table)
-    frame.with_columns(pl.col("csm_closing") + 25.0).write_csv(table)
+    frame.with_columns(pl.col("CSM_CLOSING") + 25.0).write_csv(table)
     pack = write_review_pack(changed, tmp_path / "pack").folder
     path = pack / "findings.json"
     findings = json.loads(path.read_text(encoding="utf-8"))
@@ -423,14 +423,14 @@ def test_the_policies_at_the_start_are_not_held_against_those_at_the_end(finishe
     record = json.loads((finished / "run_record.json").read_text(encoding="utf-8"))
     counted = record["scope"]["case_inputs"]["Opening"]["policies"]["CREDIT_LIFE"]
     pack = write_review_pack(finished, tmp_path / "pack")
-    (count,) = [c for c in pack.controls if c.name == "CREDIT_LIFE Opening: policies written"]
+    (count,) = [c for c in pack.controls if c.name == "Credit life, Opening: policies written"]
     assert (count.expected, count.status) == (counted, "ties")
     older = tmp_path / "older"
     shutil.copytree(finished, older)
     del record["scope"]
     (older / "run_record.json").write_text(json.dumps(record), encoding="utf-8")
     pack = write_review_pack(older, tmp_path / "older pack")
-    (count,) = [c for c in pack.controls if c.name == "CREDIT_LIFE Opening: policies written"]
+    (count,) = [c for c in pack.controls if c.name == "Credit life, Opening: policies written"]
     assert (count.expected, count.status) == (None, "not available")
     assert not [finding for finding in pack.findings if finding.severity == "blocker"]
 

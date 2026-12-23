@@ -1,6 +1,6 @@
 """Public output labels and their product-column bindings."""
 
-# Contract states, as `decrements_<name>_<layer>`.
+# Contract states, as `DECREMENTS_<name>_<layer>`.
 STATES = (
     ("annuitants_begin", "alive_begin"),
     ("deaths", "deaths"),
@@ -12,7 +12,7 @@ STATES = (
     ("in_force_end", "in_force_end"),
     ("paid_lives", "paid_lives"),
 )
-# Cashflows and reserves, as `cashflows_<name>_<layer>`.
+# Cashflows and reserves, as `CASHFLOWS_<name>_<layer>`.
 CASHFLOWS = (
     ("payments", "payments"),
     ("expenses", "expenses"),

@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { useSaved } from "@/store/studio";
+import type { StatusKey } from "@/lib/status";
+import { known, useSaved, type Saved } from "@/store/studio";
 import { post, qs, request } from "./client";
 import type { Change, Job, RunMeta, Setup } from "./types";
 
@@ -69,7 +70,7 @@ export function useRunScope(workspace: string | null, runFile: string | null) {
   const query = useQuery({
     queryKey: scopeKey(workspace, runFile),
     queryFn: () => request<{ scope: RunScope | null }>(`/api/scopes${qs({ workspace, file: runFile })}`),
-    enabled: !!workspace && !!runFile && !!saved && saved.state !== "loading",
+    enabled: !!workspace && !!runFile && known(saved),
     refetchInterval: (q) => (q.state.data?.scope?.state === "checking" ? 700 : false),
     refetchOnWindowFocus: true,
     retry: false,
@@ -85,6 +86,23 @@ export function useRunScope(workspace: string | null, runFile: string | null) {
 /** Whether a check still describes the edits on screen and can be approved or started. */
 export const usable = (scope: RunScope | null | undefined): scope is RunScope & { digest: string; scope: ScopeBody } =>
   !!scope && scope.state === "ready" && scope.stale.length === 0;
+
+/** Where the run being set up stands, in the words every screen uses for it (lib/status.ts):
+ *
+ *   unchecked -> checking -> checked -> approved
+ *   checking  -> uncheckable | halted              the check failed, or the studio stopped
+ *   any       -> changed                           the setup or an input was edited since
+ *
+ * While the edits on screen are not stored the check cannot be compared with them. */
+export function scopeStatus(scope: RunScope | null | undefined, saved: Saved | undefined): StatusKey {
+  if (!scope) return "unchecked";
+  if (scope.state === "checking") return "checking";
+  if (scope.stale.length) return "changed";
+  if (scope.state === "failed") return "uncheckable";
+  if (scope.state === "interrupted") return "halted";
+  if (saved?.state === "saved") return scope.approval ? "approved" : "checked";
+  return saved?.state === "refused" || saved?.state === "conflict" ? "unsaved" : "saving";
+}
 
 export const freezeScope = (setup: Setup) => post<RunScope>("/api/scopes", { setup });
 export const approveScope = (id: string, digest: string, by: string, setup: Setup) => post<RunScope>(`/api/scopes/${id}/approve`, { digest, by, setup });

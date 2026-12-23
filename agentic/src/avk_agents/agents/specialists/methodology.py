@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from avk_agents.agents.gateway import ToolCallFailed
 from avk_agents.agents.specialists.base import Work
-from avk_agents.agents.text import DIGIT, cite
+from avk_agents.agents.text import DIGIT, cite, phrase
 from avk_agents.schemas.docs import FormulaLineage, Passage
 
 # (regime, citation, topic, statement) for the cross-basis mechanisms (plan 9.2).
@@ -77,15 +77,15 @@ def define(work: Work, statement: str, passage: Passage | None, topic: str) -> N
 
 
 def formula_column(work: Work, measure: str) -> str | None:
-    """`cashflows_gf_reserve_held_reserving` -> `gf_reserve_held` (the formula's column)."""
+    """`CASHFLOWS_GF_RESERVE_HELD_RESERVING` -> `gf_reserve_held` (the formula's column)."""
     semantic = work.run.runtime.semantic
     found = semantic.measures.get(measure)
     if found is None or found.column is None:
         return None
-    column = found.column.removeprefix("cashflows_")
-    for suffix in ("_reserving", "_BE", "_MC", "_be", "_mc"):
+    column = found.column.removeprefix("CASHFLOWS_")
+    for suffix in ("_RESERVING", "_BE", "_MC"):
         column = column.removesuffix(suffix)
-    return column
+    return column.lower()
 
 
 async def lineage(work: Work, column: str, topic: str, passage: Passage | None) -> None:
@@ -95,12 +95,14 @@ async def lineage(work: Work, column: str, topic: str, passage: Passage | None) 
         )
     except ToolCallFailed:
         return
-    names = [d.name for d in found.dependencies if d.depth == 1 and not DIGIT.search(d.name)]
+    parts = [d for d in found.dependencies if d.depth == 1 and d.kind != "builtin"]
+    labels = [phrase(d.label or d.name.replace("_", " ")) for d in parts]
+    names = list(dict.fromkeys(label for label in labels if not DIGIT.search(label)))
+    whole = phrase(found.label or column.replace("_", " "))
     if not names or passage is None:
         return
-    joined = ", ".join(f"`{name}`" for name in names)
     work.finding(
-        f"The formula lineage of `{column}` combines {joined} {cite(passage.passage_id)}.",
+        f"The formula for the {whole} combines {', '.join(names)} {cite(passage.passage_id)}.",
         citations=(passage.passage_id,),
         kind="definition",
         topic=topic,

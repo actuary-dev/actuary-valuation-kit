@@ -50,7 +50,7 @@ def test_unearned_premium_follows_the_instalments(tmp_path, product):
     run(path)
     output = pl.read_csv(tmp_path / f"output/valuation/{product}_Base_output.csv")
     for frequency, left in LEFT.items():
-        upr = output.filter(Policy_Number=f"P{frequency}")["cashflows_upr_reserving"]
+        upr = output.filter(Policy_Number=f"P{frequency}")["CASHFLOWS_UPR_RESERVING"]
         assert upr[0] == 0.0
         assert upr[1:10].to_list() == pytest.approx(left)
         assert upr[10:].to_list() == [0.0] * (len(upr) - 10)
@@ -97,5 +97,5 @@ def test_only_active_lives_bring_an_unearned_premium(tmp_path, product, rates, f
     ).write_csv(file)
     run(path)
     output = pl.read_csv(tmp_path / f"output/valuation/{product}_Base_output.csv")
-    for column in ("cashflows_gross_reserve_pp_reserving", "cashflows_net_reserve_pp_reserving"):
+    for column in ("CASHFLOWS_GROSS_RESERVE_PP_RESERVING", "CASHFLOWS_NET_RESERVE_PP_RESERVING"):
         assert {step: output[column][step] for step in held} == pytest.approx(held)

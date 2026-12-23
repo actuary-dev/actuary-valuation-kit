@@ -78,6 +78,8 @@ def check_rollforward(report: "CheckReport", logical: str) -> pl.DataFrame:
             table = pl.DataFrame(group_rows, schema=KEYS, orient="row").hstack(
                 pl.DataFrame(loaded.values, schema=BALANCES, orient="row")
             )
+        # Balances copied from a result table keep its capitals.
+        table = table.rename({c: c.lower() for c in table.columns if c.lower() in BALANCES})
         if set(table.columns) != set(KEYS + BALANCES):
             raise ConfigError(f"balances require exactly {KEYS + BALANCES}")
         if any(table.schema[k] == pl.Boolean for k in BALANCES):

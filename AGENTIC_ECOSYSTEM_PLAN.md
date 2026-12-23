@@ -157,8 +157,8 @@ round-trip floats, and NaN is written as blank.
 
 | File | Grain | Notes |
 |---|---|---|
-| `{CODE}_{Case}_aggregate_output.csv` | projection step (0..months-1), plus a leading `Scenario` column for multi-path runs | Columns are `<section>_<measure>_<basis>`, for example `cashflows_total_reserve_reserving`, `cashflows_be_reserves_BE` or `MCEV_bel_MC`. Step 1 is the reported valuation-date row. `*_pp` columns are book ratios: numerator ÷ eligible lives. |
-| `{CODE}_{Case}_seriatim_output.csv` | policy | Values at the steps the schema names. UL gives step-0 unit, general-fund and total reserves, `MCEV_bel_MC`, `MCEV_pvfp_MC`, `MCEV_vif_MC`, sum at risk and premium (`src/avk/products/unit_linked/output_columns.py: SERIATIM`). |
+| `{CODE}_{Case}_aggregate_output.csv` | projection step (0..months-1), plus a leading `Scenario` column for multi-path runs | Columns are `<section>_<measure>_<basis>`, for example `CASHFLOWS_TOTAL_RESERVE_RESERVING`, `CASHFLOWS_BE_RESERVES_BE` or `MCEV_BEL_MC`. Step 1 is the reported valuation-date row. `*_pp` columns are book ratios: numerator ÷ eligible lives. |
+| `{CODE}_{Case}_seriatim_output.csv` | policy | Values at the steps the schema names. UL gives step-0 unit, general-fund and total reserves, `MCEV_BEL_MC`, `MCEV_PVFP_MC`, `MCEV_VIF_MC`, sum at risk and premium (`src/avk/products/unit_linked/output_columns.py: SERIATIM`). |
 | `{CODE}_{Case}_output.csv` | policy × month | Only when `Output_seriatim_cf_flag` is 1. Streamed. |
 | `cases_impact.csv` | product × case | `metric`, `metric_change` and `metric_change_pct` at `factory.case_impact_step` |
 | `{CODE}_StressCapital_aggregate_output.csv` / `_seriatim_output.csv` | step / policy | `capital_<risk>`, `diversified_capital`, `combined_capital`, `operational_risk`, `total_capital`, `cost_of_capital`, `pv_cost_of_capital` |
@@ -246,7 +246,7 @@ threads. These measurements have five consequences for the agent layer:
 | # | Finding (verified in code or on saved data) | Consequence for the agents |
 |---|---|---|
 | G1 | The only native AoC is the **IFRS 17 CSM/loss-component roll-forward**. Its steps are opening, new business, interest, experience, assumptions, release and closing. There is no stepwise AoC for reserves, BEL or capital. On the saved demo roll-forward the steps sum to closing within 7.5e-9, and the `assumptions` step is 0.0 because the demo's prior and closing assumptions are identical. | A reserve AoC is assembled from **chained deterministic runs**. Each run replaces one input group with its closing version (§6.1 `submit_aoc`). Telescoping guarantees additivity. The audit instead checks that the first and last runs reproduce the official opening and closing runs. |
-| G2 | `UNIT_LINKED` rejects `Sensitivities` (`src/avk/products/unit_linked/preparation.py: require_run_type`). `Valuation` with `Cases` is not rejected up front but cannot complete. The UL factory inherits the default `case_impact_metrics`, such as `cashflows_gross_reserve_pp_reserving`, which UL output lacks. *Verified* on a 200-policy demo book with one interest case: `avk check` reports "Input check passed", then `avk run` projects and writes the Base outputs and fails with `ConfigError: UNIT_LINKED: impact measure cashflows_gross_reserve_pp_reserving is absent`. This contradicts the intent that check and run share one gate. | For UL, shocks and AoC steps run as **separate Valuation runs with replaced inputs**. Shocked curves come from a deterministic, fingerprinted transform (§6.1). `validate_run_spec` must encode this rule itself, because `avk check` does not catch it. Engine enabler E1 fixes the root cause. |
+| G2 | `UNIT_LINKED` rejects `Sensitivities` (`src/avk/products/unit_linked/preparation.py: require_run_type`). `Valuation` with `Cases` is not rejected up front but cannot complete. The UL factory inherits the default `case_impact_metrics`, such as `CASHFLOWS_GROSS_RESERVE_PP_RESERVING`, which UL output lacks. *Verified* on a 200-policy demo book with one interest case: `avk check` reports "Input check passed", then `avk run` projects and writes the Base outputs and fails with `ConfigError: UNIT_LINKED: impact measure CASHFLOWS_GROSS_RESERVE_PP_RESERVING is absent`. This contradicts the intent that check and run share one gate. | For UL, shocks and AoC steps run as **separate Valuation runs with replaced inputs**. Shocked curves come from a deterministic, fingerprinted transform (§6.1). `validate_run_spec` must encode this rule itself, because `avk check` does not catch it. Engine enabler E1 fixes the root cause. |
 | G3 | StressCapital takes the **per-policy maximum** across stresses that share a risk label (Interest up/down), and `revaluation()` floors each policy's loss at zero: `max(stressed − base, 0) × inforce`. With the shipped presets only `capital_interest` is written. The `Stress_Set` contract also accepts distinct risk labels grouped by `Module` and `Module_Rule` (`src/avk/runs/capital_settings.py: _modules`), which requires `Aggregation: policy`. *Verified* on a 200-policy UL demo book: such a variant writes `capital_interest up`, `capital_interest down` and `capital_module_interest` with the same kernel identity. The zero floor bound for 132 of 200 policies on the up shock and 69 of 200 on the down shock, and the module total was below the sum of the two directions, so it is neither a book-level maximum nor additive. | Up/down asymmetry cannot be read from official capital output. The sensitivity agent requests a registered directional stress-set variant or liability shock ladders. The per-policy floor is itself a source of asymmetry, and the agent explains it as such. Totals from a variant with different `Aggregation` are not comparable with the official totals; only its per-risk columns are used. |
 | G4 | The interest shock is a flat shift `(value + additive) × multiplicative` applied to **every field** of `interest_rates`, with no floor. Only values ≤ −100% are rejected. It does not touch `ifrs17_interest_rates` or `locked`. | Agents must state which curves a shock moves. Scenarios with negative rates are legal. Shock floors from external methodology are not applied unless supplied. |
 | G5 | There is no Solvency II balance sheet, no own funds, no volatility adjustment and no regulatory risk-free curve. | Question 2 is answered from the **liability side**: IFRS 17 BEL, RA and CSM against MC BEL, `pv_cost_of_capital` and `total_capital`. A volatility-adjustment reconciliation needs a supplied VA-adjusted curve as a versioned assumption set; otherwise the agent says it is not modelled. |
@@ -279,7 +279,7 @@ passed and its Windows check was still running. The agent layer depends on sever
 
 A re-test on the PR #5 head showed that PR #5 does not change gap G2. `avk check` still passes a UL
 `Cases` run, and `avk run` still fails with `ConfigError: UNIT_LINKED: impact measure
-cashflows_gross_reserve_pp_reserving is absent`, recording `engine_version` `0.1.0`. PR #5 also does
+CASHFLOWS_GROSS_RESERVE_PP_RESERVING is absent`, recording `engine_version` `0.1.0`. PR #5 also does
 not touch the stress, interest-shock or roll-forward code behind G3, G4 and G7.
 
 **Consequence for the plan.** The M0 engine baseline is the first `main` commit that contains PR #5.
@@ -779,19 +779,19 @@ signs and aggregation rules, so a specialist never guesses a column:
 ul.total_reserve:
   product: UNIT_LINKED
   table: aggregate_output
-  column: cashflows_total_reserve_reserving
+  column: CASHFLOWS_TOTAL_RESERVE_RESERVING
   step: 1                                  # reported valuation-date row (docs/output-conventions.md)
   unit: currency
   sign: liability_positive
   aggregation: sum
   identity: [ul.unit_reserve, ul.non_unit_reserve]        # checked by analytics.identities
   doc: docs/products/unit-linked.md#reserves-and-floors
-ul.non_unit_reserve:   {column: cashflows_non_unit_reserve_reserving, identity: [ul.gf_reserve_held, ul.revival_provision], ...}
+ul.non_unit_reserve:   {column: CASHFLOWS_NON_UNIT_RESERVE_RESERVING, identity: [ul.gf_reserve_held, ul.revival_provision], ...}
 ul.gf_reserve_floor_bite:
   derived: analytics.floors.bite           # held - dcf, both reserving basis
-  inputs: [cashflows_gf_reserve_held_reserving, cashflows_gf_reserve_dcf_reserving]
-ul.mc_bel:            {column: MCEV_bel_MC, sign: mcev_bel, ...}
-ul.total_reserve_pp:  {numerator: cashflows_total_reserve_reserving, denominator: eligible_lives,
+  inputs: [CASHFLOWS_GF_RESERVE_HELD_RESERVING, CASHFLOWS_GF_RESERVE_DCF_RESERVING]
+ul.mc_bel:            {column: MCEV_BEL_MC, sign: mcev_bel, ...}
+ul.total_reserve_pp:  {numerator: CASHFLOWS_TOTAL_RESERVE_RESERVING, denominator: eligible_lives,
                        aggregation: ratio_recompute}          # never summed (G7)
 ifrs.csm_bridge:      {table: IFRS17_rollforward, balance: csm,
                        steps: [opening, new_business, interest, experience, assumptions, release, closing],
@@ -889,7 +889,7 @@ rounded and independent of order (G12), and grouped results are sorted by their 
 | | `convexity(v_minus, v0, v_plus, h)` | `(V(+h) + V(−h) − 2 V0) / (V0 h²)`. Second differences across a ladder test whether convexity is stable or a kink is present. |
 | | `effective_duration` | `(V(−h) − V(+h)) / (2 h V0)` |
 | | `kink_locator(ladder)` | Piecewise-linear fit over the ladder; returns the shock at which the slope changes most. This indicates a guarantee or floor starting to bite. |
-| `floors` | `bite(held, unfloored)` | `held − unfloored` aggregated, plus the share of policies with a binding floor (seriatim). For UL, `cashflows_gf_reserve_held_*` against `cashflows_gf_reserve_dcf_*`. |
+| `floors` | `bite(held, unfloored)` | `held − unfloored` aggregated, plus the share of policies with a binding floor (seriatim). For UL, `CASHFLOWS_GF_RESERVE_HELD_*` against `CASHFLOWS_GF_RESERVE_DCF_*`. |
 | | `guarantee_cost(vectors, rates)` | PV of guarantee outgo columns (`benefits_non_unit_*_maturity_top_up`, `dpf_guarantee`, highest-NAV), discounted on the run's own curve vector |
 | `crossbasis` | `bridge(items_a, items_b, mapping)` | Builds a two-basis reconciliation table from mapped measures (§9.2). Unmapped residuals are shown explicitly. |
 | `parity_bridge` | `reproduces(run_a, run_b, measures)` | Wraps `avk.testing.parity` and returns bitwise, within-tolerance or different |
@@ -1132,7 +1132,7 @@ renderer would print; no model produced it.
 
 - "UL block" means `UNIT_LINKED`.
 - "Reserves" means `ul.total_reserve`: the statutory total reserve on the reserving basis
-  (`cashflows_total_reserve_reserving`) at step 1. The BE reserve (`cashflows_be_reserves_BE`) and the
+  (`CASHFLOWS_TOTAL_RESERVE_RESERVING`) at step 1. The BE reserve (`CASHFLOWS_BE_RESERVES_BE`) and the
   IFRS 17 BEL appear only as context.
 - "Increased" implies two valuation dates. The defaults are the latest two completed official Valuation
   runs from the same template lineage.
@@ -1196,10 +1196,10 @@ different answers, so the user chooses one:
 
 1. *(default)* IFRS 17 CSM against the Solvency II SCR (`total_capital`) and the risk-margin proxy
    (`pv_cost_of_capital`).
-2. IFRS 17 CSM against an **own-funds proxy**: `MCEV_vif_MC` less `pv_cost_of_capital`. This is labelled
+2. IFRS 17 CSM against an **own-funds proxy**: `MCEV_VIF_MC` less `pv_cost_of_capital`. This is labelled
    a proxy, because AVK models neither assets nor own funds (G5).
 3. IFRS 17 insurance contract liabilities (BEL + RA + CSM) against SII-style technical provisions
-   (`MCEV_bel_MC` + `pv_cost_of_capital`).
+   (`MCEV_BEL_MC` + `pv_cost_of_capital`).
 
 The answer header repeats the choice and says that the Solvency II side is a liability-side proxy.
 
@@ -1233,7 +1233,7 @@ the reader can see what was checked.
 | ID | Mechanism | IFRS 17 | Solvency II (AVK proxy) | Deterministic test |
 |---|---|---|---|---|
 | X1 | **Profit recognition pattern** | The CSM is released to profit as service is provided, using coverage units (paragraphs 44(e) and 45(e); B119). A closed or slowly growing book's CSM falls even when experience is as expected. | No deferral. Expected future profit sits in own funds from day one, because the BEL is lower by the expected margins. | `csm_release` against `csm_new_business + csm_interest + csm_experience`. On the demo the release exceeds the other three steps combined (row 2). |
-| X2 | **Absorption of future-service changes** | Changes in fulfilment cash flows that relate to future service adjust the CSM, not profit or loss (paragraphs 44(c) and 45(c); B96). Under VFA, the change in the entity's share of the underlying items also adjusts the CSM (paragraph 45(b); B101–B118). | The same changes go straight to BEL, own funds and, through the stresses, the SCR. | `csm_assumptions` and `csm_experience` against the movements in `MCEV_bel_MC` and `total_capital`. On the demo `csm_assumptions` is 0.0, because the prior and closing assumptions are identical. |
+| X2 | **Absorption of future-service changes** | Changes in fulfilment cash flows that relate to future service adjust the CSM, not profit or loss (paragraphs 44(c) and 45(c); B96). Under VFA, the change in the entity's share of the underlying items also adjusts the CSM (paragraph 45(b); B101–B118). | The same changes go straight to BEL, own funds and, through the stresses, the SCR. | `csm_assumptions` and `csm_experience` against the movements in `MCEV_BEL_MC` and `total_capital`. On the demo `csm_assumptions` is 0.0, because the prior and closing assumptions are identical. |
 | X3 | **Discount curves** | VFA uses `Current_Curve`. GMM uses current and cohort locked-in curves. | The `mc` basis and the capital `Discount_Curve` | Compare curve settings, then `diff_assumptions`. On the UL demo both sides use `reference_forward`, so X3 is ruled out there. It stays live for GMM products. |
 | X4 | **Risk adjustment against risk margin** | The `ratio` method (demo 0.08), or cost of capital. For VFA, the cost-of-capital RA excludes equity and interest stresses (`runs/ifrs17.py: _capital_report`). | `pv_cost_of_capital` at 6% over all stresses, market risk included (Delegated Regulation 2015/35 Art. 37–39 as enacted) | Compare the movement in `ra_current` with `pv_cost_of_capital`, using the module split from the capital run |
 | X5 | **SCR composition** | none | Market-risk modules (`capital_equity`, `capital_interest`) grow with fund values even while the CSM runs off. | `rank_drivers` over the module deltas, `diversified_capital` and `operational_risk` |
@@ -1247,7 +1247,7 @@ the reader can see what was checked.
 | Opening | `csm_opening` | opening SCR or proxy | |
 | New business | `csm_new_business` | new-business share of the SCR delta (`attribute_movement`) | X1 |
 | Interest accretion | `csm_interest` | none (no CSM) | X1 |
-| Experience and assumptions | `csm_experience + csm_assumptions` | Δ `MCEV_bel_MC` and Δ non-market modules | X2 |
+| Experience and assumptions | `csm_experience + csm_assumptions` | Δ `MCEV_BEL_MC` and Δ non-market modules | X2 |
 | Release | `csm_release` | none (no deferral) | X1 |
 | Market-risk growth | outside the CoC RA for VFA | Δ `capital_equity` + Δ `capital_interest` | X4, X5 |
 | Unexplained | residual | residual | shown, never hidden |
@@ -1271,8 +1271,8 @@ preset already says "Article 39 as enacted, no current-calibration claim".
 - The default shock family is interest rates at equal and opposite sizes (the preset's ±1 pp).
 - The product comes from the conversation context. Otherwise the question covers every product with
   sensitivity output.
-- The default measures are the market-consistent and best-estimate liabilities (`MCEV_bel_MC`,
-  `cashflows_be_reserves_BE`), the reserving-basis reserve, and, separately, interest capital.
+- The default measures are the market-consistent and best-estimate liabilities (`MCEV_BEL_MC`,
+  `CASHFLOWS_BE_RESERVES_BE`), the reserving-basis reserve, and, separately, interest capital.
 
 `clarify_scope` fires when the shock family is unclear. The equity shocks in the presets are falls only,
 so "downward against upward" points to interest, lapse or mortality.
@@ -1467,7 +1467,7 @@ tables byte-identical, or carry maintainer approval and a documented explanation
 
 | ID | Change | Why | Where | Effect on saved tables |
 |---|---|---|---|---|
-| E1 | Give `UNIT_LINKED` its own `case_impact_metrics` (for example `cashflows_total_reserve_reserving`, `MCEV_bel_MC`). Either allow `Cases` and `Sensitivities` for UL, or make `avk check` reject UL `Cases` up front, so that check and run share one gate. | G2: `avk check` passes, then `avk run` fails after writing the Base outputs | `src/avk/products/unit_linked/` factory and `preparation.py`; `src/avk/runs/check.py` | None for existing runs; new cases-impact output for UL |
+| E1 | Give `UNIT_LINKED` its own `case_impact_metrics` (for example `CASHFLOWS_TOTAL_RESERVE_RESERVING`, `MCEV_BEL_MC`). Either allow `Cases` and `Sensitivities` for UL, or make `avk check` reject UL `Cases` up front, so that check and run share one gate. | G2: `avk check` passes, then `avk run` fails after writing the Base outputs | `src/avk/products/unit_linked/` factory and `preparation.py`; `src/avk/runs/check.py` | None for existing runs; new cases-impact output for UL |
 | E2 | `avk.api.describe_products()`: run types, supported shocks, bases, capital and seriatim steps, measurement model and impact metrics per product | Replaces the curated capability file and its probe | `src/avk/api.py`, `ProductFactory` | None |
 | E3 | Document the directional stress-set pattern (`Module`, `Module_Rule: max`, `Aggregation: policy`), and optionally add a book-level, unfloored revaluation diagnostic | G3: directional capital already works through configuration (verified); only documentation is required | `docs/scenarios.md`, `src/avk/presets/README.md` | None |
 | E4 | A native reserve AoC: generalise `configure_rollforward` so a Valuation run can carry ordered AoC cases and write a `valuation_aoc.csv` waterfall | One run and one kernel instead of chained runs | `src/avk/runs/` | None for existing runs |

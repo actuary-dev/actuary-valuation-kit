@@ -42,9 +42,13 @@ def test_twelve_guaranteed_arrears_payments(book, monthly_rate, policy):
     i = monthly_rate
     expected = 1200.0 if i == 0 else 100 * (1 - (1 + i) ** -12) / i
     for basis in LAYERS.values():
-        assert seriatim[f"cashflows_reserve_{basis}"][0] == pytest.approx(expected, rel=1e-12)
-        assert aggregate[f"cashflows_payments_{basis}"].sum() == pytest.approx(1200.0, rel=1e-12)
-    paid = aggregate.filter(pl.col("cashflows_payments_BE") > 0)["Projection_Step"].to_list()
+        assert seriatim[f"CASHFLOWS_RESERVE_{basis}".upper()][0] == pytest.approx(
+            expected, rel=1e-12
+        )
+        assert aggregate[f"CASHFLOWS_PAYMENTS_{basis}".upper()].sum() == pytest.approx(
+            1200.0, rel=1e-12
+        )
+    paid = aggregate.filter(pl.col("CASHFLOWS_PAYMENTS_BE") > 0)["Projection_Step"].to_list()
     assert paid == list(range(1, 13))
 
 
@@ -62,14 +66,14 @@ def test_certain_death_around_the_end_of_the_guarantee(book, timing, guarantee):
     # Paid while alive at the payment date, and every guaranteed month after policy month 1.
     last_alive = death if timing == "Advance" else death - 1
     months = [m for m in range(2, 61) if m <= last_alive or m <= guarantee]
-    payments = aggregate["cashflows_payments_BE"].to_list()
+    payments = aggregate["CASHFLOWS_PAYMENTS_BE"].to_list()
     assert [step + 1 for step, value in enumerate(payments) if value] == months
     assert all(value == pytest.approx(100.0, rel=1e-12) for value in payments if value)
-    assert seriatim["cashflows_reserve_BE"][0] == pytest.approx(100.0 * len(months), rel=1e-12)
-    deaths = aggregate.filter(pl.col("decrements_deaths_BE") > 0)
+    assert seriatim["CASHFLOWS_RESERVE_BE"][0] == pytest.approx(100.0 * len(months), rel=1e-12)
+    deaths = aggregate.filter(pl.col("DECREMENTS_DEATHS_BE") > 0)
     assert deaths["Projection_Step"].to_list() == [death - 1]
     # The guarantee state holds the contract until its last guaranteed payment.
-    in_guarantee = aggregate.filter(pl.col("decrements_guarantee_end_BE") > 0)
+    in_guarantee = aggregate.filter(pl.col("DECREMENTS_GUARANTEE_END_BE") > 0)
     assert in_guarantee["Projection_Step"].to_list() == list(range(death - 1, guarantee - 1))
 
 
@@ -92,7 +96,7 @@ def test_lighter_mortality_increases_or_preserves_the_payout_value(book):
         values.append(outputs(book.folder, f"scale-{scale}")[1])
     heavier, lighter = values
     for basis in LAYERS.values():
-        column = f"cashflows_reserve_{basis}"
+        column = f"CASHFLOWS_RESERVE_{basis}".upper()
         assert (lighter[column] > heavier[column])[:2].all()
         # Equal up to the last bits: the guarantee and alive paths sum in a different order.
         assert lighter[column][2:].to_list() == pytest.approx(

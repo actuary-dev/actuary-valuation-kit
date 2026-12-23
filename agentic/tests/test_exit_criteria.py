@@ -16,6 +16,7 @@ from datetime import UTC, datetime
 
 import polars as pl
 import pytest
+from avk.api import with_column_names
 
 from avk_agents.analytics.ratios import book_ratio
 from avk_agents.analytics.tolerance import within
@@ -64,10 +65,12 @@ def test_ul_csm_rollforward_closes_with_release_negative(
     # Per roll-forward row, the exactly rounded residual is 5.6e-9 ...
     assert waterfall.max_row_residual == pytest.approx(5.587935447692871e-09, rel=1e-12)
     # ... and left-to-right float addition, as the plan measured it, gives 7.45e-9.
-    frame = pl.read_parquet(SAVED / "UNIT_LINKED" / "rollforward" / "IFRS17_rollforward.parquet")
+    frame = with_column_names(
+        pl.read_parquet(SAVED / "UNIT_LINKED" / "rollforward" / "IFRS17_rollforward.parquet")
+    )
     naive = max(
         abs(row[0] + row[1] + row[2] + row[3] + row[4] + row[5] - row[6])
-        for row in frame.select(f"csm_{s}" for s in STEPS).iter_rows()
+        for row in frame.select(f"csm_{s}".upper() for s in STEPS).iter_rows()
     )
     assert naive == pytest.approx(7.450580596923828e-09, rel=1e-12)
     # Release is stored as a negative movement on every row, as the sign registry says.
@@ -130,10 +133,12 @@ def test_measures_are_sealed_evidence(saved_store: SavedStore, resolver: Resolve
     (source,) = item.provenance.source_files
     assert source.path.startswith(f"runs/{run}/tables/")
     assert resolver.get_measure(run, "ul.total_reserve").evidence_id == item.evidence_id
-    frame = pl.read_parquet(
-        SAVED / "UNIT_LINKED" / "valuation" / "UNIT_LINKED_Base_aggregate_output.parquet"
+    frame = with_column_names(
+        pl.read_parquet(
+            SAVED / "UNIT_LINKED" / "valuation" / "UNIT_LINKED_Base_aggregate_output.parquet"
+        )
     )
-    expected = frame.filter(pl.col("Projection_Step") == 1)["cashflows_total_reserve_reserving"][0]
+    expected = frame.filter(pl.col("Projection_Step") == 1)["CASHFLOWS_TOTAL_RESERVE_RESERVING"][0]
     assert item.value == expected
 
 
@@ -198,7 +203,9 @@ def test_new_measures_resolve_on_the_saved_demo(
         for run, mode, case in _saved_runs(saved_store, product, measure.run_types):
             item = resolver.get_measure(run, key, product=product, case=case)
             folder = SAVED / product / mode / ("" if case == "Base" else case)
-            frame = pl.read_parquet(folder / f"{product}_{case}_aggregate_output.parquet")
+            frame = with_column_names(
+                pl.read_parquet(folder / f"{product}_{case}_aggregate_output.parquet")
+            )
             written = frame.filter(pl.col("Projection_Step") == measure.step)[measure.column][0]
             assert item.value == written, (product, mode, case)
             assert (item.step, item.unit, item.basis) == (measure.step, measure.unit, measure.basis)
@@ -281,8 +288,10 @@ def test_annuity_book_ratios_recompute_from_their_amounts(
     for product in measure.products:
         run = saved_store.run_id(product, "valuation")
         ratio = resolver.get_measure(run, key)
-        frame = pl.read_parquet(
-            SAVED / product / "valuation" / f"{product}_Base_aggregate_output.parquet"
+        frame = with_column_names(
+            pl.read_parquet(
+                SAVED / product / "valuation" / f"{product}_Base_aggregate_output.parquet"
+            )
         )
         row = frame.filter(pl.col("Projection_Step") == measure.step)
         recomputed = book_ratio([row[measure.numerator][0]], [row[measure.denominator][0]])

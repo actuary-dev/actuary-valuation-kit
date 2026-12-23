@@ -39,15 +39,15 @@ class ProductFactory(ABC):
     optional_companion_tables: tuple[str, ...] = ()
     case_impact_step = 1
     case_impact_metrics: tuple[str, ...] = (
-        "cashflows_gross_reserve_pp_reserving",
-        "cashflows_net_reserve_pp_reserving",
-        "cashflows_be_reserves_BE",
-        "MCEV_bel_BE",
-        "MCEV_pvfp_BE",
-        "MCEV_pv_premium_BE",
-        "MCEV_fcc_BE",
-        "MCEV_ifrs_bel_BE",
-        "cashflows_required_solvency_capital_BE",
+        "CASHFLOWS_GROSS_RESERVE_PP_RESERVING",
+        "CASHFLOWS_NET_RESERVE_PP_RESERVING",
+        "CASHFLOWS_BE_RESERVES_BE",
+        "MCEV_BEL_BE",
+        "MCEV_PVFP_BE",
+        "MCEV_PV_PREMIUM_BE",
+        "MCEV_FCC_BE",
+        "MCEV_IFRS_BEL_BE",
+        "CASHFLOWS_REQUIRED_SOLVENCY_CAPITAL_BE",
     )
     measurement_model = "GMM"
     recognition_issue_month_only = False

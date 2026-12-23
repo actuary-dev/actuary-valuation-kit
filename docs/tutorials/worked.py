@@ -65,16 +65,16 @@ def verify(frame, annual_mortality=0.012):
     monthly = 1 - (1 - annual_mortality) ** (1 / 12)
     survival = 1 - monthly
     columns = {
-        "decrements_deaths_BE": [monthly],
-        "cashflows_be_death_benefits_BE": [1000 * monthly],
-        "decrements_lives_so_end_BE": [survival],
+        "DECREMENTS_DEATHS_BE": [monthly],
+        "CASHFLOWS_BE_DEATH_BENEFITS_BE": [1000 * monthly],
+        "DECREMENTS_LIVES_SO_END_BE": [survival],
     }
     opening = frame.filter(pl.col("Projection_Step") == 1)
     same_outputs(opening.select(list(columns)), pl.DataFrame(columns))
     # Duration is one month at valuation: 23 future months including maturity.
     totals = {
-        "cashflows_be_premiums_BE": [100 * survival**11],
-        "cashflows_be_death_benefits_BE": [1000 * (1 - survival**23)],
+        "CASHFLOWS_BE_PREMIUMS_BE": [100 * survival**11],
+        "CASHFLOWS_BE_DEATH_BENEFITS_BE": [1000 * (1 - survival**23)],
     }
     same_outputs(frame.select(pl.col(name).sum() for name in totals), pl.DataFrame(totals))
     print(

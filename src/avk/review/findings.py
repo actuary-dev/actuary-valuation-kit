@@ -10,8 +10,15 @@ from typing import Any
 
 import polars as pl
 
+from avk.outputs.labels import product_label
 from avk.review.controls import FAILS, UNKNOWN, ControlTotal
-from avk.review.figures import Difference, Figure, dictionary, proposed_definitions
+from avk.review.figures import (
+    Difference,
+    Figure,
+    dictionary,
+    measure_label,
+    proposed_definitions,
+)
 from avk.review.finished import PATH, STEP, FinishedRun, names_policy
 from avk.runs.operator.kinds import CLOSING
 from avk.runs.pairing import PairCheck
@@ -64,7 +71,8 @@ def control_findings(controls: Iterable[ControlTotal]) -> list[Finding]:
             Finding(
                 "control not available",
                 INFO,
-                f"{len(missing)} control total(s) could not be checked: {'; '.join(missing)}.",
+                ("1 control total" if len(missing) == 1 else f"{len(missing)} control totals")
+                + f" could not be checked: {'; '.join(missing)}.",
                 "Check them against the original files.",
                 "control totals",
             )
@@ -119,7 +127,7 @@ def _missing_tables(run: FinishedRun, whose: str) -> Iterable[Finding]:
         for case in run.cases:
             absent = expected - kinds.get((code, case), set())
             if absent:
-                gone.append(f"{code} {case} ({', '.join(sorted(absent))})")
+                gone.append(f"{product_label(code)}, {case} ({', '.join(sorted(absent))})")
     rolled = "Roll_Forward" in (run.settings.get("IFRS17") or {})
     if rolled and not run.named("IFRS 17 roll-forward"):
         gone.append("IFRS 17 roll-forward")
@@ -188,7 +196,9 @@ def run_findings(run: FinishedRun, figures: Sequence[Figure]) -> list[Finding]:
             )
     undefined = [f for f in figures if f.headline and f.value is None]
     for reason in dict.fromkeys(f.reason for f in undefined):
-        names = list(dict.fromkeys(f.measure for f in undefined if f.reason == reason))
+        names = list(
+            dict.fromkeys(measure_label(f.measure) for f in undefined if f.reason == reason)
+        )
         found.append(
             Finding(
                 "undefined result",
@@ -292,7 +302,10 @@ def pair_findings(
             shown = [d for d in shown if (d.product, d.case) not in whole]
     odd = [d for d in shown if d.status not in ("ok", "zero reference")]
     if odd:
-        names = ", ".join(f"{d.product} {d.case} {d.measure} ({d.status})" for d in odd)
+        names = ", ".join(
+            f"{product_label(d.product)}, {d.case}: {measure_label(d.measure)} ({d.status})"
+            for d in odd
+        )
         found.append(
             Finding(
                 "pair: no difference",
@@ -349,7 +362,7 @@ def currency_finding() -> Finding:
     return Finding(
         "currency",
         REVIEW,
-        "The run does not record the currency of its amounts.",
+        "The run does not record the currency of its amounts, so they are shown in $.",
         "State the currency wherever these results are used.",
         "scope",
     )

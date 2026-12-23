@@ -9,6 +9,7 @@ from typing import Any
 
 import polars as pl
 
+from avk.outputs.labels import column_label, product_label
 from avk.review.figures import dictionary, table_total
 from avk.review.finished import PATH, POLICY, STEP, FinishedRun, Input
 from avk.runs.operator.kinds import summable
@@ -33,6 +34,7 @@ class ControlTotal:
     tolerance: float | None
     status: str
     note: str
+    variable: str = ""  # the result column compared, for a total of one
 
 
 def compared(
@@ -43,15 +45,16 @@ def compared(
     exact: bool,
     note: str,
     relative: float = 1e-6,
+    variable: str = "",
 ) -> ControlTotal:
     """Counts must be equal. Projected values allow 1e-6 of their size, and 1e-5 near zero;
     sums of the same stored amounts are held to a smaller `relative` difference."""
     if expected is None or found is None:
-        return ControlTotal(name, expected, found, None, None, UNKNOWN, note)
+        return ControlTotal(name, expected, found, None, None, UNKNOWN, note, variable)
     tolerance = 0.0 if exact else relative * max(abs(expected), abs(found)) + 1e-5
     difference = found - expected
     status = TIES if abs(difference) <= tolerance else FAILS
-    return ControlTotal(name, expected, found, difference, tolerance, status, note)
+    return ControlTotal(name, expected, found, difference, tolerance, status, note, variable)
 
 
 def same(name: str, expected: str | None, found: str | None, note: str) -> ControlTotal:
@@ -84,13 +87,15 @@ def run_controls(run: FinishedRun) -> list[ControlTotal]:
         note = "Rows of the policy file against the policies the run counted."
         if frame is None:
             note = "The policy file the run read is no longer here to count."
-        found.append(compared(f"{code}: policies read", rows, valued, exact=True, note=note))
+        found.append(
+            compared(f"{product_label(code)}: policies read", rows, valued, exact=True, note=note)
+        )
     meanings = dictionary(run, seriatim=True)
     books = {(table.product, table.case): table for table in run.named("aggregate")}
     for table in run.named("seriatim"):
         if PATH in table.columns or POLICY not in table.columns:
             continue
-        label = f"{table.product} {table.case}"
+        label = f"{product_label(table.product or '')}, {table.case}"
         valued = run.valued(str(table.product), str(table.case))
         found.append(
             compared(
@@ -118,11 +123,12 @@ def run_controls(run: FinishedRun) -> list[ControlTotal]:
                 value = None
             found.append(
                 compared(
-                    f"{label}: {name}",
+                    f"{label}: {column_label(name)}",
                     total,
                     value,
                     exact=False,
                     note=f"Sum of the policy values against the book value, both at step {step}.",
+                    variable=name,
                 )
             )
     return found

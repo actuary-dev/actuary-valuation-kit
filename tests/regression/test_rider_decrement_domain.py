@@ -93,7 +93,7 @@ def test_exactly_one_conserves_active_lives(tmp_path, product, incidence, rate, 
     output = pl.read_csv(tmp_path / f"output/valuation/{product}_Base_aggregate_output.csv")
     for basis in ("reserving", "BE"):
         columns = {
-            name: output[f"decrements_{name}_{basis}"].to_numpy()
+            name: output[f"DECREMENTS_{name}_{basis}".upper()].to_numpy()
             for name in (
                 "lives_so_begin",
                 "deaths",
@@ -108,7 +108,7 @@ def test_exactly_one_conserves_active_lives(tmp_path, product, incidence, rate, 
         opening = columns.pop("lives_so_begin")
         np.testing.assert_allclose(sum(columns.values()), opening, rtol=1e-12)
     event = "lapses" if rate == "lapse" else (incidence or "adb")
-    assert output[f"decrements_{event}_reserving"].max() > 0
+    assert output[f"DECREMENTS_{event}_RESERVING".upper()].max() > 0
 
 
 @pytest.mark.parametrize("rate", ["mortality", "lapse", "morbidity"])
@@ -208,7 +208,7 @@ def test_a_lapse_rate_after_the_term_blocks_only_a_claim_stock(tmp_path, product
         return
     run(path)
     output = pl.read_csv(tmp_path / f"output/valuation/{product}_Base_aggregate_output.csv")
-    assert output["decrements_lives_so_end_reserving"].null_count() == 0
+    assert output["DECREMENTS_LIVES_SO_END_RESERVING"].null_count() == 0
 
 
 @pytest.mark.parametrize(("product", "_exit"), RIDERS)

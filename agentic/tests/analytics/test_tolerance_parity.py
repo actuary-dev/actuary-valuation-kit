@@ -29,7 +29,7 @@ def _edge(golden: float, limit: float) -> float:
 
 
 CASES: list[tuple[str, ToleranceClass, list[float]]] = [
-    ("cashflows_total_reserve_reserving", "value", [1.0e9, 5.0e8, 123.0]),
+    ("CASHFLOWS_TOTAL_RESERVE_RESERVING", "value", [1.0e9, 5.0e8, 123.0]),
     ("policies", "value", [10.0, 4.0, 1e-3]),  # non-monetary: no money floor
     ("cashflows_lives_inforce", "decrement", [1000.0, 990.0, 0.5]),
     ("discount_rate", "rate", [0.05, 0.04, 0.03]),
@@ -72,7 +72,7 @@ def test_within_special_values() -> None:
 
 
 def _table(path: Path, values: list[float], ids: list[str]) -> Path:
-    pl.DataFrame({"Policy_Number": ids, "cashflows_total_reserve_reserving": values}).write_csv(
+    pl.DataFrame({"Policy_Number": ids, "CASHFLOWS_TOTAL_RESERVE_RESERVING": values}).write_csv(
         path
     )
     return path
@@ -80,7 +80,7 @@ def _table(path: Path, values: list[float], ids: list[str]) -> Path:
 
 CLASSES: dict[str, ToleranceClass] = {
     "Policy_Number": "text",
-    "cashflows_total_reserve_reserving": "value",
+    "CASHFLOWS_TOTAL_RESERVE_RESERVING": "value",
 }
 
 
@@ -94,7 +94,7 @@ def test_reproduces_verdicts(tmp_path: Path) -> None:
     assert reproduces(same, golden, classes=CLASSES).verdict == "bitwise"
     within_tolerance = reproduces(near, golden, classes=CLASSES)
     assert within_tolerance.verdict == "within_tolerance"
-    column = {c.name: c for c in within_tolerance.columns}["cashflows_total_reserve_reserving"]
+    column = {c.name: c for c in within_tolerance.columns}["CASHFLOWS_TOTAL_RESERVE_RESERVING"]
     assert column.max_relative == pytest.approx(5e-7, rel=1e-6)
     assert reproduces(far, golden, classes=CLASSES).verdict == "different"
     # PR #5 fix 1: CSV identifiers compare as written text, so "001" is not "1".

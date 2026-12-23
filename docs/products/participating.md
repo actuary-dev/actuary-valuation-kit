@@ -482,7 +482,7 @@ valuation formulas, where the workbook TVOG enters VIF once.
 
 ## Valuation files and checks
 
-The monthly aggregate contains `decrements_*` and `cashflows_*` on the
+The monthly aggregate contains `DECREMENTS_*` and `CASHFLOWS_*` on the
 `_reserving`, `_BE` and `_MC` layers. The BE layer carries the fund and profit
 signature, and `MCEV_*` supplies the market-consistent value and capital flows.
 Book ratios divide held amounts by the corresponding surviving population and
@@ -682,17 +682,17 @@ their worst cases. The total-row worst case uses the largest portfolio cost
 on a single path. P11 flags policies with zero central guarantee cost and a
 positive guarantee cost on another path.
 
-- `tvog` follows the workbook's simplification. It is the weighted mean of
+- `TVOG` follows the workbook's simplification. It is the weighted mean of
   the undiscounted maturity guarantee cost less that cost on the central
   path, with each cost expressed per maturing policy.
-- `tvog_discounted` weights each maturity guarantee cost by the BE probability
+- `TVOG_DISCOUNTED` weights each maturity guarantee cost by the BE probability
   of reaching maturity and discounts it using the MC risk-free factor to the
   maturity month. It takes the path-weighted mean of those amounts and
   subtracts the corresponding central amount. The maturity probability
   includes active and paid-up lives.
 
-The supportability file reports `vif_after_tvog` and `mcev_after_tvog` from
-their central values. Each deducts `tvog` once. `tvog_discounted` is a
+The supportability file reports `VIF_AFTER_TVOG` and `MCEV_AFTER_TVOG` from
+their central values. Each deducts `TVOG` once. `TVOG_DISCOUNTED` is a
 separate output. The deterministic scenarios illustrate exposure to
 guarantee costs.
 
@@ -777,12 +777,12 @@ the file's bytes do not depend on the batch size or thread count.
 |---|---|
 | `Scenario` | Path ID, in scenario order. |
 | `Projection_Year` | Year 1 covers steps 1 to 12, year 2 covers steps 13 to 24, and so on. The last year uses the available months if the horizon ends before its twelfth step. |
-| `be_lives_in_force` | Expected active and reduced paid-up lives at the end of the year. |
-| `base_bonus_rate`, `held_bonus_rate` | Closing rates for surviving active contracts still within the premium term, including its final month. The weight is closing active lives times (sum assured + closing vested bonus). |
-| `contracts_below_base`, `contracts_above_base` | Integer counts of those contracts whose held rate is strictly below or above their own base rate. |
-| `investment_experience` | Average investment experience at policy anniversaries with opening active lives, weighted by sum assured plus vested bonus before the anniversary declaration. Includes active contracts beyond their premium term. |
-| `lapse_multiplier` | Average across all months of the year, weighted by opening active and reduced paid-up lives in each month. |
-| `be_vested_bonus` | Total closing vested bonus on active and reduced paid-up lives. |
+| `BE_LIVES_IN_FORCE` | Expected active and reduced paid-up lives at the end of the year. |
+| `BASE_BONUS_RATE`, `HELD_BONUS_RATE` | Closing rates for surviving active contracts still within the premium term, including its final month. The weight is closing active lives times (sum assured + closing vested bonus). |
+| `CONTRACTS_BELOW_BASE`, `CONTRACTS_ABOVE_BASE` | Integer counts of those contracts whose held rate is strictly below or above their own base rate. |
+| `INVESTMENT_EXPERIENCE` | Average investment experience at policy anniversaries with opening active lives, weighted by sum assured plus vested bonus before the anniversary declaration. Includes active contracts beyond their premium term. |
+| `LAPSE_MULTIPLIER` | Average across all months of the year, weighted by opening active and reduced paid-up lives in each month. |
+| `BE_VESTED_BONUS` | Total closing vested bonus on active and reduced paid-up lives. |
 
 Rates, experience and multipliers are fractions. A weighted average is blank
 when its exposure is zero.

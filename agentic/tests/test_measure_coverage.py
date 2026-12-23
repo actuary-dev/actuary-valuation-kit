@@ -4,6 +4,7 @@ from pathlib import Path
 
 import polars as pl
 import pytest
+from avk.api import with_column_names
 
 from avk_agents.analytics.tolerance import scale_of, within
 from avk_agents.config import Settings
@@ -13,19 +14,19 @@ from avk_agents.semantic.classes import column_class
 from avk_agents.semantic.registry import capabilities
 from tests.conftest import REPOSITORY, SAVED, SavedStore
 
-PROTECTION = ("protection.net_reserve_pp", "cashflows_net_reserve_pp_reserving", 1)
+PROTECTION = ("protection.net_reserve_pp", "CASHFLOWS_NET_RESERVE_PP_RESERVING", 1)
 HEADLINES = {
     "TERM": PROTECTION,
     "CREDIT_LIFE": PROTECTION,
     "ACCIDENTAL_DEATH_RIDER": PROTECTION,
     "CRITICAL_ILLNESS_RIDER": PROTECTION,
     "DISABILITY_RIDER": PROTECTION,
-    "UNIT_LINKED": ("ul.total_reserve", "cashflows_total_reserve_reserving", 1),
-    "PARTICIPATING": ("participating.reserve", "cashflows_res_held_if_reserving", 1),
-    "UNIVERSAL_LIFE": ("universal_life.net_reserve_pp", "cashflows_net_reserve_pp_reserving", 1),
-    "NONPAR_SAVINGS": ("nonpar_savings.net_reserve_pp", "cashflows_net_reserve_pp_reserving", 1),
-    "DEFERRED_ANNUITY": ("deferred_annuity.reserve", "cashflows_reserve_reserving", 0),
-    "IMMEDIATE_ANNUITY": ("immediate_annuity.reserve", "cashflows_reserve_reserving", 0),
+    "UNIT_LINKED": ("ul.total_reserve", "CASHFLOWS_TOTAL_RESERVE_RESERVING", 1),
+    "PARTICIPATING": ("participating.reserve", "CASHFLOWS_RES_HELD_IF_RESERVING", 1),
+    "UNIVERSAL_LIFE": ("universal_life.net_reserve_pp", "CASHFLOWS_NET_RESERVE_PP_RESERVING", 1),
+    "NONPAR_SAVINGS": ("nonpar_savings.net_reserve_pp", "CASHFLOWS_NET_RESERVE_PP_RESERVING", 1),
+    "DEFERRED_ANNUITY": ("deferred_annuity.reserve", "CASHFLOWS_RESERVE_RESERVING", 0),
+    "IMMEDIATE_ANNUITY": ("immediate_annuity.reserve", "CASHFLOWS_RESERVE_RESERVING", 0),
 }
 
 
@@ -41,8 +42,8 @@ def test_saved_headline_matches_data_tool(
     settings = Settings(tmp_path, REPOSITORY, principal, "offline")
     service = ActuarialDataService(settings, principal, catalog=saved_store.catalog)
     run = saved_store.run_id(product, "valuation")
-    frame = pl.read_parquet(
-        SAVED / product / "valuation" / f"{product}_Base_aggregate_output.parquet"
+    frame = with_column_names(
+        pl.read_parquet(SAVED / product / "valuation" / f"{product}_Base_aggregate_output.parquet")
     )
     expected = frame.filter(pl.col("Projection_Step") == step)[column].item()
     result = service.get_measure(run, key)

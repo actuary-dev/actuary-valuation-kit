@@ -20,6 +20,7 @@ from avk.inputs.policies import ModelPointAdapter
 from avk.model.data import ScenarioSet, Table
 from avk.model.manifest import table_bindings
 from avk.outputs.grid_report import GridReport
+from avk.outputs.names import output_name
 from avk.outputs.schema import CALENDAR, POLICY, SCENARIO, STEP, OutputSchema
 from avk.products.participating import features
 from avk.products.participating.actions_report import ActionsReport
@@ -121,10 +122,10 @@ class ParticipatingFactory(ProductFactory):
     optional_companion_tables = (POLICY_CAPITAL_TABLE,)
     case_impact_step = 0
     case_impact_metrics = (
-        "cashflows_reserve_pp_reserving",
-        "cashflows_liability_pp_BE",
-        "cashflows_rsm_pp_BE",
-        "MCEV_vif_before_tvog_MC",
+        "CASHFLOWS_RESERVE_PP_RESERVING",
+        "CASHFLOWS_LIABILITY_PP_BE",
+        "CASHFLOWS_RSM_PP_BE",
+        "MCEV_VIF_BEFORE_TVOG_MC",
     )
 
     def valuation_extra_slices(
@@ -143,6 +144,8 @@ class ParticipatingFactory(ProductFactory):
         policy_numbers: pl.Series,
         slices: Mapping[str, npt.NDArray[np.float64]],
     ) -> tuple[dict[str, pl.DataFrame], tuple[str, ...]]:
+        # The schema names its slices in capitals; the reports read the formulas' columns.
+        slices = {name.lower(): values for name, values in slices.items()}
         counts = slices["payout_within_target"].sum(axis=1).astype(np.int64)
         notes = tuple(
             f"P10: {count}/{len(policy_numbers)} within the payout target band on path {label}"
@@ -325,19 +328,22 @@ class ParticipatingFactory(ProductFactory):
             entries=(
                 *((name, column, None) for name, column in FLAGS),
                 *(
-                    (f"decrements_{column}_{layer}", column, basis)
+                    (output_name("DECREMENTS", column, layer), column, basis)
                     for basis, layer in LAYERS.items()
                     for column in DECREMENTS
                 ),
                 *(
-                    (f"cashflows_{column}_{layer}", column, basis)
+                    (output_name("CASHFLOWS", column, layer), column, basis)
                     for basis, layer in LAYERS.items()
                     for column in CASHFLOWS
                 ),
-                *((f"cashflows_{column}_reserving", column, "reserving") for column in RESERVING),
-                *((f"cashflows_{column}_BE", column, "be") for column in BE),
-                *((f"MCEV_{column}_MC", column, "mc") for column in MCEV),
-                *((f"IFRS17_{column}", column, None) for column in ifrs17),
+                *(
+                    (output_name("CASHFLOWS", column, "RESERVING"), column, "reserving")
+                    for column in RESERVING
+                ),
+                *((output_name("CASHFLOWS", column, "BE"), column, "be") for column in BE),
+                *((output_name("MCEV", column, "MC"), column, "mc") for column in MCEV),
+                *((output_name("IFRS17", column), column, None) for column in ifrs17),
             ),
             keys=(
                 ("Policy_Number", POLICY, None),
@@ -348,9 +354,9 @@ class ParticipatingFactory(ProductFactory):
             integer_keys=frozenset({"Policy_Month"}),
             seriatim=tuple((name, column, basis, 0) for name, column, basis in SERIATIM),
             integer_slices=frozenset(
-                {"policy_month", "reserve_floor_code", "sv_binding", "ifrs17_profitability_code"}
+                {"POLICY_MONTH", "RESERVE_FLOOR_CODE", "SV_BINDING", "IFRS17_PROFITABILITY_CODE"}
             ),
-            blank_slices=(("vnb_before_tvog", "policy_month"),),
+            blank_slices=(("VNB_BEFORE_TVOG", "POLICY_MONTH"),),
         )
 
     def aggregate_ratios(self, schema: OutputSchema) -> dict[str, tuple[str, str, str, float]]:

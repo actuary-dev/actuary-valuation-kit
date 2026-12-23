@@ -2,8 +2,9 @@ import { Fingerprint, MessageSquarePlus } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import type { BasisRow, EvidenceItem, Ladder, MovementBridge, ShockPoint } from "@/api/types";
 import { Button, Chip, Empty, Panel, Table, preserveFocus } from "./ui";
-import { waterfallAxisRange } from "./Waterfall";
+import { MovementLegend, residual, waterfallAxisRange } from "./Waterfall";
 import { formatValue, titleCase } from "@/lib/format";
+import { figureName } from "@/lib/names";
 import { equivalentFigure, formatShock } from "@/lib/explorer";
 import type { FigureSelection } from "@/screens/ExploreChat";
 
@@ -24,13 +25,13 @@ function selected(item: EvidenceItem, ctx: ChartContext) {
 export function Figure({ item, ctx, scope, children, raw = false }: {
   item?: EvidenceItem | null; ctx: ChartContext; scope?: Scope; children?: ReactNode; raw?: boolean;
 }) {
-  if (!item) return <span className="muted">Unavailable</span>;
-  const value = item.value == null ? "Unavailable" : formatValue(item, raw ? "raw" : undefined);
+  if (!item) return <span className="muted" title="Not recorded">n/a</span>;
+  const value = item.value == null ? "Unavailable" : raw ? residual(item.value) : formatValue(item);
   return <button type="button" className="evidence-chip explorer-figure" data-figure-active={selected(item, ctx) || undefined}
-    aria-label={`${item.label}, ${value}, open evidence`} onClick={(event) => {
+    aria-label={`${figureName(item.label)}, ${value}, open evidence`} onClick={(event) => {
       preserveFocus(event.currentTarget);
       ctx.select(figure(item, ctx, scope));
-    }}>{children ?? <>{value} <Fingerprint size={14} aria-hidden="true" /></>}</button>;
+    }}>{children ?? <>{item.value === 0 && !raw ? "–" : value} <Fingerprint size={14} aria-hidden="true" /></>}</button>;
 }
 
 function AskChart({ item, ctx, scope, label = "Ask about this" }: {
@@ -43,6 +44,12 @@ function AskChart({ item, ctx, scope, label = "Ask about this" }: {
 
 function ChartHeading({ title, children }: { title: string; children?: ReactNode }) {
   return <div className="explorer-chart-heading"><h3>{title}</h3>{children}</div>;
+}
+
+/** The ends of a bar list's shared scale. */
+function Scale({ limit, unit }: { limit: number; unit: EvidenceItem["unit"] }) {
+  const end = (value: number) => formatValue({ value, unit }, unit === "currency" ? "money_m" : undefined);
+  return <div className="explorer-scale" aria-hidden="true"><span>{end(-limit)}</span><span>0</span><span>{end(limit)}</span></div>;
 }
 
 function DivergingBar({ item, limit, ctx, scope }: {
@@ -80,6 +87,7 @@ export function AnswerDirectionalChart({ evidence, ctx, scope }: {
       <strong>{titleCase(item.filters?.stress ?? item.label)}</strong>
       <DivergingBar item={item} limit={limit} ctx={ctx} scope={scope} />
     </div>)}</div>
+    <Scale limit={limit} unit={directional[0].unit} /><MovementLegend balance={false} />
   </div>;
 }
 
@@ -107,11 +115,12 @@ export function BasesChart({ rows, ctx }: { rows: BasisRow[]; ctx: ChartContext 
     <ChartHeading title={title}>
       <AskChart item={plotted[0].movement!} ctx={ctx} scope={rowScope(plotted[0])} />
     </ChartHeading>
-    <p className="muted">One headline measure per basis · shared currency scale · zero at centre</p>
+    <p className="muted">Movement in one headline measure for each basis, on a shared scale.</p>
     <div className="explorer-bar-list">{plotted.map((row) => <div key={row.measure}>
       <strong>{row.basis}</strong><span className="muted">{row.label}</span>
       <DivergingBar item={row.movement!} limit={limit} ctx={ctx} scope={rowScope(row)} />
     </div>)}</div>
+    <Scale limit={limit} unit="currency" /><MovementLegend balance={false} />
   </Panel>;
 }
 
@@ -147,6 +156,7 @@ export function MovementCharts({ bridges, ctx, scope }: { bridges: MovementBridg
   const axis = movementAxis(bridges);
   if (!bridges.length) return null;
   return <div className="explorer-multiples" role="region" aria-label="Aligned movement charts">
+      <div className="line chart-foot"><MovementLegend /><span className="muted">Values in $ millions. Select a value for its evidence.</span></div>
       {bridges.map((bridge) => {
         if (bridge.steps.length < 2 || bridge.steps.some(({ evidence }) => evidence.value == null)) return null;
         let cursor = 0;
@@ -167,7 +177,7 @@ export function MovementCharts({ bridges, ctx, scope }: { bridges: MovementBridg
           <ChartHeading title={title}><AskChart item={bars[0].evidence} ctx={ctx} scope={local} /></ChartHeading>
           <div className="line"><strong>{bridge.label}</strong><Chip>{bridge.basis}</Chip>
             {bridge.closes != null && <Chip tone={bridge.closes ? "positive" : "negative"}>{bridge.closes ? "Closes" : "Outside tolerance"}</Chip>}
-            {baseline !== 0 && <span className="muted">Zero omitted</span>}
+            {baseline !== 0 && <span className="muted">The axis starts above zero.</span>}
           </div>
           <div className="explorer-axis-scroll" role="region" aria-label={`${bridge.label} step axis`} tabIndex={0}
             ref={(element) => {
@@ -179,7 +189,7 @@ export function MovementCharts({ bridges, ctx, scope }: { bridges: MovementBridg
                 if (track.scrollLeft !== position) track.scrollLeft = position;
               }
             }}>
-          <div style={{ minWidth: `${axis.length * 62}px` }}>
+          <div style={{ minWidth: `${axis.length * 78}px` }}>
           <div className="explorer-waterfall-grid" style={{ gridTemplateColumns: `repeat(${axis.length}, minmax(0, 1fr))` }}>
             {axis.map((name) => {
               const bar = bars.find((entry) => entry.name === name);
@@ -240,7 +250,7 @@ export function LadderChart({ ladder, ctx }: { ladder: Ladder; ctx: ChartContext
     <ChartHeading title={title}>
       <AskChart item={points[0].change} ctx={ctx} scope={series.find(({ entry }) => entry.points.includes(points[0]))?.entry} />
     </ChartHeading>
-    <p className="muted">Up · solid line. Down · dashed line, with shock size and change reflected. The table shows signed changes.</p>
+    <p className="muted">Solid lines are upward shocks. Dashed lines are downward shocks, mirrored so the two can be compared. The table has the signed changes.</p>
     <div className="explorer-ladder-plot" role="group" aria-label="Mirrored shock ladder">
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
         <path d="M8 5V95 M8 50H95" stroke="var(--border-strong)" fill="none" vectorEffect="non-scaling-stroke" />
@@ -249,6 +259,9 @@ export function LadderChart({ ladder, ctx }: { ladder: Ladder; ctx: ChartContext
             strokeDasharray={index ? "5 4" : undefined} vectorEffect="non-scaling-stroke"
             points={["8,50", ...line.map(({ x, y }) => `${x},${y}`)].join(" ")} />))}
       </svg>
+      <span className="explorer-ladder-label top">{formatValue({ value: maxY, unit: points[0].change.unit }, points[0].change.unit === "currency" ? "money_m" : undefined)}</span>
+      <span className="explorer-ladder-label zero">0</span>
+      <span className="explorer-ladder-label end">{formatShock(maxX)} shock</span>
       {series.flatMap(({ up, down, color, entry }) => [...up, ...down].map(({ point, x, y }) =>
         <div key={`${entry.measure}:${point.run_id}:${point.shock}`} className="explorer-plot-point"
           style={{ left: `${x}%`, top: `${y}%`, color }}>
@@ -259,12 +272,12 @@ export function LadderChart({ ladder, ctx }: { ladder: Ladder; ctx: ChartContext
     <div className="line explorer-legend">{series.map(({ entry, color }) =>
       <span key={entry.measure}><i style={{ background: color }} />{entry.basis}</span>)}</div>
     <Table label="Directional sensitivity and curvature">
-      <thead><tr>{["Basis", "Shock", "Up", "Down", "Asymmetry", "Convexity", "Duration"].map((label) =>
-        <th scope="col" key={label}>{label}</th>)}</tr></thead>
+      <thead><tr>{["Basis", "Shock", "Up", "Down", "Asymmetry", "Convexity", "Duration"].map((label, index) =>
+        <th scope="col" key={label} className={index > 0 ? "num" : undefined}>{label}</th>)}</tr></thead>
       <tbody>{ladder.series.flatMap((entry) => entry.pairs.map((pair) =>
-        <tr key={`${entry.measure}:${pair.size}`}><th scope="row">{entry.basis}</th><td>{formatShock(pair.size)}</td>
+        <tr key={`${entry.measure}:${pair.size}`}><th scope="row">{entry.basis}</th><td className="num">{formatShock(pair.size)}</td>
           {[pair.up, pair.down, pair.ratio, pair.convexity, pair.duration].map((item, index) =>
-            <td key={index}><Figure item={item} ctx={ctx} scope={entry} /></td>)}</tr>))}
+            <td key={index} className="num"><Figure item={item} ctx={ctx} scope={entry} /></td>)}</tr>))}
       </tbody>
     </Table>
   </div>;
@@ -273,12 +286,12 @@ export function LadderChart({ ladder, ctx }: { ladder: Ladder; ctx: ChartContext
 export function ShockTable({ ladder, ctx }: { ladder: Ladder; ctx: ChartContext }) {
   return <Table label="All recorded shock results">
     <thead><tr><th scope="col">Measure</th><th scope="col">Case / shock</th>
-      <th scope="col">Base</th><th scope="col">Change</th></tr></thead>
+      <th scope="col" className="num">Base</th><th scope="col" className="num">Change</th></tr></thead>
     <tbody>{ladder.series.flatMap((entry) => entry.points.map((point) =>
       <tr key={`${entry.measure}:${point.run_id}:${point.case}:${point.shock}`}><th scope="row" className="wrap-cell">{entry.label}</th>
         <td>{point.case === "Base" ? formatShock(point.shock) : point.case}</td>
-        <td><Figure item={entry.base} ctx={ctx} scope={entry} /></td>
-        <td><Figure item={point.change} ctx={ctx} scope={entry} /></td>
+        <td className="num"><Figure item={entry.base} ctx={ctx} scope={entry} /></td>
+        <td className="num"><Figure item={point.change} ctx={ctx} scope={entry} /></td>
       </tr>))}
     </tbody>
   </Table>;
@@ -304,7 +317,7 @@ export function Tornado({ ladders, ctx }: { ladders: Ladder[]; ctx: ChartContext
   return <Panel className="explorer-chart"><ChartHeading title={`${titleCase(ordered[0][0])} had the largest recorded effect`}>
     <AskChart item={ordered[0][1].points[0].change} ctx={ctx} scope={basis} />
   </ChartHeading>
-    <p className="muted">{basis.label} · largest recorded shock sizes · zero at centre</p>
+    <p className="muted">{basis.label}, at the largest recorded shock for each risk.</p>
     <div className="explorer-bar-list">{ordered.map(([risk, { points, series }]) => <div key={risk}>
       <strong>{titleCase(risk)}</strong>
       {points.map((point) => <div key={`${point.case}:${point.run_id}:${point.shock}`}>
@@ -312,5 +325,6 @@ export function Tornado({ ladders, ctx }: { ladders: Ladder[]; ctx: ChartContext
         <DivergingBar item={point.change} limit={limit} ctx={ctx} scope={series} />
       </div>)}
     </div>)}</div>
+    <Scale limit={limit} unit={basis.base.unit} /><MovementLegend balance={false} />
   </Panel>;
 }

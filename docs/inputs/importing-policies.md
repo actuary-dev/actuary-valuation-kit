@@ -106,7 +106,7 @@ and all tables are written together or not at all.
 ### Unit-linked walkthrough
 
 Map each table with `--table`. The word `all` gives one answer to every field that can take it
-and has none yet: here, amounts in single currency units, one date format, terms in years and
+and has none yet: here, amounts in $, one date format, terms in years and
 no optional column. Read `avk import questions` before you use it on your own extract.
 
 ```sh

@@ -86,13 +86,13 @@ def test_term_policy_totals_are_unchanged_and_ratios_excluded(dictionary):
     term = dictionary.filter((pl.col("Product") == "TERM") & (pl.col("Table") == "seriatim"))
     totals = term.filter(pl.col("Summable"))["Output"].to_list()
     assert totals == [
-        "MCEV_pvfp_BE",
-        "MCEV_pv_premium_BE",
-        "MCEV_bel_BE",
-        "MCEV_fcc_BE",
-        "Annualised_premium",
+        "MCEV_PVFP_BE",
+        "MCEV_PV_PREMIUM_BE",
+        "MCEV_BEL_BE",
+        "MCEV_FCC_BE",
+        "ANNUALISED_PREMIUM",
     ]
-    reserve = term.filter(pl.col("Output") == "cashflows_net_reserve_pp_reserving")
+    reserve = term.filter(pl.col("Output") == "CASHFLOWS_NET_RESERVE_PP_RESERVING")
     assert reserve.row(0, named=True)["Kind"] == PER_POLICY
     assert not reserve.row(0, named=True)["Summable"]
 
@@ -100,20 +100,20 @@ def test_term_policy_totals_are_unchanged_and_ratios_excluded(dictionary):
 @pytest.mark.parametrize(
     ("product", "table", "output", "kind"),
     [
-        # Codes, time indices and factors read as flows of currency before the register.
-        ("DEFERRED_ANNUITY", "seriatim", "Vesting_Month", ATTRIBUTE),
-        ("DEFERRED_ANNUITY", "seriatim", "Annuity_Factor", ATTRIBUTE),
-        ("PARTICIPATING", "seriatim", "reserve_floor_code", ATTRIBUTE),
-        ("PARTICIPATING", "seriatim", "time_maturity", ATTRIBUTE),
-        ("PARTICIPATING", "aggregate, policy-month", "time_maturity", ATTRIBUTE),
-        ("PARTICIPATING", "seriatim", "payout_ratio", ATTRIBUTE),
+        # Codes, time indices and factors read as flows of money before the register.
+        ("DEFERRED_ANNUITY", "seriatim", "VESTING_MONTH", ATTRIBUTE),
+        ("DEFERRED_ANNUITY", "seriatim", "ANNUITY_FACTOR", ATTRIBUTE),
+        ("PARTICIPATING", "seriatim", "RESERVE_FLOOR_CODE", ATTRIBUTE),
+        ("PARTICIPATING", "seriatim", "TIME_MATURITY", ATTRIBUTE),
+        ("PARTICIPATING", "aggregate, policy-month", "TIME_MATURITY", ATTRIBUTE),
+        ("PARTICIPATING", "seriatim", "PAYOUT_RATIO", ATTRIBUTE),
         # A reserve per life read as a present value of the whole policy.
-        ("NONPAR_SAVINGS", "seriatim", "cashflows_opening_reserve_pp_BE", PER_POLICY),
+        ("NONPAR_SAVINGS", "seriatim", "CASHFLOWS_OPENING_RESERVE_PP_BE", PER_POLICY),
         # An opening account of the lives in force read as a monthly flow.
-        ("UNIVERSAL_LIFE", "aggregate, policy-month", "ledger_account_begin_in_force_BE", None),
+        ("UNIVERSAL_LIFE", "aggregate, policy-month", "LEDGER_ACCOUNT_BEGIN_IN_FORCE_BE", None),
         # A market-consistent liability read as a monthly flow.
-        ("UNIT_LINKED", "seriatim", "MCEV_bel_MC", PRESENT_VALUE),
-        ("PARTICIPATING", "seriatim", "sum_assured", CONTRACT),
+        ("UNIT_LINKED", "seriatim", "MCEV_BEL_MC", PRESENT_VALUE),
+        ("PARTICIPATING", "seriatim", "SUM_ASSURED", CONTRACT),
     ],
 )
 def test_previously_misread_columns(dictionary, product, table, output, kind):
@@ -175,16 +175,16 @@ def test_studio_totals_follow_the_dictionary(tmp_path: Path) -> None:
     left = pl.DataFrame(
         {
             "Policy_Number": ["P1", "P2"],
-            "MCEV_bel_BE": [100.0, 50.0],
-            "cashflows_net_reserve_pp_reserving": [8.0, 9.0],
+            "MCEV_BEL_BE": [100.0, 50.0],
+            "CASHFLOWS_NET_RESERVE_PP_RESERVING": [8.0, 9.0],
             "unclassified": [1.0, 2.0],
         }
     )
     right = pl.DataFrame(
         {
             "Policy_Number": ["P1", "P3"],
-            "MCEV_bel_BE": [110.0, 40.0],
-            "cashflows_net_reserve_pp_reserving": [7.0, 6.0],
+            "MCEV_BEL_BE": [110.0, 40.0],
+            "CASHFLOWS_NET_RESERVE_PP_RESERVING": [7.0, 6.0],
             "unclassified": [3.0, 4.0],
         }
     )
@@ -193,20 +193,20 @@ def test_studio_totals_follow_the_dictionary(tmp_path: Path) -> None:
         url = "/api/runs/a/movers"
         query = {"other": "b", "path": filename}
 
-        value = client.get(url, params=query | {"column": "MCEV_bel_BE"}).json()
+        value = client.get(url, params=query | {"column": "MCEV_BEL_BE"}).json()
         assert value["additive"] is True
         assert value["measure"]["kind"] == PRESENT_VALUE
         assert value["measure"]["evidence"].startswith("register")
         assert (value["total_a"], value["total_b"]) == (150.0, 150.0)
         assert value["bridge"] == {"matched": 10.0, "entered": 40.0, "exited": -50.0}
 
-        ratio = client.get(url, params=query | {"column": "cashflows_net_reserve_pp_reserving"})
+        ratio = client.get(url, params=query | {"column": "CASHFLOWS_NET_RESERVE_PP_RESERVING"})
         ratio_report = ratio.json()
         assert ratio_report["additive"] is False
         assert ratio_report["measure"]["kind"] == PER_POLICY
         assert ratio_report["total_a"] is ratio_report["total_b"] is None
 
-        unknown = client.get(url, params=query | {"column": "unclassified"}).json()
+        unknown = client.get(url, params=query | {"column": "UNCLASSIFIED"}).json()
         assert unknown["additive"] is False and unknown["measure"] is None
         assert unknown["bridge"] is None
 
@@ -222,7 +222,7 @@ def test_studio_never_totals_participating_codes(tmp_path: Path) -> None:
     frame = pl.DataFrame({"Policy_Number": ["P1", "P2"], "reserve_floor_code": [1.0, 2.0]})
     filename = _two_runs(tmp_path, "PARTICIPATING", (frame, frame))
     with TestClient(create_app(tmp_path)) as client:
-        query = {"other": "b", "path": filename, "column": "reserve_floor_code"}
+        query = {"other": "b", "path": filename, "column": "RESERVE_FLOOR_CODE"}
         report = client.get("/api/runs/a/movers", params=query).json()
     assert report["additive"] is False
     assert report["measure"]["kind"] == ATTRIBUTE

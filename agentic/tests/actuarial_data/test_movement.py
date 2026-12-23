@@ -184,7 +184,7 @@ def test_service_caches_and_replays_movement_breakdown(tmp_path: Path) -> None:
     manifest = tmp_path / "MANIFEST.json"
     entries: dict[str, object] = {}
     folders = []
-    column = "cashflows_total_reserve_reserving"
+    column = "CASHFLOWS_TOTAL_RESERVE_RESERVING"
     groups = ["retail"] * 11 + ["corporate"] * 11 + ["regional"] * 10 + ["small"] * 2
     for amounts in ([0.0] * 33, [10.0] * 11 + [5.0] * 11 + [1.0] * 12):
         size = len(amounts)

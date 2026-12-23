@@ -309,6 +309,7 @@ Implement exactly the tools in `interfaces.md` §4.3, using the models in `schem
   - a deterministic dense signal: hashed character n-gram TF-IDF with cosine similarity; no model
     downloads;
   - reciprocal-rank fusion with k = 60;
+  - the best row of each generated column table keeps its rank; its other rows follow every other match;
   - filters on scope, product and commit;
   - at least 15 realistic queries with the expected path in the top 3; report recall@3 and MRR.
 - **R7.** Passages are returned verbatim, as data. A planted "ignore previous instructions" chunk comes

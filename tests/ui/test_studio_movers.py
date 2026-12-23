@@ -8,7 +8,7 @@ import pytest
 from avk.ui.studio.movers import compare
 
 pytestmark = pytest.mark.ui
-AMOUNT = "MCEV_bel_BE"
+AMOUNT = "MCEV_BEL_BE"
 
 
 def test_biggest_move_after_row_20000_and_new_business_drive_full_book(tmp_path: Path) -> None:
@@ -78,7 +78,7 @@ def test_missing_measurements_are_not_zero_or_absent_policies(tmp_path: Path) ->
 def test_non_summable_measures_have_no_book_sum_or_entry_delta(tmp_path: Path) -> None:
     a = tmp_path / "a.parquet"
     b = tmp_path / "b.parquet"
-    column = "cashflows_net_reserve_pp_reserving"
+    column = "CASHFLOWS_NET_RESERVE_PP_RESERVING"
     pl.DataFrame({"Policy_Number": ["P"], column: [8.0]}).write_parquet(a)
     pl.DataFrame({"Policy_Number": ["P", "Q"], column: [7.0, 10.0]}).write_parquet(b)
     result = compare(a, b, column, additive=False)

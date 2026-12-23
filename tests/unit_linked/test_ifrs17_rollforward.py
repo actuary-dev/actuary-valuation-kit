@@ -46,6 +46,14 @@ def assert_money(tmp_path, actual, expected):
     ).assert_ok()
 
 
+def test_opening_balances_may_keep_the_capitals_of_a_result_table(tmp_path, rollforward_book):
+    path = tmp_path / "balances.csv"
+    given = check(rollforward_book).case_reports[OPENING].points.frame.height
+    values = ("csm", "loss_component", "ri_csm", "loss_recovery_component")
+    pl.read_csv(path).rename({name: name.upper() for name in values}).write_csv(path)
+    assert check(rollforward_book).case_reports[OPENING].points.frame.height == given
+
+
 def test_six_month_rollforward_balances_and_service(tmp_path, rollforward_book):
     report = check(rollforward_book)
     opening = report.case_reports[OPENING]
@@ -58,18 +66,18 @@ def test_six_month_rollforward_balances_and_service(tmp_path, rollforward_book):
     actual = {}
     expected = {}
     for balance in ("csm", "loss_component"):
-        actual[balance] = movement[f"{balance}_closing"]
-        expected[balance] = movement[f"{balance}_opening"] + sum(
-            movement[f"{balance}_{stage}"] for stage in STAGES
+        actual[balance] = movement[f"{balance}_closing".upper()]
+        expected[balance] = movement[f"{balance}_opening".upper()] + sum(
+            movement[f"{balance}_{stage}".upper()] for stage in STAGES
         )
-    actual["loss_release"] = movement["loss_component_release"]
+    actual["loss_release"] = movement["LOSS_COMPONENT_RELEASE"]
     before_release = expected["loss_component"] - actual["loss_release"]
-    expected["loss_release"] = -before_release * movement["loss_release_fraction"]
+    expected["loss_release"] = -before_release * movement["LOSS_RELEASE_FRACTION"]
     assert (actual["loss_release"] < 0).any()
     assert_money(tmp_path, actual, expected)
     for numerator, future, result in (
-        ("provided_coverage_units", "future_coverage_units", "release_fraction"),
-        ("released_outflows", "future_outflows", "loss_release_fraction"),
+        ("PROVIDED_COVERAGE_UNITS", "FUTURE_COVERAGE_UNITS", "RELEASE_FRACTION"),
+        ("RELEASED_OUTFLOWS", "FUTURE_OUTFLOWS", "LOSS_RELEASE_FRACTION"),
     ):
         total = movement[numerator] + movement[future]
         fractions = np.divide(
@@ -79,13 +87,13 @@ def test_six_month_rollforward_balances_and_service(tmp_path, rollforward_book):
             where=total.to_numpy() > 0,
         )
         np.testing.assert_allclose(movement[result], fractions, rtol=1e-12, atol=0)
-    old = movement.filter(pl.col("csm_new_business") == 0)
+    old = movement.filter(pl.col("CSM_NEW_BUSINESS") == 0)
     curve = discount_curve(opening, "reference_forward")
     opening_growth = np.prod(1 + curve[1 : months + 1]) - 1
     assert_money(
         tmp_path,
-        {"interest": old["csm_interest"]},
-        {"interest": old["csm_opening"] * opening_growth},
+        {"interest": old["CSM_INTEREST"]},
+        {"interest": old["CSM_OPENING"] * opening_growth},
     )
 
 
@@ -139,14 +147,14 @@ def test_vfa_csm_absorbs_higher_underlying_items(tmp_path, rollforward_book):
     )
     row = pl.read_csv(prior).row(0, named=True)
     movement = pl.read_csv(next(p for p in result.files if p.name == "IFRS17_rollforward.csv"))
-    prior_non_unit = row["bel_locked"] + row["ra_locked"] - row["underlying_items"]
+    prior_non_unit = row["BEL_LOCKED"] + row["RA_LOCKED"] - row["UNDERLYING_ITEMS"]
     expected_non_unit = (
         expected["bel_locked"][6] + expected["ra_locked"][6] - expected["underlying_items"][6]
     )
     assert prior_non_unit < expected_non_unit
-    assert movement["csm_experience"][0] > 0
+    assert movement["CSM_EXPERIENCE"][0] > 0
     assert_money(
         tmp_path,
-        {"csm_experience": movement["csm_experience"]},
+        {"csm_experience": movement["CSM_EXPERIENCE"]},
         {"csm_experience": [expected_non_unit - prior_non_unit]},
     )

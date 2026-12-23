@@ -1,7 +1,8 @@
-import { Download, LineChart as ChartIcon, Rows3, Table2, Wand2 } from "lucide-react";
+import { Download, LineChart as ChartIcon, RotateCcw, Rows3, Table2, Wand2 } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import type { Cell, FieldInfo } from "@/api/types";
 import { cn, download, exact, shown, toCsv } from "@/lib/format";
+import { readable, variableHint } from "@/lib/labels";
 import { LineChart } from "./LineChart";
 import { BulkDialog, TableEditor, type Dtypes } from "./TableEditor";
 import { Button, Segmented, Select, Tip } from "./ui";
@@ -105,6 +106,7 @@ export function PivotEditor({
     <div className="flex min-h-0 flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-border bg-surface-2/50 px-3 py-2">
         <Segmented
+          label="Table view"
           value={view}
           onChange={setView}
           options={[
@@ -116,18 +118,18 @@ export function PivotEditor({
         {pivotable && view !== "rows" && (
           <>
             <span className="type-caption ml-2 text-text-2">Columns by</span>
-            <Select className="h-8 w-36" value={pivot} onChange={setPivot} options={keys} />
+            <Select label="Columns by" className="h-8 w-36" value={pivot} onChange={setPivot} options={keys.map((k): [string, string] => [k, readable(k)])} />
             {sliceKey && (
               <>
-                <span className="type-caption text-text-2">{sliceKey}</span>
-                <Select className="h-8 w-40" value={activeSlice ?? ""} onChange={setSlice} options={sliceValues} />
+                <span className="type-caption text-text-2">{readable(sliceKey)}</span>
+                <Select label={readable(sliceKey)} className="h-8 w-40" value={activeSlice ?? ""} onChange={setSlice} options={sliceValues} />
               </>
             )}
             <Button size="sm" className="ml-auto" icon={<Wand2 size={13} />} onClick={() => setBulk(true)}>
               Adjust values
             </Button>
             <Button size="sm" icon={<Download size={13} />} onClick={() => download(`${name}.csv`, toCsv(columns, rows))}>
-              CSV
+              Download CSV
             </Button>
           </>
         )}
@@ -137,8 +139,8 @@ export function PivotEditor({
         <TableEditor name={name} columns={columns} dtypes={dtypes} base={base} rows={rows} onChange={onChange} onReset={onReset} height={height} />
       ) : view === "chart" && chart ? (
         <div className="p-4">
-          <LineChart x={chart.x} series={chart.series} xLabel={restKeys.join(" · ") || "row"} />
-          {grid.cols.length > 8 && <div className="type-caption mt-2 text-text-3">First 8 of {grid.cols.length} columns shown.</div>}
+          <LineChart x={chart.x} series={chart.series} xLabel={restKeys.map(readable).join(" · ") || "Row"} />
+          {grid.cols.length > 8 && <div className="type-caption mt-2 font-normal text-text-2">The first 8 of {grid.cols.length} columns are drawn.</div>}
         </div>
       ) : (
         <>
@@ -147,15 +149,15 @@ export function PivotEditor({
               <thead>
                 <tr>
                   {restKeys.map((k) => (
-                    <th key={k}>{k}</th>
+                    <th key={k} title={variableHint(k)}>{readable(k)}</th>
                   ))}
-                  {!restKeys.length && <th>{pivot}</th>}
+                  {!restKeys.length && <th title={variableHint(pivot)}>{readable(pivot)}</th>}
                   {pivot !== "field" && fields?.length ? <th>Meaning</th> : null}
                   {grid.cols.map((c) => {
                     const rule = pivot === "field" ? fieldRules.get(c) : undefined;
                     return (
-                      <th key={c} className="num" title={rule?.meaning}>
-                        {c}
+                      <th key={c} className="num" title={pivot === "field" ? [rule?.meaning, variableHint(c)].filter(Boolean).join("\n") : undefined}>
+                        {pivot === "field" ? readable(c) : c}
                       </th>
                     );
                   })}
@@ -172,7 +174,7 @@ export function PivotEditor({
                           {exact(label)}
                         </td>
                       ))}
-                      {!restKeys.length && <td className="font-medium">value</td>}
+                      {!restKeys.length && <td className="font-medium">Value</td>}
                       {pivot !== "field" && fields?.length ? (
                         <td className="max-w-[28rem] truncate text-text-2" title={rowRule?.meaning}>
                           {rowRule ? (
@@ -185,7 +187,7 @@ export function PivotEditor({
                       ) : null}
                       {grid.cols.map((c) => {
                         const index = grid.cell.get(`${rk}\u0000${c}`);
-                        if (index === undefined) return <td key={c} className="text-text-3">–</td>;
+                        if (index === undefined) return <td key={c} title="No value stored" />;
                         const value = rows[index][valueIndex];
                         const changed = !sameShape || base[index]?.[valueIndex] !== value;
                         const issue = problem(ruleFor(rk, c), value);
@@ -194,6 +196,8 @@ export function PivotEditor({
                             className={cn("cell-input", issue && "border-neg text-neg")}
                             defaultValue={shown(value)}
                             title={exact(value)}
+                            aria-label={`${rk}, ${c}`}
+                            aria-invalid={!!issue}
                             key={`${index}-${exact(value)}`}
                             onBlur={(e) => e.target.value !== shown(value) && setValue(index, e.target.value)}
                             onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
@@ -213,9 +217,9 @@ export function PivotEditor({
           </div>
           {onReset && (
             <div className="flex justify-end border-t border-border px-3 py-2">
-              <button className="type-caption text-warn hover:underline" onClick={onReset}>
-                Reset this table to the stored values
-              </button>
+              <Button size="sm" variant="ghost" icon={<RotateCcw size={13} />} onClick={onReset}>
+                Back to the stored values
+              </Button>
             </div>
           )}
         </>

@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from avk.api import (
+    column_label,
     convergence,
     experience_study,
     explain_movement,
@@ -99,6 +100,11 @@ def _amount(value: float | None) -> str:
     return "undefined" if value is None or math.isnan(value) else f"{value:,.2f}"
 
 
+def _named(measure: str) -> str:
+    """A measure in print: its plain name, then the variable to cite."""
+    return f"{column_label(measure)}, {measure}"
+
+
 def _contributions(args: argparse.Namespace) -> int:
     result = policy_contributions(
         args.config,
@@ -113,7 +119,7 @@ def _contributions(args: argparse.Namespace) -> int:
         proof = "equal bit for bit" if row["Exact"] else "DO NOT REPRODUCE IT"
         amount = "not available" if row["Headline"] is None else _amount(row["Headline"])
         line = (
-            f"{row['Product']} {row['Scenario']} {row['Measure']} at step {row['Step']}: "
+            f"{row['Product']} {row['Scenario']} {_named(row['Measure'])}, at step {row['Step']}: "
             f"{amount}; {row['Policies']:,} policies {proof}"
         )
         if row["Reason"]:
@@ -134,7 +140,7 @@ def _contributions(args: argparse.Namespace) -> int:
     for path, rows in zip(result.files, by_product, strict=False):  # then the reconciliation
         product = rows["Product"][0]
         for measure in rows["Measure"].unique(maintain_order=True):
-            print(f"  {product} {measure}: largest policies by {what}")
+            print(f"  {product} {_named(measure)}: largest policies by {what}")
             for row in largest_contributions(path, measure, args.top).iter_rows(named=True):
                 if row.get("Reason"):
                     print(f"    Not available. {row['Reason']}")
@@ -162,7 +168,7 @@ def _movement(args: argparse.Namespace) -> int:
         root=args.root,
     )
     for rows in result.walk.partition_by("Measure", maintain_order=True):
-        print(f"{result.product} {rows['Measure'][0]} over {result.months} months")
+        print(f"{result.product} {_named(rows['Measure'][0])}, over {result.months} months")
         for row in rows.iter_rows(named=True):
             effect = "" if row["Effect"] is None else _amount(row["Effect"])
             value = "not available" if row["Value_After"] is None else _amount(row["Value_After"])
@@ -194,7 +200,7 @@ def _shock_scope(args: argparse.Namespace) -> int:
         effect = (
             "-"
             if row["Effect_Measure"] is None
-            else f"{row['Effect_Measure']} {_amount(row['Effect_Change'])}"
+            else f"{column_label(row['Effect_Measure'])} {_amount(row['Effect_Change'])}"
         )
         print(
             f"{row['Product']}  {row['Case']}  {row['Shock']}  {row['Side']}  {row['Rate_Source']}"
@@ -292,7 +298,7 @@ def _convergence(args: argparse.Namespace) -> int:
             for name in ("Estimate", "Standard_Error", "Lower", "Upper")
         }
         print(
-            f"{row['Measure']}  {row['Statistic']}  {shown['Estimate']}"
+            f"{_named(row['Measure'])}  {row['Statistic']}  {shown['Estimate']}"
             f"  error {shown['Standard_Error']}  interval {shown['Lower']} to {shown['Upper']}"
         )
         if row["Reason"]:

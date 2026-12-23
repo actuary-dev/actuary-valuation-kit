@@ -41,7 +41,7 @@ def test_only_what_changed_is_an_exception(packs: tuple[Path, Path]) -> None:
     assert not changes.new_points and not changes.failing_controls
     assert changes.exceptions == len(changes.changed_points)
     results = {row.measure: row for row in changes.results}
-    row = results["MCEV_bel_BE"]
+    row = results["MCEV_BEL_BE"]
     assert row.value is not None and row.prior is not None
     assert row.change == row.value - row.prior != 0
 

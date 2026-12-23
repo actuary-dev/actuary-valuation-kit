@@ -19,6 +19,7 @@ import polars as pl
 
 from avk.assumptions.models import InterestCurveAssumption
 from avk.esg.deterministic import DeterministicCurveESG
+from avk.outputs.names import column_name, with_column_names
 from avk.runs.numbers import finite_number
 from avk.runs.operator.changes import CHANGE_OVER_SIGNED_BASE, change_pct
 from avk.runtime.errors import ConfigError, reader_failure
@@ -377,24 +378,21 @@ def impact_rows(
     """
     product = factory.code
     generated_file(f"{product}/{case}/aggregate", path)
-    frame = pl.read_csv(path, infer_schema_length=None)
+    frame = with_column_names(pl.read_csv(path, infer_schema_length=None))
     values = frame.row(factory.case_impact_step, named=True)
     current: dict[str, float | None] = {}
     row: dict[str, object] = {"Product": product, "Case": case}
-    for metric in factory.case_impact_metrics:
-        actual = next(
-            (column for column in frame.columns if column.casefold() == metric.casefold()), None
-        )
-        if actual is None:
+    for metric in map(column_name, factory.case_impact_metrics):
+        if metric not in values:
             raise ConfigError(f"{product}: impact measure {metric} is absent")
-        value = None if values[actual] is None else float(values[actual])
+        value = None if values[metric] is None else float(values[metric])
         current[metric] = value
         base = baseline[metric] if baseline is not None else value
         row[metric] = value
-        row[f"{metric}_change"] = row[f"{metric}_change_pct"] = None
+        row[f"{metric}_CHANGE"] = row[f"{metric}_CHANGE_PCT"] = None
         if value is not None and base is not None:
-            row[f"{metric}_change"] = value - base
-            row[f"{metric}_change_pct"] = change_pct(base, value)
+            row[f"{metric}_CHANGE"] = value - base
+            row[f"{metric}_CHANGE_PCT"] = change_pct(base, value)
     return [row], current
 
 

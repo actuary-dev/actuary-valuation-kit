@@ -136,7 +136,7 @@ def reconcile(
                     frequency,
                 )
             )
-        plain = "units" if field.kind == "quantity" else "currency units"
+        plain = "units" if field.kind == "quantity" else "$"
         result.append(
             Total(
                 name,
@@ -147,7 +147,7 @@ def reconcile(
                 accepted_total,
                 original.null_count(),
                 actual,
-                "annual currency units" if m.unit in ("annual", "instalment") else plain,
+                "$ a year" if m.unit in ("annual", "instalment") else plain,
                 tuple(groups),
                 ties(source_total, math.fsum((excluded_total, rejected_total, accepted_total)))
                 and ties(actual, math.fsum(group.written for group in groups)),

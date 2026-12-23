@@ -22,11 +22,12 @@ from avk.inputs.policies import dates, numeric
 from avk.inputs.validation import Issue, Stage, row_finding
 from avk.model.data import Table
 from avk.model.lang import Binding
+from avk.outputs.names import output_name
 from avk.outputs.schema import CALENDAR, POLICY, STEP, Entry
 from avk.runtime.errors import InputError, Severity
 
 # Output layer suffixes are shared across all product families.
-LAYERS = {"reserving": "reserving", "be": "BE", "mc": "MC"}
+LAYERS = {"reserving": "RESERVING", "be": "BE", "mc": "MC"}
 # The keys leading every per-policy-month row; `Policy_Month` reads the `policy_month` column.
 POLICY_MONTH_KEYS: tuple[Entry, ...] = (
     ("Policy_Number", POLICY, None),
@@ -44,11 +45,11 @@ DUPLICATE_ID = "duplicate value(s) in identifier column '{column}'"
 def layered(
     section: str, columns: Iterable[tuple[str, str]], bases: Sequence[str]
 ) -> tuple[Entry, ...]:
-    """Output entries `<section>_<name>_<layer>` for each basis, in basis order, reading
+    """Output entries `<SECTION>_<NAME>_<LAYER>` for each basis, in basis order, reading
     `(name, column)` pairs."""
     pairs = tuple(columns)
     return tuple(
-        (f"{section}_{name}_{LAYERS[basis]}", column, basis)
+        (output_name(section, name, LAYERS[basis]), column, basis)
         for basis in bases
         for name, column in pairs
     )

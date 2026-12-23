@@ -194,12 +194,12 @@ class Store:
         for workspace in self.workspaces():
             if workspace.id == workspace_id:
                 return workspace
-        raise KeyError(f"unknown workspace {workspace_id!r}")
+        raise KeyError(f"This workspace is no longer linked: {workspace_id}")
 
     def add_workspace(self, name: str, folder: Path, origin: str = "linked") -> Workspace:
         folder = folder.resolve()
         if not folder.is_dir():
-            raise ValueError(f"{folder} is not a folder")
+            raise ValueError(f"There is no folder at {folder}.")
         with self.lock:
             items = self.workspaces()
             for item in items:
@@ -261,7 +261,7 @@ class Store:
             raise KeyError(run_id)
         path = self.home / "runs" / run_id
         if not path.is_dir():
-            raise KeyError(f"unknown run {run_id!r}")
+            raise KeyError(f"This run is no longer here: {run_id}")
         return path
 
     def new_run_dir(self) -> tuple[str, Path]:
@@ -277,7 +277,7 @@ class Store:
     def meta(self, run_id: str) -> RunMeta:
         data = read_json(self.run_dir(run_id) / "meta.json")
         if data is None:
-            raise KeyError(f"unknown run {run_id!r}")
+            raise KeyError(f"This run is no longer here: {run_id}")
         known = set(RunMeta.__dataclass_fields__)
         return RunMeta(**{key: value for key, value in data.items() if key in known})
 

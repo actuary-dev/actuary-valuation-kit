@@ -45,12 +45,12 @@ export const phaseNames = ["Intake", "Scope", "Plan", "Specialists", "Approval",
 type Phase = typeof phaseNames[number];
 type PhaseState = "waiting" | "running" | "done";
 
-const nodePhase: Record<string, Phase> = {
-  intake: "Intake", scope_resolver: "Scope", planner: "Plan", validate_plan: "Plan",
-  dispatch: "Specialists", aoc: "Specialists", cross_basis: "Specialists",
+export const nodePhase: Record<string, Phase> = {
+  intake: "Intake", clarify: "Scope", scope_resolver: "Scope", clarify_runs: "Scope", planner: "Plan", validate_plan: "Plan",
+  dispatch: "Specialists", join: "Specialists", aoc: "Specialists", cross_basis: "Specialists",
   data_analyst: "Specialists", methodology: "Specialists", sensitivity: "Specialists",
-  approval_gate: "Approval", job_waiter: "Jobs", synthesiser: "Synthesis", critic: "Audit",
-  audit_gate: "Audit", release_gate: "Release", renderer: "Release", finalise: "Release",
+  approval_gate: "Approval", await_approval: "Approval", job_waiter: "Jobs", job_notice: "Jobs", synthesiser: "Synthesis", critic: "Audit",
+  audit_gate: "Audit", release: "Release", release_gate: "Release", renderer: "Release", finalise: "Release",
 };
 
 export function turnActivity(events: ThreadEvent[]) {

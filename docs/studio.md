@@ -150,7 +150,7 @@ by absolute movement, plus counts and eligible totals for the full comparison.
 
 Book totals follow the [output dictionary](operator.md#the-output-dictionary). A seriatim
 column receives totals only when its dictionary row is `Summable`, for example Term's
-`MCEV_pvfp_BE`, `MCEV_pv_premium_BE`, `MCEV_bel_BE`, `MCEV_fcc_BE` and
+`MCEV_PVFP_BE`, `MCEV_PV_PREMIUM_BE`, `MCEV_BEL_BE`, `MCEV_FCC_BE` and
 `Annualised_premium`. For such a measure the change from A to B includes the change on
 continuing policies, the amounts of entrants and the negative of amounts on exits. For
 example, continuing policies add 100, entrants add 50 and exits remove 30. The net

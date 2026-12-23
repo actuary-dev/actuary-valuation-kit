@@ -18,6 +18,7 @@ from avk.inputs.policies import ModelPointAdapter
 from avk.inputs.validation import Issue
 from avk.model.data import Table
 from avk.model.manifest import table_bindings
+from avk.outputs.names import output_name
 from avk.outputs.schema import CALENDAR, POLICY, STEP, OutputSchema
 from avk.products.credit_life.formulas import CreditLife, IfrsCreditLife
 from avk.products.credit_life.output_columns import CASHFLOWS, EXITS
@@ -199,41 +200,50 @@ class CreditLifeFactory(ProductFactory):
         return OutputSchema(
             entries=(
                 *(
-                    (f"decrements_{alias}_reserving", column, "reserving")
+                    (output_name("DECREMENTS", alias, "RESERVING"), column, "reserving")
                     for alias, column in EXITS
                 ),
-                *((f"decrements_{alias}_BE", column, "be") for alias, column in EXITS),
                 *(
-                    (f"cashflows_{alias}_reserving", column, "reserving")
+                    (output_name("DECREMENTS", alias, "BE"), column, "be")
+                    for alias, column in EXITS
+                ),
+                *(
+                    (output_name("CASHFLOWS", alias, "RESERVING"), column, "reserving")
                     for alias, column in CASHFLOWS
                 ),
                 *(
-                    (f"cashflows_{name}_BE", name, "be")
+                    (output_name("CASHFLOWS", name, "BE"), name, "be")
                     for name in (
                         "reins_sum_assured",
                         "reins_premiums",
                         "reins_recoveries",
                     )
                 ),
-                *((f"cashflows_{name}_BE", column, "be") for name, column in BE_LAYER),
-                *((f"MCEV_{name}_BE", column, "be") for name, column in PRESENT_VALUES),
+                *(
+                    (output_name("CASHFLOWS", name, "BE"), column, "be")
+                    for name, column in BE_LAYER
+                ),
+                *(
+                    (output_name("MCEV", name, "BE"), column, "be")
+                    for name, column in PRESENT_VALUES
+                ),
             ),
             keys=(
                 ("Policy_Number", POLICY, None),
                 ("Policy_Month", "policy_month", None),
                 ("Calendar_Month", CALENDAR, None),
                 ("Projection_Step", STEP, None),
-                ("Modal_Factor", "modal_factor", None),
+                ("MODAL_FACTOR", "modal_factor", None),
             ),
             integer_keys=frozenset({"Policy_Month"}),
             seriatim=(
                 *(
-                    (f"MCEV_{name}_BE", name, "be", 0)
+                    (output_name("MCEV", name, "BE"), name, "be", 0)
                     for name in ("pvfp", "pv_premium", "bel", "fcc")
                 ),
-                ("cashflows_gross_reserve_pp_reserving", "gross_reserve_pp", "reserving", 0),
-                ("cashflows_net_reserve_pp_reserving", "net_reserve_pp", "reserving", 0),
-                ("Annualised_premium", "premiums", "be", 1),
+                ("CASHFLOWS_GROSS_RESERVE_PP_RESERVING", "gross_reserve_pp", "reserving", 0),
+                ("CASHFLOWS_NET_RESERVE_PP_RESERVING", "net_reserve_pp", "reserving", 0),
+                ("ANNUALISED_PREMIUM", "premiums", "be", 1),
             ),
         )
 

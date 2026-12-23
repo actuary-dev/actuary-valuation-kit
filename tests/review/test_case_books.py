@@ -61,8 +61,8 @@ def test_the_book_of_a_case_is_policy_data(finished: Path, tmp_path: Path) -> No
     content = text(pack.folder)
     assert not [number for number in found.identifiers if number in content]
     counts = {c.name: (c.expected, c.found, c.status) for c in pack.controls}
-    assert counts["TERM Base: policies written"] == (12, 12, "ties")
-    assert counts["TERM AltBook: policies written"] == (5, 5, "ties")
+    assert counts["Term, Base: policies written"] == (12, 12, "ties")
+    assert counts["Term, AltBook: policies written"] == (5, 5, "ties")
     assert "currency" not in {finding.rule for finding in pack.findings}
     assert "Amounts: EUR." in content
 
@@ -107,7 +107,7 @@ def test_the_run_records_what_it_wrote(finished: Path, tmp_path: Path) -> None:
 def test_a_figure_edited_after_the_run_is_a_blocker(copied: Path, tmp_path: Path) -> None:
     file = copied / "TERM_Base_aggregate_output.csv"
     lines = file.read_text(encoding="utf-8").splitlines()
-    column = lines[0].split(",").index("MCEV_bel_BE")
+    column = lines[0].split(",").index("MCEV_BEL_BE")
     cells = lines[2].split(",")
     cells[column] = ("1" if cells[column][0] != "1" else "2") + cells[column][1:]
     lines[2] = ",".join(cells)
@@ -115,7 +115,7 @@ def test_a_figure_edited_after_the_run_is_a_blocker(copied: Path, tmp_path: Path
     pack = write_review_pack(copied, tmp_path / "pack")
     (found,) = [finding for finding in pack.findings if finding.rule == "output changed"]
     assert found.severity == "blocker" and found.message.endswith("TERM_Base_aggregate_output.")
-    traced = trace_run(copied, product="TERM", measure="MCEV_bel_BE")
+    traced = trace_run(copied, product="TERM", measure="MCEV_BEL_BE")
     assert "Changed after the run wrote it: TERM_Base_aggregate_output.csv." in traced.notes
 
 
@@ -141,7 +141,7 @@ def test_a_product_check_must_cover_the_case(finished: Path, tmp_path: Path) -> 
         pack = write_review_pack(finished, tmp_path / name, product_check=file)
         told = [f.message for f in pack.findings if f.rule == "product not checked"]
         assert told == (
-            [] if covered else ["The product check does not cover TERM in case AltBook."]
+            [] if covered else ["The product check does not cover Term in case AltBook."]
         )
 
 
@@ -182,7 +182,7 @@ def totals_only(written_run: Callable[..., Path], tmp_path: Path) -> Callable[..
             "fiscal_start_month": 4,
             "Inputs": {"Replace": {"policies_term": {"Path": str(policies)}}},
         }
-        book = {"Projection_Step": [1], "MCEV_bel_BE": [1.0]}
+        book = {"Projection_Step": [1], "MCEV_BEL_BE": [1.0]}
         return written_run(name, book, inputs=inputs, settings=settings)
 
     return make
@@ -249,7 +249,7 @@ def test_a_table_the_record_never_listed_is_still_missed(copied: Path, tmp_path:
     file.write_text(json.dumps(record), encoding="utf-8")
     pack = write_review_pack(copied, tmp_path / "pack")
     (missing,) = [finding for finding in pack.findings if finding.rule == "output missing"]
-    assert missing.severity == "blocker" and "TERM AltBook (aggregate" in missing.message
+    assert missing.severity == "blocker" and "Term, AltBook (aggregate" in missing.message
 
 
 def test_every_table_of_a_job_is_watched(finished: Path, tmp_path: Path) -> None:

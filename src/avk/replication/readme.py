@@ -6,6 +6,8 @@ from typing import TYPE_CHECKING
 
 from avk.model.emit.excel import FORMULA_DIGITS
 from avk.model.kernel import EMITTER
+from avk.outputs.labels import run_type_label
+from avk.replication.labels import basis_label
 
 if TYPE_CHECKING:
     from avk.replication.capture import Capture
@@ -28,10 +30,10 @@ def _sha256(capture: "Capture") -> str:
 
 
 def readme_lines(capture: "Capture", plan: "Plan", command: str | None) -> list[Line]:
-    from avk.replication.workbook import GROUP_SHARED, REL_TOL, SCALE_TOL, group_label
+    from avk.replication.workbook import HEAD, REL_TOL, SCALE_TOL
 
     proj = ", ".join(plan.proj[g] for g in plan.groups)
-    bases = ", ".join(capture.ir.bases)
+    bases = ", ".join(basis_label(basis) for basis in capture.ir.bases)
     reference = {
         "all": "every column of every testbed policy",
         "outputs": "only the columns AVK's output files report (the rest are checked "
@@ -72,7 +74,7 @@ def readme_lines(capture: "Capture", plan: "Plan", command: str | None) -> list[
             "item",
             "2",
             "Read Checks. The top line passes only if every column, every month, "
-            "agrees with AVK. Row 8 of each projection sheet repeats its column's "
+            f"agrees with AVK. Row {HEAD} of each projection sheet repeats its column's "
             "status; a failing column names its first failing month.",
         ),
         (
@@ -85,8 +87,9 @@ def readme_lines(capture: "Capture", plan: "Plan", command: str | None) -> list[
         (
             "item",
             "4",
-            "Rows 3 to 7 of a projection sheet give each column's component, "
-            "definition, AVK formula and source line; Definitions lists them all "
+            f"Rows 3 to {HEAD - 1} of a projection sheet give each column's component, "
+            "readable name, AVK name, definition, AVK formula and source line; the outline "
+            "button on the left folds the last three away. Definitions lists them all "
             "with the Excel formula written for a middle month.",
         ),
         (
@@ -103,7 +106,12 @@ def readme_lines(capture: "Capture", plan: "Plan", command: str | None) -> list[
             "the selected policy in the same cells, for side-by-side comparison.",
         ),
         ("heading", "3  Sheets"),
-        ("pair", "Control", "The policy selector, the overall check and this workbook's facts."),
+        (
+            "pair",
+            "Control",
+            "The policy selector, the verdict, headline results, charts and links.",
+        ),
+        ("pair", "Annual", "The selected policy's flows, survivors and liabilities by year."),
         (
             "pair",
             "Checks",
@@ -129,7 +137,7 @@ def readme_lines(capture: "Capture", plan: "Plan", command: str | None) -> list[
         (
             "pair",
             "Proj <basis>",
-            f"The projection; '{GROUP_SHARED}' holds the columns every "
+            f"The projection; {basis_label(None)} holds the columns every "
             "basis shares. Month t = 0 is the valuation date.",
         ),
         ("pair", "AVK <basis>", "AVK's values for the selected policy (formulas reading Ref)."),
@@ -146,11 +154,17 @@ def readme_lines(capture: "Capture", plan: "Plan", command: str | None) -> list[
         ),
         ("pair", "Constants", f"Formula numbers needing more than {FORMULA_DIGITS} digits."),
         ("heading", "4  Colour key"),
-        ("pair", "Blue on cream", "An input value, as AVK read or prepared it."),
-        ("pair", "Black", "A formula on its own sheet."),
-        ("pair", "Green", "A formula reading another sheet's named input."),
-        ("pair", "Grey on grey", "AVK's own value: a reference, never read by a calculation."),
-        ("pair", "PASS / FAIL", "A check result for the selected policy."),
+        ("swatch", "input", "Blue on cream", "An input value, as AVK read or prepared it."),
+        ("swatch", "calc", "Black", "A formula on its own sheet."),
+        ("swatch", "link", "Teal", "A formula reading another sheet."),
+        ("swatch", "avk", "Grey", "AVK's own value: a reference, never read by a calculation."),
+        ("swatch", "pass", "PASS", "A check result for the selected policy; FAIL is red."),
+        (
+            "text",
+            "Tabs follow the same idea: ink for guidance, saffron for answers, blue for "
+            "inputs, teal for calculation and grey for AVK's values. A dash is an exact zero, "
+            "brackets are negative, and every cell keeps its full precision.",
+        ),
         ("heading", "5  How the formulas are written"),
         (
             "text",
@@ -207,7 +221,10 @@ def readme_lines(capture: "Capture", plan: "Plan", command: str | None) -> list[
             f"the check tolerates this: |Excel - AVK| <= RelTol x |AVK| + ScaleTol x "
             f"scale, RelTol = {REL_TOL:g} and ScaleTol = {SCALE_TOL:g} by default "
             "(editable on Checks). Where AVK's value is an infinity or NaN, Excel shows "
-            "an error such as #DIV/0!; the check accepts that pairing only. fma(a, b, c) "
+            "an error such as #DIV/0!; the check accepts that pairing only. A column's scale "
+            "is the largest |AVK value| of the column and of the columns its formula reads, "
+            "for the selected policy (AVK scales keeps it for every column): rounding in a "
+            "difference is relative to what was subtracted. fma(a, b, c) "
             "is rounded once by AVK and twice by Excel (a*b+c).",
         ),
         ("heading", "8  Provenance"),
@@ -217,7 +234,7 @@ def readme_lines(capture: "Capture", plan: "Plan", command: str | None) -> list[
         ("pair", "Generated (UTC)", capture.generated.strftime("%Y-%m-%d %H:%M:%S")),
         ("pair", "Run configuration", str(capture.config_path or "supplied in memory")),
         ("pair", "Configuration sha256", _sha256(capture)),
-        ("pair", "Run type", capture.config.run_type),
+        ("pair", "Run type", run_type_label(capture.config.run_type)),
         ("pair", "Valuation date", capture.config.valuation_date.isoformat()),
         ("pair", "Projection", f"{capture.months} months"),
         ("pair", "Product", f"{capture.label} ({capture.code})"),
@@ -225,12 +242,16 @@ def readme_lines(capture: "Capture", plan: "Plan", command: str | None) -> list[
             "pair",
             "Bases",
             bases
-            + (f"; workbook limited to {capture.basis} and what it reads" if capture.basis else ""),
+            + (
+                f"; workbook limited to {basis_label(capture.basis)} and what it reads"
+                if capture.basis
+                else ""
+            ),
         ),
         (
             "pair",
             "Scenario",
-            f"{capture.scenario} ({capture.scenario_measure}), path "
+            f"{capture.scenario_title}, path "
             f"{capture.scenario_index + 1} of {capture.scenario_count}"
             + (f", seed {capture.scenario_seed}" if capture.scenario_seed is not None else ""),
         ),
@@ -241,7 +262,7 @@ def readme_lines(capture: "Capture", plan: "Plan", command: str | None) -> list[
             "Columns",
             f"{len(capture.columns)} projected, "
             + ", ".join(
-                f"{group_label(g)} {sum(k[1] == g for k in capture.columns)}" for g in plan.groups
+                f"{basis_label(g)} {sum(k[1] == g for k in capture.columns)}" for g in plan.groups
             ),
         ),
         ("pair", "Reference values", reference),

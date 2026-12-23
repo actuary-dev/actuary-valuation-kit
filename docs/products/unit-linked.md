@@ -517,30 +517,30 @@ fund earns it too. When it is 1, the funds take the best-estimate asset-mix retu
 
 ## Outputs
 
-Aggregate entries, per layer `reserving`, `BE` and `MC`:
+Aggregate entries, per layer `RESERVING`, `BE` and `MC`:
 
-- `decrements_*` (every basis): lives by state at the start and end of the month,
+- `DECREMENTS_*` (every basis): lives by state at the start and end of the month,
   deaths, surrenders, cessations, paid exits, transfers to the DPF and paid-up, DPF
   releases, paid-up expiries and maturities.
-- `cashflows_*` (reserving and BE): premiums, allocated premiums, each charge (and by
-  timing), unit funds by state and `unit_reserve`, unit and general-fund benefits by
-  kind, commission and each expense, residual additions, interest, `net_cashflows`,
-  `gf_reserve_dcf`, `gf_reserve_floor`, `gf_reserve_held`, `revival_provision`,
-  `non_unit_reserve`, `total_reserve`, the per-policy reserves and `sum_at_risk`.
-- BE only: the profit chain, `unit_segment_profit`, `non_unit_segment_profit`,
-  `total_profit`, `part1_sm`, `part2_sm` and the capital columns.
-- `MCEV_*_MC`: the mc profit chain and capital, frictional cost, CRNHR, `pvfp`,
-  `pv_premium`, `fcc`, `crnhr`, `vif`, `gf_bel`, `bel` and `bel_pp`.
+- `CASHFLOWS_*` (reserving and BE): premiums, allocated premiums, each charge (and by
+  timing), unit funds by state and `UNIT_RESERVE`, unit and general-fund benefits by
+  kind, commission and each expense, residual additions, interest, `NET_CASHFLOWS`,
+  `GF_RESERVE_DCF`, `GF_RESERVE_FLOOR`, `GF_RESERVE_HELD`, `REVIVAL_PROVISION`,
+  `NON_UNIT_RESERVE`, `TOTAL_RESERVE`, the per-policy reserves and `SUM_AT_RISK`.
+- BE only: the profit chain, `UNIT_SEGMENT_PROFIT`, `NON_UNIT_SEGMENT_PROFIT`,
+  `TOTAL_PROFIT`, `PART1_SM`, `PART2_SM` and the capital columns.
+- `MCEV_*_MC`: the mc profit chain and capital, frictional cost, CRNHR, `PVFP`,
+  `PV_PREMIUM`, `FCC`, `CRNHR`, `VIF`, `GF_BEL`, `BEL` and `BEL_PP`.
 - Feature cashflows (every basis): funded and settlement units, premiums, charges
   and payouts, the PFB lump sum and annuity term, and the vesting split. The
   state-specific maturity payments include instalment 1. The settlement instalment
   entry shows the entire schedule. Total unit benefits count instalment 1 once.
 - Feature decrements (every basis): funded and settlement lives, elections, deaths,
-  maturities and exits. `deaths_active` includes covered PFB deaths. Subtract
-  `deaths_pfb` when counting policy exits. Total maturities count final exits,
+  maturities and exits. `DEATHS_ACTIVE` includes covered PFB deaths. Subtract
+  `DEATHS_PFB` when counting policy exits. Total maturities count final exits,
   including the last settlement instalment.
 
-The aggregate per-policy reserves and `bel_pp` are ratios of the held amounts to the
+The aggregate per-policy reserves and `BEL_PP` are ratios of the held amounts to the
 eligible lives. The seriatim file holds, per policy at step 0: the reserving unit
 reserve, held general fund reserve and total reserve; the mc BEL, PVFP and VIF; the
 BE sum at risk; and the annualised premium. `Output_seriatim_cf_flag` 1 writes every

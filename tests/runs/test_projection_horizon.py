@@ -234,8 +234,8 @@ def test_reserve(tmp_path):
     for n in (1, 15):
         run(years(path, n))
         df = pl.read_csv(tmp_path / "output/valuation/NONPAR_SAVINGS_Base_aggregate_output.csv")
-        print(n, df["cashflows_net_reserve_pp_reserving"][1])
-        assert df["cashflows_net_reserve_pp_reserving"][1] == pytest.approx(
+        print(n, df["CASHFLOWS_NET_RESERVE_PP_RESERVING"][1])
+        assert df["CASHFLOWS_NET_RESERVE_PP_RESERVING"][1] == pytest.approx(
             0 if n == 1 else 8330.343664592641
         )
 

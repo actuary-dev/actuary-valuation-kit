@@ -39,29 +39,29 @@ def test_hand_reconciled_year(book, floor, binds):
     account = 10000.0
     for step in range(1, 13):
         row = at(frame, "P", step)
-        assert row["ledger_account_begin_pp"] == pytest.approx(account, rel=1e-12)
-        assert row["ledger_account_charge_pp"] == pytest.approx(FEE, rel=1e-12)
-        assert row["ledger_account_deposit_pp"] == 0.0
-        assert row["ledger_account_credit_pp"] == pytest.approx((account - FEE) * (g - 1), 1e-9)
-        assert row["contract_credited_rate"] == pytest.approx(annual, rel=1e-12)
-        assert row["contract_declared_rate"] == pytest.approx(DECLARED, rel=1e-12)
-        assert row["contract_floor_binds"] == float(binds)
-        assert row["contract_floor_credit"] == pytest.approx(
+        assert row["LEDGER_ACCOUNT_BEGIN_PP"] == pytest.approx(account, rel=1e-12)
+        assert row["LEDGER_ACCOUNT_CHARGE_PP"] == pytest.approx(FEE, rel=1e-12)
+        assert row["LEDGER_ACCOUNT_DEPOSIT_PP"] == 0.0
+        assert row["LEDGER_ACCOUNT_CREDIT_PP"] == pytest.approx((account - FEE) * (g - 1), 1e-9)
+        assert row["CONTRACT_CREDITED_RATE"] == pytest.approx(annual, rel=1e-12)
+        assert row["CONTRACT_DECLARED_RATE"] == pytest.approx(DECLARED, rel=1e-12)
+        assert row["CONTRACT_FLOOR_BINDS"] == float(binds)
+        assert row["CONTRACT_FLOOR_CREDIT"] == pytest.approx(
             (account - FEE) * (g - unfloored), rel=1e-9, abs=1e-12
         )
         account = (account - FEE) * g
     closed = 10000.0 * g**12 - FEE * g * (g**12 - 1) / (g - 1)
-    assert at(frame, "P", 12)["ledger_account_end_pp"] == pytest.approx(closed, rel=1e-12)
+    assert at(frame, "P", 12)["LEDGER_ACCOUNT_END_PP"] == pytest.approx(closed, rel=1e-12)
     # 10,300 less the fees accumulated: about 10,227 with the floor, 10,177 without.
     assert closed == pytest.approx(10227.0 if binds else 10177.3, abs=0.5)
 
 
 def test_zero_premium_pays_no_premium_and_no_commission(book):
     frame = single(book, **{"Planned Premium": 0.0})
-    assert frame["ledger_account_deposit_pp"].abs().max() == 0.0
-    assert frame["cashflows_premiums_reserving"].abs().max() == 0.0
-    assert frame["cashflows_commissions_reserving"].abs().max() == 0.0
-    assert frame["contract_premium_load_charge"].abs().max() == 0.0
+    assert frame["LEDGER_ACCOUNT_DEPOSIT_PP"].abs().max() == 0.0
+    assert frame["CASHFLOWS_PREMIUMS_RESERVING"].abs().max() == 0.0
+    assert frame["CASHFLOWS_COMMISSIONS_RESERVING"].abs().max() == 0.0
+    assert frame["CONTRACT_PREMIUM_LOAD_CHARGE"].abs().max() == 0.0
 
 
 def test_zero_charges_credit_the_whole_account(book):
@@ -72,10 +72,10 @@ def test_zero_charges_credit_the_whole_account(book):
     account = 10000.0
     for step in range(1, 25):
         row = at(frame, "P", step)
-        assert row["ledger_account_charge_pp"] == 0.0
-        assert row["contract_charge_shortfall"] == 0.0
+        assert row["LEDGER_ACCOUNT_CHARGE_PP"] == 0.0
+        assert row["CONTRACT_CHARGE_SHORTFALL"] == 0.0
         account = (account + deposit) * g
-        assert row["ledger_account_end_pp"] == pytest.approx(account, rel=1e-12)
+        assert row["LEDGER_ACCOUNT_END_PP"] == pytest.approx(account, rel=1e-12)
 
 
 def test_depleted_fund_lapses_when_grace_runs_out(book):
@@ -86,21 +86,21 @@ def test_depleted_fund_lapses_when_grace_runs_out(book):
     book.policies([policy_row("D", **{"Premium Pattern": 3, "Account Value": 0.0})])
     frame = book.run()
     first, second, third = (at(frame, "D", step) for step in (1, 2, 3))
-    assert first["contract_grace_months"] == 1.0
-    assert second["contract_grace_months"] == 2.0
+    assert first["CONTRACT_GRACE_MONTHS"] == 1.0
+    assert second["CONTRACT_GRACE_MONTHS"] == 2.0
     for row in (first, second):
-        assert row["ledger_account_end_pp"] == 0.0
-        assert row["contract_charge_shortfall"] == pytest.approx(row["contract_charges_due"])
-        assert row["cashflows_surrender_benefits_reserving"] == 0.0
-        assert row["cashflows_death_benefits_reserving"] == pytest.approx(
-            100000.0 * row["decrements_deaths_reserving"], rel=1e-12
+        assert row["LEDGER_ACCOUNT_END_PP"] == 0.0
+        assert row["CONTRACT_CHARGE_SHORTFALL"] == pytest.approx(row["CONTRACT_CHARGES_DUE"])
+        assert row["CASHFLOWS_SURRENDER_BENEFITS_RESERVING"] == 0.0
+        assert row["CASHFLOWS_DEATH_BENEFITS_RESERVING"] == pytest.approx(
+            100000.0 * row["DECREMENTS_DEATHS_RESERVING"], rel=1e-12
         )
-    assert first["decrements_depletion_lapses_BE"] == 0.0
-    survivors = second["decrements_lives_so_begin_BE"] - second["decrements_deaths_BE"]
-    assert second["decrements_depletion_lapses_BE"] == pytest.approx(survivors, rel=1e-12)
-    assert second["decrements_surrenders_BE"] == 0.0
-    assert second["decrements_lives_so_end_BE"] == 0.0
-    assert third["decrements_lives_so_begin_BE"] == 0.0
+    assert first["DECREMENTS_DEPLETION_LAPSES_BE"] == 0.0
+    survivors = second["DECREMENTS_LIVES_SO_BEGIN_BE"] - second["DECREMENTS_DEATHS_BE"]
+    assert second["DECREMENTS_DEPLETION_LAPSES_BE"] == pytest.approx(survivors, rel=1e-12)
+    assert second["DECREMENTS_SURRENDERS_BE"] == 0.0
+    assert second["DECREMENTS_LIVES_SO_END_BE"] == 0.0
+    assert third["DECREMENTS_LIVES_SO_BEGIN_BE"] == 0.0
 
 
 def test_grace_state_at_valuation_and_cure(book):
@@ -116,16 +116,16 @@ def test_grace_state_at_valuation_and_cure(book):
         ]
     )
     frame = book.run()
-    assert at(frame, "LAPSES", 0)["contract_grace_months"] == 1.0
+    assert at(frame, "LAPSES", 0)["CONTRACT_GRACE_MONTHS"] == 1.0
     lapses = at(frame, "LAPSES", 1)
-    assert lapses["contract_grace_months"] == 2.0
-    assert lapses["decrements_lives_so_end_BE"] == 0.0
-    assert lapses["decrements_depletion_lapses_BE"] > 0.99
+    assert lapses["CONTRACT_GRACE_MONTHS"] == 2.0
+    assert lapses["DECREMENTS_LIVES_SO_END_BE"] == 0.0
+    assert lapses["DECREMENTS_DEPLETION_LAPSES_BE"] > 0.99
     cures = at(frame, "CURES", 1)
-    assert cures["contract_charge_shortfall"] == 0.0
-    assert cures["contract_grace_months"] == 0.0
-    assert cures["decrements_depletion_lapses_BE"] == 0.0
-    assert cures["ledger_account_end_pp"] > 0
+    assert cures["CONTRACT_CHARGE_SHORTFALL"] == 0.0
+    assert cures["CONTRACT_GRACE_MONTHS"] == 0.0
+    assert cures["DECREMENTS_DEPLETION_LAPSES_BE"] == 0.0
+    assert cures["LEDGER_ACCOUNT_END_PP"] > 0
 
 
 def test_surrender_pays_the_account_less_the_charge(book):
@@ -136,14 +136,14 @@ def test_surrender_pays_the_account_less_the_charge(book):
         row = at(frame, "S", step)
         year = (61 + step - 1) // 12 + 1
         charge = max(0.0, 0.11 - 0.01 * year)
-        value = row["ledger_account_end_pp"] * (1 - charge)
-        assert row["contract_surrender_value_pp"] == pytest.approx(value, rel=1e-12)
-        assert row["cashflows_be_surrender_benefits_BE"] == pytest.approx(
-            value * row["decrements_surrenders_BE"], rel=1e-12
+        value = row["LEDGER_ACCOUNT_END_PP"] * (1 - charge)
+        assert row["CONTRACT_SURRENDER_VALUE_PP"] == pytest.approx(value, rel=1e-12)
+        assert row["CASHFLOWS_BE_SURRENDER_BENEFITS_BE"] == pytest.approx(
+            value * row["DECREMENTS_SURRENDERS_BE"], rel=1e-12
         )
-    lives = at(frame, "S", 1)["decrements_lives_so_begin_BE"]
+    lives = at(frame, "S", 1)["DECREMENTS_LIVES_SO_BEGIN_BE"]
     expected = lives * (1 - (1 - 0.12) ** (1 / 12))
-    assert at(frame, "S", 1)["decrements_surrenders_BE"] == pytest.approx(expected, rel=1e-12)
+    assert at(frame, "S", 1)["DECREMENTS_SURRENDERS_BE"] == pytest.approx(expected, rel=1e-12)
 
 
 def test_simultaneous_death_surrender_and_depletion(book):
@@ -160,17 +160,17 @@ def test_simultaneous_death_surrender_and_depletion(book):
     q = 1 - (1 - 0.01) ** (1 / 12)
     w = 1 - (1 - 0.12) ** (1 / 12)
     both = at(frame, "BOTH", 1)
-    assert both["decrements_deaths_BE"] == pytest.approx(q, rel=1e-12)
-    assert both["decrements_surrenders_BE"] == pytest.approx((1 - q) * w, rel=1e-12)
-    assert both["cashflows_be_death_benefits_BE"] == pytest.approx(
-        max(100000.0, both["ledger_account_end_pp"]) * q, rel=1e-12
+    assert both["DECREMENTS_DEATHS_BE"] == pytest.approx(q, rel=1e-12)
+    assert both["DECREMENTS_SURRENDERS_BE"] == pytest.approx((1 - q) * w, rel=1e-12)
+    assert both["CASHFLOWS_BE_DEATH_BENEFITS_BE"] == pytest.approx(
+        max(100000.0, both["LEDGER_ACCOUNT_END_PP"]) * q, rel=1e-12
     )
     empty = at(frame, "EMPTY", 2)
-    opening = empty["decrements_lives_so_begin_BE"]
-    assert empty["decrements_deaths_BE"] == pytest.approx(opening * q, rel=1e-12)
-    assert empty["decrements_depletion_lapses_BE"] == pytest.approx(opening * (1 - q), 1e-12)
-    assert empty["decrements_surrenders_BE"] == 0.0
-    assert empty["cashflows_be_death_benefits_BE"] == pytest.approx(
+    opening = empty["DECREMENTS_LIVES_SO_BEGIN_BE"]
+    assert empty["DECREMENTS_DEATHS_BE"] == pytest.approx(opening * q, rel=1e-12)
+    assert empty["DECREMENTS_DEPLETION_LAPSES_BE"] == pytest.approx(opening * (1 - q), 1e-12)
+    assert empty["DECREMENTS_SURRENDERS_BE"] == 0.0
+    assert empty["CASHFLOWS_BE_DEATH_BENEFITS_BE"] == pytest.approx(
         100000.0 * opening * q, rel=1e-12
     )
 
@@ -185,22 +185,22 @@ def test_maturity_pays_the_account_and_stops_the_ledger(book):
     frame = book.run()
     row = at(frame, "M", 2)
     assert row["Policy_Month"] == 240
-    survivors = row["decrements_lives_so_begin_BE"] - row["decrements_deaths_BE"]
-    assert row["decrements_surrenders_BE"] == 0.0
-    assert row["decrements_maturities_BE"] == pytest.approx(survivors, rel=1e-12)
-    assert row["cashflows_be_maturity_benefits_BE"] == pytest.approx(
-        row["ledger_account_end_pp"] * survivors, rel=1e-12
+    survivors = row["DECREMENTS_LIVES_SO_BEGIN_BE"] - row["DECREMENTS_DEATHS_BE"]
+    assert row["DECREMENTS_SURRENDERS_BE"] == 0.0
+    assert row["DECREMENTS_MATURITIES_BE"] == pytest.approx(survivors, rel=1e-12)
+    assert row["CASHFLOWS_BE_MATURITY_BENEFITS_BE"] == pytest.approx(
+        row["LEDGER_ACCOUNT_END_PP"] * survivors, rel=1e-12
     )
-    assert row["decrements_lives_so_end_BE"] == 0.0
+    assert row["DECREMENTS_LIVES_SO_END_BE"] == 0.0
     after = at(frame, "M", 3)
-    assert after["ledger_account_credit_pp"] == 0.0
-    assert after["ledger_account_charge_pp"] == 0.0
-    assert after["ledger_account_end_pp"] == row["ledger_account_end_pp"]
-    assert math.isclose(after["decrements_lives_so_begin_BE"], 0.0)
+    assert after["LEDGER_ACCOUNT_CREDIT_PP"] == 0.0
+    assert after["LEDGER_ACCOUNT_CHARGE_PP"] == 0.0
+    assert after["LEDGER_ACCOUNT_END_PP"] == row["LEDGER_ACCOUNT_END_PP"]
+    assert math.isclose(after["DECREMENTS_LIVES_SO_BEGIN_BE"], 0.0)
     # An empty account reaching the end of its grace in the maturity month matures (with
     # nothing to pay) rather than lapsing.
     empty_row = at(frame, "ME", 2)
-    assert empty_row["contract_grace_months"] == 2.0
-    assert empty_row["decrements_depletion_lapses_BE"] == 0.0
-    assert empty_row["decrements_maturities_BE"] > 0.9
-    assert empty_row["cashflows_be_maturity_benefits_BE"] == 0.0
+    assert empty_row["CONTRACT_GRACE_MONTHS"] == 2.0
+    assert empty_row["DECREMENTS_DEPLETION_LAPSES_BE"] == 0.0
+    assert empty_row["DECREMENTS_MATURITIES_BE"] > 0.9
+    assert empty_row["CASHFLOWS_BE_MATURITY_BENEFITS_BE"] == 0.0

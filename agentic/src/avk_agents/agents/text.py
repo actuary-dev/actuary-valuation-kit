@@ -22,6 +22,11 @@ WHITELIST = re.compile(r"IFRS 17|Solvency II|`[A-Za-z][A-Za-z0-9_.\-]*`")
 DIGIT = re.compile(r"\d")
 
 
+def phrase(label: str) -> str:
+    """A label as it reads mid-sentence."""
+    return label[:1].lower() + label[1:] if label[:2] != label[:2].upper() else label
+
+
 def placeholder(item: EvidenceItem | str, fmt: str | None = None) -> str:
     """Build an evidence token with a unit-based default format (plan §8.6)."""
     if isinstance(item, str):

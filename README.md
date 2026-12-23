@@ -44,7 +44,7 @@ uv run avk run "$HOME/avk-work/demo-term/valuation.json"
 
 Results are in `demo-term/output/valuation`: aggregate and seriatim CSVs, logs,
 status and an input-fingerprinted run record. Read step **1** for the reported date.
-The held reserve is `cashflows_be_reserves_BE`; `*_pp` aggregates are book ratios.
+The held reserve is `CASHFLOWS_BE_RESERVES_BE`; `*_pp` aggregates are book ratios.
 
 ## Scale
 A seeded **100,000-policy Term** book over **372 months** took **3.6 to 4.2 seconds

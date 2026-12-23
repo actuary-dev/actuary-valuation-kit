@@ -23,8 +23,8 @@ from avk.products.term.formulas import Term
 from avk.runtime.errors import ConfigError, InputError
 
 GUIDE = Path(__file__).parents[2] / "docs" / "developer" / "checking-a-product.md"
-RATIO = "cashflows_net_reserve_pp_reserving"
-AMOUNT = "cashflows_premiums_reserving"
+RATIO = "CASHFLOWS_NET_RESERVE_PP_RESERVING"
+AMOUNT = "CASHFLOWS_PREMIUMS_RESERVING"
 DUE = 2  # the first step at which this demo book pays premiums
 CASES = [{"Name": "lapse up", "Shocks": {"lapse": {"Multiplicative": 1.5}}}]
 
@@ -78,7 +78,7 @@ def test_published_results_agree_as_figures(term, results):
     figures = [
         figure(column, step, float(table[column][step]), 1e-6, case=case)
         for case, table in results.items()
-        for column in (AMOUNT, RATIO, "MCEV_bel_BE")
+        for column in (AMOUNT, RATIO, "MCEV_BEL_BE")
         for step in (0, 1, DUE, 13, 371)
         if table[column][step] is not None
     ]
@@ -98,6 +98,8 @@ def test_the_tolerance_is_the_stated_one(term, results):
     for offset, tolerance, ok in ((0.5, 0.51, True), (0.5, 0.49, False), (-0.5, 0.49, False)):
         found = check_product(term, figures=[figure(AMOUNT, DUE, actual + offset, tolerance)])
         assert found.ok is ok
+    lower = figure(AMOUNT.lower(), DUE, actual, 0.01)
+    assert check_product(term, figures=[lower]).ok  # a file written before the capitals
     (detail,) = [item.detail for item in found.findings if item.check == FIGURES]
     assert "1 of 1 figures differ" in detail and f"{AMOUNT} at step {DUE} of the book" in detail
 
@@ -139,7 +141,7 @@ def test_an_undefined_value_that_a_formula_uses_is_a_failure(tmp_path, monkeypat
     (detail,) = [f.detail for f in found.findings if (f.case, f.check) == ("high", DEFINED)]
     # The cause comes first, and no total shows it: the lapses read as zero.
     assert "The earliest: monthly_lapse@reserving: 20 policies, first at step 13" in detail
-    assert "decrements_" not in detail
+    assert "DECREMENTS_" not in detail
     # Undefined values agree with themselves: they are not also reported as a changed result.
     assert outcomes(found)["high", BATCHES] == outcomes(found)["high", ORDER] == "passed"
 
@@ -194,7 +196,7 @@ def test_a_total_beyond_the_largest_number_is_a_failure(tmp_path, monkeypatch):
     assert "totals are not a number" not in found.report()
     found = check_product(generate(tmp_path / "books", "TERM", 2, 209))
     assert outcomes(found)["Base", DEFINED] == "failed"
-    assert "totals are not a number: cashflows_commissions" in found.report()
+    assert "totals are not a number: CASHFLOWS_COMMISSIONS" in found.report()
 
 
 @pytest.mark.parametrize(
@@ -292,7 +294,7 @@ def test_a_figures_file_with_a_fault_is_refused(text, told, tmp_path):
 def test_a_figure_without_a_place_is_refused(term):
     good = figure(AMOUNT, 1, 1.0)
     for change, told in (
-        ({"column": "cashflows_premium_reserving"}, "did you mean"),
+        ({"column": "CASHFLOWS_PREMIUM_RESERVING"}, "did you mean"),
         ({"step": 372}, "the last step of this run is 371"),
         ({"case": "lapse down"}, "no case 'lapse down'"),
         ({"product": "UNIT_LINKED"}, "no product UNIT_LINKED"),

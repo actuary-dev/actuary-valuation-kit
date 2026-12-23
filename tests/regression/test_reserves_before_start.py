@@ -47,9 +47,9 @@ def test_a_rider_holds_no_unearned_premium_before_its_first_instalment(product, 
     }
     zero = ("mortality", "morbidity", "lapse_rates_term")
     found = _results(tmp_path, product, zero, **fields)
-    unearned = found["cashflows_upr_reserving"]
+    unearned = found["CASHFLOWS_UPR_RESERVING"]
     assert unearned[BEFORE].to_list() == [0.0] * 3
-    assert found["cashflows_gross_reserve_pp_reserving"][BEFORE].to_list() == [0.0] * 3
+    assert found["CASHFLOWS_GROSS_RESERVE_PP_RESERVING"][BEFORE].to_list() == [0.0] * 3
     assert unearned[4] == pytest.approx(115.0)
 
 
@@ -66,12 +66,12 @@ def test_credit_life_has_no_surrender_value_before_the_premium(tmp_path):
         "Reducing SA": 0,
     }
     found = _results(tmp_path, "CREDIT_LIFE", (), **fields)
-    assert found["decrements_lapses_reserving"][BEFORE].min() > 0  # they may leave, for nothing
-    for name in ("cashflows_premiums_reserving", "cashflows_surrender_benefits_reserving"):
+    assert found["DECREMENTS_LAPSES_RESERVING"][BEFORE].min() > 0  # they may leave, for nothing
+    for name in ("CASHFLOWS_PREMIUMS_RESERVING", "CASHFLOWS_SURRENDER_BENEFITS_RESERVING"):
         assert found[name][BEFORE].to_list() == [0.0] * 3
         assert found[name][4] > 0
-    assert found["cashflows_sv_reserving"][BEFORE].to_list() == [0.0] * 3
-    assert found["cashflows_gross_reserve_pp_reserving"][BEFORE].to_list() == [0.0] * 3
-    assert found["cashflows_be_surrender_benefits_BE"][BEFORE].to_list() == [0.0] * 3
-    lapses = found["decrements_lapses_reserving"][4]
-    assert found["cashflows_surrender_benefits_reserving"][4] == pytest.approx(550.0 * lapses)
+    assert found["CASHFLOWS_SV_RESERVING"][BEFORE].to_list() == [0.0] * 3
+    assert found["CASHFLOWS_GROSS_RESERVE_PP_RESERVING"][BEFORE].to_list() == [0.0] * 3
+    assert found["CASHFLOWS_BE_SURRENDER_BENEFITS_BE"][BEFORE].to_list() == [0.0] * 3
+    lapses = found["DECREMENTS_LAPSES_RESERVING"][4]
+    assert found["CASHFLOWS_SURRENDER_BENEFITS_RESERVING"][4] == pytest.approx(550.0 * lapses)

@@ -62,7 +62,7 @@ def import_record(run: Path) -> dict[str, Any]:
                 "accepted": assured / 1e5,
                 "unreadable_rows": 0,
                 "written": assured,
-                "written_unit": "currency units",
+                "written_unit": "$",
             }
         ],
         "findings": [],
@@ -135,7 +135,7 @@ def test_differences_movement_and_changed_inputs(pair: Path) -> None:
     (counts,) = read(pair, "policies.json")
     assert [counts[k] for k in ("a", "left", "entered", "continuing", "b")] == [12, 2, 2, 10, 12]
     moves = rows(pair, "movement.csv")
-    assert {"MCEV_bel_BE", "MCEV_pvfp_BE"} <= {move["measure"] for move in moves}
+    assert {"MCEV_BEL_BE", "MCEV_PVFP_BE"} <= {move["measure"] for move in moves}
     for move in moves:
         a, left, entered, kept, b = (
             float(move[k]) for k in ("a", "left", "entered", "continuing_change", "b")

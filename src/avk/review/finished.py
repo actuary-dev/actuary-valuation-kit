@@ -15,6 +15,7 @@ from typing import Any
 
 import polars as pl
 
+from avk.outputs.names import with_column_names
 from avk.products.registry import ProductRegistry
 from avk.runs.config import RunConfig, load_run_config
 from avk.runs.jobs.manifest import Scrubber, input_names, logical_inputs
@@ -63,13 +64,15 @@ class Table:
     def scan(self) -> pl.LazyFrame:
         path = self.source
         if path.suffix == ".parquet":
-            return pl.scan_parquet(path, glob=False)
+            return with_column_names(pl.scan_parquet(path, glob=False))
         header = pl.scan_csv(path, infer_schema=False, glob=False).collect_schema().names()
-        return pl.scan_csv(
-            path,
-            glob=False,
-            infer_schema_length=None,
-            schema_overrides={name: pl.String for name in header if name in _TEXT},
+        return with_column_names(
+            pl.scan_csv(
+                path,
+                glob=False,
+                infer_schema_length=None,
+                schema_overrides={name: pl.String for name in header if name in _TEXT},
+            )
         )
 
     @cached_property

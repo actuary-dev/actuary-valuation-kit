@@ -114,7 +114,7 @@ say how far each may move. AVK assumes no limit.
     {
       "Name": "Best-estimate liability",
       "Result": "TERM_Base_aggregate_output",
-      "Column": "MCEV_bel_BE",
+      "Column": "MCEV_BEL_BE",
       "Relative": 0.05,
       "Total_Relative": 0.10
     }

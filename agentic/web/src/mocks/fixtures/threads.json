@@ -6,7 +6,8 @@
     "edits": [
       "thread ids replaced by the slugs below",
       "capital-bases: the advisory critic's reply is scripted (no critic offline)",
-      "compute-review: asked on a demo book with two basis changes on one date, whose chain has not run, so its compute card appears (stored chains deduplicate with no card)"
+      "compute-review: asked on a demo book with two basis changes on one date, whose chain has not run, so its compute card appears (stored chains deduplicate with no card)",
+      "descriptions: workspace paths in run settings replaced by <workspace>"
     ]
   },
   "suggestions": [
@@ -428,7 +429,7 @@
           "finding_id": "f1-t4-2-floor",
           "task_id": "t4",
           "agent": "methodology",
-          "statement": "The formula lineage of `gf_reserve_held` combines `max`, `gf_reserve_dcf@reserving`, `gf_reserve_floor@reserving` [[C:ps_4e5a7a9afbd0]].",
+          "statement": "The formula for the general fund reserve held combines general fund reserve before floors (reserving), general fund reserve floor (reserving) [[C:ps_4e5a7a9afbd0]].",
           "evidence_ids": [],
           "citations": [
             "ps_4e5a7a9afbd0"
@@ -495,8 +496,8 @@
       "evidence": [
         {
           "evidence_id": "ev_47291fb41b4a",
-          "label": "cashflows_total_reserve_reserving (UNIT_LINKED, Base), step 1",
-          "measure": "cashflows_total_reserve_reserving",
+          "label": "CASHFLOWS_TOTAL_RESERVE_RESERVING (UNIT_LINKED, Base), step 1",
+          "measure": "CASHFLOWS_TOTAL_RESERVE_RESERVING",
           "basis": "none",
           "step": 1,
           "filters": {
@@ -520,7 +521,7 @@
                 "sha256": "90a07757d035ffb3037a04c58ca160ad8a036828a485068b4cbbe9734c7bcd9f"
               }
             ],
-            "query_sql": "SELECT \"cashflows_total_reserve_reserving\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_RESERVING\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "eea355aab3c94d91e27ab6242cf442204d68210392202922c8b39f99be6561e4",
             "function": null,
             "function_version": null,
@@ -534,8 +535,8 @@
         },
         {
           "evidence_id": "ev_1b0cf25be436",
-          "label": "cashflows_total_reserve_reserving (UNIT_LINKED, Base), step 1",
-          "measure": "cashflows_total_reserve_reserving",
+          "label": "CASHFLOWS_TOTAL_RESERVE_RESERVING (UNIT_LINKED, Base), step 1",
+          "measure": "CASHFLOWS_TOTAL_RESERVE_RESERVING",
           "basis": "none",
           "step": 1,
           "filters": {
@@ -559,7 +560,7 @@
                 "sha256": "e6747e08d0de1d541d5f0661656ec5a64649d3a262e344cdedafdce04f58927a"
               }
             ],
-            "query_sql": "SELECT \"cashflows_total_reserve_reserving\" FROM \"r_3952c9f51a7c7f0d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_RESERVING\" FROM \"r_3952c9f51a7c7f0d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "37d97974165b7db244308b8df100dda5813e97ab2e13649ed0734a99c5fc1d6f",
             "function": null,
             "function_version": null,
@@ -573,8 +574,8 @@
         },
         {
           "evidence_id": "ev_e3078e7a62ca",
-          "label": "cashflows_total_reserve_reserving (UNIT_LINKED, Base), step 1",
-          "measure": "cashflows_total_reserve_reserving",
+          "label": "CASHFLOWS_TOTAL_RESERVE_RESERVING (UNIT_LINKED, Base), step 1",
+          "measure": "CASHFLOWS_TOTAL_RESERVE_RESERVING",
           "basis": "none",
           "step": 1,
           "filters": {
@@ -598,7 +599,7 @@
                 "sha256": "95affb4bb3330a2003c01baa66feb85df5b7d4c3f198344557fcd2f391fb96b6"
               }
             ],
-            "query_sql": "SELECT \"cashflows_total_reserve_reserving\" FROM \"r_d7c529e5e9528e88__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_RESERVING\" FROM \"r_d7c529e5e9528e88__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "f837ac3f557029792efc8fcf2a16e354391e7ceb72906c6a436c883f0972f94b",
             "function": null,
             "function_version": null,
@@ -612,8 +613,8 @@
         },
         {
           "evidence_id": "ev_f4589e744b21",
-          "label": "cashflows_total_reserve_reserving (UNIT_LINKED, Base), step 1",
-          "measure": "cashflows_total_reserve_reserving",
+          "label": "CASHFLOWS_TOTAL_RESERVE_RESERVING (UNIT_LINKED, Base), step 1",
+          "measure": "CASHFLOWS_TOTAL_RESERVE_RESERVING",
           "basis": "none",
           "step": 1,
           "filters": {
@@ -637,7 +638,7 @@
                 "sha256": "2e40f2d97d2e57fe19e849301e7d47df2766572c2662e59f14a20cac9480be5a"
               }
             ],
-            "query_sql": "SELECT \"cashflows_total_reserve_reserving\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_RESERVING\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "2d0bde7114590e94031ad76c22530dd59e02d28b01b2846bd8ee4b5c5ac96233",
             "function": null,
             "function_version": null,
@@ -651,8 +652,8 @@
         },
         {
           "evidence_id": "ev_06867f183fe9",
-          "label": "cashflows_total_reserve_reserving: movement of step Data roll-forward",
-          "measure": "cashflows_total_reserve_reserving",
+          "label": "CASHFLOWS_TOTAL_RESERVE_RESERVING: movement of step Data roll-forward",
+          "measure": "CASHFLOWS_TOTAL_RESERVE_RESERVING",
           "basis": "none",
           "step": 1,
           "filters": {
@@ -708,8 +709,8 @@
         },
         {
           "evidence_id": "ev_83afb50a9318",
-          "label": "cashflows_total_reserve_reserving: movement of step Economic",
-          "measure": "cashflows_total_reserve_reserving",
+          "label": "CASHFLOWS_TOTAL_RESERVE_RESERVING: movement of step Economic",
+          "measure": "CASHFLOWS_TOTAL_RESERVE_RESERVING",
           "basis": "none",
           "step": 1,
           "filters": {
@@ -765,8 +766,8 @@
         },
         {
           "evidence_id": "ev_7cf9b948bfcf",
-          "label": "cashflows_total_reserve_reserving: movement of step Demographic",
-          "measure": "cashflows_total_reserve_reserving",
+          "label": "CASHFLOWS_TOTAL_RESERVE_RESERVING: movement of step Demographic",
+          "measure": "CASHFLOWS_TOTAL_RESERVE_RESERVING",
           "basis": "none",
           "step": 1,
           "filters": {
@@ -822,8 +823,8 @@
         },
         {
           "evidence_id": "ev_281bb4689420",
-          "label": "cashflows_total_reserve_reserving: movement of step Expense and parameters",
-          "measure": "cashflows_total_reserve_reserving",
+          "label": "CASHFLOWS_TOTAL_RESERVE_RESERVING: movement of step Expense and parameters",
+          "measure": "CASHFLOWS_TOTAL_RESERVE_RESERVING",
           "basis": "none",
           "step": 1,
           "filters": {
@@ -879,8 +880,8 @@
         },
         {
           "evidence_id": "ev_99b07741a440",
-          "label": "cashflows_total_reserve_reserving (UNIT_LINKED, Base), step 7",
-          "measure": "cashflows_total_reserve_reserving",
+          "label": "CASHFLOWS_TOTAL_RESERVE_RESERVING (UNIT_LINKED, Base), step 7",
+          "measure": "CASHFLOWS_TOTAL_RESERVE_RESERVING",
           "basis": "none",
           "step": 7,
           "filters": {
@@ -904,7 +905,7 @@
                 "sha256": "90a07757d035ffb3037a04c58ca160ad8a036828a485068b4cbbe9734c7bcd9f"
               }
             ],
-            "query_sql": "SELECT \"cashflows_total_reserve_reserving\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '7'",
+            "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_RESERVING\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '7'",
             "query_sha256": "77595259887691ab51894a6dd58be68750c76aa638ef1fc9d983b02d69a4ffb3",
             "function": null,
             "function_version": null,
@@ -918,8 +919,8 @@
         },
         {
           "evidence_id": "ev_4bb31bc2dfc4",
-          "label": "cashflows_be_reserves_BE (UNIT_LINKED, Base), step 1",
-          "measure": "cashflows_be_reserves_BE",
+          "label": "CASHFLOWS_BE_RESERVES_BE (UNIT_LINKED, Base), step 1",
+          "measure": "CASHFLOWS_BE_RESERVES_BE",
           "basis": "none",
           "step": 1,
           "filters": {
@@ -943,7 +944,7 @@
                 "sha256": "90a07757d035ffb3037a04c58ca160ad8a036828a485068b4cbbe9734c7bcd9f"
               }
             ],
-            "query_sql": "SELECT \"cashflows_be_reserves_BE\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_BE_RESERVES_BE\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "d8ffd6b177e646b70e2fb1225bdf728825c93313a1295affa069c7b5d1eeb715",
             "function": null,
             "function_version": null,
@@ -957,8 +958,8 @@
         },
         {
           "evidence_id": "ev_5f7ebe53fd0f",
-          "label": "cashflows_be_reserves_BE (UNIT_LINKED, Base), step 1",
-          "measure": "cashflows_be_reserves_BE",
+          "label": "CASHFLOWS_BE_RESERVES_BE (UNIT_LINKED, Base), step 1",
+          "measure": "CASHFLOWS_BE_RESERVES_BE",
           "basis": "none",
           "step": 1,
           "filters": {
@@ -982,7 +983,7 @@
                 "sha256": "e6747e08d0de1d541d5f0661656ec5a64649d3a262e344cdedafdce04f58927a"
               }
             ],
-            "query_sql": "SELECT \"cashflows_be_reserves_BE\" FROM \"r_3952c9f51a7c7f0d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_BE_RESERVES_BE\" FROM \"r_3952c9f51a7c7f0d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "1340d6b5ff6c619ad1639ecee2682ffae3c4dd57d4e4a5d74f5c77e700af45c6",
             "function": null,
             "function_version": null,
@@ -996,8 +997,8 @@
         },
         {
           "evidence_id": "ev_a768eaaeaf49",
-          "label": "cashflows_be_reserves_BE (UNIT_LINKED, Base), step 1",
-          "measure": "cashflows_be_reserves_BE",
+          "label": "CASHFLOWS_BE_RESERVES_BE (UNIT_LINKED, Base), step 1",
+          "measure": "CASHFLOWS_BE_RESERVES_BE",
           "basis": "none",
           "step": 1,
           "filters": {
@@ -1021,7 +1022,7 @@
                 "sha256": "95affb4bb3330a2003c01baa66feb85df5b7d4c3f198344557fcd2f391fb96b6"
               }
             ],
-            "query_sql": "SELECT \"cashflows_be_reserves_BE\" FROM \"r_d7c529e5e9528e88__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_BE_RESERVES_BE\" FROM \"r_d7c529e5e9528e88__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "014bd51adf044d045f548c5628b273e14fbb589b0eeb2447367a4a865f9e1187",
             "function": null,
             "function_version": null,
@@ -1035,8 +1036,8 @@
         },
         {
           "evidence_id": "ev_5481be4452f9",
-          "label": "cashflows_be_reserves_BE (UNIT_LINKED, Base), step 1",
-          "measure": "cashflows_be_reserves_BE",
+          "label": "CASHFLOWS_BE_RESERVES_BE (UNIT_LINKED, Base), step 1",
+          "measure": "CASHFLOWS_BE_RESERVES_BE",
           "basis": "none",
           "step": 1,
           "filters": {
@@ -1060,7 +1061,7 @@
                 "sha256": "2e40f2d97d2e57fe19e849301e7d47df2766572c2662e59f14a20cac9480be5a"
               }
             ],
-            "query_sql": "SELECT \"cashflows_be_reserves_BE\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_BE_RESERVES_BE\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "ab1995aace2ab4615a6708ebcbb88290e53625b8a5653e228d6ed677f92fc329",
             "function": null,
             "function_version": null,
@@ -1074,8 +1075,8 @@
         },
         {
           "evidence_id": "ev_d09e68adae95",
-          "label": "cashflows_be_reserves_BE: movement of step Data roll-forward",
-          "measure": "cashflows_be_reserves_BE",
+          "label": "CASHFLOWS_BE_RESERVES_BE: movement of step Data roll-forward",
+          "measure": "CASHFLOWS_BE_RESERVES_BE",
           "basis": "none",
           "step": 1,
           "filters": {
@@ -1131,8 +1132,8 @@
         },
         {
           "evidence_id": "ev_1fd4eeca9a59",
-          "label": "cashflows_be_reserves_BE: movement of step Economic",
-          "measure": "cashflows_be_reserves_BE",
+          "label": "CASHFLOWS_BE_RESERVES_BE: movement of step Economic",
+          "measure": "CASHFLOWS_BE_RESERVES_BE",
           "basis": "none",
           "step": 1,
           "filters": {
@@ -1188,8 +1189,8 @@
         },
         {
           "evidence_id": "ev_069a9ce35f36",
-          "label": "cashflows_be_reserves_BE: movement of step Demographic",
-          "measure": "cashflows_be_reserves_BE",
+          "label": "CASHFLOWS_BE_RESERVES_BE: movement of step Demographic",
+          "measure": "CASHFLOWS_BE_RESERVES_BE",
           "basis": "none",
           "step": 1,
           "filters": {
@@ -1245,8 +1246,8 @@
         },
         {
           "evidence_id": "ev_468d727e8bbe",
-          "label": "cashflows_be_reserves_BE: movement of step Expense and parameters",
-          "measure": "cashflows_be_reserves_BE",
+          "label": "CASHFLOWS_BE_RESERVES_BE: movement of step Expense and parameters",
+          "measure": "CASHFLOWS_BE_RESERVES_BE",
           "basis": "none",
           "step": 1,
           "filters": {
@@ -1302,8 +1303,8 @@
         },
         {
           "evidence_id": "ev_45213fe2e6c7",
-          "label": "cashflows_be_reserves_BE (UNIT_LINKED, Base), step 7",
-          "measure": "cashflows_be_reserves_BE",
+          "label": "CASHFLOWS_BE_RESERVES_BE (UNIT_LINKED, Base), step 7",
+          "measure": "CASHFLOWS_BE_RESERVES_BE",
           "basis": "none",
           "step": 7,
           "filters": {
@@ -1327,7 +1328,7 @@
                 "sha256": "90a07757d035ffb3037a04c58ca160ad8a036828a485068b4cbbe9734c7bcd9f"
               }
             ],
-            "query_sql": "SELECT \"cashflows_be_reserves_BE\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '7'",
+            "query_sql": "SELECT \"CASHFLOWS_BE_RESERVES_BE\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '7'",
             "query_sha256": "61f3976025f9bbfaaec7f8ae59be3e99eb2159b5003b2567cc49ae3c86dcd356",
             "function": null,
             "function_version": null,
@@ -1341,8 +1342,8 @@
         },
         {
           "evidence_id": "ev_a793737b9119",
-          "label": "MCEV_bel_MC (UNIT_LINKED, Base), step 1",
-          "measure": "MCEV_bel_MC",
+          "label": "MCEV_BEL_MC (UNIT_LINKED, Base), step 1",
+          "measure": "MCEV_BEL_MC",
           "basis": "none",
           "step": 1,
           "filters": {
@@ -1366,7 +1367,7 @@
                 "sha256": "90a07757d035ffb3037a04c58ca160ad8a036828a485068b4cbbe9734c7bcd9f"
               }
             ],
-            "query_sql": "SELECT \"MCEV_bel_MC\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"MCEV_BEL_MC\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "92394f03494e791e6174fc226404d91df8ced00bbcc929e5e98baa5bb6b8d6cf",
             "function": null,
             "function_version": null,
@@ -1380,8 +1381,8 @@
         },
         {
           "evidence_id": "ev_21af7fff1b07",
-          "label": "MCEV_bel_MC (UNIT_LINKED, Base), step 1",
-          "measure": "MCEV_bel_MC",
+          "label": "MCEV_BEL_MC (UNIT_LINKED, Base), step 1",
+          "measure": "MCEV_BEL_MC",
           "basis": "none",
           "step": 1,
           "filters": {
@@ -1405,7 +1406,7 @@
                 "sha256": "e6747e08d0de1d541d5f0661656ec5a64649d3a262e344cdedafdce04f58927a"
               }
             ],
-            "query_sql": "SELECT \"MCEV_bel_MC\" FROM \"r_3952c9f51a7c7f0d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"MCEV_BEL_MC\" FROM \"r_3952c9f51a7c7f0d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "addbf7dfa97dfa1dff143dc0826f7890f4975839909d08cac4b19c361945c197",
             "function": null,
             "function_version": null,
@@ -1419,8 +1420,8 @@
         },
         {
           "evidence_id": "ev_09aca365ca8a",
-          "label": "MCEV_bel_MC (UNIT_LINKED, Base), step 1",
-          "measure": "MCEV_bel_MC",
+          "label": "MCEV_BEL_MC (UNIT_LINKED, Base), step 1",
+          "measure": "MCEV_BEL_MC",
           "basis": "none",
           "step": 1,
           "filters": {
@@ -1444,7 +1445,7 @@
                 "sha256": "95affb4bb3330a2003c01baa66feb85df5b7d4c3f198344557fcd2f391fb96b6"
               }
             ],
-            "query_sql": "SELECT \"MCEV_bel_MC\" FROM \"r_d7c529e5e9528e88__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"MCEV_BEL_MC\" FROM \"r_d7c529e5e9528e88__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "64395e4e452e542c2e221dcfa0e6305aee3a9e72f9649753ab8f2d5466378841",
             "function": null,
             "function_version": null,
@@ -1458,8 +1459,8 @@
         },
         {
           "evidence_id": "ev_da20438fded6",
-          "label": "MCEV_bel_MC (UNIT_LINKED, Base), step 1",
-          "measure": "MCEV_bel_MC",
+          "label": "MCEV_BEL_MC (UNIT_LINKED, Base), step 1",
+          "measure": "MCEV_BEL_MC",
           "basis": "none",
           "step": 1,
           "filters": {
@@ -1483,7 +1484,7 @@
                 "sha256": "2e40f2d97d2e57fe19e849301e7d47df2766572c2662e59f14a20cac9480be5a"
               }
             ],
-            "query_sql": "SELECT \"MCEV_bel_MC\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"MCEV_BEL_MC\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "2449df735c18eef21b2470499b24ed9122b930082198d73ff01b6d19fa82a389",
             "function": null,
             "function_version": null,
@@ -1497,8 +1498,8 @@
         },
         {
           "evidence_id": "ev_0f580fba9772",
-          "label": "MCEV_bel_MC: movement of step Data roll-forward",
-          "measure": "MCEV_bel_MC",
+          "label": "MCEV_BEL_MC: movement of step Data roll-forward",
+          "measure": "MCEV_BEL_MC",
           "basis": "none",
           "step": 1,
           "filters": {
@@ -1554,8 +1555,8 @@
         },
         {
           "evidence_id": "ev_39ff154c6d21",
-          "label": "MCEV_bel_MC: movement of step Economic",
-          "measure": "MCEV_bel_MC",
+          "label": "MCEV_BEL_MC: movement of step Economic",
+          "measure": "MCEV_BEL_MC",
           "basis": "none",
           "step": 1,
           "filters": {
@@ -1611,8 +1612,8 @@
         },
         {
           "evidence_id": "ev_385e8c6537b5",
-          "label": "MCEV_bel_MC: movement of step Demographic",
-          "measure": "MCEV_bel_MC",
+          "label": "MCEV_BEL_MC: movement of step Demographic",
+          "measure": "MCEV_BEL_MC",
           "basis": "none",
           "step": 1,
           "filters": {
@@ -1668,8 +1669,8 @@
         },
         {
           "evidence_id": "ev_42cdd7e35b63",
-          "label": "MCEV_bel_MC: movement of step Expense and parameters",
-          "measure": "MCEV_bel_MC",
+          "label": "MCEV_BEL_MC: movement of step Expense and parameters",
+          "measure": "MCEV_BEL_MC",
           "basis": "none",
           "step": 1,
           "filters": {
@@ -1725,8 +1726,8 @@
         },
         {
           "evidence_id": "ev_a87f4008f004",
-          "label": "MCEV_bel_MC (UNIT_LINKED, Base), step 7",
-          "measure": "MCEV_bel_MC",
+          "label": "MCEV_BEL_MC (UNIT_LINKED, Base), step 7",
+          "measure": "MCEV_BEL_MC",
           "basis": "none",
           "step": 7,
           "filters": {
@@ -1750,7 +1751,7 @@
                 "sha256": "90a07757d035ffb3037a04c58ca160ad8a036828a485068b4cbbe9734c7bcd9f"
               }
             ],
-            "query_sql": "SELECT \"MCEV_bel_MC\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '7'",
+            "query_sql": "SELECT \"MCEV_BEL_MC\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '7'",
             "query_sha256": "a7ad154bd7cb15bc6b745202d3155aa92f12d6885fd67ae3f096a44cf441840e",
             "function": null,
             "function_version": null,
@@ -1789,7 +1790,7 @@
                 "sha256": "84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a"
               }
             ],
-            "query_sql": "SELECT \"cashflows_total_reserve_reserving\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_RESERVING\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "eea355aab3c94d91e27ab6242cf442204d68210392202922c8b39f99be6561e4",
             "function": null,
             "function_version": null,
@@ -1877,7 +1878,7 @@
                 "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
               }
             ],
-            "query_sql": "SELECT \"cashflows_total_reserve_reserving\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_RESERVING\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "2d0bde7114590e94031ad76c22530dd59e02d28b01b2846bd8ee4b5c5ac96233",
             "function": null,
             "function_version": null,
@@ -1965,7 +1966,7 @@
                 "sha256": "fa056250a0fbf2dbcdd137e028c888d98e37515f21bfbdd7b6a3172df5b3e8f8"
               }
             ],
-            "query_sql": "SELECT \"cashflows_total_reserve_reserving\" FROM \"r_3952c9f51a7c7f0d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_RESERVING\" FROM \"r_3952c9f51a7c7f0d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "37d97974165b7db244308b8df100dda5813e97ab2e13649ed0734a99c5fc1d6f",
             "function": null,
             "function_version": null,
@@ -2004,7 +2005,7 @@
                 "sha256": "fbe9053ac1b6396b70187338e3e95a213bc6f1f1bb55014f1ee02d8b18e1fa76"
               }
             ],
-            "query_sql": "SELECT \"cashflows_total_reserve_reserving\" FROM \"r_d7c529e5e9528e88__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_RESERVING\" FROM \"r_d7c529e5e9528e88__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "f837ac3f557029792efc8fcf2a16e354391e7ceb72906c6a436c883f0972f94b",
             "function": null,
             "function_version": null,
@@ -4579,7 +4580,7 @@
                 "sha256": "84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a"
               }
             ],
-            "query_sql": "SELECT \"cashflows_total_reserve_reserving\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '0' ORDER BY ALL",
+            "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_RESERVING\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '0' ORDER BY ALL",
             "query_sha256": "595c9abd3d013e77157e07c94cec9cb61a156510edf62b5f1631032fa499462e",
             "function": null,
             "function_version": null,
@@ -4619,7 +4620,7 @@
                 "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
               }
             ],
-            "query_sql": "SELECT \"cashflows_total_reserve_reserving\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '0' ORDER BY ALL",
+            "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_RESERVING\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '0' ORDER BY ALL",
             "query_sha256": "cf51c8e9ea3b685ff3eb1a63b42da6f4eec1faf7a6566d684feac9e2fddc9f27",
             "function": null,
             "function_version": null,
@@ -5168,7 +5169,7 @@
                 "sha256": "84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a"
               }
             ],
-            "query_sql": "SELECT \"cashflows_unit_reserve_reserving\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_UNIT_RESERVE_RESERVING\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "62b0444c25674247e974c3e9ef44bc7e4ee08ab475d93b1bcdd037a888cf8bf1",
             "function": null,
             "function_version": null,
@@ -5207,7 +5208,7 @@
                 "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
               }
             ],
-            "query_sql": "SELECT \"cashflows_unit_reserve_reserving\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_UNIT_RESERVE_RESERVING\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "dc3f7371bd997c2599d076318d16b0f6ebadcc85aac954c046f6513e02a188db",
             "function": null,
             "function_version": null,
@@ -5301,7 +5302,7 @@
                 "sha256": "84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a"
               }
             ],
-            "query_sql": "SELECT \"cashflows_non_unit_reserve_reserving\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_NON_UNIT_RESERVE_RESERVING\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "3e6696bc58f5fcdc129942471794853c6bd5e4730fd3e81ad0664729491e0cc5",
             "function": null,
             "function_version": null,
@@ -5340,7 +5341,7 @@
                 "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
               }
             ],
-            "query_sql": "SELECT \"cashflows_non_unit_reserve_reserving\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_NON_UNIT_RESERVE_RESERVING\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "aadbdce68ddf08e7fb128ffb76125cbfd8f41be20d970c86bcf8a7732d7374ac",
             "function": null,
             "function_version": null,
@@ -5434,7 +5435,7 @@
                 "sha256": "84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a"
               }
             ],
-            "query_sql": "SELECT \"cashflows_gf_reserve_held_reserving\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_HELD_RESERVING\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "c9ca77fc9a0e2eb172691948e2fabfc67f3305a0c8ed49577065060775e1a3ee",
             "function": null,
             "function_version": null,
@@ -5473,7 +5474,7 @@
                 "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
               }
             ],
-            "query_sql": "SELECT \"cashflows_gf_reserve_held_reserving\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_HELD_RESERVING\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "991cd0ff31f08cb6efea5cfa85451e6986cb5607d76e1291f1c38a60a100814d",
             "function": null,
             "function_version": null,
@@ -5567,7 +5568,7 @@
                 "sha256": "84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a"
               }
             ],
-            "query_sql": "SELECT \"cashflows_revival_provision_reserving\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_REVIVAL_PROVISION_RESERVING\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "a1c62a18e54e898edee5ba8b8d36f6f7bb0d43a82a4bee458d14bfe1278b44fb",
             "function": null,
             "function_version": null,
@@ -5606,7 +5607,7 @@
                 "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
               }
             ],
-            "query_sql": "SELECT \"cashflows_revival_provision_reserving\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_REVIVAL_PROVISION_RESERVING\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "7cfbd77ee1e802ab7db3ea8bc7af1b99d588d09c96519dcae0400e68d6ad5296",
             "function": null,
             "function_version": null,
@@ -5700,7 +5701,7 @@
                 "sha256": "84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a"
               }
             ],
-            "query_sql": "SELECT \"cashflows_gf_reserve_dcf_reserving\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_DCF_RESERVING\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "5f75e3c35c897ccafa3e888791e9e483defc0ef9fad042e6717949cae8bf47ce",
             "function": null,
             "function_version": null,
@@ -5739,7 +5740,7 @@
                 "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
               }
             ],
-            "query_sql": "SELECT \"cashflows_gf_reserve_dcf_reserving\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_DCF_RESERVING\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "1673cfe0ecabf2074cbb3b155346e378f86ecbd329c31963925ee38f881bf9ff",
             "function": null,
             "function_version": null,
@@ -8123,7 +8124,7 @@
         }
       ],
       "draft": {
-        "markdown": "**Interpretation.** Movement in the unit-linked statutory total reserve on the reserving basis, at the reported valuation-date row, between the latest completed official valuation and its predecessor from the same template. The best-estimate reserve and the IFRS 17 balances are context only.\n\n### Answer\n\nBetween the opening and closing valuations the UL total reserve, reserving basis rose by {{E:ev_9b58d34f184f|money:abs}}. This was an increase of {{E:ev_9b5b85b193e7|pct:abs}} relative to opening.\n\nBy variant, the largest contribution comes from in-force policies in `ULIP_CLASSIC`: {{E:ev_d680d001af68|money}}, with {{E:ev_f2b234837130|money}} unexplained.\n\nBy portfolio, the largest contribution comes from in-force policies in `UL_REGULAR`: {{E:ev_5dbfccb45e5c|money}}, with {{E:ev_972a6e11f70a|money}} unexplained.\n\nBy component, most of the movement is in the UL unit reserve, reserving basis: {{E:ev_53c27289f0f1|money}}.\n\nThe primary driver is the **Data roll-forward** step, at {{E:ev_fd52469c0fdb|money}}.\n\n### Evidence\n\nThe UL total reserve, reserving basis equals the sum of its components at both valuations, within the value tolerance, so the split is safe to use [[C:ps_4e5a7a9afbd0]].\n\n### Mechanisms\n\nWithin the general-fund reserve, the floors held back {{E:ev_9f5adb9c00c3|money}} at the closing valuation, against {{E:ev_4e0bead8ffe5|money}} at the opening valuation [[C:ps_4e5a7a9afbd0]].\n\nThe UL unit reserve, reserving basis makes up {{E:ev_69b970f672e2|pct}} of the closing UL total reserve, reserving basis, so the movement follows fund values [[C:ps_4e5a7a9afbd0]].\n\nThe product guide defines the reserve components, the unit and non-unit split and the floor rules [[C:ps_4e5a7a9afbd0]].\n\nThe formula lineage of `gf_reserve_held` combines `max`, `gf_reserve_dcf@reserving`, `gf_reserve_floor@reserving` [[C:ps_4e5a7a9afbd0]].\n",
+        "markdown": "**Interpretation.** Movement in the unit-linked statutory total reserve on the reserving basis, at the reported valuation-date row, between the latest completed official valuation and its predecessor from the same template. The best-estimate reserve and the IFRS 17 balances are context only.\n\n### Answer\n\nBetween the opening and closing valuations the UL total reserve, reserving basis rose by {{E:ev_9b58d34f184f|money:abs}}. This was an increase of {{E:ev_9b5b85b193e7|pct:abs}} relative to opening.\n\nBy variant, the largest contribution comes from in-force policies in `ULIP_CLASSIC`: {{E:ev_d680d001af68|money}}, with {{E:ev_f2b234837130|money}} unexplained.\n\nBy portfolio, the largest contribution comes from in-force policies in `UL_REGULAR`: {{E:ev_5dbfccb45e5c|money}}, with {{E:ev_972a6e11f70a|money}} unexplained.\n\nBy component, most of the movement is in the UL unit reserve, reserving basis: {{E:ev_53c27289f0f1|money}}.\n\nThe primary driver is the **Data roll-forward** step, at {{E:ev_fd52469c0fdb|money}}.\n\n### Evidence\n\nThe UL total reserve, reserving basis equals the sum of its components at both valuations, within the value tolerance, so the split is safe to use [[C:ps_4e5a7a9afbd0]].\n\n### Mechanisms\n\nWithin the general-fund reserve, the floors held back {{E:ev_9f5adb9c00c3|money}} at the closing valuation, against {{E:ev_4e0bead8ffe5|money}} at the opening valuation [[C:ps_4e5a7a9afbd0]].\n\nThe UL unit reserve, reserving basis makes up {{E:ev_69b970f672e2|pct}} of the closing UL total reserve, reserving basis, so the movement follows fund values [[C:ps_4e5a7a9afbd0]].\n\nThe product guide defines the reserve components, the unit and non-unit split and the floor rules [[C:ps_4e5a7a9afbd0]].\n\nThe formula for the general fund reserve held combines general fund reserve before floors (reserving), general fund reserve floor (reserving) [[C:ps_4e5a7a9afbd0]].\n",
         "finding_ids": [
           "f1-t1-1",
           "f1-t2-1",
@@ -8218,10 +8219,10 @@
         "user_id": "demo-analyst",
         "status": "answered",
         "verdict": "pass",
-        "markdown": "**Interpretation.** Movement in the unit-linked statutory total reserve on the reserving basis, at the reported valuation-date row, between the latest completed official valuation and its predecessor from the same template. The best-estimate reserve and the IFRS 17 balances are context only.\n\n### Answer\n\nBetween the opening and closing valuations the UL total reserve, reserving basis rose by 30,587,985.31. This was an increase of 3.06% relative to opening.\n\nBy variant, the largest contribution comes from in-force policies in `ULIP_CLASSIC`: 23,057,590.88, with 0.00 unexplained.\n\nBy portfolio, the largest contribution comes from in-force policies in `UL_REGULAR`: 38,993,401.92, with 0.00 unexplained.\n\nBy component, most of the movement is in the UL unit reserve, reserving basis: 30,006,341.24.\n\nThe primary driver is the **Data roll-forward** step, at 31,025,860.90.\n\n### Evidence\n\nThe UL total reserve, reserving basis equals the sum of its components at both valuations, within the value tolerance, so the split is safe to use [1].\n\n### Mechanisms\n\nWithin the general-fund reserve, the floors held back 71,669,960.53 at the closing valuation, against 72,580,647.86 at the opening valuation [1].\n\nThe UL unit reserve, reserving basis makes up 99.82% of the closing UL total reserve, reserving basis, so the movement follows fund values [1].\n\nThe product guide defines the reserve components, the unit and non-unit split and the floor rules [1].\n\nThe formula lineage of `gf_reserve_held` combines `max`, `gf_reserve_dcf@reserving`, `gf_reserve_floor@reserving` [1].\n\n\n### Caveats\n\n- The seriatim drill-down reconciles at the seriatim step while the headline figure is the reported valuation-date step.\n\n### Citations\n\n1. ` docs/products/unit-linked.md#reserves-and-floors@f2148e0a864d485a8a6a09be1f1db24385491008 `\n\n### Evidence appendix\n\n- **30,587,985.31** · ` Change in UL total reserve, reserving basis (UNIT_LINKED, Base), step 1 ` · ev_9b58d34f184f\n  \n  ` run_66d54a525d991eda `, ` run_83bc3c3c4ad8395d `, ` 2025-06-30 `, ` 2025-12-31 `, ` 0.1.0 `, ` 0.1.0 `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` avk_agents.analytics.attribution.delta {\"evidence_ids\":[\"ev_5237577e56db\",\"ev_1487897bd423\"],\"output\":\"\",\"params\":{}} `, ` runs/run_66d54a525d991eda/tables/UNIT_LINKED_Base_aggregate_output.parquet@84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a `, ` runs/run_83bc3c3c4ad8395d/tables/UNIT_LINKED_Base_aggregate_output.parquet@99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219 `\n\n- **3.06%** · ` attribution.pct_change (UL total reserve, reserving basis (UNIT_LINKED, Base), step 1) ` · ev_9b5b85b193e7\n  \n  ` run_66d54a525d991eda `, ` run_83bc3c3c4ad8395d `, ` 2025-06-30 `, ` 2025-12-31 `, ` 0.1.0 `, ` 0.1.0 `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` avk_agents.analytics.attribution.pct_change {\"evidence_ids\":[\"ev_5237577e56db\",\"ev_1487897bd423\"],\"output\":\"\",\"params\":{}} `, ` runs/run_66d54a525d991eda/tables/UNIT_LINKED_Base_aggregate_output.parquet@84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a `, ` runs/run_83bc3c3c4ad8395d/tables/UNIT_LINKED_Base_aggregate_output.parquet@99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219 `\n\n- **23,057,590.88** · ` ULIP_CLASSIC (stayer) ` · ev_d680d001af68\n  \n  ` run_66d54a525d991eda `, ` run_83bc3c3c4ad8395d `, ` 2025-06-30 `, ` 2025-12-31 `, ` 0.1.0 `, ` 0.1.0 `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` avk_agents.mcp_servers.actuarial_data.movement.attribute {\"dimension\":\"variant_id\",\"key\":\"ULIP_CLASSIC\",\"measure\":\"ul.total_reserve\",\"min_cell\":10,\"run_a\":\"run_66d54a525d991eda\",\"run_b\":\"run_83bc3c3c4ad8395d\",\"status\":\"stayer\",\"step\":0,\"top_n\":10} `, ` artefacts/3412a1ff4427010bcdde989e1f8fc72cedc8e9c63a7242c971a86a3cdb6341a1/opening_policies.csv@3412a1ff4427010bcdde989e1f8fc72cedc8e9c63a7242c971a86a3cdb6341a1 `, ` artefacts/cdcc8c6b6a568e5151241e3fdb81e522ea599d710f71ec67bb4f9fa5a76f9b58/ifrs_policies.csv@cdcc8c6b6a568e5151241e3fdb81e522ea599d710f71ec67bb4f9fa5a76f9b58 `, ` runs/run_66d54a525d991eda/tables/UNIT_LINKED_Base_aggregate_output.parquet@84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a `, ` runs/run_66d54a525d991eda/tables/UNIT_LINKED_Base_seriatim_output.parquet@43d7beb5c7573e24c1d80ab01942ed8c3e0b7d21d8ffc543d4123fcf69772156 `, ` runs/run_83bc3c3c4ad8395d/tables/UNIT_LINKED_Base_aggregate_output.parquet@99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219 `, ` runs/run_83bc3c3c4ad8395d/tables/UNIT_LINKED_Base_seriatim_output.parquet@afb0b1fc6bb20c4c493eb084993a1220dea3bfa5c21d80d8028781575d818454 `\n\n- **0.00** · ` Unexplained movement ` · ev_f2b234837130\n  \n  ` run_66d54a525d991eda `, ` run_83bc3c3c4ad8395d `, ` 2025-06-30 `, ` 2025-12-31 `, ` 0.1.0 `, ` 0.1.0 `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` avk_agents.mcp_servers.actuarial_data.movement.attribute {\"dimension\":\"variant_id\",\"measure\":\"ul.total_reserve\",\"min_cell\":10,\"output\":\"unexplained\",\"run_a\":\"run_66d54a525d991eda\",\"run_b\":\"run_83bc3c3c4ad8395d\",\"step\":0,\"top_n\":10} `, ` artefacts/3412a1ff4427010bcdde989e1f8fc72cedc8e9c63a7242c971a86a3cdb6341a1/opening_policies.csv@3412a1ff4427010bcdde989e1f8fc72cedc8e9c63a7242c971a86a3cdb6341a1 `, ` artefacts/cdcc8c6b6a568e5151241e3fdb81e522ea599d710f71ec67bb4f9fa5a76f9b58/ifrs_policies.csv@cdcc8c6b6a568e5151241e3fdb81e522ea599d710f71ec67bb4f9fa5a76f9b58 `, ` runs/run_66d54a525d991eda/tables/UNIT_LINKED_Base_aggregate_output.parquet@84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a `, ` runs/run_66d54a525d991eda/tables/UNIT_LINKED_Base_seriatim_output.parquet@43d7beb5c7573e24c1d80ab01942ed8c3e0b7d21d8ffc543d4123fcf69772156 `, ` runs/run_83bc3c3c4ad8395d/tables/UNIT_LINKED_Base_aggregate_output.parquet@99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219 `, ` runs/run_83bc3c3c4ad8395d/tables/UNIT_LINKED_Base_seriatim_output.parquet@afb0b1fc6bb20c4c493eb084993a1220dea3bfa5c21d80d8028781575d818454 `\n\n- **38,993,401.92** · ` UL_REGULAR (stayer) ` · ev_5dbfccb45e5c\n  \n  ` run_66d54a525d991eda `, ` run_83bc3c3c4ad8395d `, ` 2025-06-30 `, ` 2025-12-31 `, ` 0.1.0 `, ` 0.1.0 `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` avk_agents.mcp_servers.actuarial_data.movement.attribute {\"dimension\":\"portfolio\",\"key\":\"UL_REGULAR\",\"measure\":\"ul.total_reserve\",\"min_cell\":10,\"run_a\":\"run_66d54a525d991eda\",\"run_b\":\"run_83bc3c3c4ad8395d\",\"status\":\"stayer\",\"step\":0,\"top_n\":10} `, ` artefacts/3412a1ff4427010bcdde989e1f8fc72cedc8e9c63a7242c971a86a3cdb6341a1/opening_policies.csv@3412a1ff4427010bcdde989e1f8fc72cedc8e9c63a7242c971a86a3cdb6341a1 `, ` artefacts/cdcc8c6b6a568e5151241e3fdb81e522ea599d710f71ec67bb4f9fa5a76f9b58/ifrs_policies.csv@cdcc8c6b6a568e5151241e3fdb81e522ea599d710f71ec67bb4f9fa5a76f9b58 `, ` runs/run_66d54a525d991eda/tables/UNIT_LINKED_Base_aggregate_output.parquet@84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a `, ` runs/run_66d54a525d991eda/tables/UNIT_LINKED_Base_seriatim_output.parquet@43d7beb5c7573e24c1d80ab01942ed8c3e0b7d21d8ffc543d4123fcf69772156 `, ` runs/run_83bc3c3c4ad8395d/tables/UNIT_LINKED_Base_aggregate_output.parquet@99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219 `, ` runs/run_83bc3c3c4ad8395d/tables/UNIT_LINKED_Base_seriatim_output.parquet@afb0b1fc6bb20c4c493eb084993a1220dea3bfa5c21d80d8028781575d818454 `\n\n- **0.00** · ` Unexplained movement ` · ev_972a6e11f70a\n  \n  ` run_66d54a525d991eda `, ` run_83bc3c3c4ad8395d `, ` 2025-06-30 `, ` 2025-12-31 `, ` 0.1.0 `, ` 0.1.0 `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` avk_agents.mcp_servers.actuarial_data.movement.attribute {\"dimension\":\"portfolio\",\"measure\":\"ul.total_reserve\",\"min_cell\":10,\"output\":\"unexplained\",\"run_a\":\"run_66d54a525d991eda\",\"run_b\":\"run_83bc3c3c4ad8395d\",\"step\":0,\"top_n\":10} `, ` artefacts/3412a1ff4427010bcdde989e1f8fc72cedc8e9c63a7242c971a86a3cdb6341a1/opening_policies.csv@3412a1ff4427010bcdde989e1f8fc72cedc8e9c63a7242c971a86a3cdb6341a1 `, ` artefacts/cdcc8c6b6a568e5151241e3fdb81e522ea599d710f71ec67bb4f9fa5a76f9b58/ifrs_policies.csv@cdcc8c6b6a568e5151241e3fdb81e522ea599d710f71ec67bb4f9fa5a76f9b58 `, ` runs/run_66d54a525d991eda/tables/UNIT_LINKED_Base_aggregate_output.parquet@84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a `, ` runs/run_66d54a525d991eda/tables/UNIT_LINKED_Base_seriatim_output.parquet@43d7beb5c7573e24c1d80ab01942ed8c3e0b7d21d8ffc543d4123fcf69772156 `, ` runs/run_83bc3c3c4ad8395d/tables/UNIT_LINKED_Base_aggregate_output.parquet@99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219 `, ` runs/run_83bc3c3c4ad8395d/tables/UNIT_LINKED_Base_seriatim_output.parquet@afb0b1fc6bb20c4c493eb084993a1220dea3bfa5c21d80d8028781575d818454 `\n\n- **30,006,341.24** · ` Change in UL unit reserve, reserving basis (UNIT_LINKED, Base), step 1 ` · ev_53c27289f0f1\n  \n  ` run_66d54a525d991eda `, ` run_83bc3c3c4ad8395d `, ` 2025-06-30 `, ` 2025-12-31 `, ` 0.1.0 `, ` 0.1.0 `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` avk_agents.analytics.attribution.delta {\"evidence_ids\":[\"ev_573290cc859a\",\"ev_ca7fbe01fd51\"],\"output\":\"\",\"params\":{}} `, ` runs/run_66d54a525d991eda/tables/UNIT_LINKED_Base_aggregate_output.parquet@84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a `, ` runs/run_83bc3c3c4ad8395d/tables/UNIT_LINKED_Base_aggregate_output.parquet@99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219 `\n\n- **31,025,860.90** · ` Data roll-forward step movement ` · ev_fd52469c0fdb\n  \n  ` run_3952c9f51a7c7f0d `, ` run_66d54a525d991eda `, ` run_83bc3c3c4ad8395d `, ` run_d7c529e5e9528e88 `, ` 2025-12-31 `, ` 2025-06-30 `, ` 2025-12-31 `, ` 2025-12-31 `, ` 0.1.0 `, ` 0.1.0 `, ` 0.1.0 `, ` 0.1.0 `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` avk_agents.analytics.attribution.sequential {\"evidence_ids\":[\"ev_5237577e56db\",\"ev_26b9080ef270\",\"ev_8f25873f5f1f\",\"ev_1487897bd423\",\"ev_1487897bd423\"],\"output\":\"movements.0\",\"params\":{\"labels\":[\"Opening\",\"Data roll-forward\",\"Economic\",\"Demographic\",\"Expense and parameters\"]}} `, ` runs/run_3952c9f51a7c7f0d/tables/UNIT_LINKED_Base_aggregate_output.parquet@fa056250a0fbf2dbcdd137e028c888d98e37515f21bfbdd7b6a3172df5b3e8f8 `, ` runs/run_66d54a525d991eda/tables/UNIT_LINKED_Base_aggregate_output.parquet@84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a `, ` runs/run_83bc3c3c4ad8395d/tables/UNIT_LINKED_Base_aggregate_output.parquet@99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219 `, ` runs/run_d7c529e5e9528e88/tables/UNIT_LINKED_Base_aggregate_output.parquet@fbe9053ac1b6396b70187338e3e95a213bc6f1f1bb55014f1ee02d8b18e1fa76 `\n\n- **71,669,960.53** · ` Reserve held back by the UL general-fund floors, reserving basis ` · ev_9f5adb9c00c3\n  \n  ` run_83bc3c3c4ad8395d `, ` 2025-12-31 `, ` 0.1.0 `, ` cd521d395f2d1a8e `, ` avk_agents.analytics.floors.bite {\"evidence_ids\":[\"ev_8e799b5b0e87\",\"ev_70580176f57d\"],\"output\":\"bite\",\"params\":{}} `, ` runs/run_83bc3c3c4ad8395d/tables/UNIT_LINKED_Base_aggregate_output.parquet@99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219 `\n\n- **72,580,647.86** · ` Reserve held back by the UL general-fund floors, reserving basis ` · ev_4e0bead8ffe5\n  \n  ` run_66d54a525d991eda `, ` 2025-06-30 `, ` 0.1.0 `, ` cd521d395f2d1a8e `, ` avk_agents.analytics.floors.bite {\"evidence_ids\":[\"ev_5fcd2abec74c\",\"ev_3213ce53d91c\"],\"output\":\"bite\",\"params\":{}} `, ` runs/run_66d54a525d991eda/tables/UNIT_LINKED_Base_aggregate_output.parquet@84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a `\n\n- **99.82%** · ` ratios.book_ratio (UL unit reserve, reserving basis (UNIT_LINKED, Base), step 1) ` · ev_69b970f672e2\n  \n  ` run_83bc3c3c4ad8395d `, ` 2025-12-31 `, ` 0.1.0 `, ` cd521d395f2d1a8e `, ` avk_agents.analytics.ratios.book_ratio {\"evidence_ids\":[\"ev_ca7fbe01fd51\",\"ev_1487897bd423\"],\"output\":\"\",\"params\":{\"numerators\":1}} `, ` runs/run_83bc3c3c4ad8395d/tables/UNIT_LINKED_Base_aggregate_output.parquet@99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219 `\n",
+        "markdown": "**Interpretation.** Movement in the unit-linked statutory total reserve on the reserving basis, at the reported valuation-date row, between the latest completed official valuation and its predecessor from the same template. The best-estimate reserve and the IFRS 17 balances are context only.\n\n### Answer\n\nBetween the opening and closing valuations the UL total reserve, reserving basis rose by 30,587,985.31. This was an increase of 3.06% relative to opening.\n\nBy variant, the largest contribution comes from in-force policies in `ULIP_CLASSIC`: 23,057,590.88, with 0.00 unexplained.\n\nBy portfolio, the largest contribution comes from in-force policies in `UL_REGULAR`: 38,993,401.92, with 0.00 unexplained.\n\nBy component, most of the movement is in the UL unit reserve, reserving basis: 30,006,341.24.\n\nThe primary driver is the **Data roll-forward** step, at 31,025,860.90.\n\n### Evidence\n\nThe UL total reserve, reserving basis equals the sum of its components at both valuations, within the value tolerance, so the split is safe to use [1].\n\n### Mechanisms\n\nWithin the general-fund reserve, the floors held back 71,669,960.53 at the closing valuation, against 72,580,647.86 at the opening valuation [1].\n\nThe UL unit reserve, reserving basis makes up 99.82% of the closing UL total reserve, reserving basis, so the movement follows fund values [1].\n\nThe product guide defines the reserve components, the unit and non-unit split and the floor rules [1].\n\nThe formula for the general fund reserve held combines general fund reserve before floors (reserving), general fund reserve floor (reserving) [1].\n\n\n### Caveats\n\n- The seriatim drill-down reconciles at the seriatim step while the headline figure is the reported valuation-date step.\n\n### Citations\n\n1. ` docs/products/unit-linked.md#reserves-and-floors@f2148e0a864d485a8a6a09be1f1db24385491008 `\n\n### Evidence appendix\n\n- **30,587,985.31** · ` Change in UL total reserve, reserving basis (UNIT_LINKED, Base), step 1 ` · ev_9b58d34f184f\n  \n  ` run_66d54a525d991eda `, ` run_83bc3c3c4ad8395d `, ` 2025-06-30 `, ` 2025-12-31 `, ` 0.1.0 `, ` 0.1.0 `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` avk_agents.analytics.attribution.delta {\"evidence_ids\":[\"ev_5237577e56db\",\"ev_1487897bd423\"],\"output\":\"\",\"params\":{}} `, ` runs/run_66d54a525d991eda/tables/UNIT_LINKED_Base_aggregate_output.parquet@84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a `, ` runs/run_83bc3c3c4ad8395d/tables/UNIT_LINKED_Base_aggregate_output.parquet@99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219 `\n\n- **3.06%** · ` attribution.pct_change (UL total reserve, reserving basis (UNIT_LINKED, Base), step 1) ` · ev_9b5b85b193e7\n  \n  ` run_66d54a525d991eda `, ` run_83bc3c3c4ad8395d `, ` 2025-06-30 `, ` 2025-12-31 `, ` 0.1.0 `, ` 0.1.0 `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` avk_agents.analytics.attribution.pct_change {\"evidence_ids\":[\"ev_5237577e56db\",\"ev_1487897bd423\"],\"output\":\"\",\"params\":{}} `, ` runs/run_66d54a525d991eda/tables/UNIT_LINKED_Base_aggregate_output.parquet@84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a `, ` runs/run_83bc3c3c4ad8395d/tables/UNIT_LINKED_Base_aggregate_output.parquet@99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219 `\n\n- **23,057,590.88** · ` ULIP_CLASSIC (stayer) ` · ev_d680d001af68\n  \n  ` run_66d54a525d991eda `, ` run_83bc3c3c4ad8395d `, ` 2025-06-30 `, ` 2025-12-31 `, ` 0.1.0 `, ` 0.1.0 `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` avk_agents.mcp_servers.actuarial_data.movement.attribute {\"dimension\":\"variant_id\",\"key\":\"ULIP_CLASSIC\",\"measure\":\"ul.total_reserve\",\"min_cell\":10,\"run_a\":\"run_66d54a525d991eda\",\"run_b\":\"run_83bc3c3c4ad8395d\",\"status\":\"stayer\",\"step\":0,\"top_n\":10} `, ` artefacts/3412a1ff4427010bcdde989e1f8fc72cedc8e9c63a7242c971a86a3cdb6341a1/opening_policies.csv@3412a1ff4427010bcdde989e1f8fc72cedc8e9c63a7242c971a86a3cdb6341a1 `, ` artefacts/cdcc8c6b6a568e5151241e3fdb81e522ea599d710f71ec67bb4f9fa5a76f9b58/ifrs_policies.csv@cdcc8c6b6a568e5151241e3fdb81e522ea599d710f71ec67bb4f9fa5a76f9b58 `, ` runs/run_66d54a525d991eda/tables/UNIT_LINKED_Base_aggregate_output.parquet@84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a `, ` runs/run_66d54a525d991eda/tables/UNIT_LINKED_Base_seriatim_output.parquet@43d7beb5c7573e24c1d80ab01942ed8c3e0b7d21d8ffc543d4123fcf69772156 `, ` runs/run_83bc3c3c4ad8395d/tables/UNIT_LINKED_Base_aggregate_output.parquet@99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219 `, ` runs/run_83bc3c3c4ad8395d/tables/UNIT_LINKED_Base_seriatim_output.parquet@afb0b1fc6bb20c4c493eb084993a1220dea3bfa5c21d80d8028781575d818454 `\n\n- **0.00** · ` Unexplained movement ` · ev_f2b234837130\n  \n  ` run_66d54a525d991eda `, ` run_83bc3c3c4ad8395d `, ` 2025-06-30 `, ` 2025-12-31 `, ` 0.1.0 `, ` 0.1.0 `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` avk_agents.mcp_servers.actuarial_data.movement.attribute {\"dimension\":\"variant_id\",\"measure\":\"ul.total_reserve\",\"min_cell\":10,\"output\":\"unexplained\",\"run_a\":\"run_66d54a525d991eda\",\"run_b\":\"run_83bc3c3c4ad8395d\",\"step\":0,\"top_n\":10} `, ` artefacts/3412a1ff4427010bcdde989e1f8fc72cedc8e9c63a7242c971a86a3cdb6341a1/opening_policies.csv@3412a1ff4427010bcdde989e1f8fc72cedc8e9c63a7242c971a86a3cdb6341a1 `, ` artefacts/cdcc8c6b6a568e5151241e3fdb81e522ea599d710f71ec67bb4f9fa5a76f9b58/ifrs_policies.csv@cdcc8c6b6a568e5151241e3fdb81e522ea599d710f71ec67bb4f9fa5a76f9b58 `, ` runs/run_66d54a525d991eda/tables/UNIT_LINKED_Base_aggregate_output.parquet@84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a `, ` runs/run_66d54a525d991eda/tables/UNIT_LINKED_Base_seriatim_output.parquet@43d7beb5c7573e24c1d80ab01942ed8c3e0b7d21d8ffc543d4123fcf69772156 `, ` runs/run_83bc3c3c4ad8395d/tables/UNIT_LINKED_Base_aggregate_output.parquet@99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219 `, ` runs/run_83bc3c3c4ad8395d/tables/UNIT_LINKED_Base_seriatim_output.parquet@afb0b1fc6bb20c4c493eb084993a1220dea3bfa5c21d80d8028781575d818454 `\n\n- **38,993,401.92** · ` UL_REGULAR (stayer) ` · ev_5dbfccb45e5c\n  \n  ` run_66d54a525d991eda `, ` run_83bc3c3c4ad8395d `, ` 2025-06-30 `, ` 2025-12-31 `, ` 0.1.0 `, ` 0.1.0 `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` avk_agents.mcp_servers.actuarial_data.movement.attribute {\"dimension\":\"portfolio\",\"key\":\"UL_REGULAR\",\"measure\":\"ul.total_reserve\",\"min_cell\":10,\"run_a\":\"run_66d54a525d991eda\",\"run_b\":\"run_83bc3c3c4ad8395d\",\"status\":\"stayer\",\"step\":0,\"top_n\":10} `, ` artefacts/3412a1ff4427010bcdde989e1f8fc72cedc8e9c63a7242c971a86a3cdb6341a1/opening_policies.csv@3412a1ff4427010bcdde989e1f8fc72cedc8e9c63a7242c971a86a3cdb6341a1 `, ` artefacts/cdcc8c6b6a568e5151241e3fdb81e522ea599d710f71ec67bb4f9fa5a76f9b58/ifrs_policies.csv@cdcc8c6b6a568e5151241e3fdb81e522ea599d710f71ec67bb4f9fa5a76f9b58 `, ` runs/run_66d54a525d991eda/tables/UNIT_LINKED_Base_aggregate_output.parquet@84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a `, ` runs/run_66d54a525d991eda/tables/UNIT_LINKED_Base_seriatim_output.parquet@43d7beb5c7573e24c1d80ab01942ed8c3e0b7d21d8ffc543d4123fcf69772156 `, ` runs/run_83bc3c3c4ad8395d/tables/UNIT_LINKED_Base_aggregate_output.parquet@99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219 `, ` runs/run_83bc3c3c4ad8395d/tables/UNIT_LINKED_Base_seriatim_output.parquet@afb0b1fc6bb20c4c493eb084993a1220dea3bfa5c21d80d8028781575d818454 `\n\n- **0.00** · ` Unexplained movement ` · ev_972a6e11f70a\n  \n  ` run_66d54a525d991eda `, ` run_83bc3c3c4ad8395d `, ` 2025-06-30 `, ` 2025-12-31 `, ` 0.1.0 `, ` 0.1.0 `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` avk_agents.mcp_servers.actuarial_data.movement.attribute {\"dimension\":\"portfolio\",\"measure\":\"ul.total_reserve\",\"min_cell\":10,\"output\":\"unexplained\",\"run_a\":\"run_66d54a525d991eda\",\"run_b\":\"run_83bc3c3c4ad8395d\",\"step\":0,\"top_n\":10} `, ` artefacts/3412a1ff4427010bcdde989e1f8fc72cedc8e9c63a7242c971a86a3cdb6341a1/opening_policies.csv@3412a1ff4427010bcdde989e1f8fc72cedc8e9c63a7242c971a86a3cdb6341a1 `, ` artefacts/cdcc8c6b6a568e5151241e3fdb81e522ea599d710f71ec67bb4f9fa5a76f9b58/ifrs_policies.csv@cdcc8c6b6a568e5151241e3fdb81e522ea599d710f71ec67bb4f9fa5a76f9b58 `, ` runs/run_66d54a525d991eda/tables/UNIT_LINKED_Base_aggregate_output.parquet@84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a `, ` runs/run_66d54a525d991eda/tables/UNIT_LINKED_Base_seriatim_output.parquet@43d7beb5c7573e24c1d80ab01942ed8c3e0b7d21d8ffc543d4123fcf69772156 `, ` runs/run_83bc3c3c4ad8395d/tables/UNIT_LINKED_Base_aggregate_output.parquet@99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219 `, ` runs/run_83bc3c3c4ad8395d/tables/UNIT_LINKED_Base_seriatim_output.parquet@afb0b1fc6bb20c4c493eb084993a1220dea3bfa5c21d80d8028781575d818454 `\n\n- **30,006,341.24** · ` Change in UL unit reserve, reserving basis (UNIT_LINKED, Base), step 1 ` · ev_53c27289f0f1\n  \n  ` run_66d54a525d991eda `, ` run_83bc3c3c4ad8395d `, ` 2025-06-30 `, ` 2025-12-31 `, ` 0.1.0 `, ` 0.1.0 `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` avk_agents.analytics.attribution.delta {\"evidence_ids\":[\"ev_573290cc859a\",\"ev_ca7fbe01fd51\"],\"output\":\"\",\"params\":{}} `, ` runs/run_66d54a525d991eda/tables/UNIT_LINKED_Base_aggregate_output.parquet@84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a `, ` runs/run_83bc3c3c4ad8395d/tables/UNIT_LINKED_Base_aggregate_output.parquet@99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219 `\n\n- **31,025,860.90** · ` Data roll-forward step movement ` · ev_fd52469c0fdb\n  \n  ` run_3952c9f51a7c7f0d `, ` run_66d54a525d991eda `, ` run_83bc3c3c4ad8395d `, ` run_d7c529e5e9528e88 `, ` 2025-12-31 `, ` 2025-06-30 `, ` 2025-12-31 `, ` 2025-12-31 `, ` 0.1.0 `, ` 0.1.0 `, ` 0.1.0 `, ` 0.1.0 `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` avk_agents.analytics.attribution.sequential {\"evidence_ids\":[\"ev_5237577e56db\",\"ev_26b9080ef270\",\"ev_8f25873f5f1f\",\"ev_1487897bd423\",\"ev_1487897bd423\"],\"output\":\"movements.0\",\"params\":{\"labels\":[\"Opening\",\"Data roll-forward\",\"Economic\",\"Demographic\",\"Expense and parameters\"]}} `, ` runs/run_3952c9f51a7c7f0d/tables/UNIT_LINKED_Base_aggregate_output.parquet@fa056250a0fbf2dbcdd137e028c888d98e37515f21bfbdd7b6a3172df5b3e8f8 `, ` runs/run_66d54a525d991eda/tables/UNIT_LINKED_Base_aggregate_output.parquet@84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a `, ` runs/run_83bc3c3c4ad8395d/tables/UNIT_LINKED_Base_aggregate_output.parquet@99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219 `, ` runs/run_d7c529e5e9528e88/tables/UNIT_LINKED_Base_aggregate_output.parquet@fbe9053ac1b6396b70187338e3e95a213bc6f1f1bb55014f1ee02d8b18e1fa76 `\n\n- **71,669,960.53** · ` Reserve held back by the UL general-fund floors, reserving basis ` · ev_9f5adb9c00c3\n  \n  ` run_83bc3c3c4ad8395d `, ` 2025-12-31 `, ` 0.1.0 `, ` cd521d395f2d1a8e `, ` avk_agents.analytics.floors.bite {\"evidence_ids\":[\"ev_8e799b5b0e87\",\"ev_70580176f57d\"],\"output\":\"bite\",\"params\":{}} `, ` runs/run_83bc3c3c4ad8395d/tables/UNIT_LINKED_Base_aggregate_output.parquet@99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219 `\n\n- **72,580,647.86** · ` Reserve held back by the UL general-fund floors, reserving basis ` · ev_4e0bead8ffe5\n  \n  ` run_66d54a525d991eda `, ` 2025-06-30 `, ` 0.1.0 `, ` cd521d395f2d1a8e `, ` avk_agents.analytics.floors.bite {\"evidence_ids\":[\"ev_5fcd2abec74c\",\"ev_3213ce53d91c\"],\"output\":\"bite\",\"params\":{}} `, ` runs/run_66d54a525d991eda/tables/UNIT_LINKED_Base_aggregate_output.parquet@84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a `\n\n- **99.82%** · ` ratios.book_ratio (UL unit reserve, reserving basis (UNIT_LINKED, Base), step 1) ` · ev_69b970f672e2\n  \n  ` run_83bc3c3c4ad8395d `, ` 2025-12-31 `, ` 0.1.0 `, ` cd521d395f2d1a8e `, ` avk_agents.analytics.ratios.book_ratio {\"evidence_ids\":[\"ev_ca7fbe01fd51\",\"ev_1487897bd423\"],\"output\":\"\",\"params\":{\"numerators\":1}} `, ` runs/run_83bc3c3c4ad8395d/tables/UNIT_LINKED_Base_aggregate_output.parquet@99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219 `\n",
         "draft_sha256": "9f1af3d2d17e54848c788a8a6f3622da792dfcae01cc4ddcbd7bfb64be0c31d5",
         "draft": {
-          "markdown": "**Interpretation.** Movement in the unit-linked statutory total reserve on the reserving basis, at the reported valuation-date row, between the latest completed official valuation and its predecessor from the same template. The best-estimate reserve and the IFRS 17 balances are context only.\n\n### Answer\n\nBetween the opening and closing valuations the UL total reserve, reserving basis rose by {{E:ev_9b58d34f184f|money:abs}}. This was an increase of {{E:ev_9b5b85b193e7|pct:abs}} relative to opening.\n\nBy variant, the largest contribution comes from in-force policies in `ULIP_CLASSIC`: {{E:ev_d680d001af68|money}}, with {{E:ev_f2b234837130|money}} unexplained.\n\nBy portfolio, the largest contribution comes from in-force policies in `UL_REGULAR`: {{E:ev_5dbfccb45e5c|money}}, with {{E:ev_972a6e11f70a|money}} unexplained.\n\nBy component, most of the movement is in the UL unit reserve, reserving basis: {{E:ev_53c27289f0f1|money}}.\n\nThe primary driver is the **Data roll-forward** step, at {{E:ev_fd52469c0fdb|money}}.\n\n### Evidence\n\nThe UL total reserve, reserving basis equals the sum of its components at both valuations, within the value tolerance, so the split is safe to use [[C:ps_4e5a7a9afbd0]].\n\n### Mechanisms\n\nWithin the general-fund reserve, the floors held back {{E:ev_9f5adb9c00c3|money}} at the closing valuation, against {{E:ev_4e0bead8ffe5|money}} at the opening valuation [[C:ps_4e5a7a9afbd0]].\n\nThe UL unit reserve, reserving basis makes up {{E:ev_69b970f672e2|pct}} of the closing UL total reserve, reserving basis, so the movement follows fund values [[C:ps_4e5a7a9afbd0]].\n\nThe product guide defines the reserve components, the unit and non-unit split and the floor rules [[C:ps_4e5a7a9afbd0]].\n\nThe formula lineage of `gf_reserve_held` combines `max`, `gf_reserve_dcf@reserving`, `gf_reserve_floor@reserving` [[C:ps_4e5a7a9afbd0]].\n",
+          "markdown": "**Interpretation.** Movement in the unit-linked statutory total reserve on the reserving basis, at the reported valuation-date row, between the latest completed official valuation and its predecessor from the same template. The best-estimate reserve and the IFRS 17 balances are context only.\n\n### Answer\n\nBetween the opening and closing valuations the UL total reserve, reserving basis rose by {{E:ev_9b58d34f184f|money:abs}}. This was an increase of {{E:ev_9b5b85b193e7|pct:abs}} relative to opening.\n\nBy variant, the largest contribution comes from in-force policies in `ULIP_CLASSIC`: {{E:ev_d680d001af68|money}}, with {{E:ev_f2b234837130|money}} unexplained.\n\nBy portfolio, the largest contribution comes from in-force policies in `UL_REGULAR`: {{E:ev_5dbfccb45e5c|money}}, with {{E:ev_972a6e11f70a|money}} unexplained.\n\nBy component, most of the movement is in the UL unit reserve, reserving basis: {{E:ev_53c27289f0f1|money}}.\n\nThe primary driver is the **Data roll-forward** step, at {{E:ev_fd52469c0fdb|money}}.\n\n### Evidence\n\nThe UL total reserve, reserving basis equals the sum of its components at both valuations, within the value tolerance, so the split is safe to use [[C:ps_4e5a7a9afbd0]].\n\n### Mechanisms\n\nWithin the general-fund reserve, the floors held back {{E:ev_9f5adb9c00c3|money}} at the closing valuation, against {{E:ev_4e0bead8ffe5|money}} at the opening valuation [[C:ps_4e5a7a9afbd0]].\n\nThe UL unit reserve, reserving basis makes up {{E:ev_69b970f672e2|pct}} of the closing UL total reserve, reserving basis, so the movement follows fund values [[C:ps_4e5a7a9afbd0]].\n\nThe product guide defines the reserve components, the unit and non-unit split and the floor rules [[C:ps_4e5a7a9afbd0]].\n\nThe formula for the general fund reserve held combines general fund reserve before floors (reserving), general fund reserve floor (reserving) [[C:ps_4e5a7a9afbd0]].\n",
           "finding_ids": [
             "f1-t1-1",
             "f1-t2-1",
@@ -8702,7 +8703,7 @@
                   "function_version": null,
                   "parents": [],
                   "query_sha256": "eea355aab3c94d91e27ab6242cf442204d68210392202922c8b39f99be6561e4",
-                  "query_sql": "SELECT \"cashflows_total_reserve_reserving\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+                  "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_RESERVING\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
                   "result_sha256": "ab63f4847db4adf5fdddaffba8613e702eb4790d28c3606046855c73ba4fc0dc",
                   "run_ids": [
                     "run_66d54a525d991eda"
@@ -9069,7 +9070,7 @@
                   "function_version": null,
                   "parents": [],
                   "query_sha256": "2d0bde7114590e94031ad76c22530dd59e02d28b01b2846bd8ee4b5c5ac96233",
-                  "query_sql": "SELECT \"cashflows_total_reserve_reserving\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+                  "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_RESERVING\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
                   "result_sha256": "b6e252a133d63e86d7dc1319300d08a7a98008b7921fb091a4e4acf6c43b6da0",
                   "run_ids": [
                     "run_83bc3c3c4ad8395d"
@@ -9440,7 +9441,7 @@
           "finding_id": "f1-t4-2-floor",
           "task_id": "t4",
           "agent": "methodology",
-          "statement": "The formula lineage of `gf_reserve_held` combines `max`, `gf_reserve_dcf@reserving`, `gf_reserve_floor@reserving` [[C:ps_cde7bda75337]].",
+          "statement": "The formula for the general fund reserve held combines general fund reserve before floors (reserving), general fund reserve floor (reserving) [[C:ps_cde7bda75337]].",
           "evidence_ids": [],
           "citations": [
             "ps_cde7bda75337"
@@ -10072,7 +10073,7 @@
                 "sha256": "919e860accf7968ff26b410e5353442f091ed49d639e729237211aa2a77c2119"
               }
             ],
-            "query_sql": "SELECT \"cashflows_total_reserve_reserving\" FROM \"r_d2c414121523ce08__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '0' ORDER BY ALL",
+            "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_RESERVING\" FROM \"r_d2c414121523ce08__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '0' ORDER BY ALL",
             "query_sha256": "426e5573de5405b1d8c6ace1c275c01f348b6e192822416582c4a46bfedbada2",
             "function": null,
             "function_version": null,
@@ -10112,7 +10113,7 @@
                 "sha256": "9c1d93ad9f56e3f51b8634dd9e19c1d3366158f8e2eca037ea551abe32ef871b"
               }
             ],
-            "query_sql": "SELECT \"cashflows_total_reserve_reserving\" FROM \"r_36f19bc751509055__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '0' ORDER BY ALL",
+            "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_RESERVING\" FROM \"r_36f19bc751509055__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '0' ORDER BY ALL",
             "query_sha256": "227da752beab8e90f6c82fc5ee57df20270f7bc95527f3a936cee8a7198d4410",
             "function": null,
             "function_version": null,
@@ -10505,7 +10506,7 @@
                 "sha256": "919e860accf7968ff26b410e5353442f091ed49d639e729237211aa2a77c2119"
               }
             ],
-            "query_sql": "SELECT \"cashflows_total_reserve_reserving\" FROM \"r_d2c414121523ce08__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_RESERVING\" FROM \"r_d2c414121523ce08__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "8bd6a213d1069f829ef59dedac8ac6f4b3bd8c00fd452fe8300c1dadfafd4191",
             "function": null,
             "function_version": null,
@@ -10544,7 +10545,7 @@
                 "sha256": "9c1d93ad9f56e3f51b8634dd9e19c1d3366158f8e2eca037ea551abe32ef871b"
               }
             ],
-            "query_sql": "SELECT \"cashflows_total_reserve_reserving\" FROM \"r_36f19bc751509055__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_RESERVING\" FROM \"r_36f19bc751509055__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "99478d57c8d41bacd4cd5f73c6003137fa3400f2d0c7f637f7e3fe32f1528e77",
             "function": null,
             "function_version": null,
@@ -10638,7 +10639,7 @@
                 "sha256": "919e860accf7968ff26b410e5353442f091ed49d639e729237211aa2a77c2119"
               }
             ],
-            "query_sql": "SELECT \"cashflows_unit_reserve_reserving\" FROM \"r_d2c414121523ce08__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_UNIT_RESERVE_RESERVING\" FROM \"r_d2c414121523ce08__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "467dd838e46e70aa64222001709564243b630d8fc2cdcf8f82b3aa42cc196d3a",
             "function": null,
             "function_version": null,
@@ -10677,7 +10678,7 @@
                 "sha256": "9c1d93ad9f56e3f51b8634dd9e19c1d3366158f8e2eca037ea551abe32ef871b"
               }
             ],
-            "query_sql": "SELECT \"cashflows_unit_reserve_reserving\" FROM \"r_36f19bc751509055__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_UNIT_RESERVE_RESERVING\" FROM \"r_36f19bc751509055__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "afc42b22a08dc9c545325fb01060784620b03f55b910cacde1f16b1f121f0fb1",
             "function": null,
             "function_version": null,
@@ -10771,7 +10772,7 @@
                 "sha256": "919e860accf7968ff26b410e5353442f091ed49d639e729237211aa2a77c2119"
               }
             ],
-            "query_sql": "SELECT \"cashflows_non_unit_reserve_reserving\" FROM \"r_d2c414121523ce08__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_NON_UNIT_RESERVE_RESERVING\" FROM \"r_d2c414121523ce08__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "46925a34ef6455a6e8830fa94c126d0e6db5ead5ff9da37cdf694afc01b9ad4c",
             "function": null,
             "function_version": null,
@@ -10810,7 +10811,7 @@
                 "sha256": "9c1d93ad9f56e3f51b8634dd9e19c1d3366158f8e2eca037ea551abe32ef871b"
               }
             ],
-            "query_sql": "SELECT \"cashflows_non_unit_reserve_reserving\" FROM \"r_36f19bc751509055__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_NON_UNIT_RESERVE_RESERVING\" FROM \"r_36f19bc751509055__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "41b4f7c55689bdec40a1df898968f49cbe994332de7623e1ee0c3391deda70b9",
             "function": null,
             "function_version": null,
@@ -10904,7 +10905,7 @@
                 "sha256": "919e860accf7968ff26b410e5353442f091ed49d639e729237211aa2a77c2119"
               }
             ],
-            "query_sql": "SELECT \"cashflows_gf_reserve_held_reserving\" FROM \"r_d2c414121523ce08__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_HELD_RESERVING\" FROM \"r_d2c414121523ce08__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "73216138cdfcca2fc223ecee2fdd57d1dd3408f9a62992703f937b9165b12a6b",
             "function": null,
             "function_version": null,
@@ -10943,7 +10944,7 @@
                 "sha256": "9c1d93ad9f56e3f51b8634dd9e19c1d3366158f8e2eca037ea551abe32ef871b"
               }
             ],
-            "query_sql": "SELECT \"cashflows_gf_reserve_held_reserving\" FROM \"r_36f19bc751509055__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_HELD_RESERVING\" FROM \"r_36f19bc751509055__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "71add514f3c3cccca47248184d62deee10c4aa9a95f4d327dbe75e4a6026034d",
             "function": null,
             "function_version": null,
@@ -11037,7 +11038,7 @@
                 "sha256": "919e860accf7968ff26b410e5353442f091ed49d639e729237211aa2a77c2119"
               }
             ],
-            "query_sql": "SELECT \"cashflows_revival_provision_reserving\" FROM \"r_d2c414121523ce08__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_REVIVAL_PROVISION_RESERVING\" FROM \"r_d2c414121523ce08__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "e9ae0e812adc084fd915508071b07d466d2146ff49c98a3b75b8b36379756376",
             "function": null,
             "function_version": null,
@@ -11076,7 +11077,7 @@
                 "sha256": "9c1d93ad9f56e3f51b8634dd9e19c1d3366158f8e2eca037ea551abe32ef871b"
               }
             ],
-            "query_sql": "SELECT \"cashflows_revival_provision_reserving\" FROM \"r_36f19bc751509055__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_REVIVAL_PROVISION_RESERVING\" FROM \"r_36f19bc751509055__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "8e69813027a9a0120e79d5d345cedfd8b562ded31739e200c9879e78cf46f19a",
             "function": null,
             "function_version": null,
@@ -11170,7 +11171,7 @@
                 "sha256": "919e860accf7968ff26b410e5353442f091ed49d639e729237211aa2a77c2119"
               }
             ],
-            "query_sql": "SELECT \"cashflows_gf_reserve_dcf_reserving\" FROM \"r_d2c414121523ce08__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_DCF_RESERVING\" FROM \"r_d2c414121523ce08__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "15df24b7f230247f4d26e5dd76717faa05723a7d18b3311920f7cd183c9aa157",
             "function": null,
             "function_version": null,
@@ -11209,7 +11210,7 @@
                 "sha256": "9c1d93ad9f56e3f51b8634dd9e19c1d3366158f8e2eca037ea551abe32ef871b"
               }
             ],
-            "query_sql": "SELECT \"cashflows_gf_reserve_dcf_reserving\" FROM \"r_36f19bc751509055__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_DCF_RESERVING\" FROM \"r_36f19bc751509055__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "8d66024db7113d388c363aed01f4a6970d77bfc1ac2a7026a1dd96b0bdbdf50f",
             "function": null,
             "function_version": null,
@@ -19290,7 +19291,7 @@
           "finding_id": "f1-t5-2-floor",
           "task_id": "t5",
           "agent": "methodology",
-          "statement": "The formula lineage of `gf_reserve_held` combines `max`, `gf_reserve_dcf@reserving`, `gf_reserve_floor@reserving` [[C:ps_bb5714839d2f]].",
+          "statement": "The formula for the general fund reserve held combines general fund reserve before floors (reserving), general fund reserve floor (reserving) [[C:ps_bb5714839d2f]].",
           "evidence_ids": [],
           "citations": [
             "ps_bb5714839d2f"
@@ -19410,7 +19411,7 @@
                 "sha256": "a89b78f602c35156f7d97a2b17be269c4da69992703d6acea9741462421387c9"
               }
             ],
-            "query_sql": "SELECT \"MCEV_bel_MC\" FROM \"r_abdc3b6f72653642__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"MCEV_BEL_MC\" FROM \"r_abdc3b6f72653642__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "09ed443acfd71d2c71fcd366a59b98e643debfb6529d6a1ab4b2ca859cf590c4",
             "function": null,
             "function_version": null,
@@ -19449,7 +19450,7 @@
                 "sha256": "75553cd7e9698f98c149f08d0dea12b80d348318bc058de4fc94f64734618f8c"
               }
             ],
-            "query_sql": "SELECT \"MCEV_bel_MC\" FROM \"r_7560dc34797eebb0__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"MCEV_BEL_MC\" FROM \"r_7560dc34797eebb0__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "6e0ad43c0adc3de1624a4cc9f220ceeb03048383b935337d33692537b04ba6b2",
             "function": null,
             "function_version": null,
@@ -19543,7 +19544,7 @@
                 "sha256": "06a0a13d28bec8c549d26a19b3e7ad108588979fc46dddbb7a099ff1d861397d"
               }
             ],
-            "query_sql": "SELECT \"MCEV_bel_MC\" FROM \"r_da90e3d1715236d8__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"MCEV_BEL_MC\" FROM \"r_da90e3d1715236d8__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "3cfbc5682fa55a19518c96f0b6a4a7914b68e96e3ccbd63018a653755bf50a4c",
             "function": null,
             "function_version": null,
@@ -21234,7 +21235,7 @@
                 "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
               }
             ],
-            "query_sql": "SELECT \"MCEV_bel_MC\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"MCEV_BEL_MC\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "2449df735c18eef21b2470499b24ed9122b930082198d73ff01b6d19fa82a389",
             "function": null,
             "function_version": null,
@@ -21322,7 +21323,7 @@
                 "sha256": "af374a4fd5e3e19e554dafe3e9d2591cc9c03f02cf3d6e5abc1645b9061225dc"
               }
             ],
-            "query_sql": "SELECT \"MCEV_bel_MC\" FROM \"r_497bc2eaa0061b57__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"MCEV_BEL_MC\" FROM \"r_497bc2eaa0061b57__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "a5ebbb9d6cf2c3b0fcb2aece9b9d19fa4540333b1ab7c1ff7539135bedc8fbbe",
             "function": null,
             "function_version": null,
@@ -21416,7 +21417,7 @@
                 "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
               }
             ],
-            "query_sql": "SELECT \"cashflows_be_reserves_BE\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_BE_RESERVES_BE\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "ab1995aace2ab4615a6708ebcbb88290e53625b8a5653e228d6ed677f92fc329",
             "function": null,
             "function_version": null,
@@ -21455,7 +21456,7 @@
                 "sha256": "af374a4fd5e3e19e554dafe3e9d2591cc9c03f02cf3d6e5abc1645b9061225dc"
               }
             ],
-            "query_sql": "SELECT \"cashflows_be_reserves_BE\" FROM \"r_497bc2eaa0061b57__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_BE_RESERVES_BE\" FROM \"r_497bc2eaa0061b57__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "6d770988d4c926538c5c1ca5f64d70c845253f087826a29be9493e72906227f1",
             "function": null,
             "function_version": null,
@@ -21549,7 +21550,7 @@
                 "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
               }
             ],
-            "query_sql": "SELECT \"cashflows_total_reserve_reserving\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_RESERVING\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "2d0bde7114590e94031ad76c22530dd59e02d28b01b2846bd8ee4b5c5ac96233",
             "function": null,
             "function_version": null,
@@ -21588,7 +21589,7 @@
                 "sha256": "af374a4fd5e3e19e554dafe3e9d2591cc9c03f02cf3d6e5abc1645b9061225dc"
               }
             ],
-            "query_sql": "SELECT \"cashflows_total_reserve_reserving\" FROM \"r_497bc2eaa0061b57__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_RESERVING\" FROM \"r_497bc2eaa0061b57__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "b7c2738be5f5dc72dc3a54e3b860077e4e2a44c37e06520352a9de30264adcbe",
             "function": null,
             "function_version": null,
@@ -21682,7 +21683,7 @@
                 "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
               }
             ],
-            "query_sql": "SELECT \"cashflows_gf_reserve_held_reserving\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_HELD_RESERVING\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "991cd0ff31f08cb6efea5cfa85451e6986cb5607d76e1291f1c38a60a100814d",
             "function": null,
             "function_version": null,
@@ -21721,7 +21722,7 @@
                 "sha256": "af374a4fd5e3e19e554dafe3e9d2591cc9c03f02cf3d6e5abc1645b9061225dc"
               }
             ],
-            "query_sql": "SELECT \"cashflows_gf_reserve_held_reserving\" FROM \"r_497bc2eaa0061b57__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_HELD_RESERVING\" FROM \"r_497bc2eaa0061b57__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "2a3d38124be5cad08f2294dc07e91a50fb7a84290bc1df4f791415a5a485098f",
             "function": null,
             "function_version": null,
@@ -21815,7 +21816,7 @@
                 "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
               }
             ],
-            "query_sql": "SELECT \"cashflows_gf_reserve_dcf_reserving\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_DCF_RESERVING\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "1673cfe0ecabf2074cbb3b155346e378f86ecbd329c31963925ee38f881bf9ff",
             "function": null,
             "function_version": null,
@@ -21854,7 +21855,7 @@
                 "sha256": "af374a4fd5e3e19e554dafe3e9d2591cc9c03f02cf3d6e5abc1645b9061225dc"
               }
             ],
-            "query_sql": "SELECT \"cashflows_gf_reserve_dcf_reserving\" FROM \"r_497bc2eaa0061b57__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_DCF_RESERVING\" FROM \"r_497bc2eaa0061b57__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "6f985228636697a6c0b113d40e3549b9cb81129a8a000a537b4393361afa5c9a",
             "function": null,
             "function_version": null,
@@ -21948,7 +21949,7 @@
                 "sha256": "35b8fe0e34d5eb28b0b5318417c2e03abee23ba3c5eb131981c4d4cfe4ba21cd"
               }
             ],
-            "query_sql": "SELECT \"MCEV_bel_MC\" FROM \"r_ba6970f2c5816aa2__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"MCEV_BEL_MC\" FROM \"r_ba6970f2c5816aa2__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "3936532460a76631c8faf76852555fa88fc3844edb1aa00997994334a3ee1241",
             "function": null,
             "function_version": null,
@@ -22042,7 +22043,7 @@
                 "sha256": "35b8fe0e34d5eb28b0b5318417c2e03abee23ba3c5eb131981c4d4cfe4ba21cd"
               }
             ],
-            "query_sql": "SELECT \"cashflows_be_reserves_BE\" FROM \"r_ba6970f2c5816aa2__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_BE_RESERVES_BE\" FROM \"r_ba6970f2c5816aa2__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "0845c178af4e265378e4d558d09bd631ad05fb521d068e13d31e004503bef81a",
             "function": null,
             "function_version": null,
@@ -22136,7 +22137,7 @@
                 "sha256": "35b8fe0e34d5eb28b0b5318417c2e03abee23ba3c5eb131981c4d4cfe4ba21cd"
               }
             ],
-            "query_sql": "SELECT \"cashflows_total_reserve_reserving\" FROM \"r_ba6970f2c5816aa2__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_RESERVING\" FROM \"r_ba6970f2c5816aa2__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "3f3e44d451bbb8d4efc6e8c2b07c9fb6f5c0aa347b732f2ab59562786ebad3f0",
             "function": null,
             "function_version": null,
@@ -22230,7 +22231,7 @@
                 "sha256": "35b8fe0e34d5eb28b0b5318417c2e03abee23ba3c5eb131981c4d4cfe4ba21cd"
               }
             ],
-            "query_sql": "SELECT \"cashflows_gf_reserve_held_reserving\" FROM \"r_ba6970f2c5816aa2__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_HELD_RESERVING\" FROM \"r_ba6970f2c5816aa2__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "f93a6c41167da79daaf657b9ad43599ecb6d5b65a0ba0f586b2f8bebddd51bc8",
             "function": null,
             "function_version": null,
@@ -22324,7 +22325,7 @@
                 "sha256": "35b8fe0e34d5eb28b0b5318417c2e03abee23ba3c5eb131981c4d4cfe4ba21cd"
               }
             ],
-            "query_sql": "SELECT \"cashflows_gf_reserve_dcf_reserving\" FROM \"r_ba6970f2c5816aa2__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_DCF_RESERVING\" FROM \"r_ba6970f2c5816aa2__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "0e1dd216a5f271675460926036dbb67c3cae611683d63ac4ebe23e841d491e9e",
             "function": null,
             "function_version": null,
@@ -22418,7 +22419,7 @@
                 "sha256": "d42a4937c56e8a3575572c42b67dc8bfe69c3797668948b6c7a57db1450ab203"
               }
             ],
-            "query_sql": "SELECT \"MCEV_bel_MC\" FROM \"r_e402b1a71cb41354__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"MCEV_BEL_MC\" FROM \"r_e402b1a71cb41354__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "bf654f794bd3a13fc314d226eed891363af5aa5d252f8828a76326aad482c93d",
             "function": null,
             "function_version": null,
@@ -22512,7 +22513,7 @@
                 "sha256": "d42a4937c56e8a3575572c42b67dc8bfe69c3797668948b6c7a57db1450ab203"
               }
             ],
-            "query_sql": "SELECT \"cashflows_be_reserves_BE\" FROM \"r_e402b1a71cb41354__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_BE_RESERVES_BE\" FROM \"r_e402b1a71cb41354__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "d686e77a40c8a34cd6229cb8c4239d2e0007b1f34ba40c83179c883c609dc9da",
             "function": null,
             "function_version": null,
@@ -22606,7 +22607,7 @@
                 "sha256": "d42a4937c56e8a3575572c42b67dc8bfe69c3797668948b6c7a57db1450ab203"
               }
             ],
-            "query_sql": "SELECT \"cashflows_total_reserve_reserving\" FROM \"r_e402b1a71cb41354__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_RESERVING\" FROM \"r_e402b1a71cb41354__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "6690ba5506c41464b716faaab89e0dec68c0e8f732ef8d3a673aba7c27332d41",
             "function": null,
             "function_version": null,
@@ -22700,7 +22701,7 @@
                 "sha256": "d42a4937c56e8a3575572c42b67dc8bfe69c3797668948b6c7a57db1450ab203"
               }
             ],
-            "query_sql": "SELECT \"cashflows_gf_reserve_held_reserving\" FROM \"r_e402b1a71cb41354__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_HELD_RESERVING\" FROM \"r_e402b1a71cb41354__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "7d9db2b08adf919f99c3a44ce5bfa4b481b3aa0cb56b6561f44402a96ae48e68",
             "function": null,
             "function_version": null,
@@ -22794,7 +22795,7 @@
                 "sha256": "d42a4937c56e8a3575572c42b67dc8bfe69c3797668948b6c7a57db1450ab203"
               }
             ],
-            "query_sql": "SELECT \"cashflows_gf_reserve_dcf_reserving\" FROM \"r_e402b1a71cb41354__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_DCF_RESERVING\" FROM \"r_e402b1a71cb41354__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "105466631b386add66af71fce840e37a8861709b78b8ae1983bd7118f4f01053",
             "function": null,
             "function_version": null,
@@ -22888,7 +22889,7 @@
                 "sha256": "df7f09d302069a87429f33a309c791ad00cf279f1682fe8584d697f8f369a4f8"
               }
             ],
-            "query_sql": "SELECT \"MCEV_bel_MC\" FROM \"r_e99fc0f4e61d123a__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"MCEV_BEL_MC\" FROM \"r_e99fc0f4e61d123a__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "19d3c3c254094982af03696207ef30f5bd7de6245111548cab5970da5ef65c36",
             "function": null,
             "function_version": null,
@@ -22982,7 +22983,7 @@
                 "sha256": "df7f09d302069a87429f33a309c791ad00cf279f1682fe8584d697f8f369a4f8"
               }
             ],
-            "query_sql": "SELECT \"cashflows_be_reserves_BE\" FROM \"r_e99fc0f4e61d123a__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_BE_RESERVES_BE\" FROM \"r_e99fc0f4e61d123a__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "c9a9d8682e834fa0d206b67d9b8562a8f81090defef3cc1974c3b3a41cf5a1b6",
             "function": null,
             "function_version": null,
@@ -23076,7 +23077,7 @@
                 "sha256": "df7f09d302069a87429f33a309c791ad00cf279f1682fe8584d697f8f369a4f8"
               }
             ],
-            "query_sql": "SELECT \"cashflows_total_reserve_reserving\" FROM \"r_e99fc0f4e61d123a__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_RESERVING\" FROM \"r_e99fc0f4e61d123a__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "70b492a64e86088976bc46efe4c9a485fcd12f64fe41ad03361c7e309b4a4778",
             "function": null,
             "function_version": null,
@@ -23170,7 +23171,7 @@
                 "sha256": "df7f09d302069a87429f33a309c791ad00cf279f1682fe8584d697f8f369a4f8"
               }
             ],
-            "query_sql": "SELECT \"cashflows_gf_reserve_held_reserving\" FROM \"r_e99fc0f4e61d123a__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_HELD_RESERVING\" FROM \"r_e99fc0f4e61d123a__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "2844ef492d3278f43434c5485f85d4aba02b7c35a276c7ef466a980e18778f46",
             "function": null,
             "function_version": null,
@@ -23264,7 +23265,7 @@
                 "sha256": "df7f09d302069a87429f33a309c791ad00cf279f1682fe8584d697f8f369a4f8"
               }
             ],
-            "query_sql": "SELECT \"cashflows_gf_reserve_dcf_reserving\" FROM \"r_e99fc0f4e61d123a__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_DCF_RESERVING\" FROM \"r_e99fc0f4e61d123a__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "818d4ed57143a3ae9b4819b6bc17cd741ce60c4894556c8eadc4f338d52f903e",
             "function": null,
             "function_version": null,
@@ -23358,7 +23359,7 @@
                 "sha256": "23acb72e6300cd1aa7b46091772942a3bc4df0fd0a88144a77ab4c1def123173"
               }
             ],
-            "query_sql": "SELECT \"MCEV_bel_MC\" FROM \"r_0c232cc3d18524c5__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"MCEV_BEL_MC\" FROM \"r_0c232cc3d18524c5__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "dd5a970b35f153576b26985c36a83bce80f8bbe9f53a29e3478851276285adbf",
             "function": null,
             "function_version": null,
@@ -23452,7 +23453,7 @@
                 "sha256": "23acb72e6300cd1aa7b46091772942a3bc4df0fd0a88144a77ab4c1def123173"
               }
             ],
-            "query_sql": "SELECT \"cashflows_be_reserves_BE\" FROM \"r_0c232cc3d18524c5__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_BE_RESERVES_BE\" FROM \"r_0c232cc3d18524c5__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "e26a9e3c4549d0d8fb79977a1b71e977c878a15d73ad0096e4ea82c9b0e7baf9",
             "function": null,
             "function_version": null,
@@ -23546,7 +23547,7 @@
                 "sha256": "23acb72e6300cd1aa7b46091772942a3bc4df0fd0a88144a77ab4c1def123173"
               }
             ],
-            "query_sql": "SELECT \"cashflows_total_reserve_reserving\" FROM \"r_0c232cc3d18524c5__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_RESERVING\" FROM \"r_0c232cc3d18524c5__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "c49a6167bd3ceb5b8130762bb46ce85bc4fb95bb4eaa2cd3d8e1de41746e9b96",
             "function": null,
             "function_version": null,
@@ -23640,7 +23641,7 @@
                 "sha256": "23acb72e6300cd1aa7b46091772942a3bc4df0fd0a88144a77ab4c1def123173"
               }
             ],
-            "query_sql": "SELECT \"cashflows_gf_reserve_held_reserving\" FROM \"r_0c232cc3d18524c5__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_HELD_RESERVING\" FROM \"r_0c232cc3d18524c5__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "86d78ca4983f16487f91429d54bf9f174631c6db59d04fb62a40f252168642b3",
             "function": null,
             "function_version": null,
@@ -23734,7 +23735,7 @@
                 "sha256": "23acb72e6300cd1aa7b46091772942a3bc4df0fd0a88144a77ab4c1def123173"
               }
             ],
-            "query_sql": "SELECT \"cashflows_gf_reserve_dcf_reserving\" FROM \"r_0c232cc3d18524c5__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_DCF_RESERVING\" FROM \"r_0c232cc3d18524c5__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "6c78267422da6388eed5445041d3b76e2817cf663f5bfee96630db006d9cb045",
             "function": null,
             "function_version": null,
@@ -23828,7 +23829,7 @@
                 "sha256": "853faf49cf0aff1a49026297b853a41f4ee036e3c696e3701dff41719b2108cb"
               }
             ],
-            "query_sql": "SELECT \"MCEV_bel_MC\" FROM \"r_778ab7acb434f30b__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"MCEV_BEL_MC\" FROM \"r_778ab7acb434f30b__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "540fa22681532ec5f1c1d9bb3db764d2d3af2dc198a9c7fd4b3135f9db7e18b0",
             "function": null,
             "function_version": null,
@@ -23922,7 +23923,7 @@
                 "sha256": "853faf49cf0aff1a49026297b853a41f4ee036e3c696e3701dff41719b2108cb"
               }
             ],
-            "query_sql": "SELECT \"cashflows_be_reserves_BE\" FROM \"r_778ab7acb434f30b__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_BE_RESERVES_BE\" FROM \"r_778ab7acb434f30b__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "8f1640f8916a625d1f0097411955660ddfbb0aa9c5a3f5b955da0cb35ce89eec",
             "function": null,
             "function_version": null,
@@ -24016,7 +24017,7 @@
                 "sha256": "853faf49cf0aff1a49026297b853a41f4ee036e3c696e3701dff41719b2108cb"
               }
             ],
-            "query_sql": "SELECT \"cashflows_total_reserve_reserving\" FROM \"r_778ab7acb434f30b__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_RESERVING\" FROM \"r_778ab7acb434f30b__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "776118d45e1400dc0883a6010e6a13b7ac04d18146af6ee4798b697c89e41069",
             "function": null,
             "function_version": null,
@@ -24110,7 +24111,7 @@
                 "sha256": "853faf49cf0aff1a49026297b853a41f4ee036e3c696e3701dff41719b2108cb"
               }
             ],
-            "query_sql": "SELECT \"cashflows_gf_reserve_held_reserving\" FROM \"r_778ab7acb434f30b__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_HELD_RESERVING\" FROM \"r_778ab7acb434f30b__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "16802b0589eeeae8f5e1580c220af8d0fb4c7d7db7cd47beda4945e2dec3d35d",
             "function": null,
             "function_version": null,
@@ -24204,7 +24205,7 @@
                 "sha256": "853faf49cf0aff1a49026297b853a41f4ee036e3c696e3701dff41719b2108cb"
               }
             ],
-            "query_sql": "SELECT \"cashflows_gf_reserve_dcf_reserving\" FROM \"r_778ab7acb434f30b__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_DCF_RESERVING\" FROM \"r_778ab7acb434f30b__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "074cb4663e59fe95e44e11b6aac43863bffda72e18aa0004e39cf66813122d39",
             "function": null,
             "function_version": null,
@@ -24368,7 +24369,7 @@
         }
       ],
       "draft": {
-        "markdown": "**Interpretation.** Interest-rate shocks, as chosen. The comparison uses equal and opposite shocks for every product with the runs it needs. The measures are the market-consistent and best-estimate liabilities and the reserving-basis reserve; official interest capital keeps only the worse shock by construction and is read separately.\n\n### Evidence\n\nOn equal and opposite interest shocks in the ladder, the UL MCEV best-estimate liability, market-consistent basis moves by {{E:ev_d18e44c35c16|money}} for the downward shock and by {{E:ev_4c3ff70e6fd2|money}} for the upward shock; the asymmetry ratio is {{E:ev_454acabbc046|ratio}}, so it is less sensitive to the downward shock [[C:ps_bb5714839d2f]].\n\nIts convexity is {{E:ev_cb4c567480c0|ratio}} and its effective duration {{E:ev_eece21f0b568|number}} [[C:ps_bb5714839d2f]].\n\nThe slope of the ladder changes most at a shock of {{E:ev_2773f3e07cfd|pct}}, where a floor or guarantee starts or stops binding [[C:ps_bb5714839d2f]].\n\n### Mechanisms\n\nOfficial interest capital, {{E:ev_3fdbd3080fc4|money}}, keeps only the worse shock by construction: each policy's stressed revaluation is floored so it is never negative and the larger of the up and down results is kept, so the direction of the shock is lost [[C:ps_ab715c3a32a0]].\n\nFloors, guarantees and dynamic lapse bounds make the response to a shock depend on its direction [[C:ps_bb5714839d2f]].\n\nThe formula lineage of `gf_reserve_held` combines `max`, `gf_reserve_dcf@reserving`, `gf_reserve_floor@reserving` [[C:ps_bb5714839d2f]].\n\nThe general-fund floors hold back {{E:ev_3b56b66f7598|money}} under the downward shock and {{E:ev_00074a886da2|money}} under the upward shock; a policy held at a floor does not respond to the shock [[C:ps_bb5714839d2f]].\n\nSwitching the days-based floor off leaves the asymmetry ratio within parity tolerance of the original, so the days-based floor parameter does not drive the asymmetry at the tested shocks [[C:ps_bb5714839d2f]].\n",
+        "markdown": "**Interpretation.** Interest-rate shocks, as chosen. The comparison uses equal and opposite shocks for every product with the runs it needs. The measures are the market-consistent and best-estimate liabilities and the reserving-basis reserve; official interest capital keeps only the worse shock by construction and is read separately.\n\n### Evidence\n\nOn equal and opposite interest shocks in the ladder, the UL MCEV best-estimate liability, market-consistent basis moves by {{E:ev_d18e44c35c16|money}} for the downward shock and by {{E:ev_4c3ff70e6fd2|money}} for the upward shock; the asymmetry ratio is {{E:ev_454acabbc046|ratio}}, so it is less sensitive to the downward shock [[C:ps_bb5714839d2f]].\n\nIts convexity is {{E:ev_cb4c567480c0|ratio}} and its effective duration {{E:ev_eece21f0b568|number}} [[C:ps_bb5714839d2f]].\n\nThe slope of the ladder changes most at a shock of {{E:ev_2773f3e07cfd|pct}}, where a floor or guarantee starts or stops binding [[C:ps_bb5714839d2f]].\n\n### Mechanisms\n\nOfficial interest capital, {{E:ev_3fdbd3080fc4|money}}, keeps only the worse shock by construction: each policy's stressed revaluation is floored so it is never negative and the larger of the up and down results is kept, so the direction of the shock is lost [[C:ps_ab715c3a32a0]].\n\nFloors, guarantees and dynamic lapse bounds make the response to a shock depend on its direction [[C:ps_bb5714839d2f]].\n\nThe formula for the general fund reserve held combines general fund reserve before floors (reserving), general fund reserve floor (reserving) [[C:ps_bb5714839d2f]].\n\nThe general-fund floors hold back {{E:ev_3b56b66f7598|money}} under the downward shock and {{E:ev_00074a886da2|money}} under the upward shock; a policy held at a floor does not respond to the shock [[C:ps_bb5714839d2f]].\n\nSwitching the days-based floor off leaves the asymmetry ratio within parity tolerance of the original, so the days-based floor parameter does not drive the asymmetry at the tested shocks [[C:ps_bb5714839d2f]].\n",
         "finding_ids": [
           "f1-t3-1-ladder",
           "f1-t3-2-ladder",
@@ -24461,10 +24462,10 @@
         "user_id": "demo-analyst",
         "status": "answered",
         "verdict": "pass",
-        "markdown": "**Interpretation.** Interest-rate shocks, as chosen. The comparison uses equal and opposite shocks for every product with the runs it needs. The measures are the market-consistent and best-estimate liabilities and the reserving-basis reserve; official interest capital keeps only the worse shock by construction and is read separately.\n\n### Evidence\n\nOn equal and opposite interest shocks in the ladder, the UL MCEV best-estimate liability, market-consistent basis moves by -583,647.22 for the downward shock and by 848,326.80 for the upward shock; the asymmetry ratio is 0.69×, so it is less sensitive to the downward shock [1].\n\nIts convexity is 2.73× and its effective duration -0.07 [1].\n\nThe slope of the ladder changes most at a shock of -1.00%, where a floor or guarantee starts or stops binding [1].\n\n### Mechanisms\n\nOfficial interest capital, 998,723.50, keeps only the worse shock by construction: each policy's stressed revaluation is floored so it is never negative and the larger of the up and down results is kept, so the direction of the shock is lost [2].\n\nFloors, guarantees and dynamic lapse bounds make the response to a shock depend on its direction [1].\n\nThe formula lineage of `gf_reserve_held` combines `max`, `gf_reserve_dcf@reserving`, `gf_reserve_floor@reserving` [1].\n\nThe general-fund floors hold back 76,064,783.31 under the downward shock and 67,732,206.63 under the upward shock; a policy held at a floor does not respond to the shock [1].\n\nSwitching the days-based floor off leaves the asymmetry ratio within parity tolerance of the original, so the days-based floor parameter does not drive the asymmetry at the tested shocks [1].\n\n\n### Caveats\n\n- The counterfactual overrides a product parameter; the non-negativity floor itself is code and cannot be switched off without an engine change.\n\n### Citations\n\n1. ` docs/unit-linked-stochastic.md#turn-on-dynamic-lapse@f2148e0a864d485a8a6a09be1f1db24385491008 `\n2. ` docs/products/unit-linked.md#stress-capital@f2148e0a864d485a8a6a09be1f1db24385491008 `\n\n### Evidence appendix\n\n- **-583,647.22** · ` Change in UL MCEV best-estimate liability, market-consistent basis (UNIT_LINKED, Base), step 1 under the down shock ` · ev_d18e44c35c16\n  \n  ` run_0c232cc3d18524c5 `, ` run_83bc3c3c4ad8395d `, ` run_ba6970f2c5816aa2 `, ` 2025-12-31 `, ` 2025-12-31 `, ` 2025-12-31 `, ` 0.1.0 `, ` 0.1.0 `, ` 0.1.0 `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` avk_agents.analytics.sensitivity.directional {\"evidence_ids\":[\"ev_55dd27d6db9a\",\"ev_dd60a3d8b0dd\",\"ev_a6f8c462122c\"],\"output\":\"down\",\"params\":{}} `, ` runs/run_0c232cc3d18524c5/tables/UNIT_LINKED_Base_aggregate_output.parquet@23acb72e6300cd1aa7b46091772942a3bc4df0fd0a88144a77ab4c1def123173 `, ` runs/run_83bc3c3c4ad8395d/tables/UNIT_LINKED_Base_aggregate_output.parquet@99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219 `, ` runs/run_ba6970f2c5816aa2/tables/UNIT_LINKED_Base_aggregate_output.parquet@35b8fe0e34d5eb28b0b5318417c2e03abee23ba3c5eb131981c4d4cfe4ba21cd `\n\n- **848,326.80** · ` Change in UL MCEV best-estimate liability, market-consistent basis (UNIT_LINKED, Base), step 1 under the up shock ` · ev_4c3ff70e6fd2\n  \n  ` run_0c232cc3d18524c5 `, ` run_83bc3c3c4ad8395d `, ` run_ba6970f2c5816aa2 `, ` 2025-12-31 `, ` 2025-12-31 `, ` 2025-12-31 `, ` 0.1.0 `, ` 0.1.0 `, ` 0.1.0 `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` avk_agents.analytics.sensitivity.directional {\"evidence_ids\":[\"ev_55dd27d6db9a\",\"ev_dd60a3d8b0dd\",\"ev_a6f8c462122c\"],\"output\":\"up\",\"params\":{}} `, ` runs/run_0c232cc3d18524c5/tables/UNIT_LINKED_Base_aggregate_output.parquet@23acb72e6300cd1aa7b46091772942a3bc4df0fd0a88144a77ab4c1def123173 `, ` runs/run_83bc3c3c4ad8395d/tables/UNIT_LINKED_Base_aggregate_output.parquet@99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219 `, ` runs/run_ba6970f2c5816aa2/tables/UNIT_LINKED_Base_aggregate_output.parquet@35b8fe0e34d5eb28b0b5318417c2e03abee23ba3c5eb131981c4d4cfe4ba21cd `\n\n- **0.69×** · ` sensitivity.asymmetry_ratio (UL MCEV best-estimate liability, market-consistent basis (UNIT_LINKED, Base), step 1) ` · ev_454acabbc046\n  \n  ` run_0c232cc3d18524c5 `, ` run_83bc3c3c4ad8395d `, ` run_ba6970f2c5816aa2 `, ` 2025-12-31 `, ` 2025-12-31 `, ` 2025-12-31 `, ` 0.1.0 `, ` 0.1.0 `, ` 0.1.0 `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` avk_agents.analytics.sensitivity.asymmetry_ratio {\"evidence_ids\":[\"ev_55dd27d6db9a\",\"ev_dd60a3d8b0dd\",\"ev_a6f8c462122c\"],\"output\":\"\",\"params\":{}} `, ` runs/run_0c232cc3d18524c5/tables/UNIT_LINKED_Base_aggregate_output.parquet@23acb72e6300cd1aa7b46091772942a3bc4df0fd0a88144a77ab4c1def123173 `, ` runs/run_83bc3c3c4ad8395d/tables/UNIT_LINKED_Base_aggregate_output.parquet@99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219 `, ` runs/run_ba6970f2c5816aa2/tables/UNIT_LINKED_Base_aggregate_output.parquet@35b8fe0e34d5eb28b0b5318417c2e03abee23ba3c5eb131981c4d4cfe4ba21cd `\n\n- **2.73×** · ` sensitivity.convexity (UL MCEV best-estimate liability, market-consistent basis (UNIT_LINKED, Base), step 1) ` · ev_cb4c567480c0\n  \n  ` run_0c232cc3d18524c5 `, ` run_83bc3c3c4ad8395d `, ` run_ba6970f2c5816aa2 `, ` 2025-12-31 `, ` 2025-12-31 `, ` 2025-12-31 `, ` 0.1.0 `, ` 0.1.0 `, ` 0.1.0 `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` avk_agents.analytics.sensitivity.convexity {\"evidence_ids\":[\"ev_55dd27d6db9a\",\"ev_dd60a3d8b0dd\",\"ev_a6f8c462122c\"],\"output\":\"\",\"params\":{\"h\":0.01}} `, ` runs/run_0c232cc3d18524c5/tables/UNIT_LINKED_Base_aggregate_output.parquet@23acb72e6300cd1aa7b46091772942a3bc4df0fd0a88144a77ab4c1def123173 `, ` runs/run_83bc3c3c4ad8395d/tables/UNIT_LINKED_Base_aggregate_output.parquet@99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219 `, ` runs/run_ba6970f2c5816aa2/tables/UNIT_LINKED_Base_aggregate_output.parquet@35b8fe0e34d5eb28b0b5318417c2e03abee23ba3c5eb131981c4d4cfe4ba21cd `\n\n- **-0.07** · ` sensitivity.effective_duration (UL MCEV best-estimate liability, market-consistent basis (UNIT_LINKED, Base), step 1) ` · ev_eece21f0b568\n  \n  ` run_0c232cc3d18524c5 `, ` run_83bc3c3c4ad8395d `, ` run_ba6970f2c5816aa2 `, ` 2025-12-31 `, ` 2025-12-31 `, ` 2025-12-31 `, ` 0.1.0 `, ` 0.1.0 `, ` 0.1.0 `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` avk_agents.analytics.sensitivity.effective_duration {\"evidence_ids\":[\"ev_55dd27d6db9a\",\"ev_dd60a3d8b0dd\",\"ev_a6f8c462122c\"],\"output\":\"\",\"params\":{\"h\":0.01}} `, ` runs/run_0c232cc3d18524c5/tables/UNIT_LINKED_Base_aggregate_output.parquet@23acb72e6300cd1aa7b46091772942a3bc4df0fd0a88144a77ab4c1def123173 `, ` runs/run_83bc3c3c4ad8395d/tables/UNIT_LINKED_Base_aggregate_output.parquet@99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219 `, ` runs/run_ba6970f2c5816aa2/tables/UNIT_LINKED_Base_aggregate_output.parquet@35b8fe0e34d5eb28b0b5318417c2e03abee23ba3c5eb131981c4d4cfe4ba21cd `\n\n- **-1.00%** · ` Shock where the slope of UL MCEV best-estimate liability, market-consistent basis (UNIT_LINKED, Base), step 1 changes most ` · ev_2773f3e07cfd\n  \n  ` run_0c232cc3d18524c5 `, ` run_497bc2eaa0061b57 `, ` run_778ab7acb434f30b `, ` run_83bc3c3c4ad8395d `, ` run_ba6970f2c5816aa2 `, ` run_e402b1a71cb41354 `, ` run_e99fc0f4e61d123a `, ` 2025-12-31 `, ` 2025-12-31 `, ` 2025-12-31 `, ` 2025-12-31 `, ` 2025-12-31 `, ` 2025-12-31 `, ` 2025-12-31 `, ` 0.1.0 `, ` 0.1.0 `, ` 0.1.0 `, ` 0.1.0 `, ` 0.1.0 `, ` 0.1.0 `, ` 0.1.0 `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` avk_agents.analytics.sensitivity.kink_locator {\"evidence_ids\":[\"ev_0afe1e0bf7fc\",\"ev_55dd27d6db9a\",\"ev_f2f2950576b7\",\"ev_dd60a3d8b0dd\",\"ev_f3435257d891\",\"ev_a6f8c462122c\",\"ev_9445b2fb35d2\"],\"output\":\"shock\",\"params\":{\"shocks\":[-0.02,-0.01,-0.005,0.0,0.005,0.01,0.02]}} `, ` runs/run_0c232cc3d18524c5/tables/UNIT_LINKED_Base_aggregate_output.parquet@23acb72e6300cd1aa7b46091772942a3bc4df0fd0a88144a77ab4c1def123173 `, ` runs/run_497bc2eaa0061b57/tables/UNIT_LINKED_Base_aggregate_output.parquet@af374a4fd5e3e19e554dafe3e9d2591cc9c03f02cf3d6e5abc1645b9061225dc `, ` runs/run_778ab7acb434f30b/tables/UNIT_LINKED_Base_aggregate_output.parquet@853faf49cf0aff1a49026297b853a41f4ee036e3c696e3701dff41719b2108cb `, ` runs/run_83bc3c3c4ad8395d/tables/UNIT_LINKED_Base_aggregate_output.parquet@99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219 `, ` runs/run_ba6970f2c5816aa2/tables/UNIT_LINKED_Base_aggregate_output.parquet@35b8fe0e34d5eb28b0b5318417c2e03abee23ba3c5eb131981c4d4cfe4ba21cd `, ` runs/run_e402b1a71cb41354/tables/UNIT_LINKED_Base_aggregate_output.parquet@d42a4937c56e8a3575572c42b67dc8bfe69c3797668948b6c7a57db1450ab203 `, ` runs/run_e99fc0f4e61d123a/tables/UNIT_LINKED_Base_aggregate_output.parquet@df7f09d302069a87429f33a309c791ad00cf279f1682fe8584d697f8f369a4f8 `\n\n- **998,723.50** · ` Interest-rate capital (per-policy maximum of the up and down stresses, floored at zero) (UNIT_LINKED, Base), step 1 ` · ev_3fdbd3080fc4\n  \n  ` run_82cf7a0429297b1d `, ` 2025-12-31 `, ` 0.1.0 `, ` 74d3dc39f5056ca9 `, ` SELECT \"capital_interest\" FROM \"r_82cf7a0429297b1d__unit_linked_stresscapital_aggregate_output\" WHERE \"Projection_Step\" = '1' `, ` runs/run_82cf7a0429297b1d/tables/UNIT_LINKED_StressCapital_aggregate_output.parquet@82b8b6e367637476f2a1563fefca60666c5328e2ebe89de7c8fdc43fd71a9ea8 `\n\n- **76,064,783.31** · ` Reserve held back by the UL general-fund floors, reserving basis ` · ev_3b56b66f7598\n  \n  ` run_ba6970f2c5816aa2 `, ` 2025-12-31 `, ` 0.1.0 `, ` cd521d395f2d1a8e `, ` avk_agents.analytics.floors.bite {\"evidence_ids\":[\"ev_7610e785a565\",\"ev_e678422395fe\"],\"output\":\"bite\",\"params\":{}} `, ` runs/run_ba6970f2c5816aa2/tables/UNIT_LINKED_Base_aggregate_output.parquet@35b8fe0e34d5eb28b0b5318417c2e03abee23ba3c5eb131981c4d4cfe4ba21cd `\n\n- **67,732,206.63** · ` Reserve held back by the UL general-fund floors, reserving basis ` · ev_00074a886da2\n  \n  ` run_0c232cc3d18524c5 `, ` 2025-12-31 `, ` 0.1.0 `, ` cd521d395f2d1a8e `, ` avk_agents.analytics.floors.bite {\"evidence_ids\":[\"ev_1738f5e7b762\",\"ev_d5b13f22fc87\"],\"output\":\"bite\",\"params\":{}} `, ` runs/run_0c232cc3d18524c5/tables/UNIT_LINKED_Base_aggregate_output.parquet@23acb72e6300cd1aa7b46091772942a3bc4df0fd0a88144a77ab4c1def123173 `\n",
+        "markdown": "**Interpretation.** Interest-rate shocks, as chosen. The comparison uses equal and opposite shocks for every product with the runs it needs. The measures are the market-consistent and best-estimate liabilities and the reserving-basis reserve; official interest capital keeps only the worse shock by construction and is read separately.\n\n### Evidence\n\nOn equal and opposite interest shocks in the ladder, the UL MCEV best-estimate liability, market-consistent basis moves by -583,647.22 for the downward shock and by 848,326.80 for the upward shock; the asymmetry ratio is 0.69×, so it is less sensitive to the downward shock [1].\n\nIts convexity is 2.73× and its effective duration -0.07 [1].\n\nThe slope of the ladder changes most at a shock of -1.00%, where a floor or guarantee starts or stops binding [1].\n\n### Mechanisms\n\nOfficial interest capital, 998,723.50, keeps only the worse shock by construction: each policy's stressed revaluation is floored so it is never negative and the larger of the up and down results is kept, so the direction of the shock is lost [2].\n\nFloors, guarantees and dynamic lapse bounds make the response to a shock depend on its direction [1].\n\nThe formula for the general fund reserve held combines general fund reserve before floors (reserving), general fund reserve floor (reserving) [1].\n\nThe general-fund floors hold back 76,064,783.31 under the downward shock and 67,732,206.63 under the upward shock; a policy held at a floor does not respond to the shock [1].\n\nSwitching the days-based floor off leaves the asymmetry ratio within parity tolerance of the original, so the days-based floor parameter does not drive the asymmetry at the tested shocks [1].\n\n\n### Caveats\n\n- The counterfactual overrides a product parameter; the non-negativity floor itself is code and cannot be switched off without an engine change.\n\n### Citations\n\n1. ` docs/unit-linked-stochastic.md#turn-on-dynamic-lapse@f2148e0a864d485a8a6a09be1f1db24385491008 `\n2. ` docs/products/unit-linked.md#stress-capital@f2148e0a864d485a8a6a09be1f1db24385491008 `\n\n### Evidence appendix\n\n- **-583,647.22** · ` Change in UL MCEV best-estimate liability, market-consistent basis (UNIT_LINKED, Base), step 1 under the down shock ` · ev_d18e44c35c16\n  \n  ` run_0c232cc3d18524c5 `, ` run_83bc3c3c4ad8395d `, ` run_ba6970f2c5816aa2 `, ` 2025-12-31 `, ` 2025-12-31 `, ` 2025-12-31 `, ` 0.1.0 `, ` 0.1.0 `, ` 0.1.0 `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` avk_agents.analytics.sensitivity.directional {\"evidence_ids\":[\"ev_55dd27d6db9a\",\"ev_dd60a3d8b0dd\",\"ev_a6f8c462122c\"],\"output\":\"down\",\"params\":{}} `, ` runs/run_0c232cc3d18524c5/tables/UNIT_LINKED_Base_aggregate_output.parquet@23acb72e6300cd1aa7b46091772942a3bc4df0fd0a88144a77ab4c1def123173 `, ` runs/run_83bc3c3c4ad8395d/tables/UNIT_LINKED_Base_aggregate_output.parquet@99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219 `, ` runs/run_ba6970f2c5816aa2/tables/UNIT_LINKED_Base_aggregate_output.parquet@35b8fe0e34d5eb28b0b5318417c2e03abee23ba3c5eb131981c4d4cfe4ba21cd `\n\n- **848,326.80** · ` Change in UL MCEV best-estimate liability, market-consistent basis (UNIT_LINKED, Base), step 1 under the up shock ` · ev_4c3ff70e6fd2\n  \n  ` run_0c232cc3d18524c5 `, ` run_83bc3c3c4ad8395d `, ` run_ba6970f2c5816aa2 `, ` 2025-12-31 `, ` 2025-12-31 `, ` 2025-12-31 `, ` 0.1.0 `, ` 0.1.0 `, ` 0.1.0 `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` avk_agents.analytics.sensitivity.directional {\"evidence_ids\":[\"ev_55dd27d6db9a\",\"ev_dd60a3d8b0dd\",\"ev_a6f8c462122c\"],\"output\":\"up\",\"params\":{}} `, ` runs/run_0c232cc3d18524c5/tables/UNIT_LINKED_Base_aggregate_output.parquet@23acb72e6300cd1aa7b46091772942a3bc4df0fd0a88144a77ab4c1def123173 `, ` runs/run_83bc3c3c4ad8395d/tables/UNIT_LINKED_Base_aggregate_output.parquet@99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219 `, ` runs/run_ba6970f2c5816aa2/tables/UNIT_LINKED_Base_aggregate_output.parquet@35b8fe0e34d5eb28b0b5318417c2e03abee23ba3c5eb131981c4d4cfe4ba21cd `\n\n- **0.69×** · ` sensitivity.asymmetry_ratio (UL MCEV best-estimate liability, market-consistent basis (UNIT_LINKED, Base), step 1) ` · ev_454acabbc046\n  \n  ` run_0c232cc3d18524c5 `, ` run_83bc3c3c4ad8395d `, ` run_ba6970f2c5816aa2 `, ` 2025-12-31 `, ` 2025-12-31 `, ` 2025-12-31 `, ` 0.1.0 `, ` 0.1.0 `, ` 0.1.0 `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` avk_agents.analytics.sensitivity.asymmetry_ratio {\"evidence_ids\":[\"ev_55dd27d6db9a\",\"ev_dd60a3d8b0dd\",\"ev_a6f8c462122c\"],\"output\":\"\",\"params\":{}} `, ` runs/run_0c232cc3d18524c5/tables/UNIT_LINKED_Base_aggregate_output.parquet@23acb72e6300cd1aa7b46091772942a3bc4df0fd0a88144a77ab4c1def123173 `, ` runs/run_83bc3c3c4ad8395d/tables/UNIT_LINKED_Base_aggregate_output.parquet@99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219 `, ` runs/run_ba6970f2c5816aa2/tables/UNIT_LINKED_Base_aggregate_output.parquet@35b8fe0e34d5eb28b0b5318417c2e03abee23ba3c5eb131981c4d4cfe4ba21cd `\n\n- **2.73×** · ` sensitivity.convexity (UL MCEV best-estimate liability, market-consistent basis (UNIT_LINKED, Base), step 1) ` · ev_cb4c567480c0\n  \n  ` run_0c232cc3d18524c5 `, ` run_83bc3c3c4ad8395d `, ` run_ba6970f2c5816aa2 `, ` 2025-12-31 `, ` 2025-12-31 `, ` 2025-12-31 `, ` 0.1.0 `, ` 0.1.0 `, ` 0.1.0 `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` avk_agents.analytics.sensitivity.convexity {\"evidence_ids\":[\"ev_55dd27d6db9a\",\"ev_dd60a3d8b0dd\",\"ev_a6f8c462122c\"],\"output\":\"\",\"params\":{\"h\":0.01}} `, ` runs/run_0c232cc3d18524c5/tables/UNIT_LINKED_Base_aggregate_output.parquet@23acb72e6300cd1aa7b46091772942a3bc4df0fd0a88144a77ab4c1def123173 `, ` runs/run_83bc3c3c4ad8395d/tables/UNIT_LINKED_Base_aggregate_output.parquet@99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219 `, ` runs/run_ba6970f2c5816aa2/tables/UNIT_LINKED_Base_aggregate_output.parquet@35b8fe0e34d5eb28b0b5318417c2e03abee23ba3c5eb131981c4d4cfe4ba21cd `\n\n- **-0.07** · ` sensitivity.effective_duration (UL MCEV best-estimate liability, market-consistent basis (UNIT_LINKED, Base), step 1) ` · ev_eece21f0b568\n  \n  ` run_0c232cc3d18524c5 `, ` run_83bc3c3c4ad8395d `, ` run_ba6970f2c5816aa2 `, ` 2025-12-31 `, ` 2025-12-31 `, ` 2025-12-31 `, ` 0.1.0 `, ` 0.1.0 `, ` 0.1.0 `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` avk_agents.analytics.sensitivity.effective_duration {\"evidence_ids\":[\"ev_55dd27d6db9a\",\"ev_dd60a3d8b0dd\",\"ev_a6f8c462122c\"],\"output\":\"\",\"params\":{\"h\":0.01}} `, ` runs/run_0c232cc3d18524c5/tables/UNIT_LINKED_Base_aggregate_output.parquet@23acb72e6300cd1aa7b46091772942a3bc4df0fd0a88144a77ab4c1def123173 `, ` runs/run_83bc3c3c4ad8395d/tables/UNIT_LINKED_Base_aggregate_output.parquet@99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219 `, ` runs/run_ba6970f2c5816aa2/tables/UNIT_LINKED_Base_aggregate_output.parquet@35b8fe0e34d5eb28b0b5318417c2e03abee23ba3c5eb131981c4d4cfe4ba21cd `\n\n- **-1.00%** · ` Shock where the slope of UL MCEV best-estimate liability, market-consistent basis (UNIT_LINKED, Base), step 1 changes most ` · ev_2773f3e07cfd\n  \n  ` run_0c232cc3d18524c5 `, ` run_497bc2eaa0061b57 `, ` run_778ab7acb434f30b `, ` run_83bc3c3c4ad8395d `, ` run_ba6970f2c5816aa2 `, ` run_e402b1a71cb41354 `, ` run_e99fc0f4e61d123a `, ` 2025-12-31 `, ` 2025-12-31 `, ` 2025-12-31 `, ` 2025-12-31 `, ` 2025-12-31 `, ` 2025-12-31 `, ` 2025-12-31 `, ` 0.1.0 `, ` 0.1.0 `, ` 0.1.0 `, ` 0.1.0 `, ` 0.1.0 `, ` 0.1.0 `, ` 0.1.0 `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` cd521d395f2d1a8e `, ` avk_agents.analytics.sensitivity.kink_locator {\"evidence_ids\":[\"ev_0afe1e0bf7fc\",\"ev_55dd27d6db9a\",\"ev_f2f2950576b7\",\"ev_dd60a3d8b0dd\",\"ev_f3435257d891\",\"ev_a6f8c462122c\",\"ev_9445b2fb35d2\"],\"output\":\"shock\",\"params\":{\"shocks\":[-0.02,-0.01,-0.005,0.0,0.005,0.01,0.02]}} `, ` runs/run_0c232cc3d18524c5/tables/UNIT_LINKED_Base_aggregate_output.parquet@23acb72e6300cd1aa7b46091772942a3bc4df0fd0a88144a77ab4c1def123173 `, ` runs/run_497bc2eaa0061b57/tables/UNIT_LINKED_Base_aggregate_output.parquet@af374a4fd5e3e19e554dafe3e9d2591cc9c03f02cf3d6e5abc1645b9061225dc `, ` runs/run_778ab7acb434f30b/tables/UNIT_LINKED_Base_aggregate_output.parquet@853faf49cf0aff1a49026297b853a41f4ee036e3c696e3701dff41719b2108cb `, ` runs/run_83bc3c3c4ad8395d/tables/UNIT_LINKED_Base_aggregate_output.parquet@99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219 `, ` runs/run_ba6970f2c5816aa2/tables/UNIT_LINKED_Base_aggregate_output.parquet@35b8fe0e34d5eb28b0b5318417c2e03abee23ba3c5eb131981c4d4cfe4ba21cd `, ` runs/run_e402b1a71cb41354/tables/UNIT_LINKED_Base_aggregate_output.parquet@d42a4937c56e8a3575572c42b67dc8bfe69c3797668948b6c7a57db1450ab203 `, ` runs/run_e99fc0f4e61d123a/tables/UNIT_LINKED_Base_aggregate_output.parquet@df7f09d302069a87429f33a309c791ad00cf279f1682fe8584d697f8f369a4f8 `\n\n- **998,723.50** · ` Interest-rate capital (per-policy maximum of the up and down stresses, floored at zero) (UNIT_LINKED, Base), step 1 ` · ev_3fdbd3080fc4\n  \n  ` run_82cf7a0429297b1d `, ` 2025-12-31 `, ` 0.1.0 `, ` 74d3dc39f5056ca9 `, ` SELECT \"capital_interest\" FROM \"r_82cf7a0429297b1d__unit_linked_stresscapital_aggregate_output\" WHERE \"Projection_Step\" = '1' `, ` runs/run_82cf7a0429297b1d/tables/UNIT_LINKED_StressCapital_aggregate_output.parquet@82b8b6e367637476f2a1563fefca60666c5328e2ebe89de7c8fdc43fd71a9ea8 `\n\n- **76,064,783.31** · ` Reserve held back by the UL general-fund floors, reserving basis ` · ev_3b56b66f7598\n  \n  ` run_ba6970f2c5816aa2 `, ` 2025-12-31 `, ` 0.1.0 `, ` cd521d395f2d1a8e `, ` avk_agents.analytics.floors.bite {\"evidence_ids\":[\"ev_7610e785a565\",\"ev_e678422395fe\"],\"output\":\"bite\",\"params\":{}} `, ` runs/run_ba6970f2c5816aa2/tables/UNIT_LINKED_Base_aggregate_output.parquet@35b8fe0e34d5eb28b0b5318417c2e03abee23ba3c5eb131981c4d4cfe4ba21cd `\n\n- **67,732,206.63** · ` Reserve held back by the UL general-fund floors, reserving basis ` · ev_00074a886da2\n  \n  ` run_0c232cc3d18524c5 `, ` 2025-12-31 `, ` 0.1.0 `, ` cd521d395f2d1a8e `, ` avk_agents.analytics.floors.bite {\"evidence_ids\":[\"ev_1738f5e7b762\",\"ev_d5b13f22fc87\"],\"output\":\"bite\",\"params\":{}} `, ` runs/run_0c232cc3d18524c5/tables/UNIT_LINKED_Base_aggregate_output.parquet@23acb72e6300cd1aa7b46091772942a3bc4df0fd0a88144a77ab4c1def123173 `\n",
         "draft_sha256": "80e21628c38ff6fa720069552e9869ec19b4c580443d2354342c935694a88474",
         "draft": {
-          "markdown": "**Interpretation.** Interest-rate shocks, as chosen. The comparison uses equal and opposite shocks for every product with the runs it needs. The measures are the market-consistent and best-estimate liabilities and the reserving-basis reserve; official interest capital keeps only the worse shock by construction and is read separately.\n\n### Evidence\n\nOn equal and opposite interest shocks in the ladder, the UL MCEV best-estimate liability, market-consistent basis moves by {{E:ev_d18e44c35c16|money}} for the downward shock and by {{E:ev_4c3ff70e6fd2|money}} for the upward shock; the asymmetry ratio is {{E:ev_454acabbc046|ratio}}, so it is less sensitive to the downward shock [[C:ps_bb5714839d2f]].\n\nIts convexity is {{E:ev_cb4c567480c0|ratio}} and its effective duration {{E:ev_eece21f0b568|number}} [[C:ps_bb5714839d2f]].\n\nThe slope of the ladder changes most at a shock of {{E:ev_2773f3e07cfd|pct}}, where a floor or guarantee starts or stops binding [[C:ps_bb5714839d2f]].\n\n### Mechanisms\n\nOfficial interest capital, {{E:ev_3fdbd3080fc4|money}}, keeps only the worse shock by construction: each policy's stressed revaluation is floored so it is never negative and the larger of the up and down results is kept, so the direction of the shock is lost [[C:ps_ab715c3a32a0]].\n\nFloors, guarantees and dynamic lapse bounds make the response to a shock depend on its direction [[C:ps_bb5714839d2f]].\n\nThe formula lineage of `gf_reserve_held` combines `max`, `gf_reserve_dcf@reserving`, `gf_reserve_floor@reserving` [[C:ps_bb5714839d2f]].\n\nThe general-fund floors hold back {{E:ev_3b56b66f7598|money}} under the downward shock and {{E:ev_00074a886da2|money}} under the upward shock; a policy held at a floor does not respond to the shock [[C:ps_bb5714839d2f]].\n\nSwitching the days-based floor off leaves the asymmetry ratio within parity tolerance of the original, so the days-based floor parameter does not drive the asymmetry at the tested shocks [[C:ps_bb5714839d2f]].\n",
+          "markdown": "**Interpretation.** Interest-rate shocks, as chosen. The comparison uses equal and opposite shocks for every product with the runs it needs. The measures are the market-consistent and best-estimate liabilities and the reserving-basis reserve; official interest capital keeps only the worse shock by construction and is read separately.\n\n### Evidence\n\nOn equal and opposite interest shocks in the ladder, the UL MCEV best-estimate liability, market-consistent basis moves by {{E:ev_d18e44c35c16|money}} for the downward shock and by {{E:ev_4c3ff70e6fd2|money}} for the upward shock; the asymmetry ratio is {{E:ev_454acabbc046|ratio}}, so it is less sensitive to the downward shock [[C:ps_bb5714839d2f]].\n\nIts convexity is {{E:ev_cb4c567480c0|ratio}} and its effective duration {{E:ev_eece21f0b568|number}} [[C:ps_bb5714839d2f]].\n\nThe slope of the ladder changes most at a shock of {{E:ev_2773f3e07cfd|pct}}, where a floor or guarantee starts or stops binding [[C:ps_bb5714839d2f]].\n\n### Mechanisms\n\nOfficial interest capital, {{E:ev_3fdbd3080fc4|money}}, keeps only the worse shock by construction: each policy's stressed revaluation is floored so it is never negative and the larger of the up and down results is kept, so the direction of the shock is lost [[C:ps_ab715c3a32a0]].\n\nFloors, guarantees and dynamic lapse bounds make the response to a shock depend on its direction [[C:ps_bb5714839d2f]].\n\nThe formula for the general fund reserve held combines general fund reserve before floors (reserving), general fund reserve floor (reserving) [[C:ps_bb5714839d2f]].\n\nThe general-fund floors hold back {{E:ev_3b56b66f7598|money}} under the downward shock and {{E:ev_00074a886da2|money}} under the upward shock; a policy held at a floor does not respond to the shock [[C:ps_bb5714839d2f]].\n\nSwitching the days-based floor off leaves the asymmetry ratio within parity tolerance of the original, so the days-based floor parameter does not drive the asymmetry at the tested shocks [[C:ps_bb5714839d2f]].\n",
           "finding_ids": [
             "f1-t3-1-ladder",
             "f1-t3-2-ladder",
@@ -25415,7 +25416,7 @@
           "finding_id": "f1-t5-2-floor",
           "task_id": "t5",
           "agent": "methodology",
-          "statement": "The formula lineage of `gf_reserve_held` combines `max`, `gf_reserve_dcf@reserving`, `gf_reserve_floor@reserving` [[C:ps_bb5714839d2f]].",
+          "statement": "The formula for the general fund reserve held combines general fund reserve before floors (reserving), general fund reserve floor (reserving) [[C:ps_bb5714839d2f]].",
           "evidence_ids": [],
           "citations": [
             "ps_bb5714839d2f"
@@ -26964,7 +26965,7 @@
                 "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
               }
             ],
-            "query_sql": "SELECT \"MCEV_bel_MC\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"MCEV_BEL_MC\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "2449df735c18eef21b2470499b24ed9122b930082198d73ff01b6d19fa82a389",
             "function": null,
             "function_version": null,
@@ -27052,7 +27053,7 @@
                 "sha256": "af374a4fd5e3e19e554dafe3e9d2591cc9c03f02cf3d6e5abc1645b9061225dc"
               }
             ],
-            "query_sql": "SELECT \"MCEV_bel_MC\" FROM \"r_497bc2eaa0061b57__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"MCEV_BEL_MC\" FROM \"r_497bc2eaa0061b57__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "a5ebbb9d6cf2c3b0fcb2aece9b9d19fa4540333b1ab7c1ff7539135bedc8fbbe",
             "function": null,
             "function_version": null,
@@ -27146,7 +27147,7 @@
                 "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
               }
             ],
-            "query_sql": "SELECT \"cashflows_be_reserves_BE\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_BE_RESERVES_BE\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "ab1995aace2ab4615a6708ebcbb88290e53625b8a5653e228d6ed677f92fc329",
             "function": null,
             "function_version": null,
@@ -27185,7 +27186,7 @@
                 "sha256": "af374a4fd5e3e19e554dafe3e9d2591cc9c03f02cf3d6e5abc1645b9061225dc"
               }
             ],
-            "query_sql": "SELECT \"cashflows_be_reserves_BE\" FROM \"r_497bc2eaa0061b57__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_BE_RESERVES_BE\" FROM \"r_497bc2eaa0061b57__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "6d770988d4c926538c5c1ca5f64d70c845253f087826a29be9493e72906227f1",
             "function": null,
             "function_version": null,
@@ -27279,7 +27280,7 @@
                 "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
               }
             ],
-            "query_sql": "SELECT \"cashflows_total_reserve_reserving\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_RESERVING\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "2d0bde7114590e94031ad76c22530dd59e02d28b01b2846bd8ee4b5c5ac96233",
             "function": null,
             "function_version": null,
@@ -27318,7 +27319,7 @@
                 "sha256": "af374a4fd5e3e19e554dafe3e9d2591cc9c03f02cf3d6e5abc1645b9061225dc"
               }
             ],
-            "query_sql": "SELECT \"cashflows_total_reserve_reserving\" FROM \"r_497bc2eaa0061b57__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_RESERVING\" FROM \"r_497bc2eaa0061b57__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "b7c2738be5f5dc72dc3a54e3b860077e4e2a44c37e06520352a9de30264adcbe",
             "function": null,
             "function_version": null,
@@ -27412,7 +27413,7 @@
                 "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
               }
             ],
-            "query_sql": "SELECT \"cashflows_gf_reserve_held_reserving\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_HELD_RESERVING\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "991cd0ff31f08cb6efea5cfa85451e6986cb5607d76e1291f1c38a60a100814d",
             "function": null,
             "function_version": null,
@@ -27451,7 +27452,7 @@
                 "sha256": "af374a4fd5e3e19e554dafe3e9d2591cc9c03f02cf3d6e5abc1645b9061225dc"
               }
             ],
-            "query_sql": "SELECT \"cashflows_gf_reserve_held_reserving\" FROM \"r_497bc2eaa0061b57__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_HELD_RESERVING\" FROM \"r_497bc2eaa0061b57__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "2a3d38124be5cad08f2294dc07e91a50fb7a84290bc1df4f791415a5a485098f",
             "function": null,
             "function_version": null,
@@ -27545,7 +27546,7 @@
                 "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
               }
             ],
-            "query_sql": "SELECT \"cashflows_gf_reserve_dcf_reserving\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_DCF_RESERVING\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "1673cfe0ecabf2074cbb3b155346e378f86ecbd329c31963925ee38f881bf9ff",
             "function": null,
             "function_version": null,
@@ -27584,7 +27585,7 @@
                 "sha256": "af374a4fd5e3e19e554dafe3e9d2591cc9c03f02cf3d6e5abc1645b9061225dc"
               }
             ],
-            "query_sql": "SELECT \"cashflows_gf_reserve_dcf_reserving\" FROM \"r_497bc2eaa0061b57__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_DCF_RESERVING\" FROM \"r_497bc2eaa0061b57__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "6f985228636697a6c0b113d40e3549b9cb81129a8a000a537b4393361afa5c9a",
             "function": null,
             "function_version": null,
@@ -27678,7 +27679,7 @@
                 "sha256": "35b8fe0e34d5eb28b0b5318417c2e03abee23ba3c5eb131981c4d4cfe4ba21cd"
               }
             ],
-            "query_sql": "SELECT \"MCEV_bel_MC\" FROM \"r_ba6970f2c5816aa2__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"MCEV_BEL_MC\" FROM \"r_ba6970f2c5816aa2__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "3936532460a76631c8faf76852555fa88fc3844edb1aa00997994334a3ee1241",
             "function": null,
             "function_version": null,
@@ -27772,7 +27773,7 @@
                 "sha256": "35b8fe0e34d5eb28b0b5318417c2e03abee23ba3c5eb131981c4d4cfe4ba21cd"
               }
             ],
-            "query_sql": "SELECT \"cashflows_be_reserves_BE\" FROM \"r_ba6970f2c5816aa2__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_BE_RESERVES_BE\" FROM \"r_ba6970f2c5816aa2__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "0845c178af4e265378e4d558d09bd631ad05fb521d068e13d31e004503bef81a",
             "function": null,
             "function_version": null,
@@ -27866,7 +27867,7 @@
                 "sha256": "35b8fe0e34d5eb28b0b5318417c2e03abee23ba3c5eb131981c4d4cfe4ba21cd"
               }
             ],
-            "query_sql": "SELECT \"cashflows_total_reserve_reserving\" FROM \"r_ba6970f2c5816aa2__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_RESERVING\" FROM \"r_ba6970f2c5816aa2__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "3f3e44d451bbb8d4efc6e8c2b07c9fb6f5c0aa347b732f2ab59562786ebad3f0",
             "function": null,
             "function_version": null,
@@ -27960,7 +27961,7 @@
                 "sha256": "35b8fe0e34d5eb28b0b5318417c2e03abee23ba3c5eb131981c4d4cfe4ba21cd"
               }
             ],
-            "query_sql": "SELECT \"cashflows_gf_reserve_held_reserving\" FROM \"r_ba6970f2c5816aa2__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_HELD_RESERVING\" FROM \"r_ba6970f2c5816aa2__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "f93a6c41167da79daaf657b9ad43599ecb6d5b65a0ba0f586b2f8bebddd51bc8",
             "function": null,
             "function_version": null,
@@ -28054,7 +28055,7 @@
                 "sha256": "35b8fe0e34d5eb28b0b5318417c2e03abee23ba3c5eb131981c4d4cfe4ba21cd"
               }
             ],
-            "query_sql": "SELECT \"cashflows_gf_reserve_dcf_reserving\" FROM \"r_ba6970f2c5816aa2__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_DCF_RESERVING\" FROM \"r_ba6970f2c5816aa2__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "0e1dd216a5f271675460926036dbb67c3cae611683d63ac4ebe23e841d491e9e",
             "function": null,
             "function_version": null,
@@ -28148,7 +28149,7 @@
                 "sha256": "d42a4937c56e8a3575572c42b67dc8bfe69c3797668948b6c7a57db1450ab203"
               }
             ],
-            "query_sql": "SELECT \"MCEV_bel_MC\" FROM \"r_e402b1a71cb41354__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"MCEV_BEL_MC\" FROM \"r_e402b1a71cb41354__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "bf654f794bd3a13fc314d226eed891363af5aa5d252f8828a76326aad482c93d",
             "function": null,
             "function_version": null,
@@ -28242,7 +28243,7 @@
                 "sha256": "d42a4937c56e8a3575572c42b67dc8bfe69c3797668948b6c7a57db1450ab203"
               }
             ],
-            "query_sql": "SELECT \"cashflows_be_reserves_BE\" FROM \"r_e402b1a71cb41354__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_BE_RESERVES_BE\" FROM \"r_e402b1a71cb41354__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "d686e77a40c8a34cd6229cb8c4239d2e0007b1f34ba40c83179c883c609dc9da",
             "function": null,
             "function_version": null,
@@ -28336,7 +28337,7 @@
                 "sha256": "d42a4937c56e8a3575572c42b67dc8bfe69c3797668948b6c7a57db1450ab203"
               }
             ],
-            "query_sql": "SELECT \"cashflows_total_reserve_reserving\" FROM \"r_e402b1a71cb41354__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_RESERVING\" FROM \"r_e402b1a71cb41354__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "6690ba5506c41464b716faaab89e0dec68c0e8f732ef8d3a673aba7c27332d41",
             "function": null,
             "function_version": null,
@@ -28430,7 +28431,7 @@
                 "sha256": "d42a4937c56e8a3575572c42b67dc8bfe69c3797668948b6c7a57db1450ab203"
               }
             ],
-            "query_sql": "SELECT \"cashflows_gf_reserve_held_reserving\" FROM \"r_e402b1a71cb41354__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_HELD_RESERVING\" FROM \"r_e402b1a71cb41354__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "7d9db2b08adf919f99c3a44ce5bfa4b481b3aa0cb56b6561f44402a96ae48e68",
             "function": null,
             "function_version": null,
@@ -28524,7 +28525,7 @@
                 "sha256": "d42a4937c56e8a3575572c42b67dc8bfe69c3797668948b6c7a57db1450ab203"
               }
             ],
-            "query_sql": "SELECT \"cashflows_gf_reserve_dcf_reserving\" FROM \"r_e402b1a71cb41354__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_DCF_RESERVING\" FROM \"r_e402b1a71cb41354__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "105466631b386add66af71fce840e37a8861709b78b8ae1983bd7118f4f01053",
             "function": null,
             "function_version": null,
@@ -28618,7 +28619,7 @@
                 "sha256": "df7f09d302069a87429f33a309c791ad00cf279f1682fe8584d697f8f369a4f8"
               }
             ],
-            "query_sql": "SELECT \"MCEV_bel_MC\" FROM \"r_e99fc0f4e61d123a__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"MCEV_BEL_MC\" FROM \"r_e99fc0f4e61d123a__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "19d3c3c254094982af03696207ef30f5bd7de6245111548cab5970da5ef65c36",
             "function": null,
             "function_version": null,
@@ -28712,7 +28713,7 @@
                 "sha256": "df7f09d302069a87429f33a309c791ad00cf279f1682fe8584d697f8f369a4f8"
               }
             ],
-            "query_sql": "SELECT \"cashflows_be_reserves_BE\" FROM \"r_e99fc0f4e61d123a__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_BE_RESERVES_BE\" FROM \"r_e99fc0f4e61d123a__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "c9a9d8682e834fa0d206b67d9b8562a8f81090defef3cc1974c3b3a41cf5a1b6",
             "function": null,
             "function_version": null,
@@ -28806,7 +28807,7 @@
                 "sha256": "df7f09d302069a87429f33a309c791ad00cf279f1682fe8584d697f8f369a4f8"
               }
             ],
-            "query_sql": "SELECT \"cashflows_total_reserve_reserving\" FROM \"r_e99fc0f4e61d123a__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_RESERVING\" FROM \"r_e99fc0f4e61d123a__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "70b492a64e86088976bc46efe4c9a485fcd12f64fe41ad03361c7e309b4a4778",
             "function": null,
             "function_version": null,
@@ -28900,7 +28901,7 @@
                 "sha256": "df7f09d302069a87429f33a309c791ad00cf279f1682fe8584d697f8f369a4f8"
               }
             ],
-            "query_sql": "SELECT \"cashflows_gf_reserve_held_reserving\" FROM \"r_e99fc0f4e61d123a__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_HELD_RESERVING\" FROM \"r_e99fc0f4e61d123a__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "2844ef492d3278f43434c5485f85d4aba02b7c35a276c7ef466a980e18778f46",
             "function": null,
             "function_version": null,
@@ -28994,7 +28995,7 @@
                 "sha256": "df7f09d302069a87429f33a309c791ad00cf279f1682fe8584d697f8f369a4f8"
               }
             ],
-            "query_sql": "SELECT \"cashflows_gf_reserve_dcf_reserving\" FROM \"r_e99fc0f4e61d123a__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_DCF_RESERVING\" FROM \"r_e99fc0f4e61d123a__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "818d4ed57143a3ae9b4819b6bc17cd741ce60c4894556c8eadc4f338d52f903e",
             "function": null,
             "function_version": null,
@@ -29088,7 +29089,7 @@
                 "sha256": "23acb72e6300cd1aa7b46091772942a3bc4df0fd0a88144a77ab4c1def123173"
               }
             ],
-            "query_sql": "SELECT \"MCEV_bel_MC\" FROM \"r_0c232cc3d18524c5__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"MCEV_BEL_MC\" FROM \"r_0c232cc3d18524c5__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "dd5a970b35f153576b26985c36a83bce80f8bbe9f53a29e3478851276285adbf",
             "function": null,
             "function_version": null,
@@ -29182,7 +29183,7 @@
                 "sha256": "23acb72e6300cd1aa7b46091772942a3bc4df0fd0a88144a77ab4c1def123173"
               }
             ],
-            "query_sql": "SELECT \"cashflows_be_reserves_BE\" FROM \"r_0c232cc3d18524c5__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_BE_RESERVES_BE\" FROM \"r_0c232cc3d18524c5__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "e26a9e3c4549d0d8fb79977a1b71e977c878a15d73ad0096e4ea82c9b0e7baf9",
             "function": null,
             "function_version": null,
@@ -29276,7 +29277,7 @@
                 "sha256": "23acb72e6300cd1aa7b46091772942a3bc4df0fd0a88144a77ab4c1def123173"
               }
             ],
-            "query_sql": "SELECT \"cashflows_total_reserve_reserving\" FROM \"r_0c232cc3d18524c5__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_RESERVING\" FROM \"r_0c232cc3d18524c5__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "c49a6167bd3ceb5b8130762bb46ce85bc4fb95bb4eaa2cd3d8e1de41746e9b96",
             "function": null,
             "function_version": null,
@@ -29370,7 +29371,7 @@
                 "sha256": "23acb72e6300cd1aa7b46091772942a3bc4df0fd0a88144a77ab4c1def123173"
               }
             ],
-            "query_sql": "SELECT \"cashflows_gf_reserve_held_reserving\" FROM \"r_0c232cc3d18524c5__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_HELD_RESERVING\" FROM \"r_0c232cc3d18524c5__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "86d78ca4983f16487f91429d54bf9f174631c6db59d04fb62a40f252168642b3",
             "function": null,
             "function_version": null,
@@ -29464,7 +29465,7 @@
                 "sha256": "23acb72e6300cd1aa7b46091772942a3bc4df0fd0a88144a77ab4c1def123173"
               }
             ],
-            "query_sql": "SELECT \"cashflows_gf_reserve_dcf_reserving\" FROM \"r_0c232cc3d18524c5__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_DCF_RESERVING\" FROM \"r_0c232cc3d18524c5__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "6c78267422da6388eed5445041d3b76e2817cf663f5bfee96630db006d9cb045",
             "function": null,
             "function_version": null,
@@ -29558,7 +29559,7 @@
                 "sha256": "853faf49cf0aff1a49026297b853a41f4ee036e3c696e3701dff41719b2108cb"
               }
             ],
-            "query_sql": "SELECT \"MCEV_bel_MC\" FROM \"r_778ab7acb434f30b__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"MCEV_BEL_MC\" FROM \"r_778ab7acb434f30b__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "540fa22681532ec5f1c1d9bb3db764d2d3af2dc198a9c7fd4b3135f9db7e18b0",
             "function": null,
             "function_version": null,
@@ -29652,7 +29653,7 @@
                 "sha256": "853faf49cf0aff1a49026297b853a41f4ee036e3c696e3701dff41719b2108cb"
               }
             ],
-            "query_sql": "SELECT \"cashflows_be_reserves_BE\" FROM \"r_778ab7acb434f30b__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_BE_RESERVES_BE\" FROM \"r_778ab7acb434f30b__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "8f1640f8916a625d1f0097411955660ddfbb0aa9c5a3f5b955da0cb35ce89eec",
             "function": null,
             "function_version": null,
@@ -29746,7 +29747,7 @@
                 "sha256": "853faf49cf0aff1a49026297b853a41f4ee036e3c696e3701dff41719b2108cb"
               }
             ],
-            "query_sql": "SELECT \"cashflows_total_reserve_reserving\" FROM \"r_778ab7acb434f30b__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_RESERVING\" FROM \"r_778ab7acb434f30b__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "776118d45e1400dc0883a6010e6a13b7ac04d18146af6ee4798b697c89e41069",
             "function": null,
             "function_version": null,
@@ -29840,7 +29841,7 @@
                 "sha256": "853faf49cf0aff1a49026297b853a41f4ee036e3c696e3701dff41719b2108cb"
               }
             ],
-            "query_sql": "SELECT \"cashflows_gf_reserve_held_reserving\" FROM \"r_778ab7acb434f30b__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_HELD_RESERVING\" FROM \"r_778ab7acb434f30b__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "16802b0589eeeae8f5e1580c220af8d0fb4c7d7db7cd47beda4945e2dec3d35d",
             "function": null,
             "function_version": null,
@@ -29934,7 +29935,7 @@
                 "sha256": "853faf49cf0aff1a49026297b853a41f4ee036e3c696e3701dff41719b2108cb"
               }
             ],
-            "query_sql": "SELECT \"cashflows_gf_reserve_dcf_reserving\" FROM \"r_778ab7acb434f30b__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+            "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_DCF_RESERVING\" FROM \"r_778ab7acb434f30b__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
             "query_sha256": "074cb4663e59fe95e44e11b6aac43863bffda72e18aa0004e39cf66813122d39",
             "function": null,
             "function_version": null,
@@ -35391,7 +35392,7 @@
             "finding_id": "f1-t4-2-floor",
             "kind": "definition",
             "rank": null,
-            "statement": "The formula lineage of `gf_reserve_held` combines `max`, `gf_reserve_dcf@reserving`, `gf_reserve_floor@reserving` [[C:ps_4e5a7a9afbd0]].",
+            "statement": "The formula for the general fund reserve held combines general fund reserve before floors (reserving), general fund reserve floor (reserving) [[C:ps_4e5a7a9afbd0]].",
             "task_id": "t4"
           },
           "task_id": "t4"
@@ -37256,7 +37257,7 @@
               "f1-t4-2-floor",
               "f1-t2-3"
             ],
-            "markdown": "**Interpretation.** Movement in the unit-linked statutory total reserve on the reserving basis, at the reported valuation-date row, between the latest completed official valuation and its predecessor from the same template. The best-estimate reserve and the IFRS 17 balances are context only.\n\n### Answer\n\nBetween the opening and closing valuations the UL total reserve, reserving basis rose by {{E:ev_9b58d34f184f|money:abs}}. This was an increase of {{E:ev_9b5b85b193e7|pct:abs}} relative to opening.\n\nBy variant, the largest contribution comes from in-force policies in `ULIP_CLASSIC`: {{E:ev_d680d001af68|money}}, with {{E:ev_f2b234837130|money}} unexplained.\n\nBy portfolio, the largest contribution comes from in-force policies in `UL_REGULAR`: {{E:ev_5dbfccb45e5c|money}}, with {{E:ev_972a6e11f70a|money}} unexplained.\n\nBy component, most of the movement is in the UL unit reserve, reserving basis: {{E:ev_53c27289f0f1|money}}.\n\nThe primary driver is the **Data roll-forward** step, at {{E:ev_fd52469c0fdb|money}}.\n\n### Evidence\n\nThe UL total reserve, reserving basis equals the sum of its components at both valuations, within the value tolerance, so the split is safe to use [[C:ps_4e5a7a9afbd0]].\n\n### Mechanisms\n\nWithin the general-fund reserve, the floors held back {{E:ev_9f5adb9c00c3|money}} at the closing valuation, against {{E:ev_4e0bead8ffe5|money}} at the opening valuation [[C:ps_4e5a7a9afbd0]].\n\nThe UL unit reserve, reserving basis makes up {{E:ev_69b970f672e2|pct}} of the closing UL total reserve, reserving basis, so the movement follows fund values [[C:ps_4e5a7a9afbd0]].\n\nThe product guide defines the reserve components, the unit and non-unit split and the floor rules [[C:ps_4e5a7a9afbd0]].\n\nThe formula lineage of `gf_reserve_held` combines `max`, `gf_reserve_dcf@reserving`, `gf_reserve_floor@reserving` [[C:ps_4e5a7a9afbd0]].\n"
+            "markdown": "**Interpretation.** Movement in the unit-linked statutory total reserve on the reserving basis, at the reported valuation-date row, between the latest completed official valuation and its predecessor from the same template. The best-estimate reserve and the IFRS 17 balances are context only.\n\n### Answer\n\nBetween the opening and closing valuations the UL total reserve, reserving basis rose by {{E:ev_9b58d34f184f|money:abs}}. This was an increase of {{E:ev_9b5b85b193e7|pct:abs}} relative to opening.\n\nBy variant, the largest contribution comes from in-force policies in `ULIP_CLASSIC`: {{E:ev_d680d001af68|money}}, with {{E:ev_f2b234837130|money}} unexplained.\n\nBy portfolio, the largest contribution comes from in-force policies in `UL_REGULAR`: {{E:ev_5dbfccb45e5c|money}}, with {{E:ev_972a6e11f70a|money}} unexplained.\n\nBy component, most of the movement is in the UL unit reserve, reserving basis: {{E:ev_53c27289f0f1|money}}.\n\nThe primary driver is the **Data roll-forward** step, at {{E:ev_fd52469c0fdb|money}}.\n\n### Evidence\n\nThe UL total reserve, reserving basis equals the sum of its components at both valuations, within the value tolerance, so the split is safe to use [[C:ps_4e5a7a9afbd0]].\n\n### Mechanisms\n\nWithin the general-fund reserve, the floors held back {{E:ev_9f5adb9c00c3|money}} at the closing valuation, against {{E:ev_4e0bead8ffe5|money}} at the opening valuation [[C:ps_4e5a7a9afbd0]].\n\nThe UL unit reserve, reserving basis makes up {{E:ev_69b970f672e2|pct}} of the closing UL total reserve, reserving basis, so the movement follows fund values [[C:ps_4e5a7a9afbd0]].\n\nThe product guide defines the reserve components, the unit and non-unit split and the floor rules [[C:ps_4e5a7a9afbd0]].\n\nThe formula for the general fund reserve held combines general fund reserve before floors (reserving), general fund reserve floor (reserving) [[C:ps_4e5a7a9afbd0]].\n"
           }
         }
       },
@@ -37791,7 +37792,7 @@
             "finding_id": "f1-t4-2-floor",
             "kind": "definition",
             "rank": null,
-            "statement": "The formula lineage of `gf_reserve_held` combines `max`, `gf_reserve_dcf@reserving`, `gf_reserve_floor@reserving` [[C:ps_cde7bda75337]].",
+            "statement": "The formula for the general fund reserve held combines general fund reserve before floors (reserving), general fund reserve floor (reserving) [[C:ps_cde7bda75337]].",
             "task_id": "t4"
           },
           "task_id": "t4"
@@ -42447,7 +42448,7 @@
             "finding_id": "f1-t5-2-floor",
             "kind": "definition",
             "rank": null,
-            "statement": "The formula lineage of `gf_reserve_held` combines `max`, `gf_reserve_dcf@reserving`, `gf_reserve_floor@reserving` [[C:ps_bb5714839d2f]].",
+            "statement": "The formula for the general fund reserve held combines general fund reserve before floors (reserving), general fund reserve floor (reserving) [[C:ps_bb5714839d2f]].",
             "task_id": "t5"
           },
           "task_id": "t5"
@@ -44514,7 +44515,7 @@
               "f1-t4-1-floor",
               "f1-t4-2"
             ],
-            "markdown": "**Interpretation.** Interest-rate shocks, as chosen. The comparison uses equal and opposite shocks for every product with the runs it needs. The measures are the market-consistent and best-estimate liabilities and the reserving-basis reserve; official interest capital keeps only the worse shock by construction and is read separately.\n\n### Evidence\n\nOn equal and opposite interest shocks in the ladder, the UL MCEV best-estimate liability, market-consistent basis moves by {{E:ev_d18e44c35c16|money}} for the downward shock and by {{E:ev_4c3ff70e6fd2|money}} for the upward shock; the asymmetry ratio is {{E:ev_454acabbc046|ratio}}, so it is less sensitive to the downward shock [[C:ps_bb5714839d2f]].\n\nIts convexity is {{E:ev_cb4c567480c0|ratio}} and its effective duration {{E:ev_eece21f0b568|number}} [[C:ps_bb5714839d2f]].\n\nThe slope of the ladder changes most at a shock of {{E:ev_2773f3e07cfd|pct}}, where a floor or guarantee starts or stops binding [[C:ps_bb5714839d2f]].\n\n### Mechanisms\n\nOfficial interest capital, {{E:ev_3fdbd3080fc4|money}}, keeps only the worse shock by construction: each policy's stressed revaluation is floored so it is never negative and the larger of the up and down results is kept, so the direction of the shock is lost [[C:ps_ab715c3a32a0]].\n\nFloors, guarantees and dynamic lapse bounds make the response to a shock depend on its direction [[C:ps_bb5714839d2f]].\n\nThe formula lineage of `gf_reserve_held` combines `max`, `gf_reserve_dcf@reserving`, `gf_reserve_floor@reserving` [[C:ps_bb5714839d2f]].\n\nThe general-fund floors hold back {{E:ev_3b56b66f7598|money}} under the downward shock and {{E:ev_00074a886da2|money}} under the upward shock; a policy held at a floor does not respond to the shock [[C:ps_bb5714839d2f]].\n\nSwitching the days-based floor off leaves the asymmetry ratio within parity tolerance of the original, so the days-based floor parameter does not drive the asymmetry at the tested shocks [[C:ps_bb5714839d2f]].\n"
+            "markdown": "**Interpretation.** Interest-rate shocks, as chosen. The comparison uses equal and opposite shocks for every product with the runs it needs. The measures are the market-consistent and best-estimate liabilities and the reserving-basis reserve; official interest capital keeps only the worse shock by construction and is read separately.\n\n### Evidence\n\nOn equal and opposite interest shocks in the ladder, the UL MCEV best-estimate liability, market-consistent basis moves by {{E:ev_d18e44c35c16|money}} for the downward shock and by {{E:ev_4c3ff70e6fd2|money}} for the upward shock; the asymmetry ratio is {{E:ev_454acabbc046|ratio}}, so it is less sensitive to the downward shock [[C:ps_bb5714839d2f]].\n\nIts convexity is {{E:ev_cb4c567480c0|ratio}} and its effective duration {{E:ev_eece21f0b568|number}} [[C:ps_bb5714839d2f]].\n\nThe slope of the ladder changes most at a shock of {{E:ev_2773f3e07cfd|pct}}, where a floor or guarantee starts or stops binding [[C:ps_bb5714839d2f]].\n\n### Mechanisms\n\nOfficial interest capital, {{E:ev_3fdbd3080fc4|money}}, keeps only the worse shock by construction: each policy's stressed revaluation is floored so it is never negative and the larger of the up and down results is kept, so the direction of the shock is lost [[C:ps_ab715c3a32a0]].\n\nFloors, guarantees and dynamic lapse bounds make the response to a shock depend on its direction [[C:ps_bb5714839d2f]].\n\nThe formula for the general fund reserve held combines general fund reserve before floors (reserving), general fund reserve floor (reserving) [[C:ps_bb5714839d2f]].\n\nThe general-fund floors hold back {{E:ev_3b56b66f7598|money}} under the downward shock and {{E:ev_00074a886da2|money}} under the upward shock; a policy held at a floor does not respond to the shock [[C:ps_bb5714839d2f]].\n\nSwitching the days-based floor off leaves the asymmetry ratio within parity tolerance of the original, so the days-based floor parameter does not drive the asymmetry at the tested shocks [[C:ps_bb5714839d2f]].\n"
           }
         }
       },
@@ -45786,7 +45787,7 @@
             "finding_id": "f1-t5-2-floor",
             "kind": "definition",
             "rank": null,
-            "statement": "The formula lineage of `gf_reserve_held` combines `max`, `gf_reserve_dcf@reserving`, `gf_reserve_floor@reserving` [[C:ps_bb5714839d2f]].",
+            "statement": "The formula for the general fund reserve held combines general fund reserve before floors (reserving), general fund reserve floor (reserving) [[C:ps_bb5714839d2f]].",
             "task_id": "t5"
           },
           "task_id": "t5"

@@ -125,13 +125,13 @@ def test_public_independent_small_book(tmp_path):
                 end += lives[basis][i]
             row.update(
                 {
-                    f"decrements_deaths_{basis}": deaths,
-                    f"decrements_lapses_{basis}": lapses,
-                    f"decrements_lives_so_end_{basis}": end,
+                    f"DECREMENTS_DEATHS_{basis}".upper(): deaths,
+                    f"DECREMENTS_LAPSES_{basis}".upper(): lapses,
+                    f"DECREMENTS_LIVES_SO_END_{basis}".upper(): end,
                     (
-                        "cashflows_be_premiums_BE"
+                        "CASHFLOWS_BE_PREMIUMS_BE"
                         if basis == "BE"
-                        else "cashflows_premiums_reserving"
+                        else "CASHFLOWS_PREMIUMS_RESERVING"
                     ): premiums,
                 }
             )
@@ -149,7 +149,7 @@ def test_public_independent_small_book(tmp_path):
         c: "identifier"
         if c == "Projection_Step"
         else "decrement"
-        if c.startswith("decrements")
+        if c.startswith("DECREMENTS")
         else "value"
         for c in rows[0]
     }
@@ -160,8 +160,8 @@ def test_public_independent_small_book(tmp_path):
                 "policies": 4,
                 "months": 372,
                 "checked_cells": 372 * 8,
-                "premium_BE": sum(row["cashflows_be_premiums_BE"] for row in rows),
-                "deaths_BE": sum(row["decrements_deaths_BE"] for row in rows),
+                "premium_BE": sum(row["CASHFLOWS_BE_PREMIUMS_BE"] for row in rows),
+                "deaths_BE": sum(row["DECREMENTS_DEATHS_BE"] for row in rows),
             },
             indent=2,
         )

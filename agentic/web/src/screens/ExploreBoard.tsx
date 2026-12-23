@@ -4,10 +4,11 @@ import type { AnswerRecord, EvidenceItem, ExplorerPair, Ladder, MovementBridge, 
 import {
   AnswerDirectionalChart, BasesChart, BasisGrid, Figure, LadderChart, MovementCharts, ShockTable, Tornado, type ChartContext,
 } from "@/components/ExplorerCharts";
-import { Button, Chip, Empty, ErrorMessage, Field, Panel, Select, Table, Waiting } from "@/components/ui";
+import { Button, Empty, ErrorMessage, Field, Panel, Select, Status, Table, Waiting } from "@/components/ui";
 import { readWaterfall } from "@/components/Waterfall";
 import { fields, releasedBridge } from "@/lib/explorer";
 import { productName, titleCase } from "@/lib/format";
+import { figureName, purposeName } from "@/lib/names";
 import type { FigureSelection } from "./ExploreChat";
 
 export const views = ["Bases", "Sensitivities", "Movement", "Compare answers"] as const;
@@ -16,7 +17,7 @@ export type Pin = { record: AnswerRecord; figures: FigureSelection[]; chart: boo
 
 function Missing({ name, recorded }: { name: string; recorded: boolean }) {
   return <Panel className="explorer-chart"><Empty title={recorded ? "No recorded view" : `No ${name.toLowerCase()} evidence`}>
-    {recorded ? "This selection has no explorer fixture." : "Select a scope with matching completed runs."}
+    {recorded ? "The sample has no recording of this selection. Choose other valuations." : "Choose a product and valuations that have completed runs."}
   </Empty></Panel>;
 }
 
@@ -38,11 +39,11 @@ function CrossBasis({ evidence, ctx, record }: { evidence: EvidenceItem[]; ctx: 
       <Button tone="ghost" onClick={() => ctx.ask({ id: first.evidence_id, item: first, ...scope })}>Ask about this</Button>
     </div>
     <Table label="Cross-basis bridge from the answer">
-      <thead><tr><th scope="col">Bridge line</th><th scope="col">IFRS 17</th><th scope="col">Solvency II</th></tr></thead>
+      <thead><tr><th scope="col">Bridge line</th><th scope="col" className="num">IFRS 17</th><th scope="col" className="num">Solvency II</th></tr></thead>
       <tbody>{[...lines].map(([name, line]) => <tr key={name}>
         <th scope="row">{titleCase(name)}</th>
-        <td><Figure item={line.get("ifrs")} ctx={ctx} scope={{ ...scope, basis: "IFRS 17" }} /></td>
-        <td><Figure item={line.get("sii")} ctx={ctx} scope={{ ...scope, basis: "Solvency II" }} /></td>
+        <td className="num"><Figure item={line.get("ifrs")} ctx={ctx} scope={{ ...scope, basis: "IFRS 17" }} /></td>
+        <td className="num"><Figure item={line.get("sii")} ctx={ctx} scope={{ ...scope, basis: "Solvency II" }} /></td>
       </tr>)}</tbody>
     </Table>
   </Panel>;
@@ -56,7 +57,7 @@ function Bases({ scope, ctx, thread }: { scope?: ExplorerPair; ctx: ChartContext
     role.startsWith(`${ctx.product}:`) && typeof id === "string" ? [id] : []));
   const matchingBridge = bridge.some((item) => item.provenance.run_ids.some((id) => productRuns.has(id)));
   return <div className="stack">
-    {scope && query.isPending && <Waiting>Loading basis balances…</Waiting>}
+    {scope && query.isPending && !query.error && <Waiting>Loading basis balances…</Waiting>}
     <ErrorMessage error={query.error} />
     {scope && query.data && <div className="explorer-bases">
       <BasesChart ctx={ctx} rows={query.data.rows} />
@@ -80,8 +81,8 @@ function AnswerSensitivity({ thread, ctx }: { thread?: ThreadView; ctx: ChartCon
     <p className="muted">From the answer · {productName(ctx.product)}</p>
     <AnswerDirectionalChart evidence={evidence} ctx={ctx} scope={scope} />
     <Table label="Sensitivity evidence from the answer"><tbody>
-      {evidence.map((item) => <tr key={item.evidence_id}><th scope="row" className="wrap-cell">{item.label}</th>
-        <td><Figure item={item} ctx={ctx} scope={scope} /></td></tr>)}
+      {evidence.map((item) => <tr key={item.evidence_id}><th scope="row" className="wrap-cell">{figureName(item.label)}</th>
+        <td className="num"><Figure item={item} ctx={ctx} scope={scope} /></td></tr>)}
     </tbody></Table>
   </Panel>;
 }
@@ -95,13 +96,13 @@ function Sensitivities({ ctx, thread }: { ctx: ChartContext; thread?: ThreadView
   const selected: Ladder | undefined = ladders.find((ladder) => ladder.id === selection) ??
     sized[0] ?? ladders[0];
   return <div className="stack">
-    {ctx.product && query.isPending && <Waiting>Loading shock and scenario evidence…</Waiting>}
+    {ctx.product && query.isPending && !query.error && <Waiting>Loading shock and scenario evidence…</Waiting>}
     <ErrorMessage error={query.error} />
     {query.data === null && <Missing name="Sensitivities" recorded />}
     {query.data && !ladders.length && <Missing name="Sensitivity" recorded={false} />}
     {selected && <Panel className="explorer-chart">
       <Field label="Shock ladder or scenario"><Select value={selected.id} onChange={(event) => setSelection(event.target.value)}>
-        {ladders.map((ladder) => <option key={ladder.id} value={ladder.id}>{titleCase(ladder.risk)} · {ladder.label}</option>)}
+        {ladders.map((ladder) => <option key={ladder.id} value={ladder.id}>{titleCase(ladder.risk)} · {purposeName(ladder.label)}</option>)}
       </Select></Field>
       <LadderMeasures key={selected.id} ladder={selected} ctx={ctx} />
       <ShockTable ladder={selected} ctx={ctx} />
@@ -157,7 +158,7 @@ function Movement({ scope, thread, ctx }: { scope?: ExplorerPair; thread?: Threa
   const bridges = query.data?.bridges ?? [];
   return <div className="stack">
     {!scope && <Empty title="Select two valuations">Choose the opening and closing valuations for one product.</Empty>}
-    {scope && query.isPending && <Waiting>Loading analysis of change…</Waiting>}
+    {scope && query.isPending && !query.error && <Waiting>Loading analysis of change…</Waiting>}
     <ErrorMessage error={query.error} />
     {query.data === null && (fallback
       ? <p className="muted">No recorded view for the selected pair. Showing the answer’s analysis of change.</p>
@@ -188,15 +189,15 @@ function ComparedAnswer({ record, pin, ctx }: { record: AnswerRecord; pin?: Pin;
   const directional = pin?.chart && chartEvidence.some((item) => item.provenance.function?.endsWith("sensitivity.directional"));
   return <Panel className="explorer-chart explorer-compared">
     <h3>{record.question}</h3>
-    <div className="line">{record.verdict && <Chip>{titleCase(record.verdict)}</Chip>}
+    <div className="line">{record.verdict && <Status value={record.verdict} />}
       <span className="muted">{pin ? "Pinned results" : "Answer figures"}</span></div>
-    {query.isPending && <Waiting>Loading answer evidence…</Waiting>}
+    {query.isPending && !query.error && <Waiting>Loading answer evidence…</Waiting>}
     <ErrorMessage error={query.error} />
     {chart && <MovementCharts bridges={[chart]} ctx={ctx} scope={{ record, thread: record.thread_id }} />}
     {crossBasis && <CrossBasis evidence={chartEvidence} record={record} ctx={ctx} />}
     {directional && <AnswerDirectionalChart evidence={chartEvidence} ctx={ctx} scope={{ record, thread: record.thread_id }} />}
     <div className="explorer-compared-figures">
-      {evidence.map((item) => <div key={item.evidence_id}><strong>{item.label}</strong>
+      {evidence.map((item) => <div key={item.evidence_id}><strong>{figureName(item.label)}</strong>
         <Figure item={item} ctx={ctx} scope={{ record, thread: record.thread_id }} /></div>)}
     </div>
     {query.data?.length === 0 && !chart && !crossBasis && !directional && <Empty title="No figures in this answer" />}
@@ -214,7 +215,7 @@ function CompareAnswers({ answers, pins, selected, ctx, remove }: {
     pins[0]?.record ?? choices.find((record) => record.answer_id === selected) ?? choices[0];
   const right = choices.find((record) => record.answer_id === rightPick && record.answer_id !== left?.answer_id) ??
     choices.find((record) => record.answer_id !== left?.answer_id);
-  if (!choices.length) return <Empty title="No answers to compare" />;
+  if (!choices.length) return <Empty title="No answers to compare">Answered threads appear here.</Empty>;
   return <div className="explorer-compare">
     {([{ label: "First answer", record: left, change: setLeft, other: right },
       { label: "Second answer", record: right, change: setRight, other: left }]).map(({ label, record, change, other }) => {

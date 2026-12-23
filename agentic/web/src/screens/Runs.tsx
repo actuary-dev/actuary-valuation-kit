@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Database, Fingerprint, Search } from "lucide-react";
+import { ArrowLeftRight, ChartNoAxesCombined, Database, Fingerprint, LayoutGrid, Search } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { useApi, useApiQuery } from "@/api/provider";
@@ -6,26 +6,34 @@ import type { EvidenceItem, Measure, Run, RunFilters, RunType } from "@/api/type
 import { EvidenceDrawer } from "@/components/Evidence";
 import { WaterfallView, readWaterfall } from "@/components/Waterfall";
 import {
-  Button, Chip, DataBlock, Details, Empty, ErrorMessage, Field, Notice, PageTitle, Panel, Select,
-  Status, Table, Waiting, preserveFocus,
+  Button, Chip, Details, Empty, ErrorMessage, Field, FieldBlock, Notice, PageTitle, Panel, Select,
+  Status, Table, Waiting, Working, preserveFocus,
 } from "@/components/ui";
-import { formatValue, number, productName } from "@/lib/format";
+import { dateTime, formatValue, number, productName, titleCase, unitName } from "@/lib/format";
+import { measureName, useMeasureNames } from "@/lib/measures";
+import {
+  basisName, columnLabel, figureName, purposeName, runTypeName, shortRun, signName, tableName, tableValue, variableHint,
+} from "@/lib/names";
 import { href } from "@/route";
 
 const runTypes: RunType[] = ["Valuation", "Sensitivities", "StressCapital", "IFRS17", "TechnicalProvisions"];
 function runLabel(run: Run) {
-  return "purpose" in run ? run.purpose || run.run_id : `${run.products.join(", ")} · ${run.mode}`;
+  return "purpose" in run ? (run.purpose ? purposeName(run.purpose) : run.run_id) : `${run.products.map(productName).join(", ")} · ${run.mode}`;
 }
 type Selection = { id: string; item: EvidenceItem };
 
-// The live semantic layer names a measure in its description; recorded catalogues may carry a label.
-function measureName(item: Measure) { return item.label ?? item.description ?? item.key; }
+/** A column type in words. */
+const dtypeName = (dtype: string) => /float|decimal/i.test(dtype) ? "Number" : /int/i.test(dtype) ? "Whole number" :
+  /date/i.test(dtype) ? "Date" : /bool/i.test(dtype) ? "Yes or no" : /str|utf/i.test(dtype) ? "Text" : dtype;
 
 function Figure({ item, onSelect }: { item: EvidenceItem; onSelect: (selection: Selection) => void }) {
+  const text = tableValue(item);
   return <button type="button" className="evidence-chip" onClick={(event) => {
     preserveFocus(event.currentTarget); onSelect({ id: item.evidence_id, item });
-  }} aria-label={`${item.label}, ${formatValue(item)}, open evidence`}>{formatValue(item)}<Fingerprint size={13} /></button>;
+  }} aria-label={`${figureName(item.label)}, ${formatValue(item)}, open evidence`}>{text}<Fingerprint size={13} aria-hidden="true" /></button>;
 }
+
+const kindName = (kind: string) => kind === "saved_reference" ? "Saved reference" : "Engine run";
 
 function RunDetails({ id, run }: { id: string; run?: Run }) {
   const details = useApiQuery(["run", id], (api) => api.run(id));
@@ -33,6 +41,7 @@ function RunDetails({ id, run }: { id: string; run?: Run }) {
     table.name.toLowerCase() === "ifrs17_rollforward" ||
     table.columns.some((column) => column.measures?.includes("ifrs.csm_bridge")));
   const bridge = useApiQuery(["rollforward", id, "csm"], (api) => api.rollforward(id), { enabled: showCsm });
+  const measureNamed = useMeasureNames();
   const [columnQuery, setColumnQuery] = useState("");
   const needle = columnQuery.trim().toLowerCase();
   const view = details.data;
@@ -40,31 +49,32 @@ function RunDetails({ id, run }: { id: string; run?: Run }) {
     <div className="section-heading wrap"><div><div className="overline">Run detail</div><h2>{run ? runLabel(run) : id}</h2></div>
       {view && <Status value={view.status} />}</div>
     <ErrorMessage error={details.error} />
-    {details.isPending && <Waiting>Loading run details…</Waiting>}
+    {details.isPending && !details.error && <Waiting>Loading run details…</Waiting>}
     {view && <>
       <Details fields={[
-        ["Run ID", view.run_id], ["Kind", view.kind], ["Valuation date", view.valuation_date],
-        ["Products", view.products.map(productName).join(", ")], ["Run type", view.run_type],
+        ["Run ID", <code key="id">{view.run_id}</code>], ["Kind", kindName(view.kind)],
+        ["Valuation date", view.valuation_date && dateTime(view.valuation_date)],
+        ["Products", view.products.map(productName).join(", ")], ["Run type", runTypeName(view.run_type)],
         ["Engine build", run && "engine_build" in run ? run.engine_build : null],
         ["Assumption set", run && "assumption_set_id" in run ? run.assumption_set_id : null],
       ]} />
       {view.settings && Object.keys(view.settings).length > 0 && <details className="inset"><summary>Run settings</summary>
-        <DataBlock value={view.settings} /></details>}
+        <FieldBlock value={view.settings} /></details>}
       <div className="section-heading wrap"><h3>Output columns</h3><label className="search-box"><Search size={16} />
         <input aria-label="Filter columns" placeholder="Filter columns" value={columnQuery} onChange={(event) => setColumnQuery(event.target.value)} />
       </label></div>
       {view.tables.map((table) => {
-        const columns = table.columns.filter((column) => [column.name, column.dtype, column.unit, column.sign_convention,
+        const columns = table.columns.filter((column) => [column.name, columnLabel(column.name), column.dtype, column.unit, column.sign_convention,
           column.tolerance_class, ...(column.measures ?? [])].join(" ").toLowerCase().includes(needle));
         return <details key={table.name} className="inset" open>
-          <summary>{table.name} <span className="muted">· {number(table.rows)} rows</span></summary>
-          {columns.length ? <Table label={`${table.name} columns`}>
+          <summary><strong title={`File: ${table.name}`}>{tableName(table.name)}</strong> <span className="muted">· {number(table.rows)} rows</span></summary>
+          {columns.length ? <Table label={`${tableName(table.name)}, columns`}>
             <thead><tr><th scope="col">Column</th><th scope="col">Type</th><th scope="col">Tolerance</th>
               <th scope="col">Unit</th><th scope="col">Sign</th><th scope="col">Measures</th></tr></thead>
-            <tbody>{columns.map((column) => <tr key={column.name}><td><code>{column.name}</code></td>
-              <td>{column.dtype}</td><td>{column.tolerance_class}</td><td>{column.unit ?? "—"}</td>
-              <td>{column.sign_convention ?? "—"}</td><td className="wrap-cell">{column.measures?.length ? column.measures.map((measure) =>
-                <a key={measure} className="text-link measure-link" href={href("measures", measure)}>{measure}</a>) : "—"}</td></tr>)}</tbody>
+            <tbody>{columns.map((column) => <tr key={column.name}><td className="wrap-cell" title={variableHint(column.name)}>{columnLabel(column.name)}</td>
+              <td title={column.dtype}>{dtypeName(column.dtype)}</td><td>{titleCase(column.tolerance_class)}</td><td>{column.unit ? unitName(column.unit) : "–"}</td>
+              <td className="wrap-cell">{column.sign_convention ? signName(column.sign_convention) : "–"}</td><td className="wrap-cell">{column.measures?.length ? column.measures.map((measure) =>
+                <a key={measure} className="text-link measure-link" href={href("measures", measure)} title={variableHint(measure)}>{measureNamed(measure)}</a>) : "–"}</td></tr>)}</tbody>
           </Table> : <p className="muted">{needle ? "No matching columns." : "No column metadata supplied."}</p>}
           <details><summary>Output SHA-256</summary><code>{table.sha256}</code></details>
         </details>;
@@ -91,6 +101,7 @@ function CompareRuns({ runs }: { runs: Run[] }) {
   const measures = useApiQuery(["measures", product], (client) => client.measures(product), { enabled: Boolean(a && b) });
   const options = measures.data?.filter((entry) => entry.kind !== "bridge" &&
     (!entry.run_types || (runA && runB && entry.run_types.includes(runA.run_type) && entry.run_types.includes(runB.run_type)))) ?? [];
+  const names = new Map(measures.data?.map((item) => [item.key, measureName(item)]));
   const active = options.some(({ key }) => key === measure) ? measure : options[0]?.key ?? "";
   const comparison = useMutation({
     mutationFn: () => api.compare({ run_a: a, run_b: b, measures: [active],
@@ -101,13 +112,13 @@ function CompareRuns({ runs }: { runs: Run[] }) {
     if (canSend && a && b && active) comparison.mutate();
   }
   return <Panel className="padded stack">
-    <div className="section-heading"><h2>Compare two runs</h2><ArrowLeftRight size={20} /></div>
+    <h2>Compare two runs</h2>
     <form className="filters" onSubmit={submit}>
       {([["Run A", a, setA], ["Run B", b, setB]] as const).map(([label, value, update]) =>
         <Field key={label} label={label}><Select value={value} onChange={(event) => {
           update(event.target.value); comparison.reset();
         }}><option value="">Choose a run</option>
-          {runs.map((run) => <option key={run.run_id} value={run.run_id}>{runLabel(run)} · {run.run_id}</option>)}</Select></Field>)}
+          {runs.map((run) => <option key={run.run_id} value={run.run_id}>{runLabel(run)} · run {shortRun(run.run_id)}</option>)}</Select></Field>)}
       <Field label="Comparison measure"><Select value={active} disabled={!a || !b} onChange={(event) => {
         setMeasure(event.target.value); comparison.reset();
       }}><option value="">Choose a measure</option>
@@ -118,27 +129,30 @@ function CompareRuns({ runs }: { runs: Run[] }) {
       <Button tone="primary" type="submit" disabled={!canSend || !a || !b || !active || comparison.isPending}>Compare</Button>
     </form>
     <ErrorMessage error={comparison.error ?? measures.error} />
-    {comparison.isPending && <Waiting>Comparing runs…</Waiting>}
+    {comparison.isPending && <Working>Comparing runs…</Working>}
+    {!comparison.data && !comparison.isPending && !comparison.error && <Empty title="No comparison yet" icon={ArrowLeftRight}>
+      Choose two runs and a measure, then select Compare.</Empty>}
     {comparison.data && <>
       <div className="line"><Chip tone={comparison.data.comparable ? "positive" : "warning"}>
-        {comparison.data.comparable ? "Comparable" : "Comparability caveat"}</Chip>
-        <span className="muted">Delta B − A</span></div>
+        {comparison.data.comparable ? "Comparable" : "Compare with care"}</Chip>
+        <span className="muted">The difference is run B less run A.</span></div>
       {!!comparison.data.comparability_notes?.length && <Notice>
         <ul className="caveat-list">{comparison.data.comparability_notes.map((note) => <li key={note}>{note}</li>)}</ul>
       </Notice>}
       {comparison.data.rows.length > 0 ? <Table label="Run comparison">
         <thead><tr><th scope="col">Measure</th><th scope="col" className="num">Run A</th><th scope="col" className="num">Run B</th>
-          <th scope="col" className="num">Delta</th><th scope="col">Parity</th><th scope="col">Tolerance</th></tr></thead>
+          <th scope="col" className="num">Difference</th><th scope="col">Parity</th><th scope="col">Tolerance</th></tr></thead>
         <tbody>{comparison.data.rows.map((row, i) => <tr key={`${row.delta.evidence_id}-${i}`}>
-          <td>{row.measure}{Object.values(row.keys ?? {}).length ? ` · ${Object.values(row.keys ?? {}).join(", ")}` : ""}</td>
+          <td className="wrap-cell"><span title={variableHint(row.measure)}>{names.get(row.measure) ?? columnLabel(row.measure)}</span>
+            {Object.values(row.keys ?? {}).length ? ` · ${Object.values(row.keys ?? {}).join(", ")}` : ""}</td>
           <td className="num"><Figure item={row.a} onSelect={setSelected} /></td>
           <td className="num"><Figure item={row.b} onSelect={setSelected} /></td>
           <td className="num"><Figure item={row.delta} onSelect={setSelected} /></td>
           <td><Status value={row.parity.verdict} /></td>
-          <td><details><summary>{row.parity.tolerance_class}</summary><div>Allowed {row.parity.allowed}</div>
+          <td><details><summary>{titleCase(row.parity.tolerance_class)}</summary><div>Allowed {row.parity.allowed}</div>
             <div>Maximum absolute difference {row.parity.max_abs_diff}</div></details></td>
         </tr>)}</tbody>
-      </Table> : <Empty title="No comparison rows" />}
+      </Table> : <Empty title="Nothing to compare" icon={ArrowLeftRight}>These runs share no rows for this measure.</Empty>}
     </>}
     <EvidenceDrawer selected={selected} onClose={() => setSelected(null)} />
   </Panel>;
@@ -156,9 +170,9 @@ function AocRuns({ id }: { id?: string }) {
   return <Panel className="padded stack">
     <h2>Analysis of change</h2>
     <ErrorMessage error={answers.error} />
-    {answers.isPending && <Waiting />}
-    {answers.isSuccess && !current && <Empty title="No recorded AoC waterfall">
-      Released AoC answers with stored waterfall results appear here.
+    {answers.isPending && !answers.error && <Waiting>Loading answers…</Waiting>}
+    {answers.isSuccess && !current && <Empty title="No analysis of change yet" icon={ChartNoAxesCombined}>
+      Released answers that include an analysis of change appear here.
     </Empty>}
     {current && <>
       <Field label="Answer"><Select value={current.answer.answer_id} onChange={(event) => setSelected(event.target.value)}>
@@ -184,7 +198,7 @@ export function Runs({ id }: { id?: string }) {
     <div className="tabs standalone-tabs" aria-label="Run views">
       <button type="button" aria-pressed={tab === "catalogue"} onClick={() => setTab("catalogue")}><Database size={16} />Catalogue</button>
       <button type="button" aria-pressed={tab === "compare"} onClick={() => setTab("compare")}><ArrowLeftRight size={16} />Compare runs</button>
-      <button type="button" aria-pressed={tab === "aoc"} onClick={() => setTab("aoc")}>AoC waterfall</button>
+      <button type="button" aria-pressed={tab === "aoc"} onClick={() => setTab("aoc")}><ChartNoAxesCombined size={16} aria-hidden="true" />AoC waterfall</button>
     </div>
     {tab === "catalogue" && <>
       <Panel className="padded stack">
@@ -194,7 +208,7 @@ export function Runs({ id }: { id?: string }) {
               <option key={key} value={key}>{productName(key)}</option>)}
           </Select></Field>
           <Field label="Run type"><Select value={filters.run_type ?? ""} onChange={(event) => set("run_type", event.target.value as RunType)}>
-            <option value="">All run types</option>{runTypes.map((value) => <option key={value}>{value}</option>)}
+            <option value="">All run types</option>{runTypes.map((value) => <option key={value} value={value}>{runTypeName(value)}</option>)}
           </Select></Field>
           <Field label="Kind"><Select value={filters.kind ?? ""} onChange={(event) => set("kind", event.target.value as RunFilters["kind"])}>
             <option value="">All kinds</option><option value="engine_run">Engine run</option>
@@ -208,23 +222,23 @@ export function Runs({ id }: { id?: string }) {
             onChange={(event) => set("template_id", event.target.value)} /></Field>
         </div>
         <ErrorMessage error={runs.error ?? matrix.error} />
-        {runs.isPending && <Waiting />}
+        {runs.isPending && !runs.error && <Waiting>Loading runs…</Waiting>}
         {all.length > 0 ? <Table label="Run catalogue">
           <thead><tr><th scope="col">Run</th><th scope="col">Product</th><th scope="col">Run type</th><th scope="col">Valuation date</th><th scope="col">Kind</th></tr></thead>
           <tbody>{all.map((run) => <tr key={run.run_id}>
             <td className="wrap-cell"><a className="text-link" href={href("runs", run.run_id)}>{runLabel(run)}</a>
               <code className="run-id">{run.run_id}</code></td>
-            <td>{run.products.map(productName).join(", ")}</td><td>{run.run_type}</td>
-            <td>{"valuation_date" in run ? run.valuation_date : "—"}</td>
-            <td>{"kind" in run ? "Saved reference" : "Engine run"}</td>
+            <td>{run.products.map(productName).join(", ")}</td><td>{runTypeName(run.run_type)}</td>
+            <td>{"valuation_date" in run ? dateTime(run.valuation_date) : "–"}</td>
+            <td>{kindName("kind" in run ? run.kind : "engine_run")}</td>
           </tr>)}</tbody>
-        </Table> : runs.isSuccess && <Empty title="No matching runs" />}
+        </Table> : runs.isSuccess && <Empty title="No matching runs" icon={Database}>Change or clear a filter to see more runs.</Empty>}
       </Panel>
       {id && <RunDetails key={id} id={id} run={all.find((run) => run.run_id === id)} />}
     </>}
     {tab === "compare" && <>
       <ErrorMessage error={comparisonRuns.error} />
-      {comparisonRuns.isPending ? <Waiting /> : <CompareRuns runs={comparisonRuns.data ?? []} />}
+      {comparisonRuns.isPending ? !comparisonRuns.error && <Waiting>Loading runs…</Waiting> : <CompareRuns runs={comparisonRuns.data ?? []} />}
     </>}
     {tab === "aoc" && <AocRuns id={id} />}
   </div>;
@@ -242,12 +256,12 @@ function MeasureDetail({ item }: { item: Measure }) {
   const query = useApiQuery(["runMeasure", run, item.key, caseName], (api) => api.runMeasure(run, item.key, { case: caseName }),
     { enabled: Boolean(run) && item.kind !== "bridge" });
   return <Panel className="padded stack">
-    <div><div className="overline">Measure detail</div><h2>{measureName(item)}</h2><code>{item.key}</code></div>
+    <div><div className="overline">Measure detail</div><h2 title={variableHint(item.key)}>{measureName(item)}</h2></div>
     <Details fields={[
-      ["Unit", item.unit], ["Sign", item.sign], ["Basis", item.basis], ["Step", item.step],
-      ["Table", item.table], ["Column", item.column], ["Documentation", item.doc],
+      ["Unit", unitName(item.unit)], ["Sign", item.sign && signName(item.sign)], ["Basis", item.basis && basisName(item.basis)], ["Step", item.step],
+      ["Table", item.table && <span title={`File: ${item.table}`}>{tableName(item.table)}</span>], ["Column", item.column && <span title={variableHint(item.column)}>{columnLabel(item.column)}</span>], ["Documentation", item.doc],
     ]} />
-    {item.description && <p>{item.description}</p>}
+    {item.description && item.description !== measureName(item) && <p>{item.description}</p>}
     {item.kind === "bridge" ? <p>Open an IFRS 17 run in the <a className="text-link" href={href("runs")}>runs catalogue</a> to view the CSM roll-forward.</p> :
       <div className="filters"><Field label="Run to inspect"><Select value={run} onChange={(event) => { setRun(event.target.value); setCase("Base"); }}>
         <option value="">Choose a run</option>{compatible.map((entry) => <option key={entry.run_id} value={entry.run_id}>{runLabel(entry)}</option>)}
@@ -257,7 +271,7 @@ function MeasureDetail({ item }: { item: Measure }) {
     <ErrorMessage error={query.error ?? runs.error} />
     {query.isFetching && <Waiting>Loading measure…</Waiting>}
     {query.isSuccess && (query.data.length ? <ul className="measure-values">{query.data.map((entry) =>
-      <li key={entry.evidence_id}><span>{entry.label}</span><Figure item={entry} onSelect={setSelected} /></li>)}</ul> : <Empty title="No measure values returned" />)}
+      <li key={entry.evidence_id}><span>{figureName(entry.label)}</span><Figure item={entry} onSelect={setSelected} /></li>)}</ul> : <Empty title="No measure values returned" />)}
     <EvidenceDrawer selected={selected} onClose={() => setSelected(null)} />
   </Panel>;
 }
@@ -280,15 +294,16 @@ export function Measures({ id }: { id?: string }) {
         </Select></Field>
       </div>
       <ErrorMessage error={measures.error ?? matrix.error} />
-      {measures.isPending && <Waiting />}
+      {measures.isPending && !measures.error && <Waiting>Loading measures…</Waiting>}
       {visible.length > 0 ? <Table label="Measure catalogue">
-        <thead><tr><th scope="col">Measure</th><th scope="col">Column</th><th scope="col">Unit</th><th scope="col">Sign</th><th scope="col">Step</th></tr></thead>
+        <thead><tr><th scope="col">Measure</th>{!product && <th scope="col">Product</th>}<th scope="col">Column</th><th scope="col">Unit</th><th scope="col">Sign</th><th scope="col">Step</th></tr></thead>
         <tbody>{visible.map((item, i) => <tr key={`${item.key}-${item.product ?? i}`}>
-          <td className="wrap-cell"><a className="text-link" href={href("measures", item.key)}>{measureName(item)}</a>
-            <code className="run-id">{item.key}</code></td>
-          <td>{item.column ?? "—"}</td><td>{item.unit}</td><td>{item.sign}</td><td>{item.step ?? "—"}</td>
+          <td className="wrap-cell"><a className="text-link" href={href("measures", item.key)} title={variableHint(item.key)}>{measureName(item)}</a></td>
+          {!product && <td>{item.product ? productName(item.product) : "Any"}</td>}
+          <td className="wrap-cell">{item.column ? <span title={variableHint(item.column)}>{columnLabel(item.column)}</span> : "–"}</td><td>{unitName(item.unit)}</td>
+          <td className="wrap-cell" title={item.sign}>{item.sign ? signName(item.sign) : "–"}</td><td>{item.step == null ? "–" : titleCase(String(item.step))}</td>
         </tr>)}</tbody>
-      </Table> : measures.isSuccess && <Empty title="No matching measures" />}
+      </Table> : measures.isSuccess && <Empty title="No matching measures" icon={LayoutGrid}>Try fewer words, or choose all products.</Empty>}
     </Panel>
     {selected && <MeasureDetail key={selected.key} item={selected} />}
   </div>;

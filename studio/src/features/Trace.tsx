@@ -2,7 +2,8 @@ import { ArrowLeft, Copy } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useTrace, type Trace, type TraceTarget } from "@/api/traces";
 import { Button, Dialog, Field, Input, Notice, Spinner } from "@/components/ui";
-import { cn, columnLabel, fmtNumber } from "@/lib/format";
+import { cn, fmtNumber } from "@/lib/format";
+import { columnLabel, inCurrency, productLabel, prose, readable, tableLabel, variableHint } from "@/lib/labels";
 
 /** An amount that opens where it comes from. `paths` is the number of economic paths behind it. */
 export function TraceButton({ target, title, children }: { target: TraceTarget & { paths?: number }; title?: string; children: ReactNode }) {
@@ -12,11 +13,11 @@ export function TraceButton({ target, title, children }: { target: TraceTarget &
     <>
       <button
         type="button"
-        title={title}
+        title={title ?? variableHint(target.measure)}
         aria-haspopup="dialog"
         aria-label={`Trace ${columnLabel(target.measure)}`}
         onClick={() => setOpen(true)}
-        className="rounded-lg text-left hover:bg-surface-2"
+        className="flex min-w-0 rounded-xl text-left *:w-full hover:bg-surface-2"
       >
         {children}
       </button>
@@ -39,7 +40,7 @@ function TraceDialog({ first, paths, onClose }: { first: TraceTarget; paths: num
       wide
       onOpenChange={(open) => !open && onClose()}
       title={columnLabel(current.measure)}
-      description={`${current.product} · ${current.case} · projection step ${current.step}${path ? ` · path ${path}` : ""}`}
+      description={`${productLabel(current.product)} · ${current.case} · projection step ${current.step}${path ? ` · path ${path}` : ""}`}
     >
       <div className="flex flex-col gap-5">
         {trail.length > 1 && (
@@ -66,17 +67,20 @@ function TraceDialog({ first, paths, onClose }: { first: TraceTarget; paths: num
 }
 
 function Body({ trace, follow }: { trace: Trace; follow: (measure: string, step: number) => void }) {
-  const units = [trace.dictionary.units, trace.currency].filter(Boolean).join(", ");
+  const units = inCurrency(String(trace.dictionary.units ?? ""), trace.currency);
   return (
     <>
       <section aria-label="Amount">
         <div className="type-title tabular-nums">{amount(trace.amount)}</div>
-        <p className="type-small text-text-2">{[units, `from ${trace.file}`].filter(Boolean).join(" · ")}</p>
+        <p className="type-small text-text-2">{[units && `In ${units}`, `from ${trace.file}`].filter(Boolean).join(", ")}</p>
       </section>
       {trace.expression && (
         <Part title="Formula">
-          {trace.description && <p>{trace.description}</p>}
-          <code className="type-small block overflow-x-auto rounded-md bg-surface-2 p-2">{trace.formula} = {trace.expression}</code>
+          {trace.description && <p>{prose(trace.description)}</p>}
+          <details>
+            <summary className="type-small cursor-pointer text-text-2">Formula as written in the code</summary>
+            <code className="type-small mt-2 block overflow-x-auto rounded-md bg-surface-2 p-2">{trace.formula} = {trace.expression}</code>
+          </details>
         </Part>
       )}
       {trace.terms.length > 0 && (
@@ -87,6 +91,7 @@ function Body({ trace, follow }: { trace: Trace; follow: (measure: string, step:
               ...trace.terms.map((term): Row => ({
                 key: term.output,
                 label: <>{term.sign < 0 ? "less " : "plus "}<Follow onClick={() => follow(term.output, trace.step)}>{columnLabel(term.output)}</Follow></>,
+                title: variableHint(term.output),
                 values: [amount(term.amount)],
               })),
               { key: "sum", label: "Sum", values: [amount(trace.terms_sum)], strong: true },
@@ -101,8 +106,8 @@ function Body({ trace, follow }: { trace: Trace; follow: (measure: string, step:
             heads={["Column", "Step", "Amount"]}
             rows={trace.components.map((part) => ({
               key: `${part.name} ${part.step}`,
-              title: part.description,
-              label: part.output ? <Follow onClick={() => follow(part.output!, part.step)}>{columnLabel(part.output)}</Follow> : part.name,
+              title: [prose(part.description), variableHint(part.output ?? part.name)].filter(Boolean).join("\n"),
+              label: part.output ? <Follow onClick={() => follow(part.output!, part.step)}>{columnLabel(part.output)}</Follow> : readable(part.name),
               values: [String(part.step), part.output ? amount(part.amount) : "not written out"],
             }))}
           />
@@ -112,7 +117,7 @@ function Body({ trace, follow }: { trace: Trace; follow: (measure: string, step:
       {trace.tables.length > 0 && (
         <Part title="Tables it looks up" note="Contents as the run read them (SHA-256).">
           <Rows heads={["Table", "File", "Content"]} rows={trace.tables.map((table) => ({
-            key: table.name, label: table.name, values: [table.file, <span key="sha" title={table.sha256}>{table.sha256.slice(0, 12)}…</span>],
+            key: table.name, label: tableLabel(table.name), title: variableHint(table.name), values: [table.file, <span key="sha" title={table.sha256}>{table.sha256.slice(0, 12)}…</span>],
           }))} />
         </Part>
       )}

@@ -9,6 +9,9 @@ const client = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
 });
 
+// Opening the printed link in a tab that already shows the studio changes only the part after #.
+window.addEventListener("hashchange", () => void unlock());
+
 void unlock().then(() =>
   createRoot(document.getElementById("root")!).render(
     <StrictMode>

@@ -67,7 +67,7 @@ def base_path(store: Store, setup: Setup) -> Path:
     folder = workspace.path().resolve()
     path = (folder / setup.run_file).resolve()
     if folder not in path.parents or not path.is_file():
-        raise ComposeError(f"{setup.run_file} is not a run file of workspace {workspace.name}")
+        raise ComposeError(f"{setup.run_file} is not a run file of {workspace.name}.")
     return path
 
 
@@ -305,9 +305,9 @@ def internal_settings(settings: dict[str, Any]) -> dict[str, Any]:
     for key, value in settings.items():
         name = RunFileContent.name_of(key)
         if name in result and result[name] != value:
-            raise ComposeError(f"{key} and {name} are one setting with two values; give it once")
+            raise ComposeError(f"{key} and {name} are the same setting. Give it once.")
         if name in MANAGED:
-            raise ComposeError(f"{key} is managed by the studio")
+            raise ComposeError(f"The studio sets {key} itself. Leave it out.")
         result[name] = value
     return result
 
@@ -368,7 +368,7 @@ def compose(
 
     def location_of(name: str) -> Any:
         if name not in locations:
-            raise ComposeError(f"{name} is not an input of {setup.run_file}")
+            raise ComposeError(f"{setup.run_file} has no input named {name}.")
         return locations[name]
 
     def install(name: str, frame: pl.DataFrame) -> None:
@@ -436,7 +436,7 @@ def compose(
     if setup.policies is not None:
         wanted = [str(policy) for policy in setup.policies]
         if not wanted:
-            raise ComposeError("choose at least one policy, or run the whole book")
+            raise ComposeError("Choose at least one policy, or value the whole book.")
         subset = 0
         missing = set(wanted)
         for info in description.inputs:
@@ -462,7 +462,7 @@ def compose(
                 }
             )
         if subset == 0:
-            raise ComposeError("none of the selected policies is in the run's policy data")
+            raise ComposeError("None of the selected policies is in the policy data of the run.")
         if missing:
             absent = [policy for policy in dict.fromkeys(wanted) if policy in missing]
             named = ", ".join(absent[:NAMED])

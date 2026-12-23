@@ -61,7 +61,7 @@ def test_two_groups_on_a_common_book(book):
         ("TERM", "onerous"),
         ("All", "Total"),
     ]
-    wide = provisions.pivot("Item", index=["Product", "Group"], values="Amount")
+    wide = provisions.pivot("Item", index=["Product", "Group"], values="AMOUNT")
     # Separate rows for each item; provisions are the best estimate plus the margin.
     np.testing.assert_allclose(
         wide["technical_provisions"], wide["gross_best_estimate"] + wide["risk_margin"]
@@ -83,7 +83,7 @@ def test_two_groups_on_a_common_book(book):
     capital = out["technical_provisions_capital"]
     assert (capital["Capital_Source"] == "projected").all()
     for name in ("other", "onerous"):
-        total_capital = capital.filter(pl.col("Group") == name)["total"].to_numpy()
+        total_capital = capital.filter(pl.col("Group") == name)["TOTAL"].to_numpy()
         v = np.cumprod(1 / (1 + rates[1:]))
         expected = 0.06 / 12 * float(np.sum(total_capital[1:] * v))
         margin = groups.filter(pl.col("Group") == name)["risk_margin"][0]
@@ -92,8 +92,8 @@ def test_two_groups_on_a_common_book(book):
     # Pooling the groups' capital before diversifying lowers the margin.
     diversification = out["technical_provisions_diversification"]
     row = diversification.filter(pl.col("Group") == "Total").row(0, named=True)
-    assert row["pooled_risk_margin"] < row["standalone_risk_margin"]
-    assert row["standalone_risk_margin"] == pytest.approx(total["risk_margin"][0], rel=1e-12)
+    assert row["POOLED_RISK_MARGIN"] < row["STANDALONE_RISK_MARGIN"]
+    assert row["STANDALONE_RISK_MARGIN"] == pytest.approx(total["risk_margin"][0], rel=1e-12)
     record = json.loads((book / "output/tp/run_record.json").read_text())
     assert record["measurements"][0]["basis_version"] == "illustrative-2026.1"
     assert record["timings"]["count_projections"] > 0
@@ -107,10 +107,10 @@ def test_pooled_capital_and_margin_are_the_stress_capital_run(book):
     )
     projected = pooled["technical_provisions_capital"].filter(pl.col("Group") == "Pooled")
     for ours, theirs in (
-        ("total", "total_capital"),
-        ("capital_mortality", "capital_mortality"),
-        ("capital_lapse", "capital_lapse"),
-        ("risk_margin", "pv_cost_of_capital"),
+        ("TOTAL", "TOTAL_CAPITAL"),
+        ("CAPITAL_MORTALITY", "CAPITAL_MORTALITY"),
+        ("CAPITAL_LAPSE", "CAPITAL_LAPSE"),
+        ("RISK_MARGIN", "PV_COST_OF_CAPITAL"),
     ):
         np.testing.assert_allclose(
             projected[ours].to_numpy(), stress[theirs].to_numpy(), rtol=1e-9, atol=1e-6
@@ -118,11 +118,11 @@ def test_pooled_capital_and_margin_are_the_stress_capital_run(book):
     wide = (
         pooled["technical_provisions"]
         .filter(pl.col("Item") == "risk_margin")
-        .select("Group", "Amount")
+        .select("Group", "AMOUNT")
     )
-    margins = dict(zip(wide["Group"], wide["Amount"], strict=True))
+    margins = dict(zip(wide["Group"], wide["AMOUNT"], strict=True))
     # Pooled margins are allocated to groups and add up to the pooled total.
-    assert margins["Total"] == pytest.approx(stress["pv_cost_of_capital"][0], rel=1e-12)
+    assert margins["Total"] == pytest.approx(stress["PV_COST_OF_CAPITAL"][0], rel=1e-12)
     assert margins["other"] + margins["onerous"] == pytest.approx(margins["Total"], rel=1e-12)
 
 
@@ -136,10 +136,10 @@ def test_best_estimate_is_the_ifrs17_current_rate_bel_of_the_same_book(book):
     ifrs = run(path)
     policy = pl.read_csv(next(p for p in ifrs.files if p.name == "TERM_IFRS17_policy_output.csv"))
     total = provisions.filter(pl.col("Group") == "Total")
-    amounts = dict(zip(total["Item"], total["Amount"], strict=True))
-    assert amounts["gross_best_estimate"] == pytest.approx(policy["bel_current"].sum(), rel=1e-10)
+    amounts = dict(zip(total["Item"], total["AMOUNT"], strict=True))
+    assert amounts["gross_best_estimate"] == pytest.approx(policy["BEL_CURRENT"].sum(), rel=1e-10)
     assert amounts["reinsurance_recoverables"] == pytest.approx(
-        -policy["ri_bel_current"].sum(), rel=1e-10, abs=1e-6
+        -policy["RI_BEL_CURRENT"].sum(), rel=1e-10, abs=1e-6
     )
 
 

@@ -18,9 +18,9 @@ from avk.runtime.errors import OutputError
 
 from .conftest import settings
 
-PREMIUM = "cashflows_be_premiums_BE"
-BEL = "MCEV_bel_BE"
-RESERVE_PP = "cashflows_gross_reserve_pp_reserving"
+PREMIUM = "CASHFLOWS_BE_PREMIUMS_BE"
+BEL = "MCEV_BEL_BE"
+RESERVE_PP = "CASHFLOWS_GROSS_RESERVE_PP_RESERVING"
 IN_FORCE = "Continuing policies: in force against expected exits"
 CHANGED = "Continuing policies: changed contract data"
 RESTARTED = "Continuing policies: restarted at the closing date"
@@ -259,8 +259,8 @@ def test_a_reserving_measure_uses_the_reserving_lives(tmp_path):
     opening, closing = two_dates(tmp_path, 12)
     for run_file in (opening, closing):
         _without_inflation(run_file)
-    value = "cashflows_discounted_net_cf_reserving"
-    lives = "decrements_lives_so_begin_reserving"
+    value = "CASHFLOWS_DISCOUNTED_NET_CF_RESERVING"
+    lives = "DECREMENTS_LIVES_SO_BEGIN_RESERVING"
     result = explain_movement(
         opening, closing, measures=[value, lives, BEL], output=tmp_path / "out"
     )
@@ -576,7 +576,7 @@ def test_undefined_policy_values_are_reported(tmp_path):
     book = generate(tmp_path, "TERM", 6, 209)
     value = pl.when(pl.col("parameter") == "Inflation").then(-1.0).otherwise(pl.col("value"))
     edit(book.parent / "basis" / "product_parameters.csv", value.alias("value"))
-    measure = "MCEV_ifrs_bel_BE"
+    measure = "MCEV_IFRS_BEL_BE"
     result = explain_movement(book, book, measures=[measure], output=tmp_path / "out")
     record = json.loads((tmp_path / "out" / "movement.json").read_text(encoding="utf-8"))
     for side in ("opening run", "closing run"):

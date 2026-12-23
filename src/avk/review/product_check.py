@@ -19,6 +19,7 @@ from avk.conformance.checks import (
     PASSED,
     SCHEMA,
 )
+from avk.outputs.labels import product_label
 from avk.review.findings import BLOCKER, INFO, REVIEW, Finding
 from avk.review.finished import FinishedRun
 from avk.runtime.errors import InputError
@@ -78,19 +79,22 @@ def product_check_findings(run: FinishedRun, record: Mapping[str, Any]) -> list[
     checked = {item["product"]: item for item in record["products"]}
     for code, item in checked.items():
         if code not in run.codes:
+            valued = ", ".join(map(product_label, run.codes))
             raise InputError(
-                f"The product check covers {code}; the run values {', '.join(run.codes)}."
+                f"The product check covers {product_label(code)}; the run values {valued}."
             )
         if item["kernel"] != kernels.get(code):
             raise InputError(
-                f"The product check used other formulas for {code} than this run, so it says "
-                "nothing about it. Run `avk check-product` on the run file of this run."
+                f"The product check used other formulas for {product_label(code)} than this "
+                "run, so it says nothing about it. "
+                "Run `avk check-product` on the run file of this run."
             )
     found = [
         Finding(
             "product check failed",
             BLOCKER,
-            f"{item['product']}, {item['case']}: this check failed: {item['check']}.",
+            f"{product_label(item['product'])}, {item['case']}: "
+            f"this check failed: {item['check']}.",
             "Read the detail in the file of the product check. Correct the cause and value again.",
             _WHERE,
         )
@@ -109,8 +113,8 @@ def product_check_findings(run: FinishedRun, record: Mapping[str, Any]) -> list[
             )
         )
     sides = {(item["product"], item["case"]) for item in record["findings"]}
-    left_out = [code for code in run.codes if code not in checked] + [
-        f"{code} in case {case}"
+    left_out = [product_label(code) for code in run.codes if code not in checked] + [
+        f"{product_label(code)} in case {case}"
         for code in run.codes
         for case in run.cases
         if code in checked and (code, case) not in sides
@@ -128,7 +132,7 @@ def product_check_findings(run: FinishedRun, record: Mapping[str, Any]) -> list[
     compared = {item["product"] for item in record["findings"] if item["check"] == FIGURES} - {
         item["product"] for item in record["findings"] if item["outcome"] == NOT_CHECKED
     }
-    alone = [code for code in checked if code not in compared]
+    alone = [product_label(code) for code in checked if code not in compared]
     if alone:
         found.append(
             Finding(

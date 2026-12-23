@@ -39,7 +39,7 @@ from avk.model.executor import (
 )
 from avk.model.fingerprint import DIGEST_POLICIES, InputDigests
 from avk.model.kernel import Kernel
-from avk.outputs.names import file_name
+from avk.outputs.names import file_name, with_column_names
 from avk.outputs.schema import CALENDAR, POLICY, STEP, OutputSchema
 from avk.outputs.sinks import CsvSink, CsvStream, PathFragments
 from avk.outputs.typed import typed_for
@@ -925,11 +925,12 @@ class Valuation(RunType):
                     )
                     notes.extend(supplement_notes)
                     files.extend(
-                        sink.write_table(name, frame) for name, frame in supplements.items()
+                        sink.write_table(name, with_column_names(frame))
+                        for name, frame in supplements.items()
                     )
                 if grid_report is not None:
                     files.extend(
-                        sink.write_table(name, frame)
+                        sink.write_table(name, with_column_names(frame))
                         for name, frame in grid_report.tables().items()
                     )
                 if ctx.diagnostics is not None and recorder is not None:

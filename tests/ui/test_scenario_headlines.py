@@ -15,12 +15,12 @@ from avk.ui.studio.results import headline, list_outputs
 
 pytestmark = pytest.mark.ui
 
-PRODUCTS = {"TERM": {"headline_metrics": ["value"], "headline_step": 1}}
+PRODUCTS = {"TERM": {"headline_metrics": ["VALUE"], "headline_step": 1}}
 FILENAME = "TERM_Base_aggregate_output.csv"
 
 
 def _headline(tmp_path: Path, rows: str, **changes: Any) -> dict[str, Any]:
-    (tmp_path / FILENAME).write_text(f"Scenario,Projection_Step,value\n{rows}\n", encoding="utf-8")
+    (tmp_path / FILENAME).write_text(f"Scenario,Projection_Step,VALUE\n{rows}\n", encoding="utf-8")
     paths = {
         "ids": ["2", "10", "20"],
         "weights": [0.5, 0.25, 0.25],
@@ -34,28 +34,28 @@ def _headline(tmp_path: Path, rows: str, **changes: Any) -> dict[str, Any]:
 
 def test_boolean_cells_do_not_become_monetary_amounts(tmp_path: Path) -> None:
     item = _headline(tmp_path, "2,1,true\n10,1,false\n20,1,false")
-    assert item["values"]["value"] is None
+    assert item["values"]["VALUE"] is None
 
 
 def test_one_supplied_path_keeps_its_measure_and_checks_id(tmp_path: Path) -> None:
     item = _headline(tmp_path, "01,1,23", ids=["01"], weights=[1])
     assert item["statistic"] == "single" and item["measure"] == "risk_neutral"
-    assert item["values"]["value"] == 23
+    assert item["values"]["VALUE"] == 23
     mismatch = _headline(tmp_path, "1,1,23", ids=["01"], weights=[1])
     assert mismatch["statistic"] == "unavailable"
 
 
 def test_weighted_mean_uses_ids_and_reporting_step_even_after_reordering(tmp_path: Path) -> None:
     item = _headline(tmp_path, "10,1,20\n2,0,5000\n20,1,100\n2,1,0")
-    assert item["values"] == {"value": 30.0}
+    assert item["values"] == {"VALUE": 30.0}
     assert item["statistic"] == "weighted" and item["scenarios"] == 3
     assert item["measure"] == "risk_neutral" and item["reason"] is None
 
 
 def test_only_zero_weight_paths_can_be_ignored_when_a_value_is_missing(tmp_path: Path) -> None:
     rows = "2,1,\n10,1,20\n20,1,100"
-    assert _headline(tmp_path, rows)["values"]["value"] is None
-    assert _headline(tmp_path, rows, weights=[0, 0.25, 0.75])["values"]["value"] == 80.0
+    assert _headline(tmp_path, rows)["values"]["VALUE"] is None
+    assert _headline(tmp_path, rows, weights=[0, 0.25, 0.75])["values"]["VALUE"] == 80.0
 
 
 @pytest.mark.parametrize(
@@ -70,7 +70,7 @@ def test_only_zero_weight_paths_can_be_ignored_when_a_value_is_missing(tmp_path:
 )
 def test_incomplete_or_ambiguous_path_sets_have_no_headline(tmp_path: Path, rows: str) -> None:
     item = _headline(tmp_path, rows)
-    assert item["values"]["value"] is None
+    assert item["values"]["VALUE"] is None
     assert item["statistic"] == "unavailable" and item["reason"]
 
 
@@ -88,14 +88,14 @@ def test_incomplete_or_ambiguous_path_sets_have_no_headline(tmp_path: Path, rows
 )
 def test_invalid_record_cannot_supply_a_weighted_mean(tmp_path: Path, changes: dict) -> None:
     item = _headline(tmp_path, "2,1,0\n10,1,20\n20,1,100", **changes)
-    assert item["values"]["value"] is None
+    assert item["values"]["VALUE"] is None
     assert item["statistic"] == "unavailable" and item["reason"]
 
 
 def test_deterministic_single_result_preserves_zero(tmp_path: Path) -> None:
-    pl.DataFrame({"Projection_Step": [0, 1], "value": [1.0, 0.0]}).write_csv(tmp_path / FILENAME)
+    pl.DataFrame({"Projection_Step": [0, 1], "VALUE": [1.0, 0.0]}).write_csv(tmp_path / FILENAME)
     [item] = headline(tmp_path, list_outputs(tmp_path, PRODUCTS), PRODUCTS)
-    assert item["values"] == {"value": 0.0}
+    assert item["values"] == {"VALUE": 0.0}
     assert item["statistic"] == "single" and item["scenarios"] == 1
     assert item["measure"] is None and item["reason"] is None
 
@@ -104,18 +104,18 @@ def test_deterministic_single_result_preserves_zero(tmp_path: Path) -> None:
 def test_legacy_paths_without_probabilities_do_not_assume_equal_weights(
     tmp_path: Path, rows: str
 ) -> None:
-    (tmp_path / FILENAME).write_text(f"Scenario,Projection_Step,value\n{rows}\n", encoding="utf-8")
+    (tmp_path / FILENAME).write_text(f"Scenario,Projection_Step,VALUE\n{rows}\n", encoding="utf-8")
     [item] = headline(tmp_path, list_outputs(tmp_path, PRODUCTS), PRODUCTS)
-    assert item["values"]["value"] is None
+    assert item["values"]["VALUE"] is None
     assert item["statistic"] == "unavailable" and item["reason"]
 
 
 def test_legacy_single_path_remains_readable(tmp_path: Path) -> None:
     (tmp_path / FILENAME).write_text(
-        "Scenario,Projection_Step,value\n10,0,5\n10,1,20\n", encoding="utf-8"
+        "Scenario,Projection_Step,VALUE\n10,0,5\n10,1,20\n", encoding="utf-8"
     )
     [item] = headline(tmp_path, list_outputs(tmp_path, PRODUCTS), PRODUCTS)
-    assert item["statistic"] == "single" and item["values"]["value"] == 20.0
+    assert item["statistic"] == "single" and item["values"]["VALUE"] == 20.0
 
 
 @pytest.mark.parametrize("count", [1, 3])
@@ -180,10 +180,10 @@ def test_run_detail_uses_saved_probabilities_and_exact_scenario_ids(tmp_path: Pa
     record = {"scenario_sets": {"TERM": paths}}
     (output / "run_record.json").write_text(json.dumps(record), encoding="utf-8")
     (output / FILENAME).write_text(
-        "Scenario,Projection_Step,MCEV_bel_BE,MCEV_pvfp_BE\n3,1,100,0\n01,1,20,inf\n1,1,0,10\n",
+        "Scenario,Projection_Step,MCEV_BEL_BE,MCEV_PVFP_BE\n3,1,100,0\n01,1,20,inf\n1,1,0,10\n",
         encoding="utf-8",
     )
     with TestClient(create_app(tmp_path)) as client:
         [item] = client.get("/api/runs/demo").json()["headline"]
     assert item["statistic"] == "weighted" and item["measure"] == "real_world"
-    assert item["values"] == {"MCEV_bel_BE": 30.0, "MCEV_pvfp_BE": None}
+    assert item["values"] == {"MCEV_BEL_BE": 30.0, "MCEV_PVFP_BE": None}

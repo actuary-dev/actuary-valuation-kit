@@ -347,7 +347,7 @@ Findings 14 to 20 are new.
     only", but UNIT_LINKED accepts Valuation, StressCapital and IFRS17. Only Sensitivities
     and TechnicalProvisions are refused.
 13. **Gap G2 is unchanged.** `check` passes UL Valuation with Cases. `run` then fails with
-    `UNIT_LINKED: impact measure cashflows_gross_reserve_pp_reserving is absent`, after
+    `UNIT_LINKED: impact measure CASHFLOWS_GROSS_RESERVE_PP_RESERVING is absent`, after
     writing the Base outputs (`tests/test_capabilities_contract.py`, `-m engine`). In later
     builds `check` refuses these Cases before projection; the gap itself remains.
 14. **A TechnicalProvisions run type.** The engine accepts `Run_Type: TechnicalProvisions`
@@ -355,12 +355,12 @@ Findings 14 to 20 are new.
     The old matrix did not list it; it does now. UNIT_LINKED, PARTICIPATING and the four new
     products refuse it.
 15. **Annuity reserves are reported at step 0.** For DEFERRED_ANNUITY and IMMEDIATE_ANNUITY
-    the engine's case impacts read `cashflows_reserve_*` at step 0, the valuation-date present
+    the engine's case impacts read `CASHFLOWS_RESERVE_*` at step 0, the valuation-date present
     value (docs/products/immediate-annuity.md, "Reserves"). Every other product reports step 1
     (docs/output-conventions.md). The annuity measures use step 0.
 16. **The account products export their reserving-basis reserve only as a ratio.**
-    UNIVERSAL_LIFE and NONPAR_SAVINGS write `cashflows_gross_reserve_pp_reserving` and
-    `cashflows_net_reserve_pp_reserving`, but neither the reserve amount nor its eligible
+    UNIVERSAL_LIFE and NONPAR_SAVINGS write `CASHFLOWS_GROSS_RESERVE_PP_RESERVING` and
+    `CASHFLOWS_NET_RESERVE_PP_RESERVING`, but neither the reserve amount nor its eligible
     lives. The ratios are read as written and never combined. The gross ratio is 0 at step 0,
     where only the net ratio is kept.
 17. **No capital or IFRS 17 for the four new products.** They declare Valuation and Cases only
@@ -373,7 +373,7 @@ Findings 14 to 20 are new.
 19. **`avk.api.demo_products()` lists the seven original products.** `avk demo generate`
     makes books for all eleven, and the tests use the command line.
 20. **The savings MCEV frictional cost is negative at step 1.** On the demo,
-    `MCEV_fcc_BE` of UNIVERSAL_LIFE and NONPAR_SAVINGS is positive at step 0 and negative from
+    `MCEV_FCC_BE` of UNIVERSAL_LIFE and NONPAR_SAVINGS is positive at step 0 and negative from
     step 1. No measure reads it; this is recorded for the maintainer.
 
 ## Checks

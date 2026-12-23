@@ -11,6 +11,11 @@ from zlib import crc32
 
 from avk_agents.schemas.docs import Passage
 
+# Generated tables with one row per result column. Many rows say nearly the same words, and
+# `get_output_column` looks one up directly.
+_COLUMN_TABLES = frozenset(
+    ("docs/reference/output-columns.md", "docs/reference/output-dictionary.md")
+)
 _WORDS = re.compile(r"\w+")
 _STOPWORDS = frozenset(
     (
@@ -91,7 +96,11 @@ def fuse(rankings: Sequence[Sequence[int]]) -> dict[int, float]:
 
 
 def rank_passages(query: str, passages: Sequence[Passage], k: int) -> list[Passage]:
-    """Rank matching passages without rewriting the evidence text (plan §6.3 and R7)."""
+    """Rank matching passages without rewriting the evidence text (plan §6.3 and R7).
+
+    The best passage of each column table keeps its rank. Its other rows follow every other
+    match, so that they do not crowd out the page that explains the method.
+    """
     unique = list({p.passage_id: p for p in passages}.values())
     documents = [f"{p.heading}\n{p.text}" for p in unique]
 
@@ -107,5 +116,12 @@ def rank_passages(query: str, passages: Sequence[Passage], k: int) -> list[Passa
             ranks(dense_scores(query, documents)),
         ]
     )
-    top = sorted(scores, key=lambda i: (-scores[i], unique[i].path, i))[:k]
+    first: list[int] = []
+    repeats: list[int] = []
+    shown: set[str] = set()
+    for i in sorted(scores, key=lambda i: (-scores[i], unique[i].path, i)):
+        path = unique[i].path
+        (repeats if path in _COLUMN_TABLES and path in shown else first).append(i)
+        shown.add(path)
+    top = [*first, *repeats][:k]
     return [unique[i].model_copy(update={"score": scores[i]}) for i in top]

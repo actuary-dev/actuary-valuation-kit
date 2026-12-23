@@ -20,7 +20,7 @@ from .test_schedule import case  # noqa: F401  (a fixture)
 
 AT = datetime.fromisoformat("2026-05-05T00:00:00+00:00")
 RESULT = "TERM_Base_aggregate_output"
-BEL = {"Name": "Liability", "Result": RESULT, "Column": "MCEV_bel_BE"}
+BEL = {"Name": "Liability", "Result": RESULT, "Column": "MCEV_BEL_BE"}
 
 
 def limits(folder: Path, *figures: dict) -> Path:
@@ -48,7 +48,7 @@ def published(case, tmp_path):  # noqa: F811
     return path, store
 
 
-def value(store: Path, job_id: str, column: str = "MCEV_bel_BE") -> float:
+def value(store: Path, job_id: str, column: str = "MCEV_BEL_BE") -> float:
     table = pl.read_parquet(next((store / "jobs" / job_id / "result").rglob(f"{RESULT}.parquet")))
     return table.filter(pl.col("Projection_Step") == 0)[column].item()
 
@@ -185,14 +185,14 @@ def test_a_figure_without_a_value_is_unknown(published, tmp_path):
     figures = [
         {"Name": "a", "Result": "No_table", "Column": "x", "Absolute": 1},
         {"Name": "b", "Result": RESULT, "Column": "no_column", "Absolute": 1},
-        {"Name": "c", "Result": RESULT, "Column": "MCEV_bel_BE", "Step": 9999, "Absolute": 1},
+        {"Name": "c", "Result": RESULT, "Column": "MCEV_BEL_BE", "Step": 9999, "Absolute": 1},
     ]
     found = schedule_drift(path, limits(tmp_path, *figures), store=store, last="2026-02")
     assert not found.ok
     assert [(m.verdict, m.change) for m in found.movements] == [("unknown", None)] * 3
     notes = [m.note for m in found.movements]
     assert notes[0] == "2026-01: no result named No_table; 2026-02: no result named No_table"
-    assert "has no column no_column" in notes[1] and "0 rows at step 9999" in notes[2]
+    assert "has no column NO_COLUMN" in notes[1] and "0 rows at step 9999" in notes[2]
 
 
 def test_the_guide_works_as_written(published, tmp_path):

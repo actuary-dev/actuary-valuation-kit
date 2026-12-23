@@ -30,7 +30,7 @@ uv run avk run "$HOME\avk-work\demo-savings\valuation.json"
 ```
 
 The demo folder also holds `cases.json`: a Valuation with a mortality case and a surrender
-case. Results are in `output/valuation`. The held reserve is `cashflows_be_reserves_BE`, and
+case. Results are in `output/valuation`. The held reserve is `CASHFLOWS_BE_RESERVES_BE`, and
 `*_pp` aggregates are book ratios.
 
 ### Capabilities
@@ -128,8 +128,8 @@ Reserves follow the engine's convention. The net cashflow is outgo less income, 
 backwards with the cashflow at the end of the month. The gross reserve per policy divides by
 the lives still in force plus those maturing. On the reserving basis the reserve uses VROI
 and margins. On the best-estimate basis it uses ROI without margins
-(`cashflows_gross_reserve_pp_BE`). The seriatim file reports each policy's reserve at the
-valuation date on both bases (`cashflows_opening_reserve_pp_*`).
+(`CASHFLOWS_GROSS_RESERVE_PP_BE`). The seriatim file reports each policy's reserve at the
+valuation date on both bases (`CASHFLOWS_OPENING_RESERVE_PP_*`).
 
 The best-estimate profit chain holds the reserving net reserve **from the valuation date**.
 A savings book in force already holds its opening reserve, and that reserve backs the first
@@ -151,13 +151,13 @@ withdrawals. The same component serves products that credit interest and deduct 
 
 Outputs:
 
-- `ledger_account_*_pp`: the account per policy in force, in the per-policy-month file.
+- `LEDGER_ACCOUNT_*_pp`: the account per policy in force, in the per-policy-month file.
   The aggregate file shows the average over the best-estimate lives in force.
-- `ledger_account_*_in_force_{reserving,BE}`: the same items for the expected lives in
+- `LEDGER_ACCOUNT_*_in_force_{reserving,BE}`: the same items for the expected lives in
   force, plus `account_exits_in_force`, the closing accounts of the lives that exit. The book
   closes every month:
   `begin + deposit + credit - charge - withdrawal - exits = end`.
-- `ledger_opening_account` (seriatim, step 0): the opening account of each policy.
+- `LEDGER_OPENING_ACCOUNT` (seriatim, step 0): the opening account of each policy.
 
 ### Worked examples
 
@@ -238,8 +238,8 @@ uv run avk run "$HOME\avk-work\demo-deferred\valuation.json"
 ```
 
 The demo folder also holds `cases.json`, with a mortality decrease (× 0.85) and a surrender
-increase (× 1.5). The held reserve is `cashflows_reserve_{reserving,BE}`. In the aggregate
-file `cashflows_reserve_pp_*` is the reserve per contract in force.
+increase (× 1.5). The held reserve is `CASHFLOWS_RESERVE_{RESERVING,BE}`. In the aggregate
+file `CASHFLOWS_RESERVE_PP_*` is the reserve per contract in force.
 
 ### Capabilities
 
@@ -330,7 +330,7 @@ In deferral, each month runs in this order. This is the documented precedence:
    paid the account less the surrender charge of the policy year. **No surrender happens in
    the vesting month.**
 5. At the end of the vesting month, every remaining life vests. The account converts into
-   the income, and no cash is paid: `cashflows_vesting_proceeds_*` reports the converted
+   the income, and no cash is paid: `CASHFLOWS_VESTING_PROCEEDS_*` reports the converted
    accounts. A death in the vesting month is paid the death benefit and does not vest.
 
 In payment, from the month after vesting, the payout contract applies. Annuitants die
@@ -348,7 +348,7 @@ valuation instant (step 0).
 The age at vesting is the entry age plus the deferral years. The annuity factor is read at
 that age and at the policy's guarantee, and the income is the account at vesting divided by
 the factor. The income is then fixed. The seriatim file reports each policy's
-`Vesting_Month` and `Annuity_Factor`. A test checks the conversion through these: the
+`VESTING_MONTH` and `ANNUITY_FACTOR`. A test checks the conversion through these: the
 payment per paid life times the factor equals the account per vested life.
 
 Two cashflow streams are discounted backwards at the basis's rate, with each cashflow at the
@@ -359,26 +359,26 @@ forward rate. The streams are:
   month's interest, then death and surrender benefits;
 - payout: payments and their expenses.
 
-`cashflows_deferral_reserve_*` and `cashflows_payout_reserve_*` are their present values at
-the end of each month, and `cashflows_reserve_*` is their sum. The split follows the
+`CASHFLOWS_DEFERRAL_RESERVE_*` and `CASHFLOWS_PAYOUT_RESERVE_*` are their present values at
+the end of each month, and `CASHFLOWS_RESERVE_*` is their sum. The split follows the
 cashflow stream, not the state: the payout reserve of a policy in deferral already holds the
 income its account will buy. The reserve is not floored at the account or the surrender
 value.
 
 Outputs:
 
-- `decrements_*` cover the lives in deferral (`lives_so_begin`, `deferral_deaths`,
+- `DECREMENTS_*` cover the lives in deferral (`lives_so_begin`, `deferral_deaths`,
   `surrenders`, `vestings`, `lives_so_end`), the annuitants (`annuitants_begin`,
   `annuitant_deaths`, `terminal_exits`, `annuitants_end`) and the guarantee-only contracts
   (`guarantee_begin`, `guarantee_end`). They also give `paid_lives`, `in_payment_end`, and
   `in_force_end`: every contract with something still to come.
-- `cashflows_*` give the items above, interest, the net cashflows of each stream and in
+- `CASHFLOWS_*` give the items above, interest, the net cashflows of each stream and in
   total, the reserves and `reserve_pp`.
 - The [ledger](#the-policy-account) columns follow the lives in deferral. After vesting,
   the per-policy account columns keep the converted amount, with no further flows. The
   in-force account columns are zero after vesting.
-- The seriatim file holds `ledger_opening_account`, `cashflows_reserve_{reserving,BE}` at
-  the valuation date, `Vesting_Month` and `Annuity_Factor`.
+- The seriatim file holds `LEDGER_OPENING_ACCOUNT`, `CASHFLOWS_RESERVE_{RESERVING,BE}` at
+  the valuation date, `VESTING_MONTH` and `ANNUITY_FACTOR`.
 
 ### Worked examples
 

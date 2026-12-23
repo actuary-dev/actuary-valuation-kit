@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import polars as pl
 import pytest
 
+from avk.api import with_column_names
 from avk.testing.parity import VALUE_ABSOLUTE_FLOOR
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -19,7 +20,7 @@ def test_csm_waterfalls_reconcile_for_each_group_and_the_book(tmp_path, monkeypa
     cells = json.loads(notebook.read_text(encoding="utf-8"))["cells"]
     source = next(cell["source"] for cell in cells if cell["id"] == "rollforward-3")
     saved = ROOT / "tests/saved/demo/10000/TERM/rollforward/IFRS17_rollforward.parquet"
-    book = pl.read_parquet(saved)
+    book = with_column_names(pl.read_parquet(saved))
     path = tmp_path / "IFRS17_rollforward.csv"
 
     def execute(mode):
@@ -38,8 +39,8 @@ def test_csm_waterfalls_reconcile_for_each_group_and_the_book(tmp_path, monkeypa
             trace = fig.data[0]
             assert trace.measure == ("absolute",) + ("relative",) * 5 + ("total",)
             steps = ("opening", "new_business", "interest", "experience", "assumptions", "release")
-            signed = [rows[f"{prefix}_{step}"].sum() for step in steps]
+            signed = [rows[f"{prefix}_{step}".upper()].sum() for step in steps]
             assert trace.y[:-1] == pytest.approx(signed, abs=VALUE_ABSOLUTE_FLOOR)
-            closing = rows[f"{prefix}_closing"].sum()
+            closing = rows[f"{prefix}_closing".upper()].sum()
             # Plotly computes the final bar from the preceding movements.
             assert fsum(trace.y[:-1]) == pytest.approx(closing, abs=VALUE_ABSOLUTE_FLOOR)

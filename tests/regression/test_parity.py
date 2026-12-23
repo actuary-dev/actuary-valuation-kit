@@ -14,8 +14,8 @@ CASE_PVFP = 21_310_108.49
 @pytest.mark.parametrize(
     ("column", "case_pvfp", "expected_ok"),
     [
-        ("MCEV_pvfp_BE_change_pct", np.nextafter(CASE_PVFP, np.inf), True),
-        ("MCEV_pvfp_BE_change_pct", CASE_PVFP * (1 + 1e-9), False),
+        ("MCEV_PVFP_BE_CHANGE_PCT", np.nextafter(CASE_PVFP, np.inf), True),
+        ("MCEV_PVFP_BE_CHANGE_PCT", CASE_PVFP * (1 + 1e-9), False),
         ("ordinary_rate", np.nextafter(CASE_PVFP, np.inf), False),
     ],
     ids=["one-ulp", "one-part-per-billion", "ordinary-rate"],
@@ -41,13 +41,15 @@ COVERAGE_UNIT_COLUMNS = sorted(
         name
         for entry in json.loads((SAVED / "MANIFEST.json").read_text())["files"].values()
         for name in entry["classes"]
-        if "coverage_units" in name
+        if "coverage_units" in name.lower()
     }
 )
 
 
 def test_saved_tables_carry_prefixed_coverage_units():
-    assert {"IFRS17_coverage_units", "IFRS17_pv_coverage_units"} <= set(COVERAGE_UNIT_COLUMNS)
+    assert {"IFRS17_COVERAGE_UNITS", "IFRS17_PV_COVERAGE_UNITS"} <= {
+        name.upper() for name in COVERAGE_UNIT_COLUMNS
+    }
 
 
 @pytest.mark.parametrize("column", COVERAGE_UNIT_COLUMNS)
@@ -66,7 +68,7 @@ def test_coverage_units_never_use_the_money_floor(tmp_path, column):
 @pytest.mark.parametrize(
     ("movement", "expected_ok"), [(0.000009, True), (0.00002, False)], ids=["floor", "above"]
 )
-@pytest.mark.parametrize("column", ["IFRS17_bel", "cashflows_be_death_benefits_BE"])
+@pytest.mark.parametrize("column", ["IFRS17_bel", "CASHFLOWS_BE_DEATH_BENEFITS_BE"])
 def test_money_floor_still_applies(tmp_path, column, movement, expected_ok):
     golden, candidate = tmp_path / "golden.parquet", tmp_path / "candidate.parquet"
     pl.DataFrame({column: [0.0]}).write_parquet(golden)

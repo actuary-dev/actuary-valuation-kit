@@ -12,7 +12,7 @@ from avk.ui.studio.compose import Setup, compose
 from avk.ui.studio.server import create_app
 from avk.ui.studio.store import RunMeta, Store, now
 
-FLOW = "cashflows_net_cashflows_reserving"
+FLOW = "CASHFLOWS_NET_CASHFLOWS_RESERVING"
 
 
 @pytest.fixture(scope="module")
@@ -60,7 +60,7 @@ def test_an_amount_is_traced_without_a_local_path(studio):
 @pytest.mark.parametrize(
     ("asked", "status", "text"),
     [
-        ({"measure": "nothing"}, 422, "TERM has no output nothing"),
+        ({"measure": "nothing"}, 422, "TERM has no output NOTHING"),
         ({"case": "up"}, 422, "no case 'up'"),
         ({"step": 99}, 422, "outside the projection"),
         ({"top": 1000}, 422, ""),

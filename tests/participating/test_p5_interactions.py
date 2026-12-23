@@ -79,7 +79,7 @@ def test_sensitivity_base_reconciles_and_reports_trial_rates_outside_rule_band(
     result = par_sensitivities(enabled).table
     center = result.filter(pl.col("case") == "Base").row(0, named=True)
     for column in ("reserve", "bel", "payout_ratio"):
-        assert center[column] == opening[column]
+        assert center[column] == opening[column.upper()]
     assert result.filter(pl.col("bonus_step_bp") > 25)["status"].unique().to_list() == [
         "rate_out_of_range"
     ]
@@ -109,31 +109,31 @@ def test_demo_supportability_and_tvog_follow_actions(demo_actions, par_kernel, t
         checked = check(config)
         costs = ("cost_of_guarantee", "cost_of_smoothing")
         opening = _opening(par_kernel, checked, [f"{name}@be" for name in costs])
-        policies = tables[label].filter(~pl.col("is_total"))
+        policies = tables[label].filter(~pl.col("IS_TOTAL"))
         actual, expected = {}, {}
         for path, sid in enumerate(checked.scenarios.ids):
             for column, name in enumerate(costs):
                 key = f"{name}_path_{sid}"
-                actual[key] = policies[key].to_numpy()
+                actual[key] = policies[key.upper()].to_numpy()
                 expected[key] = opening[path, column]
         parity_check(tmp_path, actual, expected, dict.fromkeys(expected, "value")).assert_ok()
     off, rule, both = (
-        table.filter(pl.col("is_total")).row(0, named=True) for table in tables.values()
+        table.filter(pl.col("IS_TOTAL")).row(0, named=True) for table in tables.values()
     )
-    assert rule["tvog"] < off["tvog"]
+    assert rule["TVOG"] < off["TVOG"]
     for table in tables.values():
         assert (
             tables["off"]
-            .select("cost_of_guarantee_path_1", "cost_of_smoothing_path_1", "p10_within_target")
+            .select("COST_OF_GUARANTEE_PATH_1", "COST_OF_SMOOTHING_PATH_1", "P10_WITHIN_TARGET")
             .equals(
                 table.select(
-                    "cost_of_guarantee_path_1", "cost_of_smoothing_path_1", "p10_within_target"
+                    "COST_OF_GUARANTEE_PATH_1", "COST_OF_SMOOTHING_PATH_1", "P10_WITHIN_TARGET"
                 )
             )
         )
-        assert table["p11_guarantee_bites"].any()
+        assert table["P11_GUARANTEE_BITES"].any()
     for path in (3, 4, 5, 7):
-        assert rule[f"cost_of_guarantee_path_{path}"] <= off[f"cost_of_guarantee_path_{path}"]
+        assert rule[f"COST_OF_GUARANTEE_PATH_{path}"] <= off[f"COST_OF_GUARANTEE_PATH_{path}"]
     (tmp_path / "tvog.json").write_text(
         json.dumps({"off": off, "rule": rule, "both": both}, indent=2)
     )
@@ -192,39 +192,39 @@ def test_stress_capital_uses_actions_and_scopes_nest(demo_actions, par_kernel, t
         result = run(config, output=tmp_path / label)
         table = pl.read_csv(next(p for p in result.files if "seriatim_output" in p.name))
         assert (
-            table["capital_diversified_full"] >= table["capital_diversified_nonhedgeable"]
+            table["CAPITAL_DIVERSIFIED_FULL"] >= table["CAPITAL_DIVERSIFIED_NONHEDGEABLE"]
         ).all()
         assert (
-            table["capital_diversified_nonhedgeable"] >= table["capital_diversified_nonfinancial"]
+            table["CAPITAL_DIVERSIFIED_NONHEDGEABLE"] >= table["CAPITAL_DIVERSIFIED_NONFINANCIAL"]
         ).all()
-        measurements[label] = table.select(pl.selectors.starts_with("capital_module_").sum()).row(
+        measurements[label] = table.select(pl.selectors.starts_with("CAPITAL_MODULE_").sum()).row(
             0, named=True
         )
-        liabilities[label] = table.select(pl.selectors.starts_with("liability_"))
+        liabilities[label] = table.select(pl.selectors.starts_with("LIABILITY_"))
         if label == "both":
             checked = check(config)
             actual, expected = {}, {}
             for case in checked.cases:
                 child = checked.case_reports[case.name]
-                key = f"liability_{case.name}"
+                key = f"LIABILITY_{case.name}".upper()
                 actual[key] = liabilities[label][key].to_numpy()
                 expected[key] = _opening(par_kernel, child, ["liability_pp@be"], case)[0, 0]
             parity_check(tmp_path, actual, expected, dict.fromkeys(expected, "value")).assert_ok()
     assert (
-        measurements["rule"]["capital_module_equity"]
-        <= measurements["off"]["capital_module_equity"]
+        measurements["rule"]["CAPITAL_MODULE_EQUITY"]
+        <= measurements["off"]["CAPITAL_MODULE_EQUITY"]
     )
     assert (
-        liabilities["rule"]["liability_equity"].sum() < liabilities["off"]["liability_equity"].sum()
+        liabilities["rule"]["LIABILITY_EQUITY"].sum() < liabilities["off"]["LIABILITY_EQUITY"].sum()
     )
     assert (
-        liabilities["both"]["liability_equity"].sum()
-        != liabilities["rule"]["liability_equity"].sum()
+        liabilities["both"]["LIABILITY_EQUITY"].sum()
+        != liabilities["rule"]["LIABILITY_EQUITY"].sum()
     )
     for label in ("rule", "both"):
         assert (
             liabilities[label]
-            .drop("liability_equity")
-            .equals(liabilities["off"].drop("liability_equity"))
+            .drop("LIABILITY_EQUITY")
+            .equals(liabilities["off"].drop("LIABILITY_EQUITY"))
         )
     (tmp_path / "modules.json").write_text(json.dumps(measurements, indent=2))

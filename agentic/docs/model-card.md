@@ -39,7 +39,7 @@ or evidence preclude an answer.
 The [LangGraph supervisor](../src/avk_agents/agents/graph.py) uses these nodes in its
 scope, specialist, approval, audit and rendering paths.
 
-`intake`, `clarify`, `scope_resolver`, `planner`, `validate_plan`, `dispatch`, `aoc`, `cross_basis`, `sensitivity`, `data_analyst`, `methodology`, `join`, `approval_gate`, `await_approval`, `job_waiter`, `job_notice`, `synthesiser`, `audit_gate`, `release`, `renderer`, `finalise`
+`intake`, `clarify`, `scope_resolver`, `clarify_runs`, `planner`, `validate_plan`, `dispatch`, `aoc`, `cross_basis`, `sensitivity`, `data_analyst`, `methodology`, `join`, `approval_gate`, `await_approval`, `job_waiter`, `job_notice`, `synthesiser`, `audit_gate`, `release`, `renderer`, `finalise`
 
 The [audit gate](../src/avk_agents/governance/audit.py) checks each draft before release.
 

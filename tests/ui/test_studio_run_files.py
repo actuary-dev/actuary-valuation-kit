@@ -189,9 +189,9 @@ def test_a_setting_is_accepted_in_either_spelling_but_only_once(
         )
         assert data["Output_seriatim_cf_flag"] == 1
         for managed in ("Output_path", "Output_Path", "Root_Folder", "Version", "Scope_Digest"):
-            with pytest.raises(ComposeError, match="managed"):
+            with pytest.raises(ComposeError, match="The studio sets"):
                 compose(store, setup(name, {managed: "x"}), tmp_path / "x")
-        with pytest.raises(ComposeError, match="two values"):
+        with pytest.raises(ComposeError, match="the same setting"):
             compose(
                 store,
                 setup(name, {"Products_to_run": ["TERM"], "Products_To_Run": ["CREDIT_LIFE"]}),
@@ -254,7 +254,7 @@ def test_selecting_every_match_covers_the_whole_book(tmp_path: Path) -> None:
         sample = client.get(ids, params=narrowed | {"sample": 5}).json()
         assert sample == found | {"ids": found["ids"][:5], "sample": True}
         none = client.get(ids, params=at | {"name": "product_parameters"})
-        assert none.status_code == 422 and "identifier" in none.json()["detail"]
+        assert none.status_code == 422 and "policy number column" in none.json()["detail"]
 
 
 def test_an_audit_of_a_version_2_capital_run_reads_its_valuation_basis(

@@ -3,9 +3,10 @@ import { useMemo, useState } from "react";
 import { useInputTable } from "@/api/client";
 import type { ProductInfo } from "@/api/types";
 import { PivotEditor } from "@/components/PivotEditor";
-import { Card, Chip, Empty, Input, NumberInput, Notice, PageHeader, Segmented, Spinner } from "@/components/ui";
+import { Card, Chip, Empty, Input, NumberInput, Notice, PageHeader, Segmented, Spinner, Unread } from "@/components/ui";
 import { useRunSetup } from "@/hooks/useRunSetup";
-import { cn, exact, fmtNumber, titleCase } from "@/lib/format";
+import { cn, exact, fmtNumber } from "@/lib/format";
+import { basisLabel, columnLabel, componentLabel, productLabel, prose, readable, tableLabel, variableHint } from "@/lib/labels";
 import { NeedRunFile } from "@/shell/Shell";
 
 const GROUPS: [string, RegExp][] = [
@@ -32,17 +33,17 @@ function ProductBody() {
   const s = useRunSetup();
   const [code, setCode] = useState<string | null>(null);
   const [tab, setTab] = useState<"parameters" | "features" | "outputs">("parameters");
-  if (s.description.isLoading || !s.catalog) return <Spinner />;
+  if (!s.catalog) return <Spinner label="Loading the products" />;
   const products = s.productInfo;
-  if (!products.length) return <Notice tone="warn">The run has no known product.</Notice>;
+  if (!products.length) return <Notice tone="warn">This run file names no product that this version of AVK knows.</Notice>;
   const product = products.find((p) => p.code === code) ?? products[0];
   const features = product.tables.filter((t) => t.fields.length);
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
         title="Product"
-        subtitle="Parameters and product features as the formulas read them. They are read at run time, not compiled into the kernel: a change needs no rebuild and is recorded with the run."
-        actions={products.length > 1 ? <Segmented label="Product" value={product.code} onChange={setCode} options={products.map((p): [string, string] => [p.code, titleCase(p.code)])} /> : undefined}
+        subtitle="The parameters and features the formulas read. A change applies to the next run and is recorded with it; nothing has to be rebuilt."
+        actions={products.length > 1 ? <Segmented label="Product" value={product.code} onChange={setCode} options={products.map((p): [string, string] => [p.code, productLabel(p.code)])} /> : undefined}
       />
       <ProductHeader product={product} />
       <Segmented
@@ -65,23 +66,23 @@ function ProductBody() {
 function ProductHeader({ product }: { product: ProductInfo }) {
   const facts: [string, string][] = [
     ["Family", product.family === "rider" ? "Rider" : product.family === "savings" ? "Savings" : "Protection"],
-    ["Measurement model", product.measurement_model],
-    ["Bases", product.bases.join(", ")],
-    ["Policy table", [product.policy_table, ...product.companion_tables].join(" + ")],
-    ["Shocks", product.supported_shocks.join(", ")],
+    ["Measurement model", { GMM: "General model (GMM)", VFA: "Variable fee approach (VFA)" }[product.measurement_model] ?? product.measurement_model],
+    ["Bases", product.bases.map(basisLabel).join(", ")],
+    ["Policy tables", [product.policy_table, ...product.companion_tables].map(tableLabel).join(", ")],
+    ["Shocks", product.supported_shocks.map(readable).join(", ")],
     ["Tables read", String(product.tables.length)],
   ];
   return (
-    <div className="grid grid-cols-3 gap-3 rounded-xl border border-border bg-surface p-4 xl:grid-cols-6">
+    <dl className="grid grid-cols-2 gap-x-5 gap-y-3 rounded-xl border border-border bg-surface p-4 sm:grid-cols-3 2xl:grid-cols-6">
       {facts.map(([k, v]) => (
         <div key={k} className="min-w-0">
-          <div className="type-caption text-text-2">{k}</div>
-          <div className="truncate font-medium" title={v}>
+          <dt className="type-caption text-text-2">{k}</dt>
+          <dd className="line-clamp-2 font-medium" title={v}>
             {v}
-          </div>
+          </dd>
         </div>
       ))}
-    </div>
+    </dl>
   );
 }
 
@@ -112,23 +113,25 @@ function Parameters({ product }: { product: ProductInfo }) {
         group: groupOf(name),
       }));
   }, [table.data, column, product]);
-  if (table.isLoading) return <Spinner />;
+  if (!table.data && !table.error) return <Spinner label="Loading the parameters" />;
   const editedTable = !!s.draft.tables.product_parameters;
-  const shown = rows.filter((r) => (!query || r.name.toLowerCase().includes(query.toLowerCase())) && (!onlyChanged || r.name in edits));
+  const shown = rows.filter((r) => (!query || `${r.name} ${readable(r.name)}`.toLowerCase().includes(query.trim().toLowerCase())) && (!onlyChanged || r.name in edits));
   const groups = Array.from(new Set(shown.map((r) => r.group))).sort((a, b) => (a === "Other" ? 1 : b === "Other" ? -1 : a.localeCompare(b)));
   return (
     <div className="flex flex-col gap-4">
-      {editedTable && <Notice tone="warn">The product_parameters table is also edited as a whole on Assumptions; values here are applied on top of it.</Notice>}
+      {table.error && <Unread what="The stored parameters" error={table.error} retry={table.refetch} busy={table.isFetching} />}
+      {editedTable && <Notice tone="warn">The table of product parameters is also edited under Assumptions. The values here are applied on top of it.</Notice>}
       <div className="flex items-center gap-3">
-        <div className="relative w-80">
-          <Search size={14} className="absolute top-2.5 left-2.5 text-text-3" />
-          <Input className="pl-8" placeholder="Find a parameter" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <div className="relative w-72">
+          <Search size={14} className="absolute top-[11px] left-2.5 text-text-3" aria-hidden="true" />
+          <Input className="pl-8" placeholder="Find a parameter" aria-label="Find a parameter" value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
         <label className="type-small flex items-center gap-2">
-          <input type="checkbox" checked={onlyChanged} onChange={(e) => setOnlyChanged(e.target.checked)} /> Changed only ({Object.keys(edits).length})
+          <input type="checkbox" checked={onlyChanged} onChange={(e) => setOnlyChanged(e.target.checked)} /> Only what I changed ({Object.keys(edits).length})
         </label>
       </div>
-      <div className="grid grid-cols-1 gap-4 2xl:grid-cols-2">
+      {!shown.length && !table.error && <Notice>{query ? `No parameter matches “${query}”.` : "No parameter is changed."}</Notice>}
+      <div className="grid grid-cols-1 items-start gap-4 2xl:grid-cols-2">
         {groups.map((group) => (
           <Card key={group} title={group} padded={false}>
             <table className="grid-table w-full">
@@ -137,7 +140,7 @@ function Parameters({ product }: { product: ProductInfo }) {
                   <th>Parameter</th>
                   <th className="num">Stored</th>
                   <th className="num w-44">Value for this run</th>
-                  <th className="w-8" />
+                  <th className="w-8" aria-label="Back to the stored value" />
                 </tr>
               </thead>
               <tbody>
@@ -148,21 +151,21 @@ function Parameters({ product }: { product: ProductInfo }) {
                     return (
                       <tr key={r.name}>
                         <td>
-                          <div className="flex items-center gap-2">
-                            <span className={cn("font-medium", !r.used && "text-text-3")}>{r.name}</span>
-                            {!r.used && <Chip>not read by the formulas</Chip>}
-                            {r.stored === null && <Chip>default {fmtNumber(r.fallback)}</Chip>}
+                          <div className="flex flex-wrap items-center gap-x-2">
+                            <span className={cn("font-medium", !r.used && "text-text-2")} title={variableHint(r.name)}>{readable(r.name)}</span>
+                            {!r.used && <Chip>Not read by the formulas</Chip>}
+                            {r.stored === null && <Chip>Default {fmtNumber(r.fallback)}</Chip>}
                           </div>
                         </td>
                         <td className="num text-text-2" title={exact(r.stored)}>
-                          {r.stored === null ? "–" : fmtNumber(r.stored)}
+                          {r.stored === null ? "Not stored" : fmtNumber(r.stored)}
                         </td>
                         <td className="py-1">
-                          <NumberInput className="h-8" edited={edited} value={edited ? edits[r.name] : (r.stored ?? r.fallback)} onChange={(v) => s.setParameter(column, r.name, v, r.stored)} />
+                          <NumberInput label={`${readable(r.name)} for this run`} className="h-8" edited={edited} value={edited ? edits[r.name] : (r.stored ?? r.fallback)} onChange={(v) => s.setParameter(column, r.name, v, r.stored)} />
                         </td>
                         <td>
                           {edited && (
-                            <button className="text-warn" title="Back to stored" onClick={() => s.setParameter(column, r.name, null, r.stored)}>
+                            <button className="rounded p-1 text-warn hover:bg-surface-2" title="Back to the stored value" aria-label={`Back to the stored ${readable(r.name)}`} onClick={() => s.setParameter(column, r.name, null, r.stored)}>
                               <RotateCcw size={13} />
                             </button>
                           )}
@@ -185,19 +188,19 @@ function Features({ product }: { product: ProductInfo }) {
   if (!tables.length)
     return (
       <Card>
-        <Empty icon={<BookOpen size={30} />} title="No keyed feature tables">
-          {titleCase(product.code)} keeps its design in parameters and assumption tables. Use Parameters and Assumptions.
+        <Empty icon={<BookOpen size={30} />} title="No feature tables">
+          The design of {productLabel(product.code)} is in its parameters and assumption tables. Change those instead.
         </Empty>
       </Card>
     );
   const active = tables.find((t) => t.name === name) ?? tables[0];
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
-      <div className="flex flex-col gap-1">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[240px_minmax(0,1fr)]">
+      <div className="grid content-start gap-1 sm:grid-cols-2 lg:grid-cols-1">
         {tables.map((t) => (
           <button key={t.name} onClick={() => setName(t.name)} className={cn("rounded-md px-3 py-2 text-left hover:bg-surface-2", t.name === active.name && "bg-accent-soft text-accent-text")}>
-            <div className="font-medium">{t.name}</div>
-            <div className="type-caption font-normal text-text-2">{t.fields.length} fields</div>
+            <div className="font-medium" title={variableHint(t.name)}>{tableLabel(t.name)}</div>
+            <div className="type-caption font-normal text-text-2">{t.fields.length} {t.fields.length === 1 ? "field" : "fields"}</div>
           </button>
         ))}
       </div>
@@ -209,11 +212,10 @@ function Features({ product }: { product: ProductInfo }) {
 function FeatureTable({ name, fields }: { name: string; fields: ProductInfo["tables"][number]["fields"] }) {
   const s = useRunSetup();
   const table = useInputTable(s.workspace, s.runFile, name, { limit: 20000 });
-  if (table.isLoading) return <Spinner />;
-  if (!table.data) return <Notice tone="error">{(table.error as Error)?.message ?? "Cannot read the table"}</Notice>;
+  if (!table.data) return table.error ? <Unread what="This table" error={table.error} retry={table.refetch} busy={table.isFetching} /> : <Spinner label="Loading the table" />;
   const edit = s.draft.tables[name];
   return (
-    <Card title={name} subtitle="Rows are fields with their rule; columns are variants, funds or keys. A value outside its rule turns red; the run's validation is the final check." padded={false}>
+    <Card title={tableLabel(name)} subtitle="Each row is a field, each column a variant, fund or key. A value outside the rule of its field turns red." padded={false}>
       <PivotEditor
         name={name}
         columns={edit?.columns ?? table.data.columns}
@@ -231,13 +233,13 @@ function FeatureTable({ name, fields }: { name: string; fields: ProductInfo["tab
 
 function Outputs({ product }: { product: ProductInfo }) {
   const [query, setQuery] = useState("");
-  const shown = product.outputs.filter((o) => !query || `${o.name} ${o.definition} ${o.component}`.toLowerCase().includes(query.toLowerCase()));
+  const shown = product.outputs.filter((o) => !query || `${o.name} ${columnLabel(o.name)} ${o.definition} ${componentLabel(o.component)} ${o.source}`.toLowerCase().includes(query.trim().toLowerCase()));
   return (
-    <Card title="Output dictionary" subtitle="Each output column, the formula column and basis it comes from, its component and its documented definition" padded={false}>
+    <Card title="Output dictionary" subtitle="What each output column is. Hover for its variable and where its formula is written." padded={false}>
       <div className="border-b border-border px-3 py-2">
-        <div className="relative w-80">
-          <Search size={14} className="absolute top-2.5 left-2.5 text-text-3" />
-          <Input className="h-8 pl-8" placeholder="Find an output" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <div className="relative w-72">
+          <Search size={14} className="absolute top-[9px] left-2.5 text-text-3" aria-hidden="true" />
+          <Input className="h-8 pl-8" placeholder="Find an output" aria-label="Find an output" value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
       </div>
       <div className="scroll-thin max-h-[65vh] overflow-auto">
@@ -245,28 +247,23 @@ function Outputs({ product }: { product: ProductInfo }) {
           <thead>
             <tr>
               <th>Output</th>
-              <th>Formula column</th>
-              <th>Basis</th>
-              <th>Component</th>
               <th>Definition</th>
-              <th>Source</th>
+              <th>Component</th>
             </tr>
           </thead>
           <tbody>
             {shown.map((o) => (
               <tr key={o.name}>
-                <td className="font-mono text-[12px]">{o.name}</td>
-                <td className="font-mono text-[12px]">{o.source}</td>
-                <td>{o.basis ?? "–"}</td>
-                <td>{o.component}</td>
-                <td className="max-w-[36rem] truncate" title={o.definition}>
-                  {o.definition || <span className="text-text-3">–</span>}
+                <td className="align-top">
+                  <span className="font-medium" title={variableHint(o.name)}>{columnLabel(o.name)}</span>
                 </td>
-                <td className="font-mono text-[11px] text-text-3">{o.location.split(/[\\/]/).slice(-2).join("/")}</td>
+                <td className="max-w-[34rem] min-w-64 align-top whitespace-normal text-text-2">{prose(o.definition) || "Not documented"}</td>
+                <td className="align-top" title={`${variableHint(o.source)}\nFormula in ${o.location}`}>{componentLabel(o.component)}</td>
               </tr>
             ))}
           </tbody>
         </table>
+        {!shown.length && <p className="type-small px-4 py-6 text-center text-text-2">No output matches “{query}”.</p>}
       </div>
     </Card>
   );

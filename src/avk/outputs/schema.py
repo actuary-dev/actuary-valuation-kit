@@ -12,9 +12,14 @@ projection step.
 
 A run with supplied scenarios (not the single deterministic path) leads every file with a
 `SCENARIO` column naming each row's scenario.
+
+The schema puts every value column's name in capitals (`avk.outputs.names`), so a product may
+declare it in any spelling.
 """
 
 from dataclasses import dataclass
+
+from avk.outputs.names import column_name
 
 POLICY = "<policy number>"
 STEP = "<projection step>"
@@ -23,6 +28,17 @@ SCENARIO = "Scenario"
 
 type Entry = tuple[str, str, str | None]
 type SliceEntry = tuple[str, str, str | None, int]
+
+
+def _file_order(name: str) -> tuple[int, str]:
+    """The place of a column among those of its section.
+
+    Capitals and the underscore sort differently from small letters, so the order is that of
+    the name in small letters with its `BE` or `MC` ending in capitals, and the `IFRS17` and
+    `MCEV` columns first."""
+    stem, _, layer = name.rpartition("_")
+    small = f"{stem.lower()}_{layer}" if layer in ("BE", "MC") else name.lower()
+    return (0 if name.startswith(("IFRS17_", "MCEV_")) else 1, small)
 
 
 @dataclass(frozen=True)
@@ -37,17 +53,26 @@ class OutputSchema:
     blank_slices: tuple[tuple[str, str], ...] = ()
 
     def __post_init__(self) -> None:
+        def named[Item: tuple[object, ...]](items: tuple[Item, ...]) -> tuple[Item, ...]:
+            return tuple((column_name(str(item[0])), *item[1:]) for item in items)  # type: ignore[misc]
+
+        for part in ("entries", "keys", "seriatim"):
+            object.__setattr__(self, part, named(getattr(self, part)))
+        for part in ("integer_keys", "integer_slices"):
+            object.__setattr__(self, part, frozenset(map(column_name, getattr(self, part))))
+        pairs = tuple((column_name(a), column_name(b)) for a, b in self.blank_slices)
+        object.__setattr__(self, "blank_slices", pairs)
         # Projection values share section/alphabetical order across product families.
         # Keys and seriatim slices retain their explicit schema order.
-        if any(name.startswith("cashflows_") for name, _, _ in self.entries):
+        if any(name.startswith("CASHFLOWS_") for name, _, _ in self.entries):
 
-            def section(entry: Entry) -> tuple[int, str]:
+            def section(entry: Entry) -> tuple[int, tuple[int, str]]:
                 name = entry[0]
-                if name.startswith("decrements_"):
-                    return (0 if name.endswith("_reserving") else 2, name)
-                if name.startswith("cashflows_"):
-                    return (1 if name.endswith("_reserving") else 3, name)
-                return (4, name)
+                if name.startswith("DECREMENTS_"):
+                    return (0 if name.endswith("_RESERVING") else 2, _file_order(name))
+                if name.startswith("CASHFLOWS_"):
+                    return (1 if name.endswith("_RESERVING") else 3, _file_order(name))
+                return (4, _file_order(name))
 
             object.__setattr__(self, "entries", tuple(sorted(self.entries, key=section)))
         names = [entry[0] for entry in (*self.keys, *self.entries)]
@@ -68,6 +93,7 @@ class OutputSchema:
             raise ValueError("A seriatim step is a projection step, never negative")
 
     def insert_after(self, name: str, entries: tuple[Entry, ...]) -> "OutputSchema":
+        name = column_name(name)
         names = [entry[0] for entry in self.entries]
         if name not in names:
             raise ValueError(f"Unknown output column: {name}")

@@ -16,6 +16,8 @@ from importlib.resources import files
 import yaml
 from avk.testing.parity import EXACT_CLASSES, NON_MONETARY_VALUES, ToleranceClass
 
+from avk_agents.schemas.names import column_name
+
 DECREMENT_MARKERS = (
     "lives_",
     "deaths",
@@ -44,7 +46,7 @@ def exact_class(name: str) -> ToleranceClass | None:
     identifiers, texts = exact_columns()
     if name.lower() in identifiers:
         return "identifier"
-    if name in texts:
+    if column_name(name) in texts:
         return "text"
     return None
 
@@ -54,7 +56,7 @@ def numeric_class(name: str) -> ToleranceClass:
     lower = name.lower()
     if lower.startswith("decrements_") or any(marker in lower for marker in DECREMENT_MARKERS):
         return "decrement"
-    if name in NON_MONETARY_VALUES:
+    if lower in NON_MONETARY_VALUES:
         return "value"
     if lower == "payout_ratio" or lower.endswith("_pct") or any(m in lower for m in RATE_MARKERS):
         return "rate"
@@ -68,11 +70,13 @@ def column_class(name: str) -> ToleranceClass:
 def classes_for(
     columns: Iterable[str], reference: Mapping[str, ToleranceClass] | None = None
 ) -> dict[str, ToleranceClass]:
-    """Classes for a table: a saved-manifest entry when it covers exactly these columns,
-    otherwise the rules above."""
-    names = list(columns)
-    if reference is not None and set(reference) == set(names):
-        return {name: reference[name] for name in names}
+    """Classes for a table under its current column names: a saved-manifest entry when it
+    covers exactly these columns, otherwise the rules above."""
+    names = [column_name(name) for name in columns]
+    if reference is not None:
+        known = {column_name(name): cls for name, cls in reference.items()}
+        if set(known) == set(names):
+            return {name: known[name] for name in names}
     return {name: column_class(name) for name in names}
 
 

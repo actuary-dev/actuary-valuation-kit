@@ -8,8 +8,10 @@ import re
 import polars as pl
 import pytest
 from avk import api
+from avk.api import with_column_names
 from avk.testing.parity import ToleranceClass
 
+from avk_agents.schemas.names import ROW_LABELS, column_name
 from avk_agents.semantic.classes import classes_for, column_class
 from avk_agents.semantic.registry import Measure, capabilities, load
 from avk_agents.service.explorer import BASIS_LABELS, _measure_groups
@@ -80,9 +82,11 @@ def test_column_classes_reproduce_the_saved_manifest() -> None:
 
 
 def test_classes_for_uses_a_matching_reference() -> None:
-    reference: dict[str, ToleranceClass] = {"a": "rate", "b": "value"}
-    assert classes_for(["a", "b"], reference) == reference
-    assert classes_for(["a", "Policy_Number"], reference)["Policy_Number"] == "text"
+    reference: dict[str, ToleranceClass] = {"A": "rate", "B": "value"}
+    assert classes_for(["A", "B"], reference) == reference
+    # A saved manifest written before the names were in capitals classes the same columns.
+    assert classes_for(["A", "B"], {"a": "rate", "b": "value"}) == reference
+    assert classes_for(["A", "Policy_Number"], reference)["Policy_Number"] == "text"
 
 
 def test_layer_loads_and_signs_are_known() -> None:
@@ -131,7 +135,7 @@ def _saved_table(product: str, mode: str, template: str) -> pl.DataFrame | None:
     path = SAVED / product / mode / f"{name}.parquet"
     if not path.is_file() and mode == "measurement":
         path = SAVED / product / "rollforward" / f"{name}.parquet"
-    return pl.read_parquet(path) if path.is_file() else None
+    return with_column_names(pl.read_parquet(path)) if path.is_file() else None
 
 
 @pytest.mark.parametrize("key", sorted(load().measures))
@@ -220,3 +224,12 @@ def test_identities_name_known_measures_and_close_over_one_table() -> None:
             assert part.products == measure.products, (measure.key, key)
             assert part.run_types == measure.run_types, (measure.key, key)
             assert (part.step, part.table) == (measure.step, measure.table), (measure.key, key)
+
+
+def test_column_names_follow_the_engine() -> None:
+    """The agent package may not import the engine's rule, so its copy is held to it here."""
+    files = json.loads(MANIFEST.read_text())["files"].values()
+    names = ROW_LABELS | {name for entry in files for name in entry["classes"]}
+    names |= {name.upper() for name in names} - {name.upper() for name in ROW_LABELS}
+    for name in sorted(names):
+        assert with_column_names(pl.DataFrame(schema=[name])).columns == [column_name(name)]

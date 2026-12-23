@@ -175,7 +175,7 @@ def test_submit_run_deduplicates_and_ingests(engine: Engine) -> None:
     assert engine.worker(service).run_pending() == 0
 
     # Evidence from the stored run, and a sandboxed sum over it.
-    items = service.get_cashflow_vectors(run_id, ["cashflows_be_reserves_BE"], steps=(1, 12))
+    items = service.get_cashflow_vectors(run_id, ["CASHFLOWS_BE_RESERVES_BE"], steps=(1, 12))
     assert isinstance(items, list)
     (vector,) = items
     assert isinstance(vector, EvidenceItem) and vector.vector is not None
@@ -310,7 +310,7 @@ def test_native_aoc_on_term(engine: Engine) -> None:
     assert opening.official_run_id == result.official_opening_run_id
     assert set(opening.tables) == {"TERM_Base_aggregate_output", "TERM_Base_seriatim_output"}
     # Every input group that moved has a non-zero movement in the reserve.
-    reserve = {m.column: m for m in result.measures}["cashflows_be_reserves_BE"]
+    reserve = {m.column: m for m in result.measures}["CASHFLOWS_BE_RESERVES_BE"]
     assert all(m.value != 0 for m in reserve.movements)
 
 

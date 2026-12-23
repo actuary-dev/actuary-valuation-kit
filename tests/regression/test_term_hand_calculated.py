@@ -54,20 +54,20 @@ def _hand_calculation(policy, valuation, years, lapse, mortality_margin, lapse_m
         rows.append(
             {
                 "Projection_Step": step,
-                "decrements_lives_so_begin_reserving": opening,
-                "decrements_deaths_reserving": deaths,
-                "decrements_lapses_reserving": lapses,
-                "decrements_maturities_reserving": maturities,
-                "decrements_lives_so_end_reserving": closing,
-                "cashflows_premiums_reserving": premiums,
-                "cashflows_commissions_reserving": commission,
-                "cashflows_initial_expense_reserving": initial,
-                "cashflows_renewal_expenses_reserving": renewal,
-                "cashflows_claim_expenses_reserving": claim_expenses,
-                "cashflows_death_benefits_reserving": benefits,
-                "cashflows_surrender_benefits_reserving": 0.0,
-                "cashflows_interest_on_cashflows_reserving": interest,
-                "cashflows_net_cashflows_reserving": outgo,
+                "DECREMENTS_LIVES_SO_BEGIN_RESERVING": opening,
+                "DECREMENTS_DEATHS_RESERVING": deaths,
+                "DECREMENTS_LAPSES_RESERVING": lapses,
+                "DECREMENTS_MATURITIES_RESERVING": maturities,
+                "DECREMENTS_LIVES_SO_END_RESERVING": closing,
+                "CASHFLOWS_PREMIUMS_RESERVING": premiums,
+                "CASHFLOWS_COMMISSIONS_RESERVING": commission,
+                "CASHFLOWS_INITIAL_EXPENSE_RESERVING": initial,
+                "CASHFLOWS_RENEWAL_EXPENSES_RESERVING": renewal,
+                "CASHFLOWS_CLAIM_EXPENSES_RESERVING": claim_expenses,
+                "CASHFLOWS_DEATH_BENEFITS_RESERVING": benefits,
+                "CASHFLOWS_SURRENDER_BENEFITS_RESERVING": 0.0,
+                "CASHFLOWS_INTEREST_ON_CASHFLOWS_RESERVING": interest,
+                "CASHFLOWS_NET_CASHFLOWS_RESERVING": outgo,
             }
         )
         opening = closing
@@ -75,13 +75,13 @@ def _hand_calculation(policy, valuation, years, lapse, mortality_margin, lapse_m
     future = 0.0
     for row in reversed(rows):
         discounted = future if row["Projection_Step"] else 0.0
-        eligible = row["decrements_lives_so_end_reserving"] + row["decrements_maturities_reserving"]
-        row["cashflows_discounted_net_cf_reserving"] = discounted
+        eligible = row["DECREMENTS_LIVES_SO_END_RESERVING"] + row["DECREMENTS_MATURITIES_RESERVING"]
+        row["CASHFLOWS_DISCOUNTED_NET_CF_RESERVING"] = discounted
         # A reserve per policy has no value once no policy is in force.
-        row["cashflows_gross_reserve_pp_reserving"] = (
+        row["CASHFLOWS_GROSS_RESERVE_PP_RESERVING"] = (
             max(0.0, discounted / eligible) if eligible else None
         )
-        future = (future + row["cashflows_net_cashflows_reserving"]) / (1 + MONTHLY_INTEREST)
+        future = (future + row["CASHFLOWS_NET_CASHFLOWS_RESERVING"]) / (1 + MONTHLY_INTEREST)
     return rows
 
 
@@ -163,7 +163,7 @@ def test_term_matches_hand_calculation(
     # Step 12 collects the last instalment and matures the full life.
     path, valuation = _inputs(tmp_path, policy, years, lapse, mortality_margin, lapse_margin)
     rows = _hand_calculation(policy, valuation, years, lapse, mortality_margin, lapse_margin)
-    classes = {name: "decrement" if name.startswith("decrements_") else "value" for name in rows[0]}
+    classes = {name: "decrement" if name.startswith("DECREMENTS_") else "value" for name in rows[0]}
     classes["Projection_Step"] = "identifier"
     expected = tmp_path / "expected.csv"
     with expected.open("w", newline="") as file:

@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { ApiError, OFFLINE, qs, request } from "@/api/client";
 import type { DraftAnswer, SessionInfo } from "@/api/types";
 import { useConnection } from "./connection";
-import { draftKey, emptyDraft, LEGACY, splitKey, useStudio, type Draft } from "./studio";
+import { draftKey, emptyDraft, known, LEGACY, splitKey, useStudio, type Draft } from "./studio";
 
 /** Keeps the drafts of this page and the studio's copies in step.
  *
@@ -40,11 +40,26 @@ function end(reason: string) {
   useSession.setState({ ended: reason, id: null });
 }
 
+/** End the session here and open the next one at once: until then every save is refused. */
+async function restart(reason: string): Promise<void> {
+  end(reason);
+  await openSession().catch(() => undefined); // without an answer, the reconnect opens it
+}
+
+let opening: Promise<void> | null = null;
+
 /** Open or check the session. A session that has been replaced takes its drafts with it. */
-export async function openSession(): Promise<void> {
+export function openSession(): Promise<void> {
+  opening ??= open().finally(() => (opening = null));
+  return opening;
+}
+
+async function open(): Promise<void> {
   const info = await request<SessionInfo>("/api/session");
-  const { id } = useSession.getState();
-  if (info.state === "ended" || (id !== null && id !== info.id)) end(ENDED);
+  const { id, ended } = useSession.getState();
+  // After `end` the reason is already on screen, and nothing of the old session is left here.
+  const told = id === null && ended !== null;
+  if (!told && (info.state === "ended" || (id !== null && id !== info.id))) end(ENDED);
   useSession.setState({ id: info.id });
   if (!useSession.getState().ready) {
     await adoptLegacy();
@@ -81,18 +96,28 @@ const write = (key: string, draft: Draft, revision: number) =>
     body: JSON.stringify({ draft, revision, session: useSession.getState().id }),
   });
 
-/** Read the stored draft of a run file, unless this page already has edits to it. */
-export async function loadDraft(key: string): Promise<void> {
-  const studio = useStudio.getState();
-  if (studio.saved[key] && studio.saved[key].state !== "loading") return;
-  studio.mark(key, { revision: null, state: "loading" });
+const reading = new Map<string, Promise<void>>();
+
+/** Read the stored draft of a run file, unless this page already has it. */
+export function loadDraft(key: string): Promise<void> {
+  if (known(useStudio.getState().saved[key])) return Promise.resolve();
+  const now = reading.get(key) ?? read(key).finally(() => reading.delete(key));
+  reading.set(key, now);
+  return now;
+}
+
+async function read(key: string): Promise<void> {
+  const { mark } = useStudio.getState();
+  mark(key, { revision: null, state: "loading" });
   try {
     const answer = await request<DraftAnswer<Draft>>(where(key));
     if (useStudio.getState().saved[key]?.state !== "loading") return;
-    useStudio.getState().mark(key, { revision: answer.revision, state: "saved" }, answer.draft ?? emptyDraft());
+    mark(key, { revision: answer.revision, state: "saved" }, answer.draft ?? emptyDraft());
   } catch (error) {
-    if (error instanceof ApiError && error.status === 410) end(error.message);
-    else if (!offline(error)) throw error;
+    if (!(error instanceof ApiError)) throw error;
+    if (error.status === 410) await restart(error.message);
+    // Without an answer it stays loading: it is read again on reconnect or when next opened.
+    else if (!offline(error)) mark(key, { revision: null, state: "unread", problem: error.message });
   }
 }
 
@@ -106,9 +131,9 @@ export async function saveDraft(key: string): Promise<void> {
     for (;;) {
       const { saved, drafts, mark } = useStudio.getState();
       const now = saved[key];
-      if (now?.state !== "unsaved") return;
+      if (now?.state !== "unsaved" && now?.state !== "refused") return;
       const draft = drafts[key];
-      mark(key, { ...now, state: "saving" });
+      mark(key, { revision: now.revision, state: "saving" });
       const revision = now.revision ?? (await request<DraftAnswer<Draft>>(where(key))).revision;
       const answer = await write(key, draft, revision);
       const after = useStudio.getState();
@@ -121,9 +146,12 @@ export async function saveDraft(key: string): Promise<void> {
     const { saved, mark } = useStudio.getState();
     const held = saved[key];
     if (!held) return;
-    if (error instanceof ApiError && error.status === 410) end(error.message);
-    else if (error instanceof ApiError && error.status === 409) mark(key, { ...held, state: "conflict" });
-    else mark(key, { ...held, state: "unsaved" }); // kept on this page; saved when it answers
+    const { revision } = held;
+    if (error instanceof ApiError && error.status === 410) await restart(error.message);
+    else if (error instanceof ApiError && error.status === 409) mark(key, { revision, state: "conflict" });
+    // Refused for what it holds: repeating it changes nothing, so the person is told.
+    else if (error instanceof ApiError && !offline(error)) mark(key, { revision, state: "refused", problem: error.message });
+    else mark(key, { revision, state: "unsaved" }); // kept on this page; saved when it answers
     if (!(error instanceof ApiError)) throw error;
   } finally {
     busy.delete(key);
@@ -146,7 +174,7 @@ export async function endSession(): Promise<void> {
   await openSession();
 }
 
-const unsaved = () => Object.entries(useStudio.getState().saved).filter(([, s]) => s.state === "unsaved" || s.state === "saving");
+const unsaved = () => Object.entries(useStudio.getState().saved).filter(([, s]) => s.state === "unsaved" || s.state === "saving" || s.state === "refused");
 
 /** Save everything that is waiting; resolves once the open draft is stored. */
 export const saveAll = () => Promise.all(unsaved().map(([key]) => saveDraft(key))).then(() => undefined);
@@ -157,8 +185,10 @@ export function followDrafts(onReconnect: () => void): () => void {
   let used = Date.now();
   const stops = [
     useStudio.subscribe((state, before) => {
+      const opened = state.workspace !== before.workspace || state.runFile !== before.runFile;
       const key = draftKey(state.workspace, state.runFile);
-      if (useSession.getState().ready && state.workspace && state.runFile && !state.saved[key]) void loadDraft(key);
+      const wanted = !state.saved[key] || (opened && !known(state.saved[key]));
+      if (useSession.getState().ready && state.workspace && state.runFile && wanted) void loadDraft(key);
       if (state.drafts !== before.drafts) {
         clearTimeout(timer);
         timer = setTimeout(() => void saveAll(), PAUSE);
@@ -169,7 +199,7 @@ export function followDrafts(onReconnect: () => void): () => void {
       if (session.ready && !before.ready && workspace && runFile) void loadDraft(draftKey(workspace, runFile));
     }),
     useConnection.subscribe((now, before) => {
-      if (now.state !== "online" || before.state === "online") return;
+      if (now.state !== "online" || before.state === "online" || before.state === "connecting") return;
       void openSession().then(() => {
         const { workspace, runFile } = useStudio.getState();
         if (workspace && runFile) void loadDraft(draftKey(workspace, runFile));
@@ -178,9 +208,11 @@ export function followDrafts(onReconnect: () => void): () => void {
       }, () => undefined);
     }),
   ];
-  // While the studio is silent, ask every two seconds; otherwise check the session each minute.
+  // While the studio is silent or closed to this browser, ask every two seconds; otherwise
+  // check the session each minute.
   const probe = setInterval(() => {
-    if (useConnection.getState().state === "offline") void request("/api/health").catch(() => undefined);
+    const { state } = useConnection.getState();
+    if (state === "offline" || state === "locked") void request("/api/health").catch(() => undefined);
   }, 2000);
   const check = setInterval(() => {
     if (useConnection.getState().state === "online") void openSession().catch(() => undefined);
@@ -190,7 +222,7 @@ export function followDrafts(onReconnect: () => void): () => void {
     if (Date.now() - used < USE_EVERY || useConnection.getState().state !== "online") return;
     used = Date.now();
     void request("/api/session/use", { method: "POST" }).catch((error) => {
-      if (error instanceof ApiError && error.status === 410) end(error.message);
+      if (error instanceof ApiError && error.status === 410) void restart(error.message);
     });
   };
   const leaving = (event: BeforeUnloadEvent) => {

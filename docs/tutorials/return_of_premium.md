@@ -14,7 +14,7 @@ all premiums are assumed paid. This example is for annual premiums only.
    the refund in the existing cashflow/reserve chain; class order alone cannot
    silently choose a replacement.
 3. In [factory.py](package/src/tutorial_products/factory.py), `ReturnFactory`
-   selects the new composition and adds `returned_premiums_BE` to the output.
+   selects the new composition and adds `RETURNED_PREMIUMS_BE` to the output.
    All inherited preparation and validation still apply.
 4. Run from the project root:
 

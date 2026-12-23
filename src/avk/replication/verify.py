@@ -21,10 +21,15 @@ import numpy as np
 import numpy.typing as npt
 
 from avk.model.ir import Col, walk
+from avk.outputs.labels import readable
 from avk.replication.capture import Capture, Key
 from avk.replication.workbook import (
+    BASIS_COL,
     CHECK_HEAD,
+    ERROR_COL,
+    FIRST_MONTH_COL,
     HEAD,
+    NAME_COL,
     REL_TOL,
     SCALE_TOL,
     STATUS_COL,
@@ -58,6 +63,11 @@ class PolicyResult:
     workbook_status: str | None = None  # the workbook's own Checks verdict, when read
 
 
+def _named(check: str) -> str:
+    """A checked column for the printed report: its plain name, then the variable."""
+    return check if check == "-" else f"{readable(check)} ({check.upper()})"
+
+
 @dataclass(frozen=True)
 class VerifyReport:
     engine: str
@@ -84,7 +94,7 @@ class VerifyReport:
         ]
         lines += [
             f"| {r.policy} | {r.status} | {r.checks} | {r.workbook_status or '-'} | "
-            f"{r.largest:.3g} | {r.largest_check} |"
+            f"{r.largest:.3g} | {_named(r.largest_check)} |"
             for r in self.results
         ]
         failures = [(r.policy, f) for r in self.results for f in r.failures]
@@ -95,7 +105,7 @@ class VerifyReport:
                 "|---|---|---|---:|---|",
             ]
             lines += [
-                f"| {policy} | {f.check} | {f.basis} | {f.error:.3g} | {f.first} |"
+                f"| {policy} | {_named(f.check)} | {f.basis} | {f.error:.3g} | {f.first} |"
                 for policy, f in failures[:200]
             ]
             if len(failures) > 200:
@@ -244,13 +254,15 @@ try {
     $control.Range('__SELECTOR__').Value2 = $p
     $xl.Calculate()
     $lines.Add("P`t$p`t$($checks.Range('__OVERALL__').Text)")
-    $vals = $checks.Range("A__FIRST__:H$last").Value2
+    $vals = $checks.Range("A__FIRST__:__LAST__$last").Value2
     for ($i = 1; $i -le $vals.GetLength(0); $i++) {
-      if (-not $vals[$i,7]) { continue }
-      $e = $vals[$i,6]
+      if (-not $vals[$i,__STATUS__]) { continue }
+      $e = $vals[$i,__ERROR__]
+      $name = $vals[$i,__NAME__]
+      if (-not $name) { $name = $vals[$i,1] }
       $invariant = [Globalization.CultureInfo]::InvariantCulture
       if ($e -is [double]) { $e = $e.ToString('R', $invariant) }
-      $lines.Add("C`t$p`t$($vals[$i,1])`t$($vals[$i,3])`t$e`t$($vals[$i,7])`t$($vals[$i,8])")
+      $lines.Add("C`t$p`t$name`t$($vals[$i,__BASIS__])`t$e`t$($vals[$i,__STATUS__])`t$($vals[$i,__MONTH__])")
     }
   }
   [IO.File]::WriteAllLines($Out, $lines)
@@ -276,6 +288,12 @@ def excel_script() -> str:
         .replace("__SELECTOR__", SELECTOR[1])
         .replace("__OVERALL__", OVERALL[1])
         .replace("__FIRST__", str(CHECK_HEAD + 1))
+        .replace("__LAST__", col_name(FIRST_MONTH_COL))
+        .replace("__NAME__", str(NAME_COL + 1))
+        .replace("__BASIS__", str(BASIS_COL + 1))
+        .replace("__ERROR__", str(ERROR_COL + 1))
+        .replace("__STATUS__", str(STATUS_COL + 1))
+        .replace("__MONTH__", str(FIRST_MONTH_COL + 1))
     )
 
 

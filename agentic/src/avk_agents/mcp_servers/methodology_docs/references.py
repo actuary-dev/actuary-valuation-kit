@@ -8,6 +8,7 @@ from collections.abc import Iterator, Sequence
 import polars as pl
 
 from avk_agents.schemas.docs import ColumnReference, Passage, SettingExplanation
+from avk_agents.schemas.names import column_name
 from avk_agents.schemas.provenance import canonical_json
 
 from .lineage import dictionary
@@ -57,7 +58,9 @@ def output_column(
     products: tuple[str, ...],
     passages: Sequence[Passage],
 ) -> ColumnReference | None:
-    """Read the dictionary, with a direct link to the pinned output schema (§6.3)."""
+    """Read the dictionary, with a direct link to the pinned output schema (§6.3). The name may
+    be spelled in any way, and so may the pinned page: names were not always in capitals."""
+    name = column_name(name)
     for mode in ("Valuation", *_REPORT_MODES):
         rows = dictionary(products, mode).filter(pl.col("Output") == name)
         if rows.height:
@@ -77,9 +80,10 @@ def output_column(
     if numerator and denominator:
         prefix = f"{float(ratio_sign):+g} x " if ratio_sign is not None else ""
         ratio = f"{prefix}{numerator} / {denominator}"
-    marker = "\x60" + name + "\x60"
-    found = [p for p in passages if marker in p.text and p.product in codes]
-    matched = next((p for p in found if f"| {marker} |" in p.text), None) or next(iter(found), None)
+    marker = f"`{name}`".lower()
+    found = [p for p in passages if marker in p.text.lower() and p.product in codes]
+    exact = (p for p in found if f"| {marker} |" in p.text.lower())
+    matched = next(exact, None) or next(iter(found), None)
     return ColumnReference(
         column=name,
         source=common("Source"),

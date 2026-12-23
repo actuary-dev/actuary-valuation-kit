@@ -102,7 +102,7 @@ def test_warning_information_and_preflight(tmp_path):
     assert "zero premium" in warning.message and warning.product == "TERM"
     assert warning in report.findings
     assert any(
-        item.code == "note" and item.message.startswith("Inputs.Scenarios absent")
+        item.code == "note" and item.message.startswith("No scenarios in the run file")
         for item in result.findings
     )
     checks = api.preflight(path)
@@ -203,7 +203,7 @@ def test_cli_check(tmp_path, capsys):
         line.startswith("  warning: ") and "zero premium" in line
         for line in output.out.splitlines()
     )
-    assert "  note: Inputs.Scenarios absent" in output.out
+    assert "  note: No scenarios in the run file" in output.out
     assert main(["check", str(path), "--json"]) == 0
     output = capsys.readouterr()
     assert not output.err and json.loads(output.out) == _diagnose(path).to_dict()

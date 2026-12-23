@@ -1,11 +1,11 @@
 """Public valuation labels and the product columns they read.
 
-Aggregate entries are `decrements_<name>_<layer>` on every basis, `cashflows_<name>_<layer>`
+Aggregate entries are `DECREMENTS_<name>_<layer>` on every basis, `CASHFLOWS_<name>_<layer>`
 on the reserving and best-estimate bases (the best-estimate layer adds the profit chain, the
 segment split and capital) and `MCEV_<name>_MC` on the market-consistent basis.
 """
 
-LAYERS = {"reserving": "reserving", "be": "BE", "mc": "MC"}
+LAYERS = {"reserving": "RESERVING", "be": "BE", "mc": "MC"}
 
 HIGHEST_NAV = ("benefits_non_unit_highest_nav", "highest_nav_cost")
 
@@ -165,14 +165,14 @@ MCEV = (
 
 # Step-0 values per policy: (output, column, basis).
 SERIATIM = (
-    ("cashflows_unit_reserve_reserving", "unit_reserve", "reserving"),
-    ("cashflows_gf_reserve_held_reserving", "gf_reserve_held", "reserving"),
-    ("cashflows_total_reserve_reserving", "total_reserve", "reserving"),
-    ("MCEV_bel_MC", "bel", "mc"),
-    ("MCEV_pvfp_MC", "pvfp", "mc"),
-    ("MCEV_vif_MC", "vif", "mc"),
-    ("cashflows_sum_at_risk_BE", "sum_at_risk", "be"),
-    ("Annualised_premium", "annualised_premium", None),
+    ("CASHFLOWS_UNIT_RESERVE_RESERVING", "unit_reserve", "reserving"),
+    ("CASHFLOWS_GF_RESERVE_HELD_RESERVING", "gf_reserve_held", "reserving"),
+    ("CASHFLOWS_TOTAL_RESERVE_RESERVING", "total_reserve", "reserving"),
+    ("MCEV_BEL_MC", "bel", "mc"),
+    ("MCEV_PVFP_MC", "pvfp", "mc"),
+    ("MCEV_VIF_MC", "vif", "mc"),
+    ("CASHFLOWS_SUM_AT_RISK_BE", "sum_at_risk", "be"),
+    ("ANNUALISED_PREMIUM", "annualised_premium", None),
 )
 
 # Per-policy outputs aggregated as held amount / eligible lives on their basis.

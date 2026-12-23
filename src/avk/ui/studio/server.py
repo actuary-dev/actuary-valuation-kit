@@ -94,7 +94,7 @@ class TableCache:
         description = api.describe_run(config)
         info = next((item for item in description.inputs if item.name == name), None)
         if info is None:
-            raise HTTPException(404, f"{name} is not an input of {config.name}")
+            raise HTTPException(404, f"{config.name} has no input named {name}.")
         stamp = Path(info.path).stat().st_mtime if info.path and info.exists else 0.0
         key = (str(config), name, stamp)
         with self.lock:
@@ -218,7 +218,7 @@ def create_app(
     @app.post("/api/workspaces/demo")
     def demo(body: DemoBook) -> dict[str, Any]:
         if body.product not in api.demo_products():
-            raise HTTPException(422, f"No demonstration book for {body.product}")
+            raise HTTPException(422, f"There is no demo book for {body.product}.")
         name = body.name or f"Demo {body.product.replace('_', ' ').title()}"
         folder = store.book_folder(name)
 
@@ -306,7 +306,7 @@ def create_app(
         frame = cache.get(config_path(workspace_id, file), name)
         identifier = api.identifier_column(frame.columns)
         if identifier is None:
-            raise HTTPException(422, f"{name} has no policy identifier column")
+            raise HTTPException(422, f"{name} has no policy number column to select by.")
         rows = results.matching(frame.lazy(), q, list(zip(column or [], value or [], strict=False)))
         found = rows.select(pl.col(identifier).cast(pl.String)).collect().to_series()
         ids = found if sample is None else found.head(sample)
@@ -352,7 +352,7 @@ def create_app(
         if not target.is_absolute():
             target = workspace.path() / target
         if target.suffix.lower() != ".csv" or not target.is_file():
-            raise HTTPException(404, f"{path} is not a CSV file")
+            raise HTTPException(404, f"{path} is not a CSV file.")
         frame = pl.read_csv(target, infer_schema_length=None)
         return results.page(frame, limit=EDITABLE_ROWS) | {"path": str(target.resolve())}
 
@@ -385,13 +385,15 @@ def create_app(
         """The run's entry, from its run file's settings and the setup they came from."""
         products_run = list(settings.get("Products_to_run") or [])
         policies = setup.get("policies")
+        run_type = str(settings.get("Run_Type"))
+        named = f"{api.run_type_label(run_type)} {', '.join(map(api.product_label, products_run))}"
         return RunMeta(
             id=run_id,
-            label=setup.get("label") or f"{settings.get('Run_Type')} {', '.join(products_run)}",
+            label=setup.get("label") or named,
             workspace=str(setup.get("workspace", "")),
             run_file=str(setup.get("run_file", "")),
             created=now(),
-            run_type=str(settings.get("Run_Type")),
+            run_type=run_type,
             products=products_run,
             valuation_date=str(settings.get("Valuation_Date")),
             changes=len(read_json(store.run_dir(run_id) / "changes.json", []) or []),
@@ -443,7 +445,7 @@ def create_app(
     @app.post("/api/runs")
     def start_run(request: Request, body: RunRequest) -> dict[str, Any]:
         if body.scope is None and body.setup is None:
-            raise HTTPException(422, "Give an approved scope or a setup")
+            raise HTTPException(422, "Check and approve the run before you start it.")
         run_id, run_dir = store.new_run_dir()
         try:
             if body.scope is not None:
@@ -553,14 +555,14 @@ def create_app(
     def rename(run_id: str, body: dict[str, str]) -> dict[str, Any]:
         label = str(body.get("label", "")).strip()
         if not label:
-            raise HTTPException(422, "A run needs a label")
+            raise HTTPException(422, "Give the run a name.")
         return live(store.update_meta(run_id, label=label))
 
     @app.delete("/api/runs/{run_id}")
     def delete_run(run_id: str) -> dict[str, Any]:
         meta = store.meta(run_id)
         if meta.job in jobs.jobs and jobs.get(meta.job).status in ("queued", "running"):
-            raise HTTPException(409, "Stop the run before deleting it")
+            raise HTTPException(409, "Stop the run before you delete it.")
         shutil.rmtree(store.run_dir(run_id))
         return {"ok": True}
 
@@ -588,10 +590,10 @@ def create_app(
             offset=offset,
             limit=limit,
             search=q,
-            sort=sort,
+            sort=sort and api.column_name(sort),
             descending=desc,
-            columns=columns or None,
-            filters=list(zip(column or [], value or [], strict=False)),
+            columns=[api.column_name(name) for name in columns or ()] or None,
+            filters=list(zip(map(api.column_name, column or []), value or [], strict=False)),
         )
 
     @app.get("/api/runs/{run_id}/series")
@@ -603,7 +605,9 @@ def create_app(
     ) -> dict[str, Any]:
         target = _output_file(store, run_id, path)
         try:
-            return results.column_values(target, columns or [], scenario=scenario)
+            return results.column_values(
+                target, [api.column_name(name) for name in columns or ()], scenario=scenario
+            )
         except ValueError as error:
             raise HTTPException(422, str(error)) from error
 
@@ -617,6 +621,7 @@ def create_app(
         pair: str | None = None,
     ) -> dict[str, Any]:
         """Changes by policy. `pair` is the digest the comparison was opened with."""
+        column = api.column_name(column)
         seen = run_pair(run_id, other)
         if pair is not None and pair != seen["digest"]:
             raise HTTPException(409, "One of these runs has changed. Open the comparison again.")
@@ -626,7 +631,7 @@ def create_app(
         b = _output_file(store, other, path)
         info = results.classify(a.name, products())
         if a.name != b.name or a.suffix not in (".csv", ".parquet") or info["kind"] != "seriatim":
-            raise HTTPException(422, "Select a seriatim output shared by both runs.")
+            raise HTTPException(422, "Choose a policy output that both runs have.")
         product = products()[info["product"]]
         measure = seriatim_measure(info["product"], column)
         try:
@@ -644,14 +649,14 @@ def create_app(
         except ValueError as error:
             raise HTTPException(422, str(error)) from error
         except pl.exceptions.PolarsError as error:
-            raise HTTPException(422, "Cannot compare these seriatim outputs.") from error
+            raise HTTPException(422, "These policy outputs cannot be compared.") from error
 
     @app.get("/api/runs/{run_id}/pair")
     def run_pair(run_id: str, other: str) -> dict[str, Any]:
         """Whether two completed runs agree on what they measure, aspect by aspect."""
         metas = [store.meta(key) for key in (run_id, other)]
         if any(meta.status != "completed" for meta in metas):
-            raise HTTPException(409, "Select two completed runs.")
+            raise HTTPException(409, "Choose two completed runs.")
         records = [
             read_json(store.run_dir(key) / "output" / "run_record.json", None) or {}
             for key in (run_id, other)
@@ -671,7 +676,7 @@ def create_app(
         try:
             target = results.safe_file(run_dir, path)
         except FileNotFoundError as error:
-            raise HTTPException(404, f"No file {path}") from error
+            raise HTTPException(404, f"This run has no file {path}.") from error
         return FileResponse(target, filename=target.name)
 
     @app.get("/api/runs/{run_id}/log")
@@ -699,7 +704,7 @@ def create_app(
                 data["status"], data["stage"] = job.status, job.stage
                 data["seconds"] = job.seconds
                 if job.status in ("failed", "stopped"):
-                    data["error"] = f"{job.error}: {job.message}"
+                    data["error"] = ": ".join(filter(None, (job.error, job.message)))
             elif data.get("status") in ("queued", "running"):
                 data["status"] = "interrupted"
             found.append(data)
@@ -710,16 +715,16 @@ def create_app(
         meta = store.meta(run_id)
         run_dir = store.run_dir(run_id)
         if meta.status != "completed":
-            raise HTTPException(409, "Audit workbooks are written from completed runs")
+            raise HTTPException(409, "An audit workbook needs a completed run.")
         if body.reference not in ("auto", "all", "outputs", "none"):
             raise HTTPException(422, "reference must be auto, all, outputs or none")
         if body.verify not in ("none", "offline", "excel"):
             raise HTTPException(422, "verify must be none, offline or excel")
         if not body.policies and body.first is None:
-            raise HTTPException(422, "Choose up to 50 model points")
+            raise HTTPException(422, "Choose up to 50 policies.")
         product = body.product or (meta.products[0] if len(meta.products) == 1 else None)
         if product is None:
-            raise HTTPException(422, "Choose the product: the run has several")
+            raise HTTPException(422, "This run has several products. Choose one.")
         moment = stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
         for number in itertools.count(2):
             folder = run_dir / "audit" / stamp
@@ -836,7 +841,7 @@ def _output_file(store: Store, run_id: str, path: str) -> Path:
     try:
         return results.safe_file(store.run_dir(run_id) / "output", path)
     except FileNotFoundError as error:
-        raise HTTPException(404, f"No output file {path}") from error
+        raise HTTPException(404, f"This run has no output file {path}.") from error
 
 
 def main(argv: list[str] | None = None) -> int:

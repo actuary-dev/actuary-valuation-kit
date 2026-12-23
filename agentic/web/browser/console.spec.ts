@@ -42,7 +42,7 @@ test("inspect released figures, sources, plan and audit by keyboard", async ({ p
 
 test("role-gated approvals and demo SSE replay", async ({ page }) => {
   await page.goto("/#/approvals");
-  const override = page.locator(".approval-card").filter({ hasText: "Approve an override for t4" });
+  const override = page.locator(".approval-card").filter({ hasText: "Approve an override for task t4" });
   await expect(override.getByText("Switch to the reviewer role to make this decision.")).toBeVisible();
   await page.getByRole("button", { name: /Switch role/ }).click();
   await page.getByRole("combobox", { name: "Role", exact: true }).selectOption("reviewer");
@@ -62,7 +62,7 @@ test("role-gated approvals and demo SSE replay", async ({ page }) => {
 
 test("recorded delta and waterfall closure are shown in the catalogue", async ({ page }) => {
   await page.goto("/#/runs");
-  await page.getByRole("link", { name: "Official IFRS 17 roll-forward of the demo book (UNIT_LINKED)" }).click();
+  await page.getByRole("link", { name: "Official IFRS 17 roll-forward of the demo book (Unit Linked)" }).click();
   await expect(page.getByRole("heading", { name: "CSM roll-forward" })).toBeVisible();
   await expect(page.getByText("Largest group residual").first()).toContainText("0");
   await page.screenshot({ path: "screenshots/05-csm-light.png", fullPage: true });
@@ -89,7 +89,7 @@ test("browse evidence exports and inspect an insufficient-evidence audit", async
   expect((await downloaded).suggestedFilename()).toBe("avk-evidence.json");
   await page.getByRole("link", { name: "Audit reports" }).click();
   await page.getByRole("combobox", { name: "Thread", exact: true }).selectOption("missing-term-measure");
-  await expect(page.getByText("Audit pending")).toBeVisible();
+  await expect(page.getByText("No audit report")).toBeVisible();
   await page.getByRole("link", { name: "Open thread" }).click();
   await expect(page.locator("p").filter({ hasText: /no reserving-basis reserve measure for TERM/ })).toBeVisible();
 });
@@ -106,13 +106,13 @@ test("mobile dark layout keeps the thread and activity within the viewport", asy
   await page.screenshot({ path: "screenshots/06-workspace-mobile-dark.png", fullPage: true });
 });
 
-test("desktop and icon rails cover the full page and stay pinned on scroll", async ({ page }) => {
+test("desktop and narrow rails cover the full page and stay pinned on scroll", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto("/");
   await expect(answer(page)).toBeVisible();
   const sidebar = page.locator(".sidebar");
   const rail = sidebar.locator("..");
-  for (const [width, railWidth] of [[1280, 213], [1000, 58]]) {
+  for (const [width, railWidth] of [[1280, 213], [1000, 84]]) {
     await page.setViewportSize({ width, height: 720 });
     if (width === 1000) await page.getByRole("button", { name: "Use dark theme" }).click();
     const background = await sidebar.evaluate((element) => getComputedStyle(element).backgroundColor);

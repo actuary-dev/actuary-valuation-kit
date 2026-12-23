@@ -49,7 +49,7 @@ def classes_for(frame: pl.DataFrame) -> dict[str, str]:
     for name in frame.columns:
         if name in ("Policy_Number", "Projection_Step", "Scenario", "Calendar_Month"):
             out[name] = "identifier"
-        elif name.startswith("decrements_"):
+        elif name.startswith("DECREMENTS_"):
             out[name] = "decrement"
         else:
             out[name] = "value"
@@ -172,9 +172,9 @@ def test_stochastic_smoke_on_eight_risk_neutral_paths(tmp_path):
     mc = [
         name
         for name in aggregate.columns
-        if name.startswith("decrements_") and name.endswith("_MC")
-    ] + ["MCEV_net_cf_MC", "MCEV_gf_bel_MC", "MCEV_bel_MC", "MCEV_bel_pp_MC", "MCEV_pv_premium_MC"]
-    be = ("cashflows_unit_reserve_BE", "cashflows_charges_total_BE")
+        if name.startswith("DECREMENTS_") and name.endswith("_MC")
+    ] + ["MCEV_NET_CF_MC", "MCEV_GF_BEL_MC", "MCEV_BEL_MC", "MCEV_BEL_PP_MC", "MCEV_PV_PREMIUM_MC"]
+    be = ("CASHFLOWS_UNIT_RESERVE_BE", "CASHFLOWS_CHARGES_TOTAL_BE")
     first = aggregate.filter(pl.col("Scenario") == 1).drop("Scenario")
     first.select("Projection_Step", *mc).write_csv(tmp_path / "golden.csv")
     for scenario in range(2, 9):

@@ -87,7 +87,7 @@ def column_class(name: str, dtype: pl.DataType) -> str:
         for s in ("lives_", "deaths", "lapses", "maturities", "adj_px", "claimant", "event_count")
     ):
         return "decrement"
-    if name in NON_MONETARY_VALUES:
+    if lower in NON_MONETARY_VALUES:
         return "value"
     if (
         lower == "payout_ratio"

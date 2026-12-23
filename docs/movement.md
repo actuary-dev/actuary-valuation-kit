@@ -5,7 +5,7 @@ from the first to the second in a disclosed order: time, policies, assumptions, 
 reproduces both ends and shows whatever is left over.
 
 ```sh
-avk movement opening.json closing.json --measure MCEV_bel_BE --interactions
+avk movement opening.json closing.json --measure MCEV_BEL_BE --interactions
 ```
 
 Both files are Valuation run files of the same product, each with its own valuation date,
@@ -94,12 +94,12 @@ tables["interest_rates"]["Path"] = str(book / "curves_june.csv")
 (book / "closing.json").write_text(json.dumps(opening | {"Valuation_Date": "2026-06-30"}))
 
 result = explain_movement(
-    book / "opening.json", book / "closing.json", measures=["MCEV_bel_BE"], interactions=True
+    book / "opening.json", book / "closing.json", measures=["MCEV_BEL_BE"], interactions=True
 )
 print(result.walk)
 ```
 
-`MCEV_bel_BE` counts income as positive:
+`MCEV_BEL_BE` counts income as positive:
 
 | Step | Effect | Value after | Alone | Interaction |
 |---|---:|---:|---:|---:|

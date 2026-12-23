@@ -100,7 +100,7 @@ def test_vfa_ports_and_outputs(tmp_path, measurement_kernel):
     policy = pl.read_csv(files["UNIT_LINKED_IFRS17_policy_output.csv"])
     groups = pl.read_csv(files["UNIT_LINKED_IFRS17_group_output.csv"])
     assert policy["Policy_Number"].n_unique() == 1000
-    assert groups["policies"].sum() == 1000
+    assert groups["POLICIES"].sum() == 1000
 
 
 def test_coverage_units_include_insurance_service(tmp_path, measurement_kernel):

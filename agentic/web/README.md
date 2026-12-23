@@ -6,6 +6,7 @@ with `avk-agents serve` from `agentic`. The live console checks `/api/info` and
 retries automatically with capped backoff, on window focus, and when the
 browser comes online. During a disconnect the current screen stays readable
 and shows when it last verified contact. Sending resumes after reconnection.
+[State machines](STATES.md) lists every state and what the reader sees in it.
 
 Set `VITE_MOCK=1` before starting Vite to use the recorded sample. Showcase builds
 always use the sample. Both display a permanent Sample data banner and send
@@ -38,8 +39,10 @@ the service's bound pair. Answer turns display the valuations recorded on the an
 The fixtures are recordings of the live service. `web/scripts/record_fixtures.py`
 runs the service in process on the demo workspace that `avk-agents demo init`
 builds, asks the walkthroughs and the other threads through the HTTP API, and
-records the catalogue the same way (see the script for the two labelled edits:
-stable thread slugs, and a scripted advisory critic for the qualified answer).
+records the catalogue the same way (see the script for the labelled edits:
+stable thread slugs, a scripted advisory critic for the qualified answer, a
+planted book for the compute card, and `<workspace>` for the workspace path in
+run settings, which names the recording machine's user).
 From `agentic/`, `uv run python web/scripts/record_fixtures.py --check`
 validates them against the wire schemas and checks their consistency; without
 `--check` it records them again (this runs the engine for approved compute).

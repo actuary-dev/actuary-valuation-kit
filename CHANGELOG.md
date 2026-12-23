@@ -25,6 +25,56 @@
   Convergence excludes rounding at the tail boundary, neutral shocks reach zero policies,
   and experience studies preserve leading zeros in CSV identifiers.
 
+- Result columns are named in capitals throughout: `MCEV_bel_BE` is now
+  `MCEV_BEL_BE`, and `cashflows_net_reserve_pp_reserving` is
+  `CASHFLOWS_NET_RESERVE_PP_RESERVING`. The columns that say what a row is, such as
+  `Policy_Number`, `Projection_Step` and `cohort`, keep their names. No figure
+  changes. Earlier result files open, compare and trace as before, and commands
+  accept a measure in either spelling. **A script or spreadsheet that looks columns
+  up by their exact name needs the capitals.** `avk.api.with_column_names` gives a
+  table read from any result file the current names.
+
+- Studio, the Agent Console, the review pack, the replica workbook and the command
+  line show plain names, such as Net reserve per policy (reserving). The variable
+  behind a name appears on hover, or beside it in print. `avk.api.column_label`
+  gives the same names to scripts and notebooks.
+
+- Amounts are shown in `$`, or in the currency the run records.
+
+- `avk --help` groups the commands by the job they do and shows examples. Every
+  command describes its shared arguments, and files a run writes are listed from
+  the current folder when they are inside it.
+
+- The review pack's `report.html` opens with its headline counts, marks each
+  state in words and colour, and prints cleanly. Its content is unchanged.
+
+- Excel replica workbooks are redesigned. Control now shows the verdict, the
+  headline results beside AVK's and charts of the selected policy. A new Annual
+  sheet sums its cash flows by projection year. Columns carry a readable name
+  above AVK's, months carry their dates, and rates, factors, survivors and money
+  each have their own number format. Projection sheets are named for their basis
+  (`Proj Best estimate`). The selector stays at `Control!B4`; the header is one
+  row taller, so projections start on row 10, and the overall verdict moves from
+  `Checks!G5` to `Checks!H5`. No calculated value changes.
+
+- Valuation Studio shows every state of connections, drafts, checks, runs, imports
+  and jobs, with one set of status names and colours. Columns, tables, products and
+  cases have readable names, and every screen works in both themes down to 800 px.
+  Fixes lost draft edits, repeated submissions, stuck dialogs and hidden errors.
+
+- Stopping a run in Studio reports how it really ended. A run that has just
+  finished stays completed, a queued job is recorded as stopped, and a worker that
+  cannot start no longer holds up the jobs behind it. Studio also opens when its
+  printed link is pasted into a tab that already shows it.
+
+- The Agent Console shows every state of the connection, live activity, decisions and
+  reviews, with one set of status names and colours. Runs, tools and steps have
+  readable names, charts share one palette, and every screen fits a narrow window.
+
+- The Agent Console no longer sends a question twice when its page is left and
+  reopened while the question is on its way. The reopened page shows it as being
+  submitted, then clears it or offers it again if it was refused.
+
 - On Windows, a job that runs in the background no longer opens terminal windows, which also
   stayed open after it ended.
 

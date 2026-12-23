@@ -26,7 +26,7 @@ ul.total_reserve:
   products: [UNIT_LINKED]
   run_types: [Valuation]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_total_reserve_reserving
+  column: CASHFLOWS_TOTAL_RESERVE_RESERVING
   step: 1
   basis: reserving
   unit: currency
@@ -40,7 +40,7 @@ ul.unit_reserve:
   products: [UNIT_LINKED]
   run_types: [Valuation]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_unit_reserve_reserving
+  column: CASHFLOWS_UNIT_RESERVE_RESERVING
   step: 1
   basis: reserving
   unit: currency
@@ -53,7 +53,7 @@ ul.non_unit_reserve:
   products: [UNIT_LINKED]
   run_types: [Valuation]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_non_unit_reserve_reserving
+  column: CASHFLOWS_NON_UNIT_RESERVE_RESERVING
   step: 1
   basis: reserving
   unit: currency
@@ -67,21 +67,21 @@ ul.gf_reserve_held:
   products: [UNIT_LINKED]
   run_types: [Valuation]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_gf_reserve_held_reserving
+  column: CASHFLOWS_GF_RESERVE_HELD_RESERVING
   step: 1
   basis: reserving
   unit: currency
   sign: liability_positive
   aggregation: sum
   doc: docs/products/unit-linked.md#reserves-and-floors
-  note: "Per policy max(gf_reserve_dcf, 0, gf_reserve_floor)."
+  note: "Per policy, the largest of the discounted cash flow reserve, zero and the days-based floor."
 ul.gf_reserve_dcf:
   kind: column
   label: UL general-fund reserve before floors (DCF), reserving basis
   products: [UNIT_LINKED]
   run_types: [Valuation]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_gf_reserve_dcf_reserving
+  column: CASHFLOWS_GF_RESERVE_DCF_RESERVING
   step: 1
   basis: reserving
   unit: currency
@@ -94,21 +94,21 @@ ul.gf_reserve_floor:
   products: [UNIT_LINKED]
   run_types: [Valuation]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_gf_reserve_floor_reserving
+  column: CASHFLOWS_GF_RESERVE_FLOOR_RESERVING
   step: 1
   basis: reserving
   unit: currency
   sign: liability_positive
   aggregation: sum
   doc: docs/products/unit-linked.md#reserves-and-floors
-  note: "reserve_floor_days / 365 x annual mortality charge, per policy."
+  note: "Per policy, the days of cover in the floor, over 365, times the annual mortality charge."
 ul.revival_provision:
   kind: column
   label: UL revival provision, reserving basis
   products: [UNIT_LINKED]
   run_types: [Valuation]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_revival_provision_reserving
+  column: CASHFLOWS_REVIVAL_PROVISION_RESERVING
   step: 1
   basis: reserving
   unit: currency
@@ -134,8 +134,8 @@ ul.total_reserve_pp:
   products: [UNIT_LINKED]
   run_types: [Valuation]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_total_reserve_pp_reserving
-  numerator: cashflows_total_reserve_reserving
+  column: CASHFLOWS_TOTAL_RESERVE_PP_RESERVING
+  numerator: CASHFLOWS_TOTAL_RESERVE_RESERVING
   denominator: null
   step: 1
   basis: reserving
@@ -144,7 +144,7 @@ ul.total_reserve_pp:
   aggregation: book_ratio
   doc: docs/output-conventions.md#book-ratios-and-missing-values
   note: >-
-    UNIT_LINKED does not export its eligible lives (lives in force plus those exiting at
+    Unit-linked does not export its eligible lives (lives in force plus those exiting at
     maturity or the last instalment), so the ratio is read as written for one run and cannot
     be recomputed from the aggregate output; never sum or average it.
 ul.be_reserve:
@@ -153,7 +153,7 @@ ul.be_reserve:
   products: [UNIT_LINKED]
   run_types: [Valuation]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_be_reserves_BE
+  column: CASHFLOWS_BE_RESERVES_BE
   step: 1
   basis: be
   unit: currency
@@ -166,21 +166,21 @@ ul.mc_bel:
   products: [UNIT_LINKED]
   run_types: [Valuation]
   table: "{product}_{case}_aggregate_output"
-  column: MCEV_bel_MC
+  column: MCEV_BEL_MC
   step: 1
   basis: mc
   unit: currency
   sign: mcev_bel
   aggregation: sum
   doc: docs/products/unit-linked.md#market-consistent-embedded-value
-  note: "BEL = mc unit reserve + gf_bel."
+  note: "The market-consistent unit reserve plus the general-fund best estimate liability."
 ul.mc_gf_bel:
   kind: column
   label: UL general-fund BEL, market-consistent basis
   products: [UNIT_LINKED]
   run_types: [Valuation]
   table: "{product}_{case}_aggregate_output"
-  column: MCEV_gf_bel_MC
+  column: MCEV_GF_BEL_MC
   step: 1
   basis: mc
   unit: currency
@@ -193,7 +193,7 @@ ul.vif:
   products: [UNIT_LINKED]
   run_types: [Valuation]
   table: "{product}_{case}_aggregate_output"
-  column: MCEV_vif_MC
+  column: MCEV_VIF_MC
   step: 1
   basis: mc
   unit: currency
@@ -206,7 +206,7 @@ ul.pvfp:
   products: [UNIT_LINKED]
   run_types: [Valuation]
   table: "{product}_{case}_aggregate_output"
-  column: MCEV_pvfp_MC
+  column: MCEV_PVFP_MC
   step: 1
   basis: mc
   unit: currency
@@ -219,7 +219,7 @@ ul.sum_at_risk:
   products: [UNIT_LINKED]
   run_types: [Valuation]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_sum_at_risk_BE
+  column: CASHFLOWS_SUM_AT_RISK_BE
   step: 1
   basis: be
   unit: currency
@@ -232,7 +232,7 @@ ul.maturity_top_up_outgo_active:
   products: [UNIT_LINKED]
   run_types: [Valuation]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_benefits_non_unit_active_maturity_top_up_BE
+  column: CASHFLOWS_BENEFITS_NON_UNIT_ACTIVE_MATURITY_TOP_UP_BE
   step: null
   basis: be
   unit: currency
@@ -245,7 +245,7 @@ ul.dpf_guarantee_outgo:
   products: [UNIT_LINKED]
   run_types: [Valuation]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_benefits_non_unit_dpf_guarantee_BE
+  column: CASHFLOWS_BENEFITS_NON_UNIT_DPF_GUARANTEE_BE
   step: null
   basis: be
   unit: currency
@@ -260,7 +260,7 @@ capital.total:
   products: any
   run_types: [StressCapital]
   table: "{product}_StressCapital_aggregate_output"
-  column: total_capital
+  column: TOTAL_CAPITAL
   step: capital_step
   basis: none
   unit: currency
@@ -278,7 +278,7 @@ capital.diversified:
   products: any
   run_types: [StressCapital]
   table: "{product}_StressCapital_aggregate_output"
-  column: diversified_capital
+  column: DIVERSIFIED_CAPITAL
   step: capital_step
   basis: none
   unit: currency
@@ -291,7 +291,7 @@ capital.operational_risk:
   products: any
   run_types: [StressCapital]
   table: "{product}_StressCapital_aggregate_output"
-  column: operational_risk
+  column: OPERATIONAL_RISK
   step: capital_step
   basis: none
   unit: currency
@@ -304,7 +304,7 @@ capital.interest:
   products: [UNIT_LINKED]
   run_types: [StressCapital]
   table: "{product}_StressCapital_aggregate_output"
-  column: capital_interest
+  column: CAPITAL_INTEREST
   step: capital_step
   basis: none
   unit: currency
@@ -317,7 +317,7 @@ capital.interest_up:
   products: [PARTICIPATING]
   run_types: [StressCapital]
   table: "{product}_StressCapital_aggregate_output"
-  column: capital_interest_up
+  column: CAPITAL_INTEREST_UP
   step: capital_step
   basis: none
   unit: currency
@@ -330,7 +330,7 @@ capital.interest_down:
   products: [PARTICIPATING]
   run_types: [StressCapital]
   table: "{product}_StressCapital_aggregate_output"
-  column: capital_interest_down
+  column: CAPITAL_INTEREST_DOWN
   step: capital_step
   basis: none
   unit: currency
@@ -343,7 +343,7 @@ capital.equity:
   products: [UNIT_LINKED, PARTICIPATING]
   run_types: [StressCapital]
   table: "{product}_StressCapital_aggregate_output"
-  column: capital_equity
+  column: CAPITAL_EQUITY
   step: capital_step
   basis: none
   unit: currency
@@ -356,14 +356,14 @@ capital.risk_margin_proxy:
   products: any
   run_types: [StressCapital]
   table: "{product}_StressCapital_aggregate_output"
-  column: pv_cost_of_capital
+  column: PV_COST_OF_CAPITAL
   step: capital_step
   basis: none
   unit: currency
   sign: cost_of_capital_pv
   aggregation: none
   doc: docs/output-conventions.md#capital-and-ifrs-group-tables
-  note: "CoC present value on the run's Discount_Curve; not a regulatory risk margin."
+  note: "Present value of the cost of capital on the run's discount curve; not a regulatory risk margin."
 
 # Capital modules and aggregation (WP17; plan 6.2 and 9.2). The engine correlates the
 # module capitals (square root of m' C m), applies any diversification floor (combined),
@@ -374,21 +374,21 @@ capital.combined:
   products: any
   run_types: [StressCapital]
   table: "{product}_StressCapital_aggregate_output"
-  column: combined_capital
+  column: COMBINED_CAPITAL
   step: capital_step
   basis: none
   unit: currency
   sign: capital_requirement
   aggregation: none
   doc: docs/output-conventions.md#capital-and-ifrs-group-tables
-  note: "max(diversified capital, Diversification_Floor x sum of the module capitals)"
+  note: "The larger of the diversified capital and the diversification floor times the sum of the module capitals."
 capital.mortality:
   kind: column
   label: Mortality capital
   products: [TERM, CREDIT_LIFE, ACCIDENTAL_DEATH_RIDER, CRITICAL_ILLNESS_RIDER, DISABILITY_RIDER, UNIT_LINKED]
   run_types: [StressCapital]
   table: "{product}_StressCapital_aggregate_output"
-  column: capital_mortality
+  column: CAPITAL_MORTALITY
   step: capital_step
   basis: none
   unit: currency
@@ -401,7 +401,7 @@ capital.morbidity:
   products: [ACCIDENTAL_DEATH_RIDER, CRITICAL_ILLNESS_RIDER, DISABILITY_RIDER]
   run_types: [StressCapital]
   table: "{product}_StressCapital_aggregate_output"
-  column: capital_morbidity
+  column: CAPITAL_MORBIDITY
   step: capital_step
   basis: none
   unit: currency
@@ -414,7 +414,7 @@ capital.lapse:
   products: [TERM, CREDIT_LIFE, ACCIDENTAL_DEATH_RIDER, CRITICAL_ILLNESS_RIDER, DISABILITY_RIDER, UNIT_LINKED]
   run_types: [StressCapital]
   table: "{product}_StressCapital_aggregate_output"
-  column: capital_lapse
+  column: CAPITAL_LAPSE
   step: capital_step
   basis: none
   unit: currency
@@ -428,7 +428,7 @@ capital.expense:
   products: [TERM, CREDIT_LIFE, ACCIDENTAL_DEATH_RIDER, CRITICAL_ILLNESS_RIDER, DISABILITY_RIDER, UNIT_LINKED]
   run_types: [StressCapital]
   table: "{product}_StressCapital_aggregate_output"
-  column: capital_expense
+  column: CAPITAL_EXPENSE
   step: capital_step
   basis: none
   unit: currency
@@ -441,7 +441,7 @@ capital.life_catastrophe:
   products: [TERM, CREDIT_LIFE, ACCIDENTAL_DEATH_RIDER, CRITICAL_ILLNESS_RIDER, DISABILITY_RIDER, UNIT_LINKED]
   run_types: [StressCapital]
   table: "{product}_StressCapital_aggregate_output"
-  column: "capital_life catastrophe"
+  column: "CAPITAL_LIFE CATASTROPHE"
   step: capital_step
   basis: none
   unit: currency
@@ -454,7 +454,7 @@ capital.module_mortality:
   products: [PARTICIPATING]
   run_types: [StressCapital]
   table: "{product}_StressCapital_aggregate_output"
-  column: capital_module_mortality
+  column: CAPITAL_MODULE_MORTALITY
   step: capital_step
   basis: none
   unit: currency
@@ -467,7 +467,7 @@ capital.module_discontinuance:
   products: [PARTICIPATING]
   run_types: [StressCapital]
   table: "{product}_StressCapital_aggregate_output"
-  column: capital_module_discontinuance
+  column: CAPITAL_MODULE_DISCONTINUANCE
   step: capital_step
   basis: none
   unit: currency
@@ -480,7 +480,7 @@ capital.module_expense:
   products: [PARTICIPATING]
   run_types: [StressCapital]
   table: "{product}_StressCapital_aggregate_output"
-  column: capital_module_expense
+  column: CAPITAL_MODULE_EXPENSE
   step: capital_step
   basis: none
   unit: currency
@@ -493,7 +493,7 @@ capital.module_equity:
   products: [PARTICIPATING]
   run_types: [StressCapital]
   table: "{product}_StressCapital_aggregate_output"
-  column: capital_module_equity
+  column: CAPITAL_MODULE_EQUITY
   step: capital_step
   basis: none
   unit: currency
@@ -506,7 +506,7 @@ capital.module_interest:
   products: [PARTICIPATING]
   run_types: [StressCapital]
   table: "{product}_StressCapital_aggregate_output"
-  column: capital_module_interest
+  column: CAPITAL_MODULE_INTEREST
   step: capital_step
   basis: none
   unit: currency
@@ -519,7 +519,7 @@ capital.undiversified:
   products: [PARTICIPATING]
   run_types: [StressCapital]
   table: "{product}_StressCapital_aggregate_output"
-  column: capital_undiversified_full
+  column: CAPITAL_UNDIVERSIFIED_FULL
   step: capital_step
   basis: none
   unit: currency
@@ -540,7 +540,7 @@ capital.diversification_protection:
   sign: diversification_effect
   aggregation: none
   doc: docs/output-conventions.md#capital-and-ifrs-group-tables
-  note: "The correlation aggregation is not additive, so diversification is the difference: the inputs after capital.combined are every module the stress set correlates for these products."
+  note: "The correlation aggregation is not additive, so diversification is the difference: the inputs after the combined capital are every module the stress set correlates for these products."
 capital.diversification_rider:
   kind: derived
   label: Diversification (combined capital less the sum of the module capitals)
@@ -554,7 +554,7 @@ capital.diversification_rider:
   sign: diversification_effect
   aggregation: none
   doc: docs/output-conventions.md#capital-and-ifrs-group-tables
-  note: "The correlation aggregation is not additive, so diversification is the difference: the inputs after capital.combined are every module the stress set correlates for these products."
+  note: "The correlation aggregation is not additive, so diversification is the difference: the inputs after the combined capital are every module the stress set correlates for these products."
 capital.diversification_ul:
   kind: derived
   label: Diversification (combined capital less the sum of the module capitals)
@@ -568,7 +568,7 @@ capital.diversification_ul:
   sign: diversification_effect
   aggregation: none
   doc: docs/output-conventions.md#capital-and-ifrs-group-tables
-  note: "The correlation aggregation is not additive, so diversification is the difference: the inputs after capital.combined are every module the stress set correlates for these products."
+  note: "The correlation aggregation is not additive, so diversification is the difference: the inputs after the combined capital are every module the stress set correlates for these products."
 capital.diversification_par:
   kind: derived
   label: Diversification (combined capital less the sum of the module capitals)
@@ -582,7 +582,7 @@ capital.diversification_par:
   sign: diversification_effect
   aggregation: none
   doc: docs/products/participating.md#stress-capital
-  note: "The correlation aggregation is not additive, so diversification is the difference: the inputs after capital.combined are every module the stress set correlates for these products."
+  note: "The correlation aggregation is not additive, so diversification is the difference: the inputs after the combined capital are every module the stress set correlates for these products."
 
 # IFRS 17 roll-forward (section 9.2); one bridge per balance, every product ------------------
 ifrs.csm_bridge:
@@ -651,7 +651,7 @@ ifrs.bel_current:
   products: any
   run_types: [IFRS17]
   table: IFRS17_rollforward
-  column: bel_current
+  column: BEL_CURRENT
   step: null
   basis: ifrs_current
   unit: currency
@@ -664,7 +664,7 @@ ifrs.ra_current:
   products: any
   run_types: [IFRS17]
   table: IFRS17_rollforward
-  column: ra_current
+  column: RA_CURRENT
   step: null
   basis: ifrs_current
   unit: currency
@@ -677,7 +677,7 @@ ifrs.csm_at_recognition:
   products: any
   run_types: [IFRS17]
   table: "{product}_IFRS17_group_output"
-  column: csm_at_recognition
+  column: CSM_AT_RECOGNITION
   step: null
   basis: ifrs_current
   unit: currency
@@ -697,7 +697,7 @@ universal_life.be_reserve:
   products: [UNIVERSAL_LIFE]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_be_reserves_BE
+  column: CASHFLOWS_BE_RESERVES_BE
   step: 1
   basis: be
   unit: currency
@@ -711,7 +711,7 @@ universal_life.gross_reserve_pp:
   products: [UNIVERSAL_LIFE]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_gross_reserve_pp_reserving
+  column: CASHFLOWS_GROSS_RESERVE_PP_RESERVING
   numerator: null
   denominator: null
   step: 1
@@ -730,7 +730,7 @@ universal_life.net_reserve_pp:
   products: [UNIVERSAL_LIFE]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_net_reserve_pp_reserving
+  column: CASHFLOWS_NET_RESERVE_PP_RESERVING
   numerator: null
   denominator: null
   step: 1
@@ -749,7 +749,7 @@ universal_life.gross_reserve_pp_be:
   products: [UNIVERSAL_LIFE]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_gross_reserve_pp_BE
+  column: CASHFLOWS_GROSS_RESERVE_PP_BE
   numerator: null
   denominator: null
   step: 1
@@ -765,7 +765,7 @@ universal_life.mcev_bel:
   products: [UNIVERSAL_LIFE]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: MCEV_bel_BE
+  column: MCEV_BEL_BE
   step: 1
   basis: be
   unit: currency
@@ -781,7 +781,7 @@ universal_life.pvfp:
   products: [UNIVERSAL_LIFE]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: MCEV_pvfp_BE
+  column: MCEV_PVFP_BE
   step: 1
   basis: be
   unit: currency
@@ -794,7 +794,7 @@ universal_life.required_capital:
   products: [UNIVERSAL_LIFE]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_required_solvency_capital_BE
+  column: CASHFLOWS_REQUIRED_SOLVENCY_CAPITAL_BE
   step: 1
   basis: be
   unit: currency
@@ -808,7 +808,7 @@ nonpar_savings.be_reserve:
   products: [NONPAR_SAVINGS]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_be_reserves_BE
+  column: CASHFLOWS_BE_RESERVES_BE
   step: 1
   basis: be
   unit: currency
@@ -822,7 +822,7 @@ nonpar_savings.gross_reserve_pp:
   products: [NONPAR_SAVINGS]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_gross_reserve_pp_reserving
+  column: CASHFLOWS_GROSS_RESERVE_PP_RESERVING
   numerator: null
   denominator: null
   step: 1
@@ -841,7 +841,7 @@ nonpar_savings.net_reserve_pp:
   products: [NONPAR_SAVINGS]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_net_reserve_pp_reserving
+  column: CASHFLOWS_NET_RESERVE_PP_RESERVING
   numerator: null
   denominator: null
   step: 1
@@ -860,7 +860,7 @@ nonpar_savings.gross_reserve_pp_be:
   products: [NONPAR_SAVINGS]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_gross_reserve_pp_BE
+  column: CASHFLOWS_GROSS_RESERVE_PP_BE
   numerator: null
   denominator: null
   step: 1
@@ -876,7 +876,7 @@ nonpar_savings.mcev_bel:
   products: [NONPAR_SAVINGS]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: MCEV_bel_BE
+  column: MCEV_BEL_BE
   step: 1
   basis: be
   unit: currency
@@ -892,7 +892,7 @@ nonpar_savings.pvfp:
   products: [NONPAR_SAVINGS]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: MCEV_pvfp_BE
+  column: MCEV_PVFP_BE
   step: 1
   basis: be
   unit: currency
@@ -905,7 +905,7 @@ nonpar_savings.required_capital:
   products: [NONPAR_SAVINGS]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_required_solvency_capital_BE
+  column: CASHFLOWS_REQUIRED_SOLVENCY_CAPITAL_BE
   step: 1
   basis: be
   unit: currency
@@ -922,7 +922,7 @@ account.end_in_force:
   products: [UNIVERSAL_LIFE, NONPAR_SAVINGS, DEFERRED_ANNUITY]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: ledger_account_end_in_force_BE
+  column: LEDGER_ACCOUNT_END_IN_FORCE_BE
   step: 1
   basis: be
   unit: currency
@@ -937,7 +937,7 @@ account.begin_in_force:
   products: [UNIVERSAL_LIFE, NONPAR_SAVINGS, DEFERRED_ANNUITY]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: ledger_account_begin_in_force_BE
+  column: LEDGER_ACCOUNT_BEGIN_IN_FORCE_BE
   step: 1
   basis: be
   unit: currency
@@ -950,7 +950,7 @@ account.deposits:
   products: [UNIVERSAL_LIFE, NONPAR_SAVINGS, DEFERRED_ANNUITY]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: ledger_account_deposit_in_force_BE
+  column: LEDGER_ACCOUNT_DEPOSIT_IN_FORCE_BE
   step: 1
   basis: be
   unit: currency
@@ -963,7 +963,7 @@ account.credits:
   products: [UNIVERSAL_LIFE, NONPAR_SAVINGS, DEFERRED_ANNUITY]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: ledger_account_credit_in_force_BE
+  column: LEDGER_ACCOUNT_CREDIT_IN_FORCE_BE
   step: 1
   basis: be
   unit: currency
@@ -976,7 +976,7 @@ account.charges:
   products: [UNIVERSAL_LIFE, NONPAR_SAVINGS, DEFERRED_ANNUITY]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: ledger_account_charge_in_force_BE
+  column: LEDGER_ACCOUNT_CHARGE_IN_FORCE_BE
   step: 1
   basis: be
   unit: currency
@@ -989,7 +989,7 @@ account.withdrawals:
   products: [UNIVERSAL_LIFE, NONPAR_SAVINGS, DEFERRED_ANNUITY]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: ledger_account_withdrawal_in_force_BE
+  column: LEDGER_ACCOUNT_WITHDRAWAL_IN_FORCE_BE
   step: 1
   basis: be
   unit: currency
@@ -1002,7 +1002,7 @@ account.exits:
   products: [UNIVERSAL_LIFE, NONPAR_SAVINGS, DEFERRED_ANNUITY]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: ledger_account_exits_in_force_BE
+  column: LEDGER_ACCOUNT_EXITS_IN_FORCE_BE
   step: 1
   basis: be
   unit: currency
@@ -1016,7 +1016,7 @@ deferred_annuity.reserve:
   products: [DEFERRED_ANNUITY]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_reserve_reserving
+  column: CASHFLOWS_RESERVE_RESERVING
   step: 0
   basis: reserving
   unit: currency
@@ -1031,7 +1031,7 @@ deferred_annuity.deferral_reserve:
   products: [DEFERRED_ANNUITY]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_deferral_reserve_reserving
+  column: CASHFLOWS_DEFERRAL_RESERVE_RESERVING
   step: 0
   basis: reserving
   unit: currency
@@ -1047,7 +1047,7 @@ deferred_annuity.payout_reserve:
   products: [DEFERRED_ANNUITY]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_payout_reserve_reserving
+  column: CASHFLOWS_PAYOUT_RESERVE_RESERVING
   step: 0
   basis: reserving
   unit: currency
@@ -1061,23 +1061,23 @@ deferred_annuity.reserve_pp:
   products: [DEFERRED_ANNUITY]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_reserve_pp_reserving
-  numerator: cashflows_reserve_reserving
-  denominator: decrements_in_force_end_reserving
+  column: CASHFLOWS_RESERVE_PP_RESERVING
+  numerator: CASHFLOWS_RESERVE_RESERVING
+  denominator: DECREMENTS_IN_FORCE_END_RESERVING
   step: 0
   basis: reserving
   unit: currency
   sign: book_ratio
   aggregation: book_ratio
   doc: docs/output-conventions.md#book-ratios-and-missing-values
-  note: "reserve / in_force_end: recomputed from the exported amount and contracts in force when combined."
+  note: "Reserve over the contracts in force at the end of the step: recomputed from the exported amount and contracts when combined."
 deferred_annuity.be_reserve:
   kind: column
   label: Deferred annuity reserve, best-estimate basis
   products: [DEFERRED_ANNUITY]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_reserve_BE
+  column: CASHFLOWS_RESERVE_BE
   step: 0
   basis: be
   unit: currency
@@ -1092,7 +1092,7 @@ deferred_annuity.be_deferral_reserve:
   products: [DEFERRED_ANNUITY]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_deferral_reserve_BE
+  column: CASHFLOWS_DEFERRAL_RESERVE_BE
   step: 0
   basis: be
   unit: currency
@@ -1108,7 +1108,7 @@ deferred_annuity.be_payout_reserve:
   products: [DEFERRED_ANNUITY]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_payout_reserve_BE
+  column: CASHFLOWS_PAYOUT_RESERVE_BE
   step: 0
   basis: be
   unit: currency
@@ -1122,23 +1122,23 @@ deferred_annuity.be_reserve_pp:
   products: [DEFERRED_ANNUITY]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_reserve_pp_BE
-  numerator: cashflows_reserve_BE
-  denominator: decrements_in_force_end_BE
+  column: CASHFLOWS_RESERVE_PP_BE
+  numerator: CASHFLOWS_RESERVE_BE
+  denominator: DECREMENTS_IN_FORCE_END_BE
   step: 0
   basis: be
   unit: currency
   sign: book_ratio
   aggregation: book_ratio
   doc: docs/output-conventions.md#book-ratios-and-missing-values
-  note: "reserve / in_force_end: recomputed from the exported amount and contracts in force when combined."
+  note: "Reserve over the contracts in force at the end of the step: recomputed from the exported amount and contracts when combined."
 immediate_annuity.reserve:
   kind: column
   label: Immediate annuity reserve, reserving basis
   products: [IMMEDIATE_ANNUITY]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_reserve_reserving
+  column: CASHFLOWS_RESERVE_RESERVING
   step: 0
   basis: reserving
   unit: currency
@@ -1152,23 +1152,23 @@ immediate_annuity.reserve_pp:
   products: [IMMEDIATE_ANNUITY]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_reserve_pp_reserving
-  numerator: cashflows_reserve_reserving
-  denominator: decrements_in_force_end_reserving
+  column: CASHFLOWS_RESERVE_PP_RESERVING
+  numerator: CASHFLOWS_RESERVE_RESERVING
+  denominator: DECREMENTS_IN_FORCE_END_RESERVING
   step: 0
   basis: reserving
   unit: currency
   sign: book_ratio
   aggregation: book_ratio
   doc: docs/output-conventions.md#book-ratios-and-missing-values
-  note: "reserve / in_force_end: recomputed from the exported amount and contracts in force when combined."
+  note: "Reserve over the contracts in force at the end of the step: recomputed from the exported amount and contracts when combined."
 immediate_annuity.be_reserve:
   kind: column
   label: Immediate annuity reserve, best-estimate basis
   products: [IMMEDIATE_ANNUITY]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_reserve_BE
+  column: CASHFLOWS_RESERVE_BE
   step: 0
   basis: be
   unit: currency
@@ -1182,16 +1182,16 @@ immediate_annuity.be_reserve_pp:
   products: [IMMEDIATE_ANNUITY]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_reserve_pp_BE
-  numerator: cashflows_reserve_BE
-  denominator: decrements_in_force_end_BE
+  column: CASHFLOWS_RESERVE_PP_BE
+  numerator: CASHFLOWS_RESERVE_BE
+  denominator: DECREMENTS_IN_FORCE_END_BE
   step: 0
   basis: be
   unit: currency
   sign: book_ratio
   aggregation: book_ratio
   doc: docs/output-conventions.md#book-ratios-and-missing-values
-  note: "reserve / in_force_end: recomputed from the exported amount and contracts in force when combined."
+  note: "Reserve over the contracts in force at the end of the step: recomputed from the exported amount and contracts when combined."
 
 # Protection products (plan section 6.2). The reserving aggregates publish book ratios.
 # The held book amount uses best-estimate exposure and is a separate measure.
@@ -1202,7 +1202,7 @@ protection.net_reserve_pp:
   products: [TERM, CREDIT_LIFE, ACCIDENTAL_DEATH_RIDER, CRITICAL_ILLNESS_RIDER, DISABILITY_RIDER]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_net_reserve_pp_reserving
+  column: CASHFLOWS_NET_RESERVE_PP_RESERVING
   step: 1
   basis: reserving
   unit: currency
@@ -1219,7 +1219,7 @@ protection.gross_reserve_pp:
   products: [TERM, CREDIT_LIFE, ACCIDENTAL_DEATH_RIDER, CRITICAL_ILLNESS_RIDER, DISABILITY_RIDER]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_gross_reserve_pp_reserving
+  column: CASHFLOWS_GROSS_RESERVE_PP_RESERVING
   step: 1
   basis: reserving
   unit: currency
@@ -1236,7 +1236,7 @@ protection.unfloored_net_reserve:
   products: [TERM, CREDIT_LIFE, ACCIDENTAL_DEATH_RIDER, CRITICAL_ILLNESS_RIDER, DISABILITY_RIDER]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_discounted_cf_with_reins_reserving
+  column: CASHFLOWS_DISCOUNTED_CF_WITH_REINS_RESERVING
   step: 1
   basis: reserving
   unit: currency
@@ -1249,7 +1249,7 @@ term.unfloored_gross_reserve:
   products: [TERM]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_discounted_net_cf_reserving
+  column: CASHFLOWS_DISCOUNTED_NET_CF_RESERVING
   step: 1
   basis: reserving
   unit: currency
@@ -1262,7 +1262,7 @@ protection.unfloored_gross_reserve:
   products: [CREDIT_LIFE, ACCIDENTAL_DEATH_RIDER, CRITICAL_ILLNESS_RIDER, DISABILITY_RIDER]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_discounted_cf_reserving_reserving
+  column: CASHFLOWS_DISCOUNTED_CF_RESERVING_RESERVING
   step: 1
   basis: reserving
   unit: currency
@@ -1275,7 +1275,7 @@ credit_life.surrender_value_floor:
   products: [CREDIT_LIFE]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_sv_reserving
+  column: CASHFLOWS_SV_RESERVING
   step: 1
   basis: reserving
   unit: currency
@@ -1288,7 +1288,7 @@ rider.unearned_premium_reserve:
   products: [ACCIDENTAL_DEATH_RIDER, CRITICAL_ILLNESS_RIDER, DISABILITY_RIDER]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_upr_reserving
+  column: CASHFLOWS_UPR_RESERVING
   step: 1
   basis: reserving
   unit: currency
@@ -1302,7 +1302,7 @@ protection.be_reserve:
   products: [TERM, CREDIT_LIFE, ACCIDENTAL_DEATH_RIDER, CRITICAL_ILLNESS_RIDER, DISABILITY_RIDER]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_be_reserves_BE
+  column: CASHFLOWS_BE_RESERVES_BE
   step: 1
   basis: be
   unit: currency
@@ -1317,14 +1317,14 @@ protection.be_mcev_bel:
   products: [TERM, CREDIT_LIFE, ACCIDENTAL_DEATH_RIDER, CRITICAL_ILLNESS_RIDER, DISABILITY_RIDER]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: MCEV_bel_BE
+  column: MCEV_BEL_BE
   step: 1
   basis: be
   unit: currency
   sign: be_pv_cashflow
   aggregation: sum
   doc: docs/output-conventions.md#dates-and-opening-reserves
-  note: "Signed MCEV cashflow present value on the BE basis. The held reserve is protection.be_reserve."
+  note: "Signed MCEV cashflow present value on the BE basis. The held reserve is a measure of its own."
 
 protection.required_solvency_capital:
   kind: column
@@ -1332,7 +1332,7 @@ protection.required_solvency_capital:
   products: [TERM, CREDIT_LIFE, ACCIDENTAL_DEATH_RIDER, CRITICAL_ILLNESS_RIDER, DISABILITY_RIDER]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_required_solvency_capital_BE
+  column: CASHFLOWS_REQUIRED_SOLVENCY_CAPITAL_BE
   step: 1
   basis: be
   unit: currency
@@ -1349,7 +1349,7 @@ participating.reserve:
   products: [PARTICIPATING]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_res_held_if_reserving
+  column: CASHFLOWS_RES_HELD_IF_RESERVING
   step: 1
   basis: reserving
   unit: currency
@@ -1364,7 +1364,7 @@ participating.unfloored_reserve:
   products: [PARTICIPATING]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_res_raw_if_reserving
+  column: CASHFLOWS_RES_RAW_IF_RESERVING
   step: 1
   basis: reserving
   unit: currency
@@ -1378,7 +1378,7 @@ participating.reserve_floor_adjustment:
   products: [PARTICIPATING]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_res_floor_adjustment_reserving
+  column: CASHFLOWS_RES_FLOOR_ADJUSTMENT_RESERVING
   step: 1
   basis: reserving
   unit: currency
@@ -1392,14 +1392,14 @@ participating.reserve_pp:
   products: [PARTICIPATING]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_reserve_pp_reserving
+  column: CASHFLOWS_RESERVE_PP_RESERVING
   step: 1
   basis: reserving
   unit: currency
   sign: book_ratio
   aggregation: book_ratio
   doc: docs/output-conventions.md#book-ratios-and-missing-values
-  numerator: cashflows_res_held_if_reserving
+  numerator: CASHFLOWS_RES_HELD_IF_RESERVING
   denominator: null
   note: "Read the published ratio. Its eligible reserve lives are not exported as an aggregate column."
 
@@ -1409,7 +1409,7 @@ participating.be_reserve:
   products: [PARTICIPATING]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_liability_if_BE
+  column: CASHFLOWS_LIABILITY_IF_BE
   step: 1
   basis: be
   unit: currency
@@ -1424,7 +1424,7 @@ participating.required_solvency_margin:
   products: [PARTICIPATING]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_rsm_if_BE
+  column: CASHFLOWS_RSM_IF_BE
   step: 1
   basis: be
   unit: currency
@@ -1438,7 +1438,7 @@ participating.mc_bel:
   products: [PARTICIPATING]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: cashflows_liability_if_MC
+  column: CASHFLOWS_LIABILITY_IF_MC
   step: 1
   basis: mc
   unit: currency
@@ -1453,7 +1453,7 @@ participating.mc_pvfp:
   products: [PARTICIPATING]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: MCEV_pvfp_MC
+  column: MCEV_PVFP_MC
   step: 1
   basis: mc
   unit: currency
@@ -1467,7 +1467,7 @@ participating.mc_vif_before_tvog:
   products: [PARTICIPATING]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: MCEV_vif_before_tvog_MC
+  column: MCEV_VIF_BEFORE_TVOG_MC
   step: 1
   basis: mc
   unit: currency
@@ -1481,7 +1481,7 @@ participating.mc_adjusted_net_worth:
   products: [PARTICIPATING]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: MCEV_anw_MC
+  column: MCEV_ANW_MC
   step: 1
   basis: mc
   unit: currency
@@ -1495,7 +1495,7 @@ participating.mc_ev_before_tvog:
   products: [PARTICIPATING]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
-  column: MCEV_mcev_before_tvog_MC
+  column: MCEV_MCEV_BEFORE_TVOG_MC
   step: 1
   basis: mc
   unit: currency
@@ -1512,7 +1512,7 @@ ifrs.bel_locked:
   products: any
   run_types: [IFRS17]
   table: "{product}_IFRS17_group_output"
-  column: bel_locked
+  column: BEL_LOCKED
   step: null
   basis: ifrs_locked
   unit: currency
@@ -1526,7 +1526,7 @@ ifrs.ra_locked:
   products: any
   run_types: [IFRS17]
   table: "{product}_IFRS17_group_output"
-  column: ra_locked
+  column: RA_LOCKED
   step: null
   basis: ifrs_locked
   unit: currency
@@ -1540,7 +1540,7 @@ ifrs.csm_closing:
   products: any
   run_types: [IFRS17]
   table: IFRS17_rollforward
-  column: csm_closing
+  column: CSM_CLOSING
   step: null
   basis: ifrs_current
   unit: currency
@@ -1557,7 +1557,7 @@ sii.gross_best_estimate:
   products: [TERM, CREDIT_LIFE, ACCIDENTAL_DEATH_RIDER, CRITICAL_ILLNESS_RIDER, DISABILITY_RIDER]
   run_types: [TechnicalProvisions]
   table: technical_provisions
-  column: Amount
+  column: AMOUNT
   step: null
   basis: none
   unit: currency
@@ -1573,7 +1573,7 @@ sii.reinsurance_recoverables:
   products: [TERM, CREDIT_LIFE, ACCIDENTAL_DEATH_RIDER, CRITICAL_ILLNESS_RIDER, DISABILITY_RIDER]
   run_types: [TechnicalProvisions]
   table: technical_provisions
-  column: Amount
+  column: AMOUNT
   step: null
   basis: none
   unit: currency
@@ -1589,7 +1589,7 @@ sii.risk_margin:
   products: [TERM, CREDIT_LIFE, ACCIDENTAL_DEATH_RIDER, CRITICAL_ILLNESS_RIDER, DISABILITY_RIDER]
   run_types: [TechnicalProvisions]
   table: technical_provisions
-  column: Amount
+  column: AMOUNT
   step: null
   basis: none
   unit: currency
@@ -1605,7 +1605,7 @@ sii.technical_provisions:
   products: [TERM, CREDIT_LIFE, ACCIDENTAL_DEATH_RIDER, CRITICAL_ILLNESS_RIDER, DISABILITY_RIDER]
   run_types: [TechnicalProvisions]
   table: technical_provisions
-  column: Amount
+  column: AMOUNT
   step: null
   basis: none
   unit: currency
@@ -1622,7 +1622,7 @@ sii.net_technical_provisions:
   products: [TERM, CREDIT_LIFE, ACCIDENTAL_DEATH_RIDER, CRITICAL_ILLNESS_RIDER, DISABILITY_RIDER]
   run_types: [TechnicalProvisions]
   table: technical_provisions
-  column: Amount
+  column: AMOUNT
   step: null
   basis: none
   unit: currency

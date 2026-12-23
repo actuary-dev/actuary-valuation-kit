@@ -3,7 +3,7 @@
 `column_evidence` reads one aggregate output column of a stored run through the DuckDB catalogue
 (single-threaded, explicit ORDER BY, gap G12) and returns a sealed `EvidenceItem` whose
 provenance names the run, the source file digest and the exact SQL. The unit and sign of a raw
-column follow its name: `*_pp` columns are book ratios; `MCEV_bel*` is `mcev_bel`, other
+column follow its name: `*_PP` columns are book ratios; `MCEV_BEL*` is `mcev_bel`, other
 `MCEV_*` columns `mcev_value`; reserve columns `liability_positive`; anything else
 `signed_movement`.
 
@@ -59,7 +59,7 @@ def column_semantics(column: str) -> tuple[Unit, str]:
     lowered = column.lower()
     if lowered.endswith("_pp") or "_pp_" in lowered:
         return "ratio", "book_ratio"
-    if column.startswith("MCEV_bel"):
+    if column.startswith("MCEV_BEL"):
         return "currency", "mcev_bel"
     if column.startswith("MCEV_"):
         return "currency", "mcev_value"

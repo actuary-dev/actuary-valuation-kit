@@ -230,6 +230,43 @@ describe("Import policies", () => {
     expect(window.location.pathname).toBe("/setup");
   });
 
+  it("starts a new import when the last one is no longer there", async () => {
+    localStorage.setItem("avk-studio-import", "test-book");
+    requests.mockImplementation(async (url: string) => url === "/api/import/products"
+      ? new Response(JSON.stringify({ products: [product], unavailable: [] }))
+      : new Response(JSON.stringify({ detail: "No such import" }), { status: 404 }));
+    await render();
+    await until(() => expect(host.textContent).toContain("The last import is no longer here"));
+    expect(host.textContent).toContain("Choose the policy extract");
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it("marks the finished steps and asks before the work is discarded", async () => {
+    localStorage.setItem("avk-studio-import", "test-book");
+    fetchMock((path) => respond(path, checked));
+    await render();
+    await until(() => expect(host.textContent).toContain("Write the policy book"));
+    expect(host.querySelectorAll('nav [aria-label="Done"]')).toHaveLength(2);
+    await click(button("Start again"));
+    await settle();
+    expect(requests.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(false);
+    expect(host.textContent).toContain("Write the policy book");
+  });
+
+  it("sends one request when a form is submitted twice at once", async () => {
+    localStorage.setItem("avk-studio-import", "test-book");
+    fetchMock((path, init) => (init?.method === "POST" ? { ...proposal, questions: [], confirmed: true } : respond(path, { ...proposal, questions: [] })));
+    await render();
+    await until(() => expect(button("Confirm column matching").disabled).toBe(false));
+    const form = button("Confirm column matching").closest("form")!;
+    await act(async () => {
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await settle();
+    expect(requests.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(1);
+  });
+
   it("orders decisions and reports row and total reconciliation independently", () => {
     const confirmation: Question = { ...question, kind: "confirm" };
     expect(orderQuestions([confirmation, question])).toEqual([question, confirmation]);

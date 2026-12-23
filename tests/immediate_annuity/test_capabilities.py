@@ -53,10 +53,10 @@ def test_valuation_reports_the_basis(book, mode, basis):
     run(book.config)
     aggregate, seriatim = outputs(book.folder)
     layer = LAYERS[basis]
-    reserve = aggregate[f"cashflows_reserve_{layer}"][0]
+    reserve = aggregate[f"CASHFLOWS_RESERVE_{layer}".upper()][0]
     assert reserve > 0
-    assert seriatim[f"cashflows_reserve_{layer}"].sum() == pytest.approx(reserve, rel=1e-12)
-    assert aggregate[f"cashflows_payments_{layer}"][0] == 0.0
+    assert seriatim[f"CASHFLOWS_RESERVE_{layer}".upper()].sum() == pytest.approx(reserve, rel=1e-12)
+    assert aggregate[f"CASHFLOWS_PAYMENTS_{layer}".upper()][0] == 0.0
 
 
 @pytest.mark.parametrize(("mode", "basis"), [c for c in CELLS if c[0] == "Cases"])
@@ -66,10 +66,10 @@ def test_cases_report_the_basis(book, mode, basis, run_type):
     path = book.run_file("cases", Run_Type=run_type, Cases=cases["Cases"])
     result = run(path)
     impact = pl.read_csv(next(p for p in result.files if p.name == "cases_impact.csv"))
-    metric = f"cashflows_reserve_{LAYERS[basis]}"
+    metric = f"CASHFLOWS_RESERVE_{LAYERS[basis]}".upper()
     assert impact["Case"].to_list() == ["Base", "mortality decrease", "interest down"]
     # Lighter mortality and lower interest both raise the annuity reserve.
-    assert (impact[f"{metric}_change"][1:] > 0).all()
+    assert (impact[f"{metric}_CHANGE"][1:] > 0).all()
     base = pl.read_csv(book.folder / "output/cases/IMMEDIATE_ANNUITY_Base_aggregate_output.csv")
     assert impact[metric][0] == base[metric][0]
 

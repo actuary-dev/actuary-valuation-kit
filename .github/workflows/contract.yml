@@ -8,7 +8,7 @@ name: Cross-stack checks
 #   use, one small job from the engine's store into the agents' run store, and the kernel
 #   baseline;
 # - front ends: type checks, unit tests and a build of each application that changed, which
-#   must give the files the package ships.
+#   must give the files the package ships. Both read the engine's plain names.
 on:
   pull_request:
     paths:
@@ -88,7 +88,8 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           if [ -z "$BASE" ] || ! git diff --quiet "$BASE"...HEAD -- \
-            "${{ matrix.app }}" "${{ matrix.static }}" .github/workflows/contract.yml; then
+            "${{ matrix.app }}" "${{ matrix.static }}" .github/workflows/contract.yml \
+            src/avk/outputs/labels.json studio/src/lib/columns.ts tests/outputs/label_cases.json; then
             echo "build=true" >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/setup-node@v4

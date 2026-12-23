@@ -8,7 +8,12 @@ from avk_agents.mcp_servers.methodology_docs.indexer import (
     build_index,
     chunk_document,
 )
-from avk_agents.mcp_servers.methodology_docs.retriever import bm25, dense_scores, fuse
+from avk_agents.mcp_servers.methodology_docs.retriever import (
+    bm25,
+    dense_scores,
+    fuse,
+    rank_passages,
+)
 from avk_agents.schemas.provenance import canonical_json, sha256_hex
 
 from .conftest import snapshot
@@ -32,6 +37,22 @@ def test_chunks_preserve_text_anchors_and_bound(doc_repo: Settings) -> None:
     for passage in chunks:
         parts = [path, passage.anchor, commit, passage.text]
         assert passage.passage_id == "ps_" + sha256_hex(canonical_json(parts))[:12]
+
+
+def test_rows_of_a_column_table_do_not_crowd_out_the_explanation() -> None:
+    row = "## Columns\nfund transfer paid-up\n"
+    table = "docs/reference/output-dictionary.md"
+    passages = [
+        chunk_document(table, "a" * 40, row + "x" * n)[0].model_copy(
+            update={"passage_id": f"ps_{n:012x}"}
+        )
+        for n in range(1, 6)
+    ]
+    prose = "## Funds\nThe transfer happens when a policy stops paying its premiums.\n"
+    passages += chunk_document("docs/products/unit-linked.md", "a" * 40, prose)
+    ranked = rank_passages("fund transfer paid-up", passages, 6)
+    assert [p.path for p in ranked[:2]] == [table, "docs/products/unit-linked.md"]
+    assert [p.path for p in ranked[2:]] == [table] * 4
 
 
 def test_index_uses_git_blobs_and_keeps_both_generations(doc_repo: Settings) -> None:

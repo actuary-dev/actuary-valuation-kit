@@ -16,6 +16,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from avk.outputs.names import column_name
 from avk.review import verify_pack
 from avk.review.controls import TIES
 from avk.review.figures import other_currency
@@ -149,10 +150,16 @@ def _inputs(prior: _Pack, new: _Pack) -> tuple[list[InputChange], int]:
     return changes, same
 
 
+def _measure(name: str) -> str:
+    """A measure under its current name: earlier packs wrote some of its letters small."""
+    head, space, column = name.rpartition(" ")
+    return f"{head}{space}{column_name(column)}"
+
+
 def _results(prior: _Pack, new: _Pack) -> tuple[list[ResultChange], list[str]]:
     def headline(pack: _Pack) -> dict[tuple[str, str, str], dict[str, str]]:
         return {
-            (row["product"], row["case"], row["measure"]): row
+            (row["product"], row["case"], _measure(row["measure"])): row
             for row in pack.rows("results.csv")
             if row["headline"] == "True"
         }

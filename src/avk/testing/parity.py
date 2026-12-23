@@ -1,5 +1,8 @@
 """Manifest-driven numerical comparisons; the sole tolerance policy.
 
+Column names match whatever their capitals: result files name values in capitals, and the
+saved tables were written before they did. A report uses the names of the golden table.
+
 No exceptions have been approved. Supplying an exception file fails closed.
 """
 
@@ -61,7 +64,8 @@ def is_non_monetary(name: str) -> bool:
     `IFRS17_pv_coverage_units` and `nb_coverage_units` are coverage units like
     `coverage_units`, so the monetary floor must not apply to them either.
     """
-    return any(name == base or name.endswith("_" + base) for base in NON_MONETARY_VALUES)
+    small = name.lower()
+    return any(small == base or small.endswith("_" + base) for base in NON_MONETARY_VALUES)
 
 
 @dataclass(frozen=True)
@@ -107,7 +111,8 @@ class Report:
 
 
 def _read(path: Path, exact: Collection[str]) -> pl.DataFrame:
-    """Read a table; CSV columns compared exactly stay text, so "001" and "1" remain distinct."""
+    """Read a table; CSV columns compared exactly stay text, so "001" and "1" remain distinct.
+    `exact` holds their names in capitals."""
     if path.suffix == ".parquet":
         return pl.read_parquet(path)
     header = pl.read_csv(path, n_rows=0).columns
@@ -115,7 +120,7 @@ def _read(path: Path, exact: Collection[str]) -> pl.DataFrame:
         path,
         infer_schema_length=None,
         null_values=["", "NaN", "nan"],
-        schema_overrides={name: pl.String for name in header if name in exact},
+        schema_overrides={name: pl.String for name in header if name.upper() in exact},
     )
 
 
@@ -200,11 +205,16 @@ def _compare(
     columns: Sequence[str] | None,
 ) -> Report:
     report = Report()
-    exact = {name for name, cls in classes.items() if cls in EXACT_CLASSES}
+    exact = {name.upper() for name, cls in classes.items() if cls in EXACT_CLASSES}
     c, g = _read(candidate, exact), _read(golden, exact)
-    if c.columns != g.columns:
+    if [name.upper() for name in c.columns] != [name.upper() for name in g.columns]:
         report.errors.append("Column names/order differ")
         return report
+    c.columns = g.columns
+    spelled = {name.upper(): name for name in g.columns}
+    classes = {spelled.get(name.upper(), name): cls for name, cls in classes.items()}
+    if columns is not None:
+        columns = [spelled.get(name.upper(), name) for name in columns]
     if c.height != g.height:
         report.errors.append(f"Row count differs: {c.height} != {g.height}")
         return report
@@ -251,7 +261,7 @@ def _compare(
             absolute_floor = 0.0
             if cls == "value" and not is_non_monetary(name):
                 absolute_floor = VALUE_ABSOLUTE_FLOOR
-            elif cls == "rate" and name.endswith("_change_pct"):
+            elif cls == "rate" and name.lower().endswith("_change_pct"):
                 absolute_floor = CHANGE_PCT_ABSOLUTE_FLOOR
             count, relative, scaled = _numbers(cv, gv, scales, CLASS_RULES[cls], absolute_floor)
             # Null and IEEE NaN are different writer representations.

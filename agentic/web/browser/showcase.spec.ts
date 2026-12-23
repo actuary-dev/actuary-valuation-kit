@@ -74,7 +74,7 @@ test("the file replays Q1–Q3 without network requests or browser errors", asyn
   await expect(page.getByRole("paragraph").filter({ hasText: "On equal and opposite" })
     .getByRole("button", { name: /0\.69×, open evidence/ })).toBeVisible();
   await page.getByRole("link", { name: "Approvals" }).click();
-  await expect(page.getByText("Approve an override for t4", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("Approve an override for task t4", { exact: true }).first()).toBeVisible();
   assertQuiet();
 });
 

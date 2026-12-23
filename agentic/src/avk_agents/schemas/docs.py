@@ -33,6 +33,7 @@ class Passage(Frozen):
 
 class FormulaDependency(Frozen):
     name: str
+    label: str = ""  # its plain name, as the engine gives it
     kind: Literal["column", "table", "parameter", "run_parameter", "builtin"]
     expression: str | None = None
     depth: int
@@ -41,6 +42,7 @@ class FormulaDependency(Frozen):
 class FormulaLineage(Frozen):
     product: str
     column: str
+    label: str = ""  # the column's plain name, as the engine gives it
     basis: str | None
     expression: str  # e.g. "max(gf_reserve_dcf, 0.0, gf_reserve_floor)"
     docstring: str | None

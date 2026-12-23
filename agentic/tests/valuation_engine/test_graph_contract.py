@@ -118,7 +118,7 @@ def test_the_graphs_compute_gate(
                 await call(
                     gateway,
                     "get_cashflow_vectors",
-                    {"run_id": ladder_job.run_ids[0], "columns": ["MCEV_bel_MC"], "steps": [1, 12]},
+                    {"run_id": ladder_job.run_ids[0], "columns": ["MCEV_BEL_MC"], "steps": [1, 12]},
                 )
             assert missing.value.error.code == "not_found"
             # An approval of an unseen request finds nothing to approve.

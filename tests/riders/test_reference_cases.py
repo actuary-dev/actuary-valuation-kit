@@ -151,12 +151,12 @@ def calculator(code: str, folder: Path, basis: Path) -> pl.DataFrame:
         ceded = ("reins_sum_assured", "reins_premiums", "reins_recoveries")
         for suffix, values in both.items():
             for label, name in states.items():
-                data[f"decrements_{label}_{suffix}"] = values[name]
+                data[f"DECREMENTS_{label}_{suffix}".upper()] = values[name]
             for name in ceded:
-                data[f"cashflows_{name}_{suffix}"] = values[name]
-            prefix = "cashflows_" if suffix == "reserving" else "cashflows_be_"
+                data[f"CASHFLOWS_{name}_{suffix}".upper()] = values[name]
+            prefix = "CASHFLOWS_" if suffix == "reserving" else "CASHFLOWS_BE_"
             for label, name in flows.items():
-                data[f"{prefix}{label}_{suffix}"] = values[name]
+                data[f"{prefix}{label}_{suffix}".upper()] = values[name]
         for name in (
             "surrender_benefits",
             "net_cashflows",
@@ -167,14 +167,14 @@ def calculator(code: str, folder: Path, basis: Path) -> pl.DataFrame:
             "net_reserve_pp",
             "upr",
         ):
-            data[f"cashflows_{name}_reserving"] = both["reserving"][name]
+            data[f"CASHFLOWS_{name}_RESERVING".upper()] = both["reserving"][name]
         best = both["BE"]
         net = zip(
             best["net_cashflows"], best["reins_premiums"], best["reins_recoveries"], strict=True
         )
         after_cession = [recovered - outgo - ceded for outgo, ceded, recovered in net]
-        data["cashflows_be_net_cf_BE"] = [0.0, *after_cession[1:]]
-        data["cashflows_be_reserves_BE"] = best["be_reserves"]
+        data["CASHFLOWS_BE_NET_CF_BE"] = [0.0, *after_cession[1:]]
+        data["CASHFLOWS_BE_RESERVES_BE"] = best["be_reserves"]
         frames.append(pl.DataFrame(data))
     return pl.concat(frames)
 
@@ -235,8 +235,8 @@ def test_the_waiver_starts_a_month_after_the_event_and_stops_with_the_premiums(r
     _, event, _ = EVENT[code]
     frame = case_output(output, code, "Base").filter(pl.col("Policy_Number") == "FREQUENCY12")
     frame = frame.sort("Projection_Step")
-    waiver = frame["cashflows_be_wop_benefit_BE"]
-    claimants = frame[f"decrements_net_cumulative_{event}_BE"]
+    waiver = frame["CASHFLOWS_BE_WOP_BENEFIT_BE"]
+    claimants = frame[f"DECREMENTS_NET_CUMULATIVE_{event}_BE".upper()]
     assert waiver[1] == 0.0 and claimants[1] > 0
     assert waiver[2] == pytest.approx(175.0 * claimants[1], rel=1e-12)
     # The valuation month is policy month 29 and premiums stop after month 180.
@@ -244,7 +244,7 @@ def test_the_waiver_starts_a_month_after_the_event_and_stops_with_the_premiums(r
     assert waiver[last] == pytest.approx(175.0 * claimants[last - 1], rel=1e-12)
     assert waiver[last + 1 :].sum() == 0.0 and claimants[last + 1] > 0
     # Nobody returns to the active group: the lives only fall.
-    lives = frame["decrements_lives_so_end_BE"]
+    lives = frame["DECREMENTS_LIVES_SO_END_BE"]
     assert (lives.diff().drop_nulls() <= 0).all()
 
 
@@ -307,7 +307,8 @@ def test_shocks_limited_to_some_months_and_mass_lapse(tmp_path, code):
         ),
     }
     months = (pl.col("Projection_Step") - WINDOW[0] + 1).clip(0, 12)
-    renewal = [c for c in base.columns if "renewal_expenses" in c]
+    renewal = [c for c in base.columns if "RENEWAL_EXPENSES" in c]
+    assert renewal
     expected["inflation in months 13 to 24"] = base.select(
         "Policy_Number",
         "Projection_Step",
@@ -339,5 +340,5 @@ def test_initial_expense_between_two_bands_of_the_table(tmp_path):
     run(path)
     engine = case_output(Path(cfg["Output_path"]), code, "Base")
     # 50 + 45 for the cover of 150,000, before the shares of premium and cover.
-    assert engine["cashflows_be_initial_expense_BE"].max() > 95
+    assert engine["CASHFLOWS_BE_INITIAL_EXPENSE_BE"].max() > 95
     agree(tmp_path, engine, calculator(code, tmp_path, tmp_path / "basis"))

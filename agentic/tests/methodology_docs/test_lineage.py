@@ -12,7 +12,7 @@ from avk_agents.mcp_servers.methodology_docs.lineage import Lineage
 from avk_agents.schemas.docs import FormulaLineage
 
 PRODUCT = "UNIT_LINKED"
-OUTPUT = "cashflows_gf_reserve_held_reserving"
+OUTPUT = "CASHFLOWS_GF_RESERVE_HELD_RESERVING"
 
 
 def test_gf_reserve_held_and_dependency_depth() -> None:

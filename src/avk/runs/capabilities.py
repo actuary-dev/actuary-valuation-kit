@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Any
 
+from avk.outputs.names import column_name, output_name
 from avk.products.capabilities import RUN_MODES, require_supported, run_mode
 from avk.products.participating import preparation as participating
 from avk.products.registry import ProductFactory, ProductRegistry
@@ -83,7 +84,7 @@ def _conditions(factory: ProductFactory, mode: str, output: str | None) -> list[
         conditions.append("Supply Stress_Set without Cases.")
     if mode == TP:
         conditions.append("Provide capital settings and valid Technical_Provisions settings.")
-    if output == "liability_Base":
+    if output == "LIABILITY_BASE":
         conditions.append("Supply stress capital modules.")
     if output in METRICS.values():
         conditions.append("Supply stress capital settings.")
@@ -137,7 +138,7 @@ def _measurement_columns(factory: ProductFactory, mode: str) -> list[str]:
         "policies",
         "coverage_units_total",
         *grids,
-        *(f"IFRS17_{k}" for k in grids),
+        *(output_name("IFRS17", k) for k in grids),
     ]
     # model.measures.ifrs17.recognition supplies these policy and group amounts.
     names.extend(
@@ -191,21 +192,21 @@ def _outputs(factory: ProductFactory, run_type: str, mode: str) -> list[str]:
             "Capital_Pooling",
             "Product",
             "Group",
-            "Policies",
+            "POLICIES",
             "Item",
-            "Amount",
+            "AMOUNT",
             "Projection_Step",
             "Capital_Source",
-            "undiversified",
-            "diversified",
-            "combined",
-            "operational",
-            "total",
-            "cost_of_capital",
-            "risk_margin",
-            "standalone_risk_margin",
-            "pooled_risk_margin",
-            "diversification_benefit",
+            "UNDIVERSIFIED",
+            "DIVERSIFIED",
+            "COMBINED",
+            "OPERATIONAL",
+            "TOTAL",
+            "COST_OF_CAPITAL",
+            "RISK_MARGIN",
+            "STANDALONE_RISK_MARGIN",
+            "POOLED_RISK_MARGIN",
+            "DIVERSIFICATION_BENEFIT",
         ]
     if mode == "StressCapital":
         names = [
@@ -213,7 +214,7 @@ def _outputs(factory: ProductFactory, run_type: str, mode: str) -> list[str]:
             "seriatim",
             "Projection_Step",
             "Policy_Number",
-            "liability_Base",
+            "LIABILITY_BASE",
             *METRICS.values(),
         ]
         if factory.policy_capital_output:
@@ -229,10 +230,10 @@ def _outputs(factory: ProductFactory, run_type: str, mode: str) -> list[str]:
         names.append("scenario_summary")
     if mode == "Cases":
         names.extend(("Product", "Case"))
-        for metric in factory.case_impact_metrics:
-            names.extend((metric, f"{metric}_change", f"{metric}_change_pct"))
+        for metric in map(column_name, factory.case_impact_metrics):
+            names.extend((metric, f"{metric}_CHANGE", f"{metric}_CHANGE_PCT"))
     if run_type == "IFRS17":
-        names.extend(_measurement_columns(factory, mode))
+        names.extend(map(column_name, _measurement_columns(factory, mode)))
     names.extend(e[0] for e in (*schema.keys, *schema.entries))
     names.extend(e[0] for e in schema.seriatim)
     return list(dict.fromkeys(names))
@@ -267,11 +268,10 @@ def _check_mode(factory: ProductFactory, request: SimpleNamespace, mode: str) ->
     if code in PREPARATION:
         PREPARATION[code].require_run_type(request.run_type)
     if mode == "Cases":
-        # cases.impact_rows looks up these aggregate labels ignoring case.
         schema = factory.output_schema(request.run_type)
-        labels = {name.casefold() for name, _, _ in schema.entries}
-        for metric in factory.case_impact_metrics:
-            if metric.casefold() not in labels:
+        labels = {name for name, _, _ in schema.entries}
+        for metric in map(column_name, factory.case_impact_metrics):
+            if metric not in labels:
                 raise ConfigError(
                     f"{code} does not support Cases: its results have no impact measure {metric}; "
                     "run a separate Valuation with the changed input"
@@ -332,6 +332,8 @@ def _answer(
                 reasons.append(f"Unknown basis {basis} for {mode}; use {', '.join(valid)}")
         if not reasons and output is not None:
             outputs = _outputs(factory, run_type, mode)
+            if output not in outputs and column_name(output) in outputs:
+                output = column_name(output)
             if output not in outputs:
                 reasons.append(f"Unknown output {output} for {mode}; use {', '.join(outputs)}")
         conditions = _conditions(factory, mode, output)

@@ -33,7 +33,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Literal
 
-from avk.api import AvkError, ConfigError, InputError
+from avk.api import AvkError, ConfigError, InputError, column_label
 from avk.api import check as engine_check
 
 from avk_agents.analytics import attribution as _attribution  # noqa: F401  (registers analytics)
@@ -989,7 +989,7 @@ class ValuationEngineService:
                         column,
                         steps=steps,
                         scenario=scenario,
-                        label=f"{column} ({product}, {case}), by projection step",
+                        label=f"{column_label(column)} ({product}, {case}), by projection step",
                         filters={"product": product, "case": case},
                         tool="get_cashflow_vectors",
                     )
@@ -1026,7 +1026,7 @@ class ValuationEngineService:
             aggregate_table(product, case),
             column,
             step=step,
-            label=f"{column} ({product}, {case}), step {step}",
+            label=f"{column_label(column)} ({product}, {case}), step {step}",
             filters={"product": product, "case": case},
             tool=tool,
         )
@@ -1137,7 +1137,7 @@ class ValuationEngineService:
                     item, _ = derive(
                         "attribution.sequential",
                         {"values_by_step": named},
-                        label=f"{column}: movement of step {steps[k].name}",
+                        label=f"{column_label(column)}: movement of step {steps[k].name}",
                         unit=values[k].unit,
                         sign_convention="signed_movement",
                         select=_movement(k),
@@ -1149,7 +1149,7 @@ class ValuationEngineService:
                 residual_item, chain_result = derive(
                     "attribution.sequential",
                     {"values_by_step": named},
-                    label=f"{column}: telescoping residual of the chain",
+                    label=f"{column_label(column)}: telescoping residual of the chain",
                     unit=values[0].unit,
                     sign_convention="signed_movement",
                     select="residual",

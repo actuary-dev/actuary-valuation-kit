@@ -490,7 +490,7 @@ A6 excludes declared `counterfactual_run_ids` from chain provenance and rejects 
 the chain.
 
 **UNIT_LINKED market-consistent reserve (WP8 seam 5, kept).** The semantic layer has no
-market-consistent reserve measure for UNIT_LINKED. The `MCEV_bel_MC` columns are AoC groupings, not a
+market-consistent reserve measure for UNIT_LINKED. The `MCEV_BEL_MC` columns are AoC groupings, not a
 registered measure. A question about that variant therefore ends `insufficient_evidence` with the
 reason, and no measure is improvised.
 
@@ -709,14 +709,17 @@ showcase artefact is built.
 The fixtures are recorded by `web/scripts/record_fixtures.py`, which calls the HTTP API of the
 service in process on the demo workspace. Its `--check` validates them against the wire schemas
 and checks their internal consistency. Every thread, run, value, waterfall, comparison, job and
-passage in them is a recorded response, with two exceptions, both listed under `recorded` in
-`threads.json`:
+passage in them is a recorded response, with these exceptions, all listed under `recorded` in
+`threads.json` and `catalogue.json`:
 - thread ids are replaced by stable slugs;
 - the qualified answer comes from a scripted advisory critic, because the offline mode has no
   critic (only the critic role uses it; every other role keeps its offline path);
 - the thread awaiting compute approval is asked on a demo book with two basis changes on one
   date, whose chain has not run: on the workspace every chain is stored, so a submission
-  deduplicates with no card (plan §5).
+  deduplicates with no card (plan §5);
+- the workspace path in recorded run descriptions (the IFRS 17 run's input paths) is replaced by
+  `<workspace>`, because it names the recording machine's user; no figure changes, and `--check`
+  fails when any fixture records a local user path.
 
 The demo transport and its recordings are a separate chunk, loaded only when no service answers
 (`VITE_MOCK=1`, the showcase, or an unreachable `/api`). The console names a measure by its

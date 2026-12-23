@@ -16,9 +16,9 @@ from avk.api import run
 from avk.demo.generate import generate
 
 RIDERS = {
-    "ACCIDENTAL_DEATH_RIDER": ("adb", "adb_benefit"),
-    "CRITICAL_ILLNESS_RIDER": ("critical_illness", "ci_benefit"),
-    "DISABILITY_RIDER": ("disability", "tpd_benefit"),
+    "ACCIDENTAL_DEATH_RIDER": ("ADB", "ADB_BENEFIT"),
+    "CRITICAL_ILLNESS_RIDER": ("CRITICAL_ILLNESS", "CI_BENEFIT"),
+    "DISABILITY_RIDER": ("DISABILITY", "TPD_BENEFIT"),
 }
 
 
@@ -43,17 +43,17 @@ def test_no_claim_before_issue(tmp_path, product):
     run(path)
     output = pl.read_csv(tmp_path / f"output/valuation/{product}_Base_aggregate_output.csv")
     event, benefit = RIDERS[product]
-    for basis in ("reserving", "BE"):
-        claims = output[f"decrements_{event}_{basis}"]
+    for basis in ("RESERVING", "BE"):
+        claims = output[f"DECREMENTS_{event}_{basis}"]
         assert claims[1:4].to_list() == [0.0] * 3
-        assert output[f"decrements_lives_so_end_{basis}"][1:4].to_list() == [1.0] * 3
-    assert output["cashflows_net_cashflows_reserving"][1:4].to_list() == [0.0] * 3
+        assert output[f"DECREMENTS_LIVES_SO_END_{basis}"][1:4].to_list() == [1.0] * 3
+    assert output["CASHFLOWS_NET_CASHFLOWS_RESERVING"][1:4].to_list() == [0.0] * 3
     margin = 1 + _margin(settings, product)
-    deaths = output["decrements_deaths_reserving"][4] if event != "adb" else 0.0
+    deaths = output["DECREMENTS_DEATHS_RESERVING"][4] if event != "ADB" else 0.0
     monthly = 1 - (1 - 0.12 * margin) ** (1 / 12)
-    assert output[f"decrements_{event}_reserving"][4] == pytest.approx((1 - deaths) * monthly)
-    if event == "adb":
-        paid = output[f"cashflows_{benefit}_reserving"][4]
+    assert output[f"DECREMENTS_{event}_RESERVING"][4] == pytest.approx((1 - deaths) * monthly)
+    if event == "ADB":
+        paid = output[f"CASHFLOWS_{benefit}_RESERVING"][4]
         assert paid == pytest.approx(80_000 * monthly, rel=1e-9)
 
 

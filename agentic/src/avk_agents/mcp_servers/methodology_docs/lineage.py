@@ -12,6 +12,7 @@ import avk.api
 import polars as pl
 
 from avk_agents.schemas.docs import FormulaDependency, FormulaLineage
+from avk_agents.schemas.names import column_name
 
 _HEADER = re.compile(r"^  ([\w]+(?:@[\w]+)?)\s+(?:formula|state)\s+\S")
 _NAME = r"[A-Za-z_]\w*(?:[@.]\w+)?"
@@ -40,6 +41,12 @@ def product_codes() -> frozenset[str]:
 def dictionary(products: tuple[str, ...], mode: str = "Valuation") -> pl.DataFrame:
     """Reuse public dictionary metadata for column aliases and descriptions (§6.3)."""
     return avk.api.output_dictionary(products, run_type=mode)
+
+
+def plain_name(column: str) -> str:
+    """The engine's plain name of a formula column, `gf_reserve_held@be`, or of an output."""
+    name, _, basis = column.partition("@")
+    return avk.api.column_label(f"{name}_{basis}" if basis else name)
 
 
 def _parse(explanation: str) -> dict[str, str]:
@@ -72,12 +79,15 @@ def _dependencies(
             if name in formulas:
                 item = FormulaDependency(
                     name=name,
+                    label=plain_name(name),
                     kind="column",
                     expression=formulas[name],
                     depth=depth,
                 )
             elif resource is not None and (kind := _RESOURCES.get(name)):
-                item = FormulaDependency(name=resource, kind=kind, depth=depth)
+                item = FormulaDependency(
+                    name=resource, label=plain_name(resource), kind=kind, depth=depth
+                )
             elif name == "t" or name.startswith("policy.") or "(" in token[0]:
                 display = f'{name}("{resource}")' if resource is not None else name
                 item = FormulaDependency(name=display, kind="builtin", depth=depth)
@@ -138,7 +148,7 @@ class Lineage:
             raise ValueError("The product does not support the requested compiler basis.")
 
         frame = dictionary((product,))
-        entries = frame.filter(pl.col("Output") == name)
+        entries = frame.filter(pl.col("Output") == column_name(name))
         if entries.height:
             output = entries.row(0, named=True)
             name = output["Source"] or name
@@ -170,6 +180,7 @@ class Lineage:
         return FormulaLineage(
             product=product,
             column=column,
+            label=plain_name(column),
             basis=basis,
             expression=formulas[label],
             docstring=docstring or None,

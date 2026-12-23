@@ -12,13 +12,13 @@ from avk.ui.studio import results
 def _paths(frame: pl.LazyFrame, column: str) -> set[str] | None:
     schema = frame.collect_schema()
     if schema.get("Policy_Number") != pl.String:
-        raise ValueError("Both outputs need text policy numbers.")
+        raise ValueError("The policy numbers of both outputs must be text.")
     if column in ("Policy_Number", "Scenario") or column not in schema:
         raise ValueError("Choose a measure present in both policy outputs.")
     if "Scenario" not in schema:
         return None
     if schema["Scenario"] != pl.String:
-        raise ValueError("Use text scenario identifiers in both outputs.")
+        raise ValueError("The scenario names of both outputs must be text.")
     paths = set(frame.select(pl.col("Scenario").unique()).collect().to_series().to_list())
     if any(path is None or not path.strip() for path in paths):
         raise ValueError("An output contains blank scenario identifiers.")

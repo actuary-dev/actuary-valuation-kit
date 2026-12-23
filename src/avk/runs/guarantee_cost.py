@@ -6,7 +6,7 @@ generated scenario set depends only on its settings and the curves, so both proj
 identical paths. Both legs verify the input fingerprints before projecting.
 
 For path `k` the liability is the negative of the best-estimate liability output at the
-valuation date (`MCEV_bel_BE` at step 0, the present value of the best-estimate net
+valuation date (`MCEV_BEL_BE` at step 0, the present value of the best-estimate net
 cashflows on the reference curve, income positive), and the path's guarantee cost is
 
     c(k) = liability with the floor (k) - liability without it (k).
@@ -45,6 +45,7 @@ import polars as pl
 from avk.esg.base import DeferredScenarios
 from avk.inputs.registry import Location
 from avk.model.data import ScenarioSet
+from avk.outputs.names import with_column_names
 from avk.outputs.schema import SCENARIO
 from avk.runs.check import CheckReport, check
 from avk.runs.config import OutputRequestSpec, RunConfig
@@ -54,8 +55,8 @@ from avk.runtime.errors import ConfigError, InputError, OutputError
 from avk.runtime.progress import ACTIVE, OBSERVED, InputCollector
 
 SWITCH = "crediting_floor_applies"
-LIABILITY = "MCEV_bel_BE"
-FLOOR_CREDIT = "ledger_floor_credit_in_force_BE"
+LIABILITY = "MCEV_BEL_BE"
+FLOOR_CREDIT = "LEDGER_FLOOR_CREDIT_IN_FORCE_BE"
 STEP = "Projection_Step"
 DETERMINISTIC = "deterministic"
 HORIZON_MONTHS = 120  # the window of the average return describing each path
@@ -198,7 +199,7 @@ def _leg(
     )
     if aggregate is None:
         raise OutputError(f"{code}: the projection wrote no aggregate output")
-    frame = pl.read_csv(aggregate, infer_schema_length=None)
+    frame = with_column_names(pl.read_csv(aggregate, infer_schema_length=None))
     if SCENARIO not in frame.columns:
         frame = frame.with_columns(pl.lit(DETERMINISTIC).alias(SCENARIO))
     frame = frame.with_columns(pl.col(SCENARIO).cast(pl.String))

@@ -49,7 +49,7 @@ export function Tuning() {
   return <div className="page tuning">
     <PageTitle title="Tuning">Inspect the agent layer’s current settings and where to change them.</PageTitle>
     <TryChange />
-    <Field label="Search tuning settings"><input className="input" type="search"
+    <Field label="Search tuning settings"><input className="input" type="search" placeholder="Model, prompt, limit…"
       value={query} onChange={(event) => setQuery(event.target.value)} /></Field>
     <ErrorMessage error={inventory.error} />
     {inventory.isPending && <Waiting>Loading tuning settings…</Waiting>}

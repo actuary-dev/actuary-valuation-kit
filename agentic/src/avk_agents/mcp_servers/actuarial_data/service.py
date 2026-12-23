@@ -12,6 +12,7 @@ from unicodedata import normalize
 
 import duckdb
 import polars as pl
+from avk.api import with_column_names
 
 from avk_agents.analytics.tolerance import allowed, scale_of
 from avk_agents.catalog.assumption_registry import AssumptionRegistry, RegisteredSet
@@ -28,6 +29,7 @@ from avk_agents.governance.redaction import (
     redact,
 )
 from avk_agents.schemas.data import IdentityResult, Waterfall
+from avk_agents.schemas.names import column_name
 from avk_agents.schemas.provenance import EvidenceItem, InputDigest, RunRef, SavedRunRef
 from avk_agents.schemas.tools import (
     AnalyticResult,
@@ -290,7 +292,9 @@ class ActuarialDataService:
         for table in self.store.files(run_id).tables:
             if not _public_table(table.name):
                 continue
-            schema = pl.read_parquet_schema(self.store.run_dir(run_id) / table.parquet)
+            # In the order of `table.columns`, whatever spelling the file was written with.
+            stored = pl.read_parquet_schema(self.store.run_dir(run_id) / table.parquet)
+            schema = {column_name(name): dtype for name, dtype in stored.items()}
             columns = []
             for col in table.columns:
                 if denied_field(col):
@@ -353,6 +357,7 @@ class ActuarialDataService:
             {
                 "key": m.key,
                 "product": p,
+                "label": m.label,
                 "table": m.table,
                 "column": m.column,
                 "unit": m.unit,
@@ -528,7 +533,7 @@ class ActuarialDataService:
         path = self.store.root / source.path
         if file_sha256(path) != source.sha256:
             raise Rejected("unavailable", "The stored seriatim source changed")
-        frame = pl.read_parquet(path)
+        frame = with_column_names(pl.read_parquet(path))
         if "Scenario" in frame.columns:
             raise Rejected("capability", "Attribution needs a single-scenario run")
         if "Projection_Step" in frame.columns:

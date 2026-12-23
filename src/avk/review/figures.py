@@ -13,38 +13,41 @@ from typing import Any
 
 import polars as pl
 
+from avk.outputs.labels import MONEY, column_label, in_currency
 from avk.review.finished import PATH, POLICY, STEP, FinishedRun, Table
 from avk.runs.operator.dictionary import TABLE_SERIATIM, output_dictionary
 from avk.runs.operator.kinds import KEY, summable
 from avk.runs.operator.measures import REGISTER
 
 CAPITAL = (
-    "total_capital",
-    "diversified_capital",
-    "operational_risk",
-    "cost_of_capital",
-    "pv_cost_of_capital",
+    "TOTAL_CAPITAL",
+    "DIVERSIFIED_CAPITAL",
+    "OPERATIONAL_RISK",
+    "COST_OF_CAPITAL",
+    "PV_COST_OF_CAPITAL",
 )
 _GROUP_SIGN = "a positive value is a liability"
 _HELD_SIGN = "premiums paid less recoveries received"
 # Book totals of the IFRS 17 tables, which the output dictionary does not cover.
+# Tells a roll-forward total from the total of the same column over the groups.
+ROLL_FORWARD = "roll-forward "
 GROUP_TOTALS: dict[str, dict[str, tuple[str, str]]] = {
     "IFRS 17 groups": {
-        "bel_current": ("Best estimate of liabilities at the current rate", _GROUP_SIGN),
-        "ra_current": ("Risk adjustment at the current rate", _GROUP_SIGN),
-        "csm_at_recognition": ("Contractual service margin at recognition", _GROUP_SIGN),
-        "loss_component": ("Loss component at recognition", _GROUP_SIGN),
-        "ri_bel_current": ("Reinsurance held: best estimate at the current rate", _HELD_SIGN),
-        "ri_ra_current": ("Reinsurance held: risk adjustment at the current rate", _HELD_SIGN),
-        "ri_csm_at_recognition": ("Reinsurance held: margin at recognition", _HELD_SIGN),
-        "loss_recovery_component": ("Reinsurance held: loss-recovery component", _HELD_SIGN),
+        "BEL_CURRENT": ("Best estimate of liabilities at the current rate", _GROUP_SIGN),
+        "RA_CURRENT": ("Risk adjustment at the current rate", _GROUP_SIGN),
+        "CSM_AT_RECOGNITION": ("Contractual service margin at recognition", _GROUP_SIGN),
+        "LOSS_COMPONENT": ("Loss component at recognition", _GROUP_SIGN),
+        "RI_BEL_CURRENT": ("Reinsurance held: best estimate at the current rate", _HELD_SIGN),
+        "RI_RA_CURRENT": ("Reinsurance held: risk adjustment at the current rate", _HELD_SIGN),
+        "RI_CSM_AT_RECOGNITION": ("Reinsurance held: margin at recognition", _HELD_SIGN),
+        "LOSS_RECOVERY_COMPONENT": ("Reinsurance held: loss-recovery component", _HELD_SIGN),
     },
     "IFRS 17 roll-forward": {
-        "csm_opening": ("Contractual service margin at the start of the period", _GROUP_SIGN),
-        "csm_closing": ("Contractual service margin at the end of the period", _GROUP_SIGN),
-        "loss_component_closing": ("Loss component at the end of the period", _GROUP_SIGN),
-        "bel_current": ("Best estimate of liabilities at the current rate", _GROUP_SIGN),
-        "ra_current": ("Risk adjustment at the current rate", _GROUP_SIGN),
+        "CSM_OPENING": ("Contractual service margin at the start of the period", _GROUP_SIGN),
+        "CSM_CLOSING": ("Contractual service margin at the end of the period", _GROUP_SIGN),
+        "LOSS_COMPONENT_CLOSING": ("Loss component at the end of the period", _GROUP_SIGN),
+        "BEL_CURRENT": ("Best estimate of liabilities at the current rate", _GROUP_SIGN),
+        "RA_CURRENT": ("Risk adjustment at the current rate", _GROUP_SIGN),
     },
 }
 
@@ -140,13 +143,9 @@ def proposed_definitions(figures: Iterable[Figure]) -> int:
     )
 
 
-def in_currency(units: str, currency: str | None) -> str:
-    """Units of money with the recorded currency in place of the word: EUR per policy."""
-    return re.sub(r"^currency\b", currency, units) if currency else units
-
-
 def _plain(units: str) -> str:
-    return re.sub(r"^[A-Z]{3}\b", "currency", units)
+    """The units without a recorded currency: EUR per policy is $ per policy."""
+    return re.sub(r"^[A-Z]{3}\b", lambda _: MONEY, units)
 
 
 def other_currency(a: str, b: str) -> bool:
@@ -259,14 +258,14 @@ def _group_totals(table: Table, run: FinishedRun) -> list[Figure]:
                 Figure(
                     product=product,
                     case=table.case or "Base",
-                    measure=f"{'roll-forward ' if by_product else ''}{name}",
+                    measure=f"{ROLL_FORWARD if by_product else ''}{name}",
                     headline=True,
                     value=math.fsum(present) if complete else None,
                     reason="" if complete else "A group has no defined value.",
                     statistic="sum of the groups",
                     step=None,
                     kind="IFRS 17 group total",
-                    units=in_currency("currency", run.currency(product, table.case or "Base")),
+                    units=in_currency(MONEY, run.currency(product, table.case or "Base")),
                     sign=sign,
                     combine="sum over groups and products",
                     definition=f"{definition}, summed over the IFRS 17 groups.",
@@ -283,6 +282,12 @@ def results(run: FinishedRun) -> list[Figure]:
         for table in run.named(kind):
             figures.extend(_group_totals(table, run))
     return sorted(figures, key=lambda figure: not figure.headline)
+
+
+def measure_label(measure: str) -> str:
+    """The plain name of a figure's measure, which is an output column."""
+    name = measure.removeprefix(ROLL_FORWARD)
+    return column_label(name) + (", roll-forward" if name != measure else "")
 
 
 def differences(a: Sequence[Figure], b: Sequence[Figure]) -> list[Difference]:

@@ -23,12 +23,12 @@ def test_impact_percentages_divide_by_the_signed_base(tmp_path):
         {
             "Product": "X",
             "Case": "up",
-            "bel": -150.0,
-            "bel_change": 50.0,
-            "bel_change_pct": -25.0,  # the liability shrank by a quarter; its value rose by 50
-            "nil": 0.0,
-            "nil_change": 0.0,
-            "nil_change_pct": 0.0,
+            "BEL": -150.0,
+            "BEL_CHANGE": 50.0,
+            "BEL_CHANGE_PCT": -25.0,  # the liability shrank by a quarter; its value rose by 50
+            "NIL": 0.0,
+            "NIL_CHANGE": 0.0,
+            "NIL_CHANGE_PCT": 0.0,
         }
     ]
     assert IMPACT_CHANGE_METRIC == CHANGE_OVER_SIGNED_BASE
@@ -60,18 +60,18 @@ def test_an_undefined_headline_stays_blank_with_its_change(tmp_path):
     _, defined = impact_rows(path, factory, "Base", None)
     _aggregate(path, None)
     rows, undefined = impact_rows(path, factory, "all die", defined)
-    blank = {"reserve_pp": None, "reserve_pp_change": None, "reserve_pp_change_pct": None}
+    blank = {"RESERVE_PP": None, "RESERVE_PP_CHANGE": None, "RESERVE_PP_CHANGE_PCT": None}
     assert rows == [{"Product": "X", "Case": "all die", **blank}]
     assert undefined_headlines(factory, "Base", defined) == []
     (note,) = undefined_headlines(factory, "all die", undefined)
-    assert note.startswith("X, case all die: reserve_pp undefined at projection step 1")
+    assert note.startswith("X, case all die: RESERVE_PP undefined at projection step 1")
 
     rows, _ = impact_rows(path, factory, "Base", None)
     assert rows == [{"Product": "X", "Case": "Base", **blank}]
     # A case can have a value where the base has none; there is still no change to show.
     _aggregate(path, 40.0)
     rows, _ = impact_rows(path, factory, "some live", undefined)
-    assert rows == [{"Product": "X", "Case": "some live", **blank, "reserve_pp": 40.0}]
+    assert rows == [{"Product": "X", "Case": "some live", **blank, "RESERVE_PP": 40.0}]
 
 
 def test_a_shock_that_ends_every_life_completes_with_blank_headlines(tmp_path):
@@ -84,7 +84,7 @@ def test_a_shock_that_ends_every_life_completes_with_blank_headlines(tmp_path):
     result = run(path)
     impact = pl.read_csv(next(f for f in result.files if f.name == "cases_impact.csv"))
     base, case = impact.filter(Case="Base"), impact.filter(Case="all die")
-    reserve = "cashflows_gross_reserve_pp_reserving"
+    reserve = "CASHFLOWS_GROSS_RESERVE_PP_RESERVING"
     assert base[reserve].null_count() == 0
     assert case.select(pl.col(f"^{reserve}.*$")).null_count().sum_horizontal().item() == 3
     assert any(n.startswith("TERM, case all die: ") and reserve in n for n in result.notes)

@@ -21,6 +21,7 @@ from avk.inputs.validation import Issue
 from avk.model.data import Table
 from avk.model.lang import Product
 from avk.model.manifest import table_bindings
+from avk.outputs.names import output_name
 from avk.outputs.schema import CALENDAR, POLICY, STEP, OutputSchema
 from avk.products.registry import ProductFactory
 from avk.products.rider.accidental_death import AccidentalDeath
@@ -230,16 +231,21 @@ class RiderFactory(ProductFactory):
         from avk.products.rider.output_columns import PRESENT_VALUES
 
         reserving = tuple(
-            (f"decrements_{name}_reserving", col, "reserving") for name, col in self.exits
+            (output_name("DECREMENTS", name, "RESERVING"), col, "reserving")
+            for name, col in self.exits
         )
         reserving += tuple(
-            (f"cashflows_{name}_reserving", col, "reserving")
+            (output_name("CASHFLOWS", name, "RESERVING"), col, "reserving")
             for name, col in (*self.cashflows, *RESERVES, *REINSURANCE, *NET_RESERVES)
         )
-        be = tuple((f"cashflows_{name}_BE", col, "be") for name, col in self.be_layer)
-        pv = tuple((f"MCEV_{name}_BE", col, "be") for name, col in PRESENT_VALUES)
-        reinsurance = tuple((f"cashflows_{name}_BE", col, "be") for name, col in REINSURANCE)
-        exits = tuple((f"decrements_{name}_BE", col, "be") for name, col in self.exits)
+        be = tuple((output_name("CASHFLOWS", name, "BE"), col, "be") for name, col in self.be_layer)
+        pv = tuple((output_name("MCEV", name, "BE"), col, "be") for name, col in PRESENT_VALUES)
+        reinsurance = tuple(
+            (output_name("CASHFLOWS", name, "BE"), col, "be") for name, col in REINSURANCE
+        )
+        exits = tuple(
+            (output_name("DECREMENTS", name, "BE"), col, "be") for name, col in self.exits
+        )
         return OutputSchema(
             entries=(*reserving, *be, *pv, *reinsurance, *exits),
             keys=(
@@ -247,19 +253,19 @@ class RiderFactory(ProductFactory):
                 ("Policy_Month", "policy_month", None),
                 ("Calendar_Month", CALENDAR, None),
                 ("Projection_Step", STEP, None),
-                ("Modal_Factor", "modal_factor", None),
+                ("MODAL_FACTOR", "modal_factor", None),
             ),
             integer_keys=frozenset({"Policy_Month"}),
             seriatim=(
                 *(
-                    (f"MCEV_{name}_BE", name, "be", 0)
+                    (output_name("MCEV", name, "BE"), name, "be", 0)
                     for name in ("pvfp", "pv_premium", "bel", "fcc")
                 ),
                 *(
-                    (f"cashflows_{name}_reserving", name, "reserving", 0)
+                    (output_name("CASHFLOWS", name, "RESERVING"), name, "reserving", 0)
                     for name in ("gross_reserve_pp", "net_reserve_pp")
                 ),
-                ("Annualised_premium", "annualised_premium", None, 1),
+                ("ANNUALISED_PREMIUM", "annualised_premium", None, 1),
             ),
         )
 

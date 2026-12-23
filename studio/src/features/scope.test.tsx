@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { scopeKey, usable, type RunScope } from "@/api/scopes";
+import { scopeKey, scopeStatus, usable, type RunScope } from "@/api/scopes";
 import type { RunDetail } from "@/api/types";
 import { useConnection } from "@/store/connection";
 import { emptyDraft, useStudio } from "@/store/studio";
@@ -75,6 +75,7 @@ const launchButton = (html: string) => /<button[^>]*>(?:(?!<button).)*Launch job
 
 describe("launching the run set up here", () => {
   beforeEach(() => {
+    useConnection.setState({ state: "online" });
     const saved = { revision: 1, state: "saved" as const };
     useStudio.setState({
       workspace: "a",
@@ -136,12 +137,60 @@ describe("the review", () => {
   });
 });
 
+describe("the review of an approved scope", () => {
+  const settle = () => act(() => new Promise((done) => setTimeout(done, 20)));
+  const find = (name: string) => Array.from(document.querySelectorAll("button")).find((b) => b.textContent === name);
+  afterEach(() => useReview.setState({ open: false }));
+  const review = async (approval: RunScope["approval"], answer: (url: string) => Promise<Response>) => {
+    const asked: string[] = [];
+    const current = scope("a", { approval });
+    vi.stubGlobal("fetch", (url: string) => {
+      asked.push(url);
+      return url.includes("?") ? Promise.resolve(new Response(JSON.stringify({ scope: current }), { status: 200 })) : answer(url);
+    });
+    useConnection.setState({ state: "online" });
+    useStudio.setState({ workspace: "a", runFile: "valuation.json", drafts: {}, saved: { "a::valuation.json": { revision: 1, state: "saved" } } });
+    useReview.setState({ open: true, by: "" });
+    render(<RunReview />, [[scopeKey("a", "valuation.json"), { scope: current }]]);
+    await settle();
+    return asked;
+  };
+
+  it("runs it without approving it a second time", async () => {
+    const asked = await review({ digest: "", by: "A. Reviewer", at: "2026-01-01T00:00:00+00:00" }, () => Promise.resolve(new Response(JSON.stringify({ run: { id: "r1" }, job: {} }), { status: 200 })));
+    act(() => find("Run as approved")!.click());
+    await settle();
+    expect(asked.some((url) => url.endsWith("/approve"))).toBe(false);
+    expect(asked).toContain("/api/runs");
+    expect(useStudio.getState().openRun).toBe("r1");
+  });
+
+  it("takes one action at a time", async () => {
+    await review(null, () => new Promise(() => undefined));
+    act(() => find("Approve and run")!.click());
+    await settle();
+    for (const name of ["Approve only", "Approve and run", "Check again"]) expect(find(name)!.disabled).toBe(true);
+  });
+});
+
 describe("a check", () => {
   it("can be used only while it is complete and current", () => {
     expect(usable(scope("a"))).toBe(true);
     expect(usable(scope("a", { stale: ["Input files changed."] }))).toBe(false);
     expect(usable(scope("a", { state: "checking" }))).toBe(false);
     expect(usable(null)).toBe(false);
+  });
+
+  it("is named the same on every screen, and an interrupted one is not called failed", () => {
+    const saved = { revision: 1, state: "saved" as const };
+    expect(scopeStatus(null, saved)).toBe("unchecked");
+    expect(scopeStatus(scope("a", { state: "interrupted" }), saved)).toBe("halted");
+    expect(scopeStatus(scope("a", { state: "failed" }), saved)).toBe("uncheckable");
+    expect(scopeStatus(scope("a", { state: "failed", stale: ["Edited"] }), saved)).toBe("changed");
+    expect(scopeStatus(scope("a", { approval: null }), saved)).toBe("checked");
+    expect(scopeStatus(scope("a"), saved)).toBe("approved");
+    expect(scopeStatus(scope("a"), { revision: 1, state: "unsaved" })).toBe("saving");
+    expect(scopeStatus(scope("a"), { revision: 1, state: "refused", problem: "" })).toBe("unsaved");
   });
 
   it("states the run a time is judged from, or that there is none", () => {

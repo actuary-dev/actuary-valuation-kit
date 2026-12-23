@@ -26,6 +26,7 @@ from avk_agents.agents.evidence import (
 from avk_agents.agents.facts import REPRODUCTION, chain, lineage
 from avk_agents.agents.gateway import ToolCallFailed
 from avk_agents.agents.specialists.base import Work
+from avk_agents.agents.text import phrase
 from avk_agents.agents.text import placeholder as ph
 from avk_agents.schemas.engine import AocRequest, AocResult, AocStep
 from avk_agents.schemas.provenance import EvidenceItem
@@ -49,11 +50,6 @@ STATUS_WORDS = {
     "exit": "exits",
     "all": "all policies",
 }
-
-
-def _phrase(text: str) -> str:
-    """A label as it reads mid-sentence."""
-    return text[:1].lower() + text[1:] if text[:2] != text[:2].upper() else text
 
 
 async def rank(work: Work, items: list[EvidenceItem], names: list[str]) -> AnalyticResult:
@@ -121,7 +117,7 @@ async def movement_size(work: Work) -> None:
         params={},
     )
     pct_item = scalar(analytic_one(pct))
-    label = _phrase(work.label(headline))
+    label = phrase(work.label(headline))
     movement = f"Between the opening and closing valuations the {label} {movement_phrase(delta)}"
     if pct_item is not None and sign(delta):
         if sign(pct_item) == sign(delta):
@@ -217,7 +213,7 @@ async def movement_size(work: Work) -> None:
         if tied:
             work.finding(
                 "By component, the movements of "
-                + " and ".join(_phrase(t) for t in tied)
+                + " and ".join(phrase(t) for t in tied)
                 + " tie for the largest.",
                 items=tuple(movements[t] for t in tied if t in movements),
                 kind="driver",
@@ -225,7 +221,7 @@ async def movement_size(work: Work) -> None:
             )
         elif top_name is not None and top is not None:
             work.finding(
-                f"By component, most of the movement is in the {_phrase(top_name)}: {ph(top)}.",
+                f"By component, most of the movement is in the {phrase(top_name)}: {ph(top)}.",
                 items=(top,),
                 kind="driver",
                 rank=1,
@@ -243,7 +239,7 @@ async def movement_size(work: Work) -> None:
                 share_of_total = scalar(analytic_one(ratio))
                 if share_of_total is not None:
                     work.finding(
-                        f"The {_phrase(work.label(top_level[0]))} makes up "
+                        f"The {phrase(work.label(top_level[0]))} makes up "
                         f"{ph(share_of_total, 'pct')} of the closing {label}, so the movement "
                         "follows fund values.",
                         items=(share_of_total,),
@@ -531,7 +527,7 @@ async def capital_movement(work: Work) -> None:
     total = row(comparison, "capital.total")
     if total is not None:
         delta = total[2]
-        label = _phrase(work.label("capital.total"))
+        label = phrase(work.label("capital.total"))
         work.finding(
             f"Between the opening and closing capital runs the {label} {movement_phrase(delta)}.",
             items=total,
@@ -555,7 +551,7 @@ async def capital_movement(work: Work) -> None:
         top_name, top, tied = top_driver(ranking, movements)
         if top_name is not None and top is not None and not tied:
             work.finding(
-                f"The primary driver is the {_phrase(top_name)}, at {ph(top)}.",
+                f"The primary driver is the {phrase(top_name)}, at {ph(top)}.",
                 items=(top,),
                 kind="driver",
                 rank=1,

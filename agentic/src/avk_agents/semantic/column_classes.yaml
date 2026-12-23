@@ -5,7 +5,7 @@
 # numeric; a non-numeric value in any other column fails ingestion until it is listed here.
 #
 # Identifier names are matched case-insensitively, as in the engine's capture policy
-# (avk.testing.demo.column_class). Text names are matched exactly.
+# (avk.testing.demo.column_class). Text names are matched under the current column names.
 identifier:
   - projection_step
   - scenario
@@ -19,9 +19,9 @@ text:
   - Case
   - portfolio
   - profitability
-  - recognised
-  - recognised_new_business
-  - start
+  - RECOGNISED
+  - RECOGNISED_NEW_BUSINESS
+  - START
   - Basis_Version
   - Currency
   - As_Of

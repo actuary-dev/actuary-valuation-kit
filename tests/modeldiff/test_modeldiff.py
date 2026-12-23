@@ -184,7 +184,7 @@ def test_outputs_policy_tables_modes_and_shocks_are_compared():
     assert changes["policy table", "policies_company"] == "added"
     assert changes["policy table", "policies_term"] == "removed"
     assert changes["shock", "lapse"] == "removed"
-    assert changes["output", "Valuation: decrements_deaths_reserving"] == "removed"
+    assert changes["output", "Valuation: DECREMENTS_DEATHS_RESERVING"] == "removed"
     modes = {
         i.name: i for i in compare_models("TERM", "NONPAR_SAVINGS").items if i.group == "run mode"
     }
@@ -222,7 +222,7 @@ def test_the_totals_and_sign_of_a_book_ratio_are_part_of_the_output():
 
     found = compare_models("TERM", Reversed())
     changes = {item.name: item for item in found.items}
-    change = changes["Valuation: cashflows_net_reserve_pp_reserving"]
+    change = changes["Valuation: CASHFLOWS_NET_RESERVE_PP_RESERVING"]
     assert change.before == (
         "net_reserve_pp on reserving; for the book "
         "+1 x net_reserve_amount / eligible_reserve_lives on reserving"
@@ -327,8 +327,10 @@ def test_the_example_can_be_valued(example, tmp_path, monkeypatch):
         for side in ("template", "extension")
     )
     for basis in columns:
-        prefix = "cashflows_be_" if basis == "BE" else "cashflows_"
-        premiums, commissions = (f"{prefix}{name}_{basis}" for name in ("premiums", "commissions"))
+        prefix = "CASHFLOWS_BE_" if basis == "BE" else "CASHFLOWS_"
+        premiums, commissions = (
+            f"{prefix}{name}_{basis}".upper() for name in ("premiums", "commissions")
+        )
         assert after[premiums].to_list() == before[premiums].to_list()
         assert before[premiums].sum() > 0
         credit = (after[commissions] - before[commissions]).to_list()

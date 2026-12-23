@@ -110,15 +110,15 @@ def test_compose_writes_an_ordinary_run_file(book: Path, tmp_path: Path) -> None
     inflation = stored.filter((pl.col("product") == "TERM") & (pl.col("parameter") == "Inflation"))
     assert inflation["value"].to_list() == [0.031]
 
-    with pytest.raises(ComposeError, match="managed"):
+    with pytest.raises(ComposeError, match="The studio sets"):
         compose(store, setup.model_copy(update={"settings": {"Output_path": "x"}}), tmp_path / "a")
-    with pytest.raises(ComposeError, match="not an input"):
+    with pytest.raises(ComposeError, match="has no input named"):
         compose(
             store,
             setup.model_copy(update={"tables": {"nope": TableEdit(columns=[], rows=[])}}),
             tmp_path / "b",
         )
-    with pytest.raises(ComposeError, match="none of the selected"):
+    with pytest.raises(ComposeError, match="None of the selected"):
         compose(store, setup.model_copy(update={"policies": ["NOT-A-POLICY"]}), tmp_path / "c")
     with pytest.raises(ComposeError, match="not a run file"):
         compose(store, setup.model_copy(update={"run_file": "../x.json"}), tmp_path / "d")
@@ -163,6 +163,7 @@ def test_unchanged_run_matches_the_engine(client: TestClient, book: Path, tmp_pa
     assert job["status"] == "completed", job.get("result")
     detail = client.get(f"/api/runs/{run_id}").json()
     assert detail["run"]["status"] == "completed"
+    assert detail["run"]["label"] == "Valuation Term"
     assert detail["changes"] == []
     assert detail["headline"] and detail["headline"][0]["product"] == "TERM"
     direct = tmp_path / "direct"
@@ -231,7 +232,7 @@ def test_stress_capital_audit_uses_the_valuation_basis(client: TestClient) -> No
     ran = _wait(client, started.json()["job"]["id"])
     assert ran["status"] == "completed", ran.get("result") or ran.get("error")
     detail = client.get(f"/api/runs/{run_id}").json()
-    assert "total_capital" in detail["headline"][0]["values"]
+    assert "TOTAL_CAPITAL" in detail["headline"][0]["values"]
     queued = client.post(f"/api/runs/{run_id}/audit", json={"first": 1})
     job = _wait(client, queued.json()["job"]["id"])
     assert job["status"] == "completed", job.get("result")

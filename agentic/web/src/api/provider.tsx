@@ -2,26 +2,24 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import { useQuery, useQueryClient, type Query } from "@tanstack/react-query";
 import { browserSession, usePreferences } from "@/state";
 import { createHttpClient, probeService, retryDelay, type AgentApi } from "./client";
+import { nextConnection, type Connection, type ConnectionEvent } from "./connection";
 import type { Identity } from "./types";
 
 declare const __AVK_SAMPLE__: boolean;
 export const sampleData = __AVK_SAMPLE__;
-type Connection = {
-  api?: AgentApi; mode: "demo" | "live"; workspace?: string;
-  status: "connecting" | "connected" | "reconnecting" | "unreachable";
-  contact?: number; nextRetry?: number; changed?: boolean; error?: unknown;
-};
-const initial: Connection = { status: "connecting", mode: sampleData ? "demo" : "live" };
+type Mode = "demo" | "live";
+const mode: Mode = sampleData ? "demo" : "live";
+const initial: Connection = { status: "connecting" };
 const checkMs = 15_000;
 const ApiContext = createContext<{
-  api: AgentApi; mode: Connection["mode"]; identity: Identity; workspace?: string; canSend: boolean;
+  api: AgentApi; mode: Mode; identity: Identity; workspace?: string; canSend: boolean;
 } | null>(null);
 
 export function useConnection() {
   const { identity, revision, signOutCount } = usePreferences();
   const cache = useQueryClient();
   const [snapshot, setSnapshot] = useState({ revision, connection: initial });
-  const [retry, setRetry] = useState<() => void>(() => () => {});
+  const [actions, setActions] = useState({ retry() {}, dismiss() {} });
   useEffect(() => {
     if (revision) cache.clear();
     let stopped = false;
@@ -30,17 +28,20 @@ export function useConnection() {
     let failures = 0;
     let connection = initial;
     const abort = new AbortController();
-    const update = (next: Connection) => {
+    const send = (event: ConnectionEvent) => {
       if (stopped) return;
-      connection = next;
+      connection = nextConnection(connection, event);
       setSnapshot({ revision, connection });
     };
+    const dismiss = () => send({ type: "dismissed" });
 
     if (__AVK_SAMPLE__) {
       void import("@/mocks/backend").then((module) => {
         const api = module.sampleClient(identity, signOutCount);
-        update({ ...initial, status: "connected", api, workspace: "recorded-sample" });
-      }).catch((error: unknown) => update({ ...initial, status: "unreachable", error }));
+        send({ type: "answered", api, workspace: "recorded-sample" });
+      }).catch((error: unknown) => {
+        if (!stopped) setSnapshot({ revision, connection: { status: "unreachable", error } });
+      });
       return () => { stopped = true; };
     }
 
@@ -48,11 +49,9 @@ export function useConnection() {
     let api = liveClient();
     function liveClient(): AgentApi {
       const client: AgentApi = createHttpClient(identity, fetch, {
-        canSend: () => !stopped && connection.api === client && connection.status === "connected",
+        canSend: () => !stopped && connection.status === "connected" && connection.api === client,
         unavailable: () => {
-          if (!stopped && !inFlight && connection.api === client && connection.status === "connected") {
-            offline();
-          }
+          if (!stopped && !inFlight && connection.status === "connected" && connection.api === client) offline();
         },
       });
       return client;
@@ -63,17 +62,15 @@ export function useConnection() {
     }
     function offline(error?: unknown) {
       const delay = retryDelay(++failures);
-      update({ ...connection, status: connection.contact ? "reconnecting" : "unreachable",
-        error, nextRetry: Date.now() + delay });
+      send({ type: "failed", error, retryAt: Date.now() + delay });
+      if (connection.status === "refused") cache.clear();
       schedule(delay);
     }
     async function connect() {
       if (stopped || inFlight) return;
       clearTimeout(timer);
       inFlight = true;
-      if (connection.status === "reconnecting" || connection.status === "unreachable") {
-        update({ ...connection, nextRetry: undefined });
-      }
+      send({ type: "checking" });
       try {
         const info = await probeService(api, abort.signal);
         if (stopped) return;
@@ -88,8 +85,7 @@ export function useConnection() {
         if (workspace) browserSession.saveWorkspace(workspace);
         const reconnecting = connection.status === "reconnecting";
         failures = 0;
-        update({ ...initial, api, workspace, status: "connected", contact: Date.now(),
-          changed: changed || connection.changed });
+        send({ type: "answered", api, workspace, at: Date.now(), changed });
         if (reconnecting && !changed) void cache.invalidateQueries();
         schedule(checkMs);
       } catch (error) {
@@ -99,7 +95,7 @@ export function useConnection() {
       }
     }
     const reconnect = () => void connect();
-    setRetry(() => reconnect);
+    setActions({ retry: reconnect, dismiss });
     window.addEventListener("focus", reconnect);
     window.addEventListener("online", reconnect);
     void connect();
@@ -111,18 +107,20 @@ export function useConnection() {
       window.removeEventListener("online", reconnect);
     };
   }, [cache, identity, revision, signOutCount]);
-  return { ...(snapshot.revision === revision ? snapshot.connection : initial), retry };
+  return { connection: snapshot.revision === revision ? snapshot.connection : initial, ...actions };
 }
 
 export function ApiProvider({ connection, children }: {
-  connection: Connection & { api: AgentApi }; children: ReactNode;
+  connection: { api: AgentApi; workspace?: string; status: Connection["status"]; mode?: Mode }; children: ReactNode;
 }) {
   const identity = usePreferences((state) => state.identity);
-  const { api, mode, workspace, status } = connection;
-  return <ApiContext.Provider value={{ api, mode, workspace, identity, canSend: status === "connected" }}>
+  const { api, workspace, status } = connection;
+  return <ApiContext.Provider value={{ api, mode: connection.mode ?? mode, workspace, identity, canSend: status === "connected" }}>
     {children}
   </ApiContext.Provider>;
 }
+/** False while the service is out of reach, when queries wait instead of loading. */
+export const useOnline = () => useContext(ApiContext)?.canSend ?? true;
 export function useApi() {
   const context = useContext(ApiContext);
   if (!context) throw new Error("The Agent Console connection is required.");

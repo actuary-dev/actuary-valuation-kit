@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, Download, FileText, ShieldCheck, Trash2 } from "lucide-react";
+import { Check, Copy, Download, FileText, ShieldCheck, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { request, useRuns } from "@/api/client";
 import type { RunMeta } from "@/api/types";
-import { Button, Card, Empty, Field, Input, Notice, PageHeader, Select, Spinner } from "@/components/ui";
-import { cn } from "@/lib/format";
+import { confirmed } from "@/components/confirm";
+import { Button, Card, Empty, Field, Input, Notice, Num, PageHeader, Select, Spinner, StatusChip, Unread } from "@/components/ui";
+import { cn, fmtPct } from "@/lib/format";
+import { columnLabel, productLabel, variableHint } from "@/lib/labels";
 import { useStudio } from "@/store/studio";
 
 export interface Finding { rule: string; severity: "blocker" | "review" | "info"; message: string; remedy: string; where: string }
@@ -41,7 +43,9 @@ const post = <T,>(path: string, body: unknown = {}) => request<T>(path, { method
 const errorText = (error: unknown) => error instanceof Error ? error.message : "Try that action again.";
 const when = (iso: string) => iso.slice(0, 16).replace("T", " ") + " UTC";
 const figures = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 6 });
-const figure = (value: number | string | null) => value == null ? "—" : typeof value === "string" ? value.slice(0, 16) + (value.length > 16 ? "…" : "") : figures.format(value).replace(/^-0$/, "0");
+const figure = (value: number | string | null) => typeof value === "string"
+  ? <span title={value}>{value.slice(0, 16) + (value.length > 16 ? "…" : "")}</span>
+  : <Num value={value} format={(number) => figures.format(number)} />;
 const plural = (count: number, one: string, many = one + "s") => `${count} ${count === 1 ? one : many}`;
 
 /** What needs a person first: blockers, then points to review. Information comes apart. */
@@ -97,31 +101,33 @@ function CreateCard({ onCreated }: { onCreated: (pack: PackDetail) => void }) {
   const [basis, setBasis] = useState(false);
   const completed = runOptions(runs.data?.runs ?? []);
   // The run open in Results is the likely one; it is still shown before anything is written.
-  const run = chosen ?? (completed.some(([id]) => id === current) ? current ?? "" : "");
+  // A run that was deleted since it was chosen is chosen no longer.
+  const listed = (id: string | null | undefined) => (completed.some(([known]) => known === id) ? id ?? "" : "");
+  const run = listed(chosen ?? current);
+  const against = listed(reference);
   const create = useMutation({ mutationFn: (body: NewPack) => post<PackDetail>(base, body), onSuccess: onCreated });
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    create.mutate({ run, reference: reference || null, title: title.trim(), prepared_by: preparedBy.trim(), include_basis: basis });
+    create.mutate({ run, reference: against || null, title: title.trim(), prepared_by: preparedBy.trim(), include_basis: basis });
   };
-  if (runs.isLoading) return <Spinner label="Loading finished runs" />;
-  if (runs.error) return <div className="space-y-2"><Problem error={runs.error} />
-    <Button onClick={() => void runs.refetch()}>Retry</Button></div>;
-  if (!completed.length) return <Card><Empty title="No finished run yet">
-    Run a valuation first. A review pack is written from its results.
+  if (!runs.data) return runs.error ? <Unread what="The list of runs" error={runs.error} retry={runs.refetch} busy={runs.isFetching} />
+    : <Spinner label="Loading the completed runs" />;
+  if (!completed.length) return <Card><Empty icon={<FileText size={30} />} title="No completed run yet">
+    A review pack is written from the results of a run. Press Check and run in the top bar first.
   </Empty></Card>;
   return <Card title="Create a review pack" subtitle="Everything a reviewer needs, in one folder and one zip file.">
     <form onSubmit={submit} className="space-y-4">
       <div className="grid gap-3 md:grid-cols-2">
         <Field label="Run to review">
           <Select value={run} onChange={(value) => { setChosen(value); if (value === reference) setReference(""); }}
-            options={[["", "Choose a finished run"], ...completed]} />
+            options={[["", "Choose a completed run"], ...completed]} />
         </Field>
-        <Field label="Read it against (optional)" hint="An earlier run. The pack then shows what changed.">
-          <Select value={reference} onChange={setReference}
+        <Field label="Compare with" hint="Optional: an earlier run, to show what changed">
+          <Select value={against} onChange={setReference}
             options={[["", "No reference run"], ...runOptions(runs.data?.runs ?? [], run)]} />
         </Field>
         <Field label="Title"><Input value={title} placeholder="Term book, December 2025" onChange={(event) => setTitle(event.target.value)} /></Field>
-        <Field label="Prepared by" hint="Shown as stated. It is not a sign-off.">
+        <Field label="Prepared by" hint="Shown as typed. It is not a sign-off.">
           <Input value={preparedBy} onChange={(event) => setPreparedBy(event.target.value)} />
         </Field>
       </div>
@@ -138,7 +144,7 @@ function CreateCard({ onCreated }: { onCreated: (pack: PackDetail) => void }) {
 }
 
 function Points({ label, items }: { label: string; items: Finding[] }) {
-  return <>{items.map((item, i) => <li key={label + i} className="rounded-md border-l-4 border-warn bg-surface-2 p-3">
+  return <>{items.map((item, i) => <li key={label + i} className="rounded-lg border-l-4 border-warn bg-surface-2 p-3">
     <p><strong>{label}</strong> · {item.message}</p>{item.remedy && <p className="type-small text-text-2">{item.remedy}</p>}
   </li>)}</>;
 }
@@ -163,7 +169,7 @@ function ChangesCard({ pack, packs }: { pack: PackDetail; packs: PackSummary[] }
         <p className="type-subhead" role="status">{data.exceptions ? `${plural(data.exceptions, "exception")} to look at.` : "No new point and every control ties."}
           {" "}{plural(data.repeated_points.length, "point")} as before, {data.resolved_points.length} resolved.</p>
         {data.exceptions > 0 && <ul className="space-y-2">
-          {data.failing_controls.map((name) => <li key={name} className="rounded-md border-l-4 border-neg bg-surface-2 p-3"><strong>Control</strong> · {name} does not tie or could not be checked.</li>)}
+          {data.failing_controls.map((name) => <li key={name} className="rounded-lg border-l-4 border-neg bg-surface-2 p-3"><strong>Control</strong> · {name} does not tie or could not be checked.</li>)}
           <Points label="New" items={data.new_points} /><Points label="Other figures than before" items={data.changed_points} />
         </ul>}
         <p className="type-small">{data.inputs.length ? `Inputs that differ: ${data.inputs.map((item) => `${item.name} (${item.change})`).join(", ")}. ` : "Every input is the same. "}
@@ -171,9 +177,9 @@ function ChangesCard({ pack, packs }: { pack: PackDetail; packs: PackSummary[] }
         <details><summary>Headline results against the earlier pack</summary>
           <Table label="Headline results against the earlier pack" headings={["Result", "Earlier", "Now", "Change", "Change %"]} numeric={[1, 2, 3, 4]}>
             {data.results.map((item) => <tr key={item.product + item.case + item.measure}>
-              <th scope="row">{item.measure}<span className="block type-caption">{item.product} · {item.case} · {item.units}</span></th>
+              <th scope="row" title={variableHint(item.measure)}>{columnLabel(item.measure)}<span className="block type-caption font-normal text-text-2">{[productLabel(item.product), item.case, item.units].filter(Boolean).join(" · ")}</span></th>
               <td className="num">{figure(item.prior)}</td><td className="num">{figure(item.value)}</td><td className="num">{figure(item.change)}</td>
-              <td className="num">{item.relative == null ? "—" : (item.relative * 100).toFixed(2) + "%"}</td></tr>)}
+              <td className="num">{fmtPct(item.relative == null ? null : item.relative * 100)}</td></tr>)}
           </Table>
           {data.results_only_in_one.length > 0 && <p className="mt-2 type-small">{data.results_only_in_one.join(", ")}.</p>}
         </details>
@@ -192,7 +198,7 @@ function NoteForm({ label, action, send, children, onDone }: {
   return <form className="space-y-3 rounded-md border p-3" onSubmit={(event) => { event.preventDefault(); save.mutate(); }}>
     <Field label={label}><Input value={text} onChange={(event) => setText(event.target.value)} /></Field>
     {children}
-    <Field label="Your name" hint="Shown as stated." className="max-w-xs"><Input value={by} onChange={(event) => setBy(event.target.value)} /></Field>
+    <Field label="Your name" hint="Shown as typed" className="max-w-xs"><Input value={by} onChange={(event) => setBy(event.target.value)} /></Field>
     <Problem error={save.error} />
     <Button size="sm" busy={save.isPending} disabled={!by.trim() || !text.trim()}>{action}</Button>
   </form>;
@@ -204,7 +210,7 @@ function AskCard({ pack, onAsked }: { pack: PackDetail; onAsked: () => void }) {
     {pack.corrections.length > 0 && <ul className="mb-3 space-y-2">{pack.corrections.map((item) => <li key={item.id} className="rounded-md bg-surface-2 p-3">
       <p><strong>{item.id}</strong>{item.decision ? ` on ${item.decision}` : ""} · {item.text}</p>
       <p className="type-small text-text-2">Asked by {item.by}, {when(item.at)}</p>
-      {item.answer != null ? <p className="mt-1">Answer by {item.answered_by}: {item.answer}{item.corrected_digest && <span className="block break-all type-small text-text-2">Corrected pack {item.corrected_digest}</span>}</p>
+      {item.answer != null ? <p className="mt-1">Answer by {item.answered_by}: {item.answer}{item.corrected_digest && <span className="identifier block break-all">Corrected pack {item.corrected_digest}</span>}</p>
         : <p className="mt-1 type-small text-warn">Waiting for an answer</p>}
     </li>)}</ul>}
     <NoteForm label="What should be corrected or explained?" action="Ask for a correction" onDone={onAsked}
@@ -242,7 +248,16 @@ function WaitingCard({ waiting, packs, open, onAnswered }: {
 function PackView({ pack, packs, onDeleted, onAsked }: {
   pack: PackDetail; packs: PackSummary[]; onDeleted: () => void; onAsked: () => void;
 }) {
-  const [copied, setCopied] = useState(false);
+  const [copy, setCopy] = useState<"idle" | "copied" | "refused">("idle");
+  useEffect(() => {
+    if (copy !== "copied") return;
+    const timer = setTimeout(() => setCopy("idle"), 2000);
+    return () => clearTimeout(timer);
+  }, [copy]);
+  const copyDigest = () => Promise.resolve().then(() => navigator.clipboard.writeText(pack.digest)).then(() => setCopy("copied"), () => setCopy("refused"));
+  const askRemove = async () => {
+    if (await confirmed({ title: "Delete this review pack?", body: `“${pack.title}” and its files are deleted. The run stays.`, action: "Delete", danger: true })) remove.mutate();
+  };
   const { attention, information } = splitFindings(pack.findings);
   const verify = useMutation({ mutationFn: () => post<Verification>(base + pack.id + "/verify") });
   const remove = useMutation({
@@ -252,7 +267,7 @@ function PackView({ pack, packs, onDeleted, onAsked }: {
   return <div className="space-y-4">
     <Card title={pack.title} subtitle={`${when(pack.created)} · ${pack.run_label ?? "run"}${pack.reference_label ? ` against ${pack.reference_label}` : ""}`}
       actions={<Button size="sm" variant="ghost" icon={<Trash2 size={14} />} busy={remove.isPending}
-        onClick={() => confirm("Delete this review pack? The run is not affected.") && remove.mutate()}>Delete</Button>}>
+        onClick={() => void askRemove()}>Delete</Button>}>
       <p className="type-subhead" role="status">
         {attention.length ? `${plural(attention.length, "point")} ${attention.length === 1 ? "needs" : "need"} attention.` : "No finding needs attention."}
         {" "}Control totals: {controlSummary(pack.controls)}. {plural(pack.decisions.length, "decision")} {pack.decisions.length === 1 ? "is" : "are"} open.
@@ -269,18 +284,19 @@ function PackView({ pack, packs, onDeleted, onAsked }: {
       <div className="mt-4">
         <p className="type-caption text-text-2">Fingerprint of the pack</p>
         <div className="flex flex-wrap items-center gap-2">
-          <code className="break-all type-small">{pack.digest}</code>
-          <Button size="sm" icon={<Copy size={13} aria-hidden="true" />} onClick={() => void navigator.clipboard.writeText(pack.digest).then(() => setCopied(true))}>
-            {copied ? "Copied" : "Copy"}
+          <code className="font-mono text-[12px] break-all">{pack.digest}</code>
+          <Button size="sm" icon={copy === "copied" ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />} onClick={() => void copyDigest()}>
+            {copy === "copied" ? "Copied" : "Copy"}
           </Button>
         </div>
+        {copy === "refused" && <p role="alert" className="mt-1 type-small text-neg">The fingerprint could not be copied. Select it above and copy it yourself.</p>}
         <p className="mt-1 type-small text-text-2">Send it to the reviewer separately. They compare it to see that nothing changed on the way.</p>
       </div>
     </Card>
     <ChangesCard pack={pack} packs={packs} />
     <Card title="What needs attention">
       {attention.length === 0 ? <p>No finding needs a decision beyond the sign-offs.</p> : <ul className="space-y-2">
-        {attention.map((item, i) => <li key={i} className={cn("rounded-md border-l-4 bg-surface-2 p-3", item.severity === "blocker" ? "border-neg" : "border-warn")}>
+        {attention.map((item, i) => <li key={i} className={cn("rounded-lg border-l-4 bg-surface-2 p-3", item.severity === "blocker" ? "border-neg" : "border-warn")}>
           <p><strong>{item.severity === "blocker" ? "Blocker" : "Review"}</strong> · {item.message}</p>
           {item.remedy && <p className="type-small text-text-2">{item.remedy}</p>}
         </li>)}
@@ -293,8 +309,7 @@ function PackView({ pack, packs, onDeleted, onAsked }: {
         {pack.controls.map((item) => <tr key={item.name}>
           <th scope="row"><span className="whitespace-normal">{item.name}</span></th>
           <td className="num">{figure(item.expected)}</td><td className="num">{figure(item.found)}</td><td className="num">{figure(item.difference)}</td>
-          <td className={item.status === "ties" ? "text-pos" : item.status === "does not tie" ? "font-semibold text-neg" : "text-text-2"}>
-            {item.status === "ties" ? "Ties" : item.status === "does not tie" ? "Does not tie" : "Not checked"}</td>
+          <td><StatusChip status={item.status} /></td>
         </tr>)}
       </Table>
     </Card>
@@ -335,7 +350,7 @@ export function ReviewPackScreen() {
   };
   const packs = list.data?.packs ?? [];
   return <div className="flex min-w-0 flex-col gap-4">
-    <PageHeader title="Review pack" subtitle="Hand a finished run to a colleague: scope, inputs, control totals, results, differences and what is still undecided." />
+    <PageHeader title="Review pack" subtitle="Hand a completed run to a colleague: scope, inputs, control totals, results, differences and what is still undecided." />
     <WaitingCard waiting={list.data?.waiting ?? []} packs={packs} open={setOpen} onAnswered={noted} />
     <CreateCard onCreated={(pack) => {
       cache.setQueryData(["pack", pack.id], pack);
@@ -343,8 +358,8 @@ export function ReviewPackScreen() {
       refresh();
     }} />
     <div ref={view} tabIndex={-1} className="scroll-mt-2 outline-none">
-      {open && detail.isLoading && <Spinner label="Opening the pack" />}
-      {open && <Problem error={detail.error} />}
+      {open && !detail.data && (detail.error ? <Unread what="This review pack" error={detail.error} retry={detail.refetch} busy={detail.isFetching}>
+        <Button size="sm" onClick={() => setOpen(null)}>Close</Button></Unread> : <Spinner label="Opening the pack" />)}
       {open && detail.data && <PackView key={detail.data.id} pack={detail.data} packs={packs} onAsked={noted} onDeleted={() => {
         cache.removeQueries({ queryKey: ["pack", open] });
         setOpen(null);
@@ -352,15 +367,14 @@ export function ReviewPackScreen() {
       }} />}
     </div>
     <Card title="Earlier packs">
-      {list.isLoading && <Spinner label="Loading packs" />}
-      <Problem error={list.error} />
+      {!list.data && (list.error ? <Unread what="The list of packs" error={list.error} retry={list.refetch} busy={list.isFetching} /> : <Spinner label="Loading the packs" />)}
       {(list.data?.damaged.length ?? 0) > 0 && <Notice tone="warn">{plural(list.data!.damaged.length, "pack")} cannot be read any more: {list.data!.damaged.join(", ")}.</Notice>}
       {list.data && !packs.length && <p className="text-text-2">Packs you create appear here. They stay when the run is deleted.</p>}
       {packs.length > 0 && <Table label="Earlier packs" headings={["Pack", "Run", "Created", "Needs attention", "Open decisions"]} numeric={[3, 4]}>
-        {packs.map((item) => <tr key={item.id} aria-current={item.id === open || undefined}>
+        {packs.map((item) => <tr key={item.id} className={cn(item.id === open && "bg-accent-soft")} aria-current={item.id === open || undefined}>
           <th scope="row"><button type="button" className="text-left text-accent-text underline" onClick={() => setOpen(item.id)}>{item.title}</button></th>
           <td><span className="whitespace-normal">{item.run_label}{item.reference_label ? ` against ${item.reference_label}` : ""}</span></td>
-          <td>{when(item.created)}</td><td className="num">{item.attention}</td><td className="num">{item.open_decisions}</td>
+          <td>{when(item.created)}</td><td className="num">{item.attention || "–"}</td><td className="num">{item.open_decisions || "–"}</td>
         </tr>)}
       </Table>}
     </Card>

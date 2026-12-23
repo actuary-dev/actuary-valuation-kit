@@ -18,7 +18,7 @@ from avk import api
 VISIBILITIES = ("aggregate", "policy")
 # The comparison shown first: the held reserve at the valuation-date row
 # (docs/output-conventions.md), else the first additive measure.
-FIRST_MEASURE = "cashflows_be_reserves_BE"
+FIRST_MEASURE = "CASHFLOWS_BE_RESERVES_BE"
 PREFERRED_KINDS = ("closing stock", "present value", "flow")
 
 
@@ -207,8 +207,8 @@ def side_lines(comparison: api.Comparison) -> tuple[str, ...]:
 def trace_lines(trace: api.Trace) -> tuple[str, ...]:
     info = trace.dictionary
     lines = [
-        f"{trace.product} {trace.measure} at step {trace.step} ({trace.side.scenario}): "
-        f"{trace.value}",
+        f"{trace.product} {info.get('Name') or trace.measure} at step {trace.step} "
+        f"({trace.side.scenario}): {trace.value}",
         f"Kind {info.get('Kind')}, units {info.get('Units')}, sign {info.get('Sign')}",
         f"How to combine: {info.get('Aggregation')}",
         f"Formula {info.get('Owner')}: {trace.expression}",
