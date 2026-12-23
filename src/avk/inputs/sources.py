@@ -151,30 +151,33 @@ class ResolvedInputs:
         try:
             with path.open("rb") as stream:
                 digest = hashlib.file_digest(stream, "sha256").hexdigest()
-            self.fingerprints[name] = digest
-            fingerprint(path, digest)
-            self.read_log.append(name)
-            counts = {"rows": 0, "batches": 0, "batch_rows": 0}
-            audit = ACTIVE.get()
-            if audit is not None:
-                audit.record.setdefault("policy_sources", {})[str(path)] = counts
-            with pq.ParquetFile(path) as source:
-                names = _trimmed(name, path, source.schema_arrow.names)
-                for batch in source.iter_batches(batch_size=size, use_threads=False):
-                    frame = pl.from_arrow(batch)
-                    assert isinstance(frame, pl.DataFrame)
-                    # Dictionary-encoded text is the same text: rules must not see another type.
-                    encoded = [c for c, t in frame.schema.items() if t in (pl.Categorical, pl.Enum)]
-                    frame = frame.with_columns(pl.col(encoded).cast(pl.String)).rename(names)
-                    counts["rows"] += frame.height
-                    counts["batches"] += 1
-                    counts["batch_rows"] = max(counts["batch_rows"], frame.height)
-                    yield frame
-                if not counts["batches"]:
-                    # An empty book still has columns to check, like an empty CSV table.
-                    empty = pl.from_arrow(source.schema_arrow.empty_table())
-                    assert isinstance(empty, pl.DataFrame)
-                    yield empty.rename(names)
+                stream.seek(0)
+                self.fingerprints[name] = digest
+                fingerprint(path, digest)
+                self.read_log.append(name)
+                counts = {"rows": 0, "batches": 0, "batch_rows": 0}
+                audit = ACTIVE.get()
+                if audit is not None:
+                    audit.record.setdefault("policy_sources", {})[str(path)] = counts
+                with pq.ParquetFile(stream) as source:
+                    names = _trimmed(name, path, source.schema_arrow.names)
+                    for batch in source.iter_batches(batch_size=size, use_threads=False):
+                        frame = pl.from_arrow(batch)
+                        assert isinstance(frame, pl.DataFrame)
+                        # Dictionary-encoded text is the same text: rules must not see another type.
+                        encoded = [
+                            c for c, t in frame.schema.items() if t in (pl.Categorical, pl.Enum)
+                        ]
+                        frame = frame.with_columns(pl.col(encoded).cast(pl.String)).rename(names)
+                        counts["rows"] += frame.height
+                        counts["batches"] += 1
+                        counts["batch_rows"] = max(counts["batch_rows"], frame.height)
+                        yield frame
+                    if not counts["batches"]:
+                        # An empty book still has columns to check, like an empty CSV table.
+                        empty = pl.from_arrow(source.schema_arrow.empty_table())
+                        assert isinstance(empty, pl.DataFrame)
+                        yield empty.rename(names)
         except (OSError, pa.ArrowException, pl.exceptions.PolarsError) as exc:
             raise InputError(reader_failure(name, path, exc)) from exc
 
@@ -277,8 +280,9 @@ class Sources:
         if spec.tables is not None:
             index = _path(base, spec.tables)
             try:
-                fingerprint(index)
-                frame = CsvSource.read(index)
+                content = index.read_bytes()
+                fingerprint(index, hashlib.sha256(content).hexdigest())
+                frame = CsvSource.read(io.BytesIO(content))
                 required = {"TableName", "FolderName", "FileName"}
                 if not required.issubset(frame.columns):
                     raise InputError(
