@@ -6,12 +6,17 @@
   before its start. Before, riders paid claims and held an unearned premium, and credit life
   paid a surrender value and held a reserve before its premium was paid. This changes the
   saved results of the three riders and credit life; policies already in force do not change.
+  In the 10,000-policy demo, the best-estimate liability at the valuation date moves by +1.1%
+  for credit life and by up to +0.12% for the riders. One month later, credit life reserves
+  fall by 23.2% and its stress capital by 24.8%, and rider reserves by 0.8% to 1.5%.
 
 - Riders hold an unearned premium only for the months that the last instalment still pays for,
   and none after the last paid period. Before, the reserve floor went on every year after the
   payment term, and for instalments more often than yearly it used the annual premium in some
   months and nothing in the others. Critical illness and disability hold none for somebody who
-  has claimed, because they pay no more rider premium. This changes the saved rider results.
+  has claimed, because they pay no more rider premium. This changes the saved rider results: in
+  the 10,000-policy demo, reserves after five years fall by 0.07% to 0.8%, and at the end of
+  the projection, where few policies still pay, by 61% to 87%.
 
 - On Windows, a job that runs in the background no longer opens terminal windows, which also
   stayed open after it ended.
