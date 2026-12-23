@@ -5,7 +5,7 @@ from __future__ import annotations
 import hmac
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from pydantic import ValidationError
@@ -26,6 +26,10 @@ from avk_agents.schemas.tools import Role
 if TYPE_CHECKING:
     from avk_agents.config import Settings
     from avk_agents.jobs.queue import Connection, JobQueue, JobRow
+
+# How far the clocks of two processes may differ when their times are put in order. Expiry is
+# judged at the signed time of use and gets no allowance.
+CLOCK_DIFFERENCE = timedelta(seconds=60)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS decisions (
@@ -323,8 +327,8 @@ class DecisionBook:
                 receipt is None
                 or receipt.permission == "release"
                 or run_id not in receipt.scope.run_ids
-                or at > now
-                or at.timestamp() < job.created_at
+                or at > now + CLOCK_DIFFERENCE
+                or (at + CLOCK_DIFFERENCE).timestamp() < job.created_at
             ):
                 return "the queued decision is missing or invalid"
             role: Role = (
@@ -369,7 +373,7 @@ class DecisionBook:
             return False, "decision did not grant permission"
         if ROLE_RANK[receipt.role] < ROLE_RANK[required_role]:
             return False, "decision was made without the required role"
-        if at < receipt.decided_at:
+        if at + CLOCK_DIFFERENCE < receipt.decided_at:
             return False, "decision had not been made at the time of use"
         if receipt.expires_at is not None and at >= receipt.expires_at:
             return False, "decision expired"

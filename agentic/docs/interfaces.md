@@ -360,7 +360,8 @@ are three permissions, and none implies another:
 `jobs.decisions.DecisionBook` stores receipts in the queue's database and only appends. A
 revocation is a new receipt linked to the one it withdraws. `DecisionBook.check` refuses a
 receipt that is missing, changed, expired, revoked, made without the required role or made about
-something else. It also refuses when another receipt about the same subject was changed.
+something else. It also refuses when another receipt about the same subject was changed. The
+clocks of the service and the workers may differ by up to 60 seconds. Expiry gets no such allowance.
 
 - `issue_approval` grants `compute`. It also grants `basis` when the request changes parameters,
   or when a reviewer passes `designate_official=True` for an unmodified template. The returned

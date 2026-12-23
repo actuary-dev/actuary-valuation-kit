@@ -12,6 +12,7 @@ import sqlite3
 import threading
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Literal
@@ -287,6 +288,48 @@ def test_a_decision_used_by_one_job_does_not_release_another(tmp_path: Path) -> 
     with sqlite3.connect(settings.jobs_db) as db:
         db.execute("UPDATE decision_uses SET job_id = ?", (second.job_id,))
     assert book.used(first.job_id) == () and book.used(second.job_id) == ()
+
+
+@pytest.mark.parametrize(
+    ("decided", "used", "expires", "refusal"),
+    [
+        (0, 0, 60, None),
+        (2, 2, 60, None),  # the worker's clock is behind the service's
+        (0, -2, 60, None),  # the service that queued the job is behind the one that decided
+        (-3600, 3600, 7200, "the queued decision is missing or invalid"),
+        (-7200, -3600, 7200, "the queued decision is missing or invalid"),
+        (3600, 0, 7200, "decision had not been made at the time of use"),
+        (-10, 0, -1, "decision expired"),
+        (-10, 0, 0, "decision expired"),
+    ],
+)
+def test_dispatch_allows_a_small_clock_difference_and_no_late_use(
+    tmp_path: Path, decided: int, used: int, expires: int, refusal: str | None
+) -> None:
+    settings = Settings.from_env(home=tmp_path)
+    queue = JobQueue(settings.jobs_db)
+    book = DecisionBook(queue, settings)
+    job, _ = submit(queue)
+    job = replace(
+        job, estimate=job.estimate.model_copy(update={"requires_approval_by": "reviewer"})
+    )
+    run_id = "run_0123456789abcdef"
+    now = datetime.now(UTC)
+    receipt = book.issue(
+        permission="compute",
+        decision="approve",
+        decided_by="ruth",
+        role="reviewer",
+        requester="alice",
+        decided_at=now + timedelta(seconds=decided),
+        expires_at=now + timedelta(seconds=expires),
+        scope=DecisionScope(
+            submit_tool="submit_run", request_sha256=OTHER, spec_sha256=SPEC, run_ids=(run_id,)
+        ),
+    )
+    book.record(receipt)
+    book.use(job.job_id, receipt.decision_id, now + timedelta(seconds=used))
+    assert book.dispatch_refusal(job, run_id) == refusal
 
 
 def test_resubmission_is_idempotent_until_a_terminal_failure(queues: Factory) -> None:
