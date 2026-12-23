@@ -51,6 +51,7 @@ source-exclude = ["CLAUDE.md", "tests/saved/demo/README.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]  # some tests import helpers from `tests`
 addopts = '-m "not slow and not perf and not gpu and not sql and not excel"'
 markers = [
     "slow: public 100k product regressions",
