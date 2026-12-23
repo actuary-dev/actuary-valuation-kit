@@ -6,6 +6,7 @@ so both share one formula. Interest is the one shock applied to inputs, because 
 the generated economic scenarios (`case_report`).
 """
 
+import hashlib
 import math
 import re
 from dataclasses import dataclass, field, replace
@@ -192,8 +193,9 @@ def load_cases(cfg: "RunConfig", root: Path) -> tuple[Case, ...]:
         folder = cfg._path.parent if cfg._path else root
         path = folder / raw["CSV"]
         try:
-            fingerprint(path)
-            frame = pl.read_csv(path, infer_schema=False)
+            content = path.read_bytes()
+            fingerprint(path, hashlib.sha256(content).hexdigest())
+            frame = pl.read_csv(content, infer_schema=False)
         except (OSError, pl.exceptions.PolarsError) as exc:
             raise ConfigError(reader_failure("Cases CSV", path, exc)) from exc
         raw = []

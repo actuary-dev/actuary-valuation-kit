@@ -37,7 +37,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from contextlib import contextmanager, suppress
+from contextlib import ExitStack, contextmanager, suppress
 from dataclasses import dataclass
 from importlib.metadata import version as package_version
 from io import BufferedReader, FileIO
@@ -666,13 +666,16 @@ class _Worker:
             # Claim only the attempt after the last one seen: a worker that claimed or
             # finished the shard since this status was read makes the claim fail.
             seen = max((int(a.attempt_id[1:]) for a in current.attempts if a.pid), default=0)
-            attempt = shard.claim_next(os.getpid(), after=seen)
-            if attempt is None:
-                continue  # another worker claimed it; the next pass sees its state
-            self.job.log(f"shard {shard.id} attempt {attempt.id} claimed by process {os.getpid()}")
-            self.emit({"event": "claimed", "shard_id": shard.id, "attempt_id": attempt.id})
-            self.computed.append(shard.id)
-            self._compute(shard, attempt, planned, layout, projector, inputs, backend)
+            with ExitStack() as lease:
+                attempt = shard.claim_next(os.getpid(), after=seen, lease=lease)
+                if attempt is None:
+                    continue  # another worker claimed it; the next pass sees its state
+                self.job.log(
+                    f"shard {shard.id} attempt {attempt.id} claimed by process {os.getpid()}"
+                )
+                self.emit({"event": "claimed", "shard_id": shard.id, "attempt_id": attempt.id})
+                self.computed.append(shard.id)
+                self._compute(shard, attempt, planned, layout, projector, inputs, backend)
             return
 
     def _compute(
