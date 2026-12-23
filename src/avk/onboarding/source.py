@@ -66,6 +66,12 @@ class SourceTable:
     number_formats: dict[str, tuple[str, ...]] = field(default_factory=dict)
     # Excel: the distinct number formats of a column's numeric cells, for example "00000000"
     findings: tuple[Finding, ...] = ()
+    numeric_rows: dict[str, pl.Series] = field(default_factory=dict)
+
+    def numeric_mask(self, column: str | None) -> pl.Series | None:
+        if column is None or column not in self.numeric_rows:
+            return None
+        return self.row_numbers.is_in(self.numeric_rows[column].implode())
 
     @property
     def name(self) -> str:

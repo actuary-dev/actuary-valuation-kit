@@ -294,6 +294,8 @@ def test_openapi_document_is_current_and_lists_every_endpoint() -> None:
         "/api/views/ladders",
         "/api/views/movement",
         "/api/capabilities",
+        "/api/decisions/{decision_id}",
+        "/api/decisions/{decision_id}/revoke",
         "/api/jobs",
         "/api/docs/search",
     }

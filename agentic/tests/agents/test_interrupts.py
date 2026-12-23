@@ -56,9 +56,11 @@ def test_reject_compute_answers_from_existing_runs(tmp_path: Path) -> None:
         support.ask(support.runtime(tmp_path, gateway), support.Q1, decide=decide)
     )
     assert outcome.status == "answered"
-    # The token-less submission parked the job; nothing ran and no token was issued.
+    # Record the rejection with the engine. It issues no token and runs no job.
     assert [a.get("approval_token") for a in _calls(gateway, "submit_aoc")] == [None]
-    assert not _calls(gateway, "issue_approval") and not gateway.world.jobs
+    (decision,) = _calls(gateway, "issue_approval")
+    assert decision["decision"] == "reject"
+    assert not gateway.world.approvals and not gateway.world.jobs
     assert [(a.interrupt, a.decision) for a in outcome.state["approvals"]] == [
         ("approve_compute", "reject")
     ]

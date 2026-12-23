@@ -20,7 +20,7 @@ import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 
 from avk.onboarding.source import Finding, SourceOptions, SourceTable
-from avk.onboarding.xlsx import SheetIssue, read_sheet
+from avk.onboarding.xlsx import SheetIssue, SheetRows, cell_reference, read_sheet
 from avk.runtime.errors import ConfigError, InputError
 
 type _Format = Literal["csv", "parquet", "xlsx"]
@@ -335,9 +335,7 @@ def _read_xlsx(
     snapshot: tempfile.SpooledTemporaryFile[bytes],
     options: SourceOptions,
     findings: list[Finding],
-) -> tuple[
-    tuple[str, ...], pl.DataFrame, tuple[str, ...], dict[int, tuple[str, ...]], SourceOptions
-]:
+) -> tuple[tuple[str, ...], pl.DataFrame, SheetRows]:
     if snapshot.read(4) == _OLE:
         raise InputError(
             f"{path.name}: this Excel workbook may be password-protected. "
@@ -368,16 +366,6 @@ def _read_xlsx(
             "Correct the Excel errors and save the workbook again.",
         )
     )
-    findings.extend(
-        _excel_issue(
-            path,
-            sheet.uncalculated,
-            options.header_row,
-            "uncalculated-formula",
-            "formula cells have no cached value",
-            "Recalculate and save the workbook in Excel.",
-        )
-    )
     if sheet.long_numbers is not None:
         first = sheet.long_numbers.first_row - options.header_row
         findings.append(
@@ -392,7 +380,7 @@ def _read_xlsx(
                 first_row=first,
             )
         )
-    return headers, frame, sheet.sheets, sheet.number_formats, replace(options, sheet=sheet.name)
+    return headers, frame, sheet
 
 
 def _blank(column: str, dtype: pl.DataType) -> pl.Expr:
@@ -462,8 +450,7 @@ def _finish(
     options: SourceOptions,
     headers: tuple[str, ...],
     frame: pl.DataFrame,
-    sheets: tuple[str, ...],
-    formats: dict[int, tuple[str, ...]],
+    sheet: SheetRows | None,
     findings: list[Finding],
 ) -> SourceTable:
     if not frame.height:
@@ -517,7 +504,35 @@ def _finish(
     row_numbers = row_numbers.filter(~blank_mask)
     frame = frame.filter(~blank_mask).select(frame.columns[:width])
     frame.columns = list(labels)
+    formats = sheet.number_formats if sheet else {}
     number_formats = {labels[i]: codes for i, codes in formats.items() if i < width}
+    numeric_rows = (
+        {
+            labels[i]: pl.Series(rows, dtype=pl.UInt32)
+            for i, rows in sheet.numeric_rows.items()
+            if i < width
+        }
+        if sheet
+        else {}
+    )
+    if sheet:
+        for col, issue in sheet.uncalculated.items():
+            if col >= width:
+                continue
+            first = issue.first_row - options.header_row
+            findings.append(
+                Finding(
+                    "uncalculated-formula",
+                    "blocker",
+                    f"{path.name}, sheet {sheet.name}, column {labels[col]} has {issue.cells} "
+                    f"formula cell(s) that need recalculation. The first is "
+                    f"{cell_reference(col, issue.first_row)} at data row {first}.",
+                    "Open the workbook in Excel, save it, and import again.",
+                    field=labels[col],
+                    rows=issue.rows,
+                    first_row=first,
+                )
+            )
     for label, codes in number_formats.items():
         if any(_shows_leading_zeros(code) for code in codes):
             findings.append(
@@ -542,9 +557,10 @@ def _finish(
         row_numbers,
         physical_rows,
         count,
-        sheets,
+        sheet.sheets if sheet else (),
         number_formats,
         tuple(findings),
+        numeric_rows,
     )
 
 
@@ -565,8 +581,7 @@ def read_source(path: str | Path, options: SourceOptions = SourceOptions()) -> S
         raise ConfigError(f"{path.name}: Parquet uses schema names. Leave header_row at 1.")
 
     findings: list[Finding] = []
-    sheets: tuple[str, ...] = ()
-    formats: dict[int, tuple[str, ...]] = {}
+    sheet: SheetRows | None = None
     try:
         if source_format == "csv":
             payload = path.read_bytes()
@@ -577,12 +592,9 @@ def read_source(path: str | Path, options: SourceOptions = SourceOptions()) -> S
                 if source_format == "parquet":
                     headers, frame = _read_parquet(path, snapshot)
                 else:
-                    headers, frame, sheets, formats, options = _read_xlsx(
-                        path, snapshot, options, findings
-                    )
-        return _finish(
-            path, source_format, size, digest, options, headers, frame, sheets, formats, findings
-        )
+                    headers, frame, sheet = _read_xlsx(path, snapshot, options, findings)
+                    options = replace(options, sheet=sheet.name)
+        return _finish(path, source_format, size, digest, options, headers, frame, sheet, findings)
     except (OSError, BadZipFile, pl.exceptions.PolarsError, pa.ArrowException) as exc:
         raise InputError(
             f"{path.name}: cannot read the {source_format} file. Check the extract."

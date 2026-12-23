@@ -16,7 +16,7 @@ import numpy as np
 import numpy.typing as npt
 
 from avk.analysis.contributions import Measure, product_measures
-from avk.analysis.projection import ProductCase, product_cases
+from avk.analysis.projection import ProductCase, every_case
 from avk.conformance.figures import Figure, load_figures
 from avk.model.data import ModelPoints
 from avk.model.executor import OutputRequest
@@ -116,16 +116,12 @@ def check_product(
     if policies < 1:
         raise ConfigError(f"{PURPOSE} needs at least one policy")
     given = load_figures(figures) if isinstance(figures, str | Path) else tuple(figures or ())
-    base = product_cases(config, root=root, purpose=PURPOSE)
-    names = [item.name for item in next(iter(base.values()))[0].report.cases]
-    sides = [side for (side,) in base.values()]
-    for name in names:
-        cases = product_cases(config, case=name, root=root, purpose=PURPOSE)
-        sides += [found[-1] for found in cases.values()]
-    wanted = _assign(given, sides)
+    products = every_case(config, root=root, purpose=PURPOSE)
+    base = {code: sides[0] for code, sides in products.items()}
+    wanted = _assign(given, [side for sides in products.values() for side in sides])
     findings: list[Finding] = []
-    for code in base:
-        for side in (item for item in sides if item.code == code):
+    for code, sides in products.items():
+        for side in sides:
             sample = _first(side, policies)
             findings += _behaviour(sample)
             if wanted[code, side.case]:
@@ -134,8 +130,8 @@ def check_product(
             told = "No independent figures were given for this product."
             findings.append(Finding(code, sides[0].case, FIGURES, NOT_CHECKED, told))
     return Conformance(
-        {code: side.kernel.identity for code, (side,) in base.items()},
-        {code: (min(policies, side.policies), side.policies) for code, (side,) in base.items()},
+        {code: side.kernel.identity for code, side in base.items()},
+        {code: (min(policies, side.policies), side.policies) for code, side in base.items()},
         tuple(findings),
     )
 
@@ -171,6 +167,7 @@ def _behaviour(side: ProductCase) -> Iterator[Finding]:
     undefined = dict.fromkeys(columns, 0)
     example: dict[str, tuple[int, str]] = {}
     changed: dict[str, dict[str, None]] = {BATCHES: {}, ORDER: {}}
+    sums = np.zeros((len(totals), side.months))
     size = max(1, GRID_BYTES // (len(columns) * side.months * 8))
     for start in range(0, side.policies, size):
         part = _with_rows(side, slice(start, start + size))
@@ -178,6 +175,8 @@ def _behaviour(side: ProductCase) -> Iterator[Finding]:
         found = part.project(0, part.policies, request)
         assert found.grids is not None
         values = found.grids[0]
+        with np.errstate(over="ignore", invalid="ignore"):
+            sums += found.aggregate[0]
         for label, grid in zip(found.grid_columns, values, strict=True):
             wrong = ~np.isfinite(grid)
             rows = np.flatnonzero(wrong.any(axis=1))
@@ -201,14 +200,25 @@ def _behaviour(side: ProductCase) -> Iterator[Finding]:
         f"{example[label][0]}, policy {example[label][1]}"
         for label in bad[:NAMED]
     )
+    # Defined values can still add up to more than a number holds.
+    over = [
+        f"{names[label]} at step {int(np.argmax(~np.isfinite(row)))}"
+        for label, row in zip(totals, sums, strict=True)
+        if not undefined[label] and not np.isfinite(row).all()
+    ]
+    problems = []
+    if bad:
+        problems.append(
+            f"{len(bad)} of {len(used)} columns have an undefined value. The earliest: {told}."
+        )
+    if over:
+        problems.append(f"{len(over)} totals are not a number: {', '.join(over[:NAMED])}.")
     yield Finding(
         side.code,
         side.case,
         DEFINED,
-        FAILED if bad else PASSED,
-        f"{len(bad)} of {len(used)} columns have an undefined value. The earliest: {told}."
-        if bad
-        else f"{len(used)} columns, {side.months} months.",
+        FAILED if problems else PASSED,
+        " ".join(problems) or f"{len(used)} columns, {side.months} months.",
     )
     for name, passed in (
         (BATCHES, f"The same bits with batches of {SMALL_BATCH} policies and one thread."),
@@ -297,17 +307,19 @@ def _assign(
 
 
 def _figures(side: ProductCase, wanted: Sequence[Figure]) -> Finding:
-    """Compare the figures of one side over the whole book."""
+    """Compare the figures of one side over the whole book.
+
+    A policy's figure is the output's own column, as the run writes it by policy. A book ratio
+    is a quotient of totals and says nothing about that column."""
+    schema = side.factory.valuation_output_schema(side.config.run_type, side.points.frame)
+    own = {name: side.label(column, basis) for name, column, basis in schema.entries}
     measures = {
         item.name: item for item in product_measures(side, [figure.column for figure in wanted])
     }
     labels = tuple(dict.fromkeys(label for item in measures.values() for label in item.labels))
     places = tuple(
         dict.fromkeys(
-            (label, figure.step)
-            for figure in wanted
-            if figure.policy is not None
-            for label in measures[figure.column].labels
+            (own[figure.column], figure.step) for figure in wanted if figure.policy is not None
         )
     )
     request = OutputRequest(aggregate=labels, slices=places)
@@ -330,9 +342,9 @@ def _figures(side: ProductCase, wanted: Sequence[Figure]) -> Finding:
         measure = measures[figure.column]
         if figure.policy is None:
             parts = [float(totals[0, labels.index(label), figure.step]) for label in measure.labels]
+            actual = _value(measure, parts)
         else:
-            parts = [policies[figure.policy][label, figure.step] for label in measure.labels]
-        actual = _value(measure, parts)
+            actual = policies[figure.policy][own[figure.column], figure.step]
         if not abs(actual - figure.value) <= figure.tolerance:  # an undefined value is wrong
             told = "undefined" if np.isnan(actual) else f"{actual:.10g}"
             wrong.append(

@@ -99,7 +99,9 @@ ever. Two exceptions: a group at its own limit holds back only its own jobs, and
 that fits in an unused reservation of its group may start ahead of the waiting job.
 
 **Workers.** A reserved slot needs a worker to use it. Start as many workers as the lane
-has slots, or give the group its own worker with `--group`.
+has slots, or give the group its own worker with `--group`. Such a worker runs only the
+jobs of its group, and they keep their place in the order behind the jobs of the others.
+So every group that has jobs needs a worker that takes them.
 
 **Never admitted.** A job is refused, or held if the plan changed later, when it needs
 more memory than its group or the reservations allow, or when its memory is unknown in
@@ -124,7 +126,8 @@ Times are the median, the 95th percentile and the longest. The 95th percentile i
 recorded value: with fewer than 20 jobs it equals the longest. The report also shows the
 most slots in use at once and the average over the period, next to the last plan of the
 period. Every figure comes from recorded times. An interrupted attempt has no recorded
-end, so its slot use is left out and the number of such attempts is shown.
+end, so its slot use is left out and the number of such attempts is shown. The states
+are those at the end of the period.
 
 A retry never follows an error: a failed job is final. Only an attempt whose process
 ended or stopped reporting is started again, up to the attempt limit.

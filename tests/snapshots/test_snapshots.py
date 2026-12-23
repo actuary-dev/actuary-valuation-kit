@@ -187,6 +187,65 @@ def test_a_statement_that_is_not_one_select_is_refused(
     assert not (tmp_path / "snapshot").exists()
 
 
+@pytest.mark.parametrize("quote", ["$$", "$a$"])
+def test_a_text_in_dollar_signs_cannot_hide_a_second_statement(take, request_, quote):
+    """PostgreSQL reads three statements here; with the plain quotes alone there is one."""
+    table = request_["tables"][0]
+    del table["table"]
+    table["select"] = f"SELECT {quote}'{quote}; DELETE FROM policies; SELECT {quote}'{quote}"
+    with pytest.raises(InputError, match="dollar signs"):
+        take(request_)
+
+
+def test_an_integer_watermark_over_other_values_is_named(take, request_, database):
+    """SQLite sorts a text after every number, so it counts as above the limit."""
+    with sqlite3.connect(database) as made:
+        made.execute("INSERT INTO funds VALUES ('x7', 1)")
+    made.close()
+    request_["tables"] = [
+        {
+            "name": "funds",
+            "table": "funds",
+            "key": ["code"],
+            "columns": {"code": {"type": "integer"}, "active": {"type": "boolean"}},
+            "watermark": {"column": "code", "upto": 2},
+        }
+    ]
+    with pytest.raises(InputError, match="above the limit that is not an integer"):
+        take(request_)
+
+
+def test_a_value_that_would_lose_digits_is_refused(take, request_, database):
+    with sqlite3.connect(database) as made:
+        made.execute("CREATE TABLE fine (id INTEGER, amount, at TEXT)")
+        made.execute("INSERT INTO fine VALUES (1, ?, '2025-01-01 00:00:00.1234567')", (2**53 + 1,))
+    made.close()
+    columns = {"id": {"type": "integer"}, "amount": {"type": "number"}, "at": {"type": "timestamp"}}
+    request_["tables"] = [{"name": "fine", "table": "fine", "key": ["id"], "columns": columns}]
+    with pytest.raises(InputError) as info:
+        take(request_)
+    assert "cannot hold exactly" in str(info.value) and "microsecond" in str(info.value)
+
+
+def test_a_decimal_column_without_any_value_has_a_total_of_zero(take, request_, database):
+    with sqlite3.connect(database) as made:
+        made.execute("CREATE TABLE bare (id INTEGER, amount TEXT)")
+        made.execute("INSERT INTO bare VALUES (1, NULL)")
+    made.close()
+    amount = {"type": "decimal", "scale": 2, "nullable": True}
+    request_["tables"] = [
+        {
+            "name": "bare",
+            "table": "bare",
+            "key": ["id"],
+            "columns": {"id": {"type": "integer"}, "amount": amount},
+            "totals": {"amount": "0"},
+        }
+    ]
+    control = take(request_).receipt["tables"][0]["controls"][1]
+    assert (control["result"], Decimal(control["found"])) == ("agrees", 0)
+
+
 def test_a_select_may_name_quoted_words_and_end_with_a_semicolon(take, request_):
     table = request_["tables"][0]
     del table["table"]

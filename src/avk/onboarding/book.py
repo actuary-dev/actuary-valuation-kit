@@ -12,7 +12,7 @@ import polars as pl
 
 from avk.inputs.validation import Issue
 from avk.onboarding.contracts import _registry
-from avk.onboarding.converting import Conversion, convert, withhold
+from avk.onboarding.converting import Conversion, convert, identifier_collision, withhold
 from avk.onboarding.importing import (
     ImportPreview,
     ImportVerification,
@@ -21,11 +21,13 @@ from avk.onboarding.importing import (
     _preview,
     _publish_folder,
     _ready,
+    _source_difference,
     _stage,
     _verify_table,
     preview_import,
 )
 from avk.onboarding.mapping import Mapping, load_mapping
+from avk.onboarding.profiling import text_values
 from avk.onboarding.proposal import open_questions
 from avk.onboarding.reading import read_source
 from avk.onboarding.source import SourceTable
@@ -116,12 +118,11 @@ def _identifier(product: str, name: str) -> str:
     return next(f.name for f in table_contract(product, name).fields if f.kind == "identifier")
 
 
-def _keys(source: SourceTable, mapping: Mapping, field: str) -> pl.Series:
-    """The policy number of every source row, as the import writes it."""
+def _original_keys(source: SourceTable, mapping: Mapping, field: str) -> pl.Series:
     column = mapping.fields[field].source
     if column is None or column not in source.columns:
-        return pl.repeat(None, source.frame.height, dtype=pl.String, eager=True)
-    return source.frame[column].cast(pl.String).str.strip_chars().replace("", None)
+        return pl.repeat(None, source.frame.height, dtype=pl.String, eager=True).rename(field)
+    return source.frame[column].cast(pl.String).rename(field)
 
 
 def _within(keys: pl.Series, chosen: pl.Series, others: pl.Series | None = None) -> pl.Series:
@@ -144,8 +145,23 @@ def _convert(
     other rows of a rejected policy leave the book too."""
     main, *linked = [name for name in book_tables(product) if name in sources]
     names = {name: _identifier(product, name) for name in sources}
-    keys = {name: _keys(sources[name], mappings[name], names[name]) for name in sources}
-    policies = convert(sources[main], mappings[main], table_contract(product, main), valuation_date)
+    originals = {
+        name: _original_keys(sources[name], mappings[name], names[name]) for name in sources
+    }
+    keys = {name: text_values(original) for name, original in originals.items()}
+    # Spelling differences between tables can be harmless. A collision within one table
+    # makes the original spelling significant throughout the book.
+    if any(identifier_collision(original, keys[name]) for name, original in originals.items()):
+        keys = {
+            name: original.set(keys[name].is_null(), None) for name, original in originals.items()
+        }
+    policies = convert(
+        sources[main],
+        mappings[main],
+        table_contract(product, main),
+        valuation_date,
+        book_keys=keys[main],
+    )
     kept = keys[main].filter(~policies.excluded_mask)
     outside = keys[main].filter(policies.excluded_mask)
     done = {}
@@ -156,6 +172,7 @@ def _convert(
             table_contract(product, name),
             valuation_date,
             leave_out=(_within(keys[name], outside, kept), names[name], "The policy is excluded."),
+            book_keys=keys[name],
         )
         broken = keys[name].filter(~(done[name].accepted_mask | done[name].excluded_mask))
         policies = withhold(
@@ -362,7 +379,7 @@ def _compare_sources(
         return changed
     fresh = _convert(product, sources, mappings, valuation_date)
     return [
-        f"{n}: converting the source again gives another table."
+        difference
         for n in frames
-        if not fresh[n].frame.equals(frames[n])
+        if (difference := _source_difference(n, sources[n], fresh[n], frames[n])) is not None
     ]

@@ -30,6 +30,7 @@ GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "movement",
             "shock-scope",
             "convergence",
+            "experience",
         ),
     ),
     ("Review and approve", ("replicate", "pack", "report", "approvals")),

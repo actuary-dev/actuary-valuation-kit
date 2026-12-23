@@ -58,6 +58,7 @@ from avk_agents.catalog.run_store import RunStore, file_sha256
 from avk_agents.config import Settings
 from avk_agents.governance.pseudonymise import pseudonymise
 from avk_agents.jobs import warmup
+from avk_agents.jobs.decisions import DecisionBook
 from avk_agents.jobs.ingest import ingest_engine_result
 from avk_agents.jobs.limits import Limits, timeouts
 from avk_agents.jobs.lock import engine_lock
@@ -143,6 +144,7 @@ class EngineWorker:
         self.specs = specs  # WP22: run files stored in the bucket, fetched when not held here
         self.artefacts = artefacts
         self.queue = queue
+        self.decisions = DecisionBook(queue, settings)
         self.store = store
         self.catalog = catalog
         self.engine = engine
@@ -199,6 +201,9 @@ class EngineWorker:
                 continue
             if self.queue.cancel_requested(job.job_id):
                 return self._finish(job, "cancelled", "cancelled before the run started")
+            if (refusal := self.decisions.dispatch_refusal(job, row.run_id)) is not None:
+                self.queue.update_run(job.job_id, row.position, state="cancelled", error=refusal)
+                return self._finish(job, "cancelled", refusal)
             if self.store.exists(row.run_id):
                 self.queue.update_run(
                     job.job_id, row.position, state="completed", stage="deduplicated"
@@ -378,6 +383,8 @@ class EngineWorker:
         position = row.position
         engine_job = current.engine_job_id
         if engine_job is None:
+            if current.state == "cancelled":
+                return "cancelled"
             error = current.error or f"the worker process ended ({returncode}) before the run"
             self.queue.update_run(job.job_id, position, state="failed", error=error)
             return "failed"
@@ -412,6 +419,8 @@ class EngineWorker:
             template_id=spec.get("template_id"),
             template_lineage=spec.get("template_lineage"),
             lineage={
+                "standing": "research",
+                "decision_ids": [decision_id for decision_id, _ in self.decisions.used(job.job_id)],
                 "template_id": spec.get("template_id"),
                 "job_id": job.job_id,
                 "job_kind": job.kind,
@@ -467,6 +476,12 @@ def run_one(settings: Settings, job_id: str, position: int) -> int:
         )
 
     with engine_lock(settings.engine_lock, acquired=acquired):
+        job = queue.get(job_id)
+        if job is None:
+            return 3
+        if (refusal := DecisionBook(queue, settings).dispatch_refusal(job, row.run_id)) is not None:
+            queue.update_run(job_id, position, state="cancelled", error=refusal)
+            return 3
         status = engine_submit(config, store=settings.engine_jobs, progress=progress)
     queue.update_run(job_id, position, engine_job_id=status.job_id)
     return 0 if status.state == "succeeded" else 1

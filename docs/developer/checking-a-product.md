@@ -53,13 +53,15 @@ last check is `not checked`. The exit code is 0 when no check failed.
 monthly equivalent. A formula that compares such a value with 0 finds it is not greater, and may treat it
 as no lapse at all. The run then finishes with a reserve that looks normal. The check names the earliest
 column, step and policy, which is where to look first. A ratio per policy may be undefined once no lives
-are left, as long as nothing uses it.
+are left, as long as nothing uses it. The check looks at whole columns. It cannot see an undefined step
+inside one formula, for example a division by zero whose result is compared at once and gives 0.
 
 **Batches, threads and order.** The results must be the same to the last bit however the policies are
 grouped and ordered.
 
 `--policies` sets how many policies are looked at one by one; it is 200 unless you say otherwise. The
-figures always use the whole book. Use a small book that reaches every option of the product: young and
+figures always use the whole book. A figure for one policy is compared with the value that the run writes
+for that policy, also where the book's figure is a ratio of totals. Use a small book that reaches every option of the product: young and
 old policies, each payment frequency, the last month of a term.
 
 ## Deliver a product to another team

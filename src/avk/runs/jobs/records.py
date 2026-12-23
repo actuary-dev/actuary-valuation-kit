@@ -164,6 +164,10 @@ class Engine(Record):
     version: str
     python: str
     libraries: dict[str, str]
+    source_sha256: str | None = Field(
+        default=None,
+        description="Digest of the engine's source; null in manifests of older engines.",
+    )
 
 
 class ProductIdentity(Record):

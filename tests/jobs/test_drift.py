@@ -10,9 +10,11 @@ import pytest
 
 from avk.api import JobError, schedule_drift
 from avk.cli import main
+from avk.runs.build import build_identity
 from avk.runs.jobs import drift as module
 from avk.runs.jobs import schedule as s
 from avk.runs.jobs.drift import Figure, Movement, _movement, _Published
+from avk.runs.jobs.records import Manifest
 
 from .test_schedule import case  # noqa: F401  (a fixture)
 
@@ -74,6 +76,7 @@ def test_months_are_compared_with_the_last_published_one(published, tmp_path):
     assert [m.verdict for m in found.movements] == ["above", "above", "within"]
     assert found.changes["2026-02"].inputs == ("policies_term",)
     assert found.changes["2026-02"].formulas == () and found.changes["2026-02"].engine is None
+    assert found.changes["2026-02"].source is False
     assert not found.ok
     assert json.loads(json.dumps(found.as_dict()))["movements"][0]["figure"] == "Liability"
 
@@ -145,6 +148,36 @@ def test_a_month_that_cannot_be_verified_is_not_compared(published, tmp_path, da
     found = schedule_drift(path, file, store=store)
     assert found.months[1].problem and not found.ok
     assert [(m.since, m.period) for m in found.movements] == [("2026-01", "2026-04")]
+
+
+def test_another_source_of_the_same_engine_version_is_reported(published, tmp_path):
+    path, store = published
+    months = schedule_drift(path, limits(tmp_path, BEL | {"Relative": 1.0}), store=store).months
+    first, second = (
+        Manifest.model_validate_json(
+            (store / "jobs" / month.job_id / "result" / "manifest.json").read_text("utf-8")
+        )
+        for month in months[:2]
+    )
+    assert second.engine.source_sha256 == build_identity()["source_sha256"]
+
+    def changed(source: str | None, version: str = second.engine.version):
+        engine = second.engine.model_copy(update={"source_sha256": source, "version": version})
+        found = module._changes(first, second.model_copy(update={"engine": engine}))
+        return found.engine, found.source
+
+    assert changed(first.engine.source_sha256) == (None, False)
+    assert changed("0" * 64) == (None, True)
+    assert changed(None) == (None, None)  # written before the digest was recorded
+    assert changed("0" * 64, "9.9") == ((first.engine.version, "9.9"), True)
+
+
+def test_the_report_names_another_source(published, tmp_path, capsys, monkeypatch):
+    path, store = published
+    file = limits(tmp_path, BEL | {"Relative": 1.0})
+    monkeypatch.setattr(module, "_changes", lambda *_: module.Changes((), (), None, True))
+    main(["schedule", "drift", str(path), "--store", str(store), "--limits", str(file)])
+    assert "changed engine: same version, different source" in capsys.readouterr().out
 
 
 def test_a_figure_without_a_value_is_unknown(published, tmp_path):

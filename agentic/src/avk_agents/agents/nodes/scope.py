@@ -4,11 +4,8 @@ Saved reference results (no dates) fill single roles only. Differences in engine
 kernel identity between an opening and a closing run are recorded as notes (A8): the answer
 then treats them as a model change, never silently.
 
-Only official runs fill a role. Runs the agents built from another run (a chain step or a
-ladder point records its `parent_run_ids`) never do. For the valuation roles, when the engine
-names its registered templates' official runs (`valuation-engine.list_templates`,
-`source_run_id`), only those qualify, so a counterfactual or a chain step on the closing date
-is never taken for the closing valuation.
+Automatic roles exclude research runs. A person can explicitly select a research valuation.
+Template sources still govern automatic valuation roles when the engine names them.
 """
 
 from __future__ import annotations
@@ -37,6 +34,7 @@ from avk_agents.agents.selection import (
 )
 from avk_agents.agents.state import AnalysisState, Scope
 from avk_agents.agents.tools import DATA, ENGINE
+from avk_agents.schemas.decisions import RunStanding, Standing
 from avk_agents.schemas.plan import ApprovalRecord
 from avk_agents.schemas.provenance import RunRef, SavedRunRef, canonical_json, sha256_hex
 from avk_agents.schemas.selection import BoundSelection, RunSelection
@@ -158,6 +156,41 @@ def _official_only(runs: Sequence[AnyRun], officials: set[str] | None) -> list[A
     return kept
 
 
+async def read_standings(gateway: ToolGateway, run_ids: Iterable[str]) -> dict[str, RunStanding]:
+    """What was decided about each run, as the engine reports it now."""
+    ids = sorted(run_ids)
+    raw = await gateway.call(ENGINE, "get_run_standing", {"run_ids": ids}) if ids else {}
+    found: dict[str, RunStanding] = validate(ENGINE, "get_run_standing", raw)
+    return found
+
+
+async def _standings(run: NodeRun, ctx: ToolContext, refs: Sequence[AnyRun]) -> dict[str, Standing]:
+    ids = sorted({r.run_id for r in refs if isinstance(r, RunRef)})
+    if not ids:
+        return {}
+    try:
+        result: dict[str, RunStanding] = await run.call(
+            ctx, ENGINE, "get_run_standing", {"run_ids": ids}, counted=False
+        )
+    except ToolCallFailed:
+        return {}
+    return {run_id: found.standing for run_id, found in result.items()}
+
+
+STANDING_WORDS: dict[Standing | None, str] = {
+    "research": "is a research run that no reviewer has made official",
+    "unrecorded": "was stored without a recorded decision about its basis",
+    None: "has no standing the engine could confirm",
+}
+
+
+def _record_explicit_standing(scope: Scope, name: str, standing: Standing | None) -> None:
+    """Note a run the person chose that is not official. Notes reach the draft, which may hold
+    no free digit, so the run is named by its role rather than its id."""
+    if standing != "official":
+        scope["notes"].append(f"The selected {name} run {STANDING_WORDS[standing]}.")
+
+
 def _record_commit(commits: dict[str, str], *runs: AnyRun | None) -> None:
     """The engine commit of each chosen run: methodology is cited at it (A10)."""
     for found in runs:
@@ -258,11 +291,10 @@ async def _verify(
     try:
         a: RunRef = await engine("get_run", run_id=selected.opening_run_id)
         b: RunRef = await engine("get_run", run_id=selected.closing_run_id)
-        templates: list[TemplateRef] = await engine("list_templates", product=selected.product)
     except ToolCallFailed:
         return None
     if (
-        invalid_pair(selected, a, b, official_ids(templates))
+        invalid_pair(selected, a, b, None)
         or selection_digest(selected, identity(a), identity(b)) != digest
     ):
         return None
@@ -353,10 +385,17 @@ async def selection_holds(gateway: ToolGateway, state: AnalysisState) -> bool:
             a, b = current[selected.opening_run_id], current[selected.closing_run_id]
             if not isinstance(a, RunRef) or not isinstance(b, RunRef):
                 return False
-            raw = await gateway.call(ENGINE, "list_templates", {"product": selected.product})
-            templates = validate(ENGINE, "list_templates", raw)
+            officials = None
+            if not bound:
+                raw = await gateway.call(ENGINE, "list_templates", {"product": selected.product})
+                officials = official_ids(validate(ENGINE, "list_templates", raw))
+                standings = await read_standings(gateway, (a.run_id, b.run_id))
+                if len(standings) != 2 or any(
+                    found.standing == "research" for found in standings.values()
+                ):
+                    return False
             if (
-                invalid_pair(selected, a, b, official_ids(templates))
+                invalid_pair(selected, a, b, officials)
                 or selection_digest(selected, identity(a), identity(b)) != digest
             ):
                 return False
@@ -413,6 +452,9 @@ async def _selected_roles(
         )
     a, b = refs
     _record_pair(scope, product, "valuation", a, b)
+    standing = await _standings(run, ctx, refs)
+    for name, ref in (("opening valuation", a), ("closing valuation", b)):
+        _record_explicit_standing(scope, name, standing.get(ref.run_id))
     scope["products"] = [product]
     if bound.selection.measure:
         scope["measures"] = [bound.selection.measure]
@@ -421,6 +463,7 @@ async def _selected_roles(
         if role == "valuation" or (role == "sensitivities" and not capabilities.native_cases):
             continue
         runs = _completed(await _list(run, ctx, {}, product, run_type, limit=500))
+        standing = await _standings(run, ctx, runs)
         targets = (
             [("opening_capital", a), ("closing_capital", b)] if role == "capital" else [(role, b)]
         )
@@ -429,7 +472,8 @@ async def _selected_roles(
             matches = matches_by_date(runs, anchor, run_type)
             choice = state.get("run_choices", {}).get(f"{product}:{name}")
             chosen = next((r for r in matches if r.run_id == choice), None)
-            if matches and not chosen and (len(matches) > 1 or choice is not None):
+            automatic = [r for r in matches if standing.get(r.run_id) in ("official", "unrecorded")]
+            if matches and not chosen and (len(automatic) != 1 or choice is not None):
                 title = f"Which {name.replace('_', ' ')} run should be used?"
                 return _ask(
                     run,
@@ -444,7 +488,9 @@ async def _selected_roles(
                     f"No {name.replace('_', ' ')} run matched the selected valuations."
                 )
                 continue
-            ref = chosen or matches[0]
+            ref = chosen or automatic[0]
+            if chosen is not None:
+                _record_explicit_standing(scope, name.replace("_", " "), standing.get(ref.run_id))
             found.append(ref)
             _record(scope, product, name, ref)
         if role == "capital" and len(found) == 2:
@@ -510,10 +556,17 @@ async def scope_resolver(state: AnalysisState, runtime: Runtime[AgentRuntime]) -
                     continue
                 runs = await _list(run, ctx, cache, product, run_type)
                 runs = [r for r in runs if product in r.products]
+                standing = await _standings(run, ctx, runs)
+                eligible = [
+                    r
+                    for r in runs
+                    if isinstance(r, SavedRunRef)
+                    or standing.get(r.run_id) in ("official", "unrecorded")
+                ]
                 officials = (
                     await _officials(run, ctx, templates, product) if role == "valuation" else None
                 )
-                runs = _official_only(runs, officials)
+                runs = _official_only(eligible, officials)
                 dated = _completed(runs)
                 if not dated:
                     saved = next((r for r in runs if isinstance(r, SavedRunRef)), None)

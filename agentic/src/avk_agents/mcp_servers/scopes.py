@@ -108,6 +108,8 @@ TOOL_ACCESS: dict[str, dict[str, Access]] = {
                 "get_run",
                 "get_aoc_result",
                 "get_ladder_result",
+                "get_decision",
+                "get_run_standing",
                 "run_sandboxed_script",
             ),
             READ,
@@ -123,6 +125,7 @@ TOOL_ACCESS: dict[str, dict[str, Access]] = {
             COMPUTE,
         ),
         "issue_approval": APPROVE,
+        "revoke_decision": Access((Grant(APPROVE_SCOPE, _APPROVERS),)),
     },
     "docs": dict.fromkeys(
         (

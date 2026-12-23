@@ -94,14 +94,23 @@ def _ticket(result: JobTicket | ToolError | ApprovalRecord) -> JobTicket:
 
 
 def submit_official(service: ValuationEngineService, spec: RunSpec, purpose: str) -> JobTicket:
-    """Submit a run as the demo reviewer, approving it first when the server asks."""
+    """Designate the demo valuation, including a valuation already stored."""
     ticket = _ticket(service.submit_run(spec, purpose))
+    standings = service.get_run_standing(list(ticket.run_ids))
+    if ticket.state == "completed" and all(
+        run_id in standings and standings[run_id].standing == "official"
+        for run_id in ticket.run_ids
+    ):
+        return ticket
+    approval = service.issue_approval(
+        ticket.spec_sha256 or "",
+        "approve",
+        "official demo valuation (demo init)",
+        designate_official=True,
+    )
+    if isinstance(approval, ToolError):
+        raise DemoError(f"approval refused: {approval.code}: {approval.message}")
     if ticket.state == "awaiting_approval":
-        approval = service.issue_approval(
-            ticket.spec_sha256 or "", "approve", "official demo valuation (demo init)"
-        )
-        if isinstance(approval, ToolError):
-            raise DemoError(f"approval refused: {approval.code}: {approval.message}")
         ticket = _ticket(service.submit_run(spec, purpose, approval.approval_token))
     return ticket
 
@@ -228,10 +237,17 @@ def init_demo(
     service = ValuationEngineService(settings, DEMO_REVIEWER)
 
     with _step(report, "warm", echo) as detail:
-        detail["kernels"] = {
-            code: identity[:16]
-            for code, identity in warmup.warm_products(settings, products).items()
-        }
+        warm = {}
+        cold = []
+        for product in products:
+            identity = warmup.valuation_identity(product)
+            if identity and warmup.is_warm(settings, product, identity):
+                warm[product] = identity
+            else:
+                cold.append(product)
+        if cold:
+            warm.update(warmup.warm_products(settings, cold))
+        detail["kernels"] = {code: identity[:16] for code, identity in warm.items()}
 
     with _step(report, "templates", echo) as detail:
         with engine_lock(settings.engine_lock):  # the generator may project opening balances
@@ -263,7 +279,8 @@ def init_demo(
                 ticket = submit_official(
                     service, spec, f"Official {kind} valuation of the {product} demo book"
                 )
-                executed += worker.run_pending()
+                if ticket.state != "completed":
+                    executed += worker.run_pending()
                 job = service.get_job(ticket.job_id)
                 if isinstance(job, ToolError) or job.state != "completed":
                     state = job.message if isinstance(job, ToolError) else job.state

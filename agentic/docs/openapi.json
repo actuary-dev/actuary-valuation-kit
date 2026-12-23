@@ -195,6 +195,29 @@
             "title": "Decision",
             "type": "string"
           },
+          "decision_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Id"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
           "interrupt": {
             "enum": [
               "clarify_scope",
@@ -215,6 +238,25 @@
               }
             ],
             "title": "Note"
+          },
+          "receipts": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/DecisionReceipt"
+            },
+            "title": "Receipts",
+            "type": "array"
+          },
+          "requester": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requester"
           },
           "role": {
             "title": "Role",
@@ -811,6 +853,261 @@
           "parity"
         ],
         "title": "ComparisonRow",
+        "type": "object"
+      },
+      "DecisionReceipt": {
+        "additionalProperties": false,
+        "properties": {
+          "decided_at": {
+            "format": "date-time",
+            "title": "Decided At",
+            "type": "string"
+          },
+          "decided_by": {
+            "title": "Decided By",
+            "type": "string"
+          },
+          "decision": {
+            "enum": [
+              "approve",
+              "reject",
+              "release",
+              "return_for_rework",
+              "revoke"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "decision_id": {
+            "pattern": "^dec_[0-9a-f]{24}$",
+            "title": "Decision Id",
+            "type": "string"
+          },
+          "digest": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Digest",
+            "type": "string"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "independent": {
+            "title": "Independent",
+            "type": "boolean"
+          },
+          "linked": {
+            "default": [],
+            "items": {
+              "pattern": "^dec_[0-9a-f]{24}$",
+              "type": "string"
+            },
+            "title": "Linked",
+            "type": "array"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "permission": {
+            "enum": [
+              "compute",
+              "basis",
+              "release"
+            ],
+            "title": "Permission",
+            "type": "string"
+          },
+          "requester": {
+            "title": "Requester",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "viewer",
+              "requester",
+              "reviewer",
+              "admin"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/DecisionScope"
+          },
+          "signature": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Signature",
+            "type": "string"
+          },
+          "subject_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Subject Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "permission",
+          "decision",
+          "decided_by",
+          "role",
+          "requester",
+          "independent",
+          "decided_at",
+          "scope",
+          "subject_sha256",
+          "decision_id",
+          "digest",
+          "signature"
+        ],
+        "title": "DecisionReceipt",
+        "type": "object"
+      },
+      "DecisionScope": {
+        "additionalProperties": false,
+        "description": "Names the computation or audited render the person decided about.",
+        "properties": {
+          "artefacts": {
+            "additionalProperties": {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            "default": {},
+            "title": "Artefacts",
+            "type": "object"
+          },
+          "products": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Products",
+            "type": "array"
+          },
+          "render_sha256": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Render Sha256"
+          },
+          "request_sha256": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Sha256"
+          },
+          "run_ids": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Run Ids",
+            "type": "array"
+          },
+          "spec_sha256": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spec Sha256"
+          },
+          "submit_tool": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submit Tool"
+          },
+          "template_ids": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Template Ids",
+            "type": "array"
+          },
+          "thread_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thread Id"
+          }
+        },
+        "title": "DecisionScope",
+        "type": "object"
+      },
+      "DecisionView": {
+        "additionalProperties": false,
+        "description": "A stored decision, whoever withdrew it, and why it no longer holds, if it does not.",
+        "properties": {
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          },
+          "receipt": {
+            "$ref": "#/components/schemas/DecisionReceipt"
+          },
+          "revocations": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/DecisionReceipt"
+            },
+            "title": "Revocations",
+            "type": "array"
+          }
+        },
+        "required": [
+          "receipt"
+        ],
+        "title": "DecisionView",
         "type": "object"
       },
       "Draft": {
@@ -3135,6 +3432,24 @@
         "title": "ReviewRequest",
         "type": "object"
       },
+      "RevokeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "title": "RevokeRequest",
+        "type": "object"
+      },
       "RubricScores": {
         "additionalProperties": false,
         "description": "The \u00a714 narrative rubric, each 1 (poor) to 5 (excellent).",
@@ -4774,6 +5089,160 @@
           }
         },
         "summary": "Compare"
+      }
+    },
+    "/api/decisions/{decision_id}": {
+      "get": {
+        "description": "A signed decision and its revocations: a release, or the engine's own.",
+        "operationId": "decision_api_decisions__decision_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "decision_id",
+            "required": true,
+            "schema": {
+              "title": "Decision Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-AVK-User",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Avk-User"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-AVK-Role",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Avk-Role"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decision"
+      }
+    },
+    "/api/decisions/{decision_id}/revoke": {
+      "post": {
+        "description": "Withdraw a decision with a new receipt (a reviewer or an admin).",
+        "operationId": "revoke_api_decisions__decision_id__revoke_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "decision_id",
+            "required": true,
+            "schema": {
+              "title": "Decision Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-AVK-User",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Avk-User"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-AVK-Role",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Avk-Role"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionReceipt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revoke"
       }
     },
     "/api/docs/search": {

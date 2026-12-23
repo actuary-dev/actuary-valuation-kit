@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     import psycopg
 
 TABLES: tuple[str, ...] = tuple(re.findall(r"CREATE TABLE IF NOT EXISTS (\w+)", SQLITE_SCHEMA))
-INSERT_ONLY = frozenset({"approval_records"})
+INSERT_ONLY = frozenset({"approval_records", "decisions", "decision_runs", "decision_uses"})
 
 
 def ddl(schema: str = SCHEMA) -> list[str]:

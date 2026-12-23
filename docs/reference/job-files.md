@@ -273,6 +273,19 @@ Including the nested definitions shared by the outcome and the snapshot index:
           "title": "Python",
           "type": "string"
         },
+        "source_sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Digest of the engine's source; null in manifests of older engines.",
+          "title": "Source Sha256"
+        },
         "version": {
           "title": "Version",
           "type": "string"

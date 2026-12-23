@@ -409,7 +409,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             return comparison_command(args)
         if args.command in ("outputs", "compare", "trace", "report", "approvals"):
             return operator_command(args)
-        if args.command in ("contributions", "movement", "shock-scope", "convergence"):
+        if args.command in (
+            "contributions",
+            "movement",
+            "shock-scope",
+            "convergence",
+            "experience",
+        ):
             return analysis_command(args)
         if args.command == "demo":
             print(

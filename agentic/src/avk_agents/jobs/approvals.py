@@ -2,9 +2,9 @@
 
 An approval is bound to one job spec hash, one requester, the approver's role and an expiry:
 
-    token = base64url(payload) "." hex(HMAC-SHA256(key, "spec_sha256|user_id|role|expiry"))
+    token = base64url(payload) "." hex(HMAC-SHA256(key, domain + payload))
 
-where `payload` is the canonical JSON of those four fields. The key is 32 random bytes in
+The canonical JSON payload also binds the compute decision id. The key is 32 random bytes in
 `Settings.keys/approval-signing.key`, created once per workspace, or, when
 `AVK_AGENTS_SIGNING_KEY_FILE` names a mounted secret, that file's key, shared by every service
 replica so a token signed on one verifies on another (WP21; required with
@@ -61,12 +61,12 @@ def read_key_file(path: Path) -> bytes:
     """A shared key file: 32 raw bytes, or the same as 64 hex digits or base64 text.
 
     Surrounding whitespace (a trailing newline from `openssl rand -hex 32 > key`, a secret
-    store's template) is ignored. Errors name the file, never its content.
+    store's template) is ignored.
     """
     try:
         data = path.read_bytes()
     except OSError as error:
-        raise ApprovalError(f"the approval signing key file {path} cannot be read") from error
+        raise ApprovalError("the approval signing key file cannot be read") from error
     if len(data) == KEY_SIZE:
         return data
     text = data.strip()
@@ -79,9 +79,7 @@ def read_key_file(path: Path) -> bytes:
     except (ValueError, binascii.Error, UnicodeDecodeError):
         key = b""
     if len(key) != KEY_SIZE:
-        raise ApprovalError(
-            f"the approval signing key file {path} does not hold a {KEY_SIZE}-byte key"
-        )
+        raise ApprovalError(f"the approval signing key file does not hold a {KEY_SIZE}-byte key")
     return key
 
 
@@ -128,8 +126,8 @@ def signing_key(settings: Settings) -> bytes:
     return key
 
 
-def _message(spec_sha256: str, user_id: str, role: str, expiry: int) -> bytes:
-    return f"{spec_sha256}|{user_id}|{role}|{expiry}".encode()
+def _mac(settings: Settings, payload: bytes) -> str:
+    return hmac.digest(signing_key(settings), b"avk-compute-token-v2\x00" + payload, "sha256").hex()
 
 
 def _b64(data: bytes) -> str:
@@ -146,17 +144,28 @@ class TokenClaims:
     user_id: str
     role: str
     expiry: datetime
+    decision_id: str | None
 
 
 def sign(
-    settings: Settings, *, spec_sha256: str, user_id: str, role: Role, expires_at: datetime
+    settings: Settings,
+    *,
+    spec_sha256: str,
+    user_id: str,
+    role: Role,
+    expires_at: datetime,
+    decision_id: str | None = None,
 ) -> str:
-    expiry = int(expires_at.timestamp())
-    payload = {"exp": expiry, "role": role, "spec": spec_sha256, "user": user_id}
-    mac = hmac.new(
-        signing_key(settings), _message(spec_sha256, user_id, role, expiry), "sha256"
-    ).hexdigest()
-    return f"{_b64(canonical_json(payload))}.{mac}"
+    payload = canonical_json(
+        {
+            "exp": expires_at.timestamp(),
+            "role": role,
+            "spec": spec_sha256,
+            "user": user_id,
+            "decision_id": decision_id,
+        }
+    )
+    return f"{_b64(payload)}.{_mac(settings, payload)}"
 
 
 def verify(
@@ -172,35 +181,58 @@ def verify(
     not expired. `required == "none"` needs no token."""
     if required == "none":
         return True, "no approval required"
+    claims, reason = verified_claims(
+        settings,
+        token,
+        spec_sha256=spec_sha256,
+        user_id=user_id,
+        required=required,
+        now=now or datetime.now(UTC),
+    )
+    return claims is not None, reason
+
+
+def verified_claims(
+    settings: Settings,
+    token: str | None,
+    *,
+    spec_sha256: str,
+    user_id: str,
+    required: Requirement,
+    now: datetime,
+) -> tuple[TokenClaims | None, str]:
+    """Authenticate the entire payload before returning any claim."""
     if not token:
-        return False, "approval token missing"
+        return None, "approval token missing"
     head, _, mac = token.partition(".")
     try:
-        payload = json.loads(_unb64(head))
+        body = _unb64(head)
+        payload = json.loads(body)
+    except (ValueError, binascii.Error):
+        return None, "approval token malformed"
+    if not hmac.compare_digest(_mac(settings, body).encode(), mac.encode("ascii", "replace")):
+        return None, "approval token signature invalid"
+    try:
         claims = TokenClaims(
             spec_sha256=str(payload["spec"]),
             user_id=str(payload["user"]),
             role=str(payload["role"]),
-            expiry=datetime.fromtimestamp(int(payload["exp"]), UTC),
+            expiry=datetime.fromtimestamp(float(payload["exp"]), UTC),
+            decision_id=payload["decision_id"],
         )
-    except (ValueError, KeyError, TypeError, binascii.Error, OverflowError):
-        return False, "approval token malformed"
-    expected = hmac.new(
-        signing_key(settings),
-        _message(claims.spec_sha256, claims.user_id, claims.role, int(claims.expiry.timestamp())),
-        "sha256",
-    ).hexdigest()
-    if not hmac.compare_digest(expected.encode("ascii"), mac.encode("ascii", "replace")):
-        return False, "approval token signature invalid"
-    if not hmac.compare_digest(claims.spec_sha256, spec_sha256):
-        return False, "approval token is for another spec"
+        if claims.decision_id is not None and not isinstance(claims.decision_id, str):
+            return None, "approval token malformed"
+    except (ValueError, KeyError, TypeError, OSError, OverflowError):
+        return None, "approval token malformed"
+    if not hmac.compare_digest(claims.spec_sha256.encode(), spec_sha256.encode()):
+        return None, "approval token is for another spec"
     if not hmac.compare_digest(claims.user_id.encode(), user_id.encode()):
-        return False, "approval token is for another user"
+        return None, "approval token is for another user"
     if ROLE_RANK.get(claims.role, -1) < ROLE_RANK[required]:
-        return False, f"approval needs role {required}, token carries {claims.role}"
-    if (now or datetime.now(UTC)) >= claims.expiry:
-        return False, "approval token expired"
-    return True, "approved"
+        return None, f"approval needs role {required}, token carries {claims.role}"
+    if now >= claims.expiry:
+        return None, "approval token expired"
+    return claims, "approved"
 
 
 def may_approve(approver_role: str, required: Requirement) -> bool:

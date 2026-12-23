@@ -1,6 +1,7 @@
 """The product check passes a sound product and names each kind of fault that is put into one."""
 
 import json
+import math
 import re
 import shutil
 from dataclasses import replace
@@ -15,6 +16,10 @@ from avk.analysis import projection
 from avk.conformance import Figure, check_product, load_figures
 from avk.conformance.checks import BATCHES, DEFINED, FIGURES, ORDER
 from avk.demo.generate import generate
+from avk.model.lang import override
+from avk.products.registry import ProductRegistry
+from avk.products.term.factory import TermFactory
+from avk.products.term.formulas import Term
 from avk.runtime.errors import ConfigError, InputError
 
 GUIDE = Path(__file__).parents[2] / "docs" / "developer" / "checking-a-product.md"
@@ -137,6 +142,67 @@ def test_an_undefined_value_that_a_formula_uses_is_a_failure(tmp_path, monkeypat
     assert "decrements_" not in detail
     # Undefined values agree with themselves: they are not also reported as a changed result.
     assert outcomes(found)["high", BATCHES] == outcomes(found)["high", ORDER] == "passed"
+
+
+def test_every_product_of_a_run_is_checked_in_every_case(tmp_path):
+    file = generate(tmp_path / "term", "TERM", 8, 209)
+    config = json.loads(file.read_text()) | {"Cases": CASES}
+    rider = json.loads(generate(tmp_path / "rider", "ACCIDENTAL_DEATH_RIDER", 8, 209).read_text())
+    table = "policies_accidental_death"
+    config["Products_to_run"].append("ACCIDENTAL_DEATH_RIDER")
+    config["Inputs"]["Replace"][table] = rider["Inputs"]["Replace"][table]
+    file.write_text(json.dumps(config))
+    found = check_product(file)
+    assert found.ok
+    assert {(item.product, item.case) for item in found.findings if item.check == DEFINED} == {
+        (product, case)
+        for product in ("TERM", "ACCIDENTAL_DEATH_RIDER")
+        for case in ("Base", "lapse up")
+    }
+
+
+def _replaced(monkeypatch, definition) -> None:
+    factory = type("Company", (TermFactory,), {"definition_class": definition})
+    registry = ProductRegistry()
+    registry.register(factory())
+    monkeypatch.setattr(ProductRegistry, "default", lambda: registry)
+
+
+def test_a_policy_figure_is_the_value_written_for_the_policy(tmp_path, monkeypatch):
+    """Not the quotient of its amounts, which a fault in the column would not change."""
+
+    class Broken(Term):
+        @override
+        def net_reserve_pp(self, t):
+            return 777.0
+
+    _replaced(monkeypatch, Broken)
+    file = generate(tmp_path / "book", "TERM", 3, 209)
+    for value, ok in ((777.0, True), (0.0, False)):
+        found = check_product(file, figures=[figure(RATIO, 0, value, policy="DEMO0")])
+        assert found.ok is ok, found.report()
+
+
+def test_a_total_beyond_the_largest_number_is_a_failure(tmp_path, monkeypatch):
+    class Huge(Term):
+        @override
+        def commissions(self, t):
+            return 1e308
+
+    _replaced(monkeypatch, Huge)
+    found = check_product(generate(tmp_path / "book", "TERM", 1, 209))
+    assert "totals are not a number" not in found.report()
+    found = check_product(generate(tmp_path / "books", "TERM", 2, 209))
+    assert outcomes(found)["Base", DEFINED] == "failed"
+    assert "totals are not a number: cashflows_commissions" in found.report()
+
+
+@pytest.mark.parametrize(
+    "change", [{"step": -1}, {"tolerance": math.inf}, {"tolerance": -1.0}, {"value": math.nan}]
+)
+def test_a_figure_made_in_python_follows_the_same_rules(change):
+    with pytest.raises(InputError, match="row 2"):
+        replace(figure(AMOUNT, DUE, 1.0), **change)
 
 
 @pytest.mark.parametrize("product", ["UNIT_LINKED", "NONPAR_SAVINGS", "DISABILITY_RIDER"])

@@ -427,7 +427,13 @@ class Claimable:
 
 class Job(Claimable):
     def __init__(self, store: Path, job_id: str) -> None:
-        if not job_id or any(c in job_id for c in "/\\:") or job_id.startswith("."):
+        # Windows drops a dot or space at the end of a name, so two IDs would share a folder.
+        if (
+            not job_id
+            or any(c in job_id for c in "/\\:")
+            or job_id.startswith(".")
+            or job_id.endswith((".", " "))
+        ):
             raise JobError(f"Not a job ID: {job_id!r}")
         self.store = store
         self.id = job_id
@@ -441,7 +447,7 @@ class Job(Claimable):
 
     def file(self) -> JobFile:
         record = read(self.file_path, JobFile)
-        if record is None:
+        if record is None or record.job_id.casefold() != self.id.casefold():
             raise JobError(f"Job {self.id} does not exist in this store")
         return record
 

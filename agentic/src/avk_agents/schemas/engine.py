@@ -287,6 +287,9 @@ class ArtefactRef(Frozen):
     parameters: dict[str, Any]  # canonical JSON of the transform's arguments
     approval: Literal["pending", "approved"] = "pending"
     approved_by: str | None = None  # user who approved the digest (G-5)
+    # What was decided about the digest. A later revocation is only in the decision book.
+    basis_approved: bool = False
+    decision_ids: tuple[str, ...] = ()
 
 
 class StepRun(Frozen):

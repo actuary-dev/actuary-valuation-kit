@@ -83,6 +83,7 @@ class Changes:
     inputs: tuple[str, ...]
     formulas: tuple[str, ...]
     engine: tuple[str, str] | None
+    source: bool | None  # the engine's source differs; None where a manifest does not record it
 
 
 @dataclass(frozen=True)
@@ -194,6 +195,7 @@ def _changes(before: Manifest, after: Manifest) -> Changes:
         return tuple(sorted(name for name in {*old, *new} if old.get(name) != new.get(name)))
 
     engines = before.engine.version, after.engine.version
+    sources = before.engine.source_sha256, after.engine.source_sha256
     return Changes(
         differing(
             {name: item.sha256 for name, item in before.inputs.items() if name != "run_file"},
@@ -204,6 +206,7 @@ def _changes(before: Manifest, after: Manifest) -> Changes:
             {code: item.kernel_identity for code, item in after.products.items()},
         ),
         engines if engines[0] != engines[1] else None,
+        sources[0] != sources[1] if None not in sources else None,
     )
 
 

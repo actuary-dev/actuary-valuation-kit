@@ -93,6 +93,10 @@ class ResumeRequest(Frozen):
     note: str | None = None
 
 
+class RevokeRequest(Frozen):
+    note: str | None = None
+
+
 class JobView(Frozen):
     job_id: str
     task_id: str | None

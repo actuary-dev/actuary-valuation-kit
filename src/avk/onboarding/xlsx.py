@@ -78,8 +78,9 @@ class SheetRows:
     sheets: tuple[str, ...]
     rows: list[tuple[str | None, ...]]
     number_formats: dict[int, tuple[str, ...]]
+    numeric_rows: dict[int, list[int]]
     errors: SheetIssue | None
-    uncalculated: SheetIssue | None
+    uncalculated: dict[int, SheetIssue]
     long_numbers: SheetIssue | None  # whole numbers past the 15 digits Excel can hold
 
 
@@ -153,10 +154,8 @@ def _rich_text(element: ET.Element) -> str:
 def _date_text(value: float, date1904: bool) -> str:
     day = math.floor(value)
     fraction = value - day
-    seconds = round(fraction * 86_400)
-    if seconds == 86_400:
-        day += 1
-        seconds = 0
+    # The serial's whole part still identifies the date when the time rounds up to midnight.
+    seconds = min(round(fraction * 86_400), 86_399)
     if not date1904 and day == 60:
         text = "1900-02-29"
     else:
@@ -194,6 +193,15 @@ def _column(reference: str) -> int:
     return column - 1
 
 
+def cell_reference(column: int, row: int) -> str:
+    letters = ""
+    while column >= 0:
+        column, remainder = divmod(column, 26)
+        letters = chr(ord("A") + remainder) + letters
+        column -= 1
+    return f"{letters}{row}"
+
+
 class _Workbook:
     def __init__(self, archive: ZipFile, name: str) -> None:
         self.archive = archive
@@ -204,6 +212,7 @@ class _Workbook:
             raise InputError(f"{name}: expected an Excel workbook. Check the file suffix.")
         self.sheets: dict[str, str] = {}
         self.date1904 = False
+        self.recalculate = False
         self.related: dict[str, str] = {}
         relationships: dict[str, tuple[str, str]] = {}
         for element in self.elements(_RELATIONSHIPS, "Relationship"):
@@ -218,9 +227,12 @@ class _Workbook:
                 relationships[element.attrib["Id"]] = (kind, part)
                 if kind != "worksheet":
                     self.related[kind] = part
-        for element in self.elements(_WORKBOOK, "workbookPr", "sheet"):
+        for element in self.elements(_WORKBOOK, "workbookPr", "calcPr", "sheet"):
             if _local(element.tag) == "workbookPr":
                 self.date1904 = element.get("date1904") in {"1", "true"}
+                continue
+            if _local(element.tag) == "calcPr":
+                self.recalculate = element.get("fullCalcOnLoad") in {"1", "true"}
                 continue
             if element.get("state") == "veryHidden":
                 continue
@@ -308,6 +320,7 @@ def _read_cell(
     value = cached.text if cached is not None else None
     if value is None:
         formula = _child(cell, "f")
+        # A cached text result can legitimately be an empty string.
         if formula is not None and (cached is None or kind != "str"):
             return None, None, "uncalculated"
         return None, None, None
@@ -366,9 +379,10 @@ def _read_sheet(book: _Workbook, sheet: str | None, header_row: int) -> SheetRow
     formats = book.formats()
     rows: list[tuple[str | None, ...]] = []
     number_formats: dict[int, set[str]] = {}
+    numeric_rows: dict[int, list[int]] = {}
+    uncalculated: dict[int, Counter[int]] = {}
     issues: dict[str, Counter[int]] = {
         "error": Counter(),
-        "uncalculated": Counter(),
         "long": Counter(),
     }
     for number, row in _sheet_rows(book, sheet):
@@ -379,6 +393,8 @@ def _read_sheet(book: _Workbook, sheet: str | None, header_row: int) -> SheetRow
             reference = cell.get("r")
             column = _column(reference) if reference else column + 1
             value, code, issue = _read_cell(cell, book, strings, formats)
+            if book.recalculate and _child(cell, "f") is not None:
+                issue = "uncalculated"
             if value is not None:
                 cells.extend([None] * (column + 1 - len(cells)))
                 cells[column] = value
@@ -386,7 +402,10 @@ def _read_sheet(book: _Workbook, sheet: str | None, header_row: int) -> SheetRow
             if number > header_row:
                 if code is not None:
                     number_formats.setdefault(column, set()).add(code)
-                if issue is not None:
+                    numeric_rows.setdefault(column, []).append(number - header_row)
+                if issue == "uncalculated":
+                    uncalculated.setdefault(column, Counter())[number] += 1
+                elif issue is not None:
                     issues[issue][number] += 1
         if meaningful:
             rows.extend([()] * (number - len(rows) - 1))
@@ -396,8 +415,12 @@ def _read_sheet(book: _Workbook, sheet: str | None, header_row: int) -> SheetRow
         sheets,
         rows,
         {column: tuple(sorted(codes)) for column, codes in number_formats.items()},
+        numeric_rows,
         _issue(issues["error"]),
-        _issue(issues["uncalculated"]),
+        {
+            i: SheetIssue(rows.total(), len(rows), next(iter(rows)))
+            for i, rows in uncalculated.items()
+        },
         _issue(issues["long"]),
     )
 

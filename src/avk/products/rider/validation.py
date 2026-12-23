@@ -13,11 +13,14 @@ from avk.inputs.validation import Issue, MaturityRule, Stage
 from avk.model.lang import Product
 from avk.products.authoring import PolicyChecks, ambiguous
 from avk.products.term.validation import (
+    CEDED_SHARE,
     GENDER_CODES,
     TermPolicyValidator,
     basis_margin,
+    ceded_share,
     lapse_issues,
     lapse_shocks,
+    parameter_issues,
     probability_issues,
     rows_by_key,
     schedule,
@@ -115,6 +118,14 @@ class RiderPolicyValidator(TermPolicyValidator):
 
 
 PROPORTION = "Qx Mortality Proportion"
+PARAMETERS = {
+    CEDED_SHARE: (ceded_share, "a share between 0 and 1"),
+    # At -1 or below, the present value of the waived premiums has no meaning.
+    "Int rate to calculate PV of WOP": (
+        lambda value: -1 < value < math.inf,
+        "an annual rate above -1 (-100%)",
+    ),
+}
 
 
 def decrement_domain(
@@ -128,7 +139,8 @@ def decrement_domain(
     claim_stock: bool,
 ) -> list[Issue]:
     """Final annual mortality, lapse and morbidity probabilities on every basis, after the
-    margins and shocks of one projection, must lie in [0, 1]; nothing is capped here.
+    margins and shocks of one projection, must lie in [0, 1]; nothing is capped here. The
+    parameters of the waiver and the cession are checked with them.
 
     Mortality: the formula caps it at 1, so only a negative proportion or a margin below -1
     leaves [0, 1]. Lapse: as for Term, from policy month 2. Morbidity: clip((rate + add) x
@@ -141,7 +153,7 @@ def decrement_domain(
     rider with a claim stock, are therefore checked in every projected month: the valuation
     instant, months before issue and months after the term included.
     """
-    issues: list[Issue] = []
+    issues = parameter_issues(code, contexts, PARAMETERS)
     shocks = lapse_shocks(parameters, months)
     for basis, context in contexts.items():
         issues.extend(_mortality(code, definition, basis, context))

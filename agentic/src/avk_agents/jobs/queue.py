@@ -28,6 +28,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
+from avk_agents.jobs.decisions import SCHEMA as DECISION_SCHEMA
+from avk_agents.jobs.decisions import DecisionUse, record_uses
 from avk_agents.schemas.engine import CostEstimate
 from avk_agents.schemas.plan import ApprovalRecord
 from avk_agents.schemas.provenance import sha256_hex
@@ -39,7 +41,8 @@ ACTIVE = ("queued", "awaiting_approval", "validating", "compiling", "projecting"
 RUNNING = ("validating", "compiling", "projecting", "ingesting")
 TERMINAL = ("completed", "failed", "cancelled", "timed_out")
 
-SCHEMA = """
+SCHEMA = (
+    """
 CREATE TABLE IF NOT EXISTS jobs (
     job_id TEXT PRIMARY KEY,
     kind TEXT NOT NULL,
@@ -95,6 +98,8 @@ CREATE TABLE IF NOT EXISTS approval_records (
     record_json TEXT NOT NULL
 );
 """
+    + DECISION_SCHEMA
+)
 
 
 @dataclass(frozen=True)
@@ -339,14 +344,33 @@ class JobQueue:
         assert job is not None
         return job, True
 
-    def release(self, job_id: str) -> bool:
+    def release(self, job_id: str, *, uses: Sequence[DecisionUse] = ()) -> bool:
         """awaiting_approval -> queued (a valid approval arrived); True if it moved."""
         with self._connect() as connection:
-            cursor = connection.execute(
-                "UPDATE jobs SET state = 'queued' WHERE job_id = ? AND state = 'awaiting_approval'",
-                [job_id],
+            connection.execute(self._BEGIN)
+            try:
+                cursor = connection.execute(
+                    "UPDATE jobs SET state = 'queued'"
+                    " WHERE job_id = ? AND state = 'awaiting_approval'",
+                    [job_id],
+                )
+                moved = cursor.rowcount == 1
+                if moved and uses:
+                    record_uses(connection, job_id, uses)
+                connection.execute("COMMIT")
+            except BaseException:
+                connection.execute("ROLLBACK")
+                raise
+        return moved
+
+    def reject(self, job_id: str, error: str) -> None:
+        """Reject a job only while it still awaits a decision."""
+        with self._connect() as connection:
+            connection.execute(
+                "UPDATE jobs SET state = 'cancelled', stage = 'rejected', error = ?,"
+                " finished_at = ? WHERE job_id = ? AND state = 'awaiting_approval'",
+                [error, time.time(), job_id],
             )
-        return cursor.rowcount == 1
 
     def claim_next(self) -> JobRow | None:
         """The oldest queued job, moved to `validating`; None when nothing is queued."""
@@ -517,6 +541,21 @@ class JobQueue:
             return None
         spec = rows[0]["spec_sha256"]
         return spec, tuple(dict.fromkeys(r["user_id"] for r in rows if r["spec_sha256"] == spec))
+
+    def request_for_spec(
+        self, spec_sha256: str, user_id: str, request_sha256: str | None = None
+    ) -> tuple[str, str] | None:
+        """The submit tool and digest of a request made by this requester for this job."""
+        sql = "SELECT tool, request_sha256 FROM requests WHERE spec_sha256 = ? AND user_id = ?"
+        params = [spec_sha256, user_id]
+        if request_sha256 is not None:
+            sql += " AND request_sha256 = ?"
+            params.append(request_sha256)
+        with self._connect() as connection:
+            row = connection.execute(
+                sql + " ORDER BY created_at DESC, request_sha256 LIMIT 1", params
+            ).fetchone()
+        return (row["tool"], row["request_sha256"]) if row is not None else None
 
     def record_approval(self, approval: StoredApproval) -> None:
         with self._connect() as connection:

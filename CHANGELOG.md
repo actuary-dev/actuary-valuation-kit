@@ -36,6 +36,36 @@
   reopened while the question is on its way. The reopened page shows it as being
   submitted, then clears it or offers it again if it was refused.
 
+- Agent layer: decisions leave signed receipts, and compute, basis and release are separate
+  permissions. A reviewer can withdraw a decision, and a job or an answer that relied on it
+  stops. Before upgrading, let the queue run empty: a queued job that needed an approval has
+  no receipt, so the worker cancels it.
+
+- A headline amount in Studio opens its source file, its formula, the columns it adds up
+  from and the largest policies, with a command that rebuilds them in Excel.
+  `api.trace_run` does the same for the output folder of any completed run.
+
+- `avk experience` compares actual with expected lapses or deaths of Term. It can write
+  a proposed table with a run file that tests it, and never changes the current basis.
+
+- Policy import from Excel reads number cells as stored when text cells use a decimal
+  comma, keeps the day of a time near midnight, and refuses mapped formulas without a
+  current value. Policy numbers that differ only in spaces keep their spelling in every
+  table of the book.
+
+- The job queue refuses a job ID that an earlier job used, or that ends in a dot or space.
+  A group at its own limit no longer holds up the other groups, and a report on a past
+  period shows the states and times as they were at its end.
+
+- Riders and credit life refuse a ceded share outside 0 to 1, and riders a waiver
+  discount rate of -100% or below. Such a run used to finish.
+
+- `avk snapshot` refuses a statement with text in dollar signs, timestamps finer than a
+  microsecond, and integers that a `number` column cannot hold exactly.
+
+- Job manifests record a digest of the engine's source. The drift report and the comparison
+  of two jobs say when the same engine version ran from different source.
+
 - `avk check-product` tests how a product behaves on a run file, for the base and each
   case, and compares it with figures calculated independently. It finds an undefined
   value that a formula uses, also when no total shows it.

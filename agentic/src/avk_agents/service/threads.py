@@ -7,7 +7,9 @@ graph in an asyncio task on the service's event loop:
   handed to the thread's live subscribers (the SSE stream), so a reconnecting client replays
   from its cursor and nothing is lost between the two;
 - an interrupt leaves the thread `awaiting_human` with its checkpoint; `resume` answers it
-  with `Command(resume=...)` after checking the decision and the decider's role;
+  with `Command(resume=...)` after checking the decision and the decider's role, and signs a
+  receipt for a decision about a release, which the graph checks again before it records the
+  answer;
 - the checkpointer (`AsyncSqliteSaver`) and a small SQLite table of thread summaries survive a
   restart: `start` resumes every thread that was `running` from its last checkpoint and seeds
   the event sequence from the ledger, so sequence numbers stay strictly increasing.
@@ -68,6 +70,7 @@ from avk_agents.agents.text import free_digits
 from avk_agents.governance.answer_record import figure_runs
 from avk_agents.governance.entitlement import reading_as
 from avk_agents.governance.ledger_postgres import PostgresLedger
+from avk_agents.schemas.decisions import DecisionScope, DecisionView
 from avk_agents.schemas.plan import AnswerRecord, ThreadStatus, Verdict
 from avk_agents.schemas.provenance import EvidenceItem
 from avk_agents.schemas.service import (
@@ -218,6 +221,7 @@ class ThreadManager:
         """Build the graph on the wiring's checkpointer and resume interrupted runs."""
         self._loop = asyncio.get_running_loop()
         await self.wiring.start()
+        self.runtime.decisions = self.wiring.decisions
         self.graph = build_graph(self.wiring.checkpointer)
         if not self.leases:
             for record in self.store.all():
@@ -730,12 +734,57 @@ class ThreadManager:
         user = principal.model_dump(mode="json")
         if is_hitl(found):
             return resume_for(found, request.decision, choice=request.value, note=request.note)
-        return {
+        value = {
             "decision": request.decision,
             "value": dict(request.value),
             "note": request.note,
             "user": user,
         }
+        if card["kind"] == "release_answer":
+            value["decision_id"] = self._sign_release(record, card, request, principal)
+        return value
+
+    def _sign_release(
+        self,
+        record: ThreadRecord,
+        card: Mapping[str, Any],
+        request: ResumeRequest,
+        principal: Principal,
+    ) -> str:
+        """Record who decided about exactly this audited draft; returns the receipt's id."""
+        payload = card["payload"]
+        digest = (payload.get("audit") or {}).get("render_sha256")
+        if digest is None:
+            raise ThreadError(409, "This card names no audited draft. Ask the question again.")
+        receipt = self.wiring.decisions.issue(
+            permission="release",
+            decision="release" if request.decision == "release" else "return_for_rework",
+            decided_by=principal.user_id,
+            role=principal.role,
+            requester=record.owner.user_id,
+            decided_at=_now(),
+            scope=DecisionScope(
+                thread_id=record.thread_id,
+                render_sha256=digest,
+                run_ids=tuple(payload.get("run_ids", ())),
+            ),
+            note=request.note,
+        )
+        self.wiring.decisions.record(receipt)
+        return receipt.decision_id
+
+    def release_decision(self, decision_id: str, principal: Principal) -> DecisionView | None:
+        """A release decision this person may read: a reviewer's, or one about their question."""
+        view = self.wiring.decisions.view(decision_id)
+        if view is None or view.receipt.permission != "release":
+            return None
+        if principal.role not in REVIEWER_ROLES and principal.user_id != view.receipt.requester:
+            return None
+        try:
+            self._record(view.receipt.scope.thread_id or "")
+        except ThreadError:
+            return None
+        return view
 
     def _launch(
         self, record: ThreadRecord, payload: Any, *, approver: Principal | None = None
@@ -936,7 +985,8 @@ class ThreadManager:
         if not await self.figures_allowed(record, state, role):
             ended = record.status in ("answered", "insufficient_evidence")
             reason = (
-                "Figures could not be verified. Select the runs again."
+                state.get("release_refused")
+                or "Figures could not be verified. Select the runs again."
                 if ended
                 else "Figures have not been released."
             )

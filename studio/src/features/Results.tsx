@@ -8,6 +8,7 @@ import { confirmed } from "@/components/confirm";
 import { DataGrid, initialGrid, type GridState } from "@/components/DataGrid";
 import { Bars, LineChart } from "@/components/LineChart";
 import { Button, Card, Chip, Dialog, Empty, Field, Input, Notice, Num, PageHeader, Segmented, Select, Spinner, Stat, StatusChip, Unread } from "@/components/ui";
+import { TraceButton } from "@/features/Trace";
 import { cn, columnFormat, fmtBytes, fmtCell, fmtCompact, fmtNumber, fmtPct, fmtSeconds, fmtTime, runTypeLabel } from "@/lib/format";
 import { caseLabel, columnLabel, outputLabel, productLabel, readable } from "@/lib/labels";
 import { commonPaths, projection, statisticLabel } from "@/lib/reporting";
@@ -295,9 +296,13 @@ function Overview({ detail }: { detail: RunDetail }) {
             )}
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-5">
               {Object.entries(base.values).map(([metric, value]) => (
-                <div key={metric} title={[outputs.get(metric)?.definition, metric].filter(Boolean).join("\n")}>
+                <TraceButton
+                  key={metric}
+                  title={[outputs.get(metric)?.definition, metric].filter(Boolean).join("\n")}
+                  target={{ run: detail.run.id, product, case: base.case, paths: base.scenarios, measure: metric, step: base.step }}
+                >
                   <Stat label={columnLabel(metric)} value={value !== null && Math.abs(value) >= 1e4 ? fmtCompact(value) : fmtCell(value)} sub={value !== null && Math.abs(value) >= 1e4 ? fmtCell(value) : undefined} />
-                </div>
+                </TraceButton>
               ))}
             </div>
           </Card>
