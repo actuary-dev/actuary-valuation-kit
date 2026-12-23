@@ -75,3 +75,6 @@ export const inCurrency = (units: string, currency?: string | null): string => c
 
 /** What a plain name shows on hover: the variable behind it, in capitals. */
 export const variableHint = (name: string): string => `Variable: ${name.toUpperCase()}`;
+
+/** A definition as prose: the code marks around its symbols are for the reference pages. */
+export const prose = (text?: string | null): string => (text ?? "").replaceAll("`", "");

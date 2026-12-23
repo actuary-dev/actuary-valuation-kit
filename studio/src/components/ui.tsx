@@ -319,13 +319,14 @@ export function Unread({ what, error, retry, busy, children }: { what: string; e
   );
 }
 
-export function Stat({ label, value, sub, tone }: { label: ReactNode; value: ReactNode; sub?: ReactNode; tone?: "pos" | "neg" }) {
+/** `hint` is what the whole tile says on hover; without one, the label and note show their full text. */
+export function Stat({ label, value, sub, tone, hint }: { label: ReactNode; value: ReactNode; sub?: ReactNode; tone?: "pos" | "neg"; hint?: string }) {
   return (
     <div className="relative min-w-0 overflow-hidden rounded-xl border border-border bg-surface px-4 py-3 shadow-[var(--shadow-1)]">
       <span className={cn("absolute inset-x-0 top-0 h-[3px]", tone === "pos" ? "bg-pos" : tone === "neg" ? "bg-neg" : "bg-accent/70")} />
-      <div className="type-caption line-clamp-2 text-text-2" title={typeof label === "string" ? label : undefined}>{label}</div>
+      <div className="type-caption line-clamp-2 text-text-2" title={hint ?? (typeof label === "string" ? label : undefined)}>{label}</div>
       <div className={cn("type-figure mt-1 truncate text-[24px] leading-8", tone === "pos" && "text-pos", tone === "neg" && "text-neg")}>{value}</div>
-      {sub && <div className="type-caption truncate font-normal text-text-3" title={typeof sub === "string" ? sub : undefined}>{sub}</div>}
+      {sub && <div className="type-caption truncate font-normal text-text-3" title={hint ?? (typeof sub === "string" ? sub : undefined)}>{sub}</div>}
     </div>
   );
 }

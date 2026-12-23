@@ -4,13 +4,27 @@
 import book from "../../../src/avk/outputs/labels.json";
 import { inside, readable } from "./columns";
 
-export { columnLabel, inCurrency, inside, readable, variableHint } from "./columns";
+export { columnLabel, inCurrency, inside, prose, readable, variableHint } from "./columns";
 
 const BASES: Record<string, string> = { reserving: "Reserving", be: "Best estimate", mc: "Market consistent" };
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** A basis code as a reader says it: `be` is Best estimate. */
 export const basisLabel = (basis: string) => BASES[basis.toLowerCase()] ?? sentence(basis.replace(/_/g, " "));
+
+/** The bases to choose from, each with its plain name. */
+export const BASIS_OPTIONS = Object.entries(BASES).sort(([a], [b]) => Number(b === "be") - Number(a === "be"));
+
+/** The engine's one-line summary of a product, whose text also stands in the run's record:
+ * `TERM: 200 policies; bases reserving, be` is Term: 200 policies; bases reserving, best estimate. */
+export function summaryText(line: string): string {
+  const found = /^([A-Z][A-Z0-9_]*): (.*)$/.exec(line);
+  if (!found || !(found[1] in PRODUCTS)) return line;
+  return `${productLabel(found[1])}: ${found[2].replace(/\bbases ([^;]+)/, (_, bases: string) => `bases ${bases.split(", ").map((b) => basisLabel(b).toLowerCase()).join(", ")}`)}`;
+}
+
+/** A formula component as a reader says it: `LivesAndExits` is Lives and exits. */
+export const componentLabel = (name: string) => readable(name.replace(/([a-z0-9])(?=[A-Z])/g, "$1_"));
 
 const PRODUCTS: Record<string, string> = book.products;
 

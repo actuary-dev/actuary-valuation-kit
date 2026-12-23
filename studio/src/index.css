@@ -323,6 +323,9 @@
   border-bottom: 1px solid var(--grid);
   white-space: nowrap;
 }
+.grid-table td.whitespace-normal {
+  white-space: normal;
+}
 .grid-table :is(th, td):first-child {
   padding-left: 16px;
 }

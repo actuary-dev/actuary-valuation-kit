@@ -218,7 +218,7 @@ export function Comparability({ a, b }: { a: string; b: string }) {
           {[...open, ...checks.filter((c) => c.status === "same")].map((c) => (
             <tr key={c.aspect}>
               <td className={cn("font-medium", pairTone[c.status])}>
-                {c.aspect}
+                {c.aspect.replace(/(?<= · )[A-Z][A-Z0-9_]*$/, productLabel)}
                 {c.effect === "review" && <Chip tone="warn" className="ml-2">review</Chip>}
                 {c.effect === "block" && <Chip tone="bad" className="ml-2">blocks</Chip>}
               </td>

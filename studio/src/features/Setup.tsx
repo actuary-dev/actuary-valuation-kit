@@ -124,7 +124,7 @@ function RunCard() {
             edited={s.isEdited("Currency")}
             value={s.value<string>("Currency") ?? ""}
             maxLength={3}
-            placeholder="Not stated"
+            placeholder="Not stated: reads as $"
             onChange={(e) => {
               const text = e.target.value.toUpperCase().replace(/[^A-Z]/g, "");
               s.setValue("Currency", text || undefined);
@@ -175,7 +175,7 @@ function ProductsCard() {
                 <span className="type-caption block font-normal text-text-2">
                   {[readable(p.family), modelLabel(p.measurement_model), p.bases.map(basisLabel).join(", ")].join(" · ")}
                 </span>
-                {!available && <span className="type-caption block font-normal text-text-2">Needs the table <span className="font-mono text-[11px]">{p.policy_table}</span></span>}
+                {!available && <span className="type-caption block font-normal text-text-2">Needs the table <span className="font-medium" title={variableHint(p.policy_table)}>{tableLabel(p.policy_table)}</span></span>}
               </span>
             </label>
           );

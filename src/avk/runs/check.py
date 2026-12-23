@@ -699,7 +699,9 @@ def _prepare_single(
 
     location = cfg.inputs.scenarios if cfg.inputs else None
     if location is None:
-        report.notes.append(f"Inputs.Scenarios absent: using {generators.DEFAULT}")
+        report.notes.append(
+            "No scenarios in the run file (Inputs.Scenarios): one path follows the interest curve"
+        )
     run_folder = cfg._path.parent if cfg._path else base_root
     generator = generators.generator_for(location, spec.scenario_variables, base=run_folder)
     report.scenarios = (

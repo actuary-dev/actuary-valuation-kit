@@ -6,7 +6,7 @@ import { submitScope, usable, useRunScope } from "@/api/scopes";
 import { confirmed } from "@/components/confirm";
 import { Button, Card, Chip, Empty, Field, Input, Notice, Num, NumberInput, PageHeader, radioKeys, Segmented, Select, Spinner, StatusChip, Toggle, Unread } from "@/components/ui";
 import { cn, columnFormat, download, fmtCell, fmtNumber, fmtPct, fmtTime } from "@/lib/format";
-import { columnLabel, productLabel, readable, variableHint } from "@/lib/labels";
+import { BASIS_OPTIONS, columnLabel, productLabel, readable, variableHint } from "@/lib/labels";
 import { active, statusOf, TONE_CLASS } from "@/lib/status";
 import { useConnection } from "@/store/connection";
 import { toSetup, useDraft, useSaved, useStudio } from "@/store/studio";
@@ -289,8 +289,8 @@ function LaunchChoices({ mode, setMode, basis, setBasis }: { mode: Mode; setMode
           ))}
         </div>
       </div>
-      <Field label="Basis" hint="For governed and research jobs: be, mc or reserving" className="max-w-xs">
-        <Input value={basis} onChange={(e) => setBasis(e.target.value)} disabled={mode === "plain"} />
+      <Field label="Basis" hint="For governed and research jobs" className="max-w-xs">
+        <Select value={basis} onChange={setBasis} options={BASIS_OPTIONS} disabled={mode === "plain"} />
       </Field>
     </div>
   );
@@ -585,7 +585,7 @@ function ApprovalsTab({ places }: { places: Places }) {
   const [name, setName] = useState("");
   const [by, setBy] = useState("");
   const [products, setProducts] = useState("TERM");
-  const [bases, setBases] = useState("be");
+  const [bases, setBases] = useState(["be"]);
   const [start, setStart] = useState("2025-01-01");
   const [supersedes, setSupersedes] = useState("");
   const [decision, setDecision] = useState("");
@@ -600,7 +600,7 @@ function ApprovalsTab({ places }: { places: Places }) {
         by,
         name: name || null,
         products: list(products),
-        bases: list(bases),
+        bases,
         effective_from: start,
         supersedes: supersedes || null,
       }),
@@ -637,12 +637,20 @@ function ApprovalsTab({ places }: { places: Places }) {
             <Field label="Approver">
               <Input value={by} onChange={(e) => setBy(e.target.value)} />
             </Field>
-            <Field label="Products" hint="Separated by commas">
+            <Field label="Products" hint="Product codes such as TERM or CREDIT_LIFE, separated by commas">
               <Input value={products} onChange={(e) => setProducts(e.target.value)} />
             </Field>
-            <Field label="Bases" hint="Separated by commas">
-              <Input value={bases} onChange={(e) => setBases(e.target.value)} />
-            </Field>
+            <fieldset>
+              <legend className="type-caption mb-1 text-text-2">Bases</legend>
+              <div className="flex min-h-9 flex-wrap items-center gap-x-4 gap-y-1">
+                {BASIS_OPTIONS.map(([code, name]) => (
+                  <label key={code} className="type-small flex cursor-pointer items-center gap-1.5">
+                    <input type="checkbox" checked={bases.includes(code)} onChange={() => setBases(bases.includes(code) ? bases.filter((b) => b !== code) : [...bases, code])} />
+                    {name}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
             <Field label="First valuation date">
               <Input type="date" value={start} onChange={(e) => setStart(e.target.value)} />
             </Field>
@@ -650,7 +658,7 @@ function ApprovalsTab({ places }: { places: Places }) {
               <Input value={supersedes} onChange={(e) => setSupersedes(e.target.value)} />
             </Field>
           </div>
-          <Button className="mt-3" variant="primary" icon={<ShieldCheck size={15} />} disabled={!target.trim() || !by.trim() || !start || !list(products).length || !list(bases).length} busy={approve.isPending} onClick={() => approve.mutate()}>
+          <Button className="mt-3" variant="primary" icon={<ShieldCheck size={15} />} disabled={!target.trim() || !by.trim() || !start || !list(products).length || !bases.length} busy={approve.isPending} onClick={() => approve.mutate()}>
             Approve
           </Button>
           {approve.error && <Notice tone="error" className="mt-3">{message(approve.error)}</Notice>}

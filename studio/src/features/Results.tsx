@@ -10,7 +10,7 @@ import { Bars, LineChart } from "@/components/LineChart";
 import { Button, Card, Chip, Dialog, Empty, Field, Input, Notice, Num, PageHeader, Segmented, Select, Spinner, Stat, StatusChip, Unread } from "@/components/ui";
 import { TraceButton } from "@/features/Trace";
 import { cn, columnFormat, fmtBytes, fmtCell, fmtCompact, fmtNumber, fmtPct, fmtSeconds, fmtTime, runTypeLabel } from "@/lib/format";
-import { caseLabel, columnLabel, outputLabel, productLabel, readable, variableHint } from "@/lib/labels";
+import { caseLabel, columnLabel, outputLabel, productLabel, prose, readable, summaryText, variableHint } from "@/lib/labels";
 import { commonPaths, projection, statisticLabel } from "@/lib/reporting";
 import { active, stageLabel } from "@/lib/status";
 import { navigate } from "@/shell/router";
@@ -282,7 +282,7 @@ function Overview({ detail }: { detail: RunDetail }) {
         <Notice>
           <div className="font-medium">Notes from the run</div>
           {detail.run.notes.map((n) => (
-            <div key={n}>{n}</div>
+            <div key={n}>{summaryText(n)}</div>
           ))}
         </Notice>
       )}
@@ -295,15 +295,18 @@ function Overview({ detail }: { detail: RunDetail }) {
               <p className="type-small mb-3 text-text-2">Per-policy amounts use eligible lives as the denominator.</p>
             )}
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-5">
-              {Object.entries(base.values).map(([metric, value]) => (
+              {Object.entries(base.values).map(([metric, value]) => {
+                const hint = [columnLabel(metric), prose(outputs.get(metric)?.definition), variableHint(metric)].filter(Boolean).join("\n");
+                return (
                 <TraceButton
                   key={metric}
-                  title={[outputs.get(metric)?.definition, variableHint(metric)].filter(Boolean).join("\n")}
+                  title={hint}
                   target={{ run: detail.run.id, product, case: base.case, paths: base.scenarios, measure: metric, step: base.step }}
                 >
-                  <Stat label={columnLabel(metric)} value={value !== null && Math.abs(value) >= 1e4 ? fmtCompact(value) : fmtCell(value)} sub={value !== null && Math.abs(value) >= 1e4 ? fmtCell(value) : undefined} />
+                  <Stat hint={hint} label={columnLabel(metric)} value={value !== null && Math.abs(value) >= 1e4 ? fmtCompact(value) : fmtCell(value)} sub={value !== null && Math.abs(value) >= 1e4 ? fmtCell(value) : undefined} />
                 </TraceButton>
-              ))}
+                );
+              })}
             </div>
           </Card>
         );
@@ -494,7 +497,7 @@ function Charts({ detail }: { detail: RunDetail }) {
           {numeric
             .filter((c) => !query || `${c} ${columnLabel(c)}`.toLowerCase().includes(query.trim().toLowerCase()))
             .map((c) => (
-              <label key={c} className="flex cursor-pointer items-start gap-2 rounded px-2 py-1.5 hover:bg-surface-2" title={[outputs.get(c)?.definition, variableHint(c)].filter(Boolean).join("\n")}>
+              <label key={c} className="flex cursor-pointer items-start gap-2 rounded px-2 py-1.5 hover:bg-surface-2" title={[prose(outputs.get(c)?.definition), variableHint(c)].filter(Boolean).join("\n")}>
                 <input type="checkbox" className="mt-0.5" checked={chosen.includes(c)} onChange={() => toggle(c)} />
                 <span className="type-small min-w-0">{columnLabel(c)}</span>
               </label>
@@ -537,7 +540,7 @@ function Tables({ detail }: { detail: RunDetail }) {
           onState={setGrid}
           loading={page.isFetching}
           height="calc(100vh - 340px)"
-          columnTitle={(c) => outputs.get(c)?.definition}
+          columnTitle={(c) => prose(outputs.get(c)?.definition)}
           toolbar={
             <a className="type-small inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1 hover:bg-surface-2" href={`/api/runs/${detail.run.id}/download?path=${encodeURIComponent(`output/${file.path}`)}`}>
               <Download size={13} aria-hidden="true" /> Download CSV
@@ -553,7 +556,9 @@ function Provenance({ detail }: { detail: RunDetail }) {
   const record = (detail.record ?? {}) as Record<string, unknown>;
   const inputs = Object.values((record.inputs as Record<string, { path: string; sha256: string }>) ?? {});
   const kernels = (record.kernel_identities as Record<string, string>) ?? {};
-  const timings = (record.timings as Record<string, number>) ?? {};
+  const timings = Object.entries((record.timings as Record<string, number>) ?? {});
+  const counts = timings.filter(([name]) => name.startsWith("count_"));
+  const stages = timings.filter(([name]) => !name.startsWith("count_"));
   const { run } = detail;
   const build = (record.build as Record<string, string>) ?? {};
   return (
@@ -567,7 +572,7 @@ function Provenance({ detail }: { detail: RunDetail }) {
             <dt className="text-text-2">Approved to run</dt>
             <dd>{run.approved.at ? `${run.approved.by || "No name given"}, ${fmtTime(run.approved.at)}` : "Started without a review"}</dd>
             <dt className="text-text-2">Currency</dt>
-            <dd>{run.currency ?? "Not stated"}</dd>
+            <dd>{run.currency ?? "Not stated: amounts read as $"}</dd>
             <dt className="text-text-2">Engine build</dt>
             <dd className="break-all">{build.build_id ?? "Not recorded"}</dd>
             {run.rerun_of && (
@@ -602,10 +607,17 @@ function Provenance({ detail }: { detail: RunDetail }) {
         </Card>
         <Card title="Timings" subtitle="Seconds">
           <dl className="type-small grid grid-cols-[1fr_auto] gap-y-1">
-            {Object.entries(timings).map(([k, v]) => (
+            {stages.map(([k, v]) => (
               <div key={k} className="contents">
                 <dt className="text-text-2" title={variableHint(k)}>{readable(k)}</dt>
                 <dd className="text-right tabular-nums">{v.toFixed(2)}</dd>
+              </div>
+            ))}
+            {counts.length > 0 && <dt className="type-caption col-span-2 mt-2 border-t border-border pt-2 text-text-2">Counts</dt>}
+            {counts.map(([k, v]) => (
+              <div key={k} className="contents">
+                <dt className="text-text-2" title={variableHint(k)}>{readable(k.slice(6))}</dt>
+                <dd className="text-right tabular-nums">{v.toLocaleString("en-GB")}</dd>
               </div>
             ))}
           </dl>

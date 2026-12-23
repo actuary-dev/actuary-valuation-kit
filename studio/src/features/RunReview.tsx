@@ -5,7 +5,7 @@ import { create } from "zustand";
 import { approveScope, freezeScope, runScope, scopeKey, scopeStatus, short, usable, useRunScope, type RunScope, type ScopeBody } from "@/api/scopes";
 import { Button, Dialog, Field, Input, Notice, Num, StatusChip } from "@/components/ui";
 import { cn, fmtNumber, fmtSeconds, fmtTime, runTypeLabel } from "@/lib/format";
-import { basisLabel, productLabel } from "@/lib/labels";
+import { basisLabel, productLabel, summaryText } from "@/lib/labels";
 import { stageLabel } from "@/lib/status";
 import { navigate } from "@/shell/router";
 import { useConnection } from "@/store/connection";
@@ -230,7 +230,7 @@ function Review() {
           <section>
             <h3 className="type-subhead mb-1">Checks</h3>
             <ul className="type-small list-disc pl-5 text-text-2">
-              {[...scope.summaries, ...scope.notes].map((line) => <li key={line}>{line}</li>)}
+              {[...scope.summaries, ...scope.notes].map((line) => <li key={line}>{summaryText(line)}</li>)}
             </ul>
           </section>
           {scope.work && (

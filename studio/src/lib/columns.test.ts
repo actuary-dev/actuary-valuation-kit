@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { columnLabel, inCurrency, readable, variableHint } from "./columns";
+import { columnLabel, inCurrency, readable, prose, variableHint } from "./columns";
 
 const cases = JSON.parse(readFileSync("../tests/outputs/label_cases.json", "utf8")) as Record<"columns" | "words", Record<string, string>>;
 
@@ -24,5 +24,10 @@ describe("units", () => {
     expect(inCurrency("$ a year")).toBe("$ a year");
     expect(inCurrency("$ a year", "INR")).toBe("INR a year");
     expect(inCurrency("lives", "INR")).toBe("lives");
+  });
+
+  it("shows a definition without the marks around its symbols", () =>{
+    expect(prose("at the end of month `t`")).toBe("at the end of month t");
+    expect(prose(undefined)).toBe("");
   });
 });

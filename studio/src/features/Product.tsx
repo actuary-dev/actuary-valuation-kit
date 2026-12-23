@@ -6,7 +6,7 @@ import { PivotEditor } from "@/components/PivotEditor";
 import { Card, Chip, Empty, Input, NumberInput, Notice, PageHeader, Segmented, Spinner, Unread } from "@/components/ui";
 import { useRunSetup } from "@/hooks/useRunSetup";
 import { cn, exact, fmtNumber } from "@/lib/format";
-import { basisLabel, columnLabel, productLabel, readable, tableLabel, variableHint } from "@/lib/labels";
+import { basisLabel, columnLabel, componentLabel, productLabel, prose, readable, tableLabel, variableHint } from "@/lib/labels";
 import { NeedRunFile } from "@/shell/Shell";
 
 const GROUPS: [string, RegExp][] = [
@@ -233,9 +233,9 @@ function FeatureTable({ name, fields }: { name: string; fields: ProductInfo["tab
 
 function Outputs({ product }: { product: ProductInfo }) {
   const [query, setQuery] = useState("");
-  const shown = product.outputs.filter((o) => !query || `${o.name} ${columnLabel(o.name)} ${o.definition} ${o.component}`.toLowerCase().includes(query.trim().toLowerCase()));
+  const shown = product.outputs.filter((o) => !query || `${o.name} ${columnLabel(o.name)} ${o.definition} ${componentLabel(o.component)} ${o.source}`.toLowerCase().includes(query.trim().toLowerCase()));
   return (
-    <Card title="Output dictionary" subtitle="What each output column is, and the formula it comes from" padded={false}>
+    <Card title="Output dictionary" subtitle="What each output column is. Hover for its variable and where its formula is written." padded={false}>
       <div className="border-b border-border px-3 py-2">
         <div className="relative w-72">
           <Search size={14} className="absolute top-[9px] left-2.5 text-text-3" aria-hidden="true" />
@@ -249,7 +249,6 @@ function Outputs({ product }: { product: ProductInfo }) {
               <th>Output</th>
               <th>Definition</th>
               <th>Component</th>
-              <th>Formula</th>
             </tr>
           </thead>
           <tbody>
@@ -258,12 +257,8 @@ function Outputs({ product }: { product: ProductInfo }) {
                 <td className="align-top">
                   <span className="font-medium" title={variableHint(o.name)}>{columnLabel(o.name)}</span>
                 </td>
-                <td className="max-w-[34rem] min-w-64 align-top whitespace-normal text-text-2">{o.definition || "Not documented"}</td>
-                <td className="align-top">{readable(o.component)}</td>
-                <td className="align-top">
-                  <span className="block font-mono text-[12px]">{o.source}</span>
-                  <span className="identifier block" title={o.location}>{o.location.split(/[\\/]/).slice(-2).join("/")}</span>
-                </td>
+                <td className="max-w-[34rem] min-w-64 align-top whitespace-normal text-text-2">{prose(o.definition) || "Not documented"}</td>
+                <td className="align-top" title={`${variableHint(o.source)}\nFormula in ${o.location}`}>{componentLabel(o.component)}</td>
               </tr>
             ))}
           </tbody>

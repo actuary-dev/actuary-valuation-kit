@@ -106,7 +106,7 @@ one premium set to zero.
     {
       "code": "note",
       "severity": "info",
-      "message": "Inputs.Scenarios absent: using DeterministicCurveESG",
+      "message": "No scenarios in the run file (Inputs.Scenarios): one path follows the interest curve",
       "product": null,
       "case": null,
       "table": null,
