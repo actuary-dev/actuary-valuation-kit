@@ -26,7 +26,8 @@ from typing import Any, cast
 import llvmlite.binding as llvm  # type: ignore[import-untyped]
 import numpy as np
 import numpy.typing as npt
-from numba import get_num_threads
+from numba import _helperlib, get_num_threads
+from numba.core.intrinsics import INTR_MATH
 
 from avk.model.emit import lanes as lanes_module
 from avk.model.emit.common import BLOCK, Layout
@@ -84,6 +85,10 @@ class Loaded:
     """Machine code in this process, kept alive with its entry point."""
 
     def __init__(self, code: bytes) -> None:
+        # The scalar kernel's own `pow`, `exp` and `log`. Left to itself, LLVM takes the first
+        # one it finds in the process, and C libraries differ in the last bit.
+        for name in INTR_MATH:
+            llvm.add_symbol(name, _helperlib.c_helpers[name])  # type: ignore[attr-defined]
         self._engine = llvm.create_mcjit_compiler(llvm.parse_assembly(""), _machine())
         self._engine.add_object_file(llvm.ObjectFileRef.from_data(code))
         self._engine.finalize_object()
