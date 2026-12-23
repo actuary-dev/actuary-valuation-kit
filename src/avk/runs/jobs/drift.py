@@ -8,6 +8,7 @@ the limits file says.
 
 import hashlib
 import math
+import re
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -249,7 +250,11 @@ def schedule_drift(
     """Compare each published month with the one before it, and the last with the first.
 
     Months without a verified publication are named and left out of the comparison: the next
-    month is compared with the last one before the gap."""
+    month is compared with the last one before the gap. A month of the range the user gives
+    that was never recorded is named too; without a range, the recorded months decide it."""
+    for bound in (first, last):
+        if bound is not None and not re.fullmatch(r"[0-9]{4}-(0[1-9]|1[012])", bound):
+            raise JobError(f"{bound} is not a month. Write it as YYYY-MM, for example 2026-01.")
     spec = read_schedule(Path(schedule).resolve())
     wanted = load_limits(limits)
     root = store_folder(store)
@@ -262,7 +267,7 @@ def schedule_drift(
         _month(root, folders[period], wanted)
         if period in folders
         else Month(period, problem="not published")
-        for period in _span(periods)
+        for period in _span(first or periods[0], last or periods[-1])
     ]
     found = [item for item in read if isinstance(item, _Published)]
     months = tuple(item.month if isinstance(item, _Published) else item for item in read)
@@ -287,11 +292,11 @@ def schedule_drift(
     return Drift(spec.name, months, changes, tuple(movements))
 
 
-def _span(periods: list[str]) -> list[str]:
+def _span(first: str, last: str) -> list[str]:
     """Every calendar month from the first to the last."""
-    year, month = map(int, periods[0].split("-"))
+    year, month = map(int, first.split("-"))
     months = []
-    while (period := f"{year:04d}-{month:02d}") <= periods[-1]:
+    while (period := f"{year:04d}-{month:02d}") <= last:
         months.append(period)
         year, month = (year, month + 1) if month < 12 else (year + 1, 1)
     return months
