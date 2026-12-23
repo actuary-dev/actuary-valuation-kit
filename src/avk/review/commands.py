@@ -31,6 +31,9 @@ def add_pack_arguments(commands: "argparse._SubParsersAction[argparse.ArgumentPa
     write.add_argument(
         "--import", dest="record", type=Path, help="import.json of the policy import"
     )
+    write.add_argument(
+        "--product-check", type=Path, metavar="FILE", help="JSON file of avk check-product"
+    )
     write.add_argument("--title", default="")
     write.add_argument("--prepared-by", default="", help="Shown as stated; not a sign-off")
     write.add_argument("--include-basis", action="store_true", help="Add the assumption tables")
@@ -75,6 +78,7 @@ def _write(args: argparse.Namespace) -> int:
         args.out,
         other=args.reference,
         import_record=args.record,
+        product_check=args.product_check,
         title=args.title,
         prepared_by=args.prepared_by,
         include_basis=args.include_basis,

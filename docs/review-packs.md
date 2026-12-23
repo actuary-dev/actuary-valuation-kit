@@ -19,6 +19,7 @@ avk pack write book/output/valuation --out packs/december --zip \
 | --- | --- |
 | `--reference RUN` | Show differences, changed inputs and the movement by policy |
 | `--import FILE` | Add the reconciliation from the source system's file ([policy import](inputs/importing-policies.md)) |
+| `--product-check FILE` | Add how the formulas behaved when checked: see [below](#the-product-check) |
 | `--include-basis` | Add the assumption tables the run read |
 | `--zip` | Also write one zip file to send |
 
@@ -56,6 +57,25 @@ Open `report.html`. It needs no internet connection and prints cleanly. Read it 
 Counts must be equal. Projected values may differ by 1e-6 of their size plus 1e-5, and sums of
 imported amounts by 1e-9 of their size plus 1e-5. A control that cannot be checked any more, for
 example because the policy file was moved, says "not available". It never counts as a tie.
+
+## The product check
+
+`avk check-product` tests the formulas themselves: undefined values, batches and threads, the order of
+the policies, and figures you calculated independently. Make it from the run file of the run, then add it:
+
+```sh
+avk check-product book/valuation.json --json --out check.json
+avk pack write book/output/valuation --out packs/december --product-check check.json
+```
+
+| The product check | The pack |
+| --- | --- |
+| Used other formulas than the run | Is not written, because the check says nothing about this run |
+| Has a failed check | Shows a blocker. The detail stays in your file, because it can name policies |
+| Used other inputs or settings, or leaves out a product | Shows a point to review |
+| Compared no independent figures | Says so, for information |
+
+The report also says how many policies were checked one by one.
 
 ## The movement between two runs
 

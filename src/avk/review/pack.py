@@ -38,6 +38,7 @@ from avk.review.finished import (
     file_name,
 )
 from avk.review.ifrs17 import HEADER, SECTION, ifrs17_section
+from avk.review.product_check import product_check_findings, read_product_check, shown
 from avk.review.rebuild import INPUTS, RUN_FILE, input_file, portable_settings
 from avk.review.report import NO_APPROVAL, render
 from avk.runs.pairing import pair_checks
@@ -287,6 +288,7 @@ def _build(
     run: FinishedRun,
     other: FinishedRun | None,
     record: Mapping[str, Any] | None,
+    checked: Mapping[str, Any] | None,
     title: str,
     prepared_by: str,
     include_basis: bool,
@@ -311,6 +313,10 @@ def _build(
         findings += measured.findings
     if record is not None:
         findings += import_findings(record)
+    if checked is not None:
+        findings += product_check_findings(run, checked)
+        checked = contents.clean(shown(checked))
+        contents.json("product-check.json", "how the formulas behaved when checked", checked)
     if currency is None and other is None:  # a pair has its own currency check
         findings.append(currency_finding())
     changes: list[Difference] = []
@@ -419,6 +425,7 @@ def _build(
                 inputs=inputs,
                 decisions=[Decision(**contents.clean(asdict(d))) for d in decisions],
                 import_record=record,
+                product_check=checked,
                 currency=currency,
                 measured=measured,
             )
@@ -472,6 +479,7 @@ def write_review_pack(
     *,
     other: str | Path | None = None,
     import_record: str | Path | None = None,
+    product_check: str | Path | None = None,
     title: str = "",
     prepared_by: str = "",
     include_basis: bool = False,
@@ -479,9 +487,10 @@ def write_review_pack(
 ) -> ReviewPack:
     """Write a self-contained pack for `run`, read against the reference run `other` if given.
 
-    `import_record` adds the reconciliation from the source system's file. `include_basis`
-    adds the assumption tables. `archive` also writes `<out>.zip`. The pack appears only when
-    complete; the run folders are not changed. Every decision in it is open.
+    `import_record` adds the reconciliation from the source system's file. `product_check` adds
+    the result of `avk check-product --json` for the run file of `run`. `include_basis` adds the
+    assumption tables. `archive` also writes `<out>.zip`. The pack appears only when complete;
+    the run folders are not changed. Every decision in it is open.
     """
     out = Path(out).resolve()
     target = out.with_name(out.name + ".zip")
@@ -497,18 +506,19 @@ def write_review_pack(
         if source is not None and out.is_relative_to(source.folder):
             raise InputError("Write the pack outside the output folder of the run.")
     record = None if import_record is None else read_import_record(import_record)
+    checked = None if product_check is None else read_product_check(product_check)
     out.parent.mkdir(parents=True, exist_ok=True)
     partial = Path(mkdtemp(prefix=".avk-pack-", dir=out.parent))
     zipped = partial.with_name(partial.name + ".zip")
     try:
         digest, findings, controls, decisions = _build(
-            partial, new, reference, record, title, prepared_by, include_basis
+            partial, new, reference, record, checked, title, prepared_by, include_basis
         )
         if archive:
             _zip(partial, zipped)
-        checked = verify_review_pack(partial)
-        if not checked.ok:
-            raise OutputError("The pack could not be read back as written: " + checked.problems[0])
+        verified = verify_review_pack(partial)
+        if not verified.ok:
+            raise OutputError("The pack could not be read back as written: " + verified.problems[0])
         if out.exists():
             out.rmdir()
         replace_file(partial, out)

@@ -22,6 +22,7 @@ from avk.model.data import ModelPoints
 from avk.model.executor import OutputRequest
 from avk.modeldiff.model import describe
 from avk.runs.config import RunConfig
+from avk.runs.scope import resolve_scope
 from avk.runtime.errors import ConfigError, InputError
 
 SCHEMA = "avk.conformance/1"
@@ -51,8 +52,12 @@ class Finding:
 
 @dataclass(frozen=True)
 class Conformance:
-    """All findings, with the kernel each product was checked with."""
+    """All findings, with the kernel each product was checked with.
 
+    `scope` identifies the inputs, settings and engine, as `scope_digest` does in a run record.
+    """
+
+    scope: str
     kernels: dict[str, str]
     policies: dict[str, tuple[int, int]]  # checked policy by policy, and in the book
     findings: tuple[Finding, ...]
@@ -74,6 +79,7 @@ class Conformance:
             "schema": SCHEMA,
             "ok": self.ok,
             "compared_with_figures": self.compared,
+            "scope": self.scope,
             "products": [
                 {"product": code, "kernel": kernel, "policies": done, "policies_in_book": book}
                 for code, kernel in self.kernels.items()
@@ -117,6 +123,7 @@ def check_product(
         raise ConfigError(f"{PURPOSE} needs at least one policy")
     given = load_figures(figures) if isinstance(figures, str | Path) else tuple(figures or ())
     products = every_case(config, root=root, purpose=PURPOSE)
+    scope = resolve_scope(config, root=root).digest
     base = {code: sides[0] for code, sides in products.items()}
     wanted = _assign(given, [side for sides in products.values() for side in sides])
     findings: list[Finding] = []
@@ -130,6 +137,7 @@ def check_product(
             told = "No independent figures were given for this product."
             findings.append(Finding(code, sides[0].case, FIGURES, NOT_CHECKED, told))
     return Conformance(
+        scope,
         {code: side.kernel.identity for code, side in base.items()},
         {code: (min(policies, side.policies), side.policies) for code, side in base.items()},
         tuple(findings),

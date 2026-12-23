@@ -267,6 +267,26 @@ def _import(record: Mapping[str, Any]) -> str:
     )
 
 
+def _product_check(record: Mapping[str, Any]) -> str:
+    return (
+        "<h3>How the formulas behaved when checked</h3>"
+        + _facts(
+            (
+                f"{item['product']}, policies checked one by one",
+                f"{number(item['policies'])} of {number(item['policies_in_book'])}",
+            )
+            for item in record["products"]
+        )
+        + table(
+            ("Product", "Case", "Check", "Result", "Detail"),
+            [
+                (item["product"], item["case"], item["check"], item["outcome"], item["detail"])
+                for item in record["findings"]
+            ],
+        )
+    )
+
+
 _SHOWN_GROUPS = 12
 
 
@@ -425,6 +445,7 @@ def render(
     inputs: Sequence[Mapping[str, Any]],
     decisions: Sequence[Decision],
     import_record: Mapping[str, Any] | None,
+    product_check: Mapping[str, Any] | None,
     currency: str | None,
     measured: Section | None = None,
 ) -> str:
@@ -472,6 +493,7 @@ def render(
             (1, 2, 3),
         ),
         _import(import_record) if import_record is not None else "",
+        _product_check(product_check) if product_check is not None else "",
         "<h2>Results</h2>",
         f"<p>{'Run B, the new run. ' if pair else ''}Amounts: {escape(stated)}.</p>",
         _results(figures),
