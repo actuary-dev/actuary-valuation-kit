@@ -52,6 +52,10 @@ Policies are selected by the identifier column of each table: `Policy ID` for cr
 policies. **Select every match** covers the whole book, not the rows on screen. A shorter
 selection is labelled as a sample with the full count beside it.
 
+A selection cuts the book of the run file. A run in which a case, a stress or the opening of an
+IFRS 17 roll-forward values a policy file of its own is refused, because that part would keep
+all its policies.
+
 ## Unsaved changes
 
 Changes you have not run yet are kept in `HOME/drafts`, not in the browser. Only your account can

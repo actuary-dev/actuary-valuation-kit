@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Studio finds every file that a run file names where the engine finds it, also when the
+  run file lies in a subfolder, in a case table or in a stress set that is a file of its
+  own. Before, it could show and edit another table of the same name, and the run ignored
+  the edit. Two edited tables of one name no longer replace each other.
+- Studio refuses a selection of policies when a case, a stress or the opening of an IFRS 17
+  roll-forward values a policy file of its own. Before, that part kept its whole book and
+  its result was compared with that of the selection.
+
 - Studio no longer opens an imported book with the assumptions chosen first when another
   run file is asked for; it says which run exists. A failed last step of an import can be
   repeated.

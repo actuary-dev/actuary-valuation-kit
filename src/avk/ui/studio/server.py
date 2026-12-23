@@ -24,7 +24,14 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from avk import api
 from avk.ui.studio import drafts, importer, movers, operations, packs, results, scopes, traces
-from avk.ui.studio.compose import ComposeError, Setup, base_path, compose, valuation_basis
+from avk.ui.studio.compose import (
+    ComposeError,
+    Setup,
+    base_path,
+    compose,
+    full_paths,
+    valuation_basis,
+)
 from avk.ui.studio.jobs import Job, JobManager
 from avk.ui.studio.store import RunMeta, Store, now, read_json, write_json
 
@@ -246,7 +253,7 @@ def create_app(
         description = api.describe_run(path)
         return {
             "path": str(description.path),
-            "settings": description.settings,
+            "settings": full_paths(description.settings, path),
             "raw": description.raw,
             "version": description.version,
             "declared": description.declared,
