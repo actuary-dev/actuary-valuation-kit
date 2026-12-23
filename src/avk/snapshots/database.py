@@ -89,6 +89,8 @@ def _number(value: object, column: Column) -> float:
         raise ValueError("an exact decimal; declare it as decimal")
     if not isinstance(value, float | int) or isinstance(value, bool) or not math.isfinite(value):
         raise ValueError("not a finite number")
+    if float(value) != value:
+        raise ValueError("an integer that a number cannot hold exactly; declare it as integer")
     return float(value)
 
 
@@ -292,9 +294,9 @@ class Database:
         """The database's own comparison, held against the declared type of the watermark."""
         assert table.watermark is not None
         mark = table.watermark
-        parse = {"date": as_date, "timestamp": as_timestamp}.get(table.columns[mark.column].type)
+        column = table.columns[mark.column]
         try:
-            above = [parse(value) if parse else value for value in outside]
+            above = [_READERS[column.type][0](value, column) for value in outside]
         except ValueError as error:
             raise InputError(
                 f"Table {table.name}: the watermark {mark.column} holds a value above the limit "

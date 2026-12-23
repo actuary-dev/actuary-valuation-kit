@@ -40,6 +40,9 @@ def one_select(statement: str, table: str) -> str:
         # Databases disagree on what a backslash in a quote does, so none is accepted.
         if "\\" in statement:
             raise ValueError("holds a backslash")
+        # PostgreSQL quotes with $$ or $name$. A quote inside such a text would hide what follows.
+        if re.search(r"\$\w*\$", statement):
+            raise ValueError("holds a text in dollar signs; use ordinary quotes")
         plain = _outside_quotes(statement).strip()
         if "--" in plain or "/*" in plain or "#" in plain:
             raise ValueError("holds a comment; remove it")

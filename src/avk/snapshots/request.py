@@ -64,6 +64,8 @@ def as_date(value: object) -> date:
 
 def as_timestamp(value: object) -> datetime:
     found = value
+    if isinstance(value, str) and re.search(r"[.,]\d{7}", value):
+        raise ValueError("a timestamp finer than a microsecond; round it in the SELECT")
     if isinstance(value, str) and re.match(r"\d{4}-\d\d-\d\d[ T]\d\d:\d\d", value):
         found = datetime.fromisoformat(value)
     if not isinstance(found, datetime):
