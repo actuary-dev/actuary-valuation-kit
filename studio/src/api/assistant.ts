@@ -77,7 +77,8 @@ export type ThreadMessage = { role: "user"; text: string } | { role: "assistant"
 
 /** Whole events of a server-sent stream; the rest waits for more text. */
 export function takeEvents(buffer: string): { events: { event: string; data: unknown }[]; rest: string } {
-  const text = buffer.replace(/\r\n?/g, "\n");
+  // A return at the very end may be the first half of a line end that is still on its way.
+  const text = buffer.replace(/\r\n|\r(?!$)/g, "\n");
   const parts = text.split("\n\n");
   const rest = parts.pop() ?? "";
   const events = parts.flatMap((part) => {

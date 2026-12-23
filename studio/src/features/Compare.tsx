@@ -1,20 +1,21 @@
 import { ArrowLeftRight, GitCompare } from "lucide-react";
 import { useState } from "react";
 import { useMovers, useOutput, usePair, useRun, useRuns, useSeries } from "@/api/client";
-import type { Headline, PairCheck, PolicyComparison, RunDetail } from "@/api/types";
+import type { Headline, PairCheck, PolicyComparison, RunDetail, RunMeta } from "@/api/types";
 import { LineChart } from "@/components/LineChart";
 import { Button, Card, Chip, Empty, Notice, Num, PageHeader, Select, Spinner, Unread } from "@/components/ui";
-import { reasons } from "@/features/Answer";
+import { reasons, runBefore } from "@/features/Answer";
 import { cn, columnFormat, fmtCell, fmtCompact, fmtNumber, fmtPct, fmtTime, NONE, runTypeLabel } from "@/lib/format";
 import { caseLabel, columnLabel, outputLabel, productLabel, readable, variableHint } from "@/lib/labels";
 import { commonPaths, leadMeasure, projection, statisticLabel } from "@/lib/reporting";
 import { useStudio } from "@/store/studio";
 
 export function CompareScreen() {
-  const { compare, setCompare } = useStudio();
+  const { compare, setCompare, workspace } = useStudio();
   const runs = useRuns();
   const done = (runs.data?.runs ?? []).filter((r) => r.status === "completed");
-  const [a, b] = compare;
+  // Nothing chosen yet: the newest run of this book that has one of the same kind before it.
+  const [a, b] = compare[0] || compare[1] ? compare : latestPair(done.filter((r) => !workspace || r.workspace === workspace));
   const options: [string, string][] = [["", runs.isSuccess && !done.length ? "No completed run yet" : "Choose a run"], ...done.map((r): [string, string] => [r.id, `${r.label} · ${runTypeLabel(r.run_type)} · ${fmtTime(r.created)}`])];
   const left = useRun(a);
   const right = useRun(b);
@@ -50,6 +51,14 @@ export function CompareScreen() {
       )}
     </div>
   );
+}
+
+function latestPair(runs: RunMeta[]): [string | null, string | null] {
+  for (const run of [...runs].sort((x, y) => y.created.localeCompare(x.created))) {
+    const before = runBefore(run, runs);
+    if (before) return [before.id, run.id];
+  }
+  return [null, null];
 }
 
 const Side = ({ name }: { name: string }) => <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-full bg-accent-soft text-[12px] font-semibold text-accent-text">{name}</span>;
@@ -232,15 +241,19 @@ const pairTone: Record<PairCheck["status"], string> = { same: "text-text-2", dif
 /** What the two run records share. A difference marked review must be accepted before B − A is read as one movement. */
 export function Comparability({ a, b }: { a: string; b: string }) {
   const pair = usePair(a, b);
+  const [every, setEvery] = useState(false);
   if (!pair.data) return pair.error ? <Unread what="What the two runs share" error={pair.error} retry={pair.refetch} busy={pair.isFetching} /> : null;
   const { checks, review, blocked } = pair.data;
   const open = checks.filter((c) => c.status !== "same");
+  const same = checks.filter((c) => c.status === "same");
   return (
     <Card
       title="Can B be read against A?"
       subtitle={blocked ? "No. Amounts in different currencies cannot be subtracted, so differences are not shown." : review ? `${review} difference${review === 1 ? "" : "s"} to accept before reading B − A as one movement` : "Yes. The records of the two runs agree on every aspect"}
       padded={false}
+      actions={same.length > 0 && <Button size="sm" variant="ghost" aria-expanded={every} onClick={() => setEvery(!every)}>{every ? "Only the differences" : `${same.length} the same`}</Button>}
     >
+      {(open.length > 0 || every) && <div className="scroll-thin overflow-x-auto">
       <table className="grid-table w-full">
         <thead>
           <tr>
@@ -251,23 +264,27 @@ export function Comparability({ a, b }: { a: string; b: string }) {
           </tr>
         </thead>
         <tbody>
-          {[...open, ...checks.filter((c) => c.status === "same")].map((c) => (
+          {[...open, ...(every ? same : [])].map((c) => (
             <tr key={c.aspect}>
               <td className={cn("font-medium", pairTone[c.status])}>
                 {c.aspect.replace(/(?<= · )[A-Z][A-Z0-9_]*$/, productLabel)}
                 {c.effect === "review" && <Chip tone="warn" className="ml-2">review</Chip>}
                 {c.effect === "block" && <Chip tone="bad" className="ml-2">blocks</Chip>}
               </td>
-              <td className="max-w-[12rem] truncate font-mono text-[12px]" title={c.a ?? ""}>{c.a ?? "Not recorded"}</td>
-              <td className="max-w-[12rem] truncate font-mono text-[12px]" title={c.b ?? ""}>{c.b ?? "Not recorded"}</td>
+              <td className="max-w-[12rem] truncate font-mono text-[12px]" title={c.a ?? ""}>{short(c.a)}</td>
+              <td className="max-w-[12rem] truncate font-mono text-[12px]" title={c.b ?? ""}>{short(c.b)}</td>
               <td className="type-small min-w-[16rem] whitespace-normal text-text-2">{c.status === "same" ? "Same" : c.detail}</td>
             </tr>
           ))}
         </tbody>
       </table>
+      </div>}
     </Card>
   );
 }
+
+/** A fingerprint is shown by its first characters; the whole of it is on hover. */
+const short = (value: string | null | undefined) => (value == null ? "Not recorded" : value.replace(/\b([0-9a-f]{8})[0-9a-f]{24,}\b/g, "$1…"));
 
 /** Discover compatible measures from the schemas. Never use the page as the comparison population. */
 function useCommonOutput(a: RunDetail, b: RunDetail, kind: "aggregate" | "seriatim") {

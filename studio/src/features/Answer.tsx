@@ -142,7 +142,7 @@ function Since({ detail, before, now, measure }: { detail: RunDetail; before: Ru
               {why.length > 3 && <li>and {why.length - 3} more</li>}
             </ul>
           </>
-        ) : <p className="text-text-2">{differs.length ? `The setup has the same edits. The records differ in: ${differs.slice(0, 4).join(", ")}.` : "Nothing in the setup was changed between them."}</p>}
+        ) : <p className="text-text-2">{differs.length ? `The edits are the same. What differs: ${differs.slice(0, 4).map((d) => d.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())).join(", ")}.` : "Nothing in the setup was changed between them."}</p>}
       </div>
       {link}
     </div>

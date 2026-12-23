@@ -23,7 +23,7 @@ export function BuildsScreen() {
   const builds = useBuilds(here);
   const [open, setOpen] = useState<string | null>(null);
   const list = builds.data ?? [];
-  if (open) return <BuildView key={open} id={open} back={() => setOpen(null)} />;
+  if (open) return <BuildView key={open} id={open} known={list.find((b) => b.build_id === open)} back={() => setOpen(null)} />;
   return (
     <div className="flex flex-col gap-5">
       <PageHeader title="New products" subtitle="Describe a product, a feature or a reserving basis. It is written, compiled and checked twice against independent calculations. You use it only if you are satisfied." />
@@ -99,7 +99,7 @@ function Request({ onStarted }: { onStarted: (id: string) => void }) {
   );
 }
 
-function BuildView({ id, back }: { id: string; back: () => void }) {
+function BuildView({ id, known, back }: { id: string; known?: BuildSummary; back: () => void }) {
   const client = useQueryClient();
   const build = useBuild(id);
   const progress = build.data && progressOf(build.data);
@@ -131,7 +131,8 @@ function BuildView({ id, back }: { id: string; back: () => void }) {
     onSettled: refresh,
   });
   if (!build.data || !progress) return build.error ? <Unread what="This product" error={build.error} retry={build.refetch} busy={build.isFetching}><Button size="sm" onClick={back}>All products</Button></Unread> : <Spinner label="Opening the product" />;
-  const b = build.data;
+  // One build on its own may leave out what the list already said about it.
+  const b = { ...known, ...build.data };
   const failed = b.checks.filter((c) => statusOf(c.status).tone === "bad");
   const askDiscard = async () => {
     if (await confirmed({ title: `Discard ${b.title ? `“${b.title}”` : "this product"}?`, body: "Its files are deleted. Runs made with it stay, but cannot be repeated. This cannot be undone.", action: "Discard", danger: true })) does.mutate({ what: "discard" });
@@ -168,7 +169,7 @@ function BuildView({ id, back }: { id: string; back: () => void }) {
         </Card>
         <div className="flex min-w-0 flex-col gap-4">
           <Checks build={b} working={working} />
-          <Files build={b} />
+          <Files id={id} files={b.files} />
         </div>
       </div>
     </div>
@@ -212,14 +213,14 @@ function Checks({ build, working }: { build: Build; working: boolean }) {
   );
 }
 
-function Files({ build }: { build: Build }) {
+function Files({ id, files }: { id: string; files: Build["files"] }) {
   const [open, setOpen] = useState(false);
-  const diff = useBuildDiff(build.build_id, open);
-  if (!build.files.length) return null;
+  const diff = useBuildDiff(id, open);
+  if (!files.length) return null;
   return (
     <Card title="Files" subtitle="In your own folder. AVK itself is never changed" padded={false} actions={<Button size="sm" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide the lines" : "Show the lines"}</Button>}>
       <ul className="divide-y divide-grid">
-        {build.files.map((f) => (
+        {files.map((f) => (
           <li key={f.path} className="flex items-center gap-2.5 px-4 py-2">
             <FileCode2 size={15} className="shrink-0 text-text-3" aria-hidden="true" />
             <span className="type-small min-w-0 flex-1 truncate" title={f.path}>{f.path}</span>
