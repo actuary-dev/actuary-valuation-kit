@@ -343,7 +343,8 @@ Findings 14 to 20 are new.
     and TechnicalProvisions are refused.
 13. **Gap G2 is unchanged.** `check` passes UL Valuation with Cases. `run` then fails with
     `UNIT_LINKED: impact measure cashflows_gross_reserve_pp_reserving is absent`, after
-    writing the Base outputs (`tests/test_capabilities_contract.py`, `-m engine`).
+    writing the Base outputs (`tests/test_capabilities_contract.py`, `-m engine`). In later
+    builds `check` refuses these Cases before projection; the gap itself remains.
 14. **A TechnicalProvisions run type.** The engine accepts `Run_Type: TechnicalProvisions`
     (docs/technical-provisions.md, illustrative) for TERM, CREDIT_LIFE and the three riders.
     The old matrix did not list it; it does now. UNIT_LINKED, PARTICIPATING and the four new

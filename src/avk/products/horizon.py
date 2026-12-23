@@ -82,6 +82,10 @@ def horizon_findings(
             "are excluded, so reserves and present values are a research projection, not a "
             f"complete reserve. {action}"
         )
+    # Prepared points use other names than the policy file; the sample shows the file's value.
+    prepared = "Guarantee_Months" if column.startswith("Guarantee") else "Policy_Term"
+    if prepared in points.columns:
+        points = points.with_columns(pl.col(prepared).alias(column))
     issue = row_finding(
         "error" if required else "warning",
         "horizon.short" if required else "horizon.truncated",

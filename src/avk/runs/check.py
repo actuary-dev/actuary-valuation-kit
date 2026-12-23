@@ -28,7 +28,7 @@ from avk.assumptions.models import InterestCurveAssumption, ProductParameters, T
 from avk.esg import registry as generators
 from avk.inputs.book import BookFindings, DayMonthRule, UniqueIdentifierRule, near_names
 from avk.inputs.registry import InputSpec
-from avk.inputs.sources import ResolvedInputs, Sources
+from avk.inputs.sources import ResolvedInputs, Sources, map_spool, policy_spool
 from avk.inputs.validation import Issue, Stage, batch_scope, book_issues, row_finding
 from avk.model.compiler import bound
 from avk.model.data import ModelPoints, ScenarioSet, Table
@@ -377,12 +377,10 @@ def check_decrements(report: CheckReport, parameters: Mapping[str, Any]) -> None
 class _Spool:
     """Prepared batches of a streamed book on disk, read back as one memory-mapped frame."""
 
-    def __init__(self, inputs: ResolvedInputs) -> None:
-        self.inputs = inputs
-        self.path = inputs.temporary()
+    def __init__(self) -> None:
         self.fields: tuple[str, ...] = ()
         self._schema: Any = None
-        self._handle: Any = None
+        self._file = policy_spool()
         self._writer: Any = None
 
     def write(self, points: ModelPoints[pl.DataFrame]) -> None:
@@ -398,19 +396,17 @@ class _Spool:
                 self._schema["Policy_Status"] = pl.Float64()
         table = points.frame.cast(self._schema).to_arrow(compat_level=pl.CompatLevel.newest())
         if self._writer is None:
-            self._handle = self.path.open("wb")
-            self._writer = ipc.new_file(self._handle, table.schema)
+            self._writer = ipc.new_file(self._file, table.schema)
         self._writer.write_table(table)
 
     def close(self) -> None:
+        """Release the file, which deletes it unless `read` has mapped it."""
         try:
             if self._writer is not None:
                 self._writer.close()
         finally:
             self._writer = None
-            if self._handle is not None:
-                self._handle.close()
-                self._handle = None
+            self._file.close()
 
     def read(self, report: CheckReport) -> ModelPoints[pl.DataFrame]:
         import pyarrow as pa
@@ -419,7 +415,9 @@ class _Spool:
         report.streamed_policies = True
         # Own the mapping so clean pages can be discarded after each physical batch.
         # Arrow view types and no rechunking retain zero-copy prepared columns.
-        mapping = self.inputs.map_prepared(self.path)
+        self._writer.close()
+        self._writer = None
+        mapping = map_spool(self._file)
         report.prepared_mapping = mapping
         with ipc.open_file(pa.BufferReader(mapping)) as reader:
             frame = pl.from_arrow(reader.read_all(), rechunk=False)
@@ -488,7 +486,7 @@ def _prepare(
         companions = dict(snapshot)
         batches = (raw,)
     elif raw is None and inputs.location(table).source == "parquet":
-        spool = _Spool(inputs)
+        spool = _Spool()
         batches = inputs.policy_batches(table, cfg.batch_size)
     else:
         batches = (inputs.read(table) if raw is None else raw,)
@@ -586,12 +584,12 @@ def _prepare(
         _raise_errors(book.verdict(heights, unrequested.verdict()), report, factory)
         if book.refusal is not None:
             raise book.refusal
+        if spool is not None:
+            return spool.read(report)
     finally:
         identifiers.close()
         if spool is not None:
             spool.close()
-    if spool is not None:
-        return spool.read(report)
     assert points is not None
     return points
 

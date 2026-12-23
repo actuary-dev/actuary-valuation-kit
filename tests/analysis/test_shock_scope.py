@@ -8,6 +8,7 @@ import pytest
 from avk.api import shock_scope
 from avk.demo.generate import generate
 from avk.products.registry import ProductRegistry
+from avk.products.rider.factory import RiderFactory
 from avk.runs.compile import product_ir
 from avk.runs.operator.dictionary import formula
 from avk.runtime.errors import ConfigError
@@ -229,10 +230,12 @@ def test_months_before_cover_starts_are_not_exposed(term):
         assert row["Affected_Share"] is None
 
 
-def test_an_undefined_shocked_cashflow_is_reported(tmp_path):
+def test_an_undefined_shocked_cashflow_is_reported(tmp_path, monkeypatch):
     """Adding 100% to morbidity takes the loaded rate above one. The ceded premium is then
     undefined for the five policies on cover in January (the sixth starts in February), and its
-    total of zero is not a saving."""
+    total of zero is not a saving. The rider's own check refuses such a rate, so it is switched
+    off here: the report must not depend on every product having one."""
+    monkeypatch.setattr(RiderFactory, "decrement_issues", lambda *args: [])
     book = generate(tmp_path, "CRITICAL_ILLNESS_RIDER", 6, 209)
     shock = {"Additive": 1.0, "Start_Month": 1, "End_Month": 1}
     config = settings(book, "high.json", Cases=[{"Name": "high", "Shocks": {"morbidity": shock}}])

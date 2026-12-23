@@ -3,24 +3,31 @@
 See `docs/jobs.md` for the store layout, the attempt protocol and the manifest.
 """
 
+from avk.runs.jobs.capacity import CapacityPlan, GroupPlan
+from avk.runs.jobs.drift import Drift, schedule_drift
+from avk.runs.jobs.drift import Movement as DriftMovement
 from avk.runs.jobs.queue import (
     Admission,
     LaneLimits,
     QueueEntry,
     QueueEntryStatus,
+    QueueGroupStatus,
     QueueLanes,
     QueueLaneStatus,
     QueueLimits,
     QueueStatus,
     admit,
+    capacity_plan,
     enqueue,
     enqueue_job,
     queue_limits,
     queue_status,
     requeue,
+    set_capacity_plan,
     set_queue_limits,
     work_queue,
 )
+from avk.runs.jobs.queue_report import QueueReport, queue_report
 from avk.runs.jobs.records import Manifest
 from avk.runs.jobs.schedule import (
     PeriodStatus,
@@ -57,6 +64,13 @@ retry_period = retry
 
 __all__ = [
     "Admission",
+    "CapacityPlan",
+    "GroupPlan",
+    "QueueGroupStatus",
+    "QueueReport",
+    "capacity_plan",
+    "queue_report",
+    "set_capacity_plan",
     "LaneLimits",
     "QueueEntry",
     "QueueEntryStatus",
@@ -81,6 +95,9 @@ __all__ = [
     "restate_period",
     "retry",
     "retry_period",
+    "Drift",
+    "DriftMovement",
+    "schedule_drift",
     "schedule_status",
     "AttemptStatus",
     "JobCancelled",

@@ -163,4 +163,42 @@ def test_parquet_releases_temporary_mappings(tmp_path, monkeypatch, operation):
     else:
         run(config)
     gc.collect()
-    assert not list(scratch.glob("avk-policies-*"))
+    assert not list(scratch.iterdir())
+
+
+HELD = """
+import os, sys, time
+from avk.api import check
+report = check(sys.argv[1])
+assert report.points.frame["Policy_Number"].len() == 17
+if sys.argv[2] == "stopped":
+    print("ready", flush=True)
+    time.sleep(60)
+"""
+
+
+@pytest.mark.parametrize("end", ["exit", "stopped"])
+@pytest.mark.parametrize("product", ["TERM", "PARTICIPATING"])
+def test_a_process_leaves_no_policy_data_behind(tmp_path, product, end):
+    """A script may still hold the rows when it exits, and any process can be killed."""
+    import os
+    import subprocess
+    import sys
+
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    config = parquet_config(generate(tmp_path / "book", product, 17, 209))
+    env = os.environ | {"TEMP": str(scratch), "TMP": str(scratch), "TMPDIR": str(scratch)}
+    process = subprocess.Popen(
+        [sys.executable, "-c", HELD, str(config), end],
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    if end == "stopped":
+        assert process.stdout.readline().strip() == "ready", process.stderr.read()
+        process.kill()
+    _, error = process.communicate(timeout=60)
+    assert "PermissionError" not in error and (end == "stopped" or process.returncode == 0), error
+    assert not list(scratch.iterdir())

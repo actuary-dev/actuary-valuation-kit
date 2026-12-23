@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 
 import polars as pl
@@ -129,7 +129,10 @@ def _domain(product: str, field: PolicyField, value: pl.Series) -> pl.Series:
         positive = product not in ("UNIVERSAL_LIFE", "DEFERRED_ANNUITY")
     if positive:
         return value <= 0
-    if field.kind in ("years", "months", "count", "amount") or field.name == "Premium Pattern":
+    if (
+        field.kind in ("years", "months", "count", "amount", "quantity")
+        or field.name == "Premium Pattern"
+    ):
         return value < 0
     if field.name == "Distribution Channel" and product in ("UNIVERSAL_LIFE", "DEFERRED_ANNUITY"):
         return value < 0
@@ -144,10 +147,49 @@ def _domain(product: str, field: PolicyField, value: pl.Series) -> pl.Series:
     return pl.repeat(False, len(value), eager=True)
 
 
-def convert(
-    source: SourceTable, mapping: Mapping, contract: PolicyContract, valuation_date: date
+def withhold(
+    source: SourceTable,
+    conversion: Conversion,
+    mask: pl.Series,
+    field: str,
+    reason: str,
+    *,
+    reject: bool,
 ) -> Conversion:
-    """Separate excluded and rejected rows, and convert the remainder in source order."""
+    """Take further accepted rows out of a conversion, because of a row in another table."""
+    mask = mask & conversion.accepted_mask
+    if not mask.any():
+        return conversion
+    count, first = int(mask.sum()), int(source.row_numbers[mask.arg_max() or 0])
+    audit = _audit(source, mask, _reason(mask, f"{field}: {reason}"))
+    held = conversion.rejected if reject else conversion.excluded
+    rows = pl.concat([held, audit]).sort(audit.columns[0])
+    accepted = conversion.accepted_mask & ~mask
+    changed = replace(
+        conversion,
+        frame=conversion.frame.filter(~mask.filter(conversion.accepted_mask)),
+        accepted_mask=accepted,
+    )
+    if reject:
+        entry = Rejection(reason, field, count, first)
+        return replace(changed, rejected=rows, rejections=(*conversion.rejections, entry))
+    return replace(
+        changed,
+        excluded=rows,
+        exclusions=(*conversion.exclusions, Exclusion(field, "", reason, count)),
+        excluded_mask=conversion.excluded_mask | mask,
+    )
+
+
+def convert(
+    source: SourceTable,
+    mapping: Mapping,
+    contract: PolicyContract,
+    valuation_date: date,
+    leave_out: tuple[pl.Series, str, str] | None = None,
+) -> Conversion:
+    """Separate excluded and rejected rows, and convert the remainder in source order.
+    `leave_out` marks rows to exclude before any check, with their field and reason."""
     size = source.frame.height
     raw = {
         f.name: _raw(source, mapping.fields[f.name])
@@ -195,6 +237,11 @@ def convert(
                 )
             )
 
+    if leave_out is not None and leave_out[0].any():
+        mask, name, reason = leave_out
+        excluded |= mask
+        exclusions.append(Exclusion(name, "", reason, int(mask.sum())))
+        excluded_reasons.append(_reason(mask, f"{name}: {reason}"))
     for name, cells in text.items():
         for code, reason in mapping.fields[name].exclude.items():
             mask = (cells == code).fill_null(False)
@@ -210,6 +257,8 @@ def convert(
         name = f.name
         m = mapping.fields[name]
         if name not in raw:
+            if f.nullable:
+                values[name] = pl.repeat(None, size, dtype=pl.Date, eager=True).rename(name)
             continue
         cells = text[name]
         missing = cells.is_null()
@@ -227,9 +276,10 @@ def convert(
                     "trimmed outer whitespace",
                     review=False,
                 )
-            kept = value.filter(~excluded)
-            duplicate = kept.filter(kept.is_not_null() & kept.is_duplicated()).unique()
-            reject("identifier repeated", name, value.is_in(duplicate.implode()))
+            if not f.repeats:
+                kept = value.filter(~excluded)
+                duplicate = kept.filter(kept.is_not_null() & kept.is_duplicated()).unique()
+                reject("identifier repeated", name, value.is_in(duplicate.implode()))
             reject("identifier missing", name, missing)
             values[name] = value.rename(name)
             continue
@@ -237,12 +287,13 @@ def convert(
         if m.blank != "reject":
             cells = cells.fill_null(str(m.blank))
             note("stated fill", name, missing & ~excluded, "used the stated fill", review=True)
-        reject("value missing", name, cells.is_null())
+        if not f.nullable:
+            reject("value missing", name, cells.is_null())
 
         if f.kind == "date":
             if raw[name].dtype in (pl.Date, pl.Datetime) and m.blank == "reject":
                 value = raw[name].cast(pl.Date)
-            elif m.date_formats or raw[name].dtype in (pl.Date, pl.Datetime):
+            elif m.date_formats or m.source is None or raw[name].dtype in (pl.Date, pl.Datetime):
                 choices = parsed_dates(cells, m.date_formats or ("%Y-%m-%d",), m.century_pivot)
                 reject(
                     "ambiguous date",
@@ -255,6 +306,15 @@ def convert(
             else:
                 value = pl.repeat(None, size, dtype=pl.Date, eager=True)
             reject("unreadable date", name, cells.is_not_null() & value.is_null())
+        elif f.kind == "text":
+            value = cells
+            note(
+                "text whitespace",
+                name,
+                (raw[name].cast(pl.String) != cells) & ~excluded,
+                "trimmed outer whitespace",
+                review=False,
+            )
         elif f.kind in ("code", "label"):
             dtype = pl.Int64 if f.kind == "code" else pl.String
             if m.source is None:
@@ -280,7 +340,7 @@ def convert(
                 fill = _number_values(pl.Series("value", [str(m.blank)]), m).item()
                 value = value.set(missing, fill)
             reject("unreadable number", name, cells.is_not_null() & value.is_null())
-            if f.kind == "amount":
+            if f.kind in ("amount", "quantity"):
                 scale = SCALE[m.scale or "1"]
                 factor = pl.repeat(scale, size, eager=True)
                 modal = None
@@ -336,7 +396,7 @@ def convert(
         reject("payment term exceeds policy term", terms[0], frame[terms[0]] > frame[terms[1]])
     validator = _registry().for_code(contract.product).validator()
     try:
-        maturity = validator.maturity_rule
+        maturity = None if contract.companion else validator.maturity_rule
     except NotImplementedError:
         maturity = None
     if maturity and maturity.start_column in values and maturity.term_column in values:

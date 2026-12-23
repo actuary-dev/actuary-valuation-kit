@@ -2,7 +2,11 @@
 
 from collections.abc import Mapping
 
-from avk.assumptions.context import AssumptionSpec, declare
+import numpy as np
+import numpy.typing as npt
+import polars as pl
+
+from avk.assumptions.context import AssumptionContext, AssumptionSpec, declare
 from avk.assumptions.models import (
     CommissionAssumption,
     ExpenseAssumption,
@@ -11,6 +15,7 @@ from avk.assumptions.models import (
     MortalityAssumption,
 )
 from avk.inputs.policies import ModelPointAdapter
+from avk.inputs.validation import Issue
 from avk.model.data import Table
 from avk.model.manifest import table_bindings
 from avk.outputs.schema import CALENDAR, POLICY, STEP, OutputSchema
@@ -25,6 +30,7 @@ from avk.products.shock_scope import ShockChannel
 from avk.products.term.bindings import IFRS_SCHEDULES, INITIAL, RENEWAL, SEX
 from avk.products.term.factory import SCENARIOS
 from avk.products.term.output_columns import BE_LAYER, PRESENT_VALUES
+from avk.products.term.validation import lapse_issues, lapse_shocks
 from avk.runtime.errors import ConfigError
 
 
@@ -149,6 +155,36 @@ class CreditLifeFactory(ProductFactory):
 
     def validator(self) -> CreditLifePolicyValidator:
         return CreditLifePolicyValidator()
+
+    def decrement_issues(
+        self,
+        contexts: Mapping[str, AssumptionContext],
+        points: pl.DataFrame,
+        parameters: Mapping[str, float | npt.NDArray[np.float64]],
+        months: int,
+    ) -> list[Issue]:
+        """Lapse: clip((rate + add) x mult, max(0, rate - maximum decrease), 1) x (1 + MAD)
+        has no cap after the margin and is read in every projected month, before issue and
+        after the loan ends included. A rate above 1 has no monthly equivalent, and an
+        undefined rate would count as no lapse at all. The formula caps mortality, and the
+        flat rates are checked with the parameters."""
+        shocks = lapse_shocks(parameters, months)
+        return [
+            issue
+            for basis, context in contexts.items()
+            for issue in lapse_issues(
+                self.code,
+                self.definition_class,
+                basis,
+                context,
+                points,
+                shocks,
+                months,
+                first_lapse=None,
+                every_step=True,
+                lapse_table="lapse_rates_credit_life",
+            )
+        ]
 
     def output_schema(self, run_type: str) -> OutputSchema:
         return OutputSchema(

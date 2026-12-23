@@ -77,6 +77,16 @@ No timing measurement is required for installation.
   policies end, per product, and what research and governed runs do about it.
 - [Capability manifest](docs/capability-manifest.md): which runs, bases and outputs each
   product supports in this build, with conditions and known limits.
+- [Reference cases](docs/reference-cases.md): which selectable options an independent
+  calculation proves, per product, and which are still open.
+- [Database snapshots](docs/inputs/database-snapshots.md): extract policy tables from a
+  database, read only, with a receipt (`avk snapshot`).
+- [Journey times](docs/journey-times.md): record how long each step of a valuation takes and
+  compare it with your present process (`avk journey`).
+- [Comparing models](docs/developer/comparing-models.md): what an extension changed against its
+  template (`avk compare-models`).
+- [Checking a product](docs/developer/checking-a-product.md): undefined values, batches, policy order
+  and independent figures (`avk check-product`).
 - [Shock scope](docs/shock-scope.md): how much of the book each case shock reaches, on the
   direct and the ceded side.
 - [Movement between valuations](docs/movement.md): walk from one valuation to the next through

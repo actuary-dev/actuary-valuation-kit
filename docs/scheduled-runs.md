@@ -102,6 +102,56 @@ back withdraws the correction. January now has v002 if the new job succeeded. Ja
 and February v001 remain available. To retry a failed February job, use
 `avk schedule retry close.yaml --store jobs --period 2026-02`.
 
+## Watch what moves between months
+
+`avk schedule drift` compares each published month with the one before it. You name the figures and
+say how far each may move. AVK assumes no limit.
+
+```json title="limits.json"
+{
+  "schema": "avk.drift-limits/1",
+  "Figures": [
+    {
+      "Name": "Best-estimate liability",
+      "Result": "TERM_Base_aggregate_output",
+      "Column": "MCEV_bel_BE",
+      "Relative": 0.05,
+      "Total_Relative": 0.10
+    }
+  ]
+}
+```
+
+```sh
+avk schedule drift close.yaml --store jobs --limits limits.json
+```
+
+`Relative` and `Absolute` limit the change from one published month to the next. `Total_Relative` and
+`Total_Absolute` limit the change from the first month shown to the last, because small moves in one
+direction add up. Relative changes are over the size of the earlier value: 0.05 is 5%. `Step` picks the
+projection step of the table; it is 0, the valuation date, unless you say otherwise. Choose the
+months with `--from` and `--to`. Without them the report runs from the first recorded month to the last
+recorded one, so give `--to` if you need to know that the newest month is there. `--json` prints the whole
+report.
+
+| Result | Meaning |
+|---|---|
+| within | Inside every limit you stated for the figure. A change equal to a limit is within it. |
+| above | Outside at least one of them. |
+| unknown | There is no value to compare, or the earlier one is zero and a relative change is limited. |
+
+The report also names, for each month, the input tables, the formulas and the engine version that are
+not the same as in the month before, and the reason of a restatement. It reads only published results
+and checks each file against its digest. A month that is not published, or fails the check, is named
+and left out; the next month is compared with the last one before the gap. The exit code is 0 only when
+every month is there and every figure is within its limits. With one published month there is nothing to
+compare yet, and the exit code is 0.
+
+Settings in the run file are not compared, and the engine is compared by its version only.
+
+The report shows that a figure moved and what else changed. It does not say how much each change
+contributed: use the [movement between valuations](movement.md) for that.
+
 ## Operate the schedule
 
 Use a local store outside all feed folders. Keep feeds outside the store too.

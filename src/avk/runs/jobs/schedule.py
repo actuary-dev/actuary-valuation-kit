@@ -131,15 +131,19 @@ class Work:
     binding: Binding
 
 
-def _load(path: Path) -> Schedule:
+def read_schedule(path: Path) -> Schedule:
     try:
-        spec = Schedule.model_validate(_raw(path))
+        return Schedule.model_validate(_raw(path))
     except ValidationError as exc:
         err = exc.errors()[0]
         fields = ".".join(str(k) for k in err["loc"] if re.fullmatch(r"[\w-]+", str(k)))
         raise JobError(f"Invalid schedule field {fields}. {err['msg']}") from None
     except Exception:
         raise JobError("Cannot read the schedule file.") from None
+
+
+def _load(path: Path) -> Schedule:
+    spec = read_schedule(path)
     if Path(spec.run_file).is_absolute():
         raise JobError("Run_File must be relative to the schedule.")
     tables = [feed.table for feed in spec.feeds.values()]
@@ -610,6 +614,13 @@ def _published(folder: Path) -> str | None:
             ) from None
         return version.name
     return None
+
+
+def current_publication(folder: Path) -> Publication | None:
+    """The publication in force for a month's folder; InvalidPublication when it cannot be
+    tied to the job it names."""
+    version = _published(folder)
+    return read(folder / "records" / version / "publication.json", Publication) if version else None
 
 
 def _period(

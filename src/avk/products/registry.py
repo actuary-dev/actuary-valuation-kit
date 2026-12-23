@@ -60,6 +60,13 @@ class ProductFactory(ABC):
     # own run-type checks.
     capabilities: Capabilities | None = None
 
+    @property
+    def usable_shocks(self) -> frozenset[str]:
+        """The shocks a run of this product alone accepts. Only riders use morbidity rates, so
+        a case with a morbidity shock needs a rider in the run."""
+        rider = self.code.endswith("_RIDER")
+        return self.supported_shocks if rider else self.supported_shocks - {"morbidity"}
+
     def required_companions(self, tables: Mapping[str, Table]) -> tuple[str, ...]:
         """Companion input names after the run's assumptions have been loaded."""
         return self.companion_tables

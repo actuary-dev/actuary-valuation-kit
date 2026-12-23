@@ -37,6 +37,7 @@ from avk.model.executor import (
     path_tiles,
     project,
 )
+from avk.model.fingerprint import DIGEST_POLICIES, InputDigests
 from avk.model.kernel import Kernel
 from avk.outputs.names import file_name
 from avk.outputs.schema import CALENDAR, POLICY, STEP, OutputSchema
@@ -618,7 +619,30 @@ class Valuation(RunType):
                         report.release_prepared_pages()
                 return values
 
-            if partition.product(layout, project_blocks):
+            def digest_inputs(paths: PathTile, first: int, stop: int) -> dict[str, str]:
+                """Fixed chunks, so that no memory setting changes a digest."""
+                assert book is not None and scenario_set is not None
+                digests = InputDigests(kernel, request)
+                one_path = scenario_set if deferred is None else deferred.tile(0, 1)
+                hi = min(policies, stop * BLOCK)
+                for start in range(first * BLOCK, hi, DIGEST_POLICIES):
+                    size = min(hi - start, DIGEST_POLICIES)
+                    points = ModelPoints(book.frame.slice(start, size), book.fields)
+                    digests.add_policies(
+                        lower(report.contexts, points, one_path, kernel, run_parameters)
+                    )
+                    if report.streamed_policies:
+                        report.release_prepared_pages()
+                if deferred is None:
+                    digests.add_paths(scenario_set.variables, range(paths.start, paths.stop))
+                else:
+                    step = plan.path_tile or paths.size
+                    for start in range(paths.start, paths.stop, step):
+                        tile = deferred.tile(start, min(paths.stop, start + step))
+                        digests.add_paths(tile.variables, range(len(tile.ids)))
+                return digests.result()
+
+            if partition.product(layout, project_blocks, digest_inputs):
                 return RunResult(
                     self.name,
                     (),
