@@ -625,19 +625,26 @@ retry_period = _jobs.retry_period
 
 
 Admission = _jobs.Admission
+CapacityPlan = _jobs.CapacityPlan
+GroupPlan = _jobs.GroupPlan
 LaneLimits = _jobs.LaneLimits
 QueueEntry = _jobs.QueueEntry
 QueueEntryStatus = _jobs.QueueEntryStatus
+QueueGroupStatus = _jobs.QueueGroupStatus
 QueueLaneStatus = _jobs.QueueLaneStatus
 QueueLanes = _jobs.QueueLanes
 QueueLimits = _jobs.QueueLimits
+QueueReport = _jobs.QueueReport
 QueueStatus = _jobs.QueueStatus
 admit = _jobs.admit
+capacity_plan = _jobs.capacity_plan
 enqueue = _jobs.enqueue
 enqueue_job = _jobs.enqueue_job
 queue_limits = _jobs.queue_limits
+queue_report = _jobs.queue_report
 queue_status = _jobs.queue_status
 requeue = _jobs.requeue
+set_capacity_plan = _jobs.set_capacity_plan
 set_queue_limits = _jobs.set_queue_limits
 work_queue = _jobs.work_queue
 

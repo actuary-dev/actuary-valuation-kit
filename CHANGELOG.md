@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- A capacity plan for the job queue: named groups with reserved slots and memory,
+  limits per group, priorities that rise with waiting, and workers for one group.
+  `avk job queue report` shows waiting and running times, missed deadlines, retries
+  and slot use per group from recorded facts. Without a plan nothing changes. See
+  `docs/job-queue.md`.
+
 - Independent reference cases for the selectable options of the endowment, both
   annuities, universal life and credit life. A check fails when a new option has
   none. See `docs/reference-cases.md`.
