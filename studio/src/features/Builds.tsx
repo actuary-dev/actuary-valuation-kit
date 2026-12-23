@@ -70,7 +70,7 @@ const LOOK = {
 
 function State({ progress }: { progress: Progress }) {
   const { icon: Icon, tone } = LOOK[progress.is];
-  return <span className={cn("type-caption inline-flex min-h-6 shrink-0 items-center gap-1.5 rounded-full px-2.5", TONE_CLASS[tone])}><Icon size={12} className={progress.is === "working" ? "animate-spin" : undefined} aria-hidden="true" />{progress.label}</span>;
+  return <span className={cn("type-caption font-sans tracking-normal inline-flex min-h-6 shrink-0 items-center gap-1.5 rounded-full px-2.5", TONE_CLASS[tone])}><Icon size={12} className={progress.is === "working" ? "animate-spin" : undefined} aria-hidden="true" />{progress.label}</span>;
 }
 
 function Request({ onStarted }: { onStarted: (id: string) => void }) {

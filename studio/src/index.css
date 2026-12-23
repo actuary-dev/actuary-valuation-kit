@@ -395,7 +395,7 @@
 /* A screen arrives with a short rise; nothing moves for people who ask for less motion. */
 @keyframes rise {
   from {
-    opacity: 0;
+    opacity: 0.4;
     transform: translateY(6px);
   }
   to {

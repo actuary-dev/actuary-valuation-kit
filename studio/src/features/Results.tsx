@@ -30,7 +30,9 @@ export function ResultsScreen() {
   const open = openRun && !elsewhere ? openRun : list[0]?.id ?? null;
   return (
     <div className="grid h-full grid-cols-1 content-start gap-4 @5xl/main:grid-cols-[var(--list-width)_minmax(0,1fr)] @5xl/main:content-stretch">
-      <section aria-label="Runs" className="flex max-h-64 min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-surface @5xl/main:max-h-none">
+      {/* Narrow, the list would push the answer below the fold, so it becomes one line. */}
+      {list.length > 0 && <Select className="@5xl/main:hidden" label="Run shown" value={open ?? ""} onChange={setOpenRun} options={list.map((r) => [r.id, `${r.label} · ${fmtTime(r.created)}`])} />}
+      <section aria-label="Runs" className={cn("min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-surface @5xl/main:flex", list.length ? "hidden" : "flex")}>
         <div className="flex items-center gap-2 border-b border-border px-3 py-2.5">
           <span className="type-subhead flex-1">Runs</span>
           <Segmented label="Runs listed" value={all ? "all" : "ws"} onChange={(v) => setAll(v === "all")} options={[["ws", "This book"], ["all", "All"]]} />
@@ -173,8 +175,8 @@ function RunView({ id }: { id: string }) {
     <div className="flex flex-col gap-4">
       <PageHeader
         title={
-          <span className="inline-flex max-w-full items-center gap-2.5">
-            <span className="min-w-0 truncate" title={run.label}>{run.label}</span>
+          <span className="inline-flex max-w-full flex-wrap items-center gap-x-2.5 gap-y-1">
+            <span className="min-w-0 break-words" title={run.label}>{run.label}</span>
             <button className="rounded p-1 text-text-3 hover:bg-surface-2 hover:text-text" onClick={() => setRenaming(true)} aria-label="Rename this run" title="Rename this run">
               <Pencil size={15} />
             </button>

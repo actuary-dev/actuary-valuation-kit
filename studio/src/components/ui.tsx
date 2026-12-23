@@ -340,12 +340,12 @@ export function PageHeader({ title, subtitle, actions }: { title: ReactNode; sub
   const Icon = screen?.icon;
   const eyebrow = screen ? (screen.step ? `${screen.group} · step ${screen.step} of 5` : screen.group) : null;
   return (
-    <div className="relative mb-1 overflow-hidden rounded-2xl border border-border bg-surface px-5 py-5 shadow-[var(--shadow-1)] @3xl/main:px-6">
+    <div className="relative mb-1 overflow-hidden rounded-2xl border border-border bg-surface px-4 py-4 shadow-[var(--shadow-1)] @3xl/main:px-6 @3xl/main:py-5">
       <RunOff className="pointer-events-none absolute top-0 right-0 hidden h-full w-[440px] text-accent @5xl/main:block" />
       <div className="relative flex flex-wrap items-end gap-4">
         <div className="flex min-w-[min(100%,28rem)] flex-1 items-start gap-4">
           {Icon && (
-            <div className="grid size-12 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-accent-2 to-accent text-on-accent shadow-[var(--shadow-2)]">
+            <div className="hidden size-12 shrink-0 place-items-center @xl/main:grid rounded-2xl bg-gradient-to-br from-accent-2 to-accent text-on-accent shadow-[var(--shadow-2)]">
               <Icon size={22} />
             </div>
           )}
@@ -355,7 +355,7 @@ export function PageHeader({ title, subtitle, actions }: { title: ReactNode; sub
             {subtitle && <p className="type-small mt-1 max-w-3xl text-text-2">{subtitle}</p>}
           </div>
         </div>
-        {actions && <div className="flex flex-wrap items-center justify-end gap-2">{actions}</div>}
+        {actions && <div className="flex flex-wrap items-center gap-2 @3xl/main:justify-end">{actions}</div>}
       </div>
     </div>
   );

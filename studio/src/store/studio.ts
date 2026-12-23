@@ -78,7 +78,9 @@ export const LEGACY = "avk-studio";
 function firstTheme(): Theme {
   try {
     const old = JSON.parse(localStorage.getItem(LEGACY) ?? "null")?.state?.theme;
-    return (localStorage.getItem(THEME) ?? old) === "dark" ? "dark" : "light";
+    const chosen = localStorage.getItem(THEME) ?? old;
+    // index.html decides the same way before anything is drawn.
+    return (chosen ? chosen === "dark" : window.matchMedia?.("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
   } catch {
     return "light";
   }
