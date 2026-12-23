@@ -279,27 +279,29 @@ async def read_runs(gateway: ToolGateway, run_ids: Iterable[str]) -> dict[str, A
     Nothing is recorded, so a thread can be checked each time it is read.
     """
     found: dict[str, AnyRun] = {}
-    other = set()
     for run_id in sorted(set(run_ids)):
         try:
             ref = validate(
                 ENGINE, "get_run", await gateway.call(ENGINE, "get_run", {"run_id": run_id})
             )
         except ToolCallFailed:
-            other.add(run_id)
-            continue
-        if not isinstance(ref, RunRef) or ref.run_id != run_id or ref.status != "completed":
+            arguments = {"kind": "saved_reference", "run_id": run_id}
+            try:
+                saved = validate(
+                    DATA, "list_runs", await gateway.call(DATA, "list_runs", arguments)
+                )
+            except ToolCallFailed:
+                return None
+            ref = next(
+                (r for r in saved if isinstance(r, SavedRunRef) and r.run_id == run_id), None
+            )
+        if (
+            not isinstance(ref, (RunRef, SavedRunRef))
+            or ref.run_id != run_id
+            or (isinstance(ref, RunRef) and ref.status != "completed")
+        ):
             return None
         found[run_id] = ref
-    if other:  # a saved reference result is listed by the data server only
-        arguments = {"kind": "saved_reference", "limit": 500}
-        try:
-            saved = validate(DATA, "list_runs", await gateway.call(DATA, "list_runs", arguments))
-        except ToolCallFailed:
-            return None
-        found |= {r.run_id: r for r in saved if isinstance(r, SavedRunRef) and r.run_id in other}
-        if not other <= found.keys():
-            return None
     return found
 
 

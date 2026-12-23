@@ -15,6 +15,7 @@ import contextlib
 import hashlib
 import importlib.util
 import os
+import pickle
 import platform
 import sys
 import time
@@ -211,7 +212,7 @@ def is_compiled(emitted: Emitted) -> bool:
             return False
         with Path(cache._cache_file._data_path(name)).open("rb"):
             return True
-    except OSError:
+    except (OSError, EOFError, pickle.UnpicklingError):
         return False
 
 

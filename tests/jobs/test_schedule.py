@@ -115,6 +115,86 @@ def advance(case):
     return s.advance(path, store=store, at=AT, period=JAN).periods[0]
 
 
+@pytest.fixture
+def frozen_files(case, monkeypatch):
+    from avk.runs.jobs.records import Engine, InputEntry, RunSummary
+
+    store = case[1]
+    folder = store / "schedules" / "close" / JAN
+    version = folder / "v001"
+    records = folder / "records" / version.name
+    job = s.Job(store, "job")
+    job.result.mkdir(parents=True)
+    version.mkdir(parents=True)
+    (version / s.RUN_FILE).write_bytes(b"{}")
+    run_hash = digest(version / s.RUN_FILE)
+    inputs = {"run_file": InputEntry(role="run_file", sha256=run_hash)}
+    entries = {}
+    for name in ("correlation.csv", "other/correlation.csv"):
+        path = version / "inputs" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(name)
+        relative = path.relative_to(version).as_posix()
+        entries["file:" + name] = s.SnapshotInput(file=relative, sha256=digest(path), role="file")
+        inputs["file:" + relative] = InputEntry(role="file", sha256=digest(path))
+    index = s.Index(
+        inputs=entries, run_sha256=run_hash, feeds={}, account_can_write={}, governance=None
+    )
+    s.write_atomic(version / "index.json", index)
+    binding = s.Binding(job_id=job.id, snapshot_sha256=digest(version / "index.json"))
+    s.write_atomic(records / "binding-001.json", binding)
+    manifest = s.Manifest(
+        job_id=job.id,
+        attempt_id="a001",
+        state="succeeded",
+        inputs=inputs,
+        engine=Engine(name="test", version="1", python="3", libraries={}),
+        run=RunSummary(),
+        submitted_at=AT,
+        finished_at=AT,
+    )
+    result = s.service.JobResult(job.id, job.result, manifest)
+    monkeypatch.setattr(s.service, "result", lambda *args, **kwargs: result)
+    return job, records, binding, manifest
+
+
+@pytest.mark.parametrize("damage", [None, "swap", "missing", "extra", "changed"])
+def test_publish_by_frozen_path(frozen_files, damage):
+    job, records, binding, manifest = frozen_files
+    inputs = manifest.inputs
+    first, second = "file:inputs/correlation.csv", "file:inputs/other/correlation.csv"
+    if damage == "swap":
+        inputs[first], inputs[second] = inputs[second], inputs[first]
+    elif damage == "missing":
+        del inputs[first]
+    elif damage == "extra":
+        inputs["file:extra"] = inputs[first]
+    elif damage == "changed":
+        inputs[first] = inputs[second]
+    s.write_atomic(job.result / "manifest.json", manifest)
+    status = s.PeriodStatus(JAN, "frozen", version="v001")
+    if damage:
+        with pytest.raises(s.JobError, match="Cannot verify"):
+            s._publish(job, records, binding, status)
+        assert not (records / "publication.json").exists()
+    else:
+        s._publish(job, records, binding, status)
+        assert s._published(records.parent.parent) == "v001"
+
+
+@pytest.mark.parametrize("content", [b"", b"\xff", b"{}"])
+def test_invalid_publication_blocks_repeat(case, frozen_files, content):
+    _, records, _, _ = frozen_files
+    path = records / "publication.json"
+    path.write_bytes(content)
+    for status in (s.period_status(case[0], JAN, store=case[1], at=AT), advance(case)):
+        assert status.state == "invalid"
+        assert "publication.json" in status.message
+        assert "Restore" in status.message
+        assert status.published_version is None
+    assert path.read_bytes() == content
+
+
 def test_months(case, book, tmp_path):
     path, store, inbox = case
     original = files(inbox)

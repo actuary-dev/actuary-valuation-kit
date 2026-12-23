@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
+from avk_agents.schemas.data import Waterfall
 from avk_agents.schemas.docs import Passage
 from avk_agents.schemas.plan import (
     AnswerRecord,
@@ -25,6 +26,16 @@ from avk_agents.schemas.provenance import (
 
 from .redaction import redact, scrub_text
 from .render import render, render_sha256
+
+
+def figure_runs(appendix: Iterable[EvidenceAppendixRow], extra: Mapping[str, Any]) -> set[str]:
+    runs = {run_id for row in appendix for run_id in row.run_ids}
+    if (raw := extra.get("aoc_waterfall")) is not None:
+        bridge = Waterfall.model_validate(raw)
+        runs.add(bridge.run_id)
+        for step in bridge.steps:
+            runs.update(step.provenance.run_ids)
+    return runs
 
 
 def build_answer_record(
@@ -47,6 +58,7 @@ def build_answer_record(
     tool_versions: Mapping[str, str] | None = None,
     created_at: datetime | None = None,
     extra: Mapping[str, Any] | None = None,
+    figure_run_ids: Iterable[str] = (),
 ) -> AnswerRecord:
     """Build a release from the audited snapshot, or a record of a stopped thread (§8.5)."""
     appendix: tuple[EvidenceAppendixRow, ...] = ()
@@ -83,6 +95,7 @@ def build_answer_record(
     )
     safe_extra = redact(extra or {})
     assert isinstance(safe_extra, dict)
+    safe_extra["figure_run_ids"] = sorted(figure_runs(appendix, safe_extra).union(figure_run_ids))
     record = AnswerRecord(
         answer_id="",
         thread_id=thread_id,

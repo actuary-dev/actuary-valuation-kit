@@ -79,6 +79,14 @@ def test_an_incomplete_cache_is_not_a_compiled_kernel(tmp_path, emitted, monkeyp
     assert is_compiled(emitted)
 
 
+@pytest.mark.parametrize("damage", [b"", b"!"])
+def test_damaged_index_is_cold(emitted, damage):
+    path = kernels._module_file("TERM", emitted.identity, emitted.source)
+    rows = kernels._load(emitted.identity, path).run_rows
+    Path(rows._cache._cache_file._index_path).write_bytes(damage)
+    assert not is_compiled(emitted)
+
+
 def test_a_module_alone_is_an_interrupted_build(emitted):
     path = kernels._module_file("TERM", emitted.identity, emitted.source)
     assert not is_compiled(emitted)

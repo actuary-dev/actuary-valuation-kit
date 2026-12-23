@@ -311,9 +311,9 @@ def test_supplied_paths_are_read_by_path_range(tmp_path, monkeypatch):
     reads = []
     original = supplied.SuppliedScenarios._read_paths
 
-    def counted(self, name, first, last):
+    def counted(self, source, name, first, last):
         reads.append((name, first, last))
-        return original(self, name, first, last)
+        return original(self, source, name, first, last)
 
     monkeypatch.setattr(supplied.SuppliedScenarios, "_read_paths", counted)
     tiled = check(file).scenarios

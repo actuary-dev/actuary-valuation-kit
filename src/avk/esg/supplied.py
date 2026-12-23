@@ -23,7 +23,7 @@ import hashlib
 import math
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 
 import numpy as np
 import numpy.typing as npt
@@ -111,17 +111,33 @@ class SuppliedScenarios(EconomicScenarioGenerator):
         self.measure = str(settings["Measure"])
 
     def generate(self, curves: Mapping[str, InterestCurveAssumption], horizon: int) -> ScenarioSet:
+        import pyarrow as pa  # type: ignore[import-untyped]
+
         try:
             with self.path.open("rb") as stream:
                 digest = hashlib.file_digest(stream, "sha256").hexdigest()
-            fingerprint(self.path, digest)
-            columns = pl.read_parquet_schema(self.path)
-            metadata = pl.read_parquet_metadata(self.path)
-            central_id = metadata.get(CENTRAL_ID_METADATA)
-            keys = [*KEYS, *((WEIGHT,) if WEIGHT in columns else ())]
-            frame = pl.read_parquet(self.path, columns=[key for key in keys if key in columns])
-        except (OSError, pl.exceptions.PolarsError) as exc:
+                fingerprint(self.path, digest)
+                stream.seek(0)
+                return self._read(stream, digest, horizon)
+        except (OSError, UnicodeError, pa.ArrowException, pl.exceptions.PolarsError) as exc:
             raise InputError(f"Cannot read the scenario file {self.path}: {exc}") from exc
+
+    def _read(self, stream: BinaryIO, digest: str, horizon: int) -> ScenarioSet:
+        import pyarrow.parquet as pq  # type: ignore[import-untyped]
+
+        # Polars buffers file objects on Windows. Arrow seeks to the requested columns.
+        with pq.ParquetFile(stream) as source:
+            raw = source.metadata.metadata or {}
+            columns = source.schema_arrow.names
+            keys = [key for key in (*KEYS, WEIGHT) if key in columns]
+            frame = pl.from_arrow(source.read(columns=keys, use_threads=False))
+            assert isinstance(frame, pl.DataFrame)
+        metadata = {
+            key: raw[key.encode()].decode()
+            for key in (CENTRAL_ID_METADATA, MEASURE_METADATA, PATHS_PER_UNIT_METADATA)
+            if key.encode() in raw
+        }
+        central_id = metadata.get(CENTRAL_ID_METADATA)
         where = f"Scenario file {self.path}"
         validate_measure(metadata.get(MEASURE_METADATA), self.measure, where)
         missing = sorted(set((*KEYS, *self.names)) - set(columns))
@@ -160,7 +176,7 @@ class SuppliedScenarios(EconomicScenarioGenerator):
         for variable in self.variables:
             values = np.empty((len(ordered), horizon))
             for lo, hi in _path_ranges(len(ordered), horizon):
-                tile = self._read_paths(variable.name, ordered[lo], ordered[hi - 1])
+                tile = self._read_paths(stream, variable.name, ordered[lo], ordered[hi - 1])
                 validate_values(tile, (variable,), where)
                 block = tile[variable.name].cast(pl.Float64).to_numpy()
                 if not np.isfinite(block).all():
@@ -204,18 +220,20 @@ class SuppliedScenarios(EconomicScenarioGenerator):
             raise InputError(f"{where}: the path count {count} must be a multiple of {size}")
         return tuple(i // size for i in range(count))
 
-    def _read_paths(self, name: str, first: int, last: int) -> pl.DataFrame:
+    def _read_paths(self, stream: BinaryIO, name: str, first: int, last: int) -> pl.DataFrame:
         """The rows of scenarios numbered `first` to `last`, in scenario and month order."""
-        try:
-            return (
-                pl.scan_parquet(self.path)
-                .select("Scenario", "Month", name)
-                .filter(pl.col("Scenario").is_between(first, last))
-                .collect()
-                .sort("Scenario", "Month")
-            )
-        except (OSError, pl.exceptions.PolarsError) as exc:
-            raise InputError(f"Cannot read the scenario file {self.path}: {exc}") from exc
+        import pyarrow.parquet as pq
+
+        tile = pq.read_table(
+            stream,
+            columns=["Scenario", "Month", name],
+            filters=[("Scenario", ">=", first), ("Scenario", "<=", last)],
+            use_threads=False,
+            pre_buffer=False,
+        )
+        frame = pl.from_arrow(tile)
+        assert isinstance(frame, pl.DataFrame)
+        return frame.sort("Scenario", "Month")
 
 
 def _path_ranges(paths: int, horizon: int) -> list[tuple[int, int]]:

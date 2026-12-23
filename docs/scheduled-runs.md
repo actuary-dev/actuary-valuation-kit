@@ -152,4 +152,5 @@ digest, superseded publication and reason. Publication verifies the frozen input
 result files, and the highest published version stays current even if an older job finishes
 later. Separate delivery digests keep duplicate checks working across damaged months.
 A failed job has no schedule publication.
+An unreadable publication marks the month invalid and blocks another run until the record is restored.
 

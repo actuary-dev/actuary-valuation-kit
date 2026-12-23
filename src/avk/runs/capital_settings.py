@@ -1,5 +1,6 @@
 """Checked, label-aligned inputs for combined stress capital."""
 
+import hashlib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
@@ -124,7 +125,6 @@ def capital_settings(
     scopes = _scopes(raw.get("Scopes", {}), labels) if modules else ()
     matrix = raw["Correlation"]
     if isinstance(matrix, dict) and set(matrix) == {"CSV", "Format"}:
-        fingerprint(folder / matrix["CSV"])
         loaded = read_csv_format(str(folder / matrix["CSV"]), matrix["Format"], "correlations")
         matrix = {
             a: {b: float(loaded.values[i, j]) for j, b in enumerate(loaded.axes[1].keys)}
@@ -132,8 +132,10 @@ def capital_settings(
         }
     if isinstance(matrix, str):
         try:
-            fingerprint(folder / matrix)
-            frame = pl.read_csv(folder / matrix)
+            path = folder / matrix
+            content = path.read_bytes()
+            fingerprint(path, hashlib.sha256(content).hexdigest())
+            frame = pl.read_csv(content)
             rows = frame[frame.columns[0]].to_list()
             if len(set(rows)) != len(rows):
                 raise ConfigError("Correlation: duplicate row labels")

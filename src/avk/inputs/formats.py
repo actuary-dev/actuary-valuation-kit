@@ -1,5 +1,6 @@
 """Registered vectorized readers with explicit lookup rules and no numeric defaults."""
 
+import hashlib
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from functools import cache
@@ -133,7 +134,8 @@ def read_csv_format(path: str, format_name: str, name: str) -> Table:
     """Use the same hook for run-level tables as for assumption tables."""
     spec = FormatSpec(name, {"path": path}, (), (), "", 0, "mixed")
     try:
-        fingerprint(Path(path))
-        return read(format_name, pl.read_csv(path, infer_schema_length=None), spec)
+        content = Path(path).read_bytes()
+        fingerprint(Path(path), hashlib.sha256(content).hexdigest())
+        return read(format_name, pl.read_csv(content, infer_schema_length=None), spec)
     except (OSError, pl.exceptions.PolarsError) as exc:
         raise InputError(reader_failure(name, Path(path), exc)) from exc

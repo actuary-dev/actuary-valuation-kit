@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- Every product states the last month in which a policy can still have a life in
+  force or a cashflow. A research run that stops earlier warns with the years
+  needed, and a governed job refuses it. Universal life, both annuities and
+  unit-linked settlement keep refusing. See `docs/projection-horizon.md`.
+
+- `avk capability-manifest` and `avk.api.capability_manifest` list what each
+  product supports in this build, with conditions and known limits. The check now
+  refuses a GPU run and unit-linked cases, which used to fail while running.
+
+- A run calculates from the same bytes it fingerprinted when a delivery, scenario
+  file, correlation matrix, case list, stress set or table index is replaced
+  while it is read. Direct and scheduled jobs hold a lease like queued ones, so a
+  job that slept is not run twice. A scheduled run with a correlation matrix file
+  publishes, and an unreadable publication record marks the month invalid.
+
+- Agent layer: a figure from a computed run is withheld once that run is removed
+  or its access is withdrawn, also in an answer without enough evidence. Saved
+  references are looked up by their exact id.
+
 - Input checks now return typed findings: a stable code, the affected rows,
   the accepted values and what to change, the same for CSV and Parquet at any
   batch size. The check covers every product and the technical-provisions
