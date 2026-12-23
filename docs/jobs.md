@@ -89,8 +89,8 @@ Store layout:
 ```
 
 1. **Claim.** A worker takes the next attempt number by creating `claim.json` (process ID,
-   host, time, token) exclusively. Under a lock, the worker links the complete record into
-   place or renames it if links are unavailable. Of two workers, one claims and the other
+   host, time, token) exclusively. The worker links the complete record into place, or
+   renames it under a lock where the volume has no hard links. Of two workers, one claims and the other
    reports that the job is running.
 2. **Liveness.** A local attempt holding its lease stays running even after sleep.
    Otherwise an attempt is abandoned when its local process ends or its heartbeat is older than

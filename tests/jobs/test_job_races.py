@@ -309,3 +309,10 @@ def test_attempt_being_claimed_does_not_interrupt_the_job(book, tmp_path, monkey
     assert finished.state == "succeeded"
     assert [a.attempt_id for a in finished.attempts] == ["a001"]
     consistent(submitted.job_id, store)
+
+
+def test_an_exclusive_record_leaves_no_other_file(tmp_path):
+    record = CancelRequest(requested_at=now(), by_pid=1)
+    assert create_exclusive(tmp_path / "d000001.json", record)
+    assert not create_exclusive(tmp_path / "d000001.json", record)
+    assert [path.name for path in tmp_path.iterdir()] == ["d000001.json"]
