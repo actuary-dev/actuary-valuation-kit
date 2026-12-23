@@ -50,6 +50,10 @@ const vocabulary: Record<string, StatusMeta> = {
   identical: meta("Identical", "positive", CircleCheck),
   within_tolerance: meta("Within tolerance", "positive", CircleCheck),
   different: meta("Different", "warning", CircleAlert),
+  // Whether a run stands as an official result
+  official: meta("Official", "positive", CircleCheck),
+  research: meta("Research only", "warning", CircleAlert),
+  unrecorded: meta("Standing not recorded", "neutral", CircleDashed),
   // The service connection
   connecting: meta("Connecting", "neutral", LoaderCircle, true),
   connected: meta("Live service", "positive", PlugZap),

@@ -21,6 +21,16 @@ it("accepts one decision per card", async () => {
   expect(resume).toHaveBeenCalledTimes(1);
 });
 
+it("shows a reviewer whether the runs behind an answer are official", async () => {
+  screen = await mount(<Approvals />, service(inbox([card("d1", {
+    kind: "release_answer", allowed_decisions: ["release", "return_for_rework"], required_role: "reviewer",
+    payload: { answer: "The reserve rose.", audit: { verdict: "pass", attempt: 1, checks: [], caveats: [] }, run_standing: { run_aaaaaaaa11111111: "official", run_bbbbbbbb22222222: "research" } },
+  })])));
+  expect(screen.text()).toContain("Runs behind this answer");
+  expect(screen.text()).toContain("Official");
+  expect(screen.text()).toContain("Research only");
+});
+
 it("closes a card that somebody else decided", async () => {
   const resume = vi.fn(async () => { throw new HttpError(409, "This decision is no longer pending."); });
   screen = await mount(<Approvals />, service({ ...inbox([card("d1")]), resume }));

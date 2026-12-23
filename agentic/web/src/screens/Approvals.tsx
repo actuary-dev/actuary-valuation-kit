@@ -7,8 +7,9 @@ import { HttpError } from "@/api/client";
 import { useApi, useApiQuery } from "@/api/provider";
 import type { AuditReport, Decision, Fields, Json, PendingInterrupt } from "@/api/types";
 import { AuditReportView } from "@/components/Audit";
+import { RunRefs } from "@/components/Selection";
 import {
-  Button, Chip, DataBlock, Details, Empty, ErrorMessage, Field, FieldBlock, Notice, PageTitle, Panel, Table, Waiting, Working,
+  Button, Chip, DataBlock, Details, Empty, ErrorMessage, Field, FieldBlock, Notice, PageTitle, Panel, Status, Table, Waiting, Working,
 } from "@/components/ui";
 import { answerBody } from "@/lib/answer";
 import { dateTime, number, titleCase } from "@/lib/format";
@@ -72,6 +73,7 @@ export function ApprovalCard({ item, highlighted, owner, inline = false }: {
   const [note, setNote] = useState("");
   const cost = object(payload.cost_estimate ?? payload.estimate ?? payload.cost);
   const audit = object(payload.audit_report ?? payload.audit);
+  const standings = Object.entries(object(payload.run_standing) ?? {});
   const change = payload.assumption_diff ?? payload.diff ?? object(payload.override);
   const canDecide = mayDecide(identity, item, owner);
   const nothingToDecide = !item.allowed_decisions.length;
@@ -176,6 +178,9 @@ export function ApprovalCard({ item, highlighted, owner, inline = false }: {
         <summary>Audit report{typeof audit.verdict === "string" ? ` · ${titleCase(audit.verdict)}` : ""}</summary>
         <AuditReportView report={audit as unknown as AuditReport} showCaveats={typeof payload.answer !== "string"} />
       </details>}
+      {standings.length > 0 && <div className="stack-small"><h3>Runs behind this answer</h3>
+        <ul className="run-standing">{standings.map(([id, standing]) => <li key={id}>
+          <RunRefs ids={[id]} /><Status value={String(standing)} /></li>)}</ul></div>}
       {!audit && <DataBlock value={payload} />}
     </div>}
     {nothingToDecide ? <p className="muted">No decision is needed. The thread continues when the job ends.</p> :

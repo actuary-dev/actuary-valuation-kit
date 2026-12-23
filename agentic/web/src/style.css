@@ -234,6 +234,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); margi
 .grid-table tbody .wrap-cell:first-child { min-width: 190px; }
 .grid-table .wrap-cell, .wrap-cell { white-space: normal; min-width: 135px; overflow-wrap: anywhere; }
 .run-id { display: block; margin-top: 3px; color: var(--text-3); font-size: 11.5px; }
+.run-standing { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.run-standing li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .run-refs { display: flex; flex-wrap: wrap; gap: 4px; }
 .run-ref { padding: 1px 6px; border: 1px solid var(--border); border-radius: 5px; color: var(--accent-text); background: var(--surface); font: 550 11px/1.6 var(--font-mono); white-space: nowrap; }
 .run-ref:hover { border-color: var(--accent); }
