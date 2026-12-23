@@ -17,6 +17,7 @@ tests/conformance/test_check_product.py::test_a_ratio_that_nothing_uses_may_be_u
 tests/conformance/test_check_product.py::test_one_policy_can_have_a_figure
 tests/conformance/test_check_product.py::test_the_command_and_its_exit_codes
 tests/conformance/test_check_product.py::test_the_tolerance_is_the_stated_one
+tests/conformance/test_check_product.py::test_totals_are_added_up_as_a_run_adds_them
 tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases
 tests/credit_life/test_reference_cases.py::test_other_parameter_values
 tests/esg/test_rate_scenario_files.py::test_generated_paths_export_and_resupply_reproduce_ids_and_results
@@ -117,6 +118,7 @@ tests/replication/test_replica_workbook.py::test_layout_names_and_selector
 tests/replication/test_replica_workbook.py::test_reference_budget
 tests/replication/test_replica_workbook.py::test_run_output_is_reconciled
 tests/replication/test_replica_workbook.py::test_same_inputs_give_the_same_bytes
+tests/review/test_case_books.py::test_a_product_check_must_cover_the_case
 tests/runs/test_book_currency.py::test_mixed_currency_fails_for_every_source_and_batch
 tests/runs/test_book_currency.py::test_one_currency_passes_for_every_source_and_batch
 tests/runs/test_book_currency.py::test_row_groups_do_not_change_the_verdict
@@ -147,6 +149,7 @@ tests/ui/test_studio.py::test_edited_run_and_audit_workbook
 tests/ui/test_studio.py::test_stress_capital_audit_uses_the_valuation_basis
 tests/ui/test_studio_import.py::test_import_and_reuse
 tests/ui/test_studio_packs.py::test_pair_finds_the_import_by_recorded_policy_digest
+tests/ui/test_studio_run_files.py::test_a_version_2_run_matches_the_engine
 tests/ui/test_studio_scopes.py::test_a_changed_file_or_session_ends_a_scope
 tests/ui/test_studio_scopes.py::test_a_changed_file_that_only_a_case_names_ends_a_scope
 tests/ui/test_studio_scopes.py::test_edits_then_another_workspace_then_a_governed_submission

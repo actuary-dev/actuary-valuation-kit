@@ -7,10 +7,10 @@ that leaves goes through `FinishedRun.scrub`.
 import hashlib
 import json
 import re
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import cached_property
-from pathlib import Path, PureWindowsPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
 import polars as pl
@@ -18,6 +18,7 @@ import polars as pl
 from avk.products.registry import ProductRegistry
 from avk.runs.config import RunConfig, load_run_config
 from avk.runs.jobs.manifest import Scrubber, input_names, logical_inputs
+from avk.runs.pairing import currency_of
 from avk.runs.workbench import ProductInfo, catalog
 from avk.runtime.errors import AvkError, InputError
 
@@ -35,6 +36,7 @@ _SUFFIXES = {
 }
 # Tables that hold one row per policy never enter a pack.
 POLICY_LEVEL = frozenset({"seriatim", "policy months", "IFRS 17 policies", "policy rows"})
+_WORD = re.compile(r"[^\s,;:|\"'()\[\]{}<>]+")
 _TEXT = {POLICY, PATH, "portfolio", "cohort", "profitability"}
 
 
@@ -79,6 +81,11 @@ class Table:
         return int(self.scan().select(pl.len()).collect().item())
 
 
+def policy_column(names: Sequence[str]) -> str | None:
+    """The column of policy numbers, however its name is written."""
+    return next((n for n in names if "policynumber" in re.sub(r"[\W_]", "", n).lower()), None)
+
+
 @dataclass(frozen=True)
 class Input:
     """One file the run read, under its logical name."""
@@ -95,6 +102,23 @@ class Input:
             return "same" if file_digest(self.path) == self.sha256 else "changed"
         except OSError:
             return "missing"
+
+    def scan(self) -> pl.LazyFrame | None:
+        """The rows as they are now, a CSV file as text; None for any other kind of file."""
+        if self.path.suffix.lower() == ".parquet":
+            return pl.scan_parquet(self.path, glob=False)
+        if self.path.suffix.lower() == ".csv":
+            return pl.scan_csv(self.path, infer_schema=False, glob=False)
+        return None
+
+    @cached_property
+    def policy_column(self) -> str | None:
+        """The column of policy numbers, when the file is still here and has one."""
+        try:
+            frame = self.scan()
+            return None if frame is None else policy_column(frame.collect_schema().names())
+        except (OSError, pl.exceptions.PolarsError):
+            return None
 
 
 def _record(folder: Path) -> tuple[Path, dict[str, Any]]:
@@ -207,6 +231,12 @@ class FinishedRun:
             for info in self.products.values()
             for name in (*info.companion_tables, *info.optional_companion_tables)
         }
+        books = {
+            source.get("sha256")
+            for own in self._case_inputs.values()
+            for name, source in own["inputs"].items()
+            if name in policy or name in companions
+        }
         found = []
         for name, source in logical_inputs(recorded, names, self.base).items():
             role = "assumption" if source.role == "table" else "other"
@@ -214,9 +244,19 @@ class FinishedRun:
                 name, role = "run file", "run file"
             elif name in policy or name in companions or name == "opening_balances":
                 role = "policy data"
-            found.append(Input(name, role, Path(source.path), source.sha256))
+            item = Input(name, role, Path(source.path), source.sha256)
+            # The book of a case has no table name of its own, so its record or content tells.
+            if role != "policy data" and (source.sha256 in books or item.policy_column):
+                item = replace(item, role="policy data")
+            found.append(item)
         order = ("run file", "policy data", "assumption", "other")
         return tuple(sorted(found, key=lambda item: (order.index(item.role), item.name)))
+
+    @cached_property
+    def _case_inputs(self) -> Mapping[str, Any]:
+        """What each case, or the opening of a roll-forward, valued instead of the run's inputs."""
+        found = (self.record.get("scope") or {}).get("case_inputs")
+        return found if isinstance(found, Mapping) else {}
 
     @cached_property
     def scrub(self) -> Scrubber:
@@ -236,15 +276,61 @@ class FinishedRun:
                 counts[found[1]] = int(found[2])
         return counts
 
+    def valued(self, product: str, case: str) -> int | None:
+        """Policies the run counted in a case, which can have a book of its own."""
+        own = (self._case_inputs.get(case) or {}).get("policies") or {}
+        if product in own:
+            return int(own[product])
+        # An older record counts the policies at the end of the period only.
+        unknown = case == OPENING and not self.record.get("scope")
+        return None if unknown else self.policies.get(product)
+
+    def currency(self, product: str, case: str) -> str | None:
+        return currency_of(self.record, product, case)
+
+    @property
+    def _books(self) -> list[Input]:
+        return [item for item in self.inputs if item.role == "policy data"]
+
     @cached_property
     def identifiers(self) -> frozenset[str]:
-        """Every policy number of the run; used only to keep them out of a pack."""
+        """The policy numbers of the run; used only to keep them out of a pack."""
+        columns = [
+            (table.scan(), POLICY)
+            for table in self.tables
+            if table.kind in POLICY_LEVEL and POLICY in table.columns
+        ]
+        for item in self._books:
+            frame = item.scan() if item.policy_column and item.state == "same" else None
+            if frame is not None and item.policy_column:
+                columns.append((frame, item.policy_column))
         found: set[str] = set()
-        for table in self.tables:
-            if table.kind in POLICY_LEVEL and POLICY in table.columns:
-                column = table.scan().select(pl.col(POLICY).cast(pl.String).unique()).collect()
-                found.update(value for value in column[POLICY] if value)
-        return frozenset(found)
+        for frame, name in columns:
+            values = frame.select(pl.col(name).cast(pl.String).unique()).collect()[name]
+            found.update(value.strip() for value in values if value and value.strip())
+        # A short number is as likely to be a count or a year as a policy.
+        return frozenset(name for name in found if not (name.isdigit() and len(name) < 5))
+
+    @cached_property
+    def identifiers_known(self) -> bool:
+        """Whether `identifiers` can hold the policies of every product in every case."""
+        shown = {(t.product, t.case) for t in self.tables if t.kind in POLICY_LEVEL}
+        if all((code, case) in shown for code in self.codes for case in self.cases):
+            return True
+        tables = {info.policy_table for info in self.products.values()}
+        read = [item for item in self._books if item.policy_column]
+        digests = {item.sha256 for item in read}
+        return (
+            len(self.products) == len(self.codes)
+            and tables <= {item.name for item in read}
+            and all(item.state == "same" and item.scan() is not None for item in self._books)
+            and all(
+                source.get("sha256") in digests
+                for own in self._case_inputs.values()
+                for name, source in own["inputs"].items()
+                if name in tables
+            )
+        )
 
     def paths(self, product: str) -> dict[str, Any] | None:
         sets = self.record.get("scenario_sets")
@@ -295,6 +381,18 @@ class FinishedRun:
         if found is None:
             return {"count": 1, "measure": "deterministic"}
         return {"count": len(found.get("ids") or ()), "measure": found.get("measure")}
+
+
+def _forms(word: str) -> set[str]:
+    """A word as a policy number could be in it: also as the name of a folder or a file."""
+    parts = [word, *re.split(r"[\\/]", word)]
+    return {form for part in parts for form in (part, part.strip(".-"), PurePosixPath(part).stem)}
+
+
+def names_policy(text: str, identifiers: frozenset[str]) -> bool:
+    return text in identifiers or any(
+        not identifiers.isdisjoint(_forms(word)) for word in _WORD.findall(text)
+    )
 
 
 def file_name(path: Path) -> str:

@@ -43,7 +43,11 @@ _WINDOWS_PATH = re.compile(
     r"[^\\/\r\n\"'<>|:*?\s,;)]*"
 )
 _UNC_PATH = re.compile(r"(?:\\\\){1,2}[^\s\\/\"']+(?:\\\\|\\)[^\s\"'<>|,;)]*")
-_POSIX_PATH = re.compile(r"(?<![\w.~:<>/])/(?:[^/\s\"'<>|:;,]+/)+[^/\s\"'<>|:;,)]*")
+# A path of at least one folder, or a file at the root: `/month` alone is not a path.
+_POSIX_PATH = re.compile(
+    r"(?<![\w.~:<>/])/(?:(?:[^/\s\"'<>|:;,]+/)+[^/\s\"'<>|:;,)]*"
+    r"|[^/\s\"'<>|:;,)]+\.[A-Za-z]\w{0,7}\b)"
+)
 
 
 def digest(path: Path) -> str:

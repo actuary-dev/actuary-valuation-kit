@@ -14,7 +14,7 @@ from typing import Any
 import polars as pl
 
 from avk.products.registry import ProductRegistry
-from avk.review.finished import OPENING, PATH, POLICY, STEP, FinishedRun, Table
+from avk.review.finished import PATH, POLICY, STEP, FinishedRun, Table
 from avk.runs.build import build_identity
 from avk.runs.operator.compare import ComparisonError
 from avk.runs.operator.dictionary import (
@@ -202,8 +202,8 @@ def trace_run(
             top=top,
             show=visibility == "policy",
         )
-        valued = run.policies.get(product)
-        if case != OPENING and valued is not None and evidence.policies != valued:
+        valued = run.valued(product, case)
+        if valued is not None and evidence.policies != valued:
             notes.append(
                 f"{evidence.file} holds {evidence.policies} policies at this step, but the run "
                 f"valued {valued}. The file is not complete, or it changed after the run."

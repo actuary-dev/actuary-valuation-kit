@@ -9,7 +9,16 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from avk.conformance.checks import FAILED, FIGURES, NOT_CHECKED, SCHEMA
+from avk.conformance.checks import (
+    BATCHES,
+    DEFINED,
+    FAILED,
+    FIGURES,
+    NOT_CHECKED,
+    ORDER,
+    PASSED,
+    SCHEMA,
+)
 from avk.review.findings import BLOCKER, INFO, REVIEW, Finding
 from avk.review.finished import FinishedRun
 from avk.runtime.errors import InputError
@@ -35,6 +44,21 @@ def read_product_check(path: str | Path) -> dict[str, Any]:
         raise InputError(f"{path.name} cannot be read as a product check.") from error
     if not known or not whole:
         raise InputError(f"{path.name} is not a product check this version can read.")
+    findings = record["findings"]
+    done = {
+        (item["product"], item["case"], item["check"])
+        for item in findings
+        if item["outcome"] in (PASSED, FAILED)
+    }
+    if record.get("ok") is not (not any(item["outcome"] == FAILED for item in findings)) or any(
+        (item["product"], item["case"], check) not in done
+        for item in findings
+        for check in (DEFINED, BATCHES, ORDER)
+    ):
+        raise InputError(
+            f"{path.name} contradicts itself or leaves out a check. "
+            "Make it again with `avk check-product`."
+        )
     return dict(record)
 
 
@@ -84,7 +108,13 @@ def product_check_findings(run: FinishedRun, record: Mapping[str, Any]) -> list[
                 _WHERE,
             )
         )
-    left_out = [code for code in run.codes if code not in checked]
+    sides = {(item["product"], item["case"]) for item in record["findings"]}
+    left_out = [code for code in run.codes if code not in checked] + [
+        f"{code} in case {case}"
+        for code in run.codes
+        for case in run.cases
+        if code in checked and (code, case) not in sides
+    ]
     if left_out:
         found.append(
             Finding(

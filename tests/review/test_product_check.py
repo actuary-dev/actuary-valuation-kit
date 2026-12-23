@@ -58,11 +58,27 @@ def test_a_failed_check_is_a_blocker_and_names_no_policy(
     number = sorted(FinishedRun(runs[1]).identifiers)[0]
     failed = json.loads(json.dumps(checked))
     failed["findings"][0] |= {"outcome": "failed", "detail": f"at step 3, policy {number}"}
+    failed["ok"] = False
     pack = write(failed)
     assert rules(pack)["product check failed"] == "blocker"
     assert any("this check failed" in decision.why for decision in pack.decisions)
     for name in ("product-check.json", "report.html", "findings.json"):
         assert number not in (pack.folder / name).read_text("utf-8")
+
+
+@pytest.mark.parametrize("fault", ["says it failed", "says it passed", "leaves a check out"])
+def test_a_check_that_contradicts_itself_is_refused(
+    write: Write, checked: dict[str, Any], fault: str
+) -> None:
+    wrong = json.loads(json.dumps(checked))
+    if fault == "says it failed":
+        wrong["ok"] = False
+    elif fault == "says it passed":
+        wrong["findings"][0]["outcome"] = "failed"
+    else:
+        del wrong["findings"][1]
+    with pytest.raises(InputError, match="contradicts itself or leaves out a check"):
+        write(wrong)
 
 
 def test_a_check_with_other_inputs_is_a_point_to_review(

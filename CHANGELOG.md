@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Review packs: the policy file of a case stays out of a pack that carries its basis, and a
+  note, title or file name that shows a policy number does not get in, also for a run that
+  wrote totals only. Amounts in different currencies are not subtracted. A missing table of
+  a case, a missing economic path, a negative IFRS 17 loss recovery, a roll-forward that
+  fails only in total and an incomplete product check are now findings or refusals. Write a
+  pack again if it carries its basis and the run had a case with a policy file of its own.
+
 - Agent layer: approving changed parameters no longer makes that run official. Only a
   reviewer's designation does, and its receipt says so. A designation made with an earlier
   build of this unreleased version has to be made again.

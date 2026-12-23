@@ -3,18 +3,16 @@
 import csv
 import io
 import json
-import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 import polars as pl
 
-from avk.review.finished import POLICY
+from avk.review.finished import names_policy, policy_column
 from avk.runs.operator.report import private_text
 from avk.runtime.errors import OutputError
 
-_WORD = re.compile(r"[^\s,;:|\"'()\[\]{}<>]+")
 _FORMULA = ("=", "+", "-", "@", "\t", "\r")
 
 
@@ -44,20 +42,14 @@ class Contents:
     ) -> None:
         self.folder = folder
         self.scrub = scrub
-        # A short number is as likely to be a count or a year as a policy.
-        self.identifiers = frozenset(
-            name for name in identifiers if not (name.isdigit() and len(name) < 5)
-        )
+        self.identifiers = frozenset(identifiers)
         self.index: dict[str, str] = {}
 
     def _check(self, name: str, texts: Iterable[str]) -> None:
         for text in texts:
             if private_text(text):
                 raise OutputError(f"{name} would show a local path. No pack was written.")
-            if text in self.identifiers or any(
-                word in self.identifiers or word.strip(".-") in self.identifiers
-                for word in _WORD.findall(text)
-            ):
+            if names_policy(text, self.identifiers):
                 raise OutputError(f"{name} would show a policy number. No pack was written.")
 
     def clean(self, value: Any) -> Any:
@@ -87,8 +79,9 @@ class Contents:
         path.parent.mkdir(parents=True, exist_ok=True)
         return path
 
-    def text(self, name: str, about: str, content: str) -> None:
-        self._check(name, (content,) if private_text(content) else ())
+    def text(self, name: str, about: str, content: str, checked: Sequence[str] = ()) -> None:
+        """A text written here. `checked` are the parts of it that somebody else wrote."""
+        self._check(name, (*checked, *((content,) if private_text(content) else ())))
         self.path(name, about).write_text(content, encoding="utf-8", newline="\n")
 
     def json(self, name: str, about: str, value: Any) -> None:
@@ -112,10 +105,10 @@ class Contents:
             frame = pl.read_parquet(io.BytesIO(content))
         else:
             frame = pl.read_csv(io.BytesIO(content), infer_schema_length=None)
-        if POLICY in frame.columns:
+        if policy_column(frame.columns) is not None:
             raise OutputError(f"{name} would show policy rows. No pack was written.")
         for column in frame.columns:
             if frame[column].dtype == pl.String:
                 self._check(name, frame[column].drop_nulls().unique().to_list())
-        self._check(name, frame.columns)
+        self._check(name, (name, *frame.columns))
         self.path(name, about).write_bytes(content)

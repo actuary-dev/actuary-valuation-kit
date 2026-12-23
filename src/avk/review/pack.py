@@ -16,7 +16,13 @@ import polars as pl
 
 from avk.review import verify_pack
 from avk.review.contents import Contents, csv_text
-from avk.review.controls import ControlTotal, import_controls, read_import_record, run_controls
+from avk.review.controls import (
+    ControlTotal,
+    import_controls,
+    read_import_record,
+    run_controls,
+    same,
+)
 from avk.review.figures import Difference, Figure, Movement, differences, movements, results
 from avk.review.findings import (
     Decision,
@@ -41,7 +47,7 @@ from avk.review.ifrs17 import HEADER, SECTION, ifrs17_section
 from avk.review.product_check import product_check_findings, read_product_check, shown
 from avk.review.rebuild import INPUTS, RUN_FILE, input_file, portable_settings
 from avk.review.report import NO_APPROVAL, render
-from avk.runs.pairing import pair_checks
+from avk.runs.pairing import pair_checks, recorded_currency
 from avk.runtime.errors import InputError, OutputError
 from avk.runtime.progress import replace_file
 
@@ -160,6 +166,9 @@ def _against(inputs: Sequence[Input], other: FinishedRun | None) -> dict[str, st
     }
 
 
+_INPUT_COLUMNS = ("name", "file", "role", "sha256", "against_a", "sha256_in_a")
+
+
 def _input_rows(run: FinishedRun, other: FinishedRun | None) -> list[dict[str, Any]]:
     against = _against(run.inputs, other)
     before = {} if other is None else {item.name: item.sha256 for item in other.inputs}
@@ -230,7 +239,8 @@ def _basis(contents: Contents, run: FinishedRun) -> tuple[list[Finding], int]:
         if item.path.suffix.lower() in (".csv", ".parquet"):
             contents.copy(name, about, item.path)
         else:
-            contents.text(name, about, item.path.read_text(encoding="utf-8-sig"))
+            content = item.path.read_text(encoding="utf-8-sig")
+            contents.text(name, about, content, checked=(item.name, content))
         copied += 1
     if not left_out:
         return [], copied
@@ -303,10 +313,14 @@ def _build(
     contents = Contents(folder, scrub, people)
     created = datetime.now(UTC).isoformat(timespec="seconds")
     title = contents.clean(title) or "Valuation review pack"
-    currency = None if record is None else record.get("currency")
+    imported = None if record is None else record.get("currency")
+    currency = recorded_currency(run.record, run.codes) or imported
 
     figures = results(run)
     controls = run_controls(run) + ([] if record is None else import_controls(run, record))
+    if imported and currency != imported:
+        note = "The currency the import recorded against the currency of the run."
+        controls.append(same("Import: currency", imported, currency, note))
     findings = [*control_findings(controls), *run_findings(run, figures)]
     measured = ifrs17_section(run.tables)
     if measured is not None:
@@ -326,7 +340,10 @@ def _build(
         changes = differences(results(other), figures)
         counts, moves = movements(other, run)
         checks = pair_checks(other.record, run.record)
-        findings += pair_findings(checks, changes, currency=currency is not None)
+        against = recorded_currency(other.record, other.codes)
+        findings += pair_findings(
+            checks, changes, currency=currency is not None and currency == against
+        )
         contents.json("pair.json", "what the two runs share", [c.as_dict() for c in checks])
     tables = _tables(contents, run, "tables/")
     if other is not None:
@@ -380,7 +397,7 @@ def _build(
     contents.csv(
         "inputs.csv",
         "every input with its SHA-256",
-        list(inputs[0])[: 6 if other is not None else 4],
+        _INPUT_COLUMNS[: 6 if other is not None else 4],
         [list(row.values())[: 6 if other is not None else 4] for row in inputs],
     )
     contents.json("controls.json", "control totals", [asdict(c) for c in controls])
@@ -430,6 +447,7 @@ def _build(
                 measured=measured,
             )
         ),
+        checked=(title, contents.clean(prepared_by)),
     )
     rebuild = (
         "avk pack replay <this pack> --inputs <folder of the original inputs> --out <new folder>\n"

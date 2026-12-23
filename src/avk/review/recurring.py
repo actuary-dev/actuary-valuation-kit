@@ -18,6 +18,7 @@ from typing import Any
 
 from avk.review import verify_pack
 from avk.review.controls import TIES
+from avk.review.figures import other_currency
 from avk.review.findings import INFO, Finding
 from avk.runtime.errors import InputError
 from avk.runtime.progress import replace_file
@@ -166,10 +167,13 @@ def _results(prior: _Pack, new: _Pack) -> tuple[list[ResultChange], list[str]]:
             continue
         before, after = (float(r["value"]) if r["value"] else None for r in (old[key], now[key]))
         change = relative = None
-        if before is not None and after is not None:
+        units = now[key]["units"]
+        if other_currency(old[key]["units"], units):
+            units = f"{units}, {old[key]['units']} in the earlier pack"
+        elif before is not None and after is not None:
             change = after - before
             relative = change / abs(before) if before else None
-        rows.append(ResultChange(*key, now[key]["units"], before, after, change, relative))
+        rows.append(ResultChange(*key, units, before, after, change, relative))
     return rows, single
 
 

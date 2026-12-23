@@ -1,0 +1,201 @@
+"""A run whose case values a book of its own: its policies stay out of a pack, its tables count."""
+
+import json
+import shutil
+from collections.abc import Callable, Iterator
+from pathlib import Path
+
+import polars as pl
+import pytest
+
+from avk.conformance import check_product
+from avk.demo.generate import generate
+from avk.review import replay_review_pack, write_review_pack
+from avk.review.finished import FinishedRun, file_digest
+from avk.review.recurring import compare_review_packs
+from avk.runs.registry import run
+from avk.runtime.errors import OutputError
+
+
+@pytest.fixture(scope="module")
+def finished(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
+    """Twelve policies in the base run and five others in the case, all with long numbers."""
+    root = tmp_path_factory.mktemp("cases")
+    run_file = generate(root / "book", "TERM", 17, 3)
+    book = run_file.parent
+    lines = (book / "policies.csv").read_text(encoding="utf-8").splitlines()
+    for name, rows in (("base.csv", lines[1:13]), ("other book.csv", lines[13:18])):
+        (book / name).write_text("\n".join([lines[0], *rows]) + "\n", encoding="utf-8")
+    settings = json.loads(run_file.read_text(encoding="utf-8"))
+    settings["Inputs"]["Replace"]["policies_term"]["Path"] = str(book / "base.csv")
+    settings["Cases"] = [
+        {
+            "Name": "AltBook",
+            "Overrides": {"Policy_Data": {"policies_term": str(book / "other book.csv")}},
+        }
+    ]
+    settings |= {"Output_path": str(root / "output"), "Currency": "EUR"}
+    run_file.write_text(json.dumps(settings), encoding="utf-8")
+    run(run_file)
+    yield root / "output"
+
+
+@pytest.fixture
+def copied(finished: Path, tmp_path: Path) -> Path:
+    return Path(shutil.copytree(finished, tmp_path / "output"))
+
+
+def text(pack: Path) -> str:
+    files = (path for path in pack.rglob("*") if path.is_file() and path.suffix != ".parquet")
+    return "\n".join(path.read_text(encoding="utf-8") for path in files)
+
+
+def test_the_book_of_a_case_is_policy_data(finished: Path, tmp_path: Path) -> None:
+    pack = write_review_pack(finished, tmp_path / "pack", include_basis=True)
+    found = FinishedRun(finished)
+    roles = {item.path.name: item.role for item in found.inputs}
+    assert roles["base.csv"] == roles["other book.csv"] == "policy data"
+    assert len(found.identifiers) == 17
+    content = text(pack.folder)
+    assert not [number for number in found.identifiers if number in content]
+    counts = {c.name: (c.expected, c.found, c.status) for c in pack.controls}
+    assert counts["TERM Base: policies written"] == (12, 12, "ties")
+    assert counts["TERM AltBook: policies written"] == (5, 5, "ties")
+    assert "currency" not in {finding.rule for finding in pack.findings}
+    assert "Amounts: EUR." in content
+
+
+def test_the_book_is_recognised_without_the_record_of_the_case(copied: Path) -> None:
+    file = copied / "run_record.json"
+    record = json.loads(file.read_text(encoding="utf-8"))
+    del record["scope"]["case_inputs"]
+    file.write_text(json.dumps(record), encoding="utf-8")
+    roles = {item.path.name: item.role for item in FinishedRun(copied).inputs}
+    assert roles["other book.csv"] == "policy data"
+
+
+def test_a_missing_table_of_a_case_is_seen_twice(
+    finished: Path, copied: Path, tmp_path: Path
+) -> None:
+    shutil.rmtree(copied / "AltBook")
+    pack = write_review_pack(copied, tmp_path / "pack")
+    (missing,) = [finding for finding in pack.findings if finding.rule == "output missing"]
+    assert missing.severity == "blocker"
+    assert "TERM AltBook (aggregate, seriatim)" in missing.message
+    replay = replay_review_pack(pack.folder, finished.parent, tmp_path / "again")
+    assert not replay.identical
+    extra = [table.table for table in replay.tables if not table.identical]
+    assert extra == [
+        "AltBook/TERM_AltBook_aggregate_output",
+        "AltBook/TERM_AltBook_seriatim_output",
+    ]
+
+
+def test_a_product_check_must_cover_the_case(finished: Path, tmp_path: Path) -> None:
+    checked = check_product(FinishedRun(finished).record["run_file"], policies=5).as_dict()
+    file = tmp_path / "check.json"
+    for name, findings, covered in (
+        ("whole", checked["findings"], True),
+        ("base", [f for f in checked["findings"] if f["case"] == "Base"], False),
+    ):
+        file.write_text(json.dumps(checked | {"findings": findings}), encoding="utf-8")
+        pack = write_review_pack(finished, tmp_path / name, product_check=file)
+        told = [f.message for f in pack.findings if f.rule == "product not checked"]
+        assert told == (
+            [] if covered else ["The product check does not cover TERM in case AltBook."]
+        )
+
+
+def test_an_earlier_pack_in_another_currency_is_not_subtracted(
+    finished: Path, copied: Path, tmp_path: Path
+) -> None:
+    file = copied / "run_record.json"
+    record = json.loads(file.read_text(encoding="utf-8").replace('"EUR"', '"USD"'))
+    file.write_text(json.dumps(record), encoding="utf-8")
+    prior = write_review_pack(copied, tmp_path / "prior")
+    new = write_review_pack(finished, tmp_path / "new")
+    changes = compare_review_packs(prior.folder, new.folder)
+    money = [row for row in changes.results if row.units.startswith("EUR")]
+    assert money and all(row.change is None for row in money)
+    assert all("USD" in row.units and row.value == row.prior for row in money)
+
+
+# A run without policy-level tables --------------------------------------------------------
+
+
+@pytest.fixture
+def totals_only(written_run: Callable[..., Path], tmp_path: Path) -> Callable[..., Path]:
+    """A run that wrote book totals only, with the policy file it read."""
+
+    def make(name: str, *, recorded: bool = True) -> Path:
+        policies = tmp_path / f"{name} policies.csv"
+        pl.DataFrame({"Policy Number": ["POL123456", "POL123457"]}).write_csv(policies)
+        digest = file_digest(policies)
+        inputs = {str(policies): {"sha256": digest, "role": "table"}} if recorded else {}
+        settings = {
+            "Run_Type": "Valuation",
+            "Valuation_Date": "2025-12-31",
+            "Projection_Term": 1,
+            "Products_to_run": ["TERM"],
+            "Output_path": "output",
+            "Output_seriatim_cf_flag": 0,
+            "Batch_Size": 1024,
+            "fiscal_start_month": 4,
+            "Inputs": {"Replace": {"policies_term": {"Path": str(policies)}}},
+        }
+        book = {"Projection_Step": [1], "MCEV_bel_BE": [1.0]}
+        return written_run(name, book, inputs=inputs, settings=settings)
+
+    return make
+
+
+def test_a_note_that_names_a_policy_is_left_out(
+    totals_only: Callable[..., Path], tmp_path: Path
+) -> None:
+    folder = totals_only("run")
+    (folder / "main.log").write_text(
+        "Policy POL123456 has no lapse rate.\nA table was read twice.\n", encoding="utf-8"
+    )
+    pack = write_review_pack(folder, tmp_path / "pack")
+    notes = [finding.message for finding in pack.findings if finding.rule == "run note"]
+    assert notes[0] == "A table was read twice." and "1 note(s)" in notes[1]
+    assert "POL123456" not in text(pack.folder)
+
+
+def test_notes_are_left_out_when_the_policy_numbers_are_not_known(
+    totals_only: Callable[..., Path], tmp_path: Path
+) -> None:
+    folder = totals_only("run", recorded=False)
+    (folder / "main.log").write_text("Policy POL123456 has no lapse rate.\n", encoding="utf-8")
+    pack = write_review_pack(folder, tmp_path / "pack")
+    (note,) = [finding.message for finding in pack.findings if finding.rule == "run note"]
+    assert "could name a policy" in note
+    assert "POL123456" not in text(pack.folder)
+
+
+@pytest.mark.parametrize("place", ["title", "prepared_by", "table"])
+def test_a_policy_number_anywhere_else_is_refused(
+    totals_only: Callable[..., Path], tmp_path: Path, place: str
+) -> None:
+    folder = totals_only("run")
+    named = {}
+    if place == "table":
+        pl.DataFrame({"Amount": [1.0]}).write_csv(folder / "POL123456.csv")
+    else:
+        named[place] = "About POL123456.pdf"
+    with pytest.raises(OutputError, match="would show a policy number"):
+        write_review_pack(folder, tmp_path / "pack", **named)
+    assert not (tmp_path / "pack").exists()
+
+
+def test_a_file_at_the_root_is_a_local_path(
+    totals_only: Callable[..., Path], tmp_path: Path
+) -> None:
+    folder = totals_only("run")
+    (folder / "main.log").write_text(
+        "Read /valuations.csv once. Lapses are 2 /month and and/or.\n", encoding="utf-8"
+    )
+    pack = write_review_pack(folder, tmp_path / "pack")
+    written = json.loads((pack.folder / "findings.json").read_text(encoding="utf-8"))
+    notes = [finding["message"] for finding in written if finding["rule"] == "run note"]
+    assert notes == ["Read <path> once. Lapses are 2 /month and and/or."]

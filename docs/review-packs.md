@@ -49,7 +49,7 @@ Open `report.html`. It needs no internet connection and prints cleanly. Read it 
 | Control | Compares |
 | --- | --- |
 | Policies read | Rows of the policy file with the policies the run counted |
-| Policies written | Policies counted with rows of the policy-level table |
+| Policies written | Policies counted with rows of the policy-level table, in every case |
 | A measure by name | The sum over policies with the book value at the same step |
 | Import | Source rows and amounts with what was left out, rejected and written |
 | Policy file valued | The fingerprint of the imported file with the file the run read |
@@ -71,8 +71,9 @@ avk pack write book/output/valuation --out packs/december --product-check check.
 | The product check | The pack |
 | --- | --- |
 | Used other formulas than the run | Is not written, because the check says nothing about this run |
+| Contradicts itself, or leaves out one of its checks | Is not written. Make the check again |
 | Has a failed check | Shows a blocker. The detail stays in your file, because it can name policies |
-| Used other inputs or settings, or leaves out a product | Shows a point to review |
+| Used other inputs or settings, or leaves out a product or a case | Shows a point to review |
 | Compared no independent figures | Says so, for information |
 
 The report also says how many policies were checked one by one.
@@ -85,6 +86,10 @@ For every policy-level measure that can be added:
 
 This splits a change by policy. It does not split it by cause. New assumptions, ageing and a new
 version of the formulas all sit in the last term, and the findings list which of them differ.
+
+Amounts in two currencies are never subtracted, here, in the differences or between two packs. The
+measure says "different currency" and the pack shows a blocker. When one run records no currency, the
+amounts are subtracted and the pack asks you to confirm it.
 
 ## The IFRS 17 section
 
@@ -149,7 +154,8 @@ avk pack replay packs/december.zip --inputs received-inputs --out rebuilt
 Put the original input files in one folder. Names do not matter: files are found by SHA-256.
 `run/inputs.json` lists what is needed, and a missing file is named before anything runs. The
 command values the book again and compares every book-level table. It says "identical", or gives
-the largest difference and where it is.
+the largest difference and where it is. A table that the rebuilt run writes and the packed run did
+not hold is named too.
 
 A run that reads a database, or whose input files name other files, cannot be rebuilt this way. The
 pack says so.
@@ -203,7 +209,12 @@ the latest earlier pack of the same products.
 - Policy rows and policy numbers. `scope.json` lists the policy-level tables with their size and
   SHA-256, so a reviewer can ask for them and check what arrives.
 - Local folders, passwords and connection settings. If a title or an input table would show a
-  policy number or a local path, no pack is written and the message names the file.
+  policy number or a local path, no pack is written and the message names the file. A policy number
+  of only digits, fewer than five of them, is not looked for: it reads like a count or a year.
+- The policy file of a case, or of the opening of a roll-forward. It counts as policy data like the
+  policy file of the run.
+- A note of the run log that names a policy. When the policy numbers cannot be read any more, for
+  example because the run wrote totals only and its policy file has moved, no note is shown.
 
 With `--include-basis` the pack holds your assumption tables. Treat it as confidentially as the
 tables themselves.
