@@ -14,7 +14,8 @@ from typing import Any
 import polars as pl
 
 from avk.products.registry import ProductRegistry
-from avk.review.finished import PATH, POLICY, STEP, FinishedRun, Table
+from avk.review.finished import OPENING, PATH, POLICY, STEP, FinishedRun, Table
+from avk.runs.build import build_identity
 from avk.runs.operator.compare import ComparisonError
 from avk.runs.operator.dictionary import (
     as_mapping,
@@ -119,7 +120,7 @@ def trace_run(
         raise ComparisonError(f"This run has no {product}; it values {', '.join(run.codes)}")
     if case not in run.cases:
         raise ComparisonError(f"This run has no case {case!r}; it has {', '.join(run.cases)}")
-    aggregate = _table(run, "aggregate", product, case)
+    aggregate = _table(run, "aggregate", product, case, STEP)
     if aggregate is None:
         raise ComparisonError(f"{product}, {case}: the run wrote no amounts by projection step")
     if measure not in aggregate.columns or measure in (STEP, PATH):
@@ -182,6 +183,7 @@ def trace_run(
             "Interest curves, product parameters and the tables applied while preparing policies, "
             "such as expense rates, are read too; they are not listed."
         )
+        notes += _other_build(run)
     detail, note = _detail(run, info.seriatim_steps, product, case, measure, step)
     notes += [note] if note else []
     evidence = None
@@ -200,6 +202,12 @@ def trace_run(
             top=top,
             show=visibility == "policy",
         )
+        valued = run.policies.get(product)
+        if case != OPENING and valued is not None and evidence.policies != valued:
+            notes.append(
+                f"{evidence.file} holds {evidence.policies} policies at this step, but the run "
+                f"valued {valued}. The file is not complete, or it changed after the run."
+            )
         if visibility == "aggregate":
             notes.append("Policy rows are not shown at this visibility.")
     return RunTrace(
@@ -210,7 +218,7 @@ def trace_run(
         step=step,
         amount=amount,
         currency=run.record.get("currency"),
-        file=aggregate.files[0].name,
+        file=aggregate.source.name,
         dictionary={k.lower(): v for k, v in entry.items() if k != "Formula"},
         formula=None if found is None else _name(found.name, found.basis),
         owner=None if found is None else found.owner,
@@ -239,8 +247,25 @@ def _sums(entries: Mapping[tuple[str, str], Mapping[str, object]], code: str, na
     return summable(str(entries[(code, name)]["Kind"]))
 
 
-def _table(run: FinishedRun, kind: str, product: str, case: str) -> Table | None:
-    return next((t for t in run.named(kind) if (t.product, t.case) == (product, case)), None)
+def _other_build(run: FinishedRun) -> list[str]:
+    """A formula comes from the engine installed now, the amounts from the one that ran."""
+    ran = (run.record.get("build") or {}).get("build_id") or run.record.get("engine_version")
+    now = build_identity()["build_id"]
+    if ran in (None, now):
+        return []
+    return [
+        f"The formula is that of the installed engine ({now}). The run used another build "
+        f"({ran}), whose formula may differ."
+    ]
+
+
+def _table(run: FinishedRun, kind: str, product: str, case: str, *keys: str) -> Table | None:
+    """The table of a kind, after checking that it has the key columns it is read by."""
+    found = next((t for t in run.named(kind) if (t.product, t.case) == (product, case)), None)
+    missing = [name for name in keys if found is not None and name not in found.columns]
+    if found is not None and missing:
+        raise ComparisonError(f"{found.source.name} has no column {', '.join(missing)}")
+    return found
 
 
 def _scan(table: Table, columns: Sequence[str]) -> pl.LazyFrame:
@@ -248,7 +273,7 @@ def _scan(table: Table, columns: Sequence[str]) -> pl.LazyFrame:
 
     A CSV file is read as text and converted here, so that a large file is not read twice
     and a policy number keeps its leading zeros. An unreadable amount counts as blank."""
-    path = next((p for p in table.files if p.suffix == ".parquet"), table.files[0])
+    path = table.source
     frame = (
         pl.scan_parquet(path, glob=False)
         if path.suffix == ".parquet"
@@ -304,10 +329,10 @@ def _detail(
     step: int,
 ) -> tuple[Table | None, str | None]:
     """The per-policy file that holds the measure at this step, or how to get one."""
-    months = _table(run, "policy months", product, case)
+    months = _table(run, "policy months", product, case, STEP, POLICY)
     if months is not None and measure in months.columns:
         return months, None
-    policies = _table(run, "seriatim", product, case)
+    policies = _table(run, "seriatim", product, case, POLICY)
     if policies is not None and measure in policies.columns:
         held = steps.get(measure)
         if held == step:
@@ -365,7 +390,7 @@ def _evidence(
         raise ComparisonError("The run has no such policy at this step")
     listed = math.fsum(rows[measure].drop_nulls())
     return Evidence(
-        file=table.files[0].name,
+        file=table.source.name,
         policies=len(values),
         missing=values.null_count(),
         total=total,

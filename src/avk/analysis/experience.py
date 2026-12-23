@@ -189,11 +189,19 @@ def _checked(
     for name in columns:
         _refuse(values[name] < 0, f"{name} is negative")
     exposure, events = values["Exposure_Years"], values["Events"]
+    _refuse(events != np.floor(events), "Events must be a whole number")
     above = events > exposure
     _refuse(above & (exposure <= 1), "Events are above Exposure_Years")
     warnings = []
     if above.any():
         warnings.append(f"{int(above.sum())} grouped rows have more events than exposure years.")
+    others = [name for name in frame.columns if name not in (*needed, *AMOUNTS, "Loading")]
+    repeated = frame.height - frame.unique().height
+    if others and repeated:
+        warnings.append(
+            f"{repeated} rows repeat an earlier row in every column, {', '.join(others)} "
+            "included. Each row counts: remove those entered twice."
+        )
     if given:
         amount, paid = values["Exposure_Amount"], values["Event_Amount"]
         _refuse((exposure == 0) & (amount > 0), "Exposure_Amount without Exposure_Years")
@@ -500,11 +508,12 @@ def propose_table(study: ExperienceStudy, output: str | Path) -> Proposal:
     capped = []
     for index, row in enumerate(frame.iter_rows(named=True)):  # table cells, never policies
         factor = factors.get(groups[index] if groups else (), 1.0)
-        proposed = row["value"] * factor
+        current = float(row["value"])  # a Parquet table may hold it as text or a decimal
+        proposed = current * factor
         if proposed > 1:
             capped.append({key: row[key] for key in keys} | {"uncapped": proposed})
             proposed = 1.0
-        values.append(None if proposed == row["value"] else proposed)
+        values.append(None if proposed == current else proposed)
     expected = frame.with_columns(
         value=pl.Series(values, dtype=pl.Float64).fill_null(frame["value"].cast(pl.Float64))
     )

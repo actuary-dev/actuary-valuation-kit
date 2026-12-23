@@ -53,11 +53,15 @@ class Table:
     case: str | None
     files: tuple[Path, ...]
 
+    @property
+    def source(self) -> Path:
+        """The file that is read: Parquet when the run wrote both, as it keeps the types."""
+        return next((p for p in self.files if p.suffix == ".parquet"), self.files[0])
+
     def scan(self) -> pl.LazyFrame:
-        for path in self.files:
-            if path.suffix == ".parquet":
-                return pl.scan_parquet(path, glob=False)
-        path = self.files[0]
+        path = self.source
+        if path.suffix == ".parquet":
+            return pl.scan_parquet(path, glob=False)
         header = pl.scan_csv(path, infer_schema=False, glob=False).collect_schema().names()
         return pl.scan_csv(
             path,

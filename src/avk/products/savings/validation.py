@@ -302,6 +302,17 @@ class DeferredAnnuityPolicyValidator(PolicyValidator):
         checks.rows(
             "error",
             "fields.state",
+            "a policy that starts after the valuation date has no account yet: "
+            f"'Account Value' must be 0; {ROW_COUNT}",
+            frame,
+            deferred & (state["months"] < 1) & (state["account"] != 0),
+            column="Account Value",
+            accepted="a start month on or before valuation, or 0",
+            action="Correct the start date or set the account to zero",
+        )
+        checks.rows(
+            "error",
+            "fields.state",
             "Policy Status Guarantee Only needs a guaranteed payment after the valuation "
             f"date; {ROW_COUNT}",
             frame,

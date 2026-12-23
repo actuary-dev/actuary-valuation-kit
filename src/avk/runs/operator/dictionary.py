@@ -16,7 +16,19 @@ from dataclasses import asdict, dataclass
 import polars as pl
 
 from avk.model.compiler.explain import render
-from avk.model.ir import BinOp, BoolOp, Call, Col, Compare, Const, Node, Quantity, RunParam, UnaryOp
+from avk.model.ir import (
+    BinOp,
+    BoolOp,
+    Call,
+    Col,
+    Compare,
+    Const,
+    Field,
+    Node,
+    Quantity,
+    RunParam,
+    UnaryOp,
+)
 from avk.model.ir import walk as walk_nodes
 from avk.outputs.schema import CALENDAR, POLICY, STEP, OutputSchema
 from avk.products.registry import ProductFactory, ProductRegistry
@@ -142,25 +154,33 @@ def _mask(node: Node) -> bool:
     )
 
 
-def core(node: Node) -> tuple[Node, bool]:
+def core(node: Node, dropped: list[Node] | None = None) -> tuple[Node, bool]:
     """The expression without indicator masks, zero-else branches and a zero floor; True
-    when a zero floor was removed."""
+    when a zero floor was removed. The conditions left out are added to `dropped`."""
     floored = False
+    conditions = [] if dropped is None else dropped
     while True:
         if isinstance(node, BinOp) and node.op == "*":
             if _mask(node.right):
+                conditions.append(node.right)
                 node = node.left
                 continue
             if _mask(node.left):
+                conditions.append(node.left)
                 node = node.right
                 continue
-        if isinstance(node, Call) and node.fn == "if_" and len(node.args) == 3:
+        if (
+            isinstance(node, Call)
+            and node.fn == "if_"
+            and len(node.args) == 3
+            and any(map(_zero, node.args[1:]))
+        ):
+            conditions.append(node.args[0])
             if _zero(node.args[2]):
                 node = node.args[1]
-                continue
-            if _zero(node.args[1]):
+            else:
                 node = node.args[2]
-                continue
+            continue
         if isinstance(node, Call) and node.fn == "max" and any(_zero(a) for a in node.args):
             rest = [a for a in node.args if not _zero(a)]
             floored = True
@@ -168,6 +188,11 @@ def core(node: Node) -> tuple[Node, bool]:
                 node = rest[0]
                 continue
         return node, floored
+
+
+def _by_policy(node: Node) -> bool:
+    """Whether a value can differ between two policies at the same projection step."""
+    return any(isinstance(part, Col | Field) for part in walk_nodes(node))
 
 
 def _leaves(node: Node) -> list[Node] | None:
@@ -377,14 +402,17 @@ def signed_terms(
     (sign, column) of each term. None when it is not such a sum.
 
     A term that is not exported is replaced by its own formula while that is a plain sum too.
-    Month indicators around the sum are ignored; a floor is not, as a floored sum of policies
-    is not the floor of their sum.
+    A condition on the projection step or a run switch is ignored: it holds for all policies or
+    for none. A condition that depends on the policy is not, as it leaves some of them out of the
+    amount but not out of the other columns. Neither is a floor, as a floored sum of policies is
+    not the floor of their sum.
     """
     classifier = _ir(factory)
 
     def expand(node: Node, sign: int, home: str | None, depth: int) -> list[tuple[int, str]] | None:
-        node, floored = core(node)
-        if floored or depth > 16:
+        conditions: list[Node] = []
+        node, floored = core(node, conditions)
+        if floored or depth > 16 or any(map(_by_policy, conditions)):
             return None
         if _zero(node):
             return []

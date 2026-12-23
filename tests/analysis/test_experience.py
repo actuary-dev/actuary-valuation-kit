@@ -166,6 +166,7 @@ def test_deaths_are_compared_with_the_loaded_rate(book):
         ([(1, 0, -1.0, 0)], COLUMNS[:4], "data row 1: Exposure_Years is negative"),
         ([(1, 0, 1.0, 1), (1, 0, 0.5, 1)], COLUMNS[:4], "data row 2: Events are above"),
         ([(1, 0, 9.0, 1), (1, 0, None, 1)], COLUMNS[:4], "data row 2: Exposure_Years is missing"),
+        ([(1, 0, 9.0, 0.5)], COLUMNS[:4], "data row 1: Events must be a whole number"),
         ([(1, 0, 9.0, 1, 5.0)], COLUMNS[:5], "are given together"),
         ([(1, 0, 9.0, 0, 5.0, 1.0)], COLUMNS, "Event_Amount without Events"),
         ([(1, 0, 9.0, 1, 2.0)], (*COLUMNS[:4], "Loading"), "applies to mortality only"),
@@ -206,6 +207,16 @@ def test_what_the_study_does_not_do_is_refused(book, options, problem):
 def test_grouped_rows_with_more_events_than_years_only_warn(book):
     study = _lapses(book, [(1, 0, 10.0, 12)], COLUMNS[:4])
     assert study.warnings == ("1 grouped rows have more events than exposure years.",)
+
+
+def test_a_policy_year_entered_twice_is_noticed_and_equal_cells_are_not(book):
+    rows = [(1, 0, 1.0, 1, "7"), (1, 0, 1.0, 1, "7"), (1, 0, 1.0, 1, "8")]
+    study = _lapses(book, rows, (*COLUMNS[:4], "Policy_Number"))
+    assert study.total["Events"] == 3
+    [warning] = study.warnings
+    assert warning.startswith("1 rows repeat an earlier row in every column, Policy_Number")
+    # Without an identifier, equal rows are simply two policies alike.
+    assert _lapses(book, [row[:4] for row in rows], COLUMNS[:4]).warnings == ()
 
 
 def test_a_proposal_changes_only_the_values_and_no_input(book, tmp_path):
@@ -340,6 +351,20 @@ def test_a_parquet_table_and_study_work_alike(book, tmp_path):
     values = pl.read_parquet(proposal.path)["value"]
     assert values[0] == 0.10 * study.by_group["Factor"][0]
     assert shadow_run(path, proposal, tmp_path / "study").exists()
+
+
+@pytest.mark.parametrize("kind", [pl.String, pl.Decimal(10, 6)])
+def test_a_table_with_its_rates_as_text_or_decimals_can_be_proposed(book, tmp_path, kind):
+    table = book / "basis" / "lapse_rates_term.csv"
+    frame = pl.read_csv(table).with_columns(pl.col("value").cast(kind))
+    frame.write_parquet(table.with_suffix(".parquet"))
+    settings = json.loads((book / "cases.json").read_text(encoding="utf-8"))
+    source = settings["Inputs"]["Replace"]["lapse_rates_term"]
+    source |= {"Source": "parquet", "Path": "basis/lapse_rates_term.parquet"}
+    (book / "cases.json").write_text(json.dumps(settings), encoding="utf-8")
+    study = _lapses(book, group_by=["year"])
+    new = pl.read_parquet(propose_table(study, tmp_path / "study").path)
+    assert new["value"][0] == pytest.approx(0.10 * study.by_group["Factor"][0])
 
 
 @pytest.mark.parametrize("kind", [pl.String, pl.Float64])

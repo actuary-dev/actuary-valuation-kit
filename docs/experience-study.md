@@ -20,14 +20,15 @@ A CSV or Parquet file with one row per cell of the table, or one row per policy 
 | `year`, `channel` | For `lapse_rates_term`: policy year from 1 and distribution channel. |
 | `age`, `field` | For `mortality`: age and `male`, `female` or `transgender`. |
 | `Exposure_Years` | **Initial exposure** in years. A policy that lapses or dies counts for its whole year, because the table holds annual probabilities. |
-| `Events` | The number of lapses or deaths. |
+| `Events` | The number of lapses or deaths, a whole number. |
 | `Exposure_Amount`, `Event_Amount` | Optional, given together: exposure years times the amount, and the amount of the events. |
 | `Loading` | Optional, for `mortality`: the loading for smoker status and sum assured that the model multiplies the rate by. |
 
 The key columns are those of the table file. A key outside the table is treated as the model treats
 it: policy years clamp at both ends, ages clamp above the table and are refused below it, and an
 unknown channel is refused. Missing, negative and impossible values are refused with the row.
-Other columns are not used and never written out.
+Other columns are not used and never written out. With one, such as a policy number, a warning
+counts the rows that repeat an earlier row in every column, because each row counts.
 
 ## The figures
 

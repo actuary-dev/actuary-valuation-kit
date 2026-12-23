@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- Agent layer: approving changed parameters no longer makes that run official. Only a
+  reviewer's designation does, and its receipt says so. A designation made with an earlier
+  build of this unreleased version has to be made again.
+
+- The trace of an amount shows no sum of columns when the formula has a condition that
+  depends on the policy, names the file it read, and says when policies are missing from it
+  or another build of the engine made the run.
+
+- `avk experience` refuses a number of events that is not whole and warns about rows
+  entered twice. A deferred annuity that starts after the valuation date is refused when it
+  already has an account.
+
+- The job queue starts no other job while the record of a running one cannot be read, and
+  goes on when that of a waiting one cannot.
+
 - Agent layer: decisions leave signed receipts, and compute, basis and release are separate
   permissions. A reviewer can withdraw a decision, and a job or an answer that relied on it
   stops. Before upgrading, let the queue run empty: a queued job that needed an approval has
