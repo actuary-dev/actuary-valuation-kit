@@ -360,13 +360,18 @@ def case_report(base: "CheckReport", case: Case) -> "CheckReport":
 
 
 def impact_rows(
-    path: Path, factory: "ProductFactory", case: str, baseline: dict[str, float] | None
-) -> tuple[list[dict[str, object]], dict[str, float]]:
+    path: Path, factory: "ProductFactory", case: str, baseline: dict[str, float | None] | None
+) -> tuple[list[dict[str, object]], dict[str, float | None]]:
+    """One case's row of `cases_impact.csv` and its headlines, the later cases' baseline.
+
+    A headline the aggregate leaves blank is undefined, as a per-policy amount is once no
+    policy is in force. It stays blank, with its change; it is never read as zero.
+    """
     product = factory.code
     generated_file(f"{product}/{case}/aggregate", path)
     frame = pl.read_csv(path, infer_schema_length=None)
     values = frame.row(factory.case_impact_step, named=True)
-    current: dict[str, float] = {}
+    current: dict[str, float | None] = {}
     row: dict[str, object] = {"Product": product, "Case": case}
     for metric in factory.case_impact_metrics:
         actual = next(
@@ -374,10 +379,26 @@ def impact_rows(
         )
         if actual is None:
             raise ConfigError(f"{product}: impact measure {metric} is absent")
-        value = float(values[actual])
+        value = None if values[actual] is None else float(values[actual])
         current[metric] = value
         base = baseline[metric] if baseline is not None else value
         row[metric] = value
-        row[f"{metric}_change"] = value - base
-        row[f"{metric}_change_pct"] = change_pct(base, value)
+        row[f"{metric}_change"] = row[f"{metric}_change_pct"] = None
+        if value is not None and base is not None:
+            row[f"{metric}_change"] = value - base
+            row[f"{metric}_change_pct"] = change_pct(base, value)
     return [row], current
+
+
+def undefined_headlines(
+    factory: "ProductFactory", case: str, values: dict[str, float | None]
+) -> list[str]:
+    """A note naming the headlines of a case that have no value, if any."""
+    blank = [metric for metric, value in values.items() if value is None]
+    if not blank:
+        return []
+    return [
+        f"{factory.code}, case {case}: {', '.join(blank)} undefined at projection step "
+        f"{factory.case_impact_step} (a per-policy amount has no value once no policy is in "
+        "force); left blank in cases_impact.csv, with the change"
+    ]
