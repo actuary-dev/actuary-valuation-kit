@@ -6,15 +6,19 @@ import { useApi, useApiQuery } from "@/api/provider";
 import type { AnswerRecord, EvidenceItem, OnlineQueueItem, ReviewQueueItem, ReviewRecord } from "@/api/types";
 import { AuditReportView } from "@/components/Audit";
 import { AnswerText, EvidenceDrawer } from "@/components/Evidence";
+import { RunRefs } from "@/components/Selection";
 import {
   Button, Chip, Empty, ErrorMessage, Field, Notice, PageTitle, Panel, Select, Status, Table, Waiting, preserveFocus,
 } from "@/components/ui";
 import { dateTime, titleCase } from "@/lib/format";
+import { figureName } from "@/lib/names";
 import {
   applyAction, criteria, draftProblems, emptyDraft, failureLabel, failures, flagLabels, fromEditable,
   historyRows, nextWaiting, queueGroups, reviewBlock, reviewRequest, shortcut, verdictLabel, verdicts,
   type Criterion, type ReviewAction, type ReviewDraft,
 } from "@/lib/review";
+import { statusMeta } from "@/lib/status";
+import { useHeld } from "@/lib/useHeld";
 import { go, href } from "@/route";
 import { OnlineAnnotation, OnlineQuality } from "./OnlineQuality";
 import "./review.css";
@@ -44,13 +48,13 @@ function QueuePanel({ items, selected, online }: {
   </Panel>;
 }
 
-function AnswerPanel({ item, answer, evidence }: {
-  item: ReviewQueueItem; answer?: AnswerRecord; evidence?: EvidenceItem[];
+function AnswerPanel({ item, answer, evidence, error, retry }: {
+  item: ReviewQueueItem; answer?: AnswerRecord; evidence?: EvidenceItem[]; error: unknown; retry: () => void;
 }) {
   const [selected, setSelected] = useState<{ thread: string; id: string } | null>(null);
   return <Panel className="padded stack">
     <div className="section-heading wrap">
-      <div><div className="overline">{item.status === "answered" ? "Released answer" : titleCase(item.status)}</div>
+      <div><div className="overline">{item.status === "answered" ? "Released answer" : statusMeta(item.status).label}</div>
         <h2>{item.question}</h2></div>
       <div className="line">{item.verdict && <Status value={item.verdict} />}
         {item.flags.map((flag) => <Chip key={flag} tone="warning">{flagLabels[flag]}</Chip>)}</div>
@@ -59,16 +63,17 @@ function AnswerPanel({ item, answer, evidence }: {
       <span>Asked by <strong>{item.requester_id}</strong></span><span>·</span><span>{dateTime(item.created_at)}</span>
       <span>·</span><a className="text-link" href={href("ask", item.thread_id)}>Open thread</a>
     </div>
-    {answer ? <AnswerText key={answer.answer_id} record={answer} evidence={evidence} /> : <Waiting>Loading answer…</Waiting>}
+    {answer ? <AnswerText key={answer.answer_id} record={answer} evidence={evidence} /> : !error && <Waiting>Loading answer…</Waiting>}
+    <ErrorMessage error={error} retry={retry} />
     {answer && <section className="stack-small">
       <h3>Evidence appendix</h3>
       {answer.appendix.length ? <Table label="Evidence appendix">
         <thead><tr><th scope="col">Figure</th><th scope="col" className="num">Value</th><th scope="col">Runs</th><th scope="col">Computation</th></tr></thead>
         <tbody>{answer.appendix.map((row) => <tr key={row.evidence_id}>
-          <td className="wrap-cell"><Button tone="ghost" onClick={(event) => {
+          <td className="wrap-cell"><Button tone="ghost" className="cell-link" onClick={(event) => {
             preserveFocus(event.currentTarget); setSelected({ thread: answer.thread_id, id: row.evidence_id });
-          }}>{row.label}</Button></td>
-          <td className="num mono">{row.formatted}</td><td>{row.run_ids.join(", ")}</td>
+          }}>{figureName(row.label)}</Button></td>
+          <td className="num mono">{row.formatted}</td><td className="wrap-cell"><RunRefs ids={row.run_ids} /></td>
           <td className="wrap-cell"><code>{row.query_or_function}</code></td>
         </tr>)}</tbody>
       </Table> : <p className="muted">This answer cites no figures.</p>}
@@ -90,8 +95,11 @@ function RubricPanel({ item, onRecorded }: { item: ReviewQueueItem; onRecorded: 
   const comment = useRef<HTMLTextAreaElement>(null);
   const blocked = reviewBlock(identity, item);
   const problems = draftProblems(draft);
+  const [recording, setRecording] = useState(false);
   const save = useMutation({
     mutationFn: () => api.review(reviewRequest(item, draft)),
+    onMutate: () => setRecording(true),
+    onSettled: () => setRecording(false),
     onSuccess: (record) => {
       void queryClient.invalidateQueries({
         predicate: (query) => ["review-queue", "reviews", "online-queue"].includes(String(query.queryKey[3])),
@@ -101,9 +109,11 @@ function RubricPanel({ item, onRecorded }: { item: ReviewQueueItem; onRecorded: 
       onRecorded(record);
     },
   });
-  const ready = !blocked && !problems.length && !save.isPending;
+  const locked = Boolean(blocked) || recording;
+  const ready = canSend && !locked && !problems.length;
 
   function act(action: ReviewAction) {
+    if (locked) return;
     if (action.kind === "submit") {
       if (ready) save.mutate();
       return;
@@ -136,7 +146,7 @@ function RubricPanel({ item, onRecorded }: { item: ReviewQueueItem; onRecorded: 
     <div className="section-heading"><div className="line"><UserCheck size={17} /><h2>Rubric</h2></div>
       <Chip>{titleCase(identity.role)}</Chip></div>
     {blocked && <Notice><ShieldAlert size={16} aria-hidden="true" /><span>{blocked}</span></Notice>}
-    <fieldset className="review-fieldset" disabled={Boolean(blocked) || save.isPending}>
+    <fieldset className="review-fieldset" disabled={locked}>
       {criteria.map(({ key, label, help }) => <div key={key} className="rubric-row" data-active={active === key || undefined}>
         <div className="stack-small"><strong id={`rubric-${key}`}>{label}</strong><span className="muted">{help}</span></div>
         <div role="radiogroup" aria-labelledby={`rubric-${key}`} className="score-group">
@@ -172,23 +182,23 @@ function RubricPanel({ item, onRecorded }: { item: ReviewQueueItem; onRecorded: 
     {!blocked && problems.length > 0 && <ul className="review-problems" aria-live="polite">
       {problems.map((problem) => <li key={problem}>{problem}</li>)}</ul>}
     <ErrorMessage error={save.error} />
-    <Button tone="primary" disabled={!canSend || !ready} onClick={() => save.mutate()}>
-      <CheckCircle2 size={16} />{save.isPending ? "Recording…" : "Record review"}</Button>
+    <Button tone="primary" disabled={!ready} onClick={() => act({ kind: "submit" })}>
+      <CheckCircle2 size={16} />{recording ? "Recording…" : "Record review"}</Button>
     <p className="muted review-keys"><Keyboard size={14} aria-hidden="true" />
       <span><kbd>1</kbd>–<kbd>5</kbd> score · <kbd>↑</kbd><kbd>↓</kbd> criterion · <kbd>S</kbd> <kbd>C</kbd> <kbd>R</kbd> verdict · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> record</span></p>
   </Panel>;
 }
 
-function HistoryPanel({ item, records }: { item: ReviewQueueItem; records?: ReviewRecord[] }) {
+function HistoryPanel({ item, records, error }: { item: ReviewQueueItem; records?: ReviewRecord[]; error: unknown }) {
   const rows = historyRows(records ?? [], item);
-  const tones = { current: "positive", superseded: "neutral", stale: "warning" } as const;
   return <Panel className="padded stack">
     <div className="line"><History size={17} /><h2>Review history</h2></div>
-    {records === undefined ? <Waiting /> : rows.length ? <ol className="review-history" aria-label="Review history">
+    <ErrorMessage error={error} />
+    {records === undefined ? !error && <Waiting>Loading reviews…</Waiting> : rows.length ? <ol className="review-history" aria-label="Review history">
       {rows.map(({ record, state }) => <li key={record.review_id} className="inset stack-small">
-        <div className="line"><Status value={record.verdict} /><Chip tone={tones[state]}>{titleCase(state)}</Chip>
+        <div className="line"><Status value={record.verdict} /><Status value={state} />
           {record.failure && <Chip tone="negative">{failureLabel(record.failure)}</Chip>}</div>
-        <span className="muted">{verdictLabel(record.verdict)} by <strong>{record.reviewer_id}</strong> · {dateTime(record.created_at)}</span>
+        <span className="muted">Reviewed by <strong>{record.reviewer_id}</strong> · {dateTime(record.created_at)}</span>
         <span className="muted mono">clarity {record.scores.clarity} · caveats {record.scores.caveats} · no over-claiming {record.scores.no_over_claiming} · overall {record.scores.overall}</span>
         {record.comment && <p className="review-comment">{record.comment}</p>}
         <code className="muted">{record.review_id}</code>
@@ -210,7 +220,9 @@ export function Review({ id }: { id?: string }) {
   const flagged = new Set(online?.map((entry) => entry.answer_id));
   const groups = queueGroups(queue.data)
     .map((group) => ({ ...group, items: group.items.filter((entry) => !flagged.has(entry.answer_id)) }));
-  const selectedId = id ?? online?.[0]?.answer_id ?? queue.data?.items[0]?.answer_id;
+  // Wait for both queues: the flagged answers come first and must not displace an open one.
+  const selectedId = useHeld(id, online?.[0]?.answer_id ?? queue.data?.items[0]?.answer_id,
+    !canReadOnline || !annotations.isPending);
   const item = online?.find((entry) => entry.answer_id === selectedId)
     ?? queue.data?.items.find((entry) => entry.answer_id === selectedId);
   const answer = useApiQuery(["answer", selectedId], (api) => api.answer(selectedId!), { enabled: Boolean(item) });
@@ -218,6 +230,7 @@ export function Review({ id }: { id?: string }) {
     { enabled: Boolean(answer.data?.thread_id) });
   const history = useApiQuery(["reviews", selectedId], (api) => api.reviews(selectedId), { enabled: Boolean(item) });
   const [recorded, setRecorded] = useState<ReviewRecord | null>(null);
+  const shown = recorded?.answer_id === selectedId ? recorded : null;
   const next = recorded
     ? online?.find((entry) => entry.answer_id !== recorded.answer_id)?.answer_id
       ?? nextWaiting(queue.data, recorded.answer_id)
@@ -228,21 +241,22 @@ export function Review({ id }: { id?: string }) {
     {data && <div className="review-progress" aria-label="Review progress">
       <span><strong>{data.signed_off}</strong> signed off</span>
       <span><strong>{data.reviewed}</strong> of <strong>{data.released}</strong> released answers reviewed</span>
-      <span className="muted">The M1 exit criterion needs 30 answers signed off by a reviewer who did not ask them.</span>
+      <span className="muted">The release target is 30 answers signed off by a reviewer who did not ask them.</span>
     </div>}
     {canReadOnline && <OnlineQuality scores={scores.data} waiting={annotations.data?.waiting}
       window={window} setWindow={setWindow} error={scores.error} />}
-    {recorded && <Notice tone="positive"><CheckCircle2 size={16} aria-hidden="true" />
-      <span role="status">Review recorded: {verdictLabel(recorded.verdict)} ({recorded.review_id}).</span>
+    {shown && <Notice tone="positive"><CheckCircle2 size={16} aria-hidden="true" />
+      <span role="status">Review recorded: {verdictLabel(shown.verdict)} ({shown.review_id}).</span>
       {next && <Button tone="ghost" onClick={() => { setRecorded(null); go("review", next); }}>Next waiting answer</Button>}
     </Notice>}
     <ErrorMessage error={queue.error ?? annotations.error} />
-    {queue.isPending && <Waiting>Loading the review queue…</Waiting>}
+    {queue.isPending && !queue.error && <Waiting>Loading the review queue…</Waiting>}
     {data && !data.items.length && !online?.length && !canReadOnline &&
       <Empty title="No released answers">Released answers appear here for review.</Empty>}
     {(online !== undefined || Boolean(data?.items.length)) && <div className="review-grid">
       <QueuePanel items={groups} selected={selectedId} online={online} />
-      {item ? <AnswerPanel item={item} answer={answer.data} evidence={thread.data?.evidence} />
+      {item ? <AnswerPanel item={item} answer={answer.data} evidence={thread.data?.evidence}
+        error={answer.error} retry={() => void answer.refetch()} />
         : selectedId && <Panel className="padded"><Empty title="Answer not in the queue">
           Choose an answer from the queue.</Empty></Panel>}
       {item && <div className="stack">
@@ -251,8 +265,7 @@ export function Review({ id }: { id?: string }) {
           // Keep the reviewed answer open: without an id the first queue item would change.
           if (record.answer_id !== id) go("review", record.answer_id);
         }} />
-        <ErrorMessage error={history.error ?? answer.error} />
-        <HistoryPanel item={item} records={history.data} />
+        <HistoryPanel item={item} records={history.data} error={history.error} />
       </div>}
     </div>}
   </div>;

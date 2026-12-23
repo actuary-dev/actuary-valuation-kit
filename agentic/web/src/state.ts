@@ -27,16 +27,19 @@ interface Preferences {
   identity: Identity;
   revision: number;
   signOutCount: number;
+  /** Why the default identity is in use, until an identity is chosen or the notice is dismissed. */
+  signedOut?: "user" | "idle";
   setTheme: (theme: Preferences["theme"]) => void;
   setIdentity: (identity: Identity) => void;
-  signOut: () => void;
+  signOut: (reason?: "user" | "idle") => void;
+  dismissSignedOut: () => void;
 }
 const defaultIdentity: Identity = { user: "demo-actuary", role: "requester" };
 browserSession.sweep();
 let expiry: ReturnType<typeof setTimeout> | undefined;
 function armExpiry(delay = idleMs) {
   clearTimeout(expiry);
-  expiry = setTimeout(() => usePreferences.getState().signOut(), delay);
+  expiry = setTimeout(() => usePreferences.getState().signOut("idle"), delay);
 }
 export function touchSession() {
   browserSession.saveIdentity(usePreferences.getState().identity);
@@ -51,13 +54,14 @@ export const usePreferences = create<Preferences>((set) => ({
   setTheme: (theme) => { storeTheme(theme); set({ theme }); },
   setIdentity: (identity) => {
     browserSession.clear();
-    set((state) => ({ identity, revision: state.revision + 1 }));
+    set((state) => ({ identity, signedOut: undefined, revision: state.revision + 1 }));
     touchSession();
   },
-  signOut: () => {
+  dismissSignedOut: () => set({ signedOut: undefined }),
+  signOut: (reason = "user") => {
     clearTimeout(expiry);
     browserSession.clear();
-    set((state) => ({ identity: defaultIdentity, revision: state.revision + 1,
+    set((state) => ({ identity: defaultIdentity, signedOut: reason, revision: state.revision + 1,
       signOutCount: state.signOutCount + 1 }));
   },
 }));

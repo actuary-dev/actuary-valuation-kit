@@ -28,6 +28,10 @@
   cannot start no longer holds up the jobs behind it. Studio also opens when its
   printed link is pasted into a tab that already shows it.
 
+- The Agent Console shows every state of the connection, live activity, decisions and
+  reviews, with one set of status names and colours. Runs, tools and steps have
+  readable names, charts share one palette, and every screen fits a narrow window.
+
 - The Agent Console no longer sends a question twice when its page is left and
   reopened while the question is on its way. The reopened page shows it as being
   submitted, then clears it or offers it again if it was refused.

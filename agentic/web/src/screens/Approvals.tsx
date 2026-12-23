@@ -1,22 +1,28 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, ClipboardCheck, ShieldAlert } from "lucide-react";
+import { ArrowUpRight, CircleCheck, ClipboardCheck, ShieldAlert } from "lucide-react";
 import { useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { HttpError } from "@/api/client";
 import { useApi, useApiQuery } from "@/api/provider";
 import type { AuditReport, Decision, Fields, Json, PendingInterrupt } from "@/api/types";
 import { AuditReportView } from "@/components/Audit";
 import {
-  Button, Chip, DataBlock, Details, Empty, ErrorMessage, Field, Notice, PageTitle, Panel, Table, Waiting,
+  Button, Chip, DataBlock, Details, Empty, ErrorMessage, Field, Notice, PageTitle, Panel, Table, Waiting, Working,
 } from "@/components/ui";
 import { answerBody } from "@/lib/answer";
 import { dateTime, number, titleCase } from "@/lib/format";
+import { decisionTitle, purposeName } from "@/lib/names";
 import { mayDecide } from "@/api/roles";
 import { href } from "@/route";
 
 const actions: Record<Decision, string> = {
   choice: "Confirm scope", approve: "Approve", edit: "Submit edited spec", reject: "Reject",
   release: "Release answer", return_for_rework: "Return for rework",
+};
+const recorded: Record<Decision, string> = {
+  choice: "Scope confirmed", approve: "Approved", edit: "Edited spec submitted", reject: "Rejected",
+  release: "Answer released", return_for_rework: "Returned for rework",
 };
 const kinds = {
   clarify_scope: "Scope clarification", approve_compute: "Compute approval",
@@ -27,6 +33,17 @@ function object(value: unknown): Fields | undefined {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Fields : undefined;
 }
 function string(value: Json | undefined) { return typeof value === "string" ? value : undefined; }
+
+/** One card's decision, from open to recorded. A recorded or closed card never offers buttons again. */
+type DecisionForm =
+  | { phase: "deciding"; problem?: string }
+  | { phase: "editing"; spec: string; problem?: string }
+  | { phase: "submitting"; decision: Decision }
+  | { phase: "recorded"; decision: Decision }
+  | { phase: "closed"; reason: string };
+
+/** The service stamps a card each time it asks, so a repeated question opens afresh. */
+export const cardKey = (item: PendingInterrupt) => `${item.interrupt_id} ${item.created_at}`;
 
 export function ApprovalCard({ item, highlighted, owner, inline = false }: {
   item: PendingInterrupt; highlighted: boolean; owner?: string; inline?: boolean;
@@ -51,60 +68,68 @@ export function ApprovalCard({ item, highlighted, owner, inline = false }: {
   const [opening, setOpening] = useState("");
   const [closing, setClosing] = useState("");
   const valuationChoice = payload.run_role === "valuation";
-  const [edit, setEdit] = useState(false);
-  const [specText, setSpecText] = useState(JSON.stringify(spec ?? {}, null, 2));
+  const [form, setForm] = useState<DecisionForm>({ phase: "deciding" });
   const [note, setNote] = useState("");
-  const [validation, setValidation] = useState<string>();
   const cost = object(payload.cost_estimate ?? payload.estimate ?? payload.cost);
   const audit = object(payload.audit_report ?? payload.audit);
   const canDecide = mayDecide(identity, item, owner);
+  const nothingToDecide = !item.allowed_decisions.length;
+  function refresh() {
+    for (const key of ["threads", "thread", "interrupts", "answers", "jobs"]) {
+      void queryClient.invalidateQueries({ predicate: (query) => query.queryKey[3] === key });
+    }
+  }
   const outcome = useMutation({
-    mutationFn: ({ decision, value }: { decision: Decision; value: Fields }) => api.resume(item.thread_id,
+    mutationFn: ({ decision, value }: { decision: Decision; value: Fields; from: DecisionForm }) => api.resume(item.thread_id,
       { interrupt_id: item.interrupt_id, decision, value, note: note.trim() || null }),
-    onSuccess: () => {
-      for (const key of ["threads", "thread", "interrupts", "answers", "jobs"]) {
-        void queryClient.invalidateQueries({ predicate: (query) => query.queryKey[3] === key });
-      }
+    onSuccess: (_summary, { decision }) => { setForm({ phase: "recorded", decision }); refresh(); },
+    onError: (error, { from }) => {
+      // 404 and 409: the thread is gone, or someone else decided first.
+      if (error instanceof HttpError && [404, 409].includes(error.status)) {
+        setForm({ phase: "closed", reason: error.message });
+        refresh();
+      } else setForm({ ...from, problem: error.message } as DecisionForm);
     },
   });
   function decide(decision: Decision) {
-    if (!canSend || !canDecide || outcome.isPending || !item.allowed_decisions.includes(decision)) return;
-    setValidation(undefined);
+    if (!canSend || !canDecide || (form.phase !== "deciding" && form.phase !== "editing") ||
+      !item.allowed_decisions.includes(decision)) return;
+    const refuse = (problem: string) => setForm({ ...form, problem });
     let value: Fields = {};
     if (decision === "choice") {
       if (choice === "free-text" && valuationChoice) {
         const ids = [opening.trim(), closing.trim()];
-        if (ids.some((id) => !id) || ids[0] === ids[1]) {
-          setValidation("Enter different opening and closing run IDs.");
-          return;
-        }
+        if (ids.some((id) => !id) || ids[0] === ids[1]) return refuse("Enter different opening and closing run IDs.");
         value = { opening_run_id: ids[0], closing_run_id: ids[1] };
       } else {
         const text = (choice === "free-text" ? freeText : choice).trim();
-        if (!text) { setValidation("Choose an interpretation or enter one."); return; }
+        if (!text) return refuse("Choose an interpretation or enter one.");
         value = { choice: text };
       }
     }
     if (decision === "edit") {
+      if (form.phase !== "editing") return;
       try {
-        const parsed = object(JSON.parse(specText));
+        const parsed = object(JSON.parse(form.spec));
         if (!parsed) throw new Error();
         value = { spec: parsed };
       } catch {
-        setValidation("Enter a valid JSON object for the edited spec.");
-        return;
+        return refuse("Enter a valid JSON object for the edited spec.");
       }
     }
-    outcome.mutate({ decision, value });
+    setForm({ phase: "submitting", decision });
+    outcome.mutate({ decision, value, from: { ...form, problem: undefined } });
   }
+  const decidable = form.phase === "deciding" || form.phase === "editing" || form.phase === "submitting";
+  const busy = form.phase === "submitting";
   const options = (Object.keys(actions) as Decision[]).filter((key) => item.allowed_decisions.includes(key));
   return <Panel className={`approval-card ${highlighted ? "selected-card" : ""}`}>
     <div className="section-heading"><div className="line"><Chip tone="warning">{kinds[kind]}</Chip>
       <Chip>{titleCase(kind === "approve_override" ? "reviewer" : item.required_role ?? "requester")}</Chip></div>
       {!inline && <a className="text-link" href={href("ask", item.thread_id)}>Thread <ArrowUpRight size={14} /></a>}</div>
-    <h2>{item.title}</h2>
+    <h2>{decisionTitle(item.title)}</h2>
     <div className="muted">{dateTime(item.created_at)}</div>
-    {kind === "clarify_scope" && <fieldset className="choice-list" disabled={!canDecide}>
+    {kind === "clarify_scope" && <fieldset className="choice-list" disabled={!canDecide || form.phase !== "deciding"}>
       <legend>Interpretation</legend>
       {choices.map((option) => <label key={option.value} className="choice"><input type="radio" name={item.interrupt_id}
         checked={choice === option.value} onChange={() => setChoice(option.value)} />
@@ -124,7 +149,7 @@ export function ApprovalCard({ item, highlighted, owner, inline = false }: {
     </fieldset>}
     {kind === "approve_compute" && <div className="stack">
       <Details fields={[
-        ["Purpose", string(payload.purpose)], ["Compute class", string(cost?.compute_class) ?? string(payload.compute_class)],
+        ["Purpose", purposeName(string(payload.purpose) ?? "") || null], ["Compute class", titleCase(string(cost?.compute_class) ?? string(payload.compute_class) ?? "") || null],
         ["Estimated cost", typeof cost?.estimated_seconds === "number" ? `${number(cost.estimated_seconds, 1)} s` : null],
         ["Projections", typeof cost?.projections === "number" ? number(cost.projections) : null],
         ["Policy months", typeof cost?.policy_months === "number" ? number(cost.policy_months) : null],
@@ -151,39 +176,53 @@ export function ApprovalCard({ item, highlighted, owner, inline = false }: {
       </details>}
       {!audit && <DataBlock value={payload} />}
     </div>}
-    {!canDecide ? <Notice><ShieldAlert size={17} />{kind === "approve_override" || item.required_role === "reviewer"
-      ? (inline ? "A reviewer or admin can decide." : "Switch to the reviewer role to make this decision.")
-      : (inline ? "The person who asked, a reviewer or an admin can decide."
-        : "Switch to a requester or reviewer to make this decision.")}</Notice> :
-      <form className="stack" onSubmit={(event) => event.preventDefault()}>
-        {edit && <Field label="Edited run spec (JSON)"><textarea className="input mono" rows={8} value={specText}
-          onChange={(event) => setSpecText(event.target.value)} /></Field>}
-        <Field label="Decision note"><input className="input" value={note} onChange={(event) => setNote(event.target.value)} /></Field>
+    {nothingToDecide ? <p className="muted">No decision is needed. The thread continues when the job ends.</p> :
+      form.phase === "recorded" ? <Notice tone="positive"><CircleCheck size={17} aria-hidden="true" />
+        <span role="status">Decision recorded: {recorded[form.decision].toLowerCase()}. The thread continues from here.</span></Notice> :
+      form.phase === "closed" ? <Notice><ShieldAlert size={17} aria-hidden="true" />
+        <span role="status">{form.reason} This card closes when the list refreshes.</span></Notice> :
+      !canDecide ? <Notice><ShieldAlert size={17} aria-hidden="true" />{kind === "approve_override" || item.required_role === "reviewer"
+        ? (inline ? "A reviewer or admin can decide." : "Switch to the reviewer role to make this decision.")
+        : (inline || identity.role === "requester" ? "The person who asked, a reviewer or an admin can decide."
+          : "Switch to a requester or reviewer to make this decision.")}</Notice> :
+      decidable && <form className="stack decision-form" onSubmit={(event) => event.preventDefault()}>
+        {form.phase === "editing" && <Field label="Edited run spec (JSON)"><textarea className="input mono" rows={8} value={form.spec}
+          onChange={(event) => setForm({ phase: "editing", spec: event.target.value })} /></Field>}
+        <Field label="Decision note (optional)"><input className="input" value={note} disabled={busy}
+          onChange={(event) => setNote(event.target.value)} /></Field>
         <div className="line">
-          {options.map((decision) => decision === "edit" && !edit ?
-            <Button key={decision} onClick={() => setEdit(true)} disabled={outcome.isPending}>Edit spec</Button> :
+          {form.phase === "editing" ? <>
+            <Button tone="primary" disabled={!canSend} onClick={() => decide("edit")}>{actions.edit}</Button>
+            <Button tone="ghost" onClick={() => setForm({ phase: "deciding" })}>Cancel edit</Button>
+          </> : options.map((decision) => decision === "edit" ?
+            <Button key={decision} disabled={busy}
+              onClick={() => setForm({ phase: "editing", spec: JSON.stringify(spec ?? {}, null, 2) })}>Edit spec</Button> :
             <Button key={decision} tone={decision === "reject" ? "danger" :
-              ["approve", "release", "choice", "edit"].includes(decision) ? "primary" : "plain"}
-              disabled={!canSend || outcome.isPending} onClick={() => decide(decision)}>{actions[decision]}</Button>)}
-          {edit && <Button tone="ghost" onClick={() => setEdit(false)}>Cancel edit</Button>}
+              ["approve", "release", "choice"].includes(decision) ? "primary" : "plain"}
+              disabled={!canSend || busy} onClick={() => decide(decision)}>{actions[decision]}</Button>)}
         </div>
-        {outcome.isPending && <Waiting>Submitting decision…</Waiting>}
-        <ErrorMessage error={outcome.error ?? validation} />
+        {busy && <Working>Submitting decision…</Working>}
+        <ErrorMessage error={"problem" in form ? form.problem : undefined} />
       </form>}
   </Panel>;
 }
 
 export function Approvals({ id }: { id?: string }) {
   const pending = useApiQuery(["interrupts"], (api) => api.interrupts(), { refetchInterval: 10_000 });
+  const threads = useApiQuery(["threads"], (api) => api.threads());
+  const owners = new Map(threads.data?.map((thread) => [thread.thread_id, thread.user_id]));
   const items = pending.data ?? [];
   const ordered = id ? [...items.filter((item) => item.interrupt_id === id), ...items.filter((item) => item.interrupt_id !== id)] : items;
   return <div className="page">
     <PageTitle title="Approvals">Resolve scope, review compute and overrides, and release answers.</PageTitle>
-    <ErrorMessage error={pending.error} />
-    {pending.isPending && <Waiting />}
-    {pending.isSuccess && !items.length && <Panel><Empty title="Inbox clear">There are no pending decisions.</Empty></Panel>}
-    <div className="approval-grid">{ordered.map((item) => <ApprovalCard key={item.interrupt_id}
-      item={item} highlighted={item.interrupt_id === id} />)}</div>
+    <ErrorMessage error={pending.error} retry={() => void pending.refetch()} />
+    {pending.isPending && !pending.error && <Waiting>Loading decisions…</Waiting>}
+    {id && pending.isSuccess && !items.some((item) => item.interrupt_id === id) && <Notice>
+      <ShieldAlert size={17} aria-hidden="true" />
+      <span>The linked decision is no longer pending. It was decided, or its thread has moved on.</span></Notice>}
+    {pending.isSuccess && !items.length && <Panel><Empty title="No pending decisions" icon={ClipboardCheck}>Decisions appear here when a thread needs one.</Empty></Panel>}
+    <div className="approval-grid">{ordered.map((item) => <ApprovalCard key={cardKey(item)}
+      item={item} highlighted={item.interrupt_id === id} owner={owners.get(item.thread_id)} />)}</div>
     {!pending.isPending && items.length > 0 && <div className="line muted"><ClipboardCheck size={16} />Decisions are recorded against their thread.</div>}
   </div>;
 }

@@ -1,10 +1,14 @@
 import { useMutation } from "@tanstack/react-query";
-import { useRef, useState, type FormEvent } from "react";
+import { FlaskConical } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useApi, useApiQuery } from "@/api/provider";
 import type {
   ExperimentDetail, ExperimentRequest, ExperimentTarget, PairwiseReport, Promotion,
 } from "@/api/types";
-import { Button, Chip, ErrorMessage, Field, Panel, Select, Table, Waiting } from "@/components/ui";
+import {
+  Button, Chip, Empty, ErrorMessage, Field, Panel, Select, Status, Table, Waiting, Working,
+} from "@/components/ui";
+import { statusMeta } from "@/lib/status";
 import { change, comparisonText } from "@/lib/experiments";
 
 function Comparison({ report }: { report: PairwiseReport }) {
@@ -13,12 +17,12 @@ function Comparison({ report }: { report: PairwiseReport }) {
       {report.no_regression ? "No regression" : "Regression detected"}
     </Chip></p>
     <Table label="Metric comparison">
-      <thead><tr><th>Metric</th><th>Baseline</th><th>Variant</th><th>Threshold</th><th>Verdict</th></tr></thead>
+      <thead><tr><th>Metric</th><th className="num">Baseline</th><th className="num">Variant</th><th className="num">Threshold</th><th>Verdict</th></tr></thead>
       <tbody>{report.metrics.map((row) => <tr key={row.name}>
         <th scope="row">{row.name.replaceAll("_", " ").replace(".", " · ")}</th>
-        <td>{comparisonText(row.baseline, row.unit)}</td>
-        <td>{comparisonText(row.variant, row.unit)}</td>
-        <td>{row.threshold === null ? "—" : `${row.rule} ${comparisonText(row.threshold, row.unit)}`}</td>
+        <td className="num">{comparisonText(row.baseline, row.unit)}</td>
+        <td className="num">{comparisonText(row.variant, row.unit)}</td>
+        <td className="num">{row.threshold === null ? "–" : `${row.rule} ${comparisonText(row.threshold, row.unit)}`}</td>
         <td>{row.no_regression === null ? "Not measured" :
           <Chip tone={row.no_regression ? "positive" : "negative"}>
             {row.no_regression ? "No regression" : "Regression"}
@@ -32,7 +36,7 @@ function Comparison({ report }: { report: PairwiseReport }) {
     <details>
       <summary>Example comparison</summary>
       <Table label="Example comparison">
-        <thead><tr><th>Example</th><th>Expectation</th><th>Audit</th><th>Latency</th><th>Tokens</th></tr></thead>
+        <thead><tr><th>Example</th><th>Expectation</th><th>Audit</th><th className="num">Latency</th><th className="num">Tokens</th></tr></thead>
         <tbody>{report.examples.map(({ id, target, baseline, variant }) => <tr key={`${target}/${id}`}>
           <th scope="row">{id}<span className="run-id">{target}</span></th>
           <td>
@@ -42,8 +46,8 @@ function Comparison({ report }: { report: PairwiseReport }) {
             {variant.problems.map((problem, index) => <p key={index}>{problem}</p>)}
           </td>
           <td>{change(baseline.audit_verdict, variant.audit_verdict)}</td>
-          <td>{change(comparisonText(baseline.seconds, "seconds"), comparisonText(variant.seconds, "seconds"))}</td>
-          <td>{change(comparisonText(baseline.tokens, "tokens"), comparisonText(variant.tokens, "tokens"))}</td>
+          <td className="num">{change(comparisonText(baseline.seconds, "seconds"), comparisonText(variant.seconds, "seconds"))}</td>
+          <td className="num">{change(comparisonText(baseline.tokens, "tokens"), comparisonText(variant.tokens, "tokens"))}</td>
         </tr>)}</tbody>
       </Table>
     </details>
@@ -71,13 +75,14 @@ function CopyDiff({ promotion }: { promotion: Promotion }) {
   </div>;
 }
 
-function ExperimentResult({ detail }: { detail: ExperimentDetail }) {
+export function ExperimentResult({ detail }: { detail: ExperimentDetail }) {
   const [promote, setPromote] = useState(false);
-  if (detail.summary.status === "running") return <Waiting>Evaluation running…</Waiting>;
-  if (detail.summary.status === "failed") return <ErrorMessage error={detail.summary.error} />;
-  if (!detail.pairwise) return null;
+  if (detail.summary.status === "running") return <Working>Evaluation running…</Working>;
+  if (detail.summary.status === "failed") return <ErrorMessage
+    error={detail.summary.error || "The experiment failed. The service log has the reason."} />;
+  if (!detail.pairwise) return <Empty title="No comparison was recorded" icon={FlaskConical}>Start the experiment again to compare it.</Empty>;
   return <div className="stack">
-    <h3>{detail.summary.name}</h3>
+    <div className="section-heading"><h3>{detail.summary.name}</h3><Status value={detail.summary.status} /></div>
     <Comparison report={detail.pairwise} />
     {detail.promotion.length > 0 && <>
       <div><Button aria-expanded={promote} onClick={() => setPromote(!promote)}>Promote</Button></div>
@@ -104,6 +109,11 @@ export function TryChange() {
     enabled: live && Boolean(id),
     refetchInterval: (query) => query.state.data?.summary.status === "running" ? 700 : false,
   });
+  const finished = detail.data && detail.data.summary.status !== "running";
+  const listed = catalog.data?.experiments.find((run) => run.id === id)?.status;
+  const refresh = catalog.refetch;
+  // The list was read when the experiment started, so read it again once the experiment ends.
+  useEffect(() => { if (finished && listed === "running") void refresh(); }, [finished, listed, refresh]);
   const options = catalog.data?.settings ?? [];
   const option = options.find((item) => item.setting === setting);
   const numeric = option?.kind === "number" || option?.kind === "integer";
@@ -111,7 +121,7 @@ export function TryChange() {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!canSend || !option || !ready) return;
+    if (!canSend || !option || !ready || start.isPending) return;
     const filename = `${setting.slice("prompt.".length)}.md`;
     start.mutate({
       spec: { name: name.trim() || option.label, targets, overrides: [{
@@ -122,7 +132,7 @@ export function TryChange() {
     });
   }
 
-  return <Panel className="stack try-change">
+  return <Panel className="stack padded try-change">
     <h2>Try a change</h2>
     {!live && <p>Connect to the live service to run tuning experiments.</p>}
     {live && identity.role !== "admin" && <p>An admin can start a tuning experiment.</p>}
@@ -130,7 +140,7 @@ export function TryChange() {
       <div className="try-change-fields">
         <Field label="Tunable setting">
           <Select value={setting} onChange={(event) => {
-            setSetting(event.target.value); setValue(""); setSubset([]);
+            setSetting(event.target.value); setValue(""); setSubset([]); start.reset();
           }}>
             <option value="">Select a setting</option>
             {options.map((item) => <option key={item.setting} value={item.setting}>{item.label}</option>)}
@@ -164,6 +174,7 @@ export function TryChange() {
         </label>)}
       </fieldset>
       <div><Button type="submit" tone="primary" disabled={!canSend || !ready || start.isPending}>Start experiment</Button></div>
+      {start.isPending && <Working>Starting the experiment…</Working>}
       <ErrorMessage error={start.error} />
     </form>}
     <ErrorMessage error={catalog.error ?? detail.error} />
@@ -171,10 +182,10 @@ export function TryChange() {
       <Select value={id} onChange={(event) => setId(event.target.value)}>
         <option value="">Select an experiment</option>
         {catalog.data?.experiments.map((run) =>
-          <option key={run.id} value={run.id}>{run.name}</option>)}
+          <option key={run.id} value={run.id}>{run.name} · {statusMeta(run.status).label.toLowerCase()}</option>)}
       </Select>
     </Field>}
-    {id && detail.isPending && <Waiting>Loading experiment…</Waiting>}
+    {id && detail.isPending && !detail.error && <Waiting>Loading experiment…</Waiting>}
     {detail.data && <ExperimentResult key={detail.data.summary.id} detail={detail.data} />}
   </Panel>;
 }

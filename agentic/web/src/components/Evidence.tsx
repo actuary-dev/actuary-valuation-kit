@@ -6,7 +6,8 @@ import remarkGfm from "remark-gfm";
 import { useApi, useApiQuery } from "@/api/provider";
 import type { AnswerRecord, Appendix, EvidenceItem, Passage } from "@/api/types";
 import { linkAnswer } from "@/lib/answer";
-import { dateTime, formatValue, titleCase } from "@/lib/format";
+import { dateTime, formatValue, productName, titleCase } from "@/lib/format";
+import { basisName, figureName, shortRun, signName, toolName } from "@/lib/names";
 import { JsonExport } from "./JsonExport";
 import { Chip, DataBlock, Details, Drawer, ErrorMessage, Hint, Table, Waiting, preserveFocus } from "./ui";
 
@@ -14,7 +15,7 @@ export function EvidenceDrawer({ selected, onClose, actions }: {
   selected: { thread?: string; id: string; item?: EvidenceItem; column?: string | null } | null;
   onClose: () => void; actions?: (item: EvidenceItem) => ReactNode;
 }) {
-  const { api, identity, mode } = useApi();
+  const { api, identity, mode, canSend } = useApi();
   const evidence = useApiQuery(["evidence", selected?.thread, selected?.id], (client) =>
     client.evidence(selected!.thread!, selected!.id), { enabled: Boolean(selected?.thread) });
   const item = evidence.data?.item ?? selected?.item;
@@ -23,34 +24,34 @@ export function EvidenceDrawer({ selected, onClose, actions }: {
   const runs = useQueries({
     queries: (provenance?.run_ids ?? []).map((id) => ({
       queryKey: [mode, identity.user, identity.role, "run", id],
-      queryFn: () => api.run(id),
+      queryFn: () => api.run(id), enabled: canSend,
     })),
   });
   const refs = useQueries({
-    queries: runs.map(({ data: run }) => {
+    queries: runs.map(({ data: run }, index) => {
       const product = run?.products.length === 1 ? run.products[0] : undefined;
       const filters = { product, run_type: run?.run_type, kind: "engine_run" as const, limit: 500,
         valuation_date_from: run?.valuation_date ?? undefined, valuation_date_to: run?.valuation_date ?? undefined };
       return {
-        queryKey: [mode, identity.user, identity.role, "runs", filters],
+        queryKey: [mode, identity.user, identity.role, "runs", filters, provenance?.run_ids[index]],
         queryFn: () => api.runs(filters),
-        enabled: run?.kind !== "saved_reference",
+        enabled: canSend && Boolean(run) && run?.kind !== "saved_reference",
       };
     }),
   });
   const column = selected?.column ?? [...new Set(runs.flatMap(({ data: run }) =>
     run?.tables.flatMap((table) => table.columns.filter((entry) =>
       item?.measure && entry.measures?.includes(item.measure)).map((entry) => entry.name)) ?? []))].join(", ");
-  return <Drawer open={Boolean(selected)} onClose={onClose} title={item?.label ?? "Evidence provenance"}
+  return <Drawer open={Boolean(selected)} onClose={onClose} title={item ? figureName(item.label) : "Evidence provenance"}
     description={selected?.id ?? "Evidence details"}>
-    {evidence.isFetching && !item && <Waiting />}
+    {evidence.isPending && !item && !evidence.error && selected && <Waiting>Loading evidence…</Waiting>}
     <ErrorMessage error={evidence.error} />
     {item && provenance && <>
       <div className="drawer-figure">{appendix?.formatted || formatValue(item)}</div>
       {actions?.(item)}
       <Details fields={[
-        ["Measure", item.measure], ["Column", column], ["Basis", titleCase(item.basis ?? "none")],
-        ["Step", item.step], ["Unit", titleCase(item.unit)], ["Sign", item.sign_convention],
+        ["Measure", item.measure], ["Column", column], ["Basis", basisName(item.basis ?? "none")],
+        ["Step", item.step], ["Unit", titleCase(item.unit)], ["Sign", item.sign_convention && signName(item.sign_convention)],
         ["Filters", Object.keys(item.filters ?? {}).length ? <DataBlock value={item.filters} /> : null],
         ["Value storage", item.shape === "vector" ? <DataBlock value={item.vector} /> : item.table_ref],
       ]} />
@@ -63,7 +64,7 @@ export function EvidenceDrawer({ selected, onClose, actions }: {
           <code>{id}</code>
           <Details fields={[
             ["Template", engine?.template_id ?? (typeof run?.settings?.template_id === "string" ? run.settings.template_id : null)],
-            ["Valuation date", run?.valuation_date ?? engine?.valuation_date],
+            ["Valuation date", (run?.valuation_date ?? engine?.valuation_date) && dateTime((run?.valuation_date ?? engine?.valuation_date)!)],
             ["Assumption set", engine?.assumption_set_id ?? (typeof run?.settings?.assumption_set_id === "string" ? run.settings.assumption_set_id : null)],
             ["Engine version", engine?.engine_version],
             ["Engine build", engine?.engine_build ?? (typeof run?.settings?.engine_build === "string" ? run.settings.engine_build : null)],
@@ -82,7 +83,7 @@ export function EvidenceDrawer({ selected, onClose, actions }: {
         <details className="inset">
           <summary>Recorded appendix metadata</summary>
           <Details fields={[
-            ["Templates", appendix.templates?.join(", ")], ["Valuation dates", appendix.valuation_dates?.join(", ")],
+            ["Templates", appendix.templates?.join(", ")], ["Valuation dates", appendix.valuation_dates?.map(dateTime).join(", ")],
             ["Assumption sets", appendix.assumption_sets?.join(", ")], ["Engine versions", appendix.engine_versions?.join(", ")],
             ["Kernel identities", appendix.kernel_identities?.join(", ")],
           ]} />
@@ -90,7 +91,7 @@ export function EvidenceDrawer({ selected, onClose, actions }: {
       <h3>Computation</h3>
       <DataBlock value={provenance.query_sql ?? provenance.function ?? appendix?.query_or_function ?? provenance.tool} />
       <Details fields={[
-        ["Tool", provenance.tool], ["Function version", provenance.function_version],
+        ["Tool", <span key="tool">{toolName(provenance.tool)} <code>{provenance.tool}</code></span>], ["Function version", provenance.function_version],
         ["Computed", dateTime(provenance.computed_at)], ["Parents", provenance.parents?.join(", ")],
         ["Query SHA-256", provenance.query_sha256], ["Arguments SHA-256", provenance.arguments_sha256],
         ["Result SHA-256", provenance.result_sha256],
@@ -105,7 +106,7 @@ export function EvidenceDrawer({ selected, onClose, actions }: {
 
 export function PassageBody({ passage }: { passage: Passage }) {
   return <>
-    <div className="line"><Chip>{titleCase(passage.doc_type)}</Chip>{passage.product && <Chip>{passage.product}</Chip>}</div>
+    <div className="line"><Chip>{titleCase(passage.doc_type)}</Chip>{passage.product && <Chip>{productName(passage.product)}</Chip>}</div>
     <Details fields={[["Document", passage.path], ["Section", passage.anchor], ["Revision", passage.commit]]} />
     <blockquote className="passage">{passage.text}</blockquote>
   </>;
@@ -137,13 +138,13 @@ function AnswerEvidenceChip({ row, thread, item, onSelect, children, active }: {
   const evidence = useApiQuery(["evidence", thread, row.evidence_id],
     (api) => api.evidence(thread, row.evidence_id), { enabled: hovered && !item });
   const result = item ?? evidence.data?.item;
-  const tip = <><strong>{row.label}</strong><br />{row.run_ids.join(", ")}
-    {result && <><br />{result.measure ?? "—"} · {result.basis ?? "none"} · step {result.step ?? "—"}</>}</>;
+  const tip = <><strong>{figureName(row.label)}</strong><br />{row.run_ids.length === 1 ? "Run" : "Runs"} {row.run_ids.map(shortRun).join(", ")}
+    {result && <><br />{basisName(result.basis ?? "none")}{result.step != null && ` · step ${result.step}`}<br /><code>{result.measure}</code></>}</>;
   return <Hint text={tip} onOpenChange={setHovered}><button type="button" className="evidence-chip"
     data-figure-active={active || undefined} onClick={(event) => {
     preserveFocus(event.currentTarget);
     onSelect(result);
-  }} aria-label={`${row.label}, ${String(children)}, open evidence`}>{children}<Fingerprint size={13} /></button></Hint>;
+  }} aria-label={`${figureName(row.label)}, ${String(children)}, open evidence`}>{children}<Fingerprint size={13} /></button></Hint>;
 }
 
 export function AnswerText({ record, evidence = noEvidence, onEvidence, activeEvidence }: {
