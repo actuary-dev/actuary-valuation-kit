@@ -6,7 +6,8 @@
     "edits": [
       "thread ids replaced by the slugs below",
       "capital-bases: the advisory critic's reply is scripted (no critic offline)",
-      "compute-review: asked on a demo book with two basis changes on one date, whose chain has not run, so its compute card appears (stored chains deduplicate with no card)"
+      "compute-review: asked on a demo book with two basis changes on one date, whose chain has not run, so its compute card appears (stored chains deduplicate with no card)",
+      "descriptions: workspace paths in run settings replaced by <workspace>"
     ]
   },
   "info": {
@@ -31051,17 +31052,17 @@
           "Roll_Forward": {
             "Opening": {
               "Policy_Data": {
-                "policies_ul": "C:\\Users\\tusha\\avk-work\\wp8-home\\demo-books\\UNIT_LINKED-500-209\\opening_policies.csv",
-                "policy_funds_ul": "C:\\Users\\tusha\\avk-work\\wp8-home\\demo-books\\UNIT_LINKED-500-209\\opening_policy_funds.csv"
+                "policies_ul": "<workspace>\\demo-books\\UNIT_LINKED-500-209\\opening_policies.csv",
+                "policy_funds_ul": "<workspace>\\demo-books\\UNIT_LINKED-500-209\\opening_policy_funds.csv"
               },
               "Tables": {
                 "interest_rates": {
                   "Format": "avk_curves_v1",
-                  "Path": "C:\\Users\\tusha\\avk-work\\wp8-home\\demo-books\\UNIT_LINKED-500-209\\basis\\interest_rates.csv"
+                  "Path": "<workspace>\\demo-books\\UNIT_LINKED-500-209\\basis\\interest_rates.csv"
                 },
                 "lapse_rates_ul": {
                   "Format": "avk_lapse_v1",
-                  "Path": "C:\\Users\\tusha\\avk-work\\wp8-home\\demo-books\\UNIT_LINKED-500-209\\basis\\lapse_rates_ul.csv"
+                  "Path": "<workspace>\\demo-books\\UNIT_LINKED-500-209\\basis\\lapse_rates_ul.csv"
                 }
               },
               "Valuation_Date": "2025-06-30"

@@ -10,22 +10,26 @@ Recording runs `avk_agents.service.app` in process on the demo workspace that
 servers, and calls its HTTP API exactly as the frontend does. Approved compute runs through the
 engine worker, one engine run at a time under the engine lock. Every thread, event, run,
 measure value, waterfall, comparison, job and passage in the fixtures is a recorded response.
-Two edits are made, and both are listed in `threads.json` under `recorded`:
+These edits are made, and all are listed under `recorded` in `threads.json` and
+`catalogue.json`:
 
 - thread ids are replaced by stable slugs, so the frontend tests can name them;
 - the qualified answer comes from the same graph with a scripted advisory critic, because
-  the offline mode has no critic and only a critic's caveats qualify an answer (plan 8.6).
+  the offline mode has no critic and only a critic's caveats qualify an answer (plan 8.6);
+- the workspace path in recorded run descriptions (the IFRS 17 run's input paths) is replaced
+  by `<workspace>`, because it names the recording machine's user. No figure changes.
 
 `--check` needs no workspace: it validates every recorded object against the wire schemas and
 checks that the recordings are internally consistent (waterfalls telescope, comparison deltas
 are b - a, every cited evidence item is in its thread, and the statuses the frontend needs are
-present).
+present), and that no fixture records a local user path.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import time
 from collections.abc import Mapping
@@ -70,6 +74,33 @@ THREADS: tuple[tuple[str, str, tuple[str, ...], str | None, str], ...] = (
 )
 MEASURES = ("ul.total_reserve", "ul.be_reserve", "ul.unit_reserve", "capital.total")
 SEARCHES = ("unit-linked reserve components", "stress capital", "CSM roll-forward", "floor")
+WORKSPACE = "<workspace>"
+# A user's home directory, also as JSON text writes it (a Windows separator is "\\" there).
+LOCAL_PATH = re.compile(r"[A-Za-z]:[\\/]+Users[\\/]|/Users/|/home/")
+SCRUB_EDIT = f"descriptions: workspace paths in run settings replaced by {WORKSPACE}"
+
+
+# Scrubbing --------------------------------------------------------------------------------------
+
+
+def _scrub(value: Any, home: str) -> Any:
+    """The workspace path in `value`'s strings, replaced by `<workspace>`: it names the
+    recording machine's user. Numbers and every other string are returned unchanged."""
+    if isinstance(value, dict):
+        return {key: _scrub(item, home) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_scrub(item, home) for item in value]
+    if isinstance(value, str):
+        return value.replace(home, WORKSPACE).replace(home.replace("\\", "/"), WORKSPACE)
+    return value
+
+
+def scrub_descriptions(catalogue: dict[str, Any], home: str) -> bool:
+    """Scrub the workspace path from the catalogue's run descriptions in place (the engine
+    writes absolute input paths into IFRS 17 run settings). True when anything changed."""
+    descriptions = catalogue.get("descriptions") or []
+    catalogue["descriptions"] = _scrub(descriptions, home)
+    return bool(catalogue["descriptions"] != descriptions)
 
 
 # Recording --------------------------------------------------------------------------------------
@@ -362,6 +393,7 @@ def record(home: Path | None) -> None:
     order = {slug: n for n, (slug, *_rest) in enumerate(THREADS)}
     views.sort(key=lambda view: order[view["summary"]["thread_id"]])
     commit = (catalogue.get("info") or {}).get("engine_build")
+    scrubbed = scrub_descriptions(catalogue, str(settings.home))
     threads = {
         "recorded": {
             "source": "avk-agents service (offline graph, real servers) on the demo workspace",
@@ -373,6 +405,7 @@ def record(home: Path | None) -> None:
                 "compute-review: asked on a demo book with two basis changes on one date, "
                 "whose chain has not run, so its compute card appears (stored chains "
                 "deduplicate with no card)",
+                *([SCRUB_EDIT] if scrubbed else []),
             ],
         },
         "suggestions": [Q1, Q2, Q3],
@@ -442,6 +475,9 @@ def check() -> None:
     from avk_agents.schemas.tuning import TuningView
 
     problems: list[str] = []
+    for path in sorted(ROOT.glob("*.json")):
+        if LOCAL_PATH.search(path.read_text(encoding="utf-8")):
+            problems.append(f"{path.name}: a local user path is recorded; scrub it")
     threads, catalogue, passages = _load("threads"), _load("catalogue"), _load("passages")
     views = [ThreadView.model_validate(view) for view in threads["threads"]]
     for slug, timeline in threads["events"].items():

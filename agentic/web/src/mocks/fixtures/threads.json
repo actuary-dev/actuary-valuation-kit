@@ -6,7 +6,8 @@
     "edits": [
       "thread ids replaced by the slugs below",
       "capital-bases: the advisory critic's reply is scripted (no critic offline)",
-      "compute-review: asked on a demo book with two basis changes on one date, whose chain has not run, so its compute card appears (stored chains deduplicate with no card)"
+      "compute-review: asked on a demo book with two basis changes on one date, whose chain has not run, so its compute card appears (stored chains deduplicate with no card)",
+      "descriptions: workspace paths in run settings replaced by <workspace>"
     ]
   },
   "suggestions": [
