@@ -1,4 +1,4 @@
-"""S02 · F02: TERM decrement probabilities are validated after margins and shocks.
+"""TERM decrement probabilities are validated after margins and shocks.
 
 The lapse table is a probability, but the reserving basis loads it by (1 + MAD) after the
 clip to 1. Annual lapse 0.95 with prudent_margin_lapse +0.20 gave 1.14: the lapses then
