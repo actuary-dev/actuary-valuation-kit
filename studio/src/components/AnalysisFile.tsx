@@ -2,26 +2,25 @@ import { FileSpreadsheet } from "lucide-react";
 import { useAnalysisFile } from "@/api/client";
 import { useRunSetup } from "@/hooks/useRunSetup";
 import { TableEditor } from "./TableEditor";
-import { Chip, Notice, Spinner } from "./ui";
+import { Spinner, StatusChip, Unread } from "./ui";
 
 /** A CSV the run file names directly (stress cases, correlations, case lists), editable;
  * the run uses an edited copy and the original stays untouched. */
 export function AnalysisFile({ path, title, height = "40vh" }: { path: string; title: string; height?: string }) {
   const { workspace, draft, setFile } = useRunSetup();
   const base = useAnalysisFile(workspace, path);
-  if (base.isLoading) return <Spinner />;
-  if (base.error || !base.data) return <Notice tone="warn">Cannot read {path}: {(base.error as Error | null)?.message}</Notice>;
+  if (!base.data) return base.error ? <Unread what={path} error={base.error} retry={base.refetch} busy={base.isFetching} /> : <Spinner label={`Reading ${path}`} />;
   const key = base.data.path ?? path;
   const edit = draft.files[key];
   return (
     <div className="overflow-hidden rounded-lg border border-border">
       <div className="flex items-center gap-2 border-b border-border bg-surface-2 px-3 py-2">
-        <FileSpreadsheet size={15} className="text-accent" />
+        <FileSpreadsheet size={15} className="shrink-0 text-accent" aria-hidden="true" />
         <span className="type-small font-semibold">{title}</span>
-        <span className="type-caption truncate font-mono font-normal text-text-3" title={key}>
+        <span className="identifier min-w-0 truncate" title={key}>
           {key}
         </span>
-        {edit && <Chip status="edited">edited copy</Chip>}
+        {edit && <StatusChip status="edited" />}
       </div>
       <TableEditor
         name={title}

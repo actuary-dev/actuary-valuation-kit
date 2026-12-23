@@ -1,5 +1,5 @@
 import type { ColumnSummary } from "@/api/types";
-import { titleCase } from "./format";
+import { productLabel } from "./labels";
 
 export interface Capability {
   product: string;
@@ -27,7 +27,7 @@ export function unsupportedRunTypes(capabilities: Capability[], products: string
       const rows = capabilities.filter((c) => c.product === code && c.run_mode === mode);
       return rows.length > 0 && rows.every((c) => c.supported === false);
     });
-    if (without.length) found[runType] = `not available for ${without.map(titleCase).join(", ")}.`;
+    if (without.length) found[runType] = `not available for ${without.map(productLabel).join(", ")}.`;
   }
   return found;
 }

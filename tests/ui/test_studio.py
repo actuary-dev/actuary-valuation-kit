@@ -110,15 +110,15 @@ def test_compose_writes_an_ordinary_run_file(book: Path, tmp_path: Path) -> None
     inflation = stored.filter((pl.col("product") == "TERM") & (pl.col("parameter") == "Inflation"))
     assert inflation["value"].to_list() == [0.031]
 
-    with pytest.raises(ComposeError, match="managed"):
+    with pytest.raises(ComposeError, match="The studio sets"):
         compose(store, setup.model_copy(update={"settings": {"Output_path": "x"}}), tmp_path / "a")
-    with pytest.raises(ComposeError, match="not an input"):
+    with pytest.raises(ComposeError, match="has no input named"):
         compose(
             store,
             setup.model_copy(update={"tables": {"nope": TableEdit(columns=[], rows=[])}}),
             tmp_path / "b",
         )
-    with pytest.raises(ComposeError, match="none of the selected"):
+    with pytest.raises(ComposeError, match="None of the selected"):
         compose(store, setup.model_copy(update={"policies": ["NOT-A-POLICY"]}), tmp_path / "c")
     with pytest.raises(ComposeError, match="not a run file"):
         compose(store, setup.model_copy(update={"run_file": "../x.json"}), tmp_path / "d")

@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useConnection } from "@/store/connection";
 import type { Capability } from "@/lib/capabilities";
+import { active } from "@/lib/status";
 import type {
   ColumnSummary,
   Description,
@@ -181,8 +182,6 @@ export const matchingPolicies = (workspace: string, file: string, name: string, 
     })}`,
   );
 
-const active = (status?: string) => status === "queued" || status === "running";
-
 export const useRuns = () =>
   useQuery({
     queryKey: ["runs"],
@@ -202,12 +201,15 @@ export const useRun = (id: string | null) =>
     },
   });
 
+/** Whether the studio answered with no, so that asking the same again is no use. */
+export const refused = (error: unknown) => error instanceof ApiError && error.status !== OFFLINE;
+
 export const useJob = (id: string | null) =>
   useQuery({
     queryKey: ["job", id],
     queryFn: () => request<Job>(`/api/jobs/${id}`),
     enabled: !!id,
-    refetchInterval: (query) => (active(query.state.data?.status) || !query.state.data ? 1000 : false),
+    refetchInterval: (query) => (refused(query.state.error) ? false : active(query.state.data?.status) || !query.state.data ? 1000 : false),
   });
 
 export const useOutput = (run: string | null, path: string | null, query: TableQuery & { columns?: string[] } = {}) =>

@@ -1,9 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { CloudOff, KeyRound, LogOut, TabletSmartphone } from "lucide-react";
-import { useEffect, useState } from "react";
+import { CloudOff, FileWarning, KeyRound, LogOut, TabletSmartphone, type LucideIcon } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { confirmed } from "@/components/confirm";
 import { Button, Notice } from "@/components/ui";
 import { useConnection } from "@/store/connection";
-import { endSession, followDrafts, settle, useSession } from "@/store/drafts";
+import { endSession, followDrafts, loadDraft, saveDraft, settle, useSession } from "@/store/drafts";
 import { draftKey, useSaved, useStudio } from "@/store/studio";
 
 const clock = (stamp: number) => new Date(stamp).toLocaleTimeString("en-GB");
@@ -14,67 +15,75 @@ export function useDraftSync() {
   useEffect(() => followDrafts(() => void client.invalidateQueries()), [client]);
 }
 
+function Bar({ icon: Icon, children, actions }: { icon: LucideIcon; children: ReactNode; actions?: ReactNode }) {
+  return (
+    <Notice tone="warn">
+      <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <Icon size={16} className="shrink-0" aria-hidden="true" />
+        <span className="min-w-60 flex-1">{children}</span>
+        {actions}
+      </div>
+    </Notice>
+  );
+}
+
 /** Says when work on screen is not stored or not current, and what happens to it. */
 export function SessionBar() {
   const { state, verified } = useConnection();
   const { ended, dismiss } = useSession();
   const saved = useSaved();
   const { workspace, runFile } = useStudio();
-  const [error, setError] = useState<string | null>(null);
+  // One action at a time: which one is under way, or why the last one failed.
+  const [act, setAct] = useState<{ is: "idle" } | { is: "working"; on: string } | { is: "failed"; why: string }>({ is: "idle" });
   const key = draftKey(workspace, runFile);
-  const choose = (keep: "mine" | "theirs") => {
-    setError(null);
-    settle(key, keep).catch((e: Error) => setError(e.message));
+  const start = (on: string, work: () => Promise<void>) => {
+    setAct({ is: "working", on });
+    work().then(() => setAct({ is: "idle" }), (error: Error) => setAct({ is: "failed", why: error.message }));
   };
+  const button = (label: string, work: () => Promise<void>) => (
+    <Button size="sm" busy={act.is === "working" && act.on === label} disabled={act.is === "working" || state !== "online"} onClick={() => start(label, work)}>
+      {label}
+    </Button>
+  );
   return (
     <div className="flex shrink-0 flex-col gap-2 px-4 lg:px-6 [&>*]:mt-3">
       {state === "offline" && (
-        <Notice tone="warn">
-          <div role="alert" className="flex items-start gap-2">
-            <CloudOff size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
-            <span>
-              <strong>The studio is not answering. Reconnecting…</strong> {verified ? `Last verified at ${clock(verified)}; figures on screen are from then.` : "It has not answered yet."} Your changes stay on this page and are saved when it answers again. Keep this tab open.
-            </span>
-          </div>
-        </Notice>
+        <Bar icon={CloudOff}>
+          <strong>The studio is not answering. Reconnecting…</strong> {verified ? `Figures on screen are from ${clock(verified)}, when it last answered.` : "It has not answered yet."} Your changes stay on this page and are saved when it answers again. Keep this tab open.
+        </Bar>
       )}
       {ended && (
-        <Notice tone="warn">
-          <div role="alert" className="flex flex-wrap items-center gap-2">
-            <LogOut size={16} className="shrink-0" aria-hidden="true" />
-            <span className="flex-1">{ended}</span>
-            <Button size="sm" onClick={dismiss}>
-              Continue
-            </Button>
-          </div>
-        </Notice>
+        <Bar icon={LogOut} actions={<Button size="sm" onClick={dismiss}>Continue</Button>}>
+          {ended}
+        </Bar>
       )}
       {saved?.state === "conflict" && (
-        <Notice tone="warn">
-          <div role="alert" className="flex flex-wrap items-center gap-2">
-            <TabletSmartphone size={16} className="shrink-0" aria-hidden="true" />
-            <span className="flex-1">The changes to {runFile} were also edited in another tab. Nothing more is saved here until you choose one.{error && ` ${error}`}</span>
-            <Button size="sm" onClick={() => choose("theirs")}>
-              Load the other tab’s
-            </Button>
-            <Button size="sm" onClick={() => choose("mine")}>
-              Keep these
-            </Button>
-          </div>
-        </Notice>
+        <Bar icon={TabletSmartphone} actions={<>{button("Load the other tab’s", () => settle(key, "theirs"))}{button("Keep these", () => settle(key, "mine"))}</>}>
+          The changes to {runFile} were also edited in another tab. Nothing more is saved here until you choose one.{act.is === "failed" && ` ${act.why}`}
+        </Bar>
+      )}
+      {saved?.state === "refused" && (
+        <Bar icon={FileWarning} actions={button("Save again", () => saveDraft(key))}>
+          <strong>Your changes to {runFile} are not saved.</strong> {saved.problem} They stay on this page while it is open.
+        </Bar>
+      )}
+      {saved?.state === "unread" && (
+        <Bar icon={FileWarning} actions={button("Read them again", () => loadDraft(key))}>
+          <strong>Your stored changes to {runFile} could not be read.</strong> {saved.problem} Editing starts once they are read, so that nothing is replaced.
+        </Bar>
       )}
     </div>
   );
 }
 
-const SAVED_LABEL = { loading: "Loading changes…", saved: "Changes saved", unsaved: "Not saved yet", saving: "Saving…", conflict: "Not saved" };
+const SAVED_LABEL = { loading: "Loading changes…", unread: "Changes not read", saved: "Saved", unsaved: "Saving soon…", saving: "Saving…", refused: "Not saved", conflict: "Not saved" };
 
 /** One quiet word on whether the studio holds the changes on screen. */
 export function SaveState() {
   const saved = useSaved();
   const offline = useConnection((s) => s.state === "offline");
   if (!saved) return null;
-  const waiting = offline && saved.state !== "saved";
+  const waiting = offline && (saved.state === "unsaved" || saved.state === "saving");
   return (
     <span role="status" className="type-caption font-normal text-text-2">
       {waiting ? "Will be saved on reconnect" : SAVED_LABEL[saved.state]}
@@ -83,7 +92,14 @@ export function SaveState() {
 }
 
 export function EndSession() {
-  const [error, setError] = useState<string | null>(null);
+  const online = useConnection((s) => s.state === "online");
+  const [state, setState] = useState<{ is: "open" } | { is: "ending" } | { is: "failed"; why: string }>({ is: "open" });
+  const end = async () => {
+    const yes = await confirmed({ title: "End this session?", body: "Every change you have not run is removed. Finished runs stay.", action: "End session", danger: true });
+    if (!yes) return;
+    setState({ is: "ending" });
+    endSession().then(() => setState({ is: "open" }), (error: Error) => setState({ is: "failed", why: error.message }));
+  };
   return (
     <>
       <Button
@@ -91,15 +107,14 @@ export function EndSession() {
         size="sm"
         className="mt-2 -ml-2 text-rail-text hover:bg-rail-2 hover:text-white"
         icon={<LogOut size={13} />}
-        title="Remove every unsaved change now, as when leaving a shared computer"
-        onClick={() => {
-          setError(null);
-          if (confirm("End this session? Every change you have not run is removed. Finished runs stay.")) endSession().catch((e: Error) => setError(e.message));
-        }}
+        title="Remove every change you have not run, as when leaving a shared computer"
+        disabled={!online}
+        busy={state.is === "ending"}
+        onClick={() => void end()}
       >
         End session
       </Button>
-      {error && <div role="alert">{error}</div>}
+      {state.is === "failed" && <div role="alert" className="mt-1 text-[#ffb4a8]">{state.why}</div>}
     </>
   );
 }
@@ -116,7 +131,7 @@ export function Locked() {
           <li>Go to the window where you started avk-studio.</li>
           <li>Open the link it shows. It ends with #key= and a long code.</li>
         </ol>
-        <p className="type-small mt-4 text-text-2">If that window is closed, start avk-studio again. Your runs and unsaved changes are kept.</p>
+        <p className="type-small mt-4 text-text-2">This page opens by itself once you have. If that window is closed, start avk-studio again. Your runs and unsaved changes are kept.</p>
       </div>
     </main>
   );

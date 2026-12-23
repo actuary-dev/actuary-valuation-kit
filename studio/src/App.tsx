@@ -1,4 +1,5 @@
 import * as Tooltip from "@radix-ui/react-tooltip";
+import { ConfirmHost } from "@/components/confirm";
 import { AssumptionsScreen } from "@/features/Assumptions";
 import { AuditScreen } from "@/features/Audit";
 import { CompareScreen } from "@/features/Compare";
@@ -49,6 +50,7 @@ export function App() {
           </main>
         </div>
       </div>
+      <ConfirmHost />
     </Tooltip.Provider>
   );
 }

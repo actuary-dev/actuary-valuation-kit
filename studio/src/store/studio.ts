@@ -25,12 +25,24 @@ export const emptyDraft = (): Draft => ({
 
 export type Theme = "light" | "dark";
 
-/** Where a draft stands against the copy the studio keeps. */
-export interface Saved {
-  /** The stored version these edits started from; null when it must be asked for first. */
-  revision: number | null;
-  state: "loading" | "saved" | "unsaved" | "saving" | "conflict";
-}
+/** Where a draft stands against the copy the studio keeps.
+ *
+ *   loading  -> saved | unread             the stored copy arrived, or could not be read
+ *   unread   -> loading                    the person asks again
+ *   saved    -> unsaved -> saving          an edit, then its save after a pause
+ *   saving   -> saved | unsaved            stored, or edited again or not answered meanwhile
+ *   saving   -> refused | conflict         not accepted, or another tab saved first
+ *   refused  -> unsaved | saving           another edit, or the person tries again
+ *   conflict -> saved | unsaved            only by choosing one of the two copies
+ *
+ * `revision` is the stored version the edits started from; null when it must be asked first. */
+export type Saved = { revision: number | null } & (
+  | { state: "loading" | "saved" | "unsaved" | "saving" | "conflict" }
+  | { state: "unread" | "refused"; problem: string }
+);
+
+/** Whether the draft on screen is known: before that, an edit would replace what is stored. */
+export const known = (saved: Saved | undefined) => !!saved && saved.state !== "loading" && saved.state !== "unread";
 
 interface StudioState {
   workspace: string | null;
@@ -69,8 +81,6 @@ function firstTheme(): Theme {
   }
 }
 
-const UNSAVED: Pick<Saved, "state"> = { state: "unsaved" };
-
 export const draftKey = (workspace: string | null, runFile: string | null) => `${workspace ?? ""}::${runFile ?? ""}`;
 export const splitKey = (key: string): [string, string] => [key.slice(0, key.indexOf("::")), key.slice(key.indexOf("::") + 2)];
 
@@ -96,10 +106,12 @@ export const useStudio = create<StudioState>()(
       updateDraft: (change) => {
         const key = draftKey(get().workspace, get().runFile);
         const current = get().drafts[key] ?? emptyDraft();
-        const revision = get().saved[key]?.revision ?? null;
+        const held = get().saved[key];
+        if (held && !known(held)) return;
+        const revision = held?.revision ?? null;
         set({
           drafts: { ...get().drafts, [key]: change(current) },
-          saved: { ...get().saved, [key]: { revision, ...UNSAVED } },
+          saved: { ...get().saved, [key]: { revision, state: held?.state === "conflict" ? "conflict" : "unsaved" } },
         });
       },
       resetDraft: () => get().updateDraft(emptyDraft),

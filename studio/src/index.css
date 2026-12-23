@@ -50,7 +50,7 @@
   --on-accent: #ffffff;
   --signal: #c97a06;
   --signal-soft: #fcf1dc;
-  --pos: #1a7f37;
+  --pos: #17742f;
   --pos-soft: #e5f3e8;
   --neg: #c0392b;
   --neg-soft: #fbeae7;
@@ -59,6 +59,8 @@
   --grid: #ece8df;
   --edit: #fff4cf;
   --edit-border: #e0aa2e;
+  --focus: rgba(15, 110, 102, 0.18);
+  --veil: rgba(15, 31, 30, 0.38);
 
   --rail: #0f1f1e;
   --rail-2: #172d2b;
@@ -110,6 +112,8 @@
   --grid: #22302e;
   --edit: #3a3114;
   --edit-border: #a8801f;
+  --focus: rgba(44, 179, 163, 0.28);
+  --veil: rgba(0, 0, 0, 0.6);
 
   --rail: #091110;
   --rail-2: #13211f;
@@ -218,6 +222,12 @@
   background-size: 22px 22px;
 }
 
+/* Behind a dialog: the page stays recognisable but out of reach. */
+@utility veil {
+  background-color: var(--veil);
+  backdrop-filter: blur(2px);
+}
+
 @layer base {
   html,
   body,
@@ -257,6 +267,23 @@
   input[type="number"]::-webkit-inner-spin-button {
     opacity: 0.4;
   }
+  /* On the rail the accent is too dark to see. */
+  aside :focus-visible {
+    outline-color: var(--signal);
+  }
+  input[type="checkbox"],
+  input[type="radio"] {
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+    accent-color: var(--accent);
+  }
+  summary {
+    width: fit-content;
+    cursor: pointer;
+    font-weight: 500;
+    color: var(--accent-text);
+  }
   ::selection {
     background: color-mix(in srgb, var(--accent) 22%, transparent);
   }
@@ -283,17 +310,45 @@
   padding: 7px 10px;
   border-bottom: 1px solid var(--border);
 }
+.grid-table tbody th {
+  position: static;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+  letter-spacing: normal;
+  border-bottom-color: var(--grid);
+}
 .grid-table td {
-  padding: 5px 10px;
+  padding: 6px 10px;
   border-bottom: 1px solid var(--grid);
   white-space: nowrap;
+}
+.grid-table :is(th, td):first-child {
+  padding-left: 16px;
+}
+.grid-table :is(th, td):last-child {
+  padding-right: 16px;
+}
+.grid-table tbody tr:last-child :is(th, td) {
+  border-bottom-color: transparent;
 }
 .grid-table td.num,
 .grid-table th.num {
   text-align: right;
 }
-.grid-table tr:hover td {
-  background: color-mix(in srgb, var(--accent-soft) 55%, transparent);
+.grid-table td.num {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.grid-table tbody tr:hover :is(th, td) {
+  background: color-mix(in srgb, var(--accent-soft) 45%, transparent);
+}
+/* The stored name of a readable one, small and quiet beside or under it. */
+.identifier {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 15px;
+  font-weight: 400;
+  color: var(--text-3);
 }
 .grid-table td.edited {
   background: var(--edit);
@@ -314,6 +369,7 @@
 .cell-input:focus {
   border-color: var(--accent);
   background: var(--surface);
+  box-shadow: 0 0 0 3px var(--focus);
   outline: none;
 }
 .scroll-thin {
@@ -348,7 +404,8 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .rise,
-  .progress-live {
+  .progress-live,
+  .animate-pulse {
     animation: none;
   }
 }

@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileUp } from "lucide-react";
+import { Check as Tick, FileUp } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, useRunFiles, useWorkspaces } from "@/api/client";
 import {
@@ -7,7 +7,9 @@ import {
   type ImportSession, type PolicyField, type Preview, type Product, type Question,
   type SourceOptions,
 } from "@/api/onboarding";
-import { Button, Card, Field, Input, inputClass, Notice, Select, Spinner } from "@/components/ui";
+import { confirmed } from "@/components/confirm";
+import { Button, Card, Chip, Field, Input, inputClass, Notice, Num, PageHeader, Select, Spinner, StatusChip, Unread } from "@/components/ui";
+import { cn } from "@/lib/format";
 import { navigate } from "@/shell/router";
 import { useStudio } from "@/store/studio";
 
@@ -15,6 +17,8 @@ const sessionKey = "avk-studio-import";
 const steps = ["File", "Columns", "Check", "Use"];
 const numbers = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 20 });
 const number = (value: number) => value !== 0 && Math.abs(value) < 1e-20 ? String(value) : numbers.format(value);
+const Figure = ({ value }: { value: number }) => <Num value={value} format={number} />;
+const Tie = ({ ties }: { ties: boolean }) => <StatusChip status={ties ? "ties" : "does not tie"} />;
 const errorText = (error: unknown) => error instanceof Error ? error.message : "Try that action again.";
 const keyFor = (question: Question) => question.field + "/" + question.kind;
 
@@ -39,6 +43,8 @@ export function matchingState(mapping: FieldMapping, needsAnswer: boolean) {
   if (mapping.absent || (mapping.source == null && mapping.constant == null)) return "Left out";
   return mapping.confirmed ? "Matched" : "Proposed";
 }
+
+const MATCH_TONE = { "Needs an answer": "warn", "Left out": "neutral", Matched: "ok", Proposed: "info" } as const;
 
 export function totalsRows(totals: Preview["totals"]) {
   return totals.map((total) => ({
@@ -68,7 +74,7 @@ function Findings({ items }: { items: Finding[] }) {
   return items.length > 0 && (
     <ul className="space-y-2">
       {items.map((item, i) => <li key={i}>
-        <Notice tone={item.severity === "blocker" || item.severity === "error" ? "error" : "info"}>
+        <Notice tone={item.severity === "blocker" || item.severity === "error" ? "error" : item.severity === "info" ? "info" : "warn"}>
           {item.message} {item.remedy}
         </Notice>
       </li>)}
@@ -97,20 +103,21 @@ function Stepper({ session, current, open, busy }: {
   session: ImportSession | null; current: number; open: (step: number) => void; busy: boolean;
 }) {
   const reached = nextStep(session);
+  const done = [!!session?.mapping, !!session?.confirmed, !!session?.written, !!session?.linked];
   const results = [
     session?.source && session.name + " · " + number(session.source.rows) + " rows",
     session?.confirmed && session.mapping?.name,
     session?.written && session.preview && number(session.preview.rows.written) + " policies written",
     session?.linked && session.linked.run_file,
   ];
-  return <nav aria-label="Import steps"><ol className="grid grid-cols-4 gap-2">
+  return <nav aria-label="Import steps"><ol className="grid grid-cols-2 gap-2 sm:grid-cols-4">
     {steps.map((label, i) => <li className="min-w-0" key={label}>
       <button type="button" aria-current={current === i ? "step" : undefined}
-        className="flex h-full min-h-20 w-full flex-wrap content-start items-center gap-2 rounded-lg border bg-surface p-2 text-left aria-[current=step]:border-accent aria-[current=step]:bg-accent-soft sm:p-3"
+        className="flex h-full min-h-16 w-full flex-wrap content-start items-center gap-2 rounded-lg border bg-surface p-3 text-left enabled:hover:bg-surface-2 disabled:text-text-2 aria-[current=step]:border-accent aria-[current=step]:bg-accent-soft"
         disabled={busy || i > reached} onClick={() => open(i)}>
-        <span className="grid size-6 shrink-0 place-items-center rounded-full bg-surface-2 type-caption">{i + 1}</span>
+        <span className={cn("grid size-6 shrink-0 place-items-center rounded-full type-caption", done[i] ? "bg-pos-soft text-pos" : current === i ? "bg-accent text-on-accent" : "bg-surface-2")}>{done[i] ? <Tick size={13} aria-label="Done" /> : i + 1}</span>
         <span className="type-subhead">{label}</span>
-        {results[i] && <span className="w-full break-words type-caption text-text-2">{results[i]}</span>}
+        {results[i] && <span className="w-full break-words type-caption font-normal text-text-2">{results[i]}</span>}
       </button>
     </li>)}
   </ol></nav>;
@@ -149,6 +156,7 @@ function FileStep({ session, save, advance, run, error, busy, products, unavaila
   const [product, setProduct] = useState(session?.mapping?.product ?? "");
   const [version, setVersion] = useState<string>();
   const [options, setOptions] = useState<SourceOptions>(session?.mapping?.reader ?? {});
+  const [over, setOver] = useState(false);
   const choose = useRef<HTMLInputElement>(null);
   const versions = useQuery({
     queryKey: ["import-mappings", product], queryFn: () => onboarding.mappings(product),
@@ -171,7 +179,8 @@ function FileStep({ session, save, advance, run, error, busy, products, unavaila
         save(replacement);
         selected = replacement;
         setMode("current");
-        if (previous) await onboarding.remove(previous.id);
+        // The new file is in use already: an old copy that cannot be removed does not hold it up.
+        if (previous) await onboarding.remove(previous.id).catch(() => undefined);
       }
       if (!selected) return;
       save(await onboarding.propose(selected.id, { product, options, mapping: version }));
@@ -182,9 +191,11 @@ function FileStep({ session, save, advance, run, error, busy, products, unavaila
   const hasFile = mode === "current" ? !!session : mode === "path" ? !!path.trim() : !!file;
   return <form onSubmit={submit} className="space-y-4">
     <Card title="Choose the policy extract">
-      <div className="flex min-h-36 flex-col items-center justify-center gap-3 rounded-lg border-2 border-dashed border-border-strong bg-surface-2 p-4 text-center"
-        onDragOver={(event) => event.preventDefault()} onDrop={(event) => {
+      <div className="flex min-h-36 flex-col items-center justify-center gap-3 rounded-lg border-2 border-dashed border-border-strong bg-surface-2 p-4 text-center data-[over]:border-accent data-[over]:bg-accent-soft"
+        data-over={over || undefined} onDragLeave={() => setOver(false)}
+        onDragOver={(event) => { event.preventDefault(); if (!busy) setOver(true); }} onDrop={(event) => {
           event.preventDefault();
+          setOver(false);
           if (!busy) selectFile(event.dataTransfer.files);
         }}>
         <FileUp size={24} aria-hidden="true" className="text-accent" />
@@ -200,7 +211,7 @@ function FileStep({ session, save, advance, run, error, busy, products, unavaila
       <div className="mt-3">
         {mode === "path" ? <Field label="Full path on this computer">
           <Input value={path} onChange={(event) => setPath(event.target.value)} />
-        </Field> : <p className="break-all" aria-live="polite">{mode === "file" && file ? file.name : session?.name}</p>}
+        </Field> : <p className="font-medium break-all" aria-live="polite">{mode === "file" && file ? file.name : session?.name}</p>}
       </div>
     </Card>
     <Card title="Product and saved column matching">
@@ -208,13 +219,13 @@ function FileStep({ session, save, advance, run, error, busy, products, unavaila
         <Field label="Product">
           <Select value={product} onChange={(value) => { setProduct(value); setVersion(undefined); }}
             disabled={!products}
-            options={[["", products ? "Choose a product" : "Loading products…"], ...(products ?? []).map((item): [string, string] => [item.product, item.label])]} />
+            options={[["", products ? "Choose a product" : "Loading the products"], ...(products ?? []).map((item): [string, string] => [item.product, item.label])]} />
         </Field>
-        {product && <Field label="Saved column matching" hint="Studio uses the latest saved version whose columns fit, when one is available.">
+        {product && <Field label="Saved column matching" hint="The latest saved version whose columns fit is used, if there is one">
           <Select value={version ?? "auto"} onChange={(value) => setVersion(value === "auto" ? undefined : value)}
             disabled={versions.isLoading}
             options={[
-              ["auto", "Use latest that fits"], ["", "Match from this file"],
+              ["auto", "Use the latest that fits"], ["", "Match from this file"],
               ...(versions.data?.mappings ?? []).map((item): [string, string] =>
                 [item.id, item.name + " · version " + item.version]),
             ]} />
@@ -222,11 +233,9 @@ function FileStep({ session, save, advance, run, error, busy, products, unavaila
       </div>
       {versions.isLoading && <Spinner label="Looking for saved column matches" />}
       {!versions.isLoading && versions.data?.mappings.length === 0 && <p className="mt-2 type-small text-text-2">No saved column matching for this product yet.</p>}
-      {versions.error && <div className="mt-3"><Problem error={versions.error} />
-        <Button type="button" onClick={() => void versions.refetch()}>Retry saved matches</Button>
-      </div>}
+      {versions.error && <div className="mt-3"><Unread what="The saved column matching" error={versions.error} retry={versions.refetch} busy={versions.isFetching} /></div>}
       {unavailable.length > 0 && <details className="mt-4 type-small text-text-2">
-        <summary>Products not yet supported</summary>
+        <summary>Products without file import</summary>
         <ul className="mt-2 list-disc space-y-1 pl-5">{unavailable.map((item) =>
           <li key={item.product}><strong>{item.label}</strong> · {item.reason}</li>)}</ul>
       </details>}
@@ -281,15 +290,12 @@ function CodeTable({ question, field, mapping, answer }: {
       {question.options.map((item) => {
         const code = String(item.value), decision = decisions[code];
         return <tr key={code}>
-          <th scope="row">{item.label}</th><td className="num">{item.evidence.match(/\d+/)?.[0] ?? "—"}</td>
+          <th scope="row">{item.label}</th><td className="num">{item.evidence.match(/[\d,]+/)?.[0] ?? "n/a"}</td>
           <td><div className="flex flex-wrap items-center gap-2">
-            <select className={inputClass + " w-auto min-w-52"} aria-label={"Decision for " + item.label}
-              value={decision?.choice ?? ""} onChange={(event) => update(code, { choice: event.target.value })}>
-              <option value="">Choose…</option>
-              {targets.map(([value, label]) => <option key={value} value={value}>{label} ({value})</option>)}
-              {!targets.length && <option value="map">Enter an AVK value</option>}
-              <option value="exclude">Leave out these rows</option>
-            </select>
+            <Select className="w-auto min-w-52" label={"Decision for " + item.label} value={decision?.choice ?? ""}
+              onChange={(choice) => update(code, { choice })} options={[["", "Choose a value"],
+                ...targets.map(([value, label]): [string, string] => [value, label === value ? label : `${label} (${value})`]),
+                ...(targets.length ? [] : [["map", "Enter an AVK value"] as [string, string]]), ["exclude", "Leave out these rows"]]} />
             {(decision?.choice === "exclude" || decision?.choice === "map") && <Input className="w-auto min-w-52 flex-1"
               aria-label={(decision.choice === "exclude" ? "Reason to leave out " : "AVK value for ") + item.label}
               placeholder={decision.choice === "exclude" ? "Reason, for example lapsed" : "Value"}
@@ -308,7 +314,7 @@ function MatchesCard({ questions, fields, mapping, confirm, error }: {
   confirm: () => void; error: unknown;
 }) {
   return <Card title={questions.length === 1 ? "Check this match" : `Check these ${questions.length} matches`}
-    subtitle="To use another column, change it under All inputs below.">
+    subtitle="To use another column, change it under All inputs below">
     <Problem error={error} />
     <Table headings={["AVK input", "Meaning", "Column in your file", "Why"]}>
       {questions.map((question) => <tr key={question.field}>
@@ -382,10 +388,10 @@ function QuestionCard({ question, field, mapping, columns, answer, error }: {
         {showOptions && <div className="grid gap-2">
           {choices.map((item, i) => {
             const suggested = question.suggested != null && JSON.stringify(item.value) === JSON.stringify(question.suggested);
-            return <label key={i} className="flex items-start gap-2 rounded-md border p-2 hover:bg-surface-2">
+            return <label key={i} className={cn("flex cursor-pointer items-start gap-2 rounded-md border p-2.5 hover:bg-surface-2", selected === String(i) && "border-accent bg-accent-soft/60 hover:bg-accent-soft")}>
               <input type="radio" name={group} className="mt-1 accent-accent" checked={selected === String(i)}
                 onChange={() => setSelected(String(i))} />
-              <span>{item.label}{suggested && <strong className="ml-2 type-caption text-accent-text">Suggested</strong>}
+              <span>{item.label}{suggested && <Chip tone="info" className="ml-2">Suggested</Chip>}
                 {item.evidence && <span className="block type-small text-text-2">{item.evidence}</span>}
               </span>
             </label>;
@@ -400,7 +406,7 @@ function QuestionCard({ question, field, mapping, columns, answer, error }: {
             ]} />
             : <Input value={constant} onChange={(event) => setConstant(event.target.value)} />}
         </Field>}
-        {needsPivot && <Field label="Century pivot year" hint="The earliest year in the 100-year window for two-digit dates.">
+        {needsPivot && <Field label="First year of two-digit dates" hint="With 1930, 29 is read as 2029 and 30 as 1930">
           <Input type="number" value={pivot} onChange={(event) => setPivot(event.target.value)} min={1} max={9900} />
         </Field>}
         {needsNumberFormat && <Field label="Number format">
@@ -460,32 +466,31 @@ function ColumnsStep({ session, product, answer, confirm, error, busy }: {
         {Object.entries(mapping.fields).map(([key, item]) => <tr key={key}>
           <th scope="row">{key}</th>
           <td><p className="min-w-42 max-w-64 whitespace-normal">{product?.fields.find((field) => field.name === key)?.meaning}</p></td>
-          <td>{session.written ? item.source ?? (item.constant == null ? "—" : "Every row · " + item.constant)
-            : <select className={inputClass + " w-auto min-w-40"} aria-label={"Column for " + key} value={item.source ?? ""}
-              onChange={(event) => void change("inputs", key, event.target.value
-                ? { source: event.target.value, constant: null, absent: false, confirmed: false }
-                : { source: null, constant: null, absent: true })}>
-              <option value="">{item.constant == null ? "Not in my file" : "Every row · " + item.constant}</option>
-              {(session.source?.columns ?? []).map((column) => <option key={column}>{column}</option>)}
-            </select>}</td>
-          <td><p className="min-w-36 max-w-56 whitespace-normal">{item.reason || "—"}</p></td>
-          <td>{[item.unit, item.scale && item.scale !== "1" ? item.scale : null].filter(Boolean).join(" · ") || "—"}</td>
-          <td>{matchingState(item, inQuestion.has(key))}</td>
+          <td>{session.written ? item.source ?? (item.constant == null ? "Not in the file" : "Every row: " + item.constant)
+            : <Select className="w-auto min-w-44" label={"Column for " + key} value={item.source ?? ""}
+              onChange={(source) => void change("inputs", key, source
+                ? { source, constant: null, absent: false, confirmed: false }
+                : { source: null, constant: null, absent: true })}
+              options={[["", item.constant == null ? "Not in my file" : "Every row: " + item.constant],
+                ...(session.source?.columns ?? []).map((column): [string, string] => [column, column])]} />}</td>
+          <td><p className="min-w-36 max-w-56 whitespace-normal">{item.reason}</p></td>
+          <td>{[item.unit, item.scale && item.scale !== "1" ? item.scale : null].filter(Boolean).join(" · ")}</td>
+          <td><Chip tone={MATCH_TONE[matchingState(item, inQuestion.has(key))]}>{matchingState(item, inQuestion.has(key))}</Chip></td>
         </tr>)}
       </Table>
-      <p className="mt-3 break-words type-small text-text-2">Unused source columns · {mapping.unused.join(", ") || "None"}</p>
+      <p className="mt-3 break-words type-small text-text-2">Columns of the file that are not used: {mapping.unused.join(", ") || "none"}</p>
       {Object.entries(mapping.fields).filter(([, item]) => Object.keys(item.codes).length || Object.keys(item.exclude).length).length > 0 &&
         <details className="mt-3">
           <summary>Recorded code decisions</summary>
           <Table headings={["AVK input", "Source code", "Decision"]}>
             {Object.entries(mapping.fields).flatMap(([field, item]) => [
               ...Object.entries(item.codes).map(([code, value]) => <tr key={field + code}><td>{field}</td><td>{code}</td><td>{value}</td></tr>),
-              ...Object.entries(item.exclude).map(([code, reason]) => <tr key={field + code}><td>{field}</td><td>{code}</td><td>Leave out because {reason}</td></tr>),
+              ...Object.entries(item.exclude).map(([code, reason]) => <tr key={field + code}><td>{field}</td><td>{code}</td><td>Left out: {reason}</td></tr>),
             ])}
           </Table>
         </details>}
     </Card>
-    {session.written ? <p>Matching confirmed by {mapping.confirmed_by}.</p> : <form className="space-y-4"
+    {session.written ? <p className="text-text-2">The matching was confirmed by {mapping.confirmed_by}.</p> : <form className="space-y-4"
       onSubmit={(event) => { event.preventDefault(); setAnswering(undefined); confirm(by, name); }}>
       <Card title="Save the column matching">
         <div className="grid gap-3 sm:grid-cols-2">
@@ -506,22 +511,22 @@ function Reconciliation({ preview }: { preview: Preview }) {
     <p className="mb-3 font-medium tabular-nums">
       {number(source)} read = {number(written)} written + {number(excluded)} left out + {number(rejected)} rejected + {number(blank)} blank
     </p>
-    <Table headings={["Total", "Source", "Left out", "Rejected", "Accepted", "In AVK units", "Ties"]} numeric={[1, 2, 3, 4, 5]}>
+    <Table headings={["Total", "Source", "Left out", "Rejected", "Accepted", "In AVK units", "Result"]} numeric={[1, 2, 3, 4, 5]}>
       {totalsRows(preview.totals).map((item) => <tr key={item.field}>
-        <th scope="row">{item.field === "rows" ? "Rows" : item.field}{item.unit && <span className="block type-caption">{item.unit}</span>}
-          {!!item.unreadable_rows && <span className="block type-caption">{number(item.unreadable_rows)} unreadable</span>}</th>
-        {item.counts.map((value, i) => <td key={i} className="num">{number(value)}
+        <th scope="row">{item.field === "rows" ? "Rows" : item.field}{item.unit && <span className="block type-caption font-normal text-text-2">{item.unit}</span>}
+          {!!item.unreadable_rows && <span className="block type-caption text-warn">{number(item.unreadable_rows)} unreadable</span>}</th>
+        {item.counts.map((value, i) => <td key={i} className="num"><Figure value={value} />
           {i === 4 && item.written_unit && <span className="block type-caption text-text-2">{item.written_unit}</span>}</td>)}
-        <td className={item.ties ? "text-pos" : "text-neg"}>{item.ties ? "Ties" : "Does not tie"}</td>
+        <td><Tie ties={item.ties} /></td>
       </tr>)}
     </Table>
     {preview.controls.length > 0 && <div className="mt-3">
-      <Table headings={["Source control", "Expected", "Found", "Difference", "Ties"]} numeric={[1, 2, 3]}>
+      <Table headings={["Source control", "Expected", "Found", "Difference", "Result"]} numeric={[1, 2, 3]}>
         {preview.controls.map((control, i) => <tr key={i}>
           <th scope="row">{control.name === "rows" ? "Rows" : control.name}</th>
-          <td className="num">{number(control.expected)}</td><td className="num">{number(control.found)}</td>
-          <td className="num">{number(control.difference)}</td>
-          <td className={control.ties ? "text-pos" : "text-neg"}>{control.ties ? "Ties" : "Does not tie"}</td>
+          <td className="num"><Figure value={control.expected} /></td><td className="num"><Figure value={control.found} /></td>
+          <td className="num"><Figure value={control.difference} /></td>
+          <td><Tie ties={control.ties} /></td>
         </tr>)}
       </Table>
     </div>}
@@ -546,13 +551,13 @@ function ReviewDetails({ session, preview }: { session: ImportSession; preview: 
       </div>}
     </Card>}
     <Findings items={[...preview.findings, ...preview.validation]} />
-    {preview.examples.length > 0 && <Card title="In your file → in AVK" subtitle="Sample rows with policy identifiers masked">
+    {preview.examples.length > 0 && <Card title="In your file and in AVK" subtitle="Sample rows, with policy numbers masked">
       {preview.examples.slice(0, 8).map((example, i) => <details key={i} className="border-b py-2">
         <summary>Data row {number(example.row)} · {example.reason}</summary>
         <Table headings={["Input", "In your file", "In AVK"]}>
           {[...new Set([...Object.keys(example.source), ...Object.keys(example.avk)])].map((key) =>
-            <tr key={key}><th scope="row">{key}</th><td className={typeof example.source[key] === "number" ? "num" : ""}>{String(example.source[key] ?? "—")}</td>
-              <td className={typeof example.avk[key] === "number" ? "num" : ""}>{String(example.avk[key] ?? "—")}</td></tr>)}
+            <tr key={key}><th scope="row">{key}</th><td className={typeof example.source[key] === "number" ? "num" : ""}>{String(example.source[key] ?? "")}</td>
+              <td className={typeof example.avk[key] === "number" ? "num" : ""}>{String(example.avk[key] ?? "")}</td></tr>)}
         </Table>
       </details>)}
     </Card>}
@@ -621,10 +626,10 @@ function CheckStep({ session, product, run, save, advance, error, busy }: {
 function BasisChecklist({ items }: { items: BasisItem[] }) {
   return <ul className="space-y-2">
     {items.map((item) => <li key={item.name} className="rounded-md border p-3">
-      <p className="font-medium">{item.name}{item.origin === "demonstration" && <span className="ml-2 rounded bg-warn-soft px-1.5 py-0.5 type-caption text-warn">Demonstration</span>}
-        {item.present === false && <span className="ml-2 type-caption text-neg">File missing</span>}</p>
+      <p className="font-medium">{item.name}{item.origin === "demonstration" && <Chip tone="warn" className="ml-2">Demonstration</Chip>}
+        {item.present === false && <Chip tone="bad" className="ml-2">File missing</Chip>}</p>
       <p className="break-words type-small text-text-2">{item.meaning}</p>
-      {item.file && <p className="break-all type-caption text-text-3">{item.file}</p>}
+      {item.file && <p className="identifier break-all">{item.file}</p>}
     </li>)}
   </ul>;
 }
@@ -657,11 +662,11 @@ function UseStep({ session, run, error, busy }: { session: ImportSession; run: T
     <Card title="Policy book written">
       <dl className="space-y-2">
         <div><dt className="type-caption text-text-2">Policy file</dt><dd className="break-all">{session.written!.policy_file}</dd></div>
-        <div><dt className="type-caption text-text-2">File fingerprint (SHA-256)</dt><dd className="break-all font-mono type-small">{session.written!.fingerprint}</dd></div>
+        <div><dt className="type-caption text-text-2">Fingerprint (SHA-256)</dt><dd className="font-mono text-[12px] break-all">{session.written!.fingerprint}</dd></div>
       </dl>
     </Card>
     {session.preview && <Reconciliation preview={session.preview} />}
-    {!session.linked && <Card title="Choose the assumptions for the run" subtitle="Select a run file with assumptions for this product and the same valuation date.">
+    {!session.linked && <Card title="Choose the assumptions for the run" subtitle="A run file with assumptions for this product and the same valuation date">
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Basis workspace">
           <Select value={workspace} disabled={workspaces.isLoading}
@@ -678,14 +683,14 @@ function UseStep({ session, run, error, busy }: { session: ImportSession; run: T
       </div>
       <div className="mt-3 space-y-3">
         {workspaces.isLoading && <Spinner label="Loading workspaces" />}
-        {workspaces.error && <><Problem error={workspaces.error} /><Button type="button" onClick={() => void workspaces.refetch()}>Retry workspaces</Button></>}
+        {workspaces.error && <Unread what="The list of workspaces" error={workspaces.error} retry={workspaces.refetch} busy={workspaces.isFetching} />}
         {workspaces.data?.workspaces.length === 0 && <Notice>Link a folder with a basis run file from Workspaces, then return to this import. <a href="/" className="underline">Open Workspaces</a></Notice>}
         {workspace && files.isLoading && <Spinner label="Loading run files" />}
-        {files.error && <><Problem error={files.error} /><Button type="button" onClick={() => void files.refetch()}>Retry run files</Button></>}
+        {files.error && <Unread what="The run files" error={files.error} retry={files.refetch} busy={files.isFetching} />}
         {workspace && files.data?.run_files.length === 0 && <Notice>This workspace has no run files. Choose another workspace.</Notice>}
         {file && basis.isLoading && <Spinner label="Checking the basis" />}
-        {basis.error && <><Problem error={basis.error} /><Button type="button" onClick={() => void basis.refetch()}>Retry basis checklist</Button></>}
-        {basis.data && (items.length ? <BasisChecklist items={items} /> : <Notice>No basis checks were returned. Choose another run file.</Notice>)}
+        {basis.error && <Unread what="The basis" error={basis.error} retry={basis.refetch} busy={basis.isFetching} />}
+        {basis.data && (items.length ? <BasisChecklist items={items} /> : <Notice>This run file has no assumptions for the product. Choose another one.</Notice>)}
         {demonstration && <label className="flex items-start gap-2 rounded-md border border-warn/30 bg-warn-soft p-3">
           <input type="checkbox" className="mt-1 accent-accent" checked={accepted} onChange={(event) => accept(event.target.checked)} />
           I understand these are invented demonstration assumptions
@@ -704,8 +709,11 @@ export function ImportScreen() {
   const [resume, setResume] = useState(() => localStorage.getItem(sessionKey));
   const [session, setSession] = useState<ImportSession | null>(null);
   const [step, setStep] = useState(0);
-  const [error, setError] = useState<unknown>();
-  const [busy, setBusy] = useState(false);
+  // One action at a time: idle -> working -> idle, or failed with its reason until the next one.
+  const [activity, setActivity] = useState<{ is: "idle" } | { is: "working" } | { is: "failed"; error: unknown }>({ is: "idle" });
+  const working = useRef(false);
+  const busy = activity.is === "working";
+  const error = activity.is === "failed" ? activity.error : undefined;
   const heading = useRef<HTMLHeadingElement>(null);
   const focusOnOpen = useRef(false);
   const catalog = useQuery({ queryKey: ["import-products"], queryFn: onboarding.products, retry: false });
@@ -713,6 +721,9 @@ export function ImportScreen() {
   const previous = useQuery({ queryKey: ["import-session", resume],
     queryFn: () => onboarding.get(resume!), enabled: !!resume, retry: false, refetchOnWindowFocus: false });
   const current = session ?? previous.data ?? null;
+  // What the page shows: the import itself, or what became of the last one it should reopen.
+  const gone = previous.error instanceof ApiError && previous.error.status === 404;
+  const view = current || !resume || gone ? "open" : previous.error ? "unread" : "reopening";
   useEffect(() => {
     if (previous.data) setStep(nextStep(previous.data));
   }, [previous.data]);
@@ -722,7 +733,7 @@ export function ImportScreen() {
   }, [step]);
   function open(index: number) {
     focusOnOpen.current = true;
-    setError(undefined);
+    if (!working.current) setActivity({ is: "idle" });
     setStep(index);
   }
   function save(result: ImportSession) {
@@ -730,9 +741,24 @@ export function ImportScreen() {
     setSession(result);
   }
   const run: Task = async (work) => {
-    setBusy(true);
-    setError(undefined);
-    try { await work(); } catch (failure) { setError(failure); } finally { setBusy(false); }
+    if (working.current) return;
+    working.current = true;
+    setActivity({ is: "working" });
+    try {
+      await work();
+      setActivity({ is: "idle" });
+    } catch (error) {
+      setActivity({ is: "failed", error });
+    } finally {
+      working.current = false;
+    }
+  };
+  const askReset = async () => {
+    const lost = current?.mapping && !current.linked;
+    if (lost && !(await confirmed({ title: "Start again?", action: "Start again", danger: true,
+      body: current.written ? `The import of ${current.name} is closed. The policy book it wrote stays on disk, but no run uses it yet.`
+        : `The column matching and the checks of ${current.name} are discarded. Your own file is not changed.` }))) return;
+    void reset();
   };
   const reset = () => run(async () => {
     const id = current?.id ?? resume;
@@ -750,19 +776,15 @@ export function ImportScreen() {
   const [resetKey, setResetKey] = useState(0);
   const products = catalog.data?.products ?? [];
   const product = products.find((item) => item.product === current?.mapping?.product);
-  return <div className="mx-auto flex w-full min-w-0 max-w-6xl flex-col gap-4">
-    <header className="flex flex-wrap items-start justify-between gap-3 rounded-xl border bg-surface p-5">
-      <div><h1 className="type-display">Import policies</h1>
-        <p className="mt-1 text-text-2">Match an extract to AVK, reconcile the book and prepare a run file.</p></div>
-      {(current || resume) && <Button type="button" onClick={() => void reset()} disabled={busy}>Start again</Button>}
-    </header>
-    <Stepper session={current} current={step} open={open} busy={busy || previous.isLoading} />
-    {previous.isLoading ? <Spinner label="Reopening the last import" /> : previous.error && !session
-      ? <><Problem error={previous.error} /><Problem error={error} />
-        <Button className="self-start" type="button" onClick={() => void previous.refetch()}>Retry last import</Button></>
+  return <div className="flex w-full min-w-0 max-w-6xl flex-col gap-4">
+    <PageHeader title="Import policies" subtitle="Match an extract to AVK, reconcile the book and prepare a run file."
+      actions={(current || view === "unread") && <Button type="button" onClick={() => void askReset()} disabled={busy}>Start again</Button>} />
+    {gone && !session && <Notice>The last import is no longer here. Start with a file.</Notice>}
+    <Stepper session={current} current={step} open={open} busy={busy || view !== "open"} />
+    {view === "reopening" ? <Spinner label="Reopening the last import" /> : view === "unread"
+      ? <><Unread what="The last import" error={previous.error} retry={previous.refetch} busy={previous.isFetching} /><Problem error={error} /></>
       : <>
-        {catalog.error && <><Problem error={catalog.error} /><Button className="self-start" type="button"
-          onClick={() => void catalog.refetch()}>Retry products</Button></>}
+        {catalog.error && <Unread what="The list of products" error={catalog.error} retry={catalog.refetch} busy={catalog.isFetching} />}
         {catalog.data && !products.length && <Notice>No products are available for file import.</Notice>}
         <h2 ref={heading} tabIndex={-1} className="sr-only">Step {step + 1} of 4 · {steps[step]}</h2>
         <fieldset disabled={busy} aria-busy={busy} className="min-w-0">

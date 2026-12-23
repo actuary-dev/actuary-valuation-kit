@@ -18,6 +18,11 @@
   row taller, so projections start on row 10, and the overall verdict moves from
   `Checks!G5` to `Checks!H5`. No calculated value changes.
 
+- Valuation Studio shows every state of connections, drafts, checks, runs, imports
+  and jobs, with one set of status names and colours. Columns, tables, products and
+  cases have readable names, and every screen works in both themes down to 800 px.
+  Fixes lost draft edits, repeated submissions, stuck dialogs and hidden errors.
+
 - Stopping a run in Studio reports how it really ended. A run that has just
   finished stays completed, a queued job is recorded as stopped, and a worker that
   cannot start no longer holds up the jobs behind it. Studio also opens when its

@@ -1,10 +1,14 @@
 import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Ban, CheckCircle2, Download, FlaskConical, GitCompare, ListChecks, Loader2, Play, RotateCw, Scale, ShieldCheck, ShieldX, Sigma, Stamp } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { post, qs, request, useWorkspaces } from "@/api/client";
+import { post, qs, refused, request, useWorkspaces } from "@/api/client";
 import { submitScope, usable, useRunScope } from "@/api/scopes";
-import { Button, Card, Chip, Empty, Field, Input, Notice, NumberInput, PageHeader, radioKeys, Segmented, Select, Spinner, Toggle } from "@/components/ui";
-import { cn, fmtNumber } from "@/lib/format";
+import { confirmed } from "@/components/confirm";
+import { Button, Card, Chip, Empty, Field, Input, Notice, Num, NumberInput, PageHeader, radioKeys, Segmented, Select, Spinner, StatusChip, Toggle, Unread } from "@/components/ui";
+import { cn, columnFormat, download, fmtCell, fmtNumber, fmtPct, fmtTime } from "@/lib/format";
+import { columnLabel, productLabel, readable } from "@/lib/labels";
+import { active, statusOf, TONE_CLASS } from "@/lib/status";
+import { useConnection } from "@/store/connection";
 import { toSetup, useDraft, useSaved, useStudio } from "@/store/studio";
 import { ScopeFacts, ScopeState, useReview } from "./RunReview";
 
@@ -54,27 +58,24 @@ const list = (text: string) => text.split(",").map((item) => item.trim()).filter
 
 export function OperationsScreen() {
   const settings = useQuery({ queryKey: ["operator-settings"], queryFn: () => request<Settings>("/api/operator/settings"), staleTime: Infinity });
+  const client = useQueryClient();
   const [tab, setTab] = useState<Tab>("run");
-  const [store, setStore] = useState("");
-  const [register, setRegister] = useState("");
+  const [typed, setTyped] = useState<Partial<Places>>({});
   const [jobId, setJobId] = useState<string | null>(null);
-  useEffect(() => {
-    if (settings.data) {
-      setStore((s) => s || settings.data.store);
-      setRegister((r) => r || settings.data.register);
-    }
-  }, [settings.data]);
+  const store = typed.store || settings.data?.store || "";
   const jobs = useQuery({
     queryKey: ["operator-jobs", store],
     queryFn: () => request<Rows>(`/api/operator/jobs${qs({ store })}`),
     enabled: !!store,
-    refetchInterval: 3000,
+    // Another program can add to the store, so an idle list is read again too, only less often.
+    refetchInterval: (query) => (query.state.data?.rows.some((row) => active(String(row[1]))) ? 3000 : 15_000),
   });
-  if (!settings.data) return <Spinner label="Loading the operator settings" />;
-  const places = { store, register };
-  const ids = (jobs.data?.rows ?? []).map((row) => String(row[0]));
-  const chosen = jobId && ids.includes(jobId) ? jobId : (ids[0] ?? null);
+  if (!settings.data) return settings.error ? <Unread what="The operator settings" error={settings.error} retry={settings.refetch} busy={settings.isFetching} /> : <Spinner label="Loading the operator settings" />;
+  const places = { store, register: typed.register || settings.data.register };
+  // The job that was launched or picked stays chosen, also while the list does not have it yet.
+  const chosen = jobId ?? (jobs.data?.rows[0] ? String(jobs.data.rows[0][0]) : null);
   const chooseJob = (id: string) => {
+    void client.invalidateQueries({ queryKey: ["operator-jobs"] });
     setJobId(id);
     setTab("jobs");
   };
@@ -82,24 +83,24 @@ export function OperationsScreen() {
     <div className="flex flex-col gap-4">
       <PageHeader
         title="Operations"
-        subtitle="Run a book as a governed, research or plain job in the job store, watch it, compare base and shock, trace an amount to its policies and keep the approval register."
+        subtitle="Run a book as a job in the job store, watch it, compare base with shock, trace an amount to its policies and keep the approval register."
       />
       <Card>
         <div className="grid gap-3 md:grid-cols-3">
-          <Field label="Job store" hint="AVK_JOB_STORE; the folder avk job uses">
-            <Input value={store} onChange={(e) => setStore(e.target.value)} />
+          <Field label="Job store" hint="The folder that avk job uses, from AVK_JOB_STORE">
+            <Place value={store} onCommit={(value) => { setTyped({ ...typed, store: value }); setJobId(null); }} />
           </Field>
-          <Field label="Approval register" hint="AVK_APPROVALS">
-            <Input value={register} onChange={(e) => setRegister(e.target.value)} />
+          <Field label="Approval register" hint="From AVK_APPROVALS">
+            <Place value={places.register} onCommit={(value) => setTyped({ ...typed, register: value })} />
           </Field>
           <Field label="Policy visibility" hint="Set by AVK_OPERATOR_VISIBILITY when the studio starts">
             <div className="flex h-9 items-center">
-              <Chip>{settings.data.visibility}</Chip>
+              <Chip>{readable(settings.data.visibility)}</Chip>
             </div>
           </Field>
         </div>
       </Card>
-      <Segmented<Tab>
+      <div className="scroll-thin overflow-x-auto"><Segmented<Tab>
         label="Operations view"
         value={tab}
         onChange={setTab}
@@ -110,10 +111,10 @@ export function OperationsScreen() {
           ["trace", <Tab icon={<Sigma size={14} />} label="Trace" />],
           ["approvals", <Tab icon={<Stamp size={14} />} label="Approvals" />],
         ]}
-      />
+      /></div>
       {tab === "run" && <RunTab places={places} onLaunched={chooseJob} />}
       {tab === "jobs" && <JobsTab places={places} jobs={jobs} chosen={chosen} setJobId={setJobId} />}
-      {tab === "compare" && <CompareTab places={places} jobId={chosen} />}
+      {tab === "compare" && <CompareTab places={places} jobId={chosen} jobs={jobs.data?.rows ?? []} />}
       {tab === "trace" && <TraceTab places={places} jobId={chosen} firstMeasure={settings.data.first_measure} />}
       {tab === "approvals" && <ApprovalsTab places={places} />}
     </div>
@@ -124,6 +125,16 @@ interface Places {
   store: string;
   register: string;
 }
+
+/** A folder to type: it is used on Enter or when the field is left, not on every key. */
+function Place({ value, onCommit }: { value: string; onCommit: (value: string) => void }) {
+  const [text, setText] = useState(value);
+  useEffect(() => setText(value), [value]);
+  const commit = () => (text.trim() === value ? setText(value) : onCommit(text.trim()));
+  return <Input value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && commit()} title={value} />;
+}
+
+const online = (state: { state: string }) => state.state === "online";
 
 type Mode = "governed" | "research" | "plain";
 
@@ -153,6 +164,7 @@ function LaunchScope({ places, onLaunched }: { places: Places; onLaunched: (id: 
   const found = useRunScope(workspace, runFile);
   const review = useReview((s) => s.show);
   const saved = useSaved()?.state === "saved";
+  const connected = useConnection(online);
   const [mode, setMode] = useState<Mode>("governed");
   const [basis, setBasis] = useState("be");
   // Always the scope of the workspace and run file chosen now, never one kept from before.
@@ -168,10 +180,10 @@ function LaunchScope({ places, onLaunched }: { places: Places; onLaunched: (id: 
   return (
     <Card
       title={`${book ?? workspace} · ${runFile}`}
-      subtitle="The job runs exactly the scope you approved, with your edits. A governed run is also refused unless the assumption set is approved for the basis."
+      subtitle="The job runs exactly the scope you approved, with your changes. A governed job also needs an approved assumption set for its basis."
       actions={found.data && <ScopeState scope={scope} />}
     >
-      {found.error && <Notice tone="error">{message(found.error)}</Notice>}
+      {found.error && <Unread what="The scope" error={found.error} retry={found.refetch} busy={found.isFetching} />}
       {scope?.stale.map((line) => <Notice key={line} tone="warn" className="mb-3">{line}</Notice>)}
       {approved && <ScopeFacts body={approved.scope} digest={approved.digest} />}
       <LaunchChoices mode={mode} setMode={setMode} basis={basis} setBasis={setBasis} />
@@ -179,7 +191,7 @@ function LaunchScope({ places, onLaunched }: { places: Places; onLaunched: (id: 
         <Button icon={<ShieldCheck size={15} />} variant={approved && !nameless ? "secondary" : "primary"} disabled={!saved} onClick={review}>
           {approved ? "Review again" : "Check and approve"}
         </Button>
-        <Button variant={approved && !nameless ? "primary" : "secondary"} icon={<Play size={15} />} disabled={!approved || nameless} busy={launch.isPending} onClick={() => launch.mutate()}>
+        <Button variant={approved && !nameless ? "primary" : "secondary"} icon={<Play size={15} />} disabled={!approved || nameless || !connected} busy={launch.isPending} onClick={() => launch.mutate()}>
           Launch job
         </Button>
         <span className="type-small text-text-2">
@@ -197,40 +209,44 @@ function LaunchFile({ places, onLaunched }: { places: Places; onLaunched: (id: s
   const [root, setRoot] = useState("");
   const [mode, setMode] = useState<Mode>("governed");
   const [basis, setBasis] = useState("be");
+  const connected = useConnection(online);
   const validate = useMutation({
     mutationFn: () => post<{ ok: boolean; lines: string[]; assumptions: string[] }>("/api/operator/validate", { ...places, run_file: file, root: root || null }),
   });
   const launch = useMutation({
     mutationFn: () => post<{ job_id: string | null; message: string }>("/api/operator/jobs", { ...places, run_file: file, root: root || null, mode, basis: basis || null }),
+    onSuccess: (r) => r.job_id && onLaunched(r.job_id),
   });
+  // What was found holds for the file it was found in, so it goes when another is typed.
+  const change = (set: (value: string) => void) => (e: { target: { value: string } }) => {
+    set(e.target.value);
+    validate.reset();
+    launch.reset();
+  };
   return (
-    <Card title="Another run file" subtitle="The file as it is on disk, without edits made in the studio. Validate checks settings, inputs and tables as avk check does. A governed run is refused unless the assumption set is approved for the basis.">
+    <Card title="Another run file" subtitle="The file as it is on disk, without changes made in the studio. Validate checks its settings, inputs and tables, as avk check does. A governed job also needs an approved assumption set for its basis.">
       <div className="grid gap-3 md:grid-cols-2">
         <Field label="Run file">
-          <Input value={file} onChange={(e) => setFile(e.target.value)} placeholder="C:/books/term/run.json" />
+          <Input value={file} onChange={change(setFile)} placeholder="C:/books/term/run.json" />
         </Field>
-        <Field label="Root folder (optional)">
-          <Input value={root} onChange={(e) => setRoot(e.target.value)} />
+        <Field label="Root folder" hint="Optional: where relative paths start">
+          <Input value={root} onChange={change(setRoot)} />
         </Field>
       </div>
       <LaunchChoices mode={mode} setMode={setMode} basis={basis} setBasis={setBasis} />
       <div className="mt-4 flex flex-wrap gap-2">
-        <Button icon={<ShieldCheck size={15} />} disabled={!file} busy={validate.isPending} onClick={() => validate.mutate()}>
+        <Button icon={<ShieldCheck size={15} />} disabled={!file.trim() || !connected} busy={validate.isPending} onClick={() => validate.mutate()}>
           Validate
         </Button>
-        <Button variant="primary" icon={<Play size={15} />} disabled={!file} busy={launch.isPending} onClick={() => launch.mutate(undefined, { onSuccess: (r) => r.job_id && onLaunched(r.job_id) })}>
+        <Button variant="primary" icon={<Play size={15} />} disabled={!file.trim() || !connected} busy={launch.isPending} onClick={() => launch.mutate()}>
           Launch job
         </Button>
       </div>
       {validate.error && <Notice tone="error" className="mt-3">{message(validate.error)}</Notice>}
       {validate.data && (
-        <div className="mt-3 flex flex-col gap-1.5">
-          {validate.data.lines.map((line, i) => (
-            <Notice key={i} tone={validate.data.ok ? "ok" : "error"}>{line}</Notice>
-          ))}
-          {validate.data.assumptions.map((line, i) => (
-            <Notice key={`a${i}`}>{line}</Notice>
-          ))}
+        <div className="mt-3 flex flex-col gap-2">
+          <Notice tone={validate.data.ok ? "ok" : "error"}><Lines of={validate.data.lines} /></Notice>
+          {!!validate.data.assumptions.length && <Notice><Lines of={validate.data.assumptions} /></Notice>}
         </div>
       )}
       {launch.error && <Notice tone="error" className="mt-3">{message(launch.error)}</Notice>}
@@ -238,6 +254,8 @@ function LaunchFile({ places, onLaunched }: { places: Places; onLaunched: (id: s
     </Card>
   );
 }
+
+const Lines = ({ of }: { of: string[] }) => <>{of.map((line, i) => <div key={i}>{line}</div>)}</>;
 
 function LaunchChoices({ mode, setMode, basis, setBasis }: { mode: Mode; setMode: (mode: Mode) => void; basis: string; setBasis: (basis: string) => void }) {
   return (
@@ -271,94 +289,104 @@ function LaunchChoices({ mode, setMode, basis, setBasis }: { mode: Mode; setMode
           ))}
         </div>
       </div>
-      <Field label="Basis" hint="For governed and research runs" className="max-w-xs">
+      <Field label="Basis" hint="For governed and research jobs: be, mc or reserving" className="max-w-xs">
         <Input value={basis} onChange={(e) => setBasis(e.target.value)} disabled={mode === "plain"} />
       </Field>
     </div>
   );
 }
 
+const BAR: Record<string, string> = { ok: "bg-pos", bad: "bg-neg", warn: "bg-signal", neutral: "bg-border-strong", live: "progress-live bg-accent" };
+
 function JobsTab({ places, jobs, chosen, setJobId }: { places: Places; jobs: UseQueryResult<Rows>; chosen: string | null; setJobId: (id: string) => void }) {
   const client = useQueryClient();
   const ids = (jobs.data?.rows ?? []).map((row) => String(row[0]));
-  const job = useJob(chosen, places);
+  const job = useOperatorJob(chosen, places);
   const act = useMutation({
-    mutationFn: (action: "resume" | "cancel") => post(`/api/operator/jobs/${chosen}/${action}${qs({ store: places.store })}`, {}),
-    onSettled: () => client.invalidateQueries({ queryKey: ["operator-job"] }),
+    mutationFn: ({ id, action }: { id: string; action: "resume" | "cancel" }) => post(`/api/operator/jobs/${id}/${action}${qs({ store: places.store })}`, {}),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: ["operator-jobs"] });
+      return client.invalidateQueries({ queryKey: ["operator-job"] });
+    },
   });
-  if (jobs.error) return <Notice tone="error">{message(jobs.error)}</Notice>;
-  if (!jobs.data) return <Spinner />;
-  if (!ids.length) return <Card><Empty title="No jobs in this store yet">Launch one on Validate and run, or with avk job submit.</Empty></Card>;
+  if (!jobs.data && !chosen) return jobs.error ? <Unread what="The job store" error={jobs.error} retry={jobs.refetch} busy={jobs.isFetching} /> : <Spinner label="Loading the jobs" />;
+  if (!chosen) return <Card><Empty icon={<ListChecks size={30} />} title="No jobs in this store yet">Launch one under Validate and run, or with avk job submit.</Empty></Card>;
   const info = job.data;
+  const askCancel = async () => {
+    if (await confirmed({ title: "Cancel this job?", body: `Job ${chosen} stops where it is. Its results are not complete, and it cannot be resumed.`, action: "Cancel the job", danger: true })) act.mutate({ id: chosen, action: "cancel" });
+  };
   return (
     <div className="flex flex-col gap-4">
-      <Card title="Job" icon={<ListChecks size={16} />} actions={<Select className="w-[22rem]" value={chosen ?? ""} onChange={setJobId} options={ids} />}>
-        {job.error && <Notice tone="error">{message(job.error)}</Notice>}
+      <Card title="Job" icon={<ListChecks size={16} />} actions={<Select label="Job" className="w-[22rem] max-w-full" value={chosen} onChange={setJobId} options={ids.includes(chosen) ? ids : [chosen, ...ids]} />}>
+        {!info && (job.error ? <Unread what="This job" error={job.error} retry={job.refetch} busy={job.isFetching} /> : <Spinner label="Loading the job" />)}
         {info && (
           <div className="flex flex-col gap-3">
             <Stages info={info} />
-            <div className="h-2.5 overflow-hidden rounded-full bg-surface-2">
-              <div
-                className={cn("h-full rounded-full transition-[width] duration-500", info.state === "failed" ? "bg-neg" : info.done ? "bg-pos" : "progress-live bg-accent")}
-                style={{ width: `${Math.max(4, Math.round(info.fraction * 100))}%` }}
-              />
+            <div className="h-2.5 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-label="Progress of the job" aria-valuenow={Math.round(info.fraction * 100)}>
+              <div className={cn("h-full rounded-full transition-[width] duration-500", BAR[statusOf(info.state).tone] ?? BAR.neutral)} style={{ width: `${Math.max(4, Math.round(info.fraction * 100))}%` }} />
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <Chip status={info.state}>{info.state}</Chip>
+              <StatusChip status={info.state} />
               <span className="type-small text-text-2">{info.text}</span>
             </div>
-            <div className="flex flex-col gap-1">
-              {info.governance.map((line, i) => (
-                <div key={i} className={cn("type-small", line.startsWith("Problem") ? "text-neg" : "text-text-2")}>{line}</div>
-              ))}
-            </div>
-            <div className="flex gap-2">
-              {info.state === "interrupted" && <Button icon={<RotateCw size={14} />} busy={act.isPending} onClick={() => act.mutate("resume")}>Resume</Button>}
-              {!info.done && <Button variant="danger" icon={<Ban size={14} />} busy={act.isPending} onClick={() => act.mutate("cancel")}>Cancel</Button>}
-            </div>
-            {act.error && <Notice tone="error">{message(act.error)}</Notice>}
+            {!!info.governance.length && (
+              <div className="flex flex-col gap-1">
+                {info.governance.map((line, i) => (
+                  <div key={i} className={cn("type-small", line.startsWith("Problem") ? "text-neg" : "text-text-2")}>{line}</div>
+                ))}
+              </div>
+            )}
+            {(info.state === "interrupted" || !info.done) && (
+              <div className="flex gap-2">
+                {info.state === "interrupted" && <Button icon={<RotateCw size={14} />} busy={act.isPending} onClick={() => act.mutate({ id: chosen, action: "resume" })}>Resume</Button>}
+                {!info.done && <Button variant="danger" icon={<Ban size={14} />} busy={act.isPending} onClick={() => void askCancel()}>Cancel the job</Button>}
+              </div>
+            )}
+            {act.error && act.variables?.id === chosen && <Notice tone="error">{message(act.error)}</Notice>}
           </div>
         )}
       </Card>
-      <Card title="Every job" padded={false}>
-        <SimpleTable data={jobs.data} onRow={(row) => setJobId(String(row[0]))} active={chosen} />
-      </Card>
+      {jobs.data && (
+        <Card title="All jobs" subtitle="Choose a row to see its progress" padded={false}>
+          <SimpleTable data={jobs.data} what="jobs" onRow={(row) => setJobId(String(row[0]))} chosen={chosen} />
+        </Card>
+      )}
     </div>
   );
 }
 
-function useJob(id: string | null, places: Places) {
+function useOperatorJob(id: string | null, places: Places) {
   return useQuery({
     queryKey: ["operator-job", id, places.store, places.register],
     queryFn: () => request<JobInfo>(`/api/operator/jobs/${id}${qs({ store: places.store, register: places.register })}`),
     enabled: !!id,
-    refetchInterval: (query) => (query.state.data?.done ? false : 2000),
+    refetchInterval: (query) => (query.state.data?.done || refused(query.state.error) ? false : 2000),
   });
 }
 
 /** The first measure, base to shock, with the change in money and per cent. */
 function Delta({ head }: { head: NonNullable<Comparison["headline"]> }) {
   const pct = head.base ? ((head.change ?? 0) / Math.abs(head.base)) * 100 : null;
-  const up = (head.change ?? 0) >= 0;
+  const money = (value: number | null) => fmtCell(value, (v) => fmtNumber(v, 2));
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-border bg-surface p-5 shadow-[var(--shadow-1)]">
-      <div className="type-caption font-mono font-normal text-text-3">{head.measure}</div>
-      <div className="mt-2 flex flex-wrap items-end gap-x-6 gap-y-3">
+    <div className="rounded-xl border border-border bg-surface p-5 shadow-[var(--shadow-1)]">
+      <div className="type-subhead">{columnLabel(head.measure)}</div>
+      <div className="identifier">{head.measure}</div>
+      <div className="mt-3 flex flex-wrap items-end gap-x-6 gap-y-3">
         <div>
           <div className="type-caption text-text-2">Base</div>
-          <div className="type-figure text-[30px] leading-9">{fmtNumber(head.base, 2)}</div>
+          <div className="type-figure text-[28px] leading-9">{money(head.base)}</div>
         </div>
-        <ArrowRight size={22} className="mb-2 text-text-3" />
+        <ArrowRight size={20} className="mb-2 text-text-3" aria-hidden="true" />
         <div>
           <div className="type-caption text-text-2">Shock</div>
-          <div className="type-figure text-[30px] leading-9">{fmtNumber(head.shock, 2)}</div>
+          <div className="type-figure text-[28px] leading-9">{money(head.shock)}</div>
         </div>
-        <div className={cn("mb-1 ml-auto rounded-xl px-4 py-2", up ? "bg-signal-soft text-warn" : "bg-pos-soft text-pos")}>
-          <div className="type-caption">Change</div>
-          <div className="type-figure text-[22px] leading-7">
-            {up ? "+" : ""}
-            {fmtNumber(head.change, 2)}
-            {pct !== null && <span className="ml-2 text-[15px]">({up ? "+" : ""}{pct.toFixed(1)}%)</span>}
+        <div className="ml-auto rounded-lg bg-surface-2 px-4 py-2">
+          <div className="type-caption text-text-2">Change</div>
+          <div className="type-figure text-[20px] leading-7">
+            {money(head.change)}
+            {pct !== null && <span className="ml-2 text-[14px] text-text-2">{fmtPct(pct, 1)}</span>}
           </div>
         </div>
       </div>
@@ -366,17 +394,24 @@ function Delta({ head }: { head: NonNullable<Comparison["headline"]> }) {
   );
 }
 
-function NeedJob({ jobId, info }: { jobId: string | null; info: JobInfo | undefined }) {
-  if (!jobId) return <Card><Empty title="Choose a job">Choose a job on the Jobs tab.</Empty></Card>;
-  if (info && info.state !== "succeeded") return <Notice tone="warn">Job {jobId} is {info.state}: compare and trace read a succeeded job.</Notice>;
-  return <Spinner />;
+/** What stands in for Compare and Trace until the chosen job has results to read. */
+function NeedJob({ jobId, job }: { jobId: string | null; job: UseQueryResult<JobInfo> }) {
+  if (!jobId) return <Card><Empty icon={<ListChecks size={30} />} title="No job chosen">Choose a job under Jobs first.</Empty></Card>;
+  if (!job.data) return job.error ? <Unread what={`Job ${jobId}`} error={job.error} retry={job.refetch} busy={job.isFetching} /> : <Spinner label="Loading the job" />;
+  if (!job.data.done) return <Notice>Job {jobId} is under way. This opens when it has completed.</Notice>;
+  return <Notice tone="warn">Job {jobId} has no complete results ({statusOf(job.data.state).label.toLowerCase()}). Choose a completed job under Jobs.</Notice>;
 }
 
-function CompareTab({ places, jobId }: { places: Places; jobId: string | null }) {
-  const job = useJob(jobId, places);
+const warnings = (lines: string[]) => lines.filter((line) => /^(STALE|Warning)/.test(line));
+
+function CompareTab({ places, jobId, jobs }: { places: Places; jobId: string | null; jobs: unknown[][] }) {
+  const job = useOperatorJob(jobId, places);
   const scenarios = job.data?.scenarios ?? [];
-  const [other, setOther] = useState("");
-  const [base, setBase] = useState("Base");
+  const others = jobs.filter((row) => row[0] !== jobId && row[1] === "succeeded").map((row) => String(row[0]));
+  const [picked, setOther] = useState("");
+  const other = others.includes(picked) ? picked : "";
+  const [from, setBase] = useState("Base");
+  const base = scenarios.includes(from) ? from : scenarios[0] ?? "Base";
   const [shock, setShock] = useState("");
   const [step, setStep] = useState(1);
   const [changedOnly, setChangedOnly] = useState(true);
@@ -389,14 +424,14 @@ function CompareTab({ places, jobId }: { places: Places; jobId: string | null })
     enabled: !!jobId && job.data?.state === "succeeded" && (!!other || !!shockCase),
     retry: false,
   });
-  if (!jobId || job.data?.state !== "succeeded") return <NeedJob jobId={jobId} info={job.data} />;
+  if (!jobId || job.data?.state !== "succeeded") return <NeedJob jobId={jobId} job={job} />;
   const head = compare.data?.headline;
   return (
     <div className="flex flex-col gap-4">
       <Card title={`Compare job ${jobId}`}>
-        <div className="grid gap-3 md:grid-cols-4">
-          <Field label="Shock job" hint="Blank: a case of this job">
-            <Input value={other} onChange={(e) => setOther(e.target.value)} />
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <Field label="Shock job">
+            <Select value={other} onChange={setOther} options={[["", "A scenario of this job"], ...others.map((id): [string, string] => [id, id])]} />
           </Field>
           <Field label="Base scenario">
             <Select value={base} onChange={setBase} options={scenarios} />
@@ -412,18 +447,16 @@ function CompareTab({ places, jobId }: { places: Places; jobId: string | null })
           <Toggle checked={changedOnly} onChange={setChangedOnly} label="Hide measures that are zero in both" />
         </div>
       </Card>
+      {!other && !shockCase && <Notice>This job has one scenario, so there is nothing to compare within it. Choose another job as the shock job.</Notice>}
       {compare.isFetching && !compare.data && <Spinner label="Comparing" />}
       {compare.error && <Notice tone="error">{message(compare.error)}</Notice>}
       {compare.data && (
         <>
-          <div className="flex flex-col gap-1.5">
-            {compare.data.lines.map((line, i) => (
-              <Notice key={i} tone={line.startsWith("STALE") || line.startsWith("Warning") ? "warn" : "info"}>{line}</Notice>
-            ))}
-          </div>
+          {warnings(compare.data.lines).map((line) => <Notice key={line} tone="warn">{line.replace(/^STALE: i/, "I").replace(/^Warning: /, "")}</Notice>)}
+          <Notice><Lines of={compare.data.lines.filter((line) => !warnings([line]).length)} /></Notice>
           {head && <Delta head={head} />}
-          <Card title="Every measure" padded={false}>
-            <SimpleTable data={compare.data.table} />
+          <Card title="All measures" padded={false}>
+            <SimpleTable data={compare.data.table} what="measures" />
           </Card>
         </>
       )}
@@ -432,7 +465,7 @@ function CompareTab({ places, jobId }: { places: Places; jobId: string | null })
 }
 
 function TraceTab({ places, jobId, firstMeasure }: { places: Places; jobId: string | null; firstMeasure: string }) {
-  const job = useJob(jobId, places);
+  const job = useOperatorJob(jobId, places);
   const products = job.data?.products ?? [];
   const [product, setProduct] = useState("");
   const chosenProduct = products.includes(product) ? product : products[0] ?? "";
@@ -442,72 +475,76 @@ function TraceTab({ places, jobId, firstMeasure }: { places: Places; jobId: stri
     enabled: !!chosenProduct,
     staleTime: Infinity,
   });
-  const [scenario, setScenario] = useState("Base");
+  const [picked, setScenario] = useState("Base");
+  const scenarios = job.data?.scenarios ?? [];
+  const scenario = scenarios.includes(picked) ? picked : scenarios[0] ?? "Base";
   const [measure, setMeasure] = useState("");
   const [step, setStep] = useState(1);
   const [policy, setPolicy] = useState("");
   const names = measures.data?.measures ?? [];
   const chosenMeasure = names.includes(measure) ? measure : measures.data?.default ?? firstMeasure;
-  const body = { ...places, job_id: jobId, product: chosenProduct, measure: chosenMeasure, scenario, step, policy: policy || null };
-  const trace = useMutation({ mutationFn: () => post<Trace>("/api/operator/trace", body) });
+  const body = { ...places, job_id: jobId, product: chosenProduct, measure: chosenMeasure, scenario, step, policy: policy.trim() || null };
+  const trace = useMutation({ mutationFn: (asked: typeof body) => post<Trace>("/api/operator/trace", asked) });
+  // A trace answers the choices it was asked with; once they change it is neither shown nor recorded.
+  const current = JSON.stringify(trace.variables) === JSON.stringify(body);
+  const traced = current ? trace.data : undefined;
   const record = useMutation({
     mutationFn: async () => {
       const response = await fetch("/api/operator/record", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...places, job_id: jobId, trace: trace.data ? body : null }),
+        body: JSON.stringify({ ...places, job_id: jobId, trace: traced ? body : null }),
       });
-      if (!response.ok) throw new Error((await response.json()).detail ?? "Request failed");
-      const url = URL.createObjectURL(await response.blob());
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `${jobId}-record.json`;
-      link.click();
-      URL.revokeObjectURL(url);
+      const text = await response.text();
+      if (!response.ok) throw new Error((JSON.parse(text) as { detail?: string }).detail ?? "The run record could not be made.");
+      download(`${jobId}-record.json`, text, "application/json");
     },
   });
-  if (!jobId || job.data?.state !== "succeeded") return <NeedJob jobId={jobId} info={job.data} />;
+  if (!jobId || job.data?.state !== "succeeded") return <NeedJob jobId={jobId} job={job} />;
   return (
     <div className="flex flex-col gap-4">
       <Card
         title={`Trace an amount in job ${jobId}`}
-        subtitle="The formula, its inputs and tables, and the policies that sum to the amount (as the policy visibility allows)."
+        subtitle="The formula, its inputs and tables, and the policies that sum to the amount, as far as the policy visibility allows"
         actions={
-          <Button size="sm" icon={<Download size={13} />} busy={record.isPending} onClick={() => record.mutate()} title="The job's redacted run record, with this trace once one is shown">
+          <Button size="sm" icon={<Download size={13} />} busy={record.isPending} onClick={() => record.mutate()} title="The redacted record of this job, with the trace shown below if there is one">
             Run record
           </Button>
         }
       >
-        <div className="grid gap-3 md:grid-cols-5">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
           <Field label="Product">
-            <Select value={chosenProduct} onChange={setProduct} options={products} />
+            <Select value={chosenProduct} onChange={setProduct} options={products.map((code): [string, string] => [code, productLabel(code)])} />
           </Field>
           <Field label="Scenario">
             <Select value={scenario} onChange={setScenario} options={job.data.scenarios} />
           </Field>
-          <Field label="Measure" className="md:col-span-2">
-            <Select value={chosenMeasure} onChange={setMeasure} options={names.length ? names : [chosenMeasure]} />
+          <Field label="Measure" className="sm:col-span-2">
+            <Select value={chosenMeasure} onChange={setMeasure} options={(names.length ? names : [chosenMeasure]).map((name): [string, string] => [name, `${columnLabel(name)} (${name})`])} />
           </Field>
-          <Field label="Step">
+          <Field label="Projection step">
             <NumberInput value={step} min={0} step={1} onChange={(v) => setStep(Math.max(0, Math.round(v ?? 0)))} />
           </Field>
-          <Field label="Policy (optional)">
+          <Field label="Policy number" hint="Optional">
             <Input value={policy} onChange={(e) => setPolicy(e.target.value)} />
           </Field>
         </div>
         <div className="mt-3">
-          <Button variant="primary" busy={trace.isPending} disabled={!chosenMeasure} onClick={() => trace.mutate()}>
+          <Button variant="primary" busy={trace.isPending} disabled={!chosenMeasure || !chosenProduct} onClick={() => trace.mutate(body)}>
             Trace
           </Button>
         </div>
+        {measures.error && <Notice tone="error" className="mt-3">The measures could not be read. {message(measures.error)}</Notice>}
         {record.error && <Notice tone="error" className="mt-3">{message(record.error)}</Notice>}
       </Card>
-      {trace.error && <Notice tone="error">{message(trace.error)}</Notice>}
-      {trace.data && (
+      {trace.isPending && <Spinner label="Tracing" />}
+      {!current && trace.data && <Notice>The choices have changed since the last trace. Press Trace to see the new one.</Notice>}
+      {current && trace.error && <Notice tone="error">{message(trace.error)}</Notice>}
+      {traced && (
         <Card title="Trace" icon={<Sigma size={16} />}>
           <div className="flex flex-col gap-3">
-            <div className="type-figure text-[20px] leading-7">{trace.data.lines[0]}</div>
-            {trace.data.lines
+            <div className="type-figure text-[20px] leading-7">{traced.lines[0]}</div>
+            {traced.lines
               .filter((line) => line.startsWith("Formula "))
               .map((line) => (
                 <pre key={line} className="overflow-x-auto rounded-xl bg-rail px-4 py-3 font-mono text-[12.5px] leading-6 whitespace-pre-wrap text-rail-text">
@@ -516,7 +553,7 @@ function TraceTab({ places, jobId, firstMeasure }: { places: Places; jobId: stri
                 </pre>
               ))}
             <div className="flex flex-wrap gap-1.5">
-              {trace.data.lines
+              {traced.lines
                 .filter((line) => line.startsWith("Looks up table "))
                 .map((line) => (
                   <span key={line} className="type-caption inline-flex items-center gap-1 rounded-full border border-border bg-surface-2 px-2.5 py-1 font-mono font-normal" title={line}>
@@ -526,16 +563,16 @@ function TraceTab({ places, jobId, firstMeasure }: { places: Places; jobId: stri
                 ))}
             </div>
             <ul className="type-small flex flex-col gap-1 text-text-2">
-              {trace.data.lines.slice(1).filter((line) => !line.startsWith("Formula ") && !line.startsWith("Looks up table ")).map((line, i) => (
+              {traced.lines.slice(1).filter((line) => !line.startsWith("Formula ") && !line.startsWith("Looks up table ")).map((line, i) => (
                 <li key={i}>{line}</li>
               ))}
             </ul>
           </div>
         </Card>
       )}
-      {trace.data?.policies && (
+      {traced?.policies && (
         <Card title="Policies" padded={false}>
-          <SimpleTable data={trace.data.policies} />
+          <SimpleTable data={traced.policies} what="policies" />
         </Card>
       )}
     </div>
@@ -568,46 +605,59 @@ function ApprovalsTab({ places }: { places: Places }) {
         effective_from: start,
         supersedes: supersedes || null,
       }),
-    onSuccess: refresh,
+    // An emptied form cannot record the same decision twice.
+    onSuccess: () => {
+      setTarget("");
+      setName("");
+      setSupersedes("");
+      return refresh();
+    },
   });
   const revoke = useMutation({
     mutationFn: () => post<{ message: string }>("/api/operator/approvals/revoke", { register: places.register, decision_id: decision, by: revokedBy, reason }),
-    onSuccess: refresh,
+    onSuccess: () => {
+      setDecision("");
+      setReason("");
+      return refresh();
+    },
   });
+  const askRevoke = async () => {
+    if (await confirmed({ title: "Revoke this approval?", body: `Decision ${decision} no longer allows governed jobs. The register keeps both decisions.`, action: "Revoke", danger: true })) revoke.mutate();
+  };
   return (
     <div className="flex flex-col gap-4">
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="Approve an assumption set" subtitle="The assumption set of a run file, or a digest, for products, bases and a first valuation date.">
+        <Card title="Approve an assumption set" subtitle="For the products and bases below, from a first valuation date">
           <div className="grid gap-3 md:grid-cols-2">
-            <Field label="Run file or digest" className="md:col-span-2">
+            <Field label="Run file or assumption set fingerprint" className="md:col-span-2">
               <Input value={target} onChange={(e) => setTarget(e.target.value)} />
             </Field>
-            <Field label="Set name" hint="For new versions">
+            <Field label="Set name" hint="For a new version">
               <Input value={name} onChange={(e) => setName(e.target.value)} />
             </Field>
             <Field label="Approver">
               <Input value={by} onChange={(e) => setBy(e.target.value)} />
             </Field>
-            <Field label="Products" hint="Comma separated">
+            <Field label="Products" hint="Separated by commas">
               <Input value={products} onChange={(e) => setProducts(e.target.value)} />
             </Field>
-            <Field label="Bases" hint="Comma separated">
+            <Field label="Bases" hint="Separated by commas">
               <Input value={bases} onChange={(e) => setBases(e.target.value)} />
             </Field>
             <Field label="First valuation date">
               <Input type="date" value={start} onChange={(e) => setStart(e.target.value)} />
             </Field>
-            <Field label="Supersedes" hint="Decision ID, optional">
+            <Field label="Replaces decision" hint="Optional: its decision ID">
               <Input value={supersedes} onChange={(e) => setSupersedes(e.target.value)} />
             </Field>
           </div>
-          <Button className="mt-3" variant="primary" icon={<ShieldCheck size={15} />} disabled={!target || !by} busy={approve.isPending} onClick={() => approve.mutate()}>
+          <Button className="mt-3" variant="primary" icon={<ShieldCheck size={15} />} disabled={!target.trim() || !by.trim() || !start || !list(products).length || !list(bases).length} busy={approve.isPending} onClick={() => approve.mutate()}>
             Approve
           </Button>
           {approve.error && <Notice tone="error" className="mt-3">{message(approve.error)}</Notice>}
           {approve.data && <Notice tone="ok" className="mt-3">{approve.data.message}</Notice>}
         </Card>
-        <Card title="Revoke an approval">
+        <Card title="Revoke an approval" subtitle="The decision stays in the register, marked as revoked">
           <div className="grid gap-3">
             <Field label="Decision ID">
               <Input value={decision} onChange={(e) => setDecision(e.target.value)} />
@@ -619,7 +669,7 @@ function ApprovalsTab({ places }: { places: Places }) {
               <Input value={reason} onChange={(e) => setReason(e.target.value)} />
             </Field>
           </div>
-          <Button className="mt-3" variant="danger" icon={<ShieldX size={15} />} disabled={!decision || !revokedBy || !reason} busy={revoke.isPending} onClick={() => revoke.mutate()}>
+          <Button className="mt-3" variant="danger" icon={<ShieldX size={15} />} disabled={!decision.trim() || !revokedBy.trim() || !reason.trim()} busy={revoke.isPending} onClick={() => void askRevoke()}>
             Revoke
           </Button>
           {revoke.error && <Notice tone="error" className="mt-3">{message(revoke.error)}</Notice>}
@@ -627,16 +677,16 @@ function ApprovalsTab({ places }: { places: Places }) {
         </Card>
       </div>
       <Card title="Register history" padded={false}>
-        {history.error ? <Notice tone="error">{message(history.error)}</Notice> : history.data ? <SimpleTable data={history.data} /> : <Spinner />}
+        {history.data ? <SimpleTable data={history.data} what="decisions" /> : history.error ? <div className="p-4"><Unread what="The register" error={history.error} retry={history.refetch} busy={history.isFetching} /></div> : <Spinner label="Loading the register" />}
       </Card>
     </div>
   );
 }
 
 const MODES = [
-  { id: "governed" as const, label: "Governed", icon: ShieldCheck, tone: "bg-pos-soft text-pos", text: "Refused unless the assumption set is approved for the products, basis and date" },
-  { id: "research" as const, label: "Research", icon: FlaskConical, tone: "bg-signal-soft text-warn", text: "Any assumption set; labelled not for reporting everywhere it appears" },
-  { id: "plain" as const, label: "Plain", icon: Play, tone: "bg-surface-2 text-text-2", text: "No assumption-set check, as avk job submit runs it" },
+  { id: "governed" as const, label: "Governed", icon: ShieldCheck, tone: "bg-pos-soft text-pos", text: "Only with an assumption set approved for the products, basis and date" },
+  { id: "research" as const, label: "Research", icon: FlaskConical, tone: "bg-signal-soft text-warn", text: "Any assumption set. Marked as not for reporting everywhere it appears" },
+  { id: "plain" as const, label: "Plain", icon: Play, tone: "bg-surface-2 text-text-2", text: "No check of the assumption set, as avk job submit runs it" },
 ];
 
 function Tab({ icon, label }: { icon: ReactNode; label: string }) {
@@ -658,7 +708,7 @@ const STAGES = [
 /** Where a job is: queued, validating its inputs, projecting, and its tables written. */
 function Stages({ info }: { info: JobInfo }) {
   const finished = info.state === "succeeded";
-  const failed = ["failed", "cancelled", "interrupted"].includes(info.state);
+  const halted = info.done && !finished;
   const at = finished ? STAGES.length : Math.max(0, STAGES.findIndex((s) => s.id === (info.stage ?? info.state)));
   return (
     <ol className="flex flex-wrap items-center gap-2">
@@ -671,12 +721,11 @@ function Stages({ info }: { info: JobInfo }) {
               className={cn(
                 "type-caption inline-flex h-7 items-center gap-1.5 rounded-full px-3",
                 done && "bg-pos-soft text-pos",
-                current && !failed && "bg-signal-soft text-warn",
-                current && failed && "bg-neg-soft text-neg",
-                !done && !current && "bg-surface-2 text-text-3",
+                current && TONE_CLASS[halted ? statusOf(info.state).tone : "live"],
+                !done && !current && "bg-surface-2 text-text-2",
               )}
             >
-              {done ? <CheckCircle2 size={13} /> : current && !failed ? <Loader2 size={13} className="animate-spin" /> : <span className="size-1.5 rounded-full bg-current" />}
+              {done ? <CheckCircle2 size={13} /> : current && !halted ? <Loader2 size={13} className="animate-spin" /> : <span className="size-1.5 rounded-full bg-current" />}
               {stage.label}
             </span>
             {i < STAGES.length - 1 && <span className={cn("h-px w-5", done ? "bg-pos" : "bg-border")} />}
@@ -687,24 +736,45 @@ function Stages({ info }: { info: JobInfo }) {
   );
 }
 
-function SimpleTable({ data, onRow, active }: { data: Rows; onRow?: (row: unknown[]) => void; active?: string | null }) {
-  if (!data.rows.length) return <div className="type-small p-4 text-text-2">No rows.</div>;
+/** A table as the server sends it, with each column shown as what it holds. */
+function SimpleTable({ data, what, onRow, chosen }: { data: Rows; what: string; onRow?: (row: unknown[]) => void; chosen?: string | null }) {
+  if (!data.rows.length) return <div className="type-small px-4 py-6 text-center text-text-2">There are no {what} here yet.</div>;
+  const numeric = data.columns.map((_, i) => data.rows.some((row) => typeof row[i] === "number"));
+  const formats = data.columns.map((_, i) => columnFormat(data.rows.map((row) => row[i])));
+  const cell = (value: unknown, i: number): ReactNode => {
+    const column = data.columns[i];
+    if (column === "Change_%") return fmtPct(value as number | null);
+    if (numeric[i]) return <Num value={value} format={formats[i]} />;
+    if (value === null || value === "") return "";
+    if (column === "State") return <StatusChip status={String(value)} />;
+    if (column === "Action") return readable(String(value));
+    if (column === "Product") return productLabel(String(value));
+    if (/^(Submitted|Recorded|Effective)$/.test(column)) return fmtTime(String(value));
+    if (column === "Measure" || column === "Output")
+      return (
+        <>
+          <span className="block">{columnLabel(String(value))}</span>
+          <span className="identifier block">{String(value)}</span>
+        </>
+      );
+    return String(value);
+  };
   return (
     <div className="scroll-thin max-h-[60vh] overflow-auto">
       <table className="grid-table w-full">
         <thead>
           <tr>
-            {data.columns.map((column) => (
-              <th key={column}>{column}</th>
+            {data.columns.map((column, i) => (
+              <th key={column} className={cn(numeric[i] && "num")}>{column === "Change_%" ? "Change %" : readable(column)}</th>
             ))}
           </tr>
         </thead>
         <tbody>
           {data.rows.map((row, i) => (
-            <tr key={i} onClick={onRow ? () => onRow(row) : undefined} className={cn(onRow && "cursor-pointer", active !== undefined && String(row[0]) === active && "bg-accent-soft")}>
+            <tr key={i} onClick={onRow ? () => onRow(row) : undefined} className={cn(onRow && "cursor-pointer", chosen !== undefined && String(row[0]) === chosen && "bg-accent-soft")}>
               {row.map((value, j) => (
-                <td key={j} className={typeof value === "number" ? "num" : undefined}>
-                  {typeof value === "number" ? fmtNumber(value) : value === null ? "–" : String(value)}
+                <td key={j} className={cn(numeric[j] && "num")}>
+                  {onRow && j === 0 ? <button className="text-left font-medium hover:underline">{String(value)}</button> : cell(value, j)}
                 </td>
               ))}
             </tr>
