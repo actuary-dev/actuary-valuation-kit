@@ -14,6 +14,7 @@ from avk.api import ConfigError, InputError, MovementStep, explain_movement, run
 from avk.cli import main
 from avk.demo.generate import generate
 from avk.runs.check import check
+from avk.runtime.errors import OutputError
 
 from .conftest import settings
 
@@ -64,6 +65,82 @@ def no_exits(run_file: Path, lapse: float = 0.0) -> None:
 def effects(result, measure: str) -> dict[str, float | None]:
     rows = result.walk.filter(pl.col("Measure") == measure)
     return dict(zip(rows["Step"], rows["Effect"], strict=True))
+
+
+@pytest.mark.parametrize("side", ["opening", "closing"])
+def test_movement_refuses_to_remove_either_runs_policy_input(tmp_path, side):
+    opening, closing = two_dates(tmp_path, 2)
+    folder = tmp_path / side
+    source = folder / "movement_groups.csv"
+    original = (folder / "policies.csv").read_bytes()
+    source.write_bytes(original)
+    config = opening if side == "opening" else closing
+    inputs = json.loads(config.read_text())["Inputs"]
+    inputs["Replace"]["policies_term"]["Path"] = str(source)
+    changed = settings(config, "collision.json", Inputs=inputs)
+    opening, closing = (changed, closing) if side == "opening" else (opening, changed)
+    with pytest.raises(OutputError, match="movement_groups.csv.*input"):
+        explain_movement(opening, closing, measures=[PREMIUM], output=folder / "basis" / "..")
+    assert source.read_bytes() == original
+    assert not (folder / "movement.csv").exists()
+
+
+def test_movement_refuses_to_overwrite_a_run_file(tmp_path):
+    opening, closing = two_dates(tmp_path, 2)
+    closing = settings(closing, "movement.json")
+    original = closing.read_bytes()
+    with pytest.raises(OutputError, match="movement.json.*input"):
+        explain_movement(opening, closing, measures=[PREMIUM], output=closing.parent)
+    assert closing.read_bytes() == original
+    assert not (closing.parent / "movement.csv").exists()
+
+
+def test_movement_refuses_another_name_for_a_closing_table(tmp_path):
+    opening, closing = two_dates(tmp_path, 2)
+    table = closing.parent / "basis" / "mortality.csv"
+    original = table.read_bytes()
+    destination = tmp_path / "movement.csv"
+    destination.hardlink_to(table)
+    with pytest.raises(OutputError, match="movement.csv.*input"):
+        explain_movement(opening, closing, measures=[PREMIUM], output=tmp_path)
+    assert destination.samefile(table) and table.read_bytes() == original
+    assert not (tmp_path / "movement.json").exists()
+
+
+def test_movement_ratio_is_unavailable_with_zero_lives_in_the_walk(tmp_path, capsys):
+    opening, closing = two_dates(tmp_path, 2)
+    opening = settings(opening, "jan.json", Valuation_Date="2024-01-30")
+    closing = settings(closing, "apr.json", Valuation_Date="2024-04-02")
+    for config in (opening, closing):
+        exact_factors(config)
+        no_exits(config)
+    policies(opening.parent / "policies.csv", ("M", "2004-03-01", 900.0, 12))
+    policies(closing.parent / "policies.csv", ("N", "2024-02-29", 240.0, 12))
+    output = tmp_path / "out"
+    result = explain_movement(opening, closing, measures=[RESERVE_PP, PREMIUM], output=output)
+    ratio, amount = result.residuals.to_dicts()
+    assert result.reconciled
+    assert ratio["Opening"] == ratio["Closing"] == 0
+    assert ratio["Residual"] is None and ratio["Within_Rounding"] is None
+    assert "denominator is zero" in ratio["Reason"]
+    assert amount["Residual"] == 0 and amount["Within_Rounding"]
+    assert (
+        main(
+            [
+                "movement",
+                str(opening),
+                str(closing),
+                "--measure",
+                RESERVE_PP,
+                "--output",
+                str(output),
+            ]
+        )
+        == 0
+    )
+    printed = capsys.readouterr().out
+    assert "denominator is zero" in printed
+    assert "LARGER THAN ROUNDING" not in printed
 
 
 def published(run_file: Path, measure: str) -> float:

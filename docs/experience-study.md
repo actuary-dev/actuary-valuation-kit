@@ -29,6 +29,7 @@ it: policy years clamp at both ends, ages clamp above the table and are refused 
 unknown channel is refused. Missing, negative and impossible values are refused with the row.
 Other columns are not used and never written out. With one, such as a policy number, a warning
 counts the rows that repeat an earlier row in every column, because each row counts.
+CSV identifiers are read as text, so `001` and `1` count as different policy numbers.
 
 ## The figures
 
@@ -69,6 +70,8 @@ zero.
 | `lapse_rates_term_proposed.csv` | With `--propose`: the current table with only the value column changed. Rates stop at 1. |
 | `proposal.json` | With `--propose`: the status `proposed`, the digests of both tables and of the experience file, the factors, and any rate held at 1. |
 | `shadow_run.json` | With `--propose`: your run file with one case, `Proposed basis`, on the proposed table. It names local paths. Its other cases are left out. |
+
+AVK checks the report and proposal destinations against the inputs before writing those files.
 
 A folder holds one study. Files of another study and inputs of the run are never replaced.
 

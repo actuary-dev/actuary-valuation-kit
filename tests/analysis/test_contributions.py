@@ -11,10 +11,12 @@ import polars as pl
 import pyarrow.parquet as pq
 import pytest
 
-from avk.analysis import contributions as module
 from avk.analysis.contributions import OrderedSum, column_total
+from avk.analysis.projection import ProductCase
 from avk.api import ConfigError, InputError, largest_contributions, policy_contributions, run
+from avk.cli import main
 from avk.demo.generate import generate
+from avk.runtime.errors import OutputError
 
 from .conftest import CASE, POLICIES, settings
 
@@ -141,14 +143,14 @@ def test_batch_size_threads_and_parquet_change_nothing(term_book, traced, tmp_pa
 
 def test_no_projection_covers_more_than_one_range_or_keeps_grids(term_book, tmp_path, monkeypatch):
     seen = []
-    original = module.ProductCase.project
+    original = ProductCase.project
 
     def counted(self, start, stop, request, **options):
         seen.append((start, stop))
         assert request.grids == () and not request.diagnostics
         return original(self, start, stop, request, **options)
 
-    monkeypatch.setattr(module.ProductCase, "project", counted)
+    monkeypatch.setattr(ProductCase, "project", counted)
     small = settings(term_book, "small.json", Batch_Size=1024)
     policy_contributions(small, measures=[BEL], output=tmp_path)
     assert seen == [(0, 1024), (1024, POLICIES)]
@@ -279,8 +281,6 @@ def test_a_run_with_many_paths_is_refused(tmp_path):
 
 
 def test_the_command_prints_the_proof_and_the_largest_policies(term_book, tmp_path, capsys):
-    from avk.cli import main
-
     arguments = ["contributions", str(term_book), "--case", CASE, "--measure", BEL, "--top", "2"]
     published = str(term_book.parent / "output" / "cases")
     output = ["--output", str(tmp_path / "cli"), "--published", published]
@@ -289,3 +289,140 @@ def test_the_command_prints_the_proof_and_the_largest_policies(term_book, tmp_pa
     assert f"TERM {CASE} {BEL} at step 1" in printed
     assert "equal bit for bit" in printed and "equals the published figure" in printed
     assert "1,098 other policies" in printed
+
+
+@pytest.mark.parametrize(("count", "override_group"), [(1, "Tables"), (2, "Policy_Data")])
+def test_case_replacing_policies_is_refused_before_projection(
+    tmp_path, monkeypatch, count, override_group
+):
+    book = generate(tmp_path, "TERM", 2, 209)
+    original = tmp_path / "policies.csv"
+    rows = pl.read_csv(original).head(1)
+    rows.write_csv(original)
+    replacement = tmp_path / "replacement.csv"
+    pl.concat([rows, rows.with_columns(pl.lit("EXTRA").alias("Policy Number"))]).head(
+        count
+    ).write_csv(replacement)
+    config = settings(
+        book,
+        "replacement.json",
+        Cases=[
+            {
+                "Name": "revised book",
+                "Overrides": {override_group: {"policies_term": {"Path": str(replacement)}}},
+            }
+        ],
+    )
+
+    def unexpected_projection(*args, **kwargs):
+        pytest.fail("A case that replaces policy data reached projection")
+
+    monkeypatch.setattr(ProductCase, "project", unexpected_projection)
+    output = tmp_path / "out"
+    with pytest.raises(ConfigError, match="revised book.*compare two runs"):
+        policy_contributions(config, case="revised book", measures=[PREMIUM], output=output)
+    assert not output.exists()
+
+
+@pytest.mark.parametrize(
+    "name", ["contributions_reconciliation.csv", ".TERM_Base_contributions.parquet.partial"]
+)
+def test_contributions_refuses_output_that_is_a_policy_input(tmp_path, name):
+    book = generate(tmp_path, "TERM", 2, 209)
+    source = tmp_path / name
+    original = (tmp_path / "policies.csv").read_bytes()
+    source.write_bytes(original)
+    inputs = json.loads(book.read_text())["Inputs"]
+    inputs["Replace"]["policies_term"]["Path"] = str(source)
+    config = settings(book, "collision.json", Inputs=inputs)
+    with pytest.raises(OutputError, match="input.*choose another output folder"):
+        policy_contributions(config, measures=[PREMIUM], output=tmp_path / "basis" / "..")
+    assert source.read_bytes() == original
+    assert not (tmp_path / "TERM_Base_contributions.parquet").exists()
+
+
+def test_undefined_case_values_count_as_zero_in_changes(tmp_path, capsys):
+    book = generate(tmp_path, "TERM", 2, 209)
+    measure = "MCEV_ifrs_bel_BE"
+    config = settings(
+        book,
+        "stress.json",
+        Cases=[{"Name": "stress", "Overrides": {"Parameters": {"TERM": {"Inflation": -1.0}}}}],
+    )
+    output = tmp_path / "out"
+    result = policy_contributions(config, case="stress", measures=[measure], output=output)
+    base, case = result.reconciliation["Headline"]
+    assert result.reconciled and base != 0 and case == 0
+    assert result.reconciliation["Undefined_Policies"].to_list() == [0, 2]
+    rows = pl.read_parquet(result.files[0])
+    assert rows[f"{measure}__case"].is_nan().all()
+    assert rows[f"{measure}__change"].to_list() == (-rows[f"{measure}__base"]).to_list()
+    largest = largest_contributions(result.files[0], measure, 1)
+    assert math.fsum(largest["Contribution"]) == pytest.approx(case - base, rel=1e-12)
+    assert (
+        main(
+            [
+                "contributions",
+                str(config),
+                "--case",
+                "stress",
+                "--measure",
+                measure,
+                "--output",
+                str(output),
+            ]
+        )
+        == 0
+    )
+    assert "2 policies with undefined values counted as zero" in capsys.readouterr().out
+
+
+def test_published_csv_with_duplicate_columns_is_refused(tmp_path):
+    book = generate(tmp_path, "TERM", 2, 209)
+    published = tmp_path / "published"
+    published.mkdir()
+    (published / "TERM_Base_aggregate_output.csv").write_text(
+        f'Projection_Step,{PREMIUM},"{PREMIUM}"\n1,150,999\n', encoding="utf-8"
+    )
+    with pytest.raises(InputError, match=f"{PREMIUM}.*appear twice"):
+        policy_contributions(book, measures=[PREMIUM], published=published)
+
+
+@pytest.mark.parametrize("base_and_case", [False, True])
+def test_zero_book_denominator_has_no_ranked_contributions(tmp_path, base_and_case):
+    path = tmp_path / "ratio.parquet"
+    columns: dict[str, list[str] | list[float]] = {"Policy_Number": ["P", "Q"]}
+    if base_and_case:
+        columns.update({"m__numerator__base": [1.0, 2.0], "m__denominator__base": [1.0, 2.0]})
+    suffix = "__case" if base_and_case else ""
+    columns.update({f"m__numerator{suffix}": [6.0, 3.0], f"m__denominator{suffix}": [0.0, 0.0]})
+    pl.DataFrame(columns).write_parquet(path)
+    row = largest_contributions(path, "m", top=1).row(0, named=True)
+    assert row["Rank"] is None and row["Contribution"] is None
+    assert "denominator is zero" in row["Reason"]
+
+
+def test_contributions_reports_an_unavailable_ratio_at_runoff(tmp_path, capsys):
+    book = generate(tmp_path, "TERM", 2, 209)
+    output = tmp_path / "out"
+    result = policy_contributions(book, measures=[RESERVE_PP], step=350, output=output)
+    assert result.reconciled
+    row = result.reconciliation.row(0, named=True)
+    assert row["Headline"] is None and row["Residual"] is None
+    assert "denominator is zero" in row["Reason"]
+    assert (
+        main(
+            [
+                "contributions",
+                str(book),
+                "--measure",
+                RESERVE_PP,
+                "--step",
+                "350",
+                "--output",
+                str(output),
+            ]
+        )
+        == 0
+    )
+    assert "Not available. The book denominator is zero." in capsys.readouterr().out

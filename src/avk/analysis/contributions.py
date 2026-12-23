@@ -23,8 +23,10 @@ size, not on the book.
 A contribution says how much of a figure sits in a policy. It does not say why it moved.
 """
 
+import csv
 import difflib
 import math
+from collections import Counter
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -34,6 +36,7 @@ import numpy as np
 import numpy.typing as npt
 import polars as pl
 
+from avk.analysis.output_paths import protect_inputs, run_input_paths
 from avk.analysis.projection import ProductCase, output_folder, product_cases
 from avk.model.emit.common import BLOCK
 from avk.model.executor import OutputRequest
@@ -49,6 +52,7 @@ STEP = "Projection_Step"
 SUM, RATIO = "sum", "ratio"
 READ_ROWS = 64 * BLOCK  # rows of a written file read at once
 PURPOSE = "Policy contributions"
+ZERO_DENOMINATOR = "The book denominator is zero."
 
 Array = npt.NDArray[np.float64]
 
@@ -211,12 +215,6 @@ def write_contributions(
     try:
         for start, stop in base.ranges():
             numbers = base.numbers(start, stop)
-            for side in sides[1:]:
-                if not side.numbers(start, stop).equals(numbers):
-                    raise ConfigError(
-                        f"{PURPOSE}: case {side.case!r} values other policies than the base; "
-                        "compare two runs instead"
-                    )
             values = [
                 side.project(start, stop, request, aggregate=total).slices[0]
                 for side, total in zip(sides, totals, strict=True)
@@ -231,7 +229,8 @@ def write_contributions(
                     found = [sign * rows[labels.index(label)] for rows in values]
                     columns.update(zip(_side_names(part, len(sides)), found, strict=True))
                     if len(sides) == 2 and item.kind == SUM:
-                        columns[f"{part}__change"] = found[1] - found[0]
+                        before, after = (np.where(np.isnan(value), 0.0, value) for value in found)
+                        columns[f"{part}__change"] = after - before
             stream.append(pl.DataFrame(columns))
         stream.close()
     except BaseException:
@@ -240,13 +239,23 @@ def write_contributions(
     return [total[0, :, step] for total in totals]
 
 
+def published_path(folder: Path, code: str, case: str) -> Path:
+    """The aggregate file of one product and case in a finished run."""
+    where = folder if case == BASE else folder / case
+    return where / f"{file_name(code, case, 'aggregate_output')}.csv"
+
+
 def published_figures(folder: Path, code: str, case: str, step: int) -> dict[str, float]:
     """The step's row of a finished run's aggregate file."""
-    where = folder if case == BASE else folder / case
-    path = where / f"{file_name(code, case, 'aggregate_output')}.csv"
+    path = published_path(folder, code, case)
     try:
+        with path.open(newline="", encoding="utf-8-sig") as source:
+            header = next(csv.reader(source), [])
+        repeated = [name for name, count in Counter(header).items() if count > 1]
+        if repeated:
+            raise InputError(f"{path}: column(s) {repeated} appear twice")
         frame = pl.scan_csv(path, infer_schema_length=None).filter(pl.col(STEP) == step).collect()
-    except (OSError, pl.exceptions.PolarsError) as exc:
+    except (OSError, UnicodeError, csv.Error, pl.exceptions.PolarsError) as exc:
         raise InputError(f"{PURPOSE}: cannot read the published results {path}: {exc}") from exc
     if frame.height != 1:
         raise InputError(f"{PURPOSE}: {path} has {frame.height} rows at step {step}, not one")
@@ -277,6 +286,7 @@ RECONCILIATION = {
     "Undefined_Policies": pl.Int64,
     "Published": pl.Float64,
     "Matches_Published": pl.Boolean,
+    "Reason": pl.String,
 }
 
 
@@ -301,6 +311,9 @@ def reconcile(
             headline = item.headline([item.sign * kernel[0], *kernel[1:]])
             policies = item.headline([total.ordered for total in found])
             exact = item.headline([total.exact for total in found])
+            zero = item.kind == RATIO and kernel[1] == 0
+            policy_zero = item.kind == RATIO and found[1].ordered == 0
+            exact_zero = item.kind == RATIO and found[1].exact == 0
             row: dict[str, Any] = {
                 "Product": side.code,
                 "Scenario": side.case,
@@ -308,12 +321,13 @@ def reconcile(
                 "Kind": item.kind,
                 "Step": step,
                 "Policies": side.policies,
-                "Headline": headline,
-                "From_Policies": policies,
-                "Exact": same_bits(headline, policies),
-                "Independent_Sum": exact,
-                "Residual": headline - exact,
+                "Headline": None if zero else headline,
+                "From_Policies": None if policy_zero else policies,
+                "Exact": zero == policy_zero and same_bits(headline, policies),
+                "Independent_Sum": None if exact_zero else exact,
+                "Residual": None if zero or exact_zero else headline - exact,
                 "Undefined_Policies": max(total.undefined for total in found),
+                "Reason": ZERO_DENOMINATOR if zero or policy_zero or exact_zero else None,
             }
             if figures is not None:
                 if item.name not in figures:
@@ -321,7 +335,9 @@ def reconcile(
                         f"{PURPOSE}: the published results of {side.code} {side.case} have no "
                         f"{item.name}"
                     )
-                row["Published"] = figures[item.name]
+                row["Published"] = (
+                    None if zero and same_bits(headline, figures[item.name]) else figures[item.name]
+                )
                 row["Matches_Published"] = same_bits(headline, figures[item.name])
             rows.append(row)
     return rows
@@ -365,17 +381,39 @@ def policy_contributions(
     (default: `contributions` under the run's output folder).
     """
     products = product_cases(config, case=case, root=root, purpose=PURPOSE)
-    files: list[Path] = []
     rows: list[dict[str, Any]] = []
     first = next(iter(products.values()))[0]
     folder = output_folder(first.report, output, "contributions", root)
+    summary = folder / "contributions_reconciliation.csv"
+    published_folder = None if published is None else Path(published)
+    inputs: set[Path] = set()
+    targets = []
     for code, sides in products.items():
+        base = sides[0]
+        for side in sides[1:]:
+            if side.policies != base.policies or any(
+                not side.numbers(start, stop).equals(base.numbers(start, stop))
+                for start, stop in base.ranges()
+            ):
+                raise ConfigError(
+                    f"{PURPOSE}: case {side.case!r} values other policies than the base; "
+                    "compare two runs instead"
+                )
+        for side in sides:
+            inputs.update(run_input_paths(side.report, root))
+            if published_folder is not None:
+                inputs.add(published_path(published_folder, code, side.case))
+        path = folder / f"{file_name(code, sides[-1].case, 'contributions')}.parquet"
+        targets.append((path, path.with_name(f".{path.name}.partial"), sides))
+    protect_inputs(
+        (summary, *(target for path, partial, _ in targets for target in (path, partial))), inputs
+    )
+
+    for path, partial, sides in targets:
         chosen = sides[0].factory.case_impact_step if step is None else step
         if not 0 <= chosen < sides[0].months:
             raise ConfigError(f"{PURPOSE}: step {chosen} is outside 0 to {sides[0].months - 1}")
         wanted = product_measures(sides[0], measures)
-        path = folder / f"{file_name(code, sides[-1].case, 'contributions')}.parquet"
-        partial = path.with_name(f".{path.name}.partial")
         try:
             folder.mkdir(parents=True, exist_ok=True)
             totals = write_contributions(sides, wanted, chosen, partial)
@@ -387,20 +425,18 @@ def policy_contributions(
                 wanted,
                 chosen,
                 named,
-                None if published is None else Path(published),
+                published_folder,
             )
             partial.replace(path)
         except OSError as exc:
             raise OutputError(f"Cannot write {path}: {exc}") from exc
         finally:
             partial.unlink(missing_ok=True)
-        files.append(path)
     table = pl.DataFrame(rows, schema=RECONCILIATION, orient="row")
-    summary = folder / "contributions_reconciliation.csv"
     (table if published is not None else table.drop("Published", "Matches_Published")).write_csv(
         summary
     )
-    return Contributions((*files, summary), table)
+    return Contributions((*(path for path, _, _ in targets), summary), table)
 
 
 def largest_contributions(path: str | Path, measure: str, top: int = 10) -> pl.DataFrame:
@@ -409,7 +445,8 @@ def largest_contributions(path: str | Path, measure: str, top: int = 10) -> pl.D
     case, to its change).
 
     A policy's part of a book ratio is its numerator over the book's denominator in the same
-    scenario; these parts add up to the ratio. Policies with an undefined value have no part.
+    scenario. Undefined values count as zero in changes and book ratios. A zero book
+    denominator gives one row with the reason and no ranking.
     """
     if top < 1:
         raise ConfigError("top must be at least 1")
@@ -419,6 +456,13 @@ def largest_contributions(path: str | Path, measure: str, top: int = 10) -> pl.D
         names = set(lazy.collect_schema().names())
     except (OSError, pl.exceptions.PolarsError) as exc:
         raise InputError(f"Cannot read contributions from {path}: {exc}") from exc
+    schema = {
+        "Rank": pl.Int64,
+        POLICY: pl.String,
+        "Policies": pl.Int64,
+        "Contribution": pl.Float64,
+        "Share": pl.Float64,
+    }
     if measure in names:
         part, total = pl.col(measure), column_total(path, measure).exact
     elif f"{measure}__change" in names:
@@ -429,7 +473,11 @@ def largest_contributions(path: str | Path, measure: str, top: int = 10) -> pl.D
         if any(name not in names for pair in ratio for name in pair):
             raise ConfigError(f"{path.name} has no measure {measure}")
         sums = [tuple(column_total(path, name).exact for name in pair) for pair in ratio]
-        parts = [pl.col(n) / d for (n, _), (_, d) in zip(ratio, sums, strict=True)]
+        if any(d == 0 for _, d in sums):
+            return pl.DataFrame(
+                [{"Reason": ZERO_DENOMINATOR}], schema={**schema, "Reason": pl.String}
+            )
+        parts = [pl.col(n).fill_nan(0.0) / d for (n, _), (_, d) in zip(ratio, sums, strict=True)]
         figures = [_divide(n, d) for n, d in sums]
         part, total = parts[0], figures[0]
         if len(parts) == 2:
@@ -454,11 +502,5 @@ def largest_contributions(path: str | Path, measure: str, top: int = 10) -> pl.D
         rows.append(
             {"Rank": None, POLICY: None, "Policies": count - len(rows), "Contribution": rest}
         )
-    schema = {
-        "Rank": pl.Int64,
-        POLICY: pl.String,
-        "Policies": pl.Int64,
-        "Contribution": pl.Float64,
-    }
     share = pl.col("Contribution") / total if total else pl.lit(None, pl.Float64)
     return pl.DataFrame(rows, schema=schema, orient="row").with_columns(share.alias("Share"))

@@ -10,6 +10,7 @@ import numpy.typing as npt
 import polars as pl
 
 from avk.analysis.contributions import Measure, OrderedSum, product_measures
+from avk.analysis.output_paths import protect_inputs, run_input_paths
 from avk.analysis.projection import Array, ProductCase, base_product_cases, project_case
 from avk.model.emit.common import BLOCK
 from avk.model.executor import OutputRequest
@@ -143,7 +144,7 @@ def _channel_rows(
     sides_differ = False
     for start, stop in base.ranges(BLOCK):
         before = base.project(start, stop, request).grids
-        after = changed.project(start, stop, request).grids
+        after = before if changed is base else changed.project(start, stop, request).grids
         assert before is not None and after is not None
         grids = dict(zip(names, zip(before[0], after[0], strict=True), strict=True))
         reached: dict[str, Mask] = {}
@@ -188,6 +189,8 @@ def _headline(measure: Measure, columns: dict[str, Array]) -> Array:
 
 
 def _headline_row(base: ProductCase, changed: ProductCase) -> tuple[object, ...]:
+    if changed is base:
+        return ("all", "all", base.policies, 0, None, None, None, None, None, None, None)
     measures = product_measures(base, None)
     labels = tuple(dict.fromkeys(label for measure in measures for label in measure.labels))
     request = OutputRequest(slices=tuple((label, 1) for label in labels))
@@ -251,6 +254,12 @@ def shock_scope(
     if case is not None and case not in named:
         raise ConfigError(f"Shock scope: no case {case!r} in the run file; it has {list(named)}")
     selected = (named[case],) if case is not None else report.cases
+    files: tuple[Path, ...] = ()
+    if output is not None:
+        folder = Path(output).resolve()
+        csv, summary = folder / "shock_scope.csv", folder / "shock_scope.json"
+        files = (csv, summary)
+        protect_inputs(files, run_input_paths(report, root))
     products = base_product_cases(report, purpose="Shock scope")
     tables = []
     warnings = []
@@ -259,9 +268,13 @@ def shock_scope(
             warnings.append(f"{item.name}. {OVERRIDES}")
         for name, shock, isolated in _isolated(item):
             label = f"{item.name} / {name}"
+            neutral = shock is not None and all(
+                window.additive == 0 and window.multiplicative == 1
+                for window in shock.windows or (shock,)
+            )
             affected = False
             for code, base in products.items():
-                changed = project_case(base, isolated)
+                changed = base if neutral else project_case(base, isolated)
                 channels = base.factory.shock_channels.get(name, ())
                 if shock is not None and channels:
                     entries, differs, undefined = _channel_rows(base, changed, shock, channels)
@@ -273,21 +286,16 @@ def shock_scope(
                 tables.append(table)
                 affected |= bool(table["Affected_Policies"].max())
                 warnings.extend(_warnings(table, f"{code} {label}", differs, undefined))
-            if shock is not None and all(
-                window.additive == 0 and window.multiplicative == 1
-                for window in shock.windows or (shock,)
-            ):
+            if neutral:
                 warnings.append(f"{label} is neutral (multiplier 1 and addition 0).")
             elif not affected:
                 warnings.append(f"{label} changes nothing in the reported scope.")
 
     rows = pl.concat(tables) if tables else pl.DataFrame(schema=SCHEMA)
-    files: tuple[Path, ...] = ()
-    if output is not None:
-        folder = Path(output).resolve()
-        csv, summary = folder / "shock_scope.csv", folder / "shock_scope.json"
+    if files:
+        csv, summary = files
         try:
-            folder.mkdir(parents=True, exist_ok=True)
+            csv.parent.mkdir(parents=True, exist_ok=True)
             rows.write_csv(csv)
             summary.write_text(
                 json.dumps(
@@ -298,6 +306,5 @@ def shock_scope(
                 encoding="utf-8",
             )
         except OSError as exc:
-            raise OutputError(f"Cannot write shock scope to {folder}: {exc}") from exc
-        files = (csv, summary)
+            raise OutputError(f"Cannot write shock scope to {csv.parent}: {exc}") from exc
     return ShockScope(rows, tuple(warnings), files)

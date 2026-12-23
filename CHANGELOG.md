@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Analysis reports protect their input files. Policy contributions refuse cases with
+  replacement policy data and published CSVs with repeated columns, and count undefined
+  values as zero before subtracting. Zero book denominators are reported as unavailable.
+  Convergence excludes rounding at the tail boundary, neutral shocks reach zero policies,
+  and experience studies preserve leading zeros in CSV identifiers.
+
 - On Windows, a job that runs in the background no longer opens terminal windows, which also
   stayed open after it ended.
 

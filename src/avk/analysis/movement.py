@@ -41,9 +41,11 @@ import polars as pl
 
 from avk.analysis.contributions import (
     SUM,
+    ZERO_DENOMINATOR,
     Measure,
     product_measures,
     published_figures,
+    published_path,
     same_bits,
     write_contributions,
 )
@@ -57,6 +59,7 @@ from avk.analysis.movement_policies import (
     undefined_policies,
     write_policy_effects,
 )
+from avk.analysis.output_paths import named_input_paths, protect_inputs, run_input_paths
 from avk.analysis.projection import ProductCase, output_folder, product_cases
 from avk.assumptions.models import InterestCurveAssumption
 from avk.inputs.registry import Location
@@ -118,8 +121,8 @@ class MovementExplanation:
 
     @property
     def reconciled(self) -> bool:
-        """Every residual is within the rounding of the sums it comes from."""
-        return bool(self.residuals["Within_Rounding"].all())
+        """Every available residual is within the rounding of the sums it comes from."""
+        return bool(self.residuals["Within_Rounding"].drop_nulls().all())
 
 
 # The two sides ---------------------------------------------------------------------------
@@ -131,9 +134,8 @@ def _changed(cfg: RunConfig, **changes: Any) -> RunConfig:
     return copy
 
 
-def _base_run(config: str | Path | RunConfig, product: str | None) -> RunConfig:
+def _base_run(cfg: RunConfig, product: str | None) -> RunConfig:
     """The base valuation of one product of a run file; its cases play no part."""
-    cfg = config if isinstance(config, RunConfig) else load_run_config(config)
     if cfg.run_type not in ("Valuation", "Sensitivities"):
         raise ConfigError(f"{PURPOSE} needs Valuation run files, not {cfg.run_type}")
     codes = cfg.products_to_run if product is None else (product,)
@@ -253,18 +255,31 @@ def _labels(measures: Sequence[Measure]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(label for item in measures for label in item.labels))
 
 
-def _figures(measures: Sequence[Measure], row: Iterable[float]) -> dict[str, float]:
+@dataclass(frozen=True)
+class _Figure:
+    value: float
+    zero_denominator: bool
+
+    @property
+    def amount(self) -> float | None:
+        return None if self.zero_denominator else self.value
+
+
+def _figures(measures: Sequence[Measure], row: Iterable[float]) -> dict[str, _Figure]:
     """Headlines from the book totals of the measures' kernel columns."""
     totals = dict(zip(_labels(measures), map(float, row), strict=True))
     return {
-        item.name: item.headline(
-            [item.sign * totals[item.labels[0]], *(totals[label] for label in item.labels[1:])]
+        item.name: _Figure(
+            item.headline(
+                [item.sign * totals[item.labels[0]], *(totals[label] for label in item.labels[1:])]
+            ),
+            item.kind != SUM and totals[item.labels[1]] == 0,
         )
         for item in measures
     }
 
 
-def _headlines(side: ProductCase, measures: Sequence[Measure], step: int) -> dict[str, float]:
+def _headlines(side: ProductCase, measures: Sequence[Measure], step: int) -> dict[str, _Figure]:
     """The book figures at one step, with no policy value kept."""
     labels = _labels(measures)
     total = np.zeros((1, len(labels), side.months))
@@ -290,26 +305,32 @@ class _Valued:
     """Every figure the walk needs, by measure."""
 
     months: int
-    opening: Mapping[str, float]
-    expected: Mapping[str, float]  # the opening run at the closing date
-    actual: Mapping[str, float]  # the closing policies on the opening basis
+    opening: Mapping[str, _Figure]
+    expected: Mapping[str, _Figure]  # the opening run at the closing date
+    actual: Mapping[str, _Figure]  # the closing policies on the opening basis
     steps: tuple[MovementStep, ...]
-    after: tuple[Mapping[str, float], ...]  # after each step, in order
-    alone: tuple[Mapping[str, float] | None, ...]  # each step on its own, when asked
-    closing: Mapping[str, float]
+    after: tuple[Mapping[str, _Figure], ...]  # after each step, in order
+    alone: tuple[Mapping[str, _Figure] | None, ...]  # each step on its own, when asked
+    closing: Mapping[str, _Figure]
     opening_reported: Mapping[str, float] | None
     closing_reported: Mapping[str, float] | None
     policies: Path
 
 
+def _change(before: float | None, after: float | None) -> float | None:
+    return None if before is None or after is None else after - before
+
+
 def _walk(measure: Measure, valued: _Valued) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """The lines of one measure, and its residual with the rounding that bounds it."""
     name = measure.name
-    opening, closing = valued.opening[name], valued.closing[name]
-    expected, actual = valued.expected[name], valued.actual[name]
+    opening, closing = valued.opening[name].amount, valued.closing[name].amount
+    expected, actual = valued.expected[name].amount, valued.actual[name].amount
     lines: list[dict[str, Any]] = []
 
-    def line(step: str, category: str, effect: float | None, after: float, **more: Any) -> None:
+    def line(
+        step: str, category: str, effect: float | None, after: float | None, **more: Any
+    ) -> None:
         row = {"Order": len(lines), "Step": step, "Category": category, "Effect": effect}
         lines.append({**row, "Value_After": after, **more})
 
@@ -319,17 +340,23 @@ def _walk(measure: Measure, valued: _Valued) -> tuple[list[dict[str, Any]], dict
     else:
         first = valued.opening_reported[name]
         line("Opening value as reported", "opening", None, first)
-        line("Opening not reproduced", "not reproduced", opening - first, opening)
-    line(f"Expected movement over {valued.months} months", "time", expected - opening, expected)
+        line("Opening not reproduced", "not reproduced", _change(first, opening), opening)
+    line(
+        f"Expected movement over {valued.months} months",
+        "time",
+        _change(opening, expected),
+        expected,
+    )
     size, policies = 0.0, 1
     if measure.kind == SUM:
+        assert expected is not None
         running = expected
-        for text, effect, count in policy_lines(valued.policies, name):
-            running += effect
+        for text, policy_effect, count in policy_lines(valued.policies, name):
+            running += policy_effect
             line(
                 text,
                 "policies",
-                effect,
+                policy_effect,
                 running,
                 Policies=count,
                 Note=RESTART_NOTE if text == RESTARTED else None,
@@ -337,43 +364,53 @@ def _walk(measure: Measure, valued: _Valued) -> tuple[list[dict[str, Any]], dict
         size, policies = magnitude(valued.policies, name)
     else:
         note = "a book ratio does not split by policy"
-        line("Policies: all changes", "policies", actual - expected, actual, Note=note)
+        line("Policies: all changes", "policies", _change(expected, actual), actual, Note=note)
     previous = actual
     for step, figures, single in zip(valued.steps, valued.after, valued.alone, strict=True):
-        effect = figures[name] - previous
-        alone = None if single is None else single[name] - actual
+        amount = figures[name].amount
+        effect = _change(previous, amount)
+        alone = None if single is None else _change(actual, single[name].amount)
         line(
             step.name,
             step.category,
             effect,
-            figures[name],
+            amount,
             Alone=alone,
-            Interaction=None if alone is None else effect - alone,
+            Interaction=_change(alone, effect),
             Inputs=", ".join(step.inputs),
+            Note=ZERO_DENOMINATOR if single is not None and alone is None else None,
         )
-        previous = figures[name]
+        previous = amount
     if valued.closing_reported is not None:
         last = valued.closing_reported[name]
-        line("Closing not reproduced", "not reproduced", last - closing, last)
-    effects = [row["Effect"] for row in lines if row["Effect"] is not None]
-    residual = math.fsum((last, -first, *(-effect for effect in effects)))
-    line("Residual", "residual", residual, last)
+        line("Closing not reproduced", "not reproduced", _change(closing, last), last)
+    unavailable = closing is None or any(row["Value_After"] is None for row in lines)
+    reason = ZERO_DENOMINATOR if unavailable else None
+    residual, bound = None, None
+    if not unavailable:
+        assert first is not None and last is not None
+        effects = [row["Effect"] for row in lines if row["Effect"] is not None]
+        residual = math.fsum((last, -first, *(-effect for effect in effects)))
+    line("Residual", "residual", residual, last, Note=reason)
     reported = "" if valued.closing_reported is None else " as reported"
     line(f"Closing value{reported}", "closing", None, last)
-    # One rounding per policy in each of the two sums and in each policy's difference, and a
-    # few per line of the walk.
-    size += math.fsum(abs(row["Value_After"]) for row in lines)
-    bound = float((3 * policies + 2 * len(lines)) * np.finfo(np.float64).eps * size)
-    change = last - first
+    if not unavailable:
+        # One rounding per policy in each sum and difference, and a few per line of the walk.
+        size += math.fsum(abs(row["Value_After"]) for row in lines)
+        bound = float((3 * policies + 2 * len(lines)) * np.finfo(np.float64).eps * size)
+    change = _change(first, last)
     return lines, {
         "Measure": name,
         "Opening": first,
         "Closing": last,
         "Change": change,
         "Residual": residual,
-        "Residual_Over_Change": abs(residual / change) if change else None,
+        "Residual_Over_Change": abs(residual / change) if residual is not None and change else None,
         "Rounding_Bound": bound,
-        "Within_Rounding": abs(residual) <= bound,
+        "Within_Rounding": abs(residual) <= bound
+        if residual is not None and bound is not None
+        else None,
+        "Reason": reason,
     }
 
 
@@ -408,7 +445,9 @@ def explain_movement(
     """
     if minimum_group < 1:
         raise ConfigError("minimum_group must be at least 1")
-    before, after = _base_run(opening, product), _base_run(closing, product)
+    opening_run = opening if isinstance(opening, RunConfig) else load_run_config(opening)
+    closing_run = closing if isinstance(closing, RunConfig) else load_run_config(closing)
+    before, after = _base_run(opening_run, product), _base_run(closing_run, product)
     if before.products_to_run != after.products_to_run:
         raise ConfigError(f"{PURPOSE}: the run files value different products")
     _require_same_settings(before, after)
@@ -434,11 +473,19 @@ def explain_movement(
         return _side(_with_inputs(after, locations), root)
 
     folder = output_folder(end.report, output, "movement", root)
+    names = ["movement.csv", "movement_policies.parquet", "movement.json"]
+    group_name = "movement_groups.csv"
+    inputs = named_input_paths(opening_run, root) | named_input_paths(closing_run, root)
+    inputs.update(run_input_paths(start.report, root) | run_input_paths(end.report, root))
+    for published in (opening_published, closing_published):
+        if published is not None:
+            inputs.add(published_path(Path(published), start.code, BASE))
+    protect_inputs((folder / name for name in (*names, group_name)), inputs)
     try:
         folder.mkdir(parents=True, exist_ok=True)
         with TemporaryDirectory(dir=folder, prefix=".movement-") as scratch:
             work = Path(scratch)
-            figures: dict[str, dict[str, float]] = {}
+            figures: dict[str, dict[str, _Figure]] = {}
             undefined: dict[str, dict[str, int]] = {}
             lives = expected_lives(start, chosen)
             # The expected lives go with both sides, so that one kernel request serves them.
@@ -486,7 +533,12 @@ def explain_movement(
                 policies=policies,
             )
             reached = sequence[-1] if sequence else valued.actual
-            broken = [k for k, value in valued.closing.items() if not same_bits(value, reached[k])]
+            broken = [
+                k
+                for k, figure in valued.closing.items()
+                if figure.zero_denominator != reached[k].zero_denominator
+                or not same_bits(figure.value, reached[k].value)
+            ]
             if broken:
                 raise OutputError(f"{PURPOSE}: the last step misses the closing run: {broken}")
             notes = NOTES + tuple(
@@ -501,7 +553,9 @@ def explain_movement(
                 rows += [{"Product": start.code, "Measure": measure.name, **row} for row in lines]
                 found.append(residual)
             walk = pl.DataFrame(rows, schema=WALK, orient="row")
-            residuals = pl.DataFrame(found, infer_schema_length=None)
+            residuals = pl.DataFrame(
+                found, infer_schema_length=None, schema_overrides={"Within_Rounding": pl.Boolean}
+            )
             groups = group_effects(policies, sums, minimum_group) if group_by else None
             record = {
                 "schema": "avk.movement/1",
@@ -525,12 +579,11 @@ def explain_movement(
             (work / "movement.json").write_text(
                 json.dumps(record, indent=2) + "\n", encoding="utf-8"
             )
-            names = ["movement.csv", policies.name, "movement.json"]
             if groups is None:  # one of an earlier walk would not belong to these files
-                (folder / "movement_groups.csv").unlink(missing_ok=True)
+                (folder / group_name).unlink(missing_ok=True)
             else:
-                groups.write_csv(work / "movement_groups.csv")
-                names.append("movement_groups.csv")
+                groups.write_csv(work / group_name)
+                names.append(group_name)
             for name in names:  # finished files only, each moved into place whole
                 (work / name).replace(folder / name)
     except OSError as exc:

@@ -11,7 +11,7 @@ from avk.products.registry import ProductRegistry
 from avk.products.rider.factory import RiderFactory
 from avk.runs.compile import product_ir
 from avk.runs.operator.dictionary import formula
-from avk.runtime.errors import ConfigError
+from avk.runtime.errors import ConfigError, OutputError
 
 from .conftest import settings
 
@@ -26,6 +26,40 @@ def _row(rows, *, side="direct", source="table", effect=None):
     if effect is not None:
         found = found.filter(pl.col("Effect_Measure") == effect)
     return found.row(0, named=True)
+
+
+def test_neutral_windowed_inflation_shock_affects_no_policies(tmp_path):
+    book = generate(tmp_path, "TERM", 15, 209)
+    config = settings(
+        book,
+        "neutral.json",
+        Cases=[
+            {
+                "Name": "neutral",
+                "Shocks": {
+                    "inflation": {
+                        "Multiplicative": 1.0,
+                        "Additive": 0,
+                        "Start_Month": 2,
+                        "End_Month": 2,
+                    }
+                },
+            }
+        ],
+    )
+    result = shock_scope(config)
+    assert result.rows.select("Policies", "Affected_Policies").rows() == [(15, 0)]
+    assert any("is neutral" in warning for warning in result.warnings)
+
+
+def test_shock_scope_refuses_to_overwrite_its_run_file(tmp_path):
+    generate(tmp_path, "TERM", 2, 209)
+    config = settings(tmp_path / "cases.json", "shock_scope.json")
+    original = config.read_bytes()
+    with pytest.raises(OutputError, match="shock_scope.json.*input"):
+        shock_scope(config, output=tmp_path)
+    assert config.read_bytes() == original
+    assert not (tmp_path / "shock_scope.csv").exists()
 
 
 @pytest.fixture

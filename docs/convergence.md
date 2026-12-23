@@ -43,7 +43,8 @@ avk convergence demo-ul/valuation.json demo-ul/results --measure MCEV_bel_BE --s
 ```
 
 The command writes three files under `demo-ul/results/convergence`. Use
-`--output` to choose another folder. Repeat `--measure` for other aggregate
+`--output` to choose another folder. AVK refuses destinations that resolve to an input file.
+Repeat `--measure` for other aggregate
 columns. When omitted, `--step` uses the product's headline step. A multi-path
 run has no cases, so the report reads its base results. Without explicit levels the command
 reports the 5th, 50th and 95th percentiles and upper CTE at level 0.95.
@@ -99,7 +100,9 @@ blank when the standard error is zero or unavailable.
 
 For each requested CTE, the report counts the units contributing positive
 probability to the tail and gives the largest single path's share of that
-probability. A large share or a small unit count indicates reliance on few
+probability. A path exactly at the tail boundary contributes no probability when its
+apparent share comes from rounding. For 35 equally weighted paths, the upper 0.60 CTE
+uses 14 paths. A large share or a small unit count indicates reliance on few
 draws. At a tie the path allocation follows the summary's value and weight
 ordering, with equal-weight ties resolved in scenario set order from the
 chosen tail endpoint. For unequal path weights, `Weight_Effective_Paths` is
