@@ -182,6 +182,14 @@ class Store:
             data = read_json(self.index, {"workspaces": []})
             return [Workspace(**item) for item in data.get("workspaces", [])]
 
+    def _removed(self) -> dict[str, str]:
+        """The folder of each unlinked workspace by its name. Runs and drafts still use the
+        name, so no other folder may get it."""
+        return dict(read_json(self.index, {}).get("removed") or {})
+
+    def _save(self, items: list[Workspace], removed: dict[str, str]) -> None:
+        write_json(self.index, {"workspaces": [asdict(item) for item in items], "removed": removed})
+
     def workspace(self, workspace_id: str) -> Workspace:
         for workspace in self.workspaces():
             if workspace.id == workspace_id:
@@ -197,21 +205,28 @@ class Store:
             for item in items:
                 if Path(item.folder) == folder:
                     return item
-            taken = {item.id for item in items}
-            base = slug(name)
-            workspace_id, number = base, 2
-            while workspace_id in taken:
-                workspace_id, number = f"{base}-{number}", number + 1
+            removed = self._removed()
+            earlier = next((key for key, held in removed.items() if Path(held) == folder), None)
+            if earlier is not None:
+                workspace_id = earlier
+                del removed[earlier]
+            else:
+                taken = {item.id for item in items} | removed.keys()
+                taken |= {run.workspace for run in self.runs()}
+                base = slug(name)
+                workspace_id, number = base, 2
+                while workspace_id in taken:
+                    workspace_id, number = f"{base}-{number}", number + 1
             workspace = Workspace(workspace_id, name, str(folder), now(), origin)
-            items.append(workspace)
-            write_json(self.index, {"workspaces": [asdict(item) for item in items]})
+            self._save([*items, workspace], removed)
             return workspace
 
     def remove_workspace(self, workspace_id: str) -> None:
         """Unlink a workspace; its folder and runs stay on disk."""
         with self.lock:
-            items = [item for item in self.workspaces() if item.id != workspace_id]
-            write_json(self.index, {"workspaces": [asdict(item) for item in items]})
+            items, removed = self.workspaces(), self._removed()
+            removed |= {item.id: item.folder for item in items if item.id == workspace_id}
+            self._save([item for item in items if item.id != workspace_id], removed)
 
     def book_folder(self, name: str) -> Path:
         base = self.home / "books" / slug(name)

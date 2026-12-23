@@ -7,6 +7,7 @@ the studio printed (`avk.ui.studio.drafts`).
 """
 
 import argparse
+import itertools
 import shutil
 import threading
 import time
@@ -23,8 +24,15 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from avk import api
-from avk.ui.studio import drafts, importer, movers, operations, packs, results, scopes
-from avk.ui.studio.compose import ComposeError, Setup, base_path, compose, valuation_basis
+from avk.ui.studio import drafts, importer, movers, operations, packs, results, scopes, traces
+from avk.ui.studio.compose import (
+    ComposeError,
+    Setup,
+    base_path,
+    compose,
+    full_paths,
+    valuation_basis,
+)
 from avk.ui.studio.jobs import Job, JobManager
 from avk.ui.studio.store import RunMeta, Store, now, read_json, write_json
 
@@ -117,6 +125,7 @@ def create_app(
     app = FastAPI(title="AVK Valuation Studio", version=api.version())
     app.include_router(importer.router(store))
     app.include_router(packs.router(store))
+    app.include_router(traces.router(store))
 
     @app.middleware("http")
     async def guard(request: Request, call_next: Any) -> Any:
@@ -245,7 +254,7 @@ def create_app(
         description = api.describe_run(path)
         return {
             "path": str(description.path),
-            "settings": description.settings,
+            "settings": full_paths(description.settings, path),
             "raw": description.raw,
             "version": description.version,
             "declared": description.declared,
@@ -534,7 +543,11 @@ def create_app(
         meta = store.meta(run_id)
         if meta.job and meta.job in jobs.jobs:
             jobs.stop(meta.job)
-        return live(store.update_meta(run_id, status="stopped", stage="stopped"))
+        with jobs.lock:  # a run that ended by itself in the meantime keeps its result
+            meta = store.meta(run_id)
+            if meta.status in ("queued", "running"):
+                meta = store.update_meta(run_id, status="stopped", stage="stopped")
+        return live(meta)
 
     @app.patch("/api/runs/{run_id}")
     def rename(run_id: str, body: dict[str, str]) -> dict[str, Any]:
@@ -568,8 +581,10 @@ def create_app(
         if target.suffix not in (".csv", ".parquet"):
             text = target.read_text(encoding="utf-8", errors="replace")
             return {"text": text[-200_000:]}
+        record = read_json(store.run_dir(run_id) / "output" / "run_record.json", None) or {}
         return results.read_output(
             target,
+            currencies=(record.get("scope") or {}).get("currencies") or {},
             offset=offset,
             limit=limit,
             search=q,
@@ -702,9 +717,17 @@ def create_app(
             raise HTTPException(422, "verify must be none, offline or excel")
         if not body.policies and body.first is None:
             raise HTTPException(422, "Choose up to 50 model points")
-        stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
-        folder = run_dir / "audit" / stamp
-        folder.mkdir(parents=True, exist_ok=True)
+        product = body.product or (meta.products[0] if len(meta.products) == 1 else None)
+        if product is None:
+            raise HTTPException(422, "Choose the product: the run has several")
+        moment = stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
+        for number in itertools.count(2):
+            folder = run_dir / "audit" / stamp
+            try:
+                folder.mkdir(parents=True)
+                break
+            except FileExistsError:  # another workbook asked for in the same second
+                stamp = f"{moment}-{number}"
         config = run_dir / "run.json"
         run_output: str | None = str(run_dir / "output")
         note = "Reconciled with this run's seriatim results"
@@ -717,9 +740,7 @@ def create_app(
                 f"The projection of this {meta.run_type} run's inputs on the valuation basis; "
                 "its run-type aggregation is outside the workbook"
             )
-        product = body.product or (meta.products[0] if len(meta.products) == 1 else None)
-        if product is None:
-            raise HTTPException(422, "Choose the product: the run has several")
+        record_of_run = read_json(run_dir / "output" / "run_record.json", None) or {}
         name = f"{product}_audit_{stamp}.xlsx"
         args = {
             "config": str(config),
@@ -733,6 +754,10 @@ def create_app(
             "verify": body.verify,
             "output": str(folder / name),
             "run_output": run_output,
+            "inputs": {
+                item["path"]: item.get("sha256")
+                for item in (record_of_run.get("inputs") or {}).values()
+            },
         }
         record: dict[str, Any] = {
             "id": stamp,

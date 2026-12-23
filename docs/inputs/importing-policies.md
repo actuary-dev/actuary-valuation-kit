@@ -44,11 +44,13 @@ that the extract omits, give an explicit constant, as the walkthrough does for c
 
 Use `avk import questions book/policies.csv --mapping draft.json` to see the remaining
 decisions. For Excel, select the worksheet and header row at proposal time when the workbook
-has several sheets or introductory rows. When codes identify records outside the valuation
-scope, state an exclusion and its reason, for example a lapsed policy or another product.
-Give each distribution channel the number your
-lapse and commission tables use for it. AVK checks this when you attach the book to a basis.
-The preview shows sample conversions with masked identifiers and counts by frequency
+has several sheets or introductory rows. If mapped formulas need recalculation, open the
+workbook in Excel, save it, and import again.
+
+When codes identify records outside the valuation scope, state an exclusion and its reason,
+for example a lapsed policy or another product. Give each distribution channel the number
+your lapse and commission tables use for it. AVK checks this when you attach the book to a
+basis. The preview shows sample conversions with masked identifiers and counts by frequency
 and start year.
 
 ## Review rejected and excluded rows

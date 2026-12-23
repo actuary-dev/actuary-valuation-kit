@@ -16,6 +16,7 @@ from datetime import datetime
 from typing import Annotated, Any, Literal, TypedDict
 
 from avk_agents.agents.facts import merge_facts
+from avk_agents.schemas.decisions import RunStanding
 from avk_agents.schemas.docs import Passage
 from avk_agents.schemas.engine import CostEstimate
 from avk_agents.schemas.plan import (
@@ -157,6 +158,8 @@ class AnalysisState(TypedDict, total=False):
     status: ThreadStatus
     reason: str | None  # why the thread ended without an answer
     withhold: bool  # the compared runs no longer verify: no figure from them may be shown
+    release_standing: dict[str, RunStanding]  # the cited runs, as the reviewer saw them
+    release_refused: str | None  # why a released answer could not be recorded after all
     markdown: str | None  # the rendered answer
     answer_id: str | None
     released_at: datetime | None  # when the audited answer was released (answer id)
@@ -229,6 +232,8 @@ def initial_state(
         status="running",
         reason=None,
         withhold=False,
+        release_standing={},
+        release_refused=None,
         markdown=None,
         answer_id=None,
         tool_calls=0,

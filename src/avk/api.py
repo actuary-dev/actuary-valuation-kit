@@ -14,6 +14,11 @@ from avk.analysis.contributions import largest_contributions as largest_contribu
 from avk.analysis.contributions import policy_contributions as policy_contributions
 from avk.analysis.convergence import Convergence as Convergence
 from avk.analysis.convergence import convergence as convergence
+from avk.analysis.experience import ExperienceStudy as ExperienceStudy
+from avk.analysis.experience import Proposal as Proposal
+from avk.analysis.experience import experience_study as experience_study
+from avk.analysis.experience import propose_table as propose_table
+from avk.analysis.experience import shadow_run as shadow_run
 from avk.analysis.movement import MovementExplanation as MovementExplanation
 from avk.analysis.movement import MovementStep as MovementStep
 from avk.analysis.movement import explain_movement as explain_movement
@@ -74,6 +79,7 @@ from avk.review import replay_review_pack as replay_review_pack
 from avk.review import request_correction as request_correction
 from avk.review import verify_review_pack as verify_review_pack
 from avk.review import write_review_pack as write_review_pack
+from avk.review.trace import RunTrace as RunTrace
 from avk.runs import jobs as _jobs
 from avk.runs import scenario_statistics as _scenario_statistics
 from avk.runs.check import Check as Check
@@ -392,6 +398,38 @@ def trace_amount(
         scenario=scenario,
         policy=policy,
         visibility=visibility,  # type: ignore[arg-type]
+        top=top,
+    )
+
+
+def trace_run(
+    folder: str | Path,
+    *,
+    product: str,
+    measure: str,
+    step: int | None = None,
+    case: str = "Base",
+    path: str | None = None,
+    policy: str | None = None,
+    visibility: str = "policy",
+    top: int = 10,
+) -> RunTrace:
+    """How one amount of the finished run in `folder` was produced: its file, formula, the
+    columns the formula reads, the tables with the digests the run recorded, and the largest
+    policies behind it. `step` is the product's headline step unless given; a run on several
+    economic paths needs `path`. What the parts leave over is `terms_gap` for the formula and
+    `evidence.unresolved` for the policies. `visibility="aggregate"` shows no policy."""
+    from avk.review.trace import trace_run as build
+
+    return build(
+        folder,
+        product=product,
+        measure=measure,
+        step=step,
+        case=case,
+        path=path,
+        policy=policy,
+        visibility=visibility,
         top=top,
     )
 

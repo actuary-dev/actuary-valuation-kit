@@ -102,7 +102,7 @@ def test_header_choice_is_returned_with_the_refusal(tmp_path):
     )
 
 
-def test_import_and_reuse(tmp_path):
+def test_import_and_reuse(tmp_path, monkeypatch):
     store = Store(tmp_path / "home")
     http = client(store)
     demo = api.generate_demo(tmp_path / "basis", "TERM", 3, 209)
@@ -177,7 +177,19 @@ def test_import_and_reuse(tmp_path):
     )
     use = {"workspace": workspace.id, "run_file": demo.name}
     assert http.post(url + "/use", json=use).status_code == 422
-    linked = ok(http.post(url + "/use", json={**use, "allow_demo_basis": True}))
+    use["allow_demo_basis"] = True
+    with monkeypatch.context() as patch:
+
+        def full(*args, **kwargs):
+            raise api.InputError("The disk is full.")
+
+        patch.setattr(Store, "add_workspace", full)
+        assert http.post(url + "/use", json=use).status_code == 422
+    linked = ok(http.post(url + "/use", json=use))  # the failed attempt left nothing behind
+    assert ok(http.post(url + "/use", json=use)) == linked
+    write_json(demo.with_name("other.json"), data)
+    other = http.post(url + "/use", json={**use, "run_file": "other.json"})
+    assert other.status_code == 422 and "already has a run that uses basis.json" in other.text
     assert store.workspace(linked["workspace"]).origin == "import"
     run_dir = tmp_path / "composed"
     compose(store, Setup(workspace=linked["workspace"], run_file=linked["run_file"]), run_dir)

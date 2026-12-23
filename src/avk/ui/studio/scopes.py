@@ -31,7 +31,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from avk import api
 from avk.ui import logic
-from avk.ui.studio.compose import ComposeError, Setup, base_path, compose
+from avk.ui.studio.compose import ComposeError, Setup, base_path, compose, named_files
 from avk.ui.studio.drafts import DraftStore, session_token
 from avk.ui.studio.jobs import Job, JobManager
 from avk.ui.studio.store import RunMeta, Store, new_id, now, read_json, stamps, write_json
@@ -211,7 +211,9 @@ class ScopeStore:
                     "label": setup.label,
                     "created": now(),
                     "setup": before,
-                    "stamps": stamps(input_files(folder / "run.json")),
+                    "stamps": stamps(
+                        [*input_files(folder / "run.json"), *named_files(self.store, setup)]
+                    ),
                     "approval": None,
                 }
                 job = self.jobs.submit(

@@ -125,7 +125,7 @@ If your columns have other names or units, leave them as they are and use the
 | Field | Meaning |
 | --- | --- |
 | `connection` | Environment variable with the address, for example `sqlite:///C:/data/book.db` |
-| `table` or `select` | A table name, or one `SELECT`. Comments and backslashes are refused |
+| `table` or `select` | A table name, or one `SELECT`. Comments, backslashes and text in dollar signs (`$$`) are refused |
 | `key` | Columns that name one row. The file is in key order |
 | `columns` | Every column, with `type`, and `nullable` when it may be empty |
 | `watermark` | Rows above `upto` stay out and are counted. For a date, a timestamp or an integer |

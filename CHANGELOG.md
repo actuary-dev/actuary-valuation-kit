@@ -2,17 +2,115 @@
 
 ## Unreleased
 
+- A rider or credit life policy that starts after the valuation date pays and holds nothing
+  before its start. Before, riders paid claims and held an unearned premium, and credit life
+  paid a surrender value and held a reserve before its premium was paid. This changes the
+  saved results of the three riders and credit life; policies already in force do not change.
+
 - Riders hold an unearned premium only for the instalment that was last paid, and none after
   the last instalment. Before, the reserve floor went on every year after the payment term,
   and for instalments more often than yearly it used the annual premium in some months and
   nothing in the others. This changes the saved rider results.
+
+- On Windows, a job that runs in the background no longer opens terminal windows, which also
+  stayed open after it ended.
+
+- The check stops a run that would add or subtract amounts in two known currencies: stress
+  capital and the IFRS 17 risk adjustment over several products, a stress that values
+  policies of its own, and an IFRS 17 roll-forward. Before, the amounts were combined as if
+  they were in one currency. Policy contributions of a case, a movement and an experience
+  study by amount are refused too. Studio shows no total over products in two currencies.
+- Review packs watch every file of a run by its full name, also the tables a job writes at
+  its end, and miss a product or case that the run record never listed. The currency of an
+  import is compared with the book it made, not with every case. An IFRS 17 group that
+  begins and ends within the period is no longer called missing. A folder that an earlier job
+  used shows only what the last run wrote, and a case can be called `High_aggregate`.
+
+- Studio jobs: a run that ends while it is being stopped keeps its result, a stop during
+  start-up is kept, and a job whose folder is gone no longer holds up every later one. A
+  check that is stopped before it starts leaves no policy data behind. An audit workbook is
+  refused when an input file changed after the run.
+
+- Studio never gives the name of a removed workspace to another folder. Before, unsaved
+  changes and the setup of an earlier run could open on another book of the same name.
+  Linking the same folder again brings its runs and changes back.
+
+- Studio finds every file that a run file names where the engine finds it, also when the
+  run file lies in a subfolder, in a case table or in a stress set that is a file of its
+  own. Before, it could show and edit another table of the same name, and the run ignored
+  the edit. Two edited tables of one name no longer replace each other.
+- Studio refuses a selection of policies when a case, a stress or the opening of an IFRS 17
+  roll-forward values a policy file of its own. Before, that part kept its whole book and
+  its result was compared with that of the selection.
+
+- Studio no longer opens an imported book with the assumptions chosen first when another
+  run file is asked for; it says which run exists. A failed last step of an import can be
+  repeated.
+
+- The run record lists the size and SHA-256 of every table the run wrote. A review pack
+  shows a blocker when one was changed or removed later, and leaves out a table that the
+  run did not write. The trace of an amount names a changed file.
+
+- A case whose own book is in another currency than the base run has no change in
+  `cases_impact.csv`, and `avk compare` subtracts no amounts in different currencies. Both
+  still show the amounts and say why.
+
+- Review packs: the policy file of a case stays out of a pack that carries its basis, and a
+  note, title or file name that shows a policy number does not get in, also for a run that
+  wrote totals only. Amounts in different currencies are not subtracted. A missing table of
+  a case, a missing economic path, a negative IFRS 17 loss recovery, a roll-forward that
+  fails only in total and an incomplete product check are now findings or refusals. Write a
+  pack again if it carries its basis and the run had a case with a policy file of its own.
+
+- Agent layer: approving changed parameters no longer makes that run official. Only a
+  reviewer's designation does, and its receipt says so. A designation made with an earlier
+  build of this unreleased version has to be made again.
+
+- The trace of an amount shows no sum of columns when the formula has a condition that
+  depends on the policy, names the file it read, and says when policies are missing from it
+  or another build of the engine made the run.
+
+- `avk experience` refuses a number of events that is not whole and warns about rows
+  entered twice. A deferred annuity that starts after the valuation date is refused when it
+  already has an account.
+
+- The job queue starts no other job while the record of a running one cannot be read, and
+  goes on when that of a waiting one cannot.
+
+- Agent layer: decisions leave signed receipts, and compute, basis and release are separate
+  permissions. A reviewer can withdraw a decision, and a job or an answer that relied on it
+  stops. Before upgrading, let the queue run empty: a queued job that needed an approval has
+  no receipt, so the worker cancels it.
+
+- A headline amount in Studio opens its source file, its formula, the columns it adds up
+  from and the largest policies, with a command that rebuilds them in Excel.
+  `api.trace_run` does the same for the output folder of any completed run.
+
+- `avk experience` compares actual with expected lapses or deaths of Term. It can write
+  a proposed table with a run file that tests it, and never changes the current basis.
+
+- Policy import from Excel reads number cells as stored when text cells use a decimal
+  comma, keeps the day of a time near midnight, and refuses mapped formulas without a
+  current value. Policy numbers that differ only in spaces keep their spelling in every
+  table of the book.
+
+- The job queue refuses a job ID that an earlier job used, or that ends in a dot or space.
+  A group at its own limit no longer holds up the other groups, and a report on a past
+  period shows the states and times as they were at its end.
+
+- Riders and credit life refuse a ceded share outside 0 to 1, and riders a waiver
+  discount rate of -100% or below. Such a run used to finish.
+
+- `avk snapshot` refuses a statement with text in dollar signs, timestamps finer than a
+  microsecond, and integers that a `number` column cannot hold exactly.
 
 - Job manifests record a digest of the engine's source. The drift report and the comparison
   of two jobs say when the same engine version ran from different source.
 
 - `avk check-product` tests how a product behaves on a run file, for the base and each
   case, and compares it with figures calculated independently. It finds an undefined
-  value that a formula uses, also when no total shows it.
+  value that a formula uses, also when no total shows it. `avk pack write --product-check`
+  adds the result to the review pack of the same run.
 
 - Credit life refuses a lapse probability above 1 after margins and shocks, as Term
   and the riders do. Such a run used to finish with no lapses in the months concerned

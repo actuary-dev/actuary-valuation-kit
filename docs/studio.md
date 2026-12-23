@@ -52,6 +52,10 @@ Policies are selected by the identifier column of each table: `Policy ID` for cr
 policies. **Select every match** covers the whole book, not the rows on screen. A shorter
 selection is labelled as a sample with the full count beside it.
 
+A selection cuts the book of the run file. A run in which a case, a stress or the opening of an
+IFRS 17 roll-forward values a policy file of its own is refused, because that part would keep
+all its policies.
+
 ## Unsaved changes
 
 Changes you have not run yet are kept in `HOME/drafts`, not in the browser. Only your account can
@@ -155,6 +159,19 @@ and the breakdown. Per-survivor values, ratios, codes, time indices and columns 
 from the dictionary show individual matched differences only. The response names the
 measure's kind, units, sign, aggregation rule and the evidence for its classification.
 Raw data remains available on **Tables**.
+
+### Where an amount comes from
+
+On a run's overview, select a headline amount to trace it. The window shows the source file,
+the formula, the columns it adds up from or reads, the largest policies, the tables it looks
+up with their recorded SHA-256, and a command that rebuilds the listed policies in Excel.
+Select a column to trace it in turn.
+
+"Other policies" are known and only not listed. "Unresolved" is a difference that nothing
+explains, and a sound run shows 0. Policies appear only when the run wrote them: turn on the
+policy-month output to see them for every step. `AVK_OPERATOR_VISIBILITY=aggregate`, set when
+the studio starts, keeps policies out of this window. A figure over several economic paths asks for
+one path first.
 
 ## Run folders
 

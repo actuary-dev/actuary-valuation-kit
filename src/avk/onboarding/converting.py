@@ -9,7 +9,7 @@ import polars as pl
 
 from avk.onboarding.contracts import PolicyContract, PolicyField, _registry
 from avk.onboarding.mapping import FieldMapping, Mapping
-from avk.onboarding.profiling import _number, parsed_dates
+from avk.onboarding.profiling import _number, parsed_dates, text_values
 from avk.onboarding.source import Finding, SourceTable
 from avk.runtime.errors import InputError
 
@@ -67,14 +67,30 @@ def _raw(source: SourceTable, m: FieldMapping) -> pl.Series:
     return pl.repeat(m.constant, source.frame.height, eager=True).rename("value")
 
 
-def _number_values(raw: pl.Series, m: FieldMapping) -> pl.Series:
+def require_formula_values(source: SourceTable, mapping: Mapping, table: str) -> None:
+    mapped = {field.source for field in mapping.fields.values()}
+    for finding in source.findings:
+        if finding.rule == "uncalculated-formula" and finding.field in mapped:
+            raise InputError(f"Table {table}, {finding.message} {finding.remedy}")
+
+
+def identifier_collision(original: pl.Series, trimmed: pl.Series) -> bool:
+    pairs = pl.DataFrame({"original": original, "trimmed": trimmed}).drop_nulls("trimmed").unique()
+    return pairs["trimmed"].is_duplicated().any()
+
+
+def _number_values(
+    raw: pl.Series, m: FieldMapping, numeric_cells: pl.Series | None = None
+) -> pl.Series:
     if raw.dtype.is_numeric():
         numeric = raw.cast(pl.Float64)
         return numeric.set(~numeric.is_finite(), None)
     text = pl.col("value").cast(pl.String).str.strip_chars()
     if m.unit == "percent":
         text = text.str.replace(r"\s*%$", "")
-    return raw.to_frame().select(_number(text, m.number_format or "plain")).to_series()
+    return (
+        raw.to_frame().select(_number(text, m.number_format or "plain", numeric_cells)).to_series()
+    )
 
 
 def _audit(source: SourceTable, mask: pl.Series, messages: pl.Series) -> pl.DataFrame:
@@ -187,9 +203,12 @@ def convert(
     contract: PolicyContract,
     valuation_date: date,
     leave_out: tuple[pl.Series, str, str] | None = None,
+    *,
+    book_keys: pl.Series | None = None,
 ) -> Conversion:
     """Separate excluded and rejected rows, and convert the remainder in source order.
     `leave_out` marks rows to exclude before any check, with their field and reason."""
+    require_formula_values(source, mapping, contract.policy_table)
     size = source.frame.height
     raw = {
         f.name: _raw(source, mapping.fields[f.name])
@@ -197,17 +216,14 @@ def convert(
         if mapping.fields[f.name].source in source.columns
         or mapping.fields[f.name].constant is not None
     }
-    text = {
-        name: values.cast(pl.String).str.strip_chars().replace("", None)
-        for name, values in raw.items()
-    }
+    text = {name: text_values(values) for name, values in raw.items()}
     excluded = pl.repeat(False, size, eager=True)
     rejected = excluded.clone()
     exclusions: list[Exclusion] = []
     rejections: list[Rejection] = []
     excluded_reasons: list[pl.Series] = []
     rejected_reasons: list[pl.Series] = []
-    findings = list(source.findings)
+    findings = [f for f in source.findings if f.rule != "uncalculated-formula"]
 
     def reject(rule: str, field: str, mask: pl.Series) -> None:
         nonlocal rejected
@@ -264,18 +280,27 @@ def convert(
         missing = cells.is_null()
         if f.kind == "identifier":
             original = raw[name].cast(pl.String)
-            keys = original.set(missing, None)
-            pairs = pl.DataFrame({"original": keys, "trimmed": cells}).filter(~excluded).unique()
-            collision = pairs["trimmed"].drop_nulls().is_duplicated().any()
-            value = keys if collision else cells
-            if not collision:
+            if book_keys is not None and book_keys.name == name:
+                value = book_keys
                 note(
-                    "identifier whitespace",
+                    "identifier whitespace retained",
                     name,
-                    (original != value) & ~excluded,
-                    "trimmed outer whitespace",
+                    (value != cells) & ~excluded,
+                    f"retained outer whitespace to distinguish policy numbers in the book "
+                    f"(table {contract.policy_table})",
                     review=False,
                 )
+            elif identifier_collision(original.filter(~excluded), cells.filter(~excluded)):
+                value = original.set(missing, None)
+            else:
+                value = cells
+            note(
+                "identifier whitespace",
+                name,
+                (original != value) & ~excluded,
+                "trimmed outer whitespace",
+                review=False,
+            )
             if not f.repeats:
                 kept = value.filter(~excluded)
                 duplicate = kept.filter(kept.is_not_null() & kept.is_duplicated()).unique()
@@ -334,7 +359,7 @@ def convert(
             if f.kind == "code":
                 reject("negative or zero value", name, _domain(contract.product, f, value))
         else:
-            original = _number_values(raw[name], m)
+            original = _number_values(raw[name], m, source.numeric_mask(m.source))
             value = original
             if m.blank != "reject":
                 fill = _number_values(pl.Series("value", [str(m.blank)]), m).item()

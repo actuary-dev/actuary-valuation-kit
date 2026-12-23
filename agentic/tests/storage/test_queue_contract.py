@@ -7,19 +7,27 @@ spec "a"*64 is `job_id_for("a"*64, 1)` in either store.
 
 from __future__ import annotations
 
+import json
+import sqlite3
 import threading
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Literal
 
 import pytest
 
 from avk_agents.config import Settings
+from avk_agents.jobs.decisions import SCHEMA as DECISION_SCHEMA
+from avk_agents.jobs.decisions import DecisionBook
 from avk_agents.jobs.estimator import Estimator
 from avk_agents.jobs.limits import DEFAULT_LIMITS, RunShape
+from avk_agents.jobs.queue import SCHEMA as QUEUE_SCHEMA
 from avk_agents.jobs.queue import TERMINAL, JobQueue, JobRow, NewRun, StoredApproval, job_id_for
 from avk_agents.jobs.queue_postgres import PostgresJobQueue
+from avk_agents.schemas.decisions import DecisionScope
 from avk_agents.schemas.engine import CostEstimate
 from avk_agents.schemas.plan import ApprovalRecord
 
@@ -100,6 +108,229 @@ def test_submit_claim_and_complete(queues: Factory) -> None:
         queue.update_run(job.job_id, 0, owner="mallory")
     with pytest.raises(KeyError):
         queue.run(job.job_id, 7)
+
+
+def test_decision_book_contract(queues: Factory, tmp_path: Path) -> None:
+    settings = Settings.from_env(home=tmp_path)
+    queue = queues()
+    job, _ = submit(queue, state="awaiting_approval")
+    run_id = queue.runs(job.job_id)[0].run_id
+    book = DecisionBook(queue, settings)
+    receipt = book.issue(
+        permission="compute",
+        decision="approve",
+        decided_by="reviewer",
+        role="reviewer",
+        requester="alice",
+        decided_at=NOW,
+        expires_at=NOW + timedelta(hours=1),
+        scope=DecisionScope(
+            submit_tool="submit_run",
+            request_sha256=OTHER,
+            spec_sha256=SPEC,
+            products=("TERM",),
+            run_ids=(run_id,),
+        ),
+    )
+    book.record(receipt)
+    book = DecisionBook(queues(), settings)
+    assert receipt.independent
+    assert book.get(receipt.decision_id) == receipt
+    assert book.for_subject(SPEC) == (receipt,)
+    assert book.for_run(run_id) == (receipt,)
+    assert book.check(receipt.decision_id, "compute", SPEC, "reviewer", NOW)[0]
+    assert not book.check(receipt.decision_id, "compute", OTHER, "reviewer", NOW)[0]
+    assert not book.check(receipt.decision_id, "basis", SPEC, "reviewer", NOW)[0]
+    assert not book.check(receipt.decision_id, "release", SPEC, "reviewer", NOW)[0]
+    assert not book.check(receipt.decision_id, "compute", SPEC, "admin", NOW)[0]
+    assert not book.check(
+        receipt.decision_id, "compute", SPEC, "reviewer", NOW + timedelta(hours=1)
+    )[0]
+    book.use(job.job_id, receipt.decision_id, NOW)
+    assert book.used(job.job_id) == ((receipt.decision_id, NOW),)
+    revocation = book.revoke(receipt.decision_id, "another-reviewer", "Withdraw decision")
+    assert revocation is not None and revocation.linked == (receipt.decision_id,)
+    assert book.get(receipt.decision_id) == receipt
+    assert not book.check(receipt.decision_id, "compute", SPEC, "reviewer", NOW)[0]
+
+
+def test_old_sqlite_queue_and_tampered_receipts(tmp_path: Path) -> None:
+    settings = Settings.from_env(home=tmp_path)
+    with sqlite3.connect(settings.jobs_db) as db:
+        db.executescript(QUEUE_SCHEMA.removesuffix(DECISION_SCHEMA))
+        approval = {
+            "interrupt": "approve_compute",
+            "decision": "approve",
+            "decided_by": "reviewer",
+            "role": "reviewer",
+            "decided_at": NOW.isoformat(),
+            "spec_sha256": SPEC,
+        }
+        db.execute(
+            "INSERT INTO approval_records VALUES (?, ?, ?, ?, ?, ?)",
+            ("apr_legacy", SPEC, OTHER, "alice", None, json.dumps(approval)),
+        )
+    queue = JobQueue(settings.jobs_db)
+    (legacy,) = queue.approvals(SPEC)
+    assert legacy.record.receipts == () and legacy.record.decision_id is None
+    book = DecisionBook(queue, settings)
+    receipt = book.issue(
+        permission="release",
+        decision="release",
+        decided_by="reviewer",
+        role="reviewer",
+        requester="alice",
+        decided_at=NOW,
+        scope=DecisionScope(thread_id="thread", render_sha256=SPEC),
+        note="Review from C:/private/notes.txt with token=private-value",
+    )
+    assert receipt.note and "private" not in receipt.note
+    book.record(receipt)
+    assert book.check(receipt.decision_id, "release", SPEC, "reviewer", NOW)[0]
+    assert not book.check(receipt.decision_id, "release", OTHER, "reviewer", NOW)[0]
+    body = receipt.model_dump(mode="json")
+    changes = {
+        "decision_id": "dec_" + "1" * 24,
+        "digest": OTHER,
+        "signature": OTHER,
+        "permission": "basis",
+        "decision": "return_for_rework",
+        "decided_by": "different",
+        "role": "admin",
+        "requester": "different",
+        "independent": False,
+        "designated": True,
+        "decided_at": (NOW - timedelta(minutes=1)).isoformat(),
+        "expires_at": NOW.isoformat(),
+        "scope": body["scope"] | {"thread_id": "another"},
+        "subject_sha256": OTHER,
+        "linked": [receipt.decision_id],
+        "note": "Changed",
+    }
+    assert changes.keys() == body.keys()
+    for field, value in changes.items():
+        with sqlite3.connect(settings.jobs_db) as db:
+            db.execute(
+                "UPDATE decisions SET receipt_json = ? WHERE decision_id = ?",
+                (json.dumps(body | {field: value}), receipt.decision_id),
+            )
+        assert not book.check(receipt.decision_id, "release", SPEC, "reviewer", NOW)[0], field
+
+
+def test_a_changed_revocation_does_not_restore_the_approval(tmp_path: Path) -> None:
+    settings = Settings.from_env(home=tmp_path)
+    book = DecisionBook(JobQueue(settings.jobs_db), settings)
+    receipt = book.issue(
+        permission="release",
+        decision="release",
+        decided_by="reviewer",
+        role="reviewer",
+        requester="alice",
+        decided_at=NOW,
+        scope=DecisionScope(thread_id="thread", render_sha256=SPEC),
+    )
+    book.record(receipt)
+    withdrawn = book.revoke(receipt.decision_id, "reviewer", None)
+    assert withdrawn is not None
+    for change in ("revokes = NULL", "revokes = 'dec_other'", "receipt_json = '{}'"):
+        with sqlite3.connect(settings.jobs_db) as db:
+            db.execute(
+                f"UPDATE decisions SET {change} WHERE decision_id = ?", (withdrawn.decision_id,)
+            )
+        assert not book.check(receipt.decision_id, "release", SPEC, "reviewer", NOW)[0], change
+        view = book.view(receipt.decision_id)
+        assert view is not None and view.receipt == receipt and view.problem, change
+
+
+def test_withdrawn_decisions_are_named_for_the_runs_they_cover(tmp_path: Path) -> None:
+    settings = Settings.from_env(home=tmp_path)
+    book = DecisionBook(JobQueue(settings.jobs_db), settings)
+    run_id = "run_0123456789abcdef"
+
+    def issue(permission: Literal["compute", "release"]) -> str:
+        compute = permission == "compute"
+        receipt = book.issue(
+            permission=permission,
+            decision="approve" if compute else "release",
+            decided_by="reviewer",
+            role="reviewer",
+            requester="alice",
+            decided_at=NOW,
+            scope=DecisionScope(
+                submit_tool="submit_run", request_sha256=OTHER, spec_sha256=SPEC, run_ids=(run_id,)
+            )
+            if compute
+            else DecisionScope(thread_id="thread", render_sha256=OTHER, run_ids=(run_id,)),
+        )
+        book.record(receipt)
+        return receipt.decision_id
+
+    compute, release = issue("compute"), issue("release")
+    assert book.withdrawn(run_id) == ()
+    # Withdrawing the release of one answer says nothing about the run it cites.
+    assert book.revoke(release, "reviewer", None) and book.withdrawn(run_id) == ()
+    withdrawn = book.revoke(compute, "reviewer", None)
+    assert withdrawn is not None and book.withdrawn(run_id) == (compute,)
+    with sqlite3.connect(settings.jobs_db) as db:
+        db.execute(
+            "UPDATE decisions SET receipt_json = '{}' WHERE decision_id = ?",
+            (withdrawn.decision_id,),
+        )
+    assert book.withdrawn(run_id) == (withdrawn.decision_id,)
+
+
+def test_a_decision_used_by_one_job_does_not_release_another(tmp_path: Path) -> None:
+    settings = Settings.from_env(home=tmp_path)
+    queue = JobQueue(settings.jobs_db)
+    book = DecisionBook(queue, settings)
+    first, _ = submit(queue, state="awaiting_approval")
+    second, _ = submit(queue, OTHER, state="awaiting_approval")
+    book.use(first.job_id, "dec_" + "1" * 24, NOW)
+    with sqlite3.connect(settings.jobs_db) as db:
+        db.execute("UPDATE decision_uses SET job_id = ?", (second.job_id,))
+    assert book.used(first.job_id) == () and book.used(second.job_id) == ()
+
+
+@pytest.mark.parametrize(
+    ("decided", "used", "expires", "refusal"),
+    [
+        (0, 0, 60, None),
+        (2, 2, 60, None),  # the worker's clock is behind the service's
+        (0, -2, 60, None),  # the service that queued the job is behind the one that decided
+        (-3600, 3600, 7200, "the queued decision is missing or invalid"),
+        (-7200, -3600, 7200, "the queued decision is missing or invalid"),
+        (3600, 0, 7200, "decision had not been made at the time of use"),
+        (-10, 0, -1, "decision expired"),
+        (-10, 0, 0, "decision expired"),
+    ],
+)
+def test_dispatch_allows_a_small_clock_difference_and_no_late_use(
+    tmp_path: Path, decided: int, used: int, expires: int, refusal: str | None
+) -> None:
+    settings = Settings.from_env(home=tmp_path)
+    queue = JobQueue(settings.jobs_db)
+    book = DecisionBook(queue, settings)
+    job, _ = submit(queue)
+    job = replace(
+        job, estimate=job.estimate.model_copy(update={"requires_approval_by": "reviewer"})
+    )
+    run_id = "run_0123456789abcdef"
+    now = datetime.now(UTC)
+    receipt = book.issue(
+        permission="compute",
+        decision="approve",
+        decided_by="ruth",
+        role="reviewer",
+        requester="alice",
+        decided_at=now + timedelta(seconds=decided),
+        expires_at=now + timedelta(seconds=expires),
+        scope=DecisionScope(
+            submit_tool="submit_run", request_sha256=OTHER, spec_sha256=SPEC, run_ids=(run_id,)
+        ),
+    )
+    book.record(receipt)
+    book.use(job.job_id, receipt.decision_id, now + timedelta(seconds=used))
+    assert book.dispatch_refusal(job, run_id) == refusal
 
 
 def test_resubmission_is_idempotent_until_a_terminal_failure(queues: Factory) -> None:

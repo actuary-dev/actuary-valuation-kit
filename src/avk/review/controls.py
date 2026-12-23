@@ -10,7 +10,7 @@ from typing import Any
 import polars as pl
 
 from avk.review.figures import dictionary, table_total
-from avk.review.finished import OPENING, PATH, POLICY, STEP, FinishedRun, Input
+from avk.review.finished import PATH, POLICY, STEP, FinishedRun, Input
 from avk.runs.operator.kinds import summable
 from avk.runtime.errors import InputError
 
@@ -64,13 +64,7 @@ def same(name: str, expected: str | None, found: str | None, note: str) -> Contr
 
 def _read(item: Input) -> pl.LazyFrame | None:
     """The policy file, only while it is still the one the run read."""
-    if item.state != "same":
-        return None
-    if item.path.suffix.lower() == ".parquet":
-        return pl.scan_parquet(item.path, glob=False)
-    if item.path.suffix.lower() == ".csv":
-        return pl.scan_csv(item.path, infer_schema=False, glob=False)
-    return None
+    return item.scan() if item.state == "same" else None
 
 
 def _policy_file(run: FinishedRun, product: str) -> Input | None:
@@ -97,17 +91,16 @@ def run_controls(run: FinishedRun) -> list[ControlTotal]:
         if PATH in table.columns or POLICY not in table.columns:
             continue
         label = f"{table.product} {table.case}"
-        start = table.case == OPENING
-        valued = None if start else run.policies.get(table.product or "")
+        valued = run.valued(str(table.product), str(table.case))
         found.append(
             compared(
                 f"{label}: policies written",
                 valued,
                 table.rows,
                 exact=True,
-                note="The run counts the policies at the end of the period only."
-                if start
-                else "Policies the run counted against rows of the policy-level table.",
+                note="Policies the run counted against rows of the policy-level table."
+                if valued is not None
+                else "The run counts the policies at the end of the period only.",
             )
         )
         book, info = books.get((table.product, table.case)), run.products.get(table.product or "")

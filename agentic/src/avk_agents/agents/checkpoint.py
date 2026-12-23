@@ -32,6 +32,7 @@ if TYPE_CHECKING:
 STATE_MODULES = (
     "avk_agents.schemas.provenance",
     "avk_agents.schemas.plan",
+    "avk_agents.schemas.decisions",
     "avk_agents.schemas.engine",
     "avk_agents.schemas.docs",
     "avk_agents.schemas.tools",

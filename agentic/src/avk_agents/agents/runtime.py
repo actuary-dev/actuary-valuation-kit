@@ -28,11 +28,13 @@ from avk_agents.governance.audit import AuditScope, Critic, Verifier
 from avk_agents.governance.audit import audit as governance_audit
 from avk_agents.governance.ledger import EvidenceLedger
 from avk_agents.governance.render import render as governance_render
+from avk_agents.schemas.decisions import DecisionReceipt, Permission
 from avk_agents.schemas.docs import Passage
 from avk_agents.schemas.engine import CapabilityMatrix
 from avk_agents.schemas.plan import AnswerRecord, AuditReport, Draft, Finding
 from avk_agents.schemas.provenance import EvidenceItem
 from avk_agents.schemas.service import ThreadEvent
+from avk_agents.schemas.tools import Role
 from avk_agents.semantic.registry import SemanticLayer
 from avk_agents.semantic.registry import capabilities as default_capabilities
 from avk_agents.semantic.registry import load as load_semantic
@@ -66,6 +68,21 @@ class Auditor(Protocol):
         *,
         critic: Critic | None = None,
     ) -> Awaitable[AuditReport]: ...
+
+
+class Decisions(Protocol):
+    """The signed release decisions (`jobs.decisions.DecisionBook`), kept by the service."""
+
+    def get(self, decision_id: str) -> DecisionReceipt | None: ...
+
+    def check(
+        self,
+        decision_id: str,
+        permission: Permission,
+        subject_sha256: str,
+        required_role: Role,
+        at: datetime,
+    ) -> tuple[bool, str]: ...
 
 
 Renderer = Callable[..., Any]  # governance.render.render(draft, evidence, passages, **kw)
@@ -196,6 +213,7 @@ class AgentRuntime:
     auditor: Auditor = governance_audit
     renderer: Renderer = governance_render
     recorder: Recorder = build_answer_record
+    decisions: Decisions | None = None  # set by the service: a release then needs its receipt
     semantic: SemanticLayer = field(default_factory=load_semantic)
     capabilities: CapabilityMatrix = field(default_factory=default_capabilities)
     budget: Budget = field(default_factory=Budget)

@@ -1,6 +1,7 @@
 """Results, differences and the policy movement, on runs written by hand."""
 
 import math
+import shutil
 from collections.abc import Callable
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from avk.review.figures import differences, movements, results
 from avk.review.findings import open_decisions, ordered, pair_findings, run_findings
 from avk.review.finished import FinishedRun
 from avk.review.report import number
+from avk.runs.pairing import pair_checks
 from avk.runtime.errors import InputError
 
 STEP = "Projection_Step"
@@ -64,6 +66,50 @@ def test_paths_are_weighted_only_with_matching_probabilities(
     }.items():
         figures = results(FinishedRun(written_run(name, table, scenario_sets=sets)))
         assert all(f.value is None and f.reason for f in figures), name
+    # What is left of two paths is not one path.
+    half = {name: column[:2] for name, column in table.items()}
+    figures = results(FinishedRun(written_run("half", half, scenario_sets=PATHS)))
+    assert all(f.value is None and "exactly the recorded" in f.reason for f in figures)
+    alone = {"TERM": {"ids": ["p1"], "weights": [1.0], "measure": "real world"}}
+    figures = results(FinishedRun(written_run("one", half, scenario_sets=alone)))
+    figure = next(f for f in figures if f.measure == "MCEV_bel_BE")
+    assert (figure.value, figure.statistic) == (100.0, "one path")
+
+
+def test_amounts_in_two_currencies_are_never_subtracted(written_run: Callable[..., Path]) -> None:
+    book = {STEP: [1], "MCEV_bel_BE": [120.0], "lives_boy_BE": [3.0]}
+    policies = {"Policy_Number": ["P1", "P2"], "MCEV_bel_BE": [60.0, 60.0]}
+    a, b, c = (
+        FinishedRun(written_run(name, book, policies, currency=currency))
+        for name, currency in (("a", "USD"), ("b", "EUR"), ("c", None))
+    )
+    found = {d.measure: d for d in differences(results(a), results(b))}
+    assert (found["MCEV_bel_BE"].status, found["MCEV_bel_BE"].change) == (
+        "different currency",
+        None,
+    )
+    assert (found["lives_boy_BE"].status, found["lives_boy_BE"].change) == ("ok", 0.0)
+    counts, moves = movements(a, b)
+    assert (counts[0].continuing, moves) == (2, [])
+    blocked = pair_findings(pair_checks(a.record, b.record), found.values(), currency=True)
+    assert {f.rule: f.severity for f in blocked}["pair: currency"] == "blocker"
+    # One side without a currency is subtracted, with a point to confirm it.
+    found = {d.measure: d for d in differences(results(c), results(b))}
+    assert (found["MCEV_bel_BE"].status, found["MCEV_bel_BE"].units) == ("ok", "EUR")
+    assert movements(c, b)[1][0].units == "EUR"
+
+
+def test_a_case_without_its_tables_is_a_blocker(written_run: Callable[..., Path]) -> None:
+    book = {STEP: [1], "MCEV_bel_BE": [120.0]}
+    folder = written_run("run", book, cases=["Base", "Shock"])
+    (found,) = [f for f in run_findings(FinishedRun(folder), []) if f.rule == "output missing"]
+    assert found.severity == "blocker" and "TERM Shock (aggregate)" in found.message
+    shutil.copyfile(
+        folder / "TERM_Base_aggregate_output.csv", folder / "TERM_Shock_aggregate_output.csv"
+    )
+    (folder / "cases_impact.csv").write_text("Product,Case\nTERM,Base\nTERM,Shock\n")
+    rules = {f.rule for f in run_findings(FinishedRun(folder), [])}
+    assert "output missing" not in rules
 
 
 def test_differences_name_what_cannot_be_subtracted(written_run: Callable[..., Path]) -> None:

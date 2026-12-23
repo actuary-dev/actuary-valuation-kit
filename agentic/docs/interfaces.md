@@ -231,9 +231,10 @@ reviewer).
 | Server | Tools | Needs |
 |---|---|---|
 | data | `list_runs`, `describe_run`, `list_measures`, `get_measure`, `compare_runs`, `get_rollforward`, `check_identity`, `attribute_movement`, `list_assumption_sets`, `diff_assumptions`, `get_assumption_table`, `run_analytic`, `get_evidence`, `query_sql` | `avk:read` with any role |
-| engine | `describe_capabilities`, `validate_run_spec`, `list_templates`, `list_jobs`, `get_cashflow_vectors`, `estimate_cost`, `get_job`, `wait_job`, `get_run`, `get_aoc_result`, `get_ladder_result`, `run_sandboxed_script` | `avk:read` with any role |
+| engine | `describe_capabilities`, `validate_run_spec`, `list_templates`, `list_jobs`, `get_cashflow_vectors`, `estimate_cost`, `get_job`, `wait_job`, `get_run`, `get_aoc_result`, `get_ladder_result`, `get_decision`, `get_run_standing`, `run_sandboxed_script` | `avk:read` with any role |
 | engine | `submit_run`, `submit_shock_ladder`, `submit_aoc`, `submit_cohort_rerun`, `cancel_job` | `avk:compute` with requester, reviewer, admin |
 | engine | `issue_approval` | `avk:approve` with reviewer, admin; or `avk:compute` with requester (own requests that need only requester approval) |
+| engine | `revoke_decision` | `avk:approve` with reviewer, admin |
 | docs | `search_methodology`, `get_run_settings_explained`, `get_governance_record`, `get_section`, `get_passage`, `explain_formula`, `get_output_column`, `get_regulatory_reference` | `avk:read` with any role |
 <!-- scope-table:end -->
 
@@ -343,6 +344,51 @@ request resolves to a different computation before it is used (another engine bu
 job waits for approval with a fresh estimate, and the graph sees `awaiting_approval` again. The
 server's principal approves: a requester approves only their own `standard` jobs; `heavy` jobs
 and parameter overrides need a reviewer principal calling `issue_approval`.
+
+### 5.2.1 Decision receipts
+
+Every decision leaves a `schemas.decisions.DecisionReceipt`: who decided, who asked, the role, the
+time, the expiry, the exact subject, a digest and a signature made with the workspace key. There
+are three permissions, and none implies another:
+
+| Permission | Subject | Who grants it |
+|---|---|---|
+| `compute` | the resolved job spec | whoever may approve that compute class |
+| `basis` | the same job spec, linked to the compute decision | a reviewer or an admin |
+| `release` | one audited render of one thread (`AuditReport.render_sha256`) | a reviewer or an admin |
+
+`jobs.decisions.DecisionBook` stores receipts in the queue's database and only appends. A
+revocation is a new receipt linked to the one it withdraws. `DecisionBook.check` refuses a
+receipt that is missing, changed, expired, revoked, made without the required role or made about
+something else. It also refuses when another receipt about the same subject was changed. The
+clocks of the service and the workers may differ by up to 60 seconds. Expiry gets no such allowance.
+
+- `issue_approval` grants `compute`. It also grants `basis` when the request changes parameters,
+  or when a reviewer passes `designate_official=True` for an unmodified template. Only the second
+  makes the run official, and its receipt says so with `designated: true`. The returned
+  `ApprovalRecord` carries the receipts. A rejection is recorded too and issues no token.
+- The worker checks the decisions a job was queued under again before each run. It cancels the job
+  if one was revoked or changed, and starts no engine process.
+- Each derived artefact keeps the receipts that cover it in `decisions/<decision_id>.json`.
+  `ArtefactRef.basis_approved` states what was decided when the artefact was approved. A later
+  revocation is only in the decision book.
+- `get_run_standing(run_ids)` returns a `RunStanding` per run: `official` (a reviewer
+  designated it and the decision still holds), `research` (an agent job made it) or `unrecorded` (stored before receipts
+  existed, or ingested without a job), with the ids of the decisions about it that were withdrawn.
+  `list_templates` gives a `source_run_id` only for official and unrecorded runs. The graph never
+  picks a research run by itself. A person may select one, and the answer then says so.
+- `get_decision(decision_id)` returns a `DecisionView`: the receipt, its revocations and why it no
+  longer holds, if it does not. `revoke_decision(decision_id, note)` needs a reviewer or an admin.
+- The service signs the `release` receipt when a person decides a `release_answer` card and passes
+  its id to the graph. Before the renderer records the answer, it checks that the receipt covers
+  this thread and this audited render, and that no decision about a cited run was withdrawn since
+  the review. If either check fails, the thread ends without an answer and states the reason.
+- `AnswerRecord.approvals` carry the receipts. `extra["run_standing"]` maps each cited run to its
+  standing; a run the engine cannot vouch for is left out. An answer tagged `external` or
+  `regulatory` names the cited runs that are not official, on the card and as a caveat.
+
+Records, artefacts and databases from before receipts still load. They have no receipts, and their
+runs are `unrecorded`.
 
 ### 5.3 Interrupt kinds
 
@@ -543,6 +589,8 @@ FastAPI app `service.app:create_app(settings, *, transport, worker, static, tool
 | `POST /api/threads/{id}/resume` | `ResumeRequest` | `ThreadSummary` |
 | `GET /api/interrupts` | | `list[PendingInterrupt]` (approvals inbox) |
 | `GET /api/answers`, `GET /api/answers/{answer_id}` | | `AnswerRecord`s |
+| `GET /api/decisions/{decision_id}` | | `DecisionView` (a release, or an engine decision through `get_decision`) |
+| `POST /api/decisions/{decision_id}/revoke` | `RevokeRequest` | the revocation's `DecisionReceipt` (reviewer or admin) |
 | `GET /api/evidence/{evidence_id}` | optional `thread_id` | `{item: EvidenceItem, appendix: EvidenceAppendixRow}` |
 | `GET /api/runs`, `GET /api/runs/{run_id}` | `list_runs` filters | `RunRef \| SavedRunRef` list, `RunDescription` |
 | `GET /api/runs/{run_id}/measures/{measure}` | `group_by`, `case` | `list[EvidenceItem]` |
@@ -894,7 +942,8 @@ psycopg is imported lazily, only when the URL is set (the `postgres` extra).
   state machine. It overrides the connection, `_BEGIN` (`BEGIN`), `_lock_spec` (an advisory lock
   on the spec hash in `create`) and `_CLAIM_LOCK` (`FOR UPDATE SKIP LOCKED` in `claim_next`).
   The tables are `jobs.queue.SCHEMA` with `REAL` as `DOUBLE PRECISION`. The role may `SELECT`,
-  `INSERT` and `UPDATE` them; `approval_records` is `SELECT` and `INSERT` only. An engine
+  `INSERT` and `UPDATE` them; `approval_records` and the three decision tables are `SELECT` and
+  `INSERT` only. An engine
   worker's child process gets the worker's URL (`jobs.worker.child_environment`).
 - **Operations.** `avk-agents db init [--grant LOGIN]` (`storage.bootstrap.init_database`, plus
   the checkpointer's `setup()`) and `avk-agents db copy --from-home DIR`
@@ -928,7 +977,7 @@ bucket attached when the URL is set. The three MCP services and the service's wo
 |---|---|---|
 | `runstore/runs/<run_id>/original/…`, `tables/…`, `files.json`, `lineage.json` | a stored run | `run_ref.json`, written last |
 | `runstore/artefacts/<sha256>/<name>` | inputs captured at ingest (`RunStore.capture`) | the key itself (content-addressed) |
-| `artefacts/<artefact_id>/<file>`, `approval.json` | derived artefacts (G-5) | `artefact.json`, after the content |
+| `artefacts/<artefact_id>/<file>`, `approval.json`, `decisions/<decision_id>.json` | derived artefacts (G-5) | `artefact.json`, after the content |
 | `run-specs/<run_id>/run.json` | the run file a job executes | the key itself |
 
 - **Write once.** Every put is create-only (`If-None-Match: *`) and carries a SHA-256

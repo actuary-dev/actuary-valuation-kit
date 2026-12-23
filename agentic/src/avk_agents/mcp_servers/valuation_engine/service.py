@@ -42,8 +42,10 @@ from avk_agents.analytics.evidence import derive
 from avk_agents.analytics.parity_bridge import reproduces
 from avk_agents.catalog.duckdb_catalog import CatalogError
 from avk_agents.catalog.engine_build import EngineBuild
+from avk_agents.catalog.object_store import is_run_id
 from avk_agents.catalog.run_specs import RunSpecError
 from avk_agents.catalog.run_store import RunStoreError
+from avk_agents.catalog.standing import run_standing
 from avk_agents.catalog.stores import (
     open_artefact_store,
     open_catalog,
@@ -54,6 +56,7 @@ from avk_agents.catalog.templates import TemplateRegistry
 from avk_agents.config import Settings
 from avk_agents.governance.pseudonymise import pseudonymise
 from avk_agents.jobs import approvals, warmup
+from avk_agents.jobs.decisions import DecisionBook, basis_changed
 from avk_agents.jobs.engine_identity import current_engine_build
 from avk_agents.jobs.estimator import Estimator, Observation
 from avk_agents.jobs.limits import (
@@ -63,6 +66,12 @@ from avk_agents.jobs.limits import (
     job_violations,
 )
 from avk_agents.jobs.queue import TERMINAL, JobQueue, JobRow, NewRun, StoredApproval, open_queue
+from avk_agents.schemas.decisions import (
+    DecisionReceipt,
+    DecisionScope,
+    DecisionView,
+    RunStanding,
+)
 from avk_agents.schemas.engine import (
     AocMeasureResult,
     AocRequest,
@@ -193,6 +202,7 @@ class ValuationEngineService:
         self.capability_matrix: CapabilityMatrix = capability_matrix.load()
         self.builder = SpecBuilder(self.templates, self.artefacts, self.capability_matrix)
         self.queue = queue or open_queue(settings)
+        self.decisions = DecisionBook(self.queue, settings)
         self.evidence = EvidenceCache(settings.home / "engine-evidence.sqlite")
         self.specs = settings.home / "run-specs"
         self.spec_store = open_spec_store(settings)  # WP22: run files stored with the runs
@@ -228,9 +238,7 @@ class ValuationEngineService:
         return self.capability_matrix
 
     def list_templates(self, product: str | None = None) -> list[TemplateRef]:
-        """Registered official run templates; `source_run_id` names the template's official
-        run when it has been executed and stored. A counterfactual variant (plan 9.3, row 8)
-        never has an official run: its unshocked run is a counterfactual, not an official one."""
+        """Name stored official and legacy template runs as sources."""
         refs = []
         for record in self.templates.records(product):
             entitled = (self.principal.may_see(p) for p in record.products)
@@ -249,7 +257,11 @@ class ValuationEngineService:
                     not self.enforce_run_entitlements or self.principal.legal_entities is None
                 ):
                     run_id = resolution.run.run_id(self.engine.wheel_sha256)
-                    source = run_id if self.store.exists(run_id) else None
+                    if (
+                        self.store.exists(run_id)
+                        and run_standing(self.store, self.decisions, run_id) != "research"
+                    ):
+                        source = run_id
             refs.append(record.ref(source))
         return refs
 
@@ -423,7 +435,7 @@ class ValuationEngineService:
             shapes,
             role,
             cold_products=cold,
-            needs_reviewer=any(p.run.needs_reviewer for p in pending),
+            needs_reviewer=bool(pending) and any(p.run.needs_reviewer for p in plan.runs),
         )
         spec_sha = sha256_hex(
             canonical_json(
@@ -474,13 +486,10 @@ class ValuationEngineService:
         self.queue.record_request(
             request_sha256, tool, assessment.spec_sha256, self.principal.user_id
         )
+        required = assessment.estimate.requires_approval_by
         existing = self.queue.latest_for_spec(assessment.spec_sha256)
         if existing is not None and existing.state not in ("failed", "cancelled", "timed_out"):
-            if existing.state == "awaiting_approval":
-                ok, _ = self._token_ok(token, assessment)
-                if ok and self.queue.release(existing.job_id):
-                    self._approve_artefacts(plan, token)
-                    existing = self.queue.get(existing.job_id) or existing
+            existing = self._release(existing, token, tool, request_sha256)
             return self._ticket(existing, run_ids, deduplicated=True, request=request_sha256)
         everything_stored = all(self.store.exists(r) for r in run_ids)
         if not everything_stored and self.queue.active_count(self.principal.user_id) >= (
@@ -493,8 +502,11 @@ class ValuationEngineService:
                 f"{role.max_active_jobs_per_user} queued or running jobs",
                 retryable=True,
             )
-        ok, reason = self._token_ok(token, assessment)
-        state = "completed" if everything_stored else ("queued" if ok else "awaiting_approval")
+        state = (
+            "completed"
+            if everything_stored
+            else ("queued" if required == "none" else "awaiting_approval")
+        )
         positions = {id(p): i for i, p in enumerate(plan.runs)}
         new_runs = []
         for planned, made in zip(plan.runs, assessment.materialised, strict=True):
@@ -529,9 +541,7 @@ class ValuationEngineService:
             )
         notes = list(plan.notes)
         if state == "awaiting_approval":
-            notes.append(
-                f"approval required by {assessment.estimate.requires_approval_by}: {reason}"
-            )
+            notes.append(f"approval required by {required}")
         job, created = self.queue.create(
             kind=plan.kind,
             spec_sha256=assessment.spec_sha256,
@@ -551,38 +561,93 @@ class ValuationEngineService:
                 )
             self.queue.set_state(job.job_id, "completed", stage="deduplicated")
             job = self.queue.get(job.job_id) or job
-        if created and state == "queued" and assessment.estimate.requires_approval_by != "none":
-            self._approve_artefacts(plan, token)
+        job = self._release(job, token, tool, request_sha256)
         return self._ticket(
             job, run_ids, deduplicated=not created or state == "completed", request=request_sha256
         )
 
-    def _token_ok(self, token: str | None, assessment: Assessment) -> tuple[bool, str]:
-        valid, reason = approvals.verify(
+    def _release(self, job: JobRow, token: str | None, tool: str, request_sha256: str) -> JobRow:
+        if job.state != "awaiting_approval":
+            return job
+        at = datetime.now(UTC)
+        required = job.estimate.requires_approval_by
+        receipts, reason = self._token_receipts(job, token, tool, request_sha256, at)
+        if receipts or (required == "none" and not basis_changed(job.request)):
+            self.queue.release(
+                job.job_id,
+                uses=[self.decisions.queue_use(job.job_id, r.decision_id, at) for r in receipts],
+            )
+            return self.queue.get(job.job_id) or job
+        if token:
+            logging.getLogger(__name__).warning(
+                "Compute approval refused for spec %s: %s", job.spec_sha256, reason
+            )
+        return job
+
+    def _token_receipts(
+        self, job: JobRow, token: str | None, tool: str, request_sha256: str, at: datetime
+    ) -> tuple[tuple[DecisionReceipt, ...], str]:
+        required = job.estimate.requires_approval_by
+        changed = basis_changed(job.request)
+        role: Literal["reviewer", "requester"] = (
+            "reviewer" if changed or required == "reviewer" else "requester"
+        )
+        claims, reason = approvals.verified_claims(
             self.settings,
             token,
-            spec_sha256=assessment.spec_sha256,
+            spec_sha256=job.spec_sha256,
             user_id=self.principal.user_id,
-            required=assessment.estimate.requires_approval_by,
+            required=role,
+            now=at,
         )
-        if token and not valid:
-            logging.getLogger(__name__).warning(
-                "Compute approval refused for spec %s: %s", assessment.spec_sha256, reason
-            )
-        return valid, reason
+        if claims is None:
+            return (), reason
+        if claims.decision_id is None:
+            return (), "approval token has no decision receipt"
+        ok, reason = self.decisions.check(claims.decision_id, "compute", job.spec_sha256, role, at)
+        if not ok:
+            return (), reason
+        compute = self.decisions.get(claims.decision_id)
+        if (
+            compute is None
+            or compute.requester != claims.user_id
+            or compute.role != claims.role
+            or compute.expires_at != claims.expiry
+            or compute.scope != self._decision_scope(job, tool, request_sha256)
+        ):
+            return (), "compute decision does not match the submitted request"
+        if not changed:
+            return (compute,), "approved"
+        basis = next(
+            (
+                receipt
+                for receipt in self.decisions.for_subject(job.spec_sha256)
+                if receipt.permission == "basis"
+                and receipt.decision == "approve"
+                and receipt.linked == (compute.decision_id,)
+                and receipt.scope == compute.scope
+                and self.decisions.check(
+                    receipt.decision_id, "basis", job.spec_sha256, "reviewer", at
+                )[0]
+            ),
+            None,
+        )
+        if basis is None:
+            return (), "a valid basis decision is required"
+        return (compute, basis), "approved"
 
-    def _approve_artefacts(self, plan: Plan, token: str | None) -> None:
-        """G-5: the approved job approves the digests of the artefacts it reads."""
-        approver = self.principal.user_id
-        if token:
-            try:
-                head = token.split(".", 1)[0]
-                payload = json.loads(approvals._unb64(head))
-                approver = f"{payload['role']} approval for {payload['user']}"
-            except (ValueError, KeyError):
-                pass
-        for artefact_id in sorted({a for p in plan.runs for a in p.run.artefacts}):
-            self.artefacts.approve(artefact_id, by=approver, role=self.principal.role)
+    def _decision_scope(self, job: JobRow, tool: str, request_sha256: str) -> DecisionScope:
+        rows = self.queue.runs(job.job_id)
+        artefacts = sorted({a for row in rows for a in row.spec.get("artefacts", ())})
+        return DecisionScope(
+            submit_tool=tool,
+            request_sha256=request_sha256,
+            spec_sha256=job.spec_sha256,
+            run_ids=tuple(dict.fromkeys(row.run_id for row in rows)),
+            products=tuple(sorted({row.spec["product"] for row in rows})),
+            template_ids=tuple(sorted({row.spec["template_id"] for row in rows})),
+            artefacts={a: self.artefacts.get(a).sha256 for a in artefacts},
+        )
 
     def _ticket(
         self, job: JobRow, run_ids: list[str], *, deduplicated: bool, request: str
@@ -607,6 +672,7 @@ class ValuationEngineService:
         decision: Literal["approve", "reject"],
         note: str | None = None,
         requester: str | None = None,
+        designate_official: bool = False,
     ) -> ApprovalRecord | ToolError:
         """Approve or reject a submitted request. `spec_sha256` is the request digest of
         interfaces.md 5.2 (`JobTicket.spec_sha256`) or a job spec hash. An approval returns an
@@ -632,14 +698,66 @@ class ValuationEngineService:
             return self._error(
                 "issue_approval", "not_entitled", "a requester approves only their own jobs"
             )
-        if required != "none" and not approvals.may_approve(self.principal.role, required):
+        changed = basis_changed(job.request)
+        if changed or designate_official:
+            required = "reviewer"
+        if decision == "approve" and not approvals.may_approve(self.principal.role, required):
             return self._error(
                 "issue_approval",
                 "not_entitled",
                 f"this job needs approval by a {required}; the caller is a {self.principal.role}",
             )
+        request = self.queue.request_for_spec(
+            job.spec_sha256, for_user, spec_sha256 if resolved is not None else None
+        )
+        if request is None:
+            return self._error(
+                "issue_approval", "not_found", "the requester did not submit this job"
+            )
+        if designate_official:
+            if self.principal.role not in ("reviewer", "admin"):
+                return self._error("issue_approval", "not_entitled", "designation needs a reviewer")
+            if decision != "approve" or not self._can_designate(job):
+                return self._error(
+                    "issue_approval",
+                    "invalid_argument",
+                    "designation needs an unmodified template valuation",
+                )
+        scope = self._decision_scope(job, *request)
         now = datetime.now(UTC)
         expires = approvals.expiry(self.settings, now) if decision == "approve" else None
+        compute = self.decisions.issue(
+            permission="compute",
+            decision=decision,
+            decided_by=caller,
+            role=self.principal.role,
+            requester=for_user,
+            decided_at=now,
+            expires_at=expires,
+            scope=scope,
+            note=note,
+        )
+        receipts: tuple[DecisionReceipt, ...] = (compute,)
+        if decision == "approve" and (changed or designate_official):
+            receipts += (
+                self.decisions.issue(
+                    permission="basis",
+                    decision="approve",
+                    decided_by=caller,
+                    role=self.principal.role,
+                    requester=for_user,
+                    decided_at=now,
+                    scope=scope,
+                    linked=(compute.decision_id,),
+                    note=note,
+                    designated=designate_official,
+                ),
+            )
+        for receipt in receipts:
+            self.decisions.record(receipt)
+            if receipt.decision == "approve":
+                for artefact_id in receipt.scope.artefacts:
+                    self.artefacts.record_decision(artefact_id, receipt)
         token = (
             approvals.sign(
                 self.settings,
@@ -647,19 +765,24 @@ class ValuationEngineService:
                 user_id=for_user,
                 role=self.principal.role,
                 expires_at=expires,
+                decision_id=compute.decision_id,
             )
             if expires is not None
             else None
         )
         record = ApprovalRecord(
-            interrupt="approve_override" if _overrides(job.request) else "approve_compute",
+            interrupt="approve_override" if changed else "approve_compute",
             decision=decision,
             decided_by=caller,
             role=self.principal.role,
             decided_at=now,
             spec_sha256=spec_sha256,
             approval_token=token,
-            note=note or None,
+            note=compute.note,
+            decision_id=compute.decision_id,
+            requester=for_user,
+            expires_at=expires,
+            receipts=receipts,
         )
         self.queue.record_approval(
             StoredApproval(
@@ -672,10 +795,43 @@ class ValuationEngineService:
             )
         )
         if decision == "reject" and job.state == "awaiting_approval":
-            self.queue.set_state(
-                job.job_id, "cancelled", stage="rejected", error=f"rejected by {caller}"
-            )
+            self.queue.reject(job.job_id, f"rejected by {caller}")
         return record
+
+    def _can_designate(self, job: JobRow) -> bool:
+        if job.kind != "run":
+            return False
+        spec = RunSpec.model_validate(job.request)
+        return (
+            spec
+            == RunSpec(template_id=spec.template_id, product=spec.product, run_type="Valuation")
+            and self.templates.get(spec.template_id).counterfactual_of is None
+        )
+
+    def get_decision(self, decision_id: str) -> DecisionView | ToolError:
+        """Return a verified engine decision visible under the job's entitlements, with its
+        revocations."""
+        view = self.decisions.view(decision_id)
+        if view is not None and view.receipt.permission != "release":
+            job = self.queue.latest_for_spec(view.receipt.subject_sha256)
+            if job is not None and self._visible(job):
+                return view
+        return self._error("get_decision", "not_found", "unknown decision")
+
+    def revoke_decision(
+        self, decision_id: str, note: str | None = None
+    ) -> DecisionReceipt | ToolError:
+        """A reviewer may append a revocation of a visible engine decision."""
+        if isinstance(self.get_decision(decision_id), ToolError):
+            return self._error("revoke_decision", "not_found", "unknown decision")
+        if self.principal.role not in ("reviewer", "admin"):
+            return self._error("revoke_decision", "not_entitled", "revocation needs a reviewer")
+        revoked = self.decisions.revoke(
+            decision_id, self.principal.user_id, note, role=self.principal.role
+        )
+        if revoked is None:
+            return self._error("revoke_decision", "invalid_argument", "decision cannot be revoked")
+        return revoked
 
     # Jobs --------------------------------------------------------------------------------------
 
@@ -784,6 +940,26 @@ class ValuationEngineService:
         if self.enforce_run_entitlements and self.principal.legal_entities is not None:
             return self._error("get_run", "not_entitled", f"not entitled to {run_id}")
         return ref
+
+    def get_run_standing(self, run_ids: list[str]) -> dict[str, RunStanding]:
+        """Return the standing of the stored runs within the caller's entitlements, with the
+        decisions about each run that were withdrawn."""
+        result: dict[str, RunStanding] = {}
+        if self.enforce_run_entitlements and self.principal.legal_entities is not None:
+            return result
+        for run_id in dict.fromkeys(run_ids):
+            if not is_run_id(run_id):
+                continue
+            try:
+                ref = self.store.ref(run_id)
+            except RunStoreError:
+                continue
+            if all(self.principal.may_see(p) for p in ref.products):
+                result[run_id] = RunStanding(
+                    standing=run_standing(self.store, self.decisions, run_id),
+                    withdrawn=self.decisions.withdrawn(run_id),
+                )
+        return result
 
     def get_cashflow_vectors(
         self,
@@ -1222,12 +1398,6 @@ class ValuationEngineService:
             for _, spec, seconds in self.queue.completed_observations()
         ]
         self.estimator.refit(observations)
-
-
-def _overrides(request: dict[str, Any]) -> bool:
-    """Whether a job's request overrides product parameters (plan 8.5, approve_override)."""
-    specs = [request, request.get("base") or {}]
-    return any(bool(spec.get("parameter_overrides")) for spec in specs)
 
 
 def _movement(k: int) -> Callable[[Any], float | None]:

@@ -9,6 +9,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
+from avk.outputs.digests import output_digests
 from avk.runs import build
 from avk.runs.config import RunConfig, load_run_config
 from avk.runs.context import RunContext, RunResult
@@ -204,6 +205,7 @@ def run(
                 )
             ),
         )
+        audit.record["outputs"] = output_digests(result.files, context.output)
         audit.finish(result=result)
         return result
     except BaseException as exc:

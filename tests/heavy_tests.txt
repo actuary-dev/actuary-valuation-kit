@@ -4,6 +4,7 @@
 # One entry per test function (`path::name`, every parametrization included).
 # Run only these with `uv run pytest -m heavy`.
 tests/analysis/test_contributions.py::test_other_products_reconcile_too
+tests/analysis/test_experience.py::test_the_shadow_run_differs_from_the_base_by_the_table_alone
 tests/analysis/test_movement.py::test_a_reported_figure_that_avk_does_not_reproduce_has_its_own_line
 tests/analysis/test_movement.py::test_batch_size_and_threads_change_nothing
 tests/analysis/test_movement.py::test_both_ends_are_the_published_figures_and_nothing_is_left_over
@@ -11,10 +12,12 @@ tests/analysis/test_movement.py::test_curves_and_inflation_count_again_from_the_
 tests/analysis/test_movement.py::test_one_changed_table_is_the_plain_difference_of_two_runs
 tests/analysis/test_movement.py::test_requests_that_cannot_be_answered_are_refused
 tests/conformance/test_check_product.py::test_a_figure_without_a_place_is_refused
+tests/conformance/test_check_product.py::test_a_policy_figure_is_the_value_written_for_the_policy
 tests/conformance/test_check_product.py::test_a_ratio_that_nothing_uses_may_be_undefined
 tests/conformance/test_check_product.py::test_one_policy_can_have_a_figure
 tests/conformance/test_check_product.py::test_the_command_and_its_exit_codes
 tests/conformance/test_check_product.py::test_the_tolerance_is_the_stated_one
+tests/conformance/test_check_product.py::test_totals_are_added_up_as_a_run_adds_them
 tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases
 tests/credit_life/test_reference_cases.py::test_other_parameter_values
 tests/esg/test_rate_scenario_files.py::test_generated_paths_export_and_resupply_reproduce_ids_and_results
@@ -23,9 +26,12 @@ tests/jobs/test_capacity.py::test_workers_keep_the_close_slot_free_and_lose_no_j
 tests/jobs/test_drift.py::test_a_figure_without_a_value_is_unknown
 tests/jobs/test_drift.py::test_a_month_that_cannot_be_verified_is_not_compared
 tests/jobs/test_drift.py::test_a_restated_month_is_compared_by_its_current_version
+tests/jobs/test_drift.py::test_another_source_of_the_same_engine_version_is_reported
+tests/jobs/test_drift.py::test_every_month_that_was_asked_for_is_there_or_named
 tests/jobs/test_drift.py::test_months_are_compared_with_the_last_published_one
 tests/jobs/test_drift.py::test_the_guide_works_as_written
 tests/jobs/test_drift.py::test_the_range_and_the_exit_code
+tests/jobs/test_drift.py::test_the_report_names_another_source
 tests/jobs/test_job_races.py::test_detached_job_is_followed_to_its_terminal_state
 tests/jobs/test_job_races.py::test_killed_before_publication_then_restarted
 tests/jobs/test_job_shards.py::test_a_killed_worker_shard_is_computed_again
@@ -62,6 +68,7 @@ tests/modeldiff/test_modeldiff.py::test_the_example_can_be_valued
 tests/modeldiff/test_modeldiff.py::test_the_same_models_give_the_same_bytes_in_another_process
 tests/onboarding/test_basis.py::test_use_demo_basis_is_explicit_and_run_checks
 tests/onboarding/test_commands.py::test_guide_walkthrough_and_valuation_results
+tests/onboarding/test_companion_tables.py::test_a_code_the_basis_does_not_hold_is_refused
 tests/onboarding/test_companion_tables.py::test_an_imported_participating_book_gives_the_same_results
 tests/onboarding/test_companion_tables.py::test_an_imported_unit_linked_book_gives_the_same_results
 tests/onboarding/test_companion_tables.py::test_the_guide_for_books_works_as_written
@@ -111,6 +118,7 @@ tests/replication/test_replica_workbook.py::test_layout_names_and_selector
 tests/replication/test_replica_workbook.py::test_reference_budget
 tests/replication/test_replica_workbook.py::test_run_output_is_reconciled
 tests/replication/test_replica_workbook.py::test_same_inputs_give_the_same_bytes
+tests/review/test_case_books.py::test_a_product_check_must_cover_the_case
 tests/runs/test_book_currency.py::test_mixed_currency_fails_for_every_source_and_batch
 tests/runs/test_book_currency.py::test_one_currency_passes_for_every_source_and_batch
 tests/runs/test_book_currency.py::test_row_groups_do_not_change_the_verdict
@@ -141,6 +149,7 @@ tests/ui/test_studio.py::test_edited_run_and_audit_workbook
 tests/ui/test_studio.py::test_stress_capital_audit_uses_the_valuation_basis
 tests/ui/test_studio_import.py::test_import_and_reuse
 tests/ui/test_studio_packs.py::test_pair_finds_the_import_by_recorded_policy_digest
+tests/ui/test_studio_run_files.py::test_a_version_2_run_matches_the_engine
 tests/ui/test_studio_scopes.py::test_a_changed_file_or_session_ends_a_scope
 tests/ui/test_studio_scopes.py::test_a_changed_file_that_only_a_case_names_ends_a_scope
 tests/ui/test_studio_scopes.py::test_edits_then_another_workspace_then_a_governed_submission

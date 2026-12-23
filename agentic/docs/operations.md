@@ -260,6 +260,21 @@ the signed token still matches the resolved job, requester, approver role and ex
 submitted. The engine's assumption-set register records a separate decision about input
 governance.
 
+Approving compute does not approve the basis, and neither releases an answer. Each decision leaves
+a signed receipt that names the person, the requester, the time and the exact subject. An answer's
+`approvals` hold the receipts, and `GET /api/decisions/{decision_id}` shows one with its
+revocations. To withdraw a decision, a reviewer sends `POST /api/decisions/{decision_id}/revoke`
+with an optional note:
+
+- a withdrawn compute or basis decision stops a queued job before the engine starts;
+- a withdrawn designation takes the official label from the run;
+- a withdrawn decision about a cited run, or a withdrawn release, stops an answer that is not yet
+  recorded. An answer already recorded stays as it is, and its receipt shows the withdrawal.
+
+A run an agent made is a research run until a reviewer designates it with
+`issue_approval(..., designate_official=True)`. This does not run the engine again. Approving
+changed parameters lets that run compute and does not make it official.
+
 Use the thread's pending decision to clarify scope, approve compute or release the answer.
 Review the audit checks and evidence before releasing a qualified or external answer. For an
 interrupted session, reopen the same thread and decision after restart and inspect its events
@@ -588,6 +603,13 @@ question emits redacted spans locally before switching on export. For OTLP/HTTP,
 `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` to the complete traces endpoint.
 
 ## Upgrade and rebaseline
+
+Before upgrading from a version without decision receipts, let the queue finish or cancel its jobs.
+A job that needed an approval and was still queued has no receipt, so the worker cancels it; submit
+it again. The new tables are created on first use. Runs stored earlier keep filling their roles as
+`unrecorded` runs. Run `avk-agents demo init` again to designate the runs of an older demo workspace;
+runs that are already stored are not repeated. Every replica and engine server needs the same
+signing key (`AVK_AGENTS_SIGNING_KEY_FILE`). A receipt signed with another key does not verify.
 
 Take a workspace snapshot before changing the engine or agent layer. Rehearse the upgrade in a
 separate workspace, keep the prior engine wheel and repository revision, and check that historic

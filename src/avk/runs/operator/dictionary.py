@@ -10,13 +10,25 @@ so an inferred row can be checked against the formula.
 """
 
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Container, Iterable, Mapping
 from dataclasses import asdict, dataclass
 
 import polars as pl
 
 from avk.model.compiler.explain import render
-from avk.model.ir import BinOp, BoolOp, Call, Col, Compare, Const, Node, Quantity, RunParam, UnaryOp
+from avk.model.ir import (
+    BinOp,
+    BoolOp,
+    Call,
+    Col,
+    Compare,
+    Const,
+    Field,
+    Node,
+    Quantity,
+    RunParam,
+    UnaryOp,
+)
 from avk.model.ir import walk as walk_nodes
 from avk.outputs.schema import CALENDAR, POLICY, STEP, OutputSchema
 from avk.products.registry import ProductFactory, ProductRegistry
@@ -142,25 +154,33 @@ def _mask(node: Node) -> bool:
     )
 
 
-def core(node: Node) -> tuple[Node, bool]:
+def core(node: Node, dropped: list[Node] | None = None) -> tuple[Node, bool]:
     """The expression without indicator masks, zero-else branches and a zero floor; True
-    when a zero floor was removed."""
+    when a zero floor was removed. The conditions left out are added to `dropped`."""
     floored = False
+    conditions = [] if dropped is None else dropped
     while True:
         if isinstance(node, BinOp) and node.op == "*":
             if _mask(node.right):
+                conditions.append(node.right)
                 node = node.left
                 continue
             if _mask(node.left):
+                conditions.append(node.left)
                 node = node.right
                 continue
-        if isinstance(node, Call) and node.fn == "if_" and len(node.args) == 3:
+        if (
+            isinstance(node, Call)
+            and node.fn == "if_"
+            and len(node.args) == 3
+            and any(map(_zero, node.args[1:]))
+        ):
+            conditions.append(node.args[0])
             if _zero(node.args[2]):
                 node = node.args[1]
-                continue
-            if _zero(node.args[1]):
+            else:
                 node = node.args[2]
-                continue
+            continue
         if isinstance(node, Call) and node.fn == "max" and any(_zero(a) for a in node.args):
             rest = [a for a in node.args if not _zero(a)]
             floored = True
@@ -168,6 +188,11 @@ def core(node: Node) -> tuple[Node, bool]:
                 node = rest[0]
                 continue
         return node, floored
+
+
+def _by_policy(node: Node) -> bool:
+    """Whether a value can differ between two policies at the same projection step."""
+    return any(isinstance(part, Col | Field) for part in walk_nodes(node))
 
 
 def _leaves(node: Node) -> list[Node] | None:
@@ -341,6 +366,74 @@ def formula(factory: ProductFactory, name: str, basis: str | None) -> Formula | 
         ),
         tables=tuple(sorted(tables)),
     )
+
+
+@dataclass(frozen=True)
+class Reference:
+    """A formula column another formula reads, `offset` months later (negative: earlier)."""
+
+    name: str
+    basis: str | None
+    offset: int
+    description: str
+
+    @property
+    def label(self) -> str:
+        return self.name if self.basis is None else f"{self.name}@{self.basis}"
+
+
+def references(factory: ProductFactory, name: str, basis: str | None) -> tuple[Reference, ...]:
+    """The columns a formula reads directly, each once per month it is read at."""
+    classifier = _ir(factory)
+    quantity = classifier.quantity(name, basis)
+    found: dict[tuple[str, str | None, int], Reference] = {}
+    for dep in quantity.deps if quantity is not None else ():
+        source = classifier.quantity(dep.name, dep.basis)
+        doc = " ".join(source.doc.split()) if source is not None else ""
+        key = (dep.name, dep.basis, dep.offset)
+        found.setdefault(key, Reference(*key, doc))
+    return tuple(found.values())
+
+
+def signed_terms(
+    factory: ProductFactory, name: str, basis: str | None, exported: Container[str]
+) -> tuple[tuple[int, str], ...] | None:
+    """The formula as a plain sum of `exported` columns (`name@basis`) of the same month:
+    (sign, column) of each term. None when it is not such a sum.
+
+    A term that is not exported is replaced by its own formula while that is a plain sum too.
+    A condition on the projection step or a run switch is ignored: it holds for all policies or
+    for none. A condition that depends on the policy is not, as it leaves some of them out of the
+    amount but not out of the other columns. Neither is a floor, as a floored sum of policies is
+    not the floor of their sum.
+    """
+    classifier = _ir(factory)
+
+    def expand(node: Node, sign: int, home: str | None, depth: int) -> list[tuple[int, str]] | None:
+        conditions: list[Node] = []
+        node, floored = core(node, conditions)
+        if floored or depth > 16 or any(map(_by_policy, conditions)):
+            return None
+        if _zero(node):
+            return []
+        if isinstance(node, BinOp) and node.op in "+-":
+            left = expand(node.left, sign, home, depth + 1)
+            right = expand(node.right, sign if node.op == "+" else -sign, home, depth + 1)
+            return None if left is None or right is None else left + right
+        if isinstance(node, UnaryOp) and node.op in "+-":
+            return expand(node.operand, sign if node.op == "+" else -sign, home, depth + 1)
+        if not isinstance(node, Col) or node.offset:
+            return None
+        quantity = classifier.quantity(node.name, node.basis or home)
+        if quantity is None:
+            return None
+        if quantity.label in exported:
+            return [(sign, quantity.label)]
+        return expand(quantity.expr, sign, quantity.basis or home, depth + 1)
+
+    quantity = classifier.quantity(name, basis)
+    terms = None if quantity is None else expand(quantity.expr, 1, quantity.basis or basis, 0)
+    return tuple(terms) if terms else None
 
 
 def _units(output: str, kind: str) -> str:

@@ -316,3 +316,15 @@ def test_an_exclusive_record_leaves_no_other_file(tmp_path):
     assert create_exclusive(tmp_path / "d000001.json", record)
     assert not create_exclusive(tmp_path / "d000001.json", record)
     assert [path.name for path in tmp_path.iterdir()] == ["d000001.json"]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="only Windows opens a terminal for a program")
+def test_a_background_job_opens_no_terminal_window():
+    """Nor does a program that it starts: the interpreter of a virtual environment is one."""
+    window = "import ctypes; print(ctypes.windll.kernel32.GetConsoleWindow())"
+    nested = f"import subprocess, sys; subprocess.run([sys.executable, '-c', {window!r}])"
+    for code in (window, nested):
+        done = subprocess.run(
+            [sys.executable, "-c", code], capture_output=True, text=True, **service._spawn_options()
+        )
+        assert done.stdout.strip() == "0", done.stderr

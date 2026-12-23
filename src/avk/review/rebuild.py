@@ -201,8 +201,14 @@ def replay_review_pack(path: str | Path, inputs: str | Path, out: str | Path) ->
             _compare(name, pack / "tables" / name, out / "output" / name)
             for name in overview["tables"]
         )
-        notes = []
         scope = json.loads((pack / "scope.json").read_text(encoding="utf-8"))["runs"][-1]
+        packed = {Path(name).with_suffix("").as_posix() for name in overview["tables"]}
+        packed |= {item["table"] for item in scope["policy_level_tables"]}
+        tables += tuple(
+            TableReplay(name, False, None, None, "The packed run does not hold this table.")
+            for name in sorted({table.name for table in rebuilt.tables} - packed)
+        )
+        notes = []
         if scope["engine_version"] != rebuilt.record.get("engine_version"):
             notes.append(
                 f"AVK {scope['engine_version']} wrote the pack; "

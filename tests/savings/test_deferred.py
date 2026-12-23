@@ -392,6 +392,7 @@ def test_guarantee_only_contract_is_a_certain_annuity(folder):
             "have reached the terminal age",
         ),
         (13, {"Premiums Paid to Date": 2400.01}, "exceeds the instalments scheduled"),
+        (0, {"Account Value": 0.01}, "starts after the valuation date has no account"),
     ],
 )
 def test_invalid_states_are_rejected(folder, duration, values, message):

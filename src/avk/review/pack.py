@@ -16,7 +16,13 @@ import polars as pl
 
 from avk.review import verify_pack
 from avk.review.contents import Contents, csv_text
-from avk.review.controls import ControlTotal, import_controls, read_import_record, run_controls
+from avk.review.controls import (
+    ControlTotal,
+    import_controls,
+    read_import_record,
+    run_controls,
+    same,
+)
 from avk.review.figures import Difference, Figure, Movement, differences, movements, results
 from avk.review.findings import (
     Decision,
@@ -26,6 +32,7 @@ from avk.review.findings import (
     import_findings,
     open_decisions,
     ordered,
+    output_findings,
     pair_findings,
     run_findings,
 )
@@ -38,9 +45,10 @@ from avk.review.finished import (
     file_name,
 )
 from avk.review.ifrs17 import HEADER, SECTION, ifrs17_section
+from avk.review.product_check import product_check_findings, read_product_check, shown
 from avk.review.rebuild import INPUTS, RUN_FILE, input_file, portable_settings
 from avk.review.report import NO_APPROVAL, render
-from avk.runs.pairing import pair_checks
+from avk.runs.pairing import pair_checks, recorded_currency
 from avk.runtime.errors import InputError, OutputError
 from avk.runtime.progress import replace_file
 
@@ -159,6 +167,9 @@ def _against(inputs: Sequence[Input], other: FinishedRun | None) -> dict[str, st
     }
 
 
+_INPUT_COLUMNS = ("name", "file", "role", "sha256", "against_a", "sha256_in_a")
+
+
 def _input_rows(run: FinishedRun, other: FinishedRun | None) -> list[dict[str, Any]]:
     against = _against(run.inputs, other)
     before = {} if other is None else {item.name: item.sha256 for item in other.inputs}
@@ -229,7 +240,8 @@ def _basis(contents: Contents, run: FinishedRun) -> tuple[list[Finding], int]:
         if item.path.suffix.lower() in (".csv", ".parquet"):
             contents.copy(name, about, item.path)
         else:
-            contents.text(name, about, item.path.read_text(encoding="utf-8-sig"))
+            content = item.path.read_text(encoding="utf-8-sig")
+            contents.text(name, about, content, checked=(item.name, content))
         copied += 1
     if not left_out:
         return [], copied
@@ -287,6 +299,7 @@ def _build(
     run: FinishedRun,
     other: FinishedRun | None,
     record: Mapping[str, Any] | None,
+    checked: Mapping[str, Any] | None,
     title: str,
     prepared_by: str,
     include_basis: bool,
@@ -301,16 +314,25 @@ def _build(
     contents = Contents(folder, scrub, people)
     created = datetime.now(UTC).isoformat(timespec="seconds")
     title = contents.clean(title) or "Valuation review pack"
-    currency = None if record is None else record.get("currency")
+    imported = None if record is None else record.get("currency")
+    currency = recorded_currency(run.record, run.codes) or imported
 
     figures = results(run)
     controls = run_controls(run) + ([] if record is None else import_controls(run, record))
+    valued = None if record is None else run.currency(str(record["product"]), "Base")
+    if imported and valued and valued != imported:
+        note = "The currency the import recorded against the currency of the book the run valued."
+        controls.append(same("Import: currency", imported, valued, note))
     findings = [*control_findings(controls), *run_findings(run, figures)]
     measured = ifrs17_section(run.tables)
     if measured is not None:
         findings += measured.findings
     if record is not None:
         findings += import_findings(record)
+    if checked is not None:
+        findings += product_check_findings(run, checked)
+        checked = contents.clean(shown(checked))
+        contents.json("product-check.json", "how the formulas behaved when checked", checked)
     if currency is None and other is None:  # a pair has its own currency check
         findings.append(currency_finding())
     changes: list[Difference] = []
@@ -319,8 +341,12 @@ def _build(
     if other is not None:
         changes = differences(results(other), figures)
         counts, moves = movements(other, run)
+        findings += output_findings(other, "Run A, the reference")
         checks = pair_checks(other.record, run.record)
-        findings += pair_findings(checks, changes, currency=currency is not None)
+        against = recorded_currency(other.record, other.codes)
+        findings += pair_findings(
+            checks, changes, currency=currency is not None and currency == against
+        )
         contents.json("pair.json", "what the two runs share", [c.as_dict() for c in checks])
     tables = _tables(contents, run, "tables/")
     if other is not None:
@@ -374,7 +400,7 @@ def _build(
     contents.csv(
         "inputs.csv",
         "every input with its SHA-256",
-        list(inputs[0])[: 6 if other is not None else 4],
+        _INPUT_COLUMNS[: 6 if other is not None else 4],
         [list(row.values())[: 6 if other is not None else 4] for row in inputs],
     )
     contents.json("controls.json", "control totals", [asdict(c) for c in controls])
@@ -419,10 +445,12 @@ def _build(
                 inputs=inputs,
                 decisions=[Decision(**contents.clean(asdict(d))) for d in decisions],
                 import_record=record,
+                product_check=checked,
                 currency=currency,
                 measured=measured,
             )
         ),
+        checked=(title, contents.clean(prepared_by)),
     )
     rebuild = (
         "avk pack replay <this pack> --inputs <folder of the original inputs> --out <new folder>\n"
@@ -472,6 +500,7 @@ def write_review_pack(
     *,
     other: str | Path | None = None,
     import_record: str | Path | None = None,
+    product_check: str | Path | None = None,
     title: str = "",
     prepared_by: str = "",
     include_basis: bool = False,
@@ -479,9 +508,10 @@ def write_review_pack(
 ) -> ReviewPack:
     """Write a self-contained pack for `run`, read against the reference run `other` if given.
 
-    `import_record` adds the reconciliation from the source system's file. `include_basis`
-    adds the assumption tables. `archive` also writes `<out>.zip`. The pack appears only when
-    complete; the run folders are not changed. Every decision in it is open.
+    `import_record` adds the reconciliation from the source system's file. `product_check` adds
+    the result of `avk check-product --json` for the run file of `run`. `include_basis` adds the
+    assumption tables. `archive` also writes `<out>.zip`. The pack appears only when complete;
+    the run folders are not changed. Every decision in it is open.
     """
     out = Path(out).resolve()
     target = out.with_name(out.name + ".zip")
@@ -497,18 +527,19 @@ def write_review_pack(
         if source is not None and out.is_relative_to(source.folder):
             raise InputError("Write the pack outside the output folder of the run.")
     record = None if import_record is None else read_import_record(import_record)
+    checked = None if product_check is None else read_product_check(product_check)
     out.parent.mkdir(parents=True, exist_ok=True)
     partial = Path(mkdtemp(prefix=".avk-pack-", dir=out.parent))
     zipped = partial.with_name(partial.name + ".zip")
     try:
         digest, findings, controls, decisions = _build(
-            partial, new, reference, record, title, prepared_by, include_basis
+            partial, new, reference, record, checked, title, prepared_by, include_basis
         )
         if archive:
             _zip(partial, zipped)
-        checked = verify_review_pack(partial)
-        if not checked.ok:
-            raise OutputError("The pack could not be read back as written: " + checked.problems[0])
+        verified = verify_review_pack(partial)
+        if not verified.ok:
+            raise OutputError("The pack could not be read back as written: " + verified.problems[0])
         if out.exists():
             out.rmdir()
         replace_file(partial, out)
