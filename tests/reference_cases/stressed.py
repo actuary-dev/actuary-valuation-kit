@@ -25,6 +25,7 @@ UP_AND_DOWN = {
 # A certain death in the first year, an added amount, and two risks at once.
 OTHERS: dict[str, dict[str, dict[str, float]]] = {
     "mortality at the limit": {"mortality": {"Additive": 1.0}},
+    "lapse down with a cap": {"lapse": {"Multiplicative": 0.5, "Maximum_Decrease": 0.01}},
     "interest added": {"interest": {"Additive": 0.01}},
     "expense added": {"expense": {"Additive": 3.0}},
     "mortality and expense": {
@@ -63,6 +64,15 @@ def stressed_basis(
     for risk, factors in shocks.items():
         add, multiply = factors.get("Additive", 0.0), factors.get("Multiplicative", 1.0)
         added = tables.get(f"{risk} added", tables[risk])
+        if "Maximum_Decrease" in factors:
+            cap = factors["Maximum_Decrease"]
+            for name, rows in tables[risk]:
+
+                def fall(value: pl.Expr, cap: float = cap, multiply: float = multiply) -> pl.Expr:
+                    return pl.max_horizontal(value * multiply, value - cap)
+
+                _rewrite(target / f"{name}.csv", rows, fall)
+            continue
         for name, rows in added:
             _rewrite(target / f"{name}.csv", rows, lambda value, add=add: value + add)
         for name, rows in tables[risk]:
@@ -94,10 +104,17 @@ def _windowed(name: str, multiply: float, *risks: str) -> dict[str, object]:
     }
 
 
+HALVES = [
+    {"Multiplicative": 1.5, "Start_Month": 13, "End_Month": 18},
+    {"Multiplicative": 1.5, "Start_Month": 19, "End_Month": 24},
+]
 WINDOW_CASES = [
+    # The same change given as two windows, so the same figures are expected.
+    {"Name": "decrements in two windows", "Shocks": {"mortality": HALVES, "lapse": HALVES}},
     _windowed("decrements", 1.5, "mortality", "lapse"),
     _windowed("expenses", 1.5, "expense"),
     _windowed("inflation", 2.0, "inflation"),
+    _windowed("interest", 1.5, "interest"),
 ]
 
 
@@ -124,3 +141,18 @@ def agree(folder: Path, engine: pl.DataFrame, golden: pl.DataFrame) -> None:
         frame.select(golden.columns).sort(keys).write_csv(folder / f"{stem}.csv")
     classes = {name: column_class(name, kind) for name, kind in golden.schema.items()}
     compare(folder / "engine.csv", folder / "calculator.csv", classes=classes).assert_ok()
+
+
+def set_parameters(basis: Path, product: str, values: Mapping[str, float]) -> None:
+    """Change named rows of the product parameter table in a basis folder."""
+    for name, value in values.items():
+        table, rows = parameter(product, name)
+        _rewrite(basis / f"{table}.csv", rows, lambda _, value=value: pl.lit(float(value)))
+
+
+def add_mass_lapse(basis: Path, product: str, share: float) -> None:
+    """Tell a calculator the share of policies that leaves in the first month."""
+    path = basis / "product_parameters.csv"
+    frame = pl.read_csv(path)
+    row = {"product": product, "parameter": "mass_lapse", "value": share}
+    pl.concat([frame, pl.DataFrame([row], schema=frame.schema)]).write_csv(path)

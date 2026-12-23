@@ -12,6 +12,7 @@ from reference_cases.stressed import (
     UP_AND_DOWN,
     WINDOW,
     WINDOW_CASES,
+    add_mass_lapse,
     agree,
     case_output,
     cases,
@@ -140,6 +141,7 @@ def test_a_shock_limited_to_some_months(demo_folder, tmp_path):
         **TABLES,
         "mortality": (("mortality", pl.col("age") == 53),),
         "lapse": (("surrender_rates_universal_life", pl.col("year") == 4),),
+        "interest": (("interest_rates", pl.col("year") == 2),),
     }
 
     def stressed(name: str, shocks: dict[str, dict[str, float]]) -> pl.DataFrame:
@@ -148,10 +150,13 @@ def test_a_shock_limited_to_some_months(demo_folder, tmp_path):
         )
 
     decrements = {"mortality": {"Multiplicative": 1.5}, "lapse": {"Multiplicative": 1.5}}
+    golden = stressed("decrements", decrements)
+    for case in ("decrements in months 13 to 24", "decrements in two windows"):
+        agree(tmp_path, case_output(output, CODE, case), golden)
     agree(
         tmp_path,
-        case_output(output, CODE, "decrements in months 13 to 24"),
-        stressed("decrements", decrements),
+        case_output(output, CODE, "interest in months 13 to 24"),
+        stressed("interest", {"interest": {"Multiplicative": 1.5}}),
     )
     base = stressed("base", {})
     agree(
@@ -177,3 +182,51 @@ def test_a_shock_limited_to_some_months(demo_folder, tmp_path):
         (base[c] - share[c]) * (1.05 / 1.025) ** (months / 12) + share[c] for c in columns
     ).select("Policy_Number", "Projection_Step", *columns)
     agree(tmp_path, case_output(output, CODE, "inflation in months 13 to 24"), prices)
+
+
+def test_other_parameter_values(demo_folder, tmp_path):
+    """Every product parameter the calculator reads, set away from the invented basis."""
+    book = Book(tmp_path, demo_folder)
+    states(book).parameters(
+        Inflation=0.04,
+        premium_load=0.08,
+        monthly_policy_fee=0.0,
+        crediting_spread=0.0,
+        lapses_after_payment_term=0.0,
+        renewal_premium_expense_after_payment_term=1.0,
+        prudent_margin_mortality=0.2,
+        prudent_margin_lapse=0.15,
+        prudent_margin_expense=0.0,
+    )
+    agree(tmp_path, book.run(), calculator(book, book.basis))
+
+
+def test_initial_expense_between_two_bands_of_the_table(demo_folder, tmp_path):
+    """The table's fixed amount rises with the face amount. At 250,000 it is
+    150 + 0.0003 x 250,000 = 225, which the calculator reads as a flat amount."""
+    book = Book(tmp_path, demo_folder)
+    book.policies([policy_row("BAND", -1, **{"Face Amount": 250000.0, "Account Value": 0.0})])
+    flat = stressed_basis(book.basis, tmp_path / "flat" / "basis", {}, {})
+    fixed = (pl.col("section") == "initial") & (pl.col("field") == "fixed")
+    for folder, amount in ((book.basis, 150 + 0.0003 * pl.col("index")), (flat, 225.0)):
+        table = folder / "expenses_universal_life.csv"
+        frame = pl.read_csv(table)
+        value = pl.when(fixed).then(amount).otherwise(pl.col("value")).alias("value")
+        frame.with_columns(value).write_csv(table)
+    engine = book.run()
+    assert engine["cashflows_be_initial_expense_BE"].max() > 225
+    agree(tmp_path, engine, calculator(book, flat))
+
+
+def test_mass_lapse(demo_folder, tmp_path):
+    """Two fifths of the policies that survive the first month leave in it."""
+    book = Book(tmp_path, demo_folder)
+    states(book)
+    case = {"Name": "mass", "Shocks": {}, "Mass_Lapse": 0.4}
+    rows = [row for row in STATES if row["Policy Number"] not in ("LASTMONTH", "GRACE1")]
+    path = book.policies(rows).run_file(Cases=[case])
+    run(path)
+    basis = stressed_basis(book.basis, tmp_path / "mass" / "basis", {}, {})
+    add_mass_lapse(basis, CODE, 0.4)
+    engine = case_output(Path(json.loads(path.read_text())["Output_path"]), CODE, "mass")
+    agree(tmp_path, engine, calculator(book, basis))

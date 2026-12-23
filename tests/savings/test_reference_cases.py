@@ -12,11 +12,13 @@ from reference_cases.stressed import (
     UP_AND_DOWN,
     WINDOW,
     WINDOW_CASES,
+    add_mass_lapse,
     agree,
     case_output,
     cases,
     in_window,
     parameter,
+    set_parameters,
     stressed_basis,
 )
 
@@ -27,7 +29,8 @@ from . import test_deferred as deferred
 from . import test_endowment as endowment
 from .oracle import Policy as EndowmentPolicy
 
-SHOCKS = {**UP_AND_DOWN, **OTHERS}
+Shocks = dict[str, dict[str, dict[str, float]]]
+SHOCKS: Shocks = {**UP_AND_DOWN, **OTHERS}
 FIXED = pl.col("field").is_in(["fixed", "fixed_expenses"])
 SHARES = pl.col("field").is_in(["of_prem", "of_sa", "claim_expenses"])
 TABLES = {
@@ -168,7 +171,9 @@ def expected(code: str, run_file: Path, basis: Path) -> pl.DataFrame:
 class Results:
     """One run of the boundary book with every shock, and the calculator for each."""
 
-    def __init__(self, code: str, folder: Path) -> None:
+    def __init__(
+        self, code: str, folder: Path, shocks: Shocks = SHOCKS, **parameters: float
+    ) -> None:
         self.code, self.folder = code, folder
         helpers, rows = BOOKS[code]
         generate(folder, code, 2, 209)
@@ -182,7 +187,8 @@ class Results:
             ).height
         ]
         pl.concat([known, pl.DataFrame(extra, schema=known.schema)]).write_csv(factors)
-        self.path = helpers.book_run(folder, rows(), Cases=cases(SHOCKS))
+        set_parameters(folder / "basis", code, parameters)
+        self.path = helpers.book_run(folder, rows(), Cases=cases(shocks))
         run(self.path)
         self.output = Path(json.loads(self.path.read_text())["Output_path"])
 
@@ -245,10 +251,14 @@ def test_a_shock_limited_to_some_months(tmp_path, code):
         )
 
     decrements = {"mortality": {"Multiplicative": 1.5}, "lapse": {"Multiplicative": 1.5}}
+    golden = calculator("decrements", decrements)
+    for case in ("decrements in months 13 to 24", "decrements in two windows"):
+        agree(tmp_path / "decrements", case_output(output, code, case), golden)
+    tables["interest"] = (("interest_rates", pl.col("year") == 2),)
     agree(
-        tmp_path / "decrements",
-        case_output(output, code, "decrements in months 13 to 24"),
-        calculator("decrements", decrements),
+        tmp_path,
+        case_output(output, code, "interest in months 13 to 24"),
+        calculator("interest", {"interest": {"Multiplicative": 1.5}}),
     )
     base = calculator("base", {})
     expenses = in_window(base, calculator("expenses", {"expense": {"Multiplicative": 1.5}}))
@@ -264,3 +274,79 @@ def test_a_shock_limited_to_some_months(tmp_path, code):
     )
     assert renewal and prices[renewal[0]].sum() > base[renewal[0]].sum()
     agree(tmp_path / "base", case_output(output, code, "inflation in months 13 to 24"), prices)
+
+
+@pytest.mark.parametrize(
+    ("code", "values"),
+    [
+        (
+            "NONPAR_SAVINGS",
+            {
+                "Inflation": 0.04,
+                "death_benefit_premium_multiple": 1.25,
+                "lapses_after_payment_term": 0.0,
+                "renewal_premium_expense_after_payment_term": 1.0,
+                "prudent_margin_mortality": 0.2,
+                "prudent_margin_lapse": 0.15,
+                "prudent_margin_expense": 0.0,
+            },
+        ),
+        (
+            "DEFERRED_ANNUITY",
+            {
+                "Inflation": 0.04,
+                "annual_management_charge": 0.0,
+                "annuity_terminal_age": 112.0,
+                "deferral_expense": 90.0,
+                "expense_per_payment": 4.0,
+                "initial_expense": 100.0,
+                "monthly_policy_fee": 0.0,
+                "prudent_margin_mortality": 0.1,
+                "prudent_margin_lapse": 0.2,
+                "prudent_margin_expense": 0.25,
+            },
+        ),
+    ],
+)
+def test_other_parameter_values(tmp_path, code, values):
+    """Every product parameter the calculator reads, and both switches, set away from the demo."""
+    Results(code, tmp_path, {}, **values).compare("Base")
+
+
+def test_initial_expense_between_two_bands_of_the_table(tmp_path):
+    """The table's fixed amount rises with the sum assured. At 250,000 it is
+    150 + 0.0003 x 250,000 = 225, which the calculator reads as a flat amount."""
+    code = "NONPAR_SAVINGS"
+    generate(tmp_path, code, 2, 209)
+    flat = stressed_basis(tmp_path / "basis", tmp_path / "flat" / "basis", {}, {})
+    fixed = (pl.col("section") == "initial") & (pl.col("field") == "fixed")
+    for folder, amount in ((tmp_path / "basis", 150 + 0.0003 * pl.col("index")), (flat, 225.0)):
+        table = folder / "expenses_nonpar_savings.csv"
+        frame = pl.read_csv(table)
+        value = pl.when(fixed).then(amount).otherwise(pl.col("value")).alias("value")
+        frame.with_columns(value).write_csv(table)
+    row = endowment.policy_row(
+        "BAND", endowment.start_for(-1), **{"Maturity Sum Assured": 250000.0}
+    )
+    path = endowment.book_run(tmp_path, [row])
+    run(path)
+    engine = case_output(Path(json.loads(path.read_text())["Output_path"]), code, "Base")
+    assert engine["cashflows_be_initial_expense_BE"].max() > 225
+    agree(tmp_path, engine, expected(code, path, flat))
+
+
+def test_mass_lapse_of_the_endowment(tmp_path):
+    """Two fifths of the policies that survive the first month leave in it."""
+    code = "NONPAR_SAVINGS"
+    generate(tmp_path, code, 2, 209)
+    rows = [
+        endowment.policy_row(f"P{d}", endowment.start_for(d), **{"Premium Payment Term": 5})
+        for d in (-1, 1, 29, 100, 238)
+    ]
+    case = {"Name": "mass", "Shocks": {}, "Mass_Lapse": 0.4}
+    path = endowment.book_run(tmp_path, rows, Cases=[case])
+    run(path)
+    basis = stressed_basis(tmp_path / "basis", tmp_path / "mass" / "basis", {}, {})
+    add_mass_lapse(basis, code, 0.4)
+    engine = case_output(Path(json.loads(path.read_text())["Output_path"]), code, "mass")
+    agree(tmp_path, engine, expected(code, path, basis))
