@@ -29,8 +29,8 @@ export function ResultsScreen() {
   const elsewhere = every.some((r) => r.id === openRun) && !list.some((r) => r.id === openRun);
   const open = openRun && !elsewhere ? openRun : list[0]?.id ?? null;
   return (
-    <div className="grid h-full grid-cols-1 content-start gap-4 xl:grid-cols-[var(--list-width)_minmax(0,1fr)] xl:content-stretch">
-      <section aria-label="Runs" className="flex max-h-64 min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-surface xl:max-h-none">
+    <div className="grid h-full grid-cols-1 content-start gap-4 @5xl/main:grid-cols-[var(--list-width)_minmax(0,1fr)] @5xl/main:content-stretch">
+      <section aria-label="Runs" className="flex max-h-64 min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-surface @5xl/main:max-h-none">
         <div className="flex items-center gap-2 border-b border-border px-3 py-2.5">
           <span className="type-subhead flex-1">Runs</span>
           <Segmented label="Runs listed" value={all ? "all" : "ws"} onChange={(v) => setAll(v === "all")} options={[["ws", "This workspace"], ["all", "All"]]} />
@@ -295,7 +295,7 @@ function Overview({ detail }: { detail: RunDetail }) {
             {base.statistic !== "unavailable" && Object.keys(base.values).some((name) => /_PP(_|$)/i.test(name)) && (
               <p className="type-small mb-3 text-text-2">Per-policy amounts use eligible lives as the denominator.</p>
             )}
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-5">
+            <div className="grid grid-cols-2 gap-3 @3xl/main:grid-cols-3 @7xl/main:grid-cols-5">
               {Object.entries(base.values).map(([metric, value]) => {
                 const hint = [columnLabel(metric), prose(outputs.get(metric)?.definition), variableHint(metric)].filter(Boolean).join("\n");
                 return (
@@ -337,7 +337,7 @@ function ImpactCard({ run, file }: { run: string; file: OutputFile }) {
   const moved = columnFormat(rows.map((r) => r[change]));
   return (
     <Card title="Case impacts" subtitle={rows.length < table.data.total ? `Showing the first ${rows.length} of ${table.data.total} case rows. See Tables for all cases.` : "Each case against the base at the product’s impact step"} actions={<Select label="Measure" className="h-8 w-72" value={chosen} onChange={setMetric} options={metrics.map((m): [string, string] => [m, columnLabel(m)])} />}>
-      <div className="grid grid-cols-1 items-start gap-5 2xl:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-5 @7xl/main:grid-cols-2">
         <div className="scroll-thin max-h-[26rem] overflow-auto rounded-lg border border-border"><table className="grid-table w-full">
           <thead>
             <tr>
@@ -478,7 +478,7 @@ function Charts({ detail }: { detail: RunDetail }) {
   const toggle = (c: string) => setColumns(chosen.includes(c) ? chosen.filter((x) => x !== c) : [...chosen, c].slice(-8));
   const problem = head.error?.message ?? error ?? series.error?.message ?? (page && !chosen.length ? "This output has no numeric columns to plot." : null);
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
+    <div className="grid grid-cols-1 gap-4 @3xl/main:grid-cols-[minmax(0,1fr)_280px]">
       <Card
         title={outputLabel(file)}
         subtitle={scenario ? `Path ${scenario} of ${paths.length} · ${file.path}` : file.path}
@@ -523,8 +523,8 @@ function Tables({ detail }: { detail: RunDetail }) {
   const outputs = new Map((file?.product ? catalog.data?.[file.product]?.outputs ?? [] : []).map((o) => [o.name, o]));
   if (!file) return <Notice>This run has no output files.</Notice>;
   return (
-    <div className="grid grid-cols-1 gap-4 xl:grid-cols-[260px_minmax(0,1fr)]">
-      <div className="scroll-thin grid max-h-48 content-start gap-1 overflow-auto sm:grid-cols-2 xl:max-h-none xl:grid-cols-1">
+    <div className="grid grid-cols-1 gap-4 @5xl/main:grid-cols-[260px_minmax(0,1fr)]">
+      <div className="scroll-thin grid max-h-48 content-start gap-1 overflow-auto sm:grid-cols-2 @5xl/main:max-h-none @5xl/main:grid-cols-1">
         {files.map((f) => (
           <button key={f.path} onClick={() => { setPath(f.path); setGrid(initialGrid(200)); }} aria-current={f.path === file.path || undefined} className={cn("min-w-0 rounded-md px-3 py-2 text-left hover:bg-surface-2", f.path === file.path && "bg-accent-soft text-accent-text")}>
             <div className="truncate text-[13px] font-medium" title={outputLabel(f)}>
@@ -597,7 +597,7 @@ function Provenance({ detail }: { detail: RunDetail }) {
           <p className="type-small text-text-2">This run did not record its scope.</p>
         )}
       </Card>
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 @5xl/main:grid-cols-3">
         <Card title="Engine">
           <dl className="type-small grid grid-cols-[8rem_1fr] gap-y-1.5">
             <dt className="text-text-2">AVK version</dt>

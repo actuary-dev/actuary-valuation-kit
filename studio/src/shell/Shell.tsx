@@ -1,13 +1,17 @@
-import { Check, FolderOpen, Moon, Play, RotateCcw, Sun } from "lucide-react";
+import * as RadixDialog from "@radix-ui/react-dialog";
+import { Check, FolderOpen, Menu, MessageSquareText, Moon, Play, RotateCcw, Sun } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
+import { create } from "zustand";
 import { useDescription, useHealth, useRunFiles, useRuns, useWorkspaces } from "@/api/client";
 import { usable, useRunScope } from "@/api/scopes";
 import { confirmed } from "@/components/confirm";
 import { Button, Chip, Empty, Select, Spinner, Unread } from "@/components/ui";
 import { RunReview, ScopeState, useReview } from "@/features/RunReview";
+import { useMedia } from "@/hooks/useMedia";
 import { cn, runTypeLabel } from "@/lib/format";
 import { active } from "@/lib/status";
 import { prepareSteps, type PrepareScreen, type Step } from "@/lib/steps";
+import { useAssistant } from "@/store/assistant";
 import { useConnection } from "@/store/connection";
 import { draftChanges, known, useDraft, useSaved, useStudio } from "@/store/studio";
 import { GROUPS, navigate, SCREENS, useScreen } from "./router";
@@ -31,7 +35,36 @@ export function Mark({ className }: { className?: string }) {
   );
 }
 
-export function Sidebar() {
+/** Every screen, by what it is for. On a narrow page only the marks show; on a phone the
+ * whole list opens from the menu button. */
+export function Sidebar({ narrow }: { narrow: boolean }) {
+  const { menu, setMenu } = useMenu();
+  const phone = !useMedia("(min-width: 768px)");
+  if (!phone)
+    return (
+      <aside className={cn("flex shrink-0 flex-col bg-rail text-rail-text", narrow ? "w-16" : "w-[var(--sidebar-width)]")}>
+        <Rail full={!narrow} />
+      </aside>
+    );
+  return (
+    <RadixDialog.Root open={menu} onOpenChange={setMenu}>
+      <RadixDialog.Portal>
+        <RadixDialog.Overlay className="veil fixed inset-0 z-40" />
+        <RadixDialog.Content asChild aria-describedby={undefined}>
+          <aside className="slide-left fixed inset-y-0 left-0 z-50 flex w-[min(19rem,86vw)] flex-col bg-rail text-rail-text shadow-[var(--shadow-3)]">
+            <RadixDialog.Title className="sr-only">Screens</RadixDialog.Title>
+            <Rail full onGo={() => setMenu(false)} />
+          </aside>
+        </RadixDialog.Content>
+      </RadixDialog.Portal>
+    </RadixDialog.Root>
+  );
+}
+
+/** Whether the list of screens is open on a phone. */
+const useMenu = create<{ menu: boolean; setMenu: (menu: boolean) => void }>()((set) => ({ menu: false, setMenu: (menu) => set({ menu }) }));
+
+function Rail({ full, onGo }: { full: boolean; onGo?: () => void }) {
   const screen = useScreen();
   const health = useHealth();
   const runs = useRuns();
@@ -42,45 +75,47 @@ export function Sidebar() {
   const connection = useConnection((s) => s.state);
   const steps = prepareSteps(!!workspace && !!runFile, useDraft(), usable(scope.data?.scope) && saved?.state === "saved");
   return (
-    <aside className="flex w-16 shrink-0 flex-col bg-rail text-rail-text lg:w-[var(--sidebar-width)]">
-      <div className="flex h-[var(--topbar-height)] items-center justify-center gap-2.5 px-3 lg:justify-start lg:px-5">
+    <>
+      <div className={cn("flex h-[var(--topbar-height)] shrink-0 items-center gap-2.5", full ? "px-5" : "justify-center")}>
         <Mark className="size-8 shrink-0" />
-        <div className="hidden lg:block">
-          <div className="font-[family-name:var(--font-display)] text-[17px] leading-5 font-semibold tracking-tight text-white">Valuation Studio</div>
-          <div className="type-caption font-normal text-rail-muted">{health.data ? `AVK ${health.data.version}` : connection === "offline" ? "Not connected" : "Connecting…"}</div>
-        </div>
+        {full && (
+          <div>
+            <div className="font-[family-name:var(--font-display)] text-[17px] leading-5 font-semibold tracking-tight text-white">Valuation Studio</div>
+            <div className="type-caption font-normal text-rail-muted">{health.data ? `AVK ${health.data.version}` : connection === "offline" ? "Not connected" : "Connecting…"}</div>
+          </div>
+        )}
       </div>
-      <nav className="scroll-thin flex flex-1 flex-col gap-4 overflow-y-auto px-2 py-3 lg:px-3" aria-label="Screens">
+      <nav className={cn("scroll-thin flex flex-1 flex-col overflow-y-auto py-2", full ? "gap-3 px-3" : "gap-2 px-2")} aria-label="Screens">
         {GROUPS.map((group) => (
           <div key={group} className="flex flex-col gap-0.5">
-            <div className="type-overline hidden px-3 pb-1 text-rail-muted lg:block">{group}</div>
-            <div className="mx-auto mb-1 h-px w-6 bg-rail-2 lg:hidden" />
+            {group && (full ? <div className="type-overline px-3 pb-1 text-rail-muted">{group}</div> : <div className="mx-auto mb-1 h-px w-6 bg-rail-2" />)}
             {SCREENS.filter((s) => s.group === group).map((s) => {
               const current = screen === s.id;
               return (
                 <a
                   key={s.id}
                   href={s.path}
-                  title={`${s.label}. ${s.hint}${s.step ? stepText(steps[s.id as PrepareScreen]) : ""}`}
+                  title={`${s.label}. ${s.hint}.${s.step ? stepText(steps[s.id as PrepareScreen]) : ""}`}
                   aria-current={current ? "page" : undefined}
                   onClick={(event) => {
                     if (event.metaKey || event.ctrlKey || event.button !== 0) return;
                     event.preventDefault();
                     navigate(s.id);
+                    onGo?.();
                   }}
                   className={cn(
-                    "group relative flex h-10 items-center justify-center gap-3 rounded-lg px-3 font-medium text-rail-text/85 no-underline transition-colors hover:bg-rail-2 hover:text-white lg:justify-start",
+                    "group relative flex h-9 items-center gap-3 rounded-lg px-3 font-medium text-rail-text/85 no-underline transition-colors hover:bg-rail-2 hover:text-white",
+                    onGo && "h-11",
+                    !full && "h-10 justify-center",
                     current && "bg-rail-2 text-white",
                   )}
                 >
                   {current && <span className="absolute top-2 bottom-2 left-0 w-[3px] rounded-full bg-signal" />}
-                  <s.icon size={18} className={cn("shrink-0", current ? "text-signal" : "text-rail-muted group-hover:text-rail-text")} />
-                  <span className="hidden flex-1 truncate lg:inline">{s.label}</span>
-                  {s.step > 0 && (
-                    <StepMark number={s.step} step={steps[s.id as PrepareScreen]} current={current} />
-                  )}
+                  <s.icon size={18} className={cn("shrink-0", current ? "text-signal" : "text-rail-muted group-hover:text-rail-text")} aria-hidden="true" />
+                  <span className={full ? "flex-1 truncate" : "sr-only"}>{s.label}</span>
+                  {s.step > 0 && full && <StepMark number={s.step} step={steps[s.id as PrepareScreen]} current={current} />}
                   {s.id === "results" && running > 0 && (
-                    <span title={`${running} under way`} className="absolute top-1.5 right-1.5 grid min-w-4 place-items-center rounded-full bg-signal px-1 text-[10px] font-bold text-[#0f1f1e] lg:static lg:h-5 lg:min-w-5">{running}</span>
+                    <span title={`${running} under way`} className={cn("grid place-items-center rounded-full bg-signal px-1 text-[10px] font-bold text-[#0f1f1e]", full ? "h-5 min-w-5" : "absolute top-1.5 right-1.5 min-w-4")}>{running}</span>
                   )}
                 </a>
               );
@@ -88,14 +123,13 @@ export function Sidebar() {
           </div>
         ))}
       </nav>
-      <div className="type-caption hidden border-t border-rail-2 px-5 py-3 font-normal text-rail-muted lg:block">
-        Runs and workbooks are kept in
-        <div className="truncate font-mono text-[11px] text-rail-text/80" title={health.data?.home}>
-          {health.data?.home ?? "…"}
+      {full && (
+        <div className="type-caption border-t border-rail-2 px-5 py-3 font-normal text-rail-muted" title={health.data?.home}>
+          <p>Your books and runs are kept on this computer.</p>
+          <EndSession />
         </div>
-        <EndSession />
-      </div>
-    </aside>
+      )}
+    </>
   );
 }
 
@@ -106,7 +140,7 @@ function StepMark({ number, step, current }: { number: number; step: Step; curre
   return (
     <span
       className={cn(
-        "hidden h-5 min-w-5 place-items-center rounded-full border px-1 text-[10px] font-semibold lg:grid",
+        "grid h-5 min-w-5 place-items-center rounded-full border px-1 text-[10px] font-semibold",
         step.state === "done" && "border-transparent bg-accent-2 text-white dark:text-[#04201d]",
         step.state === "edited" && "border-transparent bg-signal text-[#0f1f1e]",
         step.state === "open" && (current ? "border-signal text-signal" : "border-rail-muted/40 text-rail-muted"),
@@ -153,20 +187,24 @@ export function TopBar() {
     const yes = await confirmed({ title: `Discard ${changes === 1 ? "this change" : `these ${changes} changes`}?`, body: `${runFile} is then set up as it is in its folder. This cannot be undone.`, action: "Discard", danger: true });
     if (yes) resetDraft();
   };
+  const { setMenu } = useMenu();
+  const assistant = useAssistant();
   return (
-    <header className="flex min-h-[var(--topbar-height)] shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-border bg-surface/90 px-4 py-2.5 backdrop-blur lg:px-6">
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <span className="type-overline hidden text-text-3 xl:inline">Working on</span>
+    <header className="flex min-h-[var(--topbar-height)] shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-border bg-surface/90 px-3 py-2.5 backdrop-blur md:px-4 lg:px-6">
+      <button className="-ml-1 grid size-10 place-items-center rounded-md text-text-2 hover:bg-surface-2 md:hidden" onClick={() => setMenu(true)} aria-label="Open the list of screens">
+        <Menu size={20} />
+      </button>
+      <div className="order-last flex w-full min-w-0 items-center gap-2 md:order-none md:w-auto">
         <Select
-          className="w-52 xl:w-60"
-          label="Workspace"
+          className="min-w-0 flex-1 md:w-44 md:flex-none xl:w-52"
+          label="Book"
           value={workspace ?? ""}
           onChange={(value) => setWorkspace(value || null)}
-          options={[["", workspaces.isPending ? "Loading…" : "Choose a workspace"], ...(workspaces.data?.workspaces ?? []).map((w): [string, string] => [w.id, w.name])]}
+          options={[["", workspaces.isPending ? "Loading…" : "Choose a book"], ...(workspaces.data?.workspaces ?? []).map((w): [string, string] => [w.id, w.name])]}
         />
         <span className="text-text-3" aria-hidden="true">/</span>
         <Select
-          className="w-56 xl:w-64"
+          className="min-w-0 flex-1 md:w-48 md:flex-none xl:w-60"
           value={runFile ?? ""}
           disabled={!workspace}
           onChange={(value) => setRunFile(value || null)}
@@ -188,9 +226,20 @@ export function TopBar() {
         </div>
       )}
       <div className="ml-auto flex items-center gap-2">
-        {workspace && runFile && scope.data && <ScopeState scope={scope.data.scope} />}
-        <Button variant="primary" icon={<Play size={15} />} disabled={!ready} onClick={review} title="Check the run and its inputs without projecting, then approve and start it">
+        {workspace && runFile && scope.data && <span className="hidden 2xl:inline-flex"><ScopeState scope={scope.data.scope} /></span>}
+        <Button icon={<Play size={15} />} disabled={!ready} onClick={review} title="Check the run and its inputs without projecting, then approve and start it">
           Check and run
+        </Button>
+        <Button
+          variant="primary"
+          icon={<MessageSquareText size={15} aria-hidden="true" />}
+          aria-expanded={assistant.open}
+          aria-keyshortcuts="Control+K"
+          title="Ask in your own words (Ctrl+K)"
+          onClick={() => (assistant.open ? assistant.hide() : assistant.show())}
+        >
+          Ask
+          <kbd className="hidden rounded border border-on-accent/35 px-1 font-sans text-[11px] leading-4 opacity-85 lg:inline">Ctrl K</kbd>
         </Button>
         <button className="rounded-md p-2 text-text-2 hover:bg-surface-2" onClick={() => setTheme(theme === "light" ? "dark" : "light")} aria-label={`Use the ${theme === "light" ? "dark" : "light"} theme`} title={`Use the ${theme === "light" ? "dark" : "light"} theme`}>
           {theme === "light" ? <Moon size={17} /> : <Sun size={17} />}
@@ -215,14 +264,14 @@ export function NeedRunFile({ children }: { children: ReactNode }) {
     <div className="mx-auto max-w-xl pt-10">
       <div className="rounded-2xl border border-border bg-surface shadow-[var(--shadow-1)]">
         <Empty
-          title={workspace ? "Choose a run file" : "Pick the book to work on"}
+          title={workspace ? "Choose a run file" : "Choose the book to work on"}
           action={
             <Button variant="primary" icon={<FolderOpen size={15} />} onClick={() => navigate("workspace")}>
-              Open Workspaces
+              Open Books
             </Button>
           }
         >
-          The screens under Prepare change one run file of one workspace. Choose both in the bar above. To link a folder or generate a demo book, open Workspaces.
+          This screen changes one run file of one book. Choose both in the bar above, or open Books to add your own or try a demo.
         </Empty>
       </div>
     </div>

@@ -337,8 +337,8 @@ export function PageHeader({ title, subtitle, actions }: { title: ReactNode; sub
   const Icon = screen?.icon;
   const eyebrow = screen ? (screen.step ? `${screen.group} · step ${screen.step} of 5` : screen.group) : null;
   return (
-    <div className="relative mb-1 overflow-hidden rounded-2xl border border-border bg-surface px-5 py-5 shadow-[var(--shadow-1)] lg:px-6">
-      <RunOff className="pointer-events-none absolute top-0 right-0 hidden h-full w-[440px] text-accent xl:block" />
+    <div className="relative mb-1 overflow-hidden rounded-2xl border border-border bg-surface px-5 py-5 shadow-[var(--shadow-1)] @3xl/main:px-6">
+      <RunOff className="pointer-events-none absolute top-0 right-0 hidden h-full w-[440px] text-accent @5xl/main:block" />
       <div className="relative flex flex-wrap items-end gap-4">
         <div className="flex min-w-[min(100%,28rem)] flex-1 items-start gap-4">
           {Icon && (
@@ -359,7 +359,7 @@ export function PageHeader({ title, subtitle, actions }: { title: ReactNode; sub
 }
 
 /** Decreasing lives in force: three run-off curves over projection steps, drawn faintly. */
-function RunOff({ className }: { className?: string }) {
+export function RunOff({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 460 140" preserveAspectRatio="xMaxYMid slice" className={className} aria-hidden="true">
       <g fill="none" stroke="currentColor" strokeLinecap="round">

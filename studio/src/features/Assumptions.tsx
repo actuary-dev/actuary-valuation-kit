@@ -32,8 +32,8 @@ function AssumptionsBody() {
   return (
     <div className="flex h-full flex-col">
       <PageHeader title="Assumptions" subtitle="Every table the run reads: mortality, morbidity, lapses, expenses, commission, curves, loadings and factors. A run gets its own copy of what you edit; the stored tables stay as they are." />
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[var(--list-width)_minmax(0,1fr)]">
-        <div className="flex max-h-72 min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-surface lg:max-h-none">
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 @3xl/main:grid-cols-[var(--list-width)_minmax(0,1fr)]">
+        <div className="flex max-h-72 min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-surface @3xl/main:max-h-none">
           <div className="flex flex-col gap-2 border-b border-border p-3">
             <div className="relative">
               <Search size={14} className="absolute top-[9px] left-2.5 text-text-3" aria-hidden="true" />

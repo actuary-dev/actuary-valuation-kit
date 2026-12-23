@@ -89,7 +89,7 @@ function Comparison({ a, b }: { a: RunDetail; b: RunDetail }) {
   return (
     <div className="flex flex-col gap-4">
       <Comparability a={a.run.id} b={b.run.id} />
-      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-4 @5xl/main:grid-cols-2">
         <Card title="Setup differences" padded={false}>
           {settings.length + inputs.length === 0 ? (
             <div className="type-small p-4 text-text-2">The settings and the input files are the same. Edited tables can still differ: see the changes of each run.</div>
@@ -311,7 +311,7 @@ function MovementSummary({ report: m }: { report: PolicyComparison }) {
   return (
     <div className="border-b border-border">
       {m.additive ? (
-        <dl className="grid grid-cols-3 lg:grid-cols-6">
+        <dl className="grid grid-cols-3 @3xl/main:grid-cols-6">
           {amounts.map(([name, value, signed]) => (
             <div key={name} className={cn("min-w-0 px-4 py-3", name === "Net change" && "bg-accent-soft text-accent-text")}>
               <dt className="type-caption text-text-2">{name}</dt>

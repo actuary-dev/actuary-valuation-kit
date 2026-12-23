@@ -72,11 +72,11 @@ function PoliciesBody() {
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
-        title="Model points"
+        title="Policies"
         subtitle="The policies the run reads. Select some to value only those, or to project up to 50 of them in an audit workbook."
         actions={tables.length > 1 ? <Segmented label="Policy table" value={name} onChange={(v) => { setTableName(v); setGrid(initialGrid(100)); setFilters([]); }} options={tables.map((t): [string, string] => [t, tableLabel(t)])} /> : undefined}
       />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 @3xl/main:grid-cols-4">
         <Stat label="Policies" value={summary.data?.rows.toLocaleString("en-GB") ?? (summary.error ? "n/a" : "…")} sub={summary.error ? "The summary could not be read" : tableLabel(name)} />
         {amounts.map((c) => (
           <Stat key={c.name} label={`Total ${readable(c.name).replace(/^[A-Z](?=[a-z])/, (x) => x.toLowerCase())}`} value={fmtCompact(c.total)} sub={`${fmtCompact(c.minimum)} to ${fmtCompact(c.maximum)} a policy`} />
@@ -124,7 +124,7 @@ function PoliciesBody() {
         <Button size="sm" variant="ghost" icon={<X size={13} />} disabled={!selected.size} onClick={() => { setPicked(null); s.updateDraft((d) => ({ ...d, selected: [] })); }}>
           Clear
         </Button>
-        <span className="mx-2 hidden h-5 w-px bg-border xl:block" />
+        <span className="mx-2 hidden h-5 w-px bg-border @5xl/main:block" />
         <Segmented label="Policies to value" value={s.draft.scope} onChange={(scope) => s.updateDraft((d) => ({ ...d, scope }))} options={[["all", "Value the whole book"], ["selected", "Value the selection only"]]} />
         <Button size="sm" variant="primary" icon={<FileSpreadsheet size={13} />} className="ml-auto" disabled={!selected.size} onClick={() => navigate("audit")}>
           Audit workbook for the selection
