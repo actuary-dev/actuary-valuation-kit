@@ -228,9 +228,7 @@ def revalued(base: Columns, stressed: Columns, covered: str = "end") -> list[flo
     """Capital of a lasting stress: the rise of the liability of each life in force."""
     old = per_life(base["liability"], base["lives"])
     new = per_life(stressed["liability"], stressed["lives"])
-    return [
-        max(b - a, 0.0) * n for a, b, n in zip(old, new, base[covered], strict=True)
-    ]
+    return [max(b - a, 0.0) * n for a, b, n in zip(old, new, base[covered], strict=True)]
 
 
 def at_once(

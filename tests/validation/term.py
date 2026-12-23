@@ -53,42 +53,43 @@ class Tables:
 
     folder: Path
     code: str = "TERM"
-    values: dict[str, dict[tuple[str, str], float]] = field(default_factory=dict)
+    values: dict[str, dict[str, dict[int, float]]] = field(default_factory=dict)
+    parameters: dict[str, float] = field(default_factory=dict)
 
     def rows(self, name: str) -> list[dict[str, str]]:
         with open(self.folder / f"{name}.csv", newline="", encoding="utf-8") as handle:
             return list(csv.DictReader(handle))
 
-    def get(self, name: str, row: str, column: str) -> dict[tuple[str, str], float]:
+    def get(self, name: str, row: str, column: str) -> dict[str, dict[int, float]]:
+        """One table as columns, each a row number and its value."""
         if name not in self.values:
-            self.values[name] = {(r[row], r[column]): float(r["value"]) for r in self.rows(name)}
+            table: dict[str, dict[int, float]] = {}
+            for r in self.rows(name):
+                table.setdefault(r[column], {})[int(float(r[row]))] = float(r["value"])
+            self.values[name] = table
         return self.values[name]
 
     def by_year(self, name: str, year: int, column: str, key: str = "field") -> float:
         """The first and last years of a table also serve the years outside it."""
-        table = self.get(name, "year", key)
-        years = [int(y) for y, c in table if c == column]
-        return table[(str(min(max(year, min(years)), max(years))), column)]
+        table = self.get(name, "year", key)[column]
+        return table[min(max(year, min(table)), max(table))]
 
     def by_age(self, name: str, age: int, sex: str) -> float:
-        table = self.get(name, "age", "field")
-        oldest = max(int(a) for a, c in table if c == sex)
-        return table[(str(min(age, oldest)), sex)]
+        table = self.get(name, "age", "field")[sex]
+        return table[min(age, max(table))]
 
     def parameter(self, name: str) -> float:
-        if "parameters" not in self.values:
-            self.values["parameters"] = {
-                (r["product"], r["parameter"]): float(r["value"])
-                for r in self.rows("product_parameters")
-            }
-        return self.values["parameters"][(self.code, name)]
+        if not self.parameters:
+            rows = [r for r in self.rows("product_parameters") if r["product"] == self.code]
+            self.parameters.update({r["parameter"]: float(r["value"]) for r in rows})
+        return self.parameters[name]
 
     def loading(self, name: str, smoker: str, cover: float) -> float:
         bands = [r for r in self.rows(name) if r["smoker"] == smoker]
         return float(
-            max(
-                (r for r in bands if float(r["lower"]) <= cover), key=lambda r: float(r["lower"])
-            )["value"]
+            max((r for r in bands if float(r["lower"]) <= cover), key=lambda r: float(r["lower"]))[
+                "value"
+            ]
         )
 
     def initial(self, cover: float) -> dict[str, float]:
@@ -106,9 +107,7 @@ class Tables:
 
     def schedule(self, column: str, year: int) -> float:
         """The IFRS 17 running expense of one policy year; nothing outside the table."""
-        table = self.get("ifrs17_renewal_expenses_term", "index", "field")
-        numbers = {int(float(i)): v for (i, c), v in table.items() if c == column}
-        return numbers.get(year, 0.0)
+        return self.get("ifrs17_renewal_expenses_term", "index", "field")[column].get(year, 0.0)
 
 
 def between(x: float, points: list[float], values: list[float]) -> float:
@@ -226,9 +225,8 @@ def _prices(tables: Tables, months: int, shock: Shock) -> list[float]:
 def _amounts(
     p: Policy, tables: Tables, v: Columns, shocks: Shocks, prices: list[float], prudent: bool
 ) -> None:
-    instalment = p.premium * tables.get("premium_frequency_factors", "frequency", "field")[
-        (str(p.frequency), tables.code.lower())
-    ]
+    factors = tables.get("premium_frequency_factors", "frequency", "field")[tables.code.lower()]
+    instalment = p.premium * factors[p.frequency]
     issue, running = tables.initial(p.cover), tables.running()
     margin = tables.parameter("prudent_margin_expense") if prudent else 0.0
     for name in ("premiums", "commission", "initial", "renewal", "settling", "claims"):
@@ -252,7 +250,7 @@ def _amounts(
         v["claims"].append(p.cover * v["deaths"][t])
 
 
-def _later(cashflows: list[float], rates: list[float]) -> list[float]:
+def later(cashflows: list[float], rates: list[float]) -> list[float]:
     """Value at the end of each month of every later amount, each paid at a month's end."""
     out, value = [0.0] * len(cashflows), 0.0
     for t in range(len(cashflows) - 1, 0, -1):
@@ -277,7 +275,7 @@ def project(p: Policy, tables: Tables, months: int, shocks: Shocks | None = None
     prudent = _lives(p, tables, months, shocks, True)
     _amounts(p, tables, prudent, shocks, prices, True)
     vroi = curve(tables, "interest_rates", "vroi", months)
-    reserve = _later(_outgo(prudent, vroi, [0.0] * months), vroi)
+    reserve = later(_outgo(prudent, vroi, [0.0] * months), vroi)
     held = [
         max(value / max(end + matured, 1e-6), 0.0)
         for value, end, matured in zip(reserve, prudent["end"], prudent["maturities"], strict=True)
@@ -296,14 +294,16 @@ def project(p: Policy, tables: Tables, months: int, shocks: Shocks | None = None
     usual = tables.parameter("Inflation")
     for name in ("acquisition", "maintenance", "claim_expense", "coverage"):
         v[name] = []
-    percent, carried = tables.parameter("ifrs_initial_expense_multiplier"), 0.0
+    percent = tables.parameter("ifrs_initial_expense_multiplier")
     for t in range(months):
         month, e = p.duration + t, shocks.expense
         times, plus = (e.multiply, e.add) if e.on(t) else (1.0, 0.0)
         year = (month - 1) // 12 + 1
         q = 0.0
         if month > 0:
-            q = shocks.mortality.rate(tables.by_age("reinsurance_mortality", p.age + year - 1, p.sex), t)
+            q = shocks.mortality.rate(
+                tables.by_age("reinsurance_mortality", p.age + year - 1, p.sex), t
+            )
         q = monthly(min(q * loading, 1.0))
         v["ri_premiums"].append(q * ceded[t] * v["begin"][t])
         v["ri_recoveries"].append(ceded[t] * v["deaths"][t])
@@ -311,26 +311,31 @@ def project(p: Policy, tables: Tables, months: int, shocks: Shocks | None = None
         price = prices[t] / (1 + usual) ** ((t - 1) / 12) if t else 1.0
         anniversary = t > 0 and month > 0 and (month - 1) % 12 == 0
         fixed = (tables.schedule("fixed_expenses", year) + plus) * v["begin"][t]
-        carried = tables.schedule("of_prem", year) or carried
+        share = tables.schedule("of_prem", year)
         v["acquisition"].append(v["initial"][t] * percent * price)
         v["maintenance"].append(
             v["commission"][t]
-            + ((fixed if anniversary else 0.0) + carried * v["premiums"][t]) * times * price
+            + ((fixed if anniversary else 0.0) + share * v["premiums"][t]) * times * price
         )
         v["claim_expense"].append(
             tables.schedule("claim_expenses", year) * v["deaths"][t] * times * price
         )
         v["coverage"].append(p.cover * v["end"][t] if t else 0.0)
     v["lives"] = [end + out for end, out in zip(v["end"], v["maturities"], strict=True)]
-    # Income positive, as the capital run reads it.
+    # What the capital run compares: claims and expenses less premiums, after reinsurance, on
+    # the forward curve. Nothing is held for a policy more than a month before it starts.
     forward = curve(tables, "interest_rates", "reference_forward_rates", months)
-    v["liability"] = _later(
+    v["liability"] = later(
         [
             outgo + rp - rr
             for outgo, rp, rr in zip(
-                _outgo(v, forward, v["ri_premiums"]), v["ri_premiums"], v["ri_recoveries"], strict=True
+                _outgo(v, forward, v["ri_premiums"]),
+                v["ri_premiums"],
+                v["ri_recoveries"],
+                strict=True,
             )
         ],
         forward,
     )
+    v["liability"] = [x if p.duration + t >= 0 else 0.0 for t, x in enumerate(v["liability"])]
     return v
