@@ -7,6 +7,7 @@ through the Studio's own HTTP API, so each step can be seen and repeated on its 
 """
 
 import argparse
+import importlib
 import importlib.util
 import json
 import os
@@ -29,7 +30,9 @@ HOST = "127.0.0.1"
 PORT = 8765
 START_LIMIT = 120.0  # seconds for a server to answer; the first import on a computer is slow
 INSTANCE = "studio-instance.json"  # the same record the Windows launcher keeps
-INSTALL = 'uvx --from "actuary-valuation-kit[ui]" avk start'
+# The project's own archive: uv installs from it without Git, and on Windows without long paths.
+SOURCE = "https://github.com/actuary-dev/actuary-valuation-kit/archive/refs/heads/main.zip"
+INSTALL = f'uvx --from "actuary-valuation-kit[ui] @ {SOURCE}" avk start'
 PRODUCT = "TERM"
 BOOK = "Demo Term"
 # The book's own run files. The browser opens on the first; the second follows meanwhile.
@@ -237,7 +240,7 @@ def prepare_demo(client: StudioClient, policies: int, say: Callable[[str], None]
         if file == RUNS[0][0]:
             say(
                 "Valuing it. The first run on a computer also compiles the formulas, "
-                "which can take a few minutes; later runs take seconds."
+                "which takes a minute or two; later runs take seconds."
             )
             _wait(client, job)
     return "/results"
@@ -268,6 +271,22 @@ def add_start_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--no-assistant", action="store_true", help="leave the assistant out, if it is installed"
     )
+
+
+def add_connect_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("options", nargs=argparse.REMAINDER, help="the tool; then --help for more")
+
+
+def connect_command(args: argparse.Namespace) -> int:
+    """`avk connect` belongs to the agent layer, which has the tools it connects."""
+    if importlib.util.find_spec("avk_agents") is None:
+        raise StartError(
+            "The tools for other apps are in a second package. Install both with:\n"
+            f'  uv tool install "actuary-valuation-kit[ui] @ {SOURCE}" '
+            f'--with "avk-agents @ {SOURCE}#subdirectory=agentic"'
+        )
+    connect = importlib.import_module("avk_agents.connect.cli")
+    return int(connect.main(args.options or ["--help"]))
 
 
 def start_command(args: argparse.Namespace) -> int:

@@ -10,6 +10,7 @@ GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
         "Set up",
         (
             "start",
+            "connect",
             "demo",
             "import",
             "snapshot",

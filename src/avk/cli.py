@@ -39,7 +39,12 @@ from avk.runs.par_scenarios import generate_par_scenarios
 from avk.runs.scenarios import generate_scenarios, scenario_library
 from avk.runtime.errors import AvkError
 from avk.snapshots.commands import add_snapshot_arguments, snapshot_command
-from avk.start import add_start_arguments, start_command
+from avk.start import (
+    add_connect_arguments,
+    add_start_arguments,
+    connect_command,
+    start_command,
+)
 
 
 def _numbers(kind: type[int] | type[float]) -> Callable[[str], list[Any]]:
@@ -262,6 +267,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         add_start_arguments(
             commands.add_parser("start", help="Open Valuation Studio on a ready demonstration")
         )
+        add_connect_arguments(
+            commands.add_parser(
+                "connect", help="Use AVK from Claude, Cursor, VS Code, OpenCode or Gemini CLI"
+            )
+        )
         demo = commands.add_parser("demo", help="Work with invented demonstration books")
         demo_actions = demo.add_subparsers(dest="action", required=True)
         add_generate_arguments(demo_actions.add_parser("generate", help="Generate a demo book"))
@@ -391,6 +401,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         if args.command == "start":
             return start_command(args)
+        if args.command == "connect":
+            return connect_command(args)
         if args.command == "ul":
             return _ul_command(args)
         if args.command == "config":

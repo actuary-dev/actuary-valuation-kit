@@ -178,3 +178,11 @@ def test_the_studio_starts_and_the_address_opens_it(
     assert len(opened) == 1 and opened[0] in text
     assert "Ctrl+C stops the Studio" in text and "Your work is saved" in text
     assert sys.executable not in text
+
+
+def test_connect_without_the_agent_layer_says_how_to_install_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(start.importlib.util, "find_spec", lambda name: None)
+    with pytest.raises(start.StartError, match="uv tool install .*subdirectory=agentic"):
+        start.connect_command(argparse.Namespace(options=["cursor"]))
