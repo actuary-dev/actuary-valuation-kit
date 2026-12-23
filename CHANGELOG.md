@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- The riders refuse a mortality, lapse or morbidity probability outside 0 to 1 after
+  margins and shocks. Such a policy's amounts used to become undefined and were left
+  out of the aggregate without a message.
+
+- The run record keeps the findings of the check and the notes of the run, without
+  policy numbers. A case that ends every life no longer stops the run: its undefined
+  headlines stay blank in `cases_impact.csv`.
+
+- A mass lapse is refused for the products whose formulas never read it (both
+  annuities among them). It used to change nothing.
+
+- Policy import covers unit-linked and participating books with their companion
+  tables. See `docs/inputs/importing-policies.md`.
+
 - A capacity plan for the job queue: named groups with reserved slots and memory,
   limits per group, priorities that rise with waiting, and workers for one group.
   `avk job queue report` shows waiting and running times, missed deadlines, retries
