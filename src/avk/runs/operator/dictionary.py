@@ -10,7 +10,7 @@ so an inferred row can be checked against the formula.
 """
 
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Container, Iterable, Mapping
 from dataclasses import asdict, dataclass
 
 import polars as pl
@@ -341,6 +341,71 @@ def formula(factory: ProductFactory, name: str, basis: str | None) -> Formula | 
         ),
         tables=tuple(sorted(tables)),
     )
+
+
+@dataclass(frozen=True)
+class Reference:
+    """A formula column another formula reads, `offset` months later (negative: earlier)."""
+
+    name: str
+    basis: str | None
+    offset: int
+    description: str
+
+    @property
+    def label(self) -> str:
+        return self.name if self.basis is None else f"{self.name}@{self.basis}"
+
+
+def references(factory: ProductFactory, name: str, basis: str | None) -> tuple[Reference, ...]:
+    """The columns a formula reads directly, each once per month it is read at."""
+    classifier = _ir(factory)
+    quantity = classifier.quantity(name, basis)
+    found: dict[tuple[str, str | None, int], Reference] = {}
+    for dep in quantity.deps if quantity is not None else ():
+        source = classifier.quantity(dep.name, dep.basis)
+        doc = " ".join(source.doc.split()) if source is not None else ""
+        key = (dep.name, dep.basis, dep.offset)
+        found.setdefault(key, Reference(*key, doc))
+    return tuple(found.values())
+
+
+def signed_terms(
+    factory: ProductFactory, name: str, basis: str | None, exported: Container[str]
+) -> tuple[tuple[int, str], ...] | None:
+    """The formula as a plain sum of `exported` columns (`name@basis`) of the same month:
+    (sign, column) of each term. None when it is not such a sum.
+
+    A term that is not exported is replaced by its own formula while that is a plain sum too.
+    Month indicators around the sum are ignored; a floor is not, as a floored sum of policies
+    is not the floor of their sum.
+    """
+    classifier = _ir(factory)
+
+    def expand(node: Node, sign: int, home: str | None, depth: int) -> list[tuple[int, str]] | None:
+        node, floored = core(node)
+        if floored or depth > 16:
+            return None
+        if _zero(node):
+            return []
+        if isinstance(node, BinOp) and node.op in "+-":
+            left = expand(node.left, sign, home, depth + 1)
+            right = expand(node.right, sign if node.op == "+" else -sign, home, depth + 1)
+            return None if left is None or right is None else left + right
+        if isinstance(node, UnaryOp) and node.op in "+-":
+            return expand(node.operand, sign if node.op == "+" else -sign, home, depth + 1)
+        if not isinstance(node, Col) or node.offset:
+            return None
+        quantity = classifier.quantity(node.name, node.basis or home)
+        if quantity is None:
+            return None
+        if quantity.label in exported:
+            return [(sign, quantity.label)]
+        return expand(quantity.expr, sign, quantity.basis or home, depth + 1)
+
+    quantity = classifier.quantity(name, basis)
+    terms = None if quantity is None else expand(quantity.expr, 1, quantity.basis or basis, 0)
+    return tuple(terms) if terms else None
 
 
 def _units(output: str, kind: str) -> str:

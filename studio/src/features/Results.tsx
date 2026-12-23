@@ -7,6 +7,7 @@ import type { OutputFile, RunDetail, RunMeta } from "@/api/types";
 import { DataGrid, initialGrid, type GridState } from "@/components/DataGrid";
 import { Bars, LineChart } from "@/components/LineChart";
 import { Button, Card, Chip, Empty, Input, Notice, PageHeader, Segmented, Select, Spinner, Stat } from "@/components/ui";
+import { TraceButton } from "@/features/Trace";
 import { cn, columnLabel, fmtBytes, fmtCompact, fmtNumber, fmtPct, fmtSeconds, fmtTime, titleCase } from "@/lib/format";
 import { commonPaths, projection, statisticLabel } from "@/lib/reporting";
 import { navigate } from "@/shell/router";
@@ -233,9 +234,13 @@ function Overview({ detail }: { detail: RunDetail }) {
             )}
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-5">
               {Object.entries(base.values).map(([metric, value]) => (
-                <div key={metric} title={outputs.get(metric)?.definition}>
+                <TraceButton
+                  key={metric}
+                  title={outputs.get(metric)?.definition}
+                  target={{ run: detail.run.id, product, case: base.case, paths: base.scenarios, measure: metric, step: base.step }}
+                >
                   <Stat label={columnLabel(metric)} value={value !== null && Math.abs(value) >= 1e4 ? fmtCompact(value) : fmtNumber(value)} sub={value !== null && Math.abs(value) >= 1e4 ? fmtNumber(value) : undefined} />
-                </div>
+                </TraceButton>
               ))}
             </div>
           </Card>
