@@ -577,10 +577,10 @@ def create_app(
             offset=offset,
             limit=limit,
             search=q,
-            sort=sort,
+            sort=sort and api.column_name(sort),
             descending=desc,
-            columns=columns or None,
-            filters=list(zip(column or [], value or [], strict=False)),
+            columns=[api.column_name(name) for name in columns or ()] or None,
+            filters=list(zip(map(api.column_name, column or []), value or [], strict=False)),
         )
 
     @app.get("/api/runs/{run_id}/series")
@@ -592,7 +592,9 @@ def create_app(
     ) -> dict[str, Any]:
         target = _output_file(store, run_id, path)
         try:
-            return results.column_values(target, columns or [], scenario=scenario)
+            return results.column_values(
+                target, [api.column_name(name) for name in columns or ()], scenario=scenario
+            )
         except ValueError as error:
             raise HTTPException(422, str(error)) from error
 
@@ -606,6 +608,7 @@ def create_app(
         pair: str | None = None,
     ) -> dict[str, Any]:
         """Changes by policy. `pair` is the digest the comparison was opened with."""
+        column = api.column_name(column)
         seen = run_pair(run_id, other)
         if pair is not None and pair != seen["digest"]:
             raise HTTPException(409, "One of these runs has changed. Open the comparison again.")

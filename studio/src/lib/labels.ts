@@ -18,8 +18,8 @@ export const BASIS_OPTIONS = Object.entries(BASES).sort(([a], [b]) => Number(b =
 /** The engine's one-line summary of a product, whose text also stands in the run's record:
  * `TERM: 200 policies; bases reserving, be` is Term: 200 policies; bases reserving, best estimate. */
 export function summaryText(line: string): string {
-  const found = /^([A-Z][A-Z0-9_]*): (.*)$/.exec(line);
-  if (!found || !(found[1] in PRODUCTS)) return line;
+  const found = /^([A-Z][A-Z0-9_]*): (\d+ policies; .*)$/.exec(line);
+  if (!found) return line;
   return `${productLabel(found[1])}: ${found[2].replace(/\bbases ([^;]+)/, (_, bases: string) => `bases ${bases.split(", ").map((b) => basisLabel(b).toLowerCase()).join(", ")}`)}`;
 }
 
