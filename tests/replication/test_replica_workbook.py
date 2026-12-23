@@ -17,6 +17,7 @@ from avk.replication import capture, replicate, verify_excel, write_workbook
 from avk.replication.capture import MAX_POLICIES, Capture
 from avk.replication.evaluate import Workbook
 from avk.replication.labels import component_label, number_kind, readable
+from avk.replication.verify import Failure, PolicyResult, VerifyReport
 from avk.replication.workbook import (
     ANNUAL_HEAD,
     HEAD,
@@ -250,6 +251,23 @@ def test_real_excel_reproduces_every_column(term_book: Path, tmp_path: Path) -> 
     assert done.verification.ok, done.verification.to_markdown()
     again = verify_excel(done.path)
     assert [r.policy for r in again.results] == list(done.capture.policies)
+
+
+def test_the_printed_report_names_columns_in_plain_words() -> None:
+    failed = Failure("bel_pp", "Best estimate", 3.0, "month 4")
+    report = VerifyReport(
+        "Microsoft Excel",
+        Path("book.xlsx"),
+        (
+            PolicyResult("A1", "FAIL", 2, 3.0, "bel_pp", (failed,)),
+            PolicyResult("A2", "PASS", 0, 0.0, "-"),
+        ),
+        1.0,
+    )
+    text = report.to_markdown()
+    assert text.count("Best estimate liability per policy (BEL_PP)") == 2
+    assert "bel_pp" not in text
+    assert "| 0 | - |" in text
 
 
 def test_readable_names_and_number_kinds() -> None:

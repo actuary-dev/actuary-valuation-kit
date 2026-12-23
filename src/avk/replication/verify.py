@@ -21,6 +21,7 @@ import numpy as np
 import numpy.typing as npt
 
 from avk.model.ir import Col, walk
+from avk.outputs.labels import readable
 from avk.replication.capture import Capture, Key
 from avk.replication.workbook import (
     BASIS_COL,
@@ -62,6 +63,11 @@ class PolicyResult:
     workbook_status: str | None = None  # the workbook's own Checks verdict, when read
 
 
+def _named(check: str) -> str:
+    """A checked column for the printed report: its plain name, then the variable."""
+    return check if check == "-" else f"{readable(check)} ({check.upper()})"
+
+
 @dataclass(frozen=True)
 class VerifyReport:
     engine: str
@@ -88,7 +94,7 @@ class VerifyReport:
         ]
         lines += [
             f"| {r.policy} | {r.status} | {r.checks} | {r.workbook_status or '-'} | "
-            f"{r.largest:.3g} | {r.largest_check} |"
+            f"{r.largest:.3g} | {_named(r.largest_check)} |"
             for r in self.results
         ]
         failures = [(r.policy, f) for r in self.results for f in r.failures]
@@ -99,7 +105,7 @@ class VerifyReport:
                 "|---|---|---|---:|---|",
             ]
             lines += [
-                f"| {policy} | {f.check} | {f.basis} | {f.error:.3g} | {f.first} |"
+                f"| {policy} | {_named(f.check)} | {f.basis} | {f.error:.3g} | {f.first} |"
                 for policy, f in failures[:200]
             ]
             if len(failures) > 200:
