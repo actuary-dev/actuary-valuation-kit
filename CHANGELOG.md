@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Credit life refuses a lapse probability above 1 after margins and shocks, as Term
+  and the riders do. Such a run used to finish with no lapses in the months concerned
+  and a reserve that looked plausible.
+
 - `avk compare-models` shows what an extension model changed against its template,
   formula by formula, with the formulas that read something changed.
 

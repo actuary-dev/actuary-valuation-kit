@@ -246,13 +246,14 @@ def _reachable_rows(
     start: int,
     size: int,
     *,
-    first_lapse: int,
+    first_lapse: int | None,
     every_step: bool,
 ) -> dict[int, npt.NDArray[np.bool_]]:
     """Lapse table rows each channel can reach: policy years from the first month on risk
     inside the projection to its last projected month, the maturity month or, when lapses
     stop at the end of the payment term (`gated`), that term. `first_lapse` is the first
-    policy month with a lapse. `every_step` is for a formula that also evaluates the rate at
+    policy month with a lapse; None when the formula reads the rate before issue as well,
+    from the table's first row. `every_step` is for a formula that also evaluates the rate at
     the valuation instant and after maturity."""
     duration = pl.col("Duration_in_Months").cast(pl.Int64)
     ends = [duration + (months - 1)]
@@ -266,7 +267,7 @@ def _reachable_rows(
             pl.col("Distribution_Channel").cast(pl.Int64).alias("channel"),
             pl.max_horizontal(
                 duration + (0 if every_step else 1), pl.lit(first_lapse, pl.Int64)
-            ).alias("first"),
+            ).alias("first"),  # a null is ignored
             pl.min_horizontal(*ends).alias("last"),
         )
         .filter(pl.col("last") >= pl.col("first"))
@@ -352,11 +353,12 @@ def lapse_issues(
     shocks: npt.NDArray[np.float64],
     months: int,
     *,
-    first_lapse: int = 1,
+    first_lapse: int | None = 1,
     every_step: bool = False,
+    lapse_table: str = LAPSE_TABLE,
 ) -> list[Issue]:
     """Final annual lapse probabilities of one basis at the cells the book can reach."""
-    table = context.tables[LAPSE_TABLE].table
+    table = context.tables[lapse_table].table
     years, keys = table.axes
     assert years.start is not None
     gated = context.params.get("lapses_after_payment_term", 1.0) == 0
@@ -390,9 +392,9 @@ def lapse_issues(
             shock = f", lapse addition {a:.6g}, lapse multiplier {m:.6g}"
             if d != 1:
                 shock += f", maximum decrease {d:.6g}"
-        return f"channel {channel}, policy year {year}: {LAPSE_TABLE} {value:.6g}{shock}"
+        return f"channel {channel}, policy year {year}: {lapse_table} {value:.6g}{shock}"
 
-    return probability_issues(code, basis, "lapse", LAPSE_TABLE, final, name, mad, describe_cell)
+    return probability_issues(code, basis, "lapse", lapse_table, final, name, mad, describe_cell)
 
 
 def probability_issues(
