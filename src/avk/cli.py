@@ -8,6 +8,7 @@ from typing import Any
 
 from avk.api import (
     capabilities,
+    capability_manifest,
     check,
     compile,
     diagnose,
@@ -239,6 +240,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             action="store_true",
             help="print code, composition, bases and identity (compiles nothing)",
         )
+        manifest = commands.add_parser("capability-manifest", help="Show run support as JSON")
+        manifest.add_argument("codes", nargs="*", metavar="CODE", help="products (default: all)")
         matrix = commands.add_parser(
             "capabilities", help="List the run modes and bases each product supports"
         )
@@ -463,6 +466,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(f"  {note}")
             for path in result.files:
                 print(f"  {path}")
+        elif args.command == "capability-manifest":
+            import json
+
+            print(json.dumps(capability_manifest(args.codes), indent=2))
         elif args.command == "capabilities":
             table = capabilities()
             if args.codes:

@@ -169,6 +169,13 @@ from avk.runtime.errors import OutputError as OutputError
 summarize_scenarios = _scenario_statistics.summarize
 
 
+def capability_manifest(products: Sequence[str] = ()) -> dict[str, Any]:
+    """Report run support, conditions and restrictions for this build."""
+    from avk.runs.capabilities import capability_manifest as manifest
+
+    return manifest(products)
+
+
 def capabilities() -> pl.DataFrame:
     """The capability matrix: one row per registered product, run mode and basis.
     `Supported` is null for a product that keeps its own run-type checks."""
