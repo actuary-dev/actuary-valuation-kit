@@ -43,7 +43,6 @@ from avk.model.executor import OutputRequest
 from avk.outputs.names import file_name
 from avk.outputs.typed import SCHEMA_VERSION, ParquetStream
 from avk.runs.config import RunConfig
-from avk.runs.scope import book_currency
 from avk.runs.valuation import BASE
 from avk.runtime.errors import ConfigError, InputError, OutputError
 
@@ -193,12 +192,6 @@ def write_contributions(
     request = OutputRequest(aggregate=labels, slices=tuple((label, step) for label in labels))
     totals = [np.zeros((1, len(labels), side.months)) for side in sides]
     base = sides[0]
-    held = [book_currency(side.report) for side in sides]
-    if len({currency for currency in held if currency}) > 1:
-        raise ConfigError(
-            f"{PURPOSE}: the base is in {held[0]} and case {sides[-1].case!r} in {held[-1]}. "
-            "AVK does not convert currencies, so it cannot subtract them"
-        )
     stream = ParquetStream(
         path,
         {

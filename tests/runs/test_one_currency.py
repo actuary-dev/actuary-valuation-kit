@@ -144,7 +144,7 @@ def test_contributions_and_movement_need_one_currency(books: Books) -> None:
     settings["Cases"] = [{"Name": "Alt", "Overrides": replaced}]
     first, second = folder / "first.json", folder / "second.json"
     first.write_text(json.dumps(settings), encoding="utf-8")
-    with pytest.raises(api.ConfigError, match="base is in GBP and case 'Alt' in USD"):
+    with pytest.raises(api.ConfigError, match="case 'Alt' replaces policy data; compare two runs"):
         api.policy_contributions(first, case="Alt", output=books.folder / "out")
     # The two run files declare their currency; the policies do not name one.
     for path, currency, date in ((first, "GBP", "2025-12-31"), (second, "USD", "2026-03-31")):
