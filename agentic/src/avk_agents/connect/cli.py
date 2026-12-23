@@ -49,9 +49,15 @@ def main(
     command: Command | None = None,
     agrees: Callable[[str], bool] = _agrees,
 ) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["mine"]:
+        from .own_servers import main as own_servers
+
+        return own_servers(argv[1:])
     parser = argparse.ArgumentParser(
         prog="avk connect",
         description="Give a tool you already use the AVK tools. Shows the change and asks first.",
+        epilog="avk connect mine: your own MCP servers for the AVK assistant.",
     )
     parser.add_argument("tool", choices=sorted(CLIENTS), help="the tool to connect")
     parser.add_argument("--undo", action="store_true", help="take AVK out of the tool again")
