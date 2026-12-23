@@ -342,7 +342,7 @@ def tool_versions(items: Mapping[str, EvidenceItem]) -> dict[str, str]:
 
 def aoc_waterfall(
     facts: Mapping[str, Any], evidence: Mapping[str, EvidenceItem], used: Mapping[str, Any]
-) -> dict[str, Any] | None:
+) -> tuple[Waterfall, tuple[str, ...]] | None:
     """The chained AoC bridge the answer cites, as a `Waterfall` of stored ledger items: the
     opening run's value, each step's movement and the closing run's value (`extra`, which the
     frontend draws; interfaces.md 7). Nothing is computed here but the residual's magnitude."""
@@ -368,7 +368,7 @@ def aoc_waterfall(
             release_sign_holds=True,
             release_sign_violations=0,
         )
-        return waterfall.model_dump(mode="json")
+        return waterfall, residual.provenance.run_ids if residual is not None else ()
     return None
 
 
@@ -417,14 +417,18 @@ def _store(run: NodeRun, record: AnswerRecord) -> AnswerRecord:
     """Record an answer once: a re-executed node finds the record it already wrote."""
     ledger = run.runtime.ledger
     for earlier in ledger.answers(run.thread_id):
-        if earlier.extra.get("selection") == record.extra.get("selection") and (
+        if (
             earlier.status,
             earlier.draft_sha256,
             earlier.markdown,
+            earlier.extra.get("selection"),
+            earlier.extra.get("figure_run_ids"),
         ) == (
             record.status,
             record.draft_sha256,
             record.markdown,
+            record.extra.get("selection"),
+            record.extra.get("figure_run_ids"),
         ):
             return earlier
     ledger.record_answer(record)
@@ -463,9 +467,10 @@ async def renderer(state: AnalysisState, runtime: Runtime[AgentRuntime]) -> dict
     passages = dict(rt.ledger.passages(run.thread_id))
     used = {key: evidence[key] for key in evidence_ids(draft.markdown) if key in evidence}
     common = _common(state, run)
-    bridge = aoc_waterfall(state.get("audit_facts", {}), evidence, used)
-    if bridge is not None:
-        common["extra"] = {**common["extra"], "aoc_waterfall": bridge}
+    if bridge := aoc_waterfall(state.get("audit_facts", {}), evidence, used):
+        waterfall, residual_runs = bridge
+        common["extra"] = {**common["extra"], "aoc_waterfall": waterfall.model_dump(mode="json")}
+        common["figure_run_ids"] = residual_runs
     runs = await _runs(run, state, used)
     if not await selection_holds(rt.gateway, state):
         return run.update(
@@ -515,6 +520,7 @@ async def finalise(state: AnalysisState, runtime: Runtime[AgentRuntime]) -> dict
     reason = state.get("reason") or "the evidence was not sufficient to answer"
     interpretation = state.get("scope", {}).get("interpretation", "")
     kept = current_findings(state)
+    figure_run_ids: set[str] = set()
     if status == "refused":
         text = (
             f"**Refused.** This request is not answered: {reason}. The agent layer "
@@ -533,12 +539,13 @@ async def finalise(state: AnalysisState, runtime: Runtime[AgentRuntime]) -> dict
         failed = [c for c in (report.checks if report else ()) if not c.passed]
         if known and not any(c.check in WITHHOLD for c in failed):
             try:
-                known, _, _ = rt.renderer(
+                known, _, rows = rt.renderer(
                     Draft(markdown=known),
                     dict(rt.ledger.items(run.thread_id)),
                     dict(rt.ledger.passages(run.thread_id)),
                     precision=rt.render_precision,
                 )
+                figure_run_ids = {run_id for row in rows for run_id in row.run_ids}
             except Exception as exc:  # the known findings are context; never fail the ending
                 run.emit("error", f"known findings could not be rendered: {type(exc).__name__}")
                 known = CITATION.sub("", EVIDENCE.sub("[figure withheld]", known))
@@ -557,6 +564,7 @@ async def finalise(state: AnalysisState, runtime: Runtime[AgentRuntime]) -> dict
     record = rt.recorder(
         **_common(state, run),
         markdown=text,
+        figure_run_ids=figure_run_ids,
         audit=state.get("audit"),
         status=status,
         created_at=rt.clock(),

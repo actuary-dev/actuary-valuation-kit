@@ -1,14 +1,17 @@
 """Run selections are validated before accepting a question and on recovery."""
 
 from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
-from avk_agents.agents.fixtures.world import PRODUCT, WorldGateway, run_id
+from avk_agents.agents.fixtures.world import PRODUCT, DemoWorld, WorldGateway, run_id
+from avk_agents.governance.render import FORMATS, format_compatible, format_value
 from avk_agents.schemas.plan import AnswerRecord
+from avk_agents.schemas.provenance import EvidenceItem
 from avk_agents.schemas.threads import ThreadRecord
 from avk_agents.schemas.tools import Principal
 from avk_agents.service.app import create_app
@@ -415,3 +418,111 @@ def test_an_answer_without_its_thread_state_needs_only_access(tmp_path: Path) ->
         assert client.get(f"/api/threads/{key}").json()["answer"] == view["answer"]
         assert client.get(f"/api/threads/{key}/events").json() == events
         threads._leases = False
+
+
+def test_insufficient_answer_loses_figures_when_computed_run_is_removed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world = DemoWorld()
+    original_runs = set(world.runs)
+    app = app_for(tmp_path, world)
+    approve = support.approve_everything
+
+    def return_for_rework(card: dict[str, Any]) -> dict[str, Any]:
+        if card["kind"] == "release_answer":
+            return {"decision": "return_for_rework"}
+        return approve(card)
+
+    monkeypatch.setattr(support, "approve_everything", return_for_rework)
+    with TestClient(app) as client:
+        app.state.threads.runtime.max_audit_replans = 0
+        view = turn(client, support.Q3, tags=["external"])
+        key = view["summary"]["thread_id"]
+        assert view["summary"]["status"] == "insufficient_evidence"
+        answer = view["answer"]
+        assert not answer["appendix"]
+        selected = set(answer["extra"]["selection"]["run_ids"].values())
+        assert {OPEN, CLOSE} <= selected <= original_runs
+        assert "### What is known" in answer["markdown"]
+        known = answer["markdown"].split("### Evidence appendix")[0]
+        computed_figures = [
+            (run, figure)
+            for raw in view["evidence"]
+            if (item := EvidenceItem.model_validate(raw)).shape == "scalar"
+            and item.value is not None
+            for run in item.provenance.run_ids
+            if run not in original_runs
+            for base in FORMATS
+            for fmt in (base, f"{base}:abs")
+            if format_compatible(item.unit, fmt)
+            if (figure := format_value(item, fmt, precision=2)) in known
+        ]
+        assert computed_figures, known
+        run, figure = max(computed_figures, key=lambda source: len(source[1]))
+        assert run in answer["extra"]["figure_run_ids"]
+        path = f"/api/answers/{answer['answer_id']}"
+        assert client.get(path).json() == answer
+
+        async def no_state(record: ThreadRecord) -> None:
+            return None
+
+        with monkeypatch.context() as copied:
+            copied.setattr(app.state.threads, "_snapshot", no_state)
+            copied.setattr(app.state.threads, "_leases", True)
+            assert figure in client.get(f"/api/threads/{key}").json()["answer"]["markdown"]
+            del world.runs[run]
+            assert client.get(path).status_code == 404
+            assert client.get("/api/answers").json() == []
+            assert figure not in client.get(f"/api/threads/{key}").text
+
+
+@pytest.mark.parametrize("with_figure", [False, True])
+def test_legacy_insufficient_answer_requires_traceable_figures(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, with_figure: bool
+) -> None:
+    app = app_for(tmp_path, Book())
+    now = datetime.now(UTC)
+    owner = app.state.wiring.settings.principal
+    markdown = "**Insufficient evidence.** IFRS 17 evidence is unavailable as of 2025-12-31."
+    if with_figure:
+        markdown += "\n\n### What is known\n\nThe sensitivity moved by 4,321.00."
+    answer = AnswerRecord(
+        answer_id="legacy-answer",
+        thread_id="legacy-thread",
+        question=support.Q3,
+        user_id=owner.user_id,
+        status="insufficient_evidence",
+        verdict=None,
+        markdown=markdown,
+        draft_sha256="",
+        evidence_ids=(),
+        appendix=(),
+        citations=(),
+        approvals=(),
+        audit=None,
+        created_at=now,
+        extra={"selection": {"run_ids": {"opening": OPEN, "closing": CLOSE}}},
+    )
+    with TestClient(app) as client:
+        threads = app.state.threads
+        threads.store.put(
+            ThreadRecord(
+                thread_id=answer.thread_id,
+                question=answer.question,
+                status=answer.status,
+                owner=owner,
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        app.state.wiring.ledger.record_answer(answer)
+        monkeypatch.setattr(threads, "_leases", True)
+        detail = client.get(f"/api/answers/{answer.answer_id}")
+        listed = client.get("/api/answers").json()
+        view = client.get(f"/api/threads/{answer.thread_id}").json()
+        if with_figure:
+            assert detail.status_code == 404 and listed == []
+            assert "4,321.00" not in view["answer"]["markdown"]
+        else:
+            assert detail.status_code == 200 and listed == [detail.json()]
+            assert view["answer"]["markdown"] == markdown
