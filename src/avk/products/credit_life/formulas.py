@@ -28,6 +28,7 @@ from avk.products.common.ifrs17 import IfrsMeasurement
 from avk.products.common.ifrs_bel import IfrsBestEstimate
 from avk.products.common.lives import LivesAndExits
 from avk.products.common.mcev import MarketConsistentValue
+from avk.products.common.premiums import PremiumCashflows
 from avk.products.common.profit import ProfitSignature
 from avk.products.common.reinsurance import SurplusReinsurance
 from avk.products.common.reserves import PolicyReserves
@@ -206,7 +207,7 @@ class LoanCover(Component):
         return prev(self.loan_balance, 0.0)
 
 
-class CreditLifeCashflows(CaseShocks):
+class CreditLifeCashflows(PremiumCashflows):
     def coverage_units(self, t):
         """Outstanding insured cover on closing best-estimate lives."""
         return at_basis("be", self.sum_assured)(t) * at_basis("be", self.lives_end)(t) * (t > 0)
@@ -229,13 +230,12 @@ class CreditLifeCashflows(CaseShocks):
             keymap("Distribution_Channel", unknown="error", above="error"),
         ),
     )
-    mad_expense = by_basis(reserving=param("prudent_margin_expense"), be=0.0)
-    inflation = param("Inflation")
 
     def modal_factor(self, t):
         """Single-pay CREDIT_LIFE has no modal loading."""
         return 1.0
 
+    @override
     def commission_rate(self, t):
         """Commission only at policy inception."""
         return self.commission[self.policy_year(t), self.policy.Distribution_Channel] * (
@@ -250,10 +250,6 @@ class CreditLifeCashflows(CaseShocks):
             * (self.policy_month(t) == 1)
             * self.lives_begin(t)
         )
-
-    def commissions(self, t):
-        """Commission on received premiums."""
-        return self.premiums(t) * self.commission_rate(t)
 
     def initial_expense(self, t):
         """Initial expense rates use the shifted month-one sum assured, resolved in preparation."""
@@ -312,18 +308,6 @@ class CreditLifeCashflows(CaseShocks):
     def surrender_benefits(self, t):
         """Surrender value paid on lapse."""
         return self.sv(t) * self.lapses(t)
-
-    def premium_income(self, t):
-        """Family premium port."""
-        return self.premiums(t)
-
-    def acquisition_cost(self, t):
-        """Family acquisition port."""
-        return self.commissions(t) + self.initial_expense(t)
-
-    def expense_outgo(self, t):
-        """Family maintenance port."""
-        return self.renewal_expenses(t)
 
     def benefit_outgo(self, t):
         """Family benefit port."""

@@ -30,7 +30,6 @@ from .datasets import DATASETS, EVALS, Example, examples
 from .driver import Session
 
 SAMPLE = EVALS / "review_sample.yaml"
-SAMPLE_SIZE = 30  # plan §11 M1: an actuarial reviewer signs off 30 answers
 
 
 class SampleEntry(Frozen):

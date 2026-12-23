@@ -228,10 +228,6 @@ class ParticipatingPolicyValidator(PolicyValidator):
         return r.faults
 
 
-def policy_messages(frame: pl.DataFrame, code: str = CODE) -> list[str]:
-    return [f.message for f in policy_findings(frame, code)]
-
-
 def policy_findings(frame: pl.DataFrame, code: str = CODE) -> list[Issue]:
     if missing := structure(frame, POLICY_COLUMNS, POLICY_TABLE):
         return missing
@@ -278,10 +274,6 @@ def policy_findings(frame: pl.DataFrame, code: str = CODE) -> list[Issue]:
         "Revival Date is required for Policy Status 2 and must be empty otherwise",
     )
     return r.faults + r.group_warnings()
-
-
-def dated_messages(frame: pl.DataFrame, valuation_date: date) -> list[str]:
-    return [f.message for f in dated_findings(frame, valuation_date)]
 
 
 def dated_findings(frame: pl.DataFrame, valuation_date: date) -> list[Issue]:
@@ -470,10 +462,6 @@ def table_findings(tables: Mapping[str, Table]) -> list[Issue]:
     return messages
 
 
-def _bonus_rule_messages(rates: pl.DataFrame) -> list[str]:
-    return [f.message for f in _bonus_rule_findings(rates)]
-
-
 def _bonus_rule_findings(rates: pl.DataFrame) -> list[Issue]:
     messages = []
     for row in rates.iter_rows(named=True):
@@ -517,10 +505,6 @@ def _bonus_rule_findings(rates: pl.DataFrame) -> list[Issue]:
     return messages
 
 
-def _lapse_response_messages(tables: Mapping[str, Table]) -> list[str]:
-    return [f.message for f in _lapse_response_findings(tables)]
-
-
 def _lapse_response_findings(tables: Mapping[str, Table]) -> list[Issue]:
     keys = tables["product_parameters"].axes[0].keys
     missing = [name for name in DYNAMIC_LAPSE_PARAMETERS if name not in keys]
@@ -546,10 +530,6 @@ def _lapse_response_findings(tables: Mapping[str, Table]) -> list[Issue]:
         )
         if not valid
     ]
-
-
-def _variant_messages(tables: Mapping[str, Table], variants: pl.DataFrame) -> list[str]:
-    return [f.message for f in _variant_findings(tables, variants)]
 
 
 def _variant_findings(tables: Mapping[str, Table], variants: pl.DataFrame) -> list[Issue]:
@@ -595,10 +575,6 @@ def _variant_findings(tables: Mapping[str, Table], variants: pl.DataFrame) -> li
                 )
             )
     return messages
-
-
-def _regulation_messages(tables: Mapping[str, Table], regulation: pl.DataFrame) -> list[str]:
-    return [f.message for f in _regulation_findings(tables, regulation)]
 
 
 def _regulation_findings(tables: Mapping[str, Table], regulation: pl.DataFrame) -> list[Issue]:

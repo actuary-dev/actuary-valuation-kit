@@ -69,7 +69,6 @@ POLICY_FIELDS = (
     ("FV_Sum_Current_Year", "Fund Value Sum Current Policy Year", False),
     ("Disc_Charge_Paid", "Discontinuance Charge Paid", False),
 )
-WEIGHTS = tuple(f"W_{a}" for a in ASSET_CLASSES)
 PREPARED_FIELDS = FIELDS  # the model-point contract, spelled in formulas.py
 INTEGER_SLOT_FIELDS = ("Present", "Fund_Index", "Selectable", "Guarantee_Type")
 KEY = "_policy_key"
@@ -369,12 +368,6 @@ class UnitLinkedModelPointAdapter(ModelPointAdapter):
         )
 
 
-def topup_messages(
-    prepared: pl.DataFrame, policies: pl.DataFrame, holdings: pl.DataFrame
-) -> list[str]:
-    return [f.message for f in topup_findings(prepared, policies, holdings)]
-
-
 def topup_findings(
     prepared: pl.DataFrame, policies: pl.DataFrame, holdings: pl.DataFrame
 ) -> list[Issue]:
@@ -474,10 +467,6 @@ def topup_findings(
             message=f"UNIT_LINKED: {message}",
         )
     return r.faults
-
-
-def highest_nav_messages(prepared: pl.DataFrame) -> list[str]:
-    return [f.message for f in highest_nav_findings(prepared)]
 
 
 def highest_nav_findings(

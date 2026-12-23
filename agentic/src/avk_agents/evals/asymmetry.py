@@ -55,7 +55,6 @@ from .evaluators import Score
 
 Echo = Callable[[str], None]
 
-GUARANTEE_FIELDS = ("gmmb_on", "gmmb_premium_multiple", "guarantee_charge")
 # Off: no maturity guarantee and no charge for it. On: the demo's ULIP_MATURITY_GUARANTEE terms
 # (a top-up to 100% of premiums paid, for a 0.4% annual charge).
 GUARANTEE = {

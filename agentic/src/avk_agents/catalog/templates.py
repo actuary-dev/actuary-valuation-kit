@@ -45,7 +45,7 @@ import json
 import os
 import shutil
 import uuid
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -494,13 +494,3 @@ def bootstrap_demo_templates(
             for kind, path in files.items()
         }
     return out
-
-
-def official_pairs(
-    templates: Mapping[str, Mapping[str, TemplateRef]],
-) -> dict[str, tuple[str, str]]:
-    """product -> (opening template id, closing template id)."""
-    return {
-        product: (refs["opening"].template_id, refs["closing"].template_id)
-        for product, refs in templates.items()
-    }

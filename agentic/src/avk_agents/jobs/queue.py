@@ -38,7 +38,6 @@ if TYPE_CHECKING:
     from avk_agents.config import Settings
 
 ACTIVE = ("queued", "awaiting_approval", "validating", "compiling", "projecting", "ingesting")
-RUNNING = ("validating", "compiling", "projecting", "ingesting")
 TERMINAL = ("completed", "failed", "cancelled", "timed_out")
 
 SCHEMA = (

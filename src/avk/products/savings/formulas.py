@@ -31,28 +31,25 @@ from avk.model.lang import (
     Component,
     SavingsProduct,
     at_basis,
-    by_basis,
-    clip,
     curve,
     if_,
     int_axis,
     keymap,
-    override,
     param,
-    prev,
     table,
 )
-from avk.products.common.case_shocks import CaseShocks
 from avk.products.common.cashflows import NetCashflows
+from avk.products.common.decrements import MonthlySurrenders
 from avk.products.common.ledger import AccountLedger
 from avk.products.common.lives import LivesAndExits
 from avk.products.common.mcev import MarketConsistentValue
-from avk.products.common.profit import ProfitSignature
+from avk.products.common.premiums import AccountCashflows, Instalments
+from avk.products.common.profit import OpeningReserveProfit
 from avk.products.common.reserves import PolicyReserves
 from avk.products.common.solvency import SolvencyCapital
 
 
-class SavingsDecrementRates(CaseShocks):
+class SavingsDecrementRates(MonthlySurrenders):
     """Monthly mortality and surrender rates and the maturity month.
 
     The reserving basis loads each annual rate by (1 + MAD); the best-estimate basis uses the
@@ -61,14 +58,7 @@ class SavingsDecrementRates(CaseShocks):
     is 1.
     """
 
-    mortality = table(
-        "mortality",
-        axes=(
-            int_axis("age", below="error", above="clamp"),
-            keymap("Gender_Code", unknown="error", above="error"),
-        ),
-    )
-    surrenders = table(
+    surrender_table = table(
         "surrender_rates_nonpar_savings",
         value="Surrender Rate",
         axes=(
@@ -76,74 +66,6 @@ class SavingsDecrementRates(CaseShocks):
             keymap("Distribution_Channel", unknown="error", above="error"),
         ),
     )
-    mad_mortality = by_basis(reserving=param("prudent_margin_mortality"), be=0.0)
-    mad_lapse = by_basis(reserving=param("prudent_margin_lapse"), be=0.0)
-
-    def policy_month(self, t):
-        """Months since the policy started: those already elapsed plus the projection month."""
-        return self.policy.Duration_in_Months + t
-
-    def policy_year(self, t):
-        """Policy year, from 1."""
-        return (self.policy_month(t) - 1) // 12 + 1
-
-    def age(self, t):
-        """Age: entry age plus completed policy years."""
-        return self.policy.Age_at_Entry + (self.policy_month(t) - 1) // 12
-
-    def term_months(self, t):
-        """The policy term in months."""
-        return self.policy.Policy_Term * 12
-
-    def maturity(self, t):
-        """1 in the month the policy reaches the end of its term."""
-        return self.policy_month(t) == self.term_months(t)
-
-    def mortality_rate(self, t):
-        """Annual mortality from policy month 1, loaded by (1 + MAD), never above 1."""
-        return min(
-            clip(
-                (self.mortality[self.age(t), self.policy.Gender_Code] + self.mortality_add[t])
-                * self.mortality_mult[t],
-                0.0,
-                1.0,
-            )
-            * (self.policy_month(t) > 0)
-            * (1 + self.mad_mortality),
-            1.0,
-        )
-
-    def q(self, t):
-        """Monthly mortality, decremented rather than divided; none at the valuation instant."""
-        return (1 - (1 - self.mortality_rate(t)) ** (1 / 12)) * (t > 0)
-
-    def surrender_rate(self, t):
-        """Annual surrender rate by policy year and channel, loaded by (1 + MAD): none before
-        issue, none in the maturity month, and after the premium payment term only when
-        surrenders continue after it."""
-        return (
-            clip(
-                (
-                    self.surrenders[self.policy_year(t), self.policy.Distribution_Channel]
-                    + self.lapse_add[t]
-                )
-                * self.lapse_mult[t],
-                max(
-                    0.0,
-                    self.surrenders[self.policy_year(t), self.policy.Distribution_Channel]
-                    - self.lapse_maximum_decrease[t],
-                ),
-                1.0,
-            )
-            * (1 + self.mad_lapse)
-            * (self.policy_month(t) > 0)
-            * (self.policy_month(t) < self.term_months(t))
-            * if_(
-                self.lapses_after_payment_term,
-                1.0,
-                self.policy_month(t) <= self.policy.Premium_Payment_Term * 12,
-            )
-        )
 
     def w(self, t):
         """Monthly surrender rate; none at the valuation instant."""
@@ -230,19 +152,11 @@ class SavingsBenefits(Component):
         return self.maturity_benefit_pp(t) * self.maturities(t) * (t > 0)
 
 
-class SavingsCashflows(CaseShocks):
+class SavingsCashflows(Instalments, AccountCashflows):
     """Premiums, commissions, expenses and the family's cashflow ports. Every item is an
     expected amount for the projected lives; month 0 carries none."""
 
-    REQUIRES = (
-        "lives_begin",
-        "policy_month",
-        "policy_year",
-        "death_benefits",
-        "surrender_benefits",
-        "maturity_benefits",
-        "death_benefit_pp",
-    )
+    REQUIRES = ("lives_begin", "policy_month", "policy_year")
     commission = table(
         "commissions_nonpar_savings",
         value="Commission Rates",
@@ -251,30 +165,6 @@ class SavingsCashflows(CaseShocks):
             keymap("Distribution_Channel", unknown="error", above="error"),
         ),
     )
-    modal_factors = table(
-        "premium_frequency_factors",
-        axes=(keymap("Premium_Frequency", unknown="error", above="error"),),
-    )
-    mad_expense = by_basis(reserving=param("prudent_margin_expense"), be=0.0)
-
-    def modal_factor(self, t):
-        """The loading of an instalment paid more often than yearly."""
-        return self.modal_factors[self.policy.Premium_Frequency]
-
-    def premium_due(self, t):
-        """1 in a month an instalment falls due: every policy month for monthly premiums,
-        otherwise the first month of each payment period; none before issue, none at the
-        valuation instant and none after the premium payment term."""
-        return (
-            if_(
-                self.policy.Premium_Frequency == 12,
-                1,
-                self.policy_month(t) % (12 / self.policy.Premium_Frequency) == 1,
-            )
-            * (t > 0)
-            * (self.policy_month(t) >= 1)
-            * (self.policy_month(t) <= self.policy.Premium_Payment_Term * 12)
-        )
 
     def premium_pp(self, t):
         """The instalment premium per opening life, before the payment indicator."""
@@ -283,14 +173,6 @@ class SavingsCashflows(CaseShocks):
     def premiums(self, t):
         """Instalments falling due, for the opening lives."""
         return self.premium_pp(t) * self.premium_due(t) * self.lives_begin(t)
-
-    def commission_rate(self, t):
-        """Commission rate by policy year and channel."""
-        return self.commission[self.policy_year(t), self.policy.Distribution_Channel]
-
-    def commissions(self, t):
-        """Commission on the premiums collected."""
-        return self.premiums(t) * self.commission_rate(t)
 
     def initial_expense(self, t):
         """A fixed amount plus shares of the annual premium and the maturity sum assured
@@ -335,43 +217,6 @@ class SavingsCashflows(CaseShocks):
             * (t > 0)
         )
 
-    def claim_expenses(self, t):
-        """The cost of settling death and maturity claims: a share of the benefit paid."""
-        return (
-            self.policy.claim_expense_rate
-            * self.expense_mult[t]
-            * (self.death_benefits(t) + self.maturity_benefits(t))
-            * (t > 0)
-        )
-
-    def sum_assured(self, t):
-        """The amount payable on death, which the solvency capital's sum at risk reads."""
-        return self.death_benefit_pp(t)
-
-    def premium_income(self, t):
-        """The savings family's premium income port."""
-        return self.premiums(t)
-
-    def acquisition_cost(self, t):
-        """The acquisition cost port: commissions and the initial expense."""
-        return self.commissions(t) + self.initial_expense(t)
-
-    def expense_outgo(self, t):
-        """The maintenance expense port: renewal expenses."""
-        return self.renewal_expenses(t)
-
-    def benefit_outgo(self, t):
-        """The benefit outgo port: death, surrender and maturity benefits."""
-        return self.death_benefits(t) + self.surrender_benefits(t) + self.maturity_benefits(t)
-
-    def annualised_premium(self, t):
-        """The annual premium represented by the instalment falling due for the opening lives.
-
-        Divide the best-estimate instalment by the modal factor (the instalment per unit of
-        annual premium). A month with no instalment due shows 0.
-        """
-        return at_basis("be", self.premiums)(t) / self.modal_factor(t)
-
 
 class Unreinsured(Component):
     """No reinsurance: the reinsurance ports are zero and the net cashflow is the gross."""
@@ -405,7 +250,7 @@ class NonparSavings(
     Unreinsured,
     NetCashflows,
     PolicyReserves,
-    ProfitSignature,
+    OpeningReserveProfit,
     SolvencyCapital,
     MarketConsistentValue,
     SavingsProduct,
@@ -434,23 +279,6 @@ class NonparSavings(
         "renewal_percent_prem_expense_rate",
         "claim_expense_rate",
     )
-
-    @override
-    def be_reserves(self, t):
-        """The reserve held for the best-estimate lives, from the valuation date: a savings
-        book in force holds its opening reserve, which backs the first month's profit and
-        earns interest, so setting it up is not a loss of the first projected month."""
-        return max(
-            at_basis("reserving", self.net_reserve_pp)(t)
-            * (at_basis("be", self.lives_end)(t) + at_basis("be", self.maturities)(t)),
-            0.0,
-        )
-
-    @override
-    def increase_in_reserves(self, t):
-        """This month's reserve less last month's; none at the valuation instant, where the
-        opening reserve is already held."""
-        return (self.be_reserves(t) - prev(self.be_reserves, 0.0)) * (t > 0)
 
     # Preparation resolves the expense rates into model-point fields; the scenario generator
     # reads the interest curves, and formulas read the variables it derives.
