@@ -8,7 +8,7 @@ import hashlib
 import json
 import re
 from collections.abc import Collection, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cached_property
 from pathlib import Path, PureWindowsPath
 from typing import Any
@@ -29,12 +29,12 @@ OPENING = "Opening"  # the case of a roll-forward that values the book at its st
 _SUFFIXES = {
     "_aggregate_output": "aggregate",
     "_seriatim_output": "seriatim",
-    "_policy_month_output": "policy months",
     "_IFRS17_group_output": "IFRS 17 groups",
     "_IFRS17_policy_output": "IFRS 17 policies",
+    "_output": "policy months",  # last: the other names end with it too
 }
 # Tables that hold one row per policy never enter a pack.
-POLICY_LEVEL = frozenset({"seriatim", "policy months", "IFRS 17 policies"})
+POLICY_LEVEL = frozenset({"seriatim", "policy months", "IFRS 17 policies", "policy rows"})
 _TEXT = {POLICY, PATH, "portfolio", "cohort", "profitability"}
 
 
@@ -120,7 +120,10 @@ def _classified(
                 return Table(name, kind, code, case, files)
     if stem == "IFRS17_rollforward":
         return Table(name, "IFRS 17 roll-forward", None, inside or "Base", files)
-    return Table(name, "case impact" if stem == "cases_impact" else "other", None, None, files)
+    if stem == "cases_impact":
+        return Table(name, "case impact", None, None, files)
+    other = Table(name, "other", None, None, files)
+    return replace(other, kind="policy rows") if POLICY in other.columns else other
 
 
 def classified(folder: Path, codes: Sequence[str], cases: Collection[str]) -> tuple[Table, ...]:
@@ -141,7 +144,7 @@ class FinishedRun:
         if self.record.get("status") != "completed":
             raise InputError(
                 f"The run in {self.folder.name} did not complete "
-                f"({self.record.get('status', 'no status')}). A pack needs a completed run."
+                f"({self.record.get('status', 'no status')}). Choose a completed run."
             )
         self.settings: dict[str, Any] = self.record.get("settings") or {}
         self.codes = tuple(self.settings.get("Products_to_run") or ())

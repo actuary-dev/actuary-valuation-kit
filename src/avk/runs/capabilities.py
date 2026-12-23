@@ -272,7 +272,10 @@ def _check_mode(factory: ProductFactory, request: SimpleNamespace, mode: str) ->
         labels = {name.casefold() for name, _, _ in schema.entries}
         for metric in factory.case_impact_metrics:
             if metric.casefold() not in labels:
-                raise ConfigError(f"{code}: impact measure {metric} is absent")
+                raise ConfigError(
+                    f"{code} does not support Cases: its results have no impact measure {metric}; "
+                    "run a separate Valuation with the changed input"
+                )
 
 
 def support(
@@ -400,7 +403,7 @@ def _product(registry: ProductRegistry, code: str) -> dict[str, Any]:
         measurement_model=factory.measurement_model,
         bases=list(bases),
         time_step="month",
-        supported_shocks=sorted(factory.supported_shocks),
+        supported_shocks=sorted(factory.usable_shocks),
         policy_table=factory.policy_table,
         companion_tables=[*factory.companion_tables, *factory.optional_companion_tables],
         modes=modes,

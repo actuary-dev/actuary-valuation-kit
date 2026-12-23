@@ -11,9 +11,10 @@ Layout under the store folder::
                                      sources.json, staging/ (the attempt's run output)
 
 Every decision that must happen once is the exclusive creation of a complete file: the
-content is written to a private temporary file and linked or renamed into place under a
-lock. A claim, an abandonment mark and both outcomes are created that way, so of
-two racing parties exactly one wins and the other reads the winner's record.
+content is written to a private temporary file and hard-linked into place, or renamed under
+a lock where the volume has no hard links. A claim, an abandonment mark and both outcomes are
+created that way, so of two racing parties exactly one wins and the other reads the winner's
+record.
 """
 
 import json
@@ -82,13 +83,14 @@ def create_exclusive(path: Path, record: BaseModel) -> bool:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = _temporary(path, _dump(record))
     try:
-        # A link and a fallback rename can race if only one writer can link.
-        with locked(path.parent / ".create.lock"):
-            try:
-                os.link(temporary, path)
-            except FileExistsError:
-                return False
-            except OSError:
+        try:
+            os.link(temporary, path)
+        except FileExistsError:
+            return False
+        except OSError:
+            # No hard links on this volume: rename the complete file into place instead. A
+            # POSIX rename replaces an existing file, so writers take turns.
+            with locked(path.parent / ".create.lock"):
                 try:
                     path.lstat()
                 except FileNotFoundError:

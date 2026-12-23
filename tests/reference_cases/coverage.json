@@ -5309,10 +5309,11 @@
   "product": "ACCIDENTAL_DEATH_RIDER",
   "dimension": "state",
   "value": "added morbidity shock that takes the rate to 1",
-  "what": "The rate after the prudence margin passes 1, and the reserve cannot be calculated.",
-  "evidence": "open",
-  "tests": [],
-  "note": "A fault in the model, reported to the maintainers. With the usual margin of 15%, keep the shocked yearly rate at 0.86 or below."
+  "what": "The rate after the prudence margin passes 1. The run stops before it projects anything and names the rate. With the usual margin of 15%, keep the shocked yearly rate at 0.86 or below.",
+  "evidence": "refused",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_an_event_rate_above_one_after_the_margin_is_refused"
+  ]
  },
  {
   "product": "ACCIDENTAL_DEATH_RIDER",
@@ -6474,10 +6475,11 @@
   "product": "CRITICAL_ILLNESS_RIDER",
   "dimension": "state",
   "value": "added morbidity shock that takes the rate to 1",
-  "what": "The rate after the prudence margin passes 1, and the reserve cannot be calculated.",
-  "evidence": "open",
-  "tests": [],
-  "note": "A fault in the model, reported to the maintainers. With the usual margin of 15%, keep the shocked yearly rate at 0.86 or below."
+  "what": "The rate after the prudence margin passes 1. The run stops before it projects anything and names the rate. With the usual margin of 15%, keep the shocked yearly rate at 0.86 or below.",
+  "evidence": "refused",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_an_event_rate_above_one_after_the_margin_is_refused"
+  ]
  },
  {
   "product": "CRITICAL_ILLNESS_RIDER",
@@ -7698,10 +7700,11 @@
   "product": "DISABILITY_RIDER",
   "dimension": "state",
   "value": "added morbidity shock that takes the rate to 1",
-  "what": "The rate after the prudence margin passes 1, and the reserve cannot be calculated.",
-  "evidence": "open",
-  "tests": [],
-  "note": "A fault in the model, reported to the maintainers. With the usual margin of 15%, keep the shocked yearly rate at 0.86 or below."
+  "what": "The rate after the prudence margin passes 1. The run stops before it projects anything and names the rate. With the usual margin of 15%, keep the shocked yearly rate at 0.86 or below.",
+  "evidence": "refused",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_an_event_rate_above_one_after_the_margin_is_refused"
+  ]
  },
  {
   "product": "DISABILITY_RIDER",

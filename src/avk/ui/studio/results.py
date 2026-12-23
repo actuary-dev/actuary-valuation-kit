@@ -27,9 +27,9 @@ def classify(relative: str, codes: Iterable[str]) -> dict[str, Any]:
             for suffix, kind in (
                 ("_aggregate_output", "aggregate"),
                 ("_seriatim_output", "seriatim"),
-                ("_policy_month_output", "policy_month"),
                 ("_IFRS17_group_output", "ifrs17_group"),
                 ("_IFRS17_policy_output", "ifrs17_policy"),
+                ("_output", "policy_month"),  # last: the others end with it too
             ):
                 if rest.endswith(suffix) or rest == suffix[1:]:
                     info["kind"] = kind

@@ -2,7 +2,7 @@
 
 Every run with a resolvable, writable output folder leaves four files:
 - run_record.json: settings, installed engine version, SHA-256 fingerprints of file inputs,
-  kernel identities, named cases and stresses, completion state and timings.
+  kernel identities, named cases and stresses, warnings, completion state and timings.
 - main.log: start, finish and emitted engine messages.
 - error.log: empty on success; the failure type and message on failure.
 - run_status.json: the current status and stage, replaced atomically.
@@ -16,6 +16,9 @@ Before projection, `run_record.json` records the checked
 - `build` records the build ID, engine version, source SHA-256, Python version,
   platform and numerical library versions. Only the first three enter the scope
   from this record.
+- `findings` lists the warnings and notes of the check, and the errors that refused a
+  run, as typed fields (see `avk check --json`). Policy numbers and observed values are
+  withheld; rows and counts stay. `notes` holds the messages of a completed run.
 
 A stopped or failed projection keeps this evidence. Older records and runs that
 failed before completing the check may lack a scope.

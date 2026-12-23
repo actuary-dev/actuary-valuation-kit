@@ -2,7 +2,11 @@
 
 from collections.abc import Mapping
 
-from avk.assumptions.context import AssumptionSpec, declare
+import numpy as np
+import numpy.typing as npt
+import polars as pl
+
+from avk.assumptions.context import AssumptionContext, AssumptionSpec, declare
 from avk.assumptions.models import (
     CommissionAssumption,
     ExpenseAssumption,
@@ -13,6 +17,7 @@ from avk.assumptions.models import (
     MortalityAssumption,
 )
 from avk.inputs.policies import ModelPointAdapter
+from avk.inputs.validation import Issue
 from avk.model.data import Table
 from avk.model.lang import Product
 from avk.model.manifest import table_bindings
@@ -24,7 +29,7 @@ from avk.products.rider.disability import Disability, IfrsDisability
 from avk.products.rider.formulas import IfrsAccidentalDeath
 from avk.products.rider.output_columns import BE_LAYER, CI_BE_LAYER
 from avk.products.rider.preparation import RiderModelPointAdapter
-from avk.products.rider.validation import RiderPolicyValidator
+from avk.products.rider.validation import RiderPolicyValidator, decrement_domain
 from avk.products.shock_scope import ShockChannel
 from avk.products.term.bindings import IFRS_SCHEDULES, INITIAL, RENEWAL, SEX
 from avk.products.term.factory import SCENARIOS
@@ -95,6 +100,7 @@ class RiderFactory(ProductFactory):
     cashflows: tuple[tuple[str, str], ...] = CASHFLOWS
     be_layer: tuple[tuple[str, str], ...] = BE_LAYER
     measurement = False
+    claim_stock = False  # claimants stay on the books, with their own lapse transition
 
     def definition(self, extensions: tuple[str, ...] = ()) -> type[Product]:
         if extensions:
@@ -203,6 +209,23 @@ class RiderFactory(ProductFactory):
     def validator(self) -> RiderPolicyValidator:
         return RiderPolicyValidator(self.code)
 
+    def decrement_issues(
+        self,
+        contexts: Mapping[str, AssumptionContext],
+        points: pl.DataFrame,
+        parameters: Mapping[str, float | npt.NDArray[np.float64]],
+        months: int,
+    ) -> list[Issue]:
+        return decrement_domain(
+            self.code,
+            self.definition_class,
+            contexts,
+            points,
+            parameters,
+            months,
+            claim_stock=self.claim_stock,
+        )
+
     def output_schema(self, run_type: str) -> OutputSchema:
         from avk.products.rider.output_columns import PRESENT_VALUES
 
@@ -265,6 +288,7 @@ class CriticalIllnessFactory(RiderFactory):
         ("wop_benefit", "wop_benefit"),
     )
     be_layer = CI_BE_LAYER
+    claim_stock = True
 
 
 class DisabilityFactory(RiderFactory):
@@ -282,6 +306,7 @@ class DisabilityFactory(RiderFactory):
         for name, col in CriticalIllnessFactory.cashflows
     )
     be_layer = tuple((name.replace("ci_benefit", "tpd_benefit"), col) for name, col in CI_BE_LAYER)
+    claim_stock = True
 
 
 class IfrsAccidentalDeathFactory(AccidentalDeathFactory):

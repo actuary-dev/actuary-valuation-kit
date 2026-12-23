@@ -1,4 +1,4 @@
-"""S02 · F03: a TERM projection shorter than the runoff is labelled, and refused when governed.
+"""A TERM projection shorter than the runoff is labelled, and refused when governed.
 
 Reserves and present values accumulate backwards from the last projected step with zero
 continuation. A 20-year policy issued in December 2025 (age 45, male non-smoker, channel 0,

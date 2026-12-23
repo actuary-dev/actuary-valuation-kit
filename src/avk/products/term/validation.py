@@ -1,7 +1,7 @@
 """Term policy validation, the decrement-probability domain and the runoff check."""
 
 import math
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 
 import numpy as np
 import numpy.typing as npt
@@ -231,7 +231,7 @@ def basis_margin(
     return "no margin", float(declared)
 
 
-def _schedule(
+def schedule(
     parameters: Parameters, name: str, default: float, months: int
 ) -> npt.NDArray[np.float64]:
     """A run parameter at projection steps 1 .. months - 1, clamped as the kernel reads it."""
@@ -240,21 +240,33 @@ def _schedule(
 
 
 def _reachable_rows(
-    points: pl.DataFrame, months: int, gated: bool, start: int, size: int
+    points: pl.DataFrame,
+    months: int,
+    gated: bool,
+    start: int,
+    size: int,
+    *,
+    first_lapse: int,
+    every_step: bool,
 ) -> dict[int, npt.NDArray[np.bool_]]:
     """Lapse table rows each channel can reach: policy years from the first month on risk
     inside the projection to its last projected month, the maturity month or, when lapses
-    stop at the end of the payment term (`gated`), that term."""
+    stop at the end of the payment term (`gated`), that term. `first_lapse` is the first
+    policy month with a lapse. `every_step` is for a formula that also evaluates the rate at
+    the valuation instant and after maturity."""
     duration = pl.col("Duration_in_Months").cast(pl.Int64)
-    ends = [duration + (months - 1), (pl.col("Policy_Term") * 12).cast(pl.Int64)]
+    ends = [duration + (months - 1)]
+    if not every_step:
+        ends.append((pl.col("Policy_Term") * 12).cast(pl.Int64))
     if gated:
         ends.append((pl.col("Premium_Payment_Term") * 12).cast(pl.Int64))
-    # Lapses are tested from policy month 1 only. Distinct ranges are few; no policy array
-    # is copied out of a streamed (memory-mapped) book.
+    # Distinct ranges are few; no policy array is copied out of a streamed book.
     ranges = (
         points.select(
             pl.col("Distribution_Channel").cast(pl.Int64).alias("channel"),
-            pl.max_horizontal(duration + 1, pl.lit(1, pl.Int64)).alias("first"),
+            pl.max_horizontal(
+                duration + (0 if every_step else 1), pl.lit(first_lapse, pl.Int64)
+            ).alias("first"),
             pl.min_horizontal(*ends).alias("last"),
         )
         .filter(pl.col("last") >= pl.col("first"))
@@ -265,12 +277,17 @@ def _reachable_rows(
         )
         .unique()
     )
+    return rows_by_key(ranges, "channel", size)
+
+
+def rows_by_key(ranges: pl.DataFrame, key: str, size: int) -> dict[int, npt.NDArray[np.bool_]]:
+    """Mark the union of inclusive row ranges for each key without filling any gaps."""
     reachable: dict[int, npt.NDArray[np.bool_]] = {}
-    for channel, group in ranges.group_by("channel"):
+    for keys, group in ranges.group_by(key):
         marks = np.zeros(size + 1, dtype=np.int64)
         np.add.at(marks, group["low"].to_numpy(), 1)
         np.add.at(marks, group["high"].to_numpy() + 1, -1)
-        reachable[int(channel[0])] = np.cumsum(marks[:-1]) > 0
+        reachable[int(keys[0])] = np.cumsum(marks[:-1]) > 0
     return dict(sorted(reachable.items()))
 
 
@@ -292,10 +309,7 @@ def decrement_domain(
     out of the survivors, so the active lives close without the floor at zero.
     """
     issues: list[Issue] = []
-    add = _schedule(parameters, "lapse_add", 0.0, months)
-    mult = _schedule(parameters, "lapse_mult", 1.0, months)
-    cut = _schedule(parameters, "lapse_maximum_decrease", 1.0, months)
-    shocks = np.unique(np.stack([add, mult, cut], axis=1), axis=0)
+    shocks = lapse_shocks(parameters, months)
     for basis, context in contexts.items():
         name, mad = basis_margin(definition, "mad_mortality", basis, context.params)
         if not math.isfinite(mad) or 1 + mad < 0:
@@ -317,64 +331,114 @@ def decrement_domain(
                     stage=Stage.BASIS,
                 )
             )
-        table = context.tables[LAPSE_TABLE].table
-        years, keys = table.axes
-        assert years.start is not None
-        gated = context.params.get("lapses_after_payment_term", 1.0) == 0
-        name, mad = basis_margin(definition, "mad_lapse", basis, context.params)
-        # Reachable (channel, policy year) cells: at most the table's size, never policy rows.
-        cells = [
-            (channel, years.start + int(row), float(table.values[row, keys.keys.index(channel)]))
-            for channel, rows in _reachable_rows(
-                points, months, gated, years.start, years.size
-            ).items()
-            for row in np.flatnonzero(rows)
-        ]
-        if not cells:
+        issues.extend(lapse_issues(code, definition, basis, context, points, shocks, months))
+    return issues
+
+
+def lapse_shocks(parameters: Parameters, months: int) -> npt.NDArray[np.float64]:
+    """The distinct (addition, multiplier, maximum decrease) of the projected months."""
+    add = schedule(parameters, "lapse_add", 0.0, months)
+    mult = schedule(parameters, "lapse_mult", 1.0, months)
+    cut = schedule(parameters, "lapse_maximum_decrease", 1.0, months)
+    return np.unique(np.stack([add, mult, cut], axis=1), axis=0)
+
+
+def lapse_issues(
+    code: str,
+    definition: type[Product],
+    basis: str,
+    context: AssumptionContext,
+    points: pl.DataFrame,
+    shocks: npt.NDArray[np.float64],
+    months: int,
+    *,
+    first_lapse: int = 1,
+    every_step: bool = False,
+) -> list[Issue]:
+    """Final annual lapse probabilities of one basis at the cells the book can reach."""
+    table = context.tables[LAPSE_TABLE].table
+    years, keys = table.axes
+    assert years.start is not None
+    gated = context.params.get("lapses_after_payment_term", 1.0) == 0
+    name, mad = basis_margin(definition, "mad_lapse", basis, context.params)
+    # Reachable (channel, policy year) cells: at most the table's size, never policy rows.
+    cells = [
+        (channel, years.start + int(row), float(table.values[row, keys.keys.index(channel)]))
+        for channel, rows in _reachable_rows(
+            points,
+            months,
+            gated,
+            years.start,
+            years.size,
+            first_lapse=first_lapse,
+            every_step=every_step,
+        ).items()
+        for row in np.flatnonzero(rows)
+    ]
+    if not cells:
+        return []
+    rate = np.array([cell[2] for cell in cells])[:, None]
+    lower = np.maximum(0.0, rate - shocks[:, 2])
+    shocked = np.minimum(np.maximum((rate + shocks[:, 0]) * shocks[:, 1], lower), 1.0)
+    final = shocked * (1 + mad)
+
+    def describe_cell(cell: int, column: int) -> str:
+        channel, year, value = cells[cell]
+        a, m, d = shocks[column]
+        shock = ""
+        if a != 0 or m != 1 or d != 1:
+            shock = f", lapse addition {a:.6g}, lapse multiplier {m:.6g}"
+            if d != 1:
+                shock += f", maximum decrease {d:.6g}"
+        return f"channel {channel}, policy year {year}: {LAPSE_TABLE} {value:.6g}{shock}"
+
+    return probability_issues(code, basis, "lapse", LAPSE_TABLE, final, name, mad, describe_cell)
+
+
+def probability_issues(
+    code: str,
+    basis: str,
+    rate_name: str,
+    table: str,
+    final: npt.NDArray[np.float64],
+    margin_name: str,
+    margin: float,
+    describe_cell: Callable[[int, int], str],
+) -> list[Issue]:
+    """Report the most extreme table cell and shock for each failed bound."""
+    issues: list[Issue] = []
+    for kind, bad, label, rule in (
+        ("exceeds 1", ~(final <= 1.0), "largest", "decrement.above_one"),
+        ("is below 0", ~(final >= 0.0), "smallest", "decrement.below_zero"),
+    ):
+        if not bad.any():
             continue
-        rate = np.array([cell[2] for cell in cells])[:, None]
-        lower = np.maximum(0.0, rate - shocks[:, 2])
-        shocked = np.minimum(np.maximum((rate + shocks[:, 0]) * shocks[:, 1], lower), 1.0)
-        final = shocked * (1 + mad)
-        for kind, bad, label, rule in (
-            ("exceeds 1", ~(final <= 1.0), "largest", "decrement.above_one"),
-            ("is below 0", ~(final >= 0.0), "smallest", "decrement.below_zero"),
-        ):
-            if not bad.any():
-                continue
-            pick = (
-                np.argmax(np.where(bad, final, -np.inf))
-                if label == "largest"
-                else (np.argmin(np.where(bad, final, np.inf)))
+        pick = (
+            np.argmax(np.where(bad, final, -np.inf))
+            if label == "largest"
+            else (np.argmin(np.where(bad, final, np.inf)))
+        )
+        cell, column = (int(i) for i in np.unravel_index(pick, final.shape))
+        issues.append(
+            Issue(
+                "error",
+                f"{code}: {basis} {rate_name} probability {kind} after margins and shocks "
+                f"({label} {float(final[cell, column]):.6g} for {describe_cell(cell, column)}, "
+                f"x (1 + {margin_name} {margin:.6g})). "
+                "Final "
+                "probabilities are not capped: change the table rate, the margin or the "
+                "shock so that every reachable probability lies within [0, 1]",
+                rule,
+                table=table,
+                accepted="between 0 and 1",
+                action="Change the table rate, margin or shock to keep probabilities "
+                "between 0 and 1",
+                count=int(bad.sum()),
+                total=final.size,
+                sample=(Occurrence(observed=str(float(final[cell, column]))),),
+                stage=Stage.BASIS,
             )
-            cell, column = np.unravel_index(pick, final.shape)
-            channel, year, value = cells[cell]
-            a, m, d = shocks[column]
-            shock = ""
-            if a != 0 or m != 1 or d != 1:
-                shock = f", lapse addition {a:.6g}, lapse multiplier {m:.6g}"
-                if d != 1:
-                    shock += f", maximum decrease {d:.6g}"
-            issues.append(
-                Issue(
-                    "error",
-                    f"{code}: {basis} lapse probability {kind} after margins and shocks "
-                    f"({label} {float(final[cell, column]):.6g} for channel {channel}, policy "
-                    f"year {year}: {LAPSE_TABLE} {value:.6g}{shock}, x (1 + {name} {mad:.6g})). "
-                    "Final "
-                    "probabilities are not capped: change the table rate, the margin or the "
-                    "shock so that every reachable probability lies within [0, 1]",
-                    rule,
-                    table=LAPSE_TABLE,
-                    accepted="between 0 and 1",
-                    action="Change the table rate, margin or shock to keep probabilities "
-                    "between 0 and 1",
-                    count=int(bad.sum()),
-                    total=final.size,
-                    sample=(Occurrence(observed=str(float(final[cell, column]))),),
-                    stage=Stage.BASIS,
-                )
-            )
+        )
     return issues
 
 

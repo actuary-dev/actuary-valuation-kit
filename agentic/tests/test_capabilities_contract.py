@@ -289,7 +289,11 @@ def test_supported_shocks_match_the_case_contract(books: dict[str, Path], produc
         )
         is True
     }
-    assert accepted == set(MATRIX[product].supported_shocks)
+    caps = MATRIX[product]
+    # Without native Cases the engine refuses every case; its stress runs still take the shocks.
+    assert accepted == (set(caps.supported_shocks) if caps.native_cases else set())
+    (entry,) = avk.api.capability_manifest([product])["products"]
+    assert set(entry["supported_shocks"]) == set(caps.supported_shocks)
 
 
 def test_unit_linked_cannot_use_cases(
@@ -312,14 +316,15 @@ def test_unit_linked_cannot_use_cases(
         Cases=[{"Name": "probe", "Shocks": {"interest": ALL_SHOCKS["interest"]}}],
     )
     assert _accepted(sensitivities) == "UNIT_LINKED supports the Valuation run type only"
-    # ... but `check` still passes Valuation with Cases, which `run` cannot complete. If this
-    # starts failing, the engine has closed G2 (enabler E1): update the matrix and the plan.
+    # Valuation with Cases is refused up front too, with the way round it. If this starts
+    # failing, the engine has closed G2 (enabler E1): update the matrix and the plan.
     cases = _variant(
         books["UNIT_LINKED"],
         "ul-cases",
         Cases=[{"Name": "probe", "Shocks": {"interest": ALL_SHOCKS["interest"]}}],
     )
-    assert _accepted(cases) is True
+    refusal = _accepted(cases)
+    assert isinstance(refusal, str) and "UNIT_LINKED does not support Cases" in refusal
 
 
 # Opt-in: projections ---------------------------------------------------------------------------
@@ -392,21 +397,15 @@ def _check_provisions_measures(output: Path, config: Path, product: str, tmp_pat
         assert isinstance(identity, IdentityResult) and identity.holds, identity
 
 
-@pytest.mark.engine
-def test_unit_linked_cases_fail_at_run_time(books: dict[str, Path], tmp_path: Path) -> None:
-    """Projects UNIT_LINKED (a cold compile takes minutes; set AVK_CACHE_DIR to a warm cache)."""
-    assert os.environ.get("AVK_CACHE_DIR"), "set AVK_CACHE_DIR to the demo kernel cache"
+def test_unit_linked_cases_are_refused_before_projection(
+    books: dict[str, Path], tmp_path: Path
+) -> None:
     cases = _variant(
         books["UNIT_LINKED"],
         "ul-cases-run",
         Cases=[{"Name": "probe", "Shocks": {"interest": ALL_SHOCKS["interest"]}}],
     )
     output = tmp_path / "out"
-    with pytest.raises(avk.api.ConfigError) as raised:
+    with pytest.raises(avk.api.ConfigError, match="UNIT_LINKED does not support Cases"):
         avk.api.run(cases, output=output)
-    assert str(raised.value) == (
-        "UNIT_LINKED: impact measure cashflows_gross_reserve_pp_reserving is absent"
-    )
-    # The Base outputs were written before the failure.
-    assert (output / "UNIT_LINKED_Base_aggregate_output.csv").is_file()
-    assert json.loads((output / "run_record.json").read_text())["status"] == "failed"
+    assert not list(output.glob("*.csv"))
