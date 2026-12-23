@@ -69,9 +69,9 @@ class EngineBaseline(Frozen):
 KERNELS_AMD64 = {
     "ACCIDENTAL_DEATH_RIDER": "5e72e8d9a7519dd9fdf3eb762104c5895e8cd0fdb5d1da4ce3eb13b5291bb377",
     "CREDIT_LIFE": "0901d8a0a9c2b05dbb38d288312a9d8638b592be130a04bd8eef5c00bb8f2822",
-    "CRITICAL_ILLNESS_RIDER": "ec8f0c433b0fd814c00e633cc5684c17d2be259c38480d0be3a5b87a23d5083e",
+    "CRITICAL_ILLNESS_RIDER": "54d6b3a975bcfb4d5aaf3177c59bb9c21bf0b8f94af7e807cde5f83401c70807",
     "DEFERRED_ANNUITY": "e020a77ef0c266ed64447d27148a03b8fa091ed6a6968543cbff5c15404b0c56",
-    "DISABILITY_RIDER": "5e00f3264ab850de53c9562c2b46cbc69727c60aaf5cfb6264f4169abe77eb9d",
+    "DISABILITY_RIDER": "e7ed96e95263367200e6b01a3466b23d2a7579cc6d2a453e7bb135a66a29968b",
     "IMMEDIATE_ANNUITY": "fc5e28b0fff08dfef065f2f2fa4129a7cde67c8e59708fa2ad7f06b4cb1932ca",
     "NONPAR_SAVINGS": "8de6a21154cab651ac94ddeb89354f3f020a0aaa9e2e6f7d94f136f99d9a4a96",
     "PARTICIPATING": "cc901378f4a601dea75907ad99835e8e4a9371b795bd54b33d6f38a9b26be965",
@@ -80,11 +80,11 @@ KERNELS_AMD64 = {
     "UNIVERSAL_LIFE": "46d7cfb8d83034fec5079af3d0e969eaf18c7ac41cd45fb4a69118c2668ce517",
 }
 BASELINE = EngineBaseline(
-    description="engine source at 4e59b8704524",
-    source_commit="4e59b8704524fa8c6f4a9c38242395892d933405",
-    source_tree="055a3d36e0d0796c1373829888f29cb5dea97f14",
+    description="engine source at 08218cb44534",
+    source_commit="08218cb445345d4258e8019fc46e6e679487fd5b",
+    source_tree="b29a86ec96a6e03c719f3ceb13309d23eaf3057f",
     engine_version="0.1.0",
-    wheel_sha256="629d1ab29423458c5ba1fc00b8668d770a3e2043fe582df27814006e6626d861",
+    wheel_sha256="00d6f879a9af9ea8a8c45322dd3eab5c0b7d5194b6058e77c68ffcc0d26b3b5d",
     wheel_recorded_on="windows, crlf sources",
     kernel_identities={"AMD64": KERNELS_AMD64},
     saved_manifest_sha256="2a0b8b0436831035dab29bbe92c5ea790b2d3e103d13f377ab4effa876eca8ce",
