@@ -10,8 +10,8 @@
   policy numbers. A case that ends every life no longer stops the run: its undefined
   headlines stay blank in `cases_impact.csv`.
 
-- A mass lapse is refused for the products whose formulas never read it (both
-  annuities among them). It used to change nothing.
+- A mass lapse is refused for the products whose formulas never read it (participating
+  and both annuities). It used to change nothing.
 
 - Policy import covers unit-linked and participating books with their companion
   tables. See `docs/inputs/importing-policies.md`.
