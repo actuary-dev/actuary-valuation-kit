@@ -251,3 +251,17 @@ def test_a_changed_input_is_named_and_not_copied(
     rules = {finding.rule: finding.message for finding in pack.findings}
     assert "mortality" in rules["input changed"] and "mortality" in rules["basis not copied"]
     assert not (pack.folder / "run" / "inputs" / "mortality.csv").exists()
+
+
+@pytest.mark.parametrize("name", ["TERM_Base_output.csv", "extract.csv"])
+def test_a_table_with_a_row_per_policy_never_enters_a_pack(
+    copied: Callable[[int], Path], tmp_path: Path, name: str
+) -> None:
+    folder = copied(0)
+    run = FinishedRun(folder)
+    rows = {"Policy_Number": ["A-1", "A-1"], "Projection_Step": [0, 1], "amount": [1.0, 2.0]}
+    pl.DataFrame(rows).write_csv(run.folder / name)
+    pack = write_review_pack(folder, tmp_path / "pack")
+    assert not [path for path in pack.folder.rglob("*") if path.name == name]
+    listed = {t["table"] for t in FinishedRun(folder).scope()["policy_level_tables"]}
+    assert Path(name).stem in listed

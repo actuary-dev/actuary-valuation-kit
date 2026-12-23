@@ -1,4 +1,4 @@
-"""S02 · F05: TERM policy values outside the accepted domain are rejected before any cast.
+"""TERM policy values outside the accepted domain are rejected before any cast.
 
 Preparation casts age, payment term, frequency and channel to integers. Before this check a
 fractional entry age of 31.9 became 31, a 10-year payment term was charged on a 5-year

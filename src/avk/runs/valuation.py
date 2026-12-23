@@ -51,7 +51,7 @@ from avk.outputs.writers import (
 from avk.products.registry import ProductFactory
 from avk.runs import machine
 from avk.runs.batching import batch_size, compute_chunk
-from avk.runs.cases import Case, case_parameters, impact_rows
+from avk.runs.cases import Case, case_parameters, impact_rows, undefined_headlines
 from avk.runs.check import CheckReport, check, run_factory
 from avk.runs.compile import product_kernel
 from avk.runs.config import RunConfig
@@ -201,7 +201,8 @@ class Valuation(RunType):
         files: list[Path] = []
         rows: list[dict[str, object]] = []
         results: list[RunResult] = []
-        baselines: dict[str, dict[str, float]] = {}
+        baselines: dict[str, dict[str, float | None]] = {}
+        undefined: list[str] = []
         prepared = []
         for case in (None, *cases):
             name = case.name if case is not None else BASE
@@ -231,17 +232,18 @@ class Valuation(RunType):
             )
             added, values = impact_rows(aggregate, factories[code], name, baselines.get(code))
             rows.extend(added)
+            undefined += undefined_headlines(factories[code], name, values)
             if case is None:
                 baselines[code] = values
         impact = ctx.output / "cases_impact.csv"
-        pl.DataFrame(rows).write_csv(impact)
+        pl.DataFrame(rows, infer_schema_length=None).write_csv(impact)
         files.append(impact)
         return RunResult(
             self.name,
             tuple(files),
             {code: kernel.identity for code, kernel in kernels.items()},
             {"total": time.perf_counter() - begun},
-            tuple(dict.fromkeys(note for result in results for note in result.notes)),
+            tuple(dict.fromkeys((*undefined, *(n for result in results for n in result.notes)))),
             ctx.diagnostics,
             cache_hits={code: kernel.cache_hit for code, kernel in kernels.items()},
         )
