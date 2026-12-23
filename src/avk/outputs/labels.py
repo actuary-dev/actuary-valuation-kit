@@ -28,13 +28,13 @@ def _sentence(text: str) -> str:
     return text[:1].upper() + text[1:]
 
 
-def _inside(text: str) -> str:
+def inside(text: str) -> str:
     """A name inside a longer one: its first letter small, unless it starts an acronym."""
     return text if text[:2].isupper() else text[:1].lower() + text[1:]
 
 
 def _fill(template: str, text: str) -> str:
-    return template.format(text if template.startswith("{}") else _inside(text))
+    return template.format(text if template.startswith("{}") else inside(text))
 
 
 def _words(name: str) -> str:

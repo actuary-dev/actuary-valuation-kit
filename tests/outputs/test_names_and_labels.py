@@ -112,3 +112,9 @@ def test_capitals_do_not_change_a_tolerance():
                 assert column_class(name.upper(), pl.Float64()) == expected, (file, name)
                 checked += 1
     assert checked > 1000
+
+
+def test_a_ratio_keeps_the_capitals_of_an_acronym(dictionary: pl.DataFrame):
+    """`IFRS 17 best estimate liability / ...`, not `iFRS 17 ...`."""
+    text = dictionary.select(pl.col(pl.String)).unpivot()["value"].drop_nulls()
+    assert not [value for value in text.unique() if re.search(r"\b[a-z][A-Z]{2,}", value)]

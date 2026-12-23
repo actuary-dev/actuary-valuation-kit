@@ -30,7 +30,7 @@ from avk.model.ir import (
     UnaryOp,
 )
 from avk.model.ir import walk as walk_nodes
-from avk.outputs.labels import MONEY, column_label, readable
+from avk.outputs.labels import MONEY, column_label, inside, readable
 from avk.outputs.schema import CALENDAR, POLICY, STEP, OutputSchema
 from avk.products.registry import ProductFactory, ProductRegistry
 from avk.runs.compile import product_ir
@@ -441,7 +441,7 @@ def signed_terms(
 
 def _quotient(sign: float, numerator: str, denominator: str) -> str:
     """How a ratio is worked out, in plain words; the variables are in columns of their own."""
-    above, below = (name[:1].lower() + name[1:] for name in map(readable, (numerator, denominator)))
+    above, below = (inside(readable(name)) for name in (numerator, denominator))
     return f"{'' if sign > 0 else 'minus '}{above} / {below}"
 
 
