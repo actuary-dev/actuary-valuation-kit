@@ -12,6 +12,7 @@ from avk.products.capabilities import RUN_MODES
 from avk.products.registry import ProductRegistry
 from avk.runs.build import build_identity
 from avk.runs.capabilities import capability_manifest, config_support, require_support, support
+from avk.runs.cases import SHOCK_NAMES, load_cases
 from avk.runs.config import OutputRequestSpec, load_run_config
 from avk.runs.ifrs17_rollforward_settings import BALANCES
 
@@ -239,3 +240,23 @@ def test_scope(matrix):
     assert sum(any("Entry age" in r for r in p["restrictions"]) for p in matrix.values()) == 9
     assert any("mortality shock" in r for r in matrix["CREDIT_LIFE"]["restrictions"])
     assert any("horizon" in c for c in support("TERM").conditions)
+
+
+@pytest.mark.parametrize("code", [c for c in CODES if c != "UNIT_LINKED"])
+def test_listed_shocks_are_the_ones_a_case_accepts(books, matrix, code):
+    folder = books(code)
+    cfg = load_run_config(folder / "valuation.json")
+    accepted = []
+    for shock in SHOCK_NAMES:
+        case = {"Name": "probe", "Shocks": {shock: {"Additive": 0.01}}}
+        try:
+            load_cases(cfg.model_copy(update={"cases": [case]}), folder)
+        except api.ConfigError:
+            continue
+        accepted.append(shock)
+    assert matrix[code]["supported_shocks"] == sorted(accepted)
+
+
+def test_unit_linked_lists_the_shocks_of_its_stress_runs(matrix):
+    assert "equity" in matrix["UNIT_LINKED"]["supported_shocks"]
+    assert "morbidity" not in matrix["UNIT_LINKED"]["supported_shocks"]
