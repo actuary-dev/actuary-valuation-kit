@@ -18,7 +18,7 @@ interface Catalogue {
   info: ServiceInfo; runs: Run[]; descriptions: RunDescription[]; measures: Measure[];
   measure_values: EvidenceItem[]; waterfalls: Waterfall[]; comparisons: ComparisonResult[]; jobs: JobView[];
 }
-const catalog = catalogue as Catalogue;
+const catalog = catalogue as unknown as Catalogue;
 const tuningView: TuningView = tuning;
 const seeds = recordings as unknown as {
   threads: ThreadView[]; events: Record<string, ThreadEvent[]>;
@@ -184,6 +184,14 @@ export function createDemoStore() {
   }
 
   function client(identity: Identity): AgentApi {
+    // As the service does: only a reviewer sees an answer that still waits for its release.
+    const held = (view: ThreadView) => !["reviewer", "admin"].includes(identity.role) &&
+      !!view.pending?.some((item) => item.kind === "release_answer");
+    const shown = (view: ThreadView): ThreadView => held(view) ? {
+      summary: view.summary, selection: view.selection, scope: view.scope, plan: view.plan, jobs: view.jobs,
+      pending: view.pending?.map((item) => item.kind === "release_answer" ? { ...item, payload: {
+        reason: "A reviewer sees the draft here while its runs can be verified." } } : item),
+    } : view;
     return {
       info: async () => ({ ...catalog.info, workspace_id, user: { user_id: identity.user, role: identity.role } }),
       tuning: async () => structuredClone(tuningView),
@@ -191,7 +199,7 @@ export function createDemoStore() {
       experiment: async () => { throw new Error("Experiment unavailable in demo mode."); },
       startExperiment: async () => { throw new Error("Experiments require the live service."); },
       threads: async () => [...views.values()].map((view) => view.summary),
-      thread: async (id) => current(id),
+      thread: async (id) => shown(current(id)),
       ask: async (request) => {
         if (identity.role === "viewer") throw new HttpError(403, "A requester or reviewer can submit a question.");
         if (request.question.trim().length < 3 || request.question.length > 2000) {
@@ -293,7 +301,7 @@ export function createDemoStore() {
           await wait(250, signal);
         }
       },
-      interrupts: async () => [...views.values()].flatMap((view) => view.pending ?? []),
+      interrupts: async () => [...views.values()].flatMap((view) => shown(view).pending ?? []),
       resume: async (id, request) => {
         const view = current(id);
         const item = notFound(view.pending?.find((entry) => entry.interrupt_id === request.interrupt_id), "Decision");
@@ -330,7 +338,7 @@ export function createDemoStore() {
       answers: async () => answers(),
       answer: async (id) => notFound(answers().find((answer) => answer.answer_id === id), "Answer"),
       evidence: async (thread, id) => {
-        if (thread) current(thread);
+        if (thread && held(current(thread))) throw new HttpError(404, "Evidence is unavailable until the answer is released.");
         const item = notFound(thread ? ledger.get(thread)?.get(id) : viewEvidence.get(id), "Evidence");
         const appendix: Appendix = answers().filter((answer) => answer.thread_id === thread)
           .flatMap((answer) => answer.appendix).find((entry) => entry.evidence_id === id) ?? {

@@ -264,6 +264,7 @@
             "intake",
             "clarify",
             "scope_resolver",
+            "clarify_runs",
             "planner",
             "validate_plan",
             "dispatch",
@@ -1616,6 +1617,20 @@
           "value": 3,
           "source": "evals/datasets/planted_books.yaml",
           "affects": "Number of planted-driver books.",
+          "plan_section": "14"
+        },
+        {
+          "name": "Online score sample rate",
+          "value": 1.0,
+          "source": "AVK_AGENTS_ONLINE_SAMPLE_RATE",
+          "affects": "Share of answers scored online; 0.1 in production.",
+          "plan_section": "14"
+        },
+        {
+          "name": "Online review sample rate",
+          "value": 0.0,
+          "source": "AVK_AGENTS_ONLINE_REVIEW_SAMPLE_RATE",
+          "affects": "Share of answers sent to the annotation queue for review, drawn independently.",
           "plan_section": "14"
         }
       ]

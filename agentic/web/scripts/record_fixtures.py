@@ -16,6 +16,8 @@ These edits are made, and all are listed under `recorded` in `threads.json` and
 - thread ids are replaced by stable slugs, so the frontend tests can name them;
 - the qualified answer comes from the same graph with a scripted advisory critic, because
   the offline mode has no critic and only a critic's caveats qualify an answer (plan 8.6);
+- the thread that waits for its release is read as its reviewer, because the service shows the
+  draft and its evidence to nobody else (the offline transport hides them from others);
 - the workspace path in recorded run descriptions (the IFRS 17 run's input paths) is replaced
   by `<workspace>`, because it names the recording machine's user. No figure changes.
 
@@ -43,6 +45,7 @@ from pydantic import TypeAdapter
 ROOT = Path(__file__).resolve().parents[1] / "src/mocks/fixtures"
 REQUESTER = {"X-AVK-User": "demo-analyst", "X-AVK-Role": "requester"}
 REVIEWER = {"X-AVK-User": "demo-reviewer", "X-AVK-Role": "reviewer"}
+RELEASE_NOTE = "release-review: read as its reviewer, who alone sees the draft before release"
 Q1 = "What is the primary driver behind the increased reserves in the Unit-Linked (UL) block?"
 Q2 = "Why is capital decreasing under IFRS 17 while increasing under Solvency II?"
 Q3 = "Why are sensitivities less sensitive on a downward shock compared to an upward shock?"
@@ -190,8 +193,10 @@ def _record_threads(
     views, events, passages = [], {}, {}
     for slug, question, tags, stop, _where in plan:
         thread_id = _thread(client, question, tags, stop)
-        view = client.get(f"/api/threads/{thread_id}").json()
-        timeline = client.get(f"/api/threads/{thread_id}/events").json()
+        # Only a reviewer sees the draft and evidence of an answer that waits for its release.
+        reader = REVIEWER if stop == "release_answer" else REQUESTER
+        view = client.get(f"/api/threads/{thread_id}", headers=reader).json()
+        timeline = client.get(f"/api/threads/{thread_id}/events", headers=reader).json()
         if stop is not None and not any(c["kind"] == stop for c in view.get("pending") or []):
             raise RuntimeError(f"{slug}: no {stop} card ({view['summary']['status']})")
         for key, passage in app.state.wiring.ledger.passages(thread_id).items():
@@ -405,6 +410,7 @@ def record(home: Path | None) -> None:
                 "compute-review: asked on a demo book with two basis changes on one date, "
                 "whose chain has not run, so its compute card appears (stored chains "
                 "deduplicate with no card)",
+                RELEASE_NOTE,
                 *([SCRUB_EDIT] if scrubbed else []),
             ],
         },

@@ -74,6 +74,7 @@ test("submits the visible pair and leaves a new thread draft alone while the req
     },
   });
   await page.getByRole("link", { name: "New thread" }).click();
+  await expect(composer.getByText("Ask a valuation question")).toBeVisible(); // the new thread's own box
   await composer.getByRole("textbox").fill("A different question");
   const response = page.waitForResponse((value) => value.request().method() === "POST");
   release();

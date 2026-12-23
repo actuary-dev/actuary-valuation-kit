@@ -61,6 +61,25 @@ describe("wire recordings of the live service on the demo workspace", () => {
     expect((await reviewer.interrupts()).some((item) => item.interrupt_id === override.interrupt_id)).toBe(false);
   });
 
+  it("shows an answer that waits for its release to a reviewer only", async () => {
+    const demo = createDemoStore();
+    const read = async (role: "requester" | "reviewer") => {
+      const api = demo.client({ ...identity, role });
+      const card = (await api.interrupts()).find((item) => item.kind === "release_answer")!;
+      return { api, card, view: await api.thread(card.thread_id) };
+    };
+    const reviewer = await read("reviewer");
+    expect(reviewer.card.payload).toHaveProperty("draft");
+    expect(reviewer.view.draft).toBeTruthy();
+    const [item] = reviewer.view.evidence!;
+    expect((await reviewer.api.evidence(reviewer.card.thread_id, item.evidence_id)).item).toEqual(item);
+    const requester = await read("requester");
+    expect(Object.keys(requester.card.payload)).toEqual(["reason"]);
+    expect(requester.view.summary).toEqual(reviewer.view.summary);
+    expect(requester.view.draft ?? requester.view.evidence).toBeUndefined();
+    await expect(requester.api.evidence(requester.card.thread_id, item.evidence_id)).rejects.toMatchObject({ status: 404 });
+  });
+
   it("binds the requested valuation pair and carries it into a follow-up", async () => {
     vi.useFakeTimers();
     try {
