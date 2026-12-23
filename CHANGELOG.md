@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `avk schedule drift` compares the published months of a schedule with limits you
+  state, from month to month and over the whole range, and names the inputs, formulas
+  and engine versions that changed.
+
 - A split job can take the unchanged shard results of an earlier job
   (`avk job split --reuse`). A result is taken only when the kernel would read exactly
   the same arrays in the same environment, and its files still match their digests. The

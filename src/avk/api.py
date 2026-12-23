@@ -627,6 +627,9 @@ schedule_status = _jobs.schedule_status
 advance_schedule = _jobs.advance_schedule
 restate_period = _jobs.restate_period
 retry_period = _jobs.retry_period
+schedule_drift = _jobs.schedule_drift
+Drift = _jobs.Drift
+DriftMovement = _jobs.DriftMovement
 
 
 Admission = _jobs.Admission

@@ -602,11 +602,23 @@ def _add_schedule_arguments(commands: Any) -> None:
         parser.add_argument("--json", action="store_true")
         if action == "restate":
             parser.add_argument("--reason", required=True)
+    drift = actions.add_parser("drift", help="Compare published months with limits you state")
+    drift.add_argument("file")
+    drift.add_argument("--store", required=True)
+    drift.add_argument("--limits", required=True, help="Figures to watch and their limits")
+    drift.add_argument("--from", dest="first", metavar="YYYY-MM", help="First month")
+    drift.add_argument("--to", dest="last", metavar="YYYY-MM", help="Last month")
+    drift.add_argument("--json", action="store_true")
 
 
 def _schedule_command(args: argparse.Namespace) -> int:
     import json
     from datetime import datetime
+
+    if args.action == "drift":
+        from avk.cli_job import drift_command
+
+        return drift_command(args)
 
     from avk.runs.jobs import (
         ScheduleStatus,

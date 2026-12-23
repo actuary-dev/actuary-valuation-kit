@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from avk.api import (
+    DriftMovement,
     JobError,
     JobShards,
     JobStatus,
@@ -29,6 +30,7 @@ from avk.api import (
     replay_job,
     requeue,
     resume_job,
+    schedule_drift,
     set_capacity_plan,
     set_queue_limits,
     split_job,
@@ -327,6 +329,51 @@ def _print_shards(shards: JobShards) -> None:
             f"  {shard.shard_id} {shard.product} paths {p0}-{p1 - 1} blocks {b0}-{b1 - 1} "
             f"{shard.state}{detail}"
         )
+
+
+def drift_command(args: argparse.Namespace) -> int:
+    drift = schedule_drift(
+        args.file, args.limits, store=args.store, first=args.first, last=args.last
+    )
+    if args.json:
+        print(json.dumps(drift.as_dict(), indent=2))
+        return 0 if drift.ok else 1
+    print(f"schedule {drift.name}: {drift.months[0].period} to {drift.months[-1].period}")
+    for month in drift.months:
+        if month.problem:
+            print(f"{month.period}  not compared: {month.problem}")
+            continue
+        restated = f", restated: {month.restated}" if month.restated else ""
+        print(f"{month.period}  {month.version}{restated}")
+        changes = drift.changes.get(month.period)
+        if changes is not None:
+            for label, names in (("inputs", changes.inputs), ("formulas", changes.formulas)):
+                if names:
+                    print(f"  changed {label}: {', '.join(names)}")
+            if changes.engine:
+                print(f"  changed engine: {changes.engine[0]} to {changes.engine[1]}")
+        for item in drift.movements:
+            if item.span == "month" and item.period == month.period:
+                print(f"  {_moved(item)}")
+    for item in drift.movements:
+        if item.span == "total":
+            print(f"since {item.since}  {_moved(item)}")
+    return 0 if drift.ok else 1
+
+
+def _moved(item: DriftMovement) -> str:
+    if item.change is None or item.before is None or item.after is None:
+        return f"{item.verdict}  {item.figure}: {item.note}"
+    share = "" if item.relative is None else f", {item.relative:+.2%}"
+    limits = [
+        *([f"{item.absolute_limit:,.2f}"] if item.absolute_limit is not None else []),
+        *([f"{item.relative_limit:.2%}"] if item.relative_limit is not None else []),
+    ]
+    note = f" ({item.note})" if item.note else ""
+    return (
+        f"{item.verdict}  {item.figure}: {item.before:,.2f} to {item.after:,.2f} "
+        f"({item.change:+,.2f}{share}; limit {' and '.join(limits)}){note}"
+    )
 
 
 def _ended(status: JobStatus) -> int:
