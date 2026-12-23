@@ -64,7 +64,8 @@ Both versions accept two optional settings with the same spelling.
   subtract two known currencies: stress capital over several products, a stress
   that values policies of its own, an IFRS 17 risk adjustment over several
   products and an IFRS 17 roll-forward. Products and cases of a valuation stand
-  side by side, so they can differ.
+  side by side, so they can differ. Policy contributions of a case, the movement
+  between two runs and an experience study by amount need one currency too.
 - `Scope_Digest` takes the 64 lower-case hexadecimal characters of a checked
   scope. A run or job checks the inputs again. If the digest differs, it stops
   before projection. Check the change and approve the new scope before updating

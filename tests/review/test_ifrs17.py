@@ -463,3 +463,12 @@ def test_a_group_that_begins_and_ends_within_the_period(tables, section, closing
     ]
     assert state == ("new" if closing else "began and ended")
     assert ("IFRS 17 group missing" in rules(found)) == bool(closing)
+
+
+def test_a_group_with_business_left_has_not_ended(tables, section):
+    """Balances of zero are not enough: the group still has an estimate and service to give."""
+    group = {"portfolio": "LIFE", "cohort": "2025", "profitability": "other"}
+    row = rolled(group, (1.0, 10.0, 0.0, 0.0, 100.0, 0.0)) | {"bel_current": 900.0}
+    tables["IFRS17_rollforward"].append(row)
+    tables["Prior assumptions/TERM_IFRS17_group_output"].append(group_row(group, 1))
+    assert rules(section(tables))["IFRS 17 group missing"] == "blocker"

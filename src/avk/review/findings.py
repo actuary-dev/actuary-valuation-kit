@@ -110,6 +110,8 @@ def _missing_tables(run: FinishedRun, whose: str) -> Iterable[Finding]:
     always = {"aggregate"} | ({"seriatim"} if options.get("aggregate_only") is False else set())
     if options.get("per_policy_month"):
         always.add("policy months")
+    if run_type == "IFRS17":
+        always |= {"IFRS 17 groups", "IFRS 17 policies"}
     gone = []
     for code in run.codes:
         # A case writes what every other case of its product writes.
@@ -121,6 +123,8 @@ def _missing_tables(run: FinishedRun, whose: str) -> Iterable[Finding]:
     rolled = "Roll_Forward" in (run.settings.get("IFRS17") or {})
     if rolled and not run.named("IFRS 17 roll-forward"):
         gone.append("IFRS 17 roll-forward")
+    if len(run.cases) > 1 and not run.named("case impact"):
+        gone.append("the changes by case")
     if gone:
         yield Finding(
             "output missing",

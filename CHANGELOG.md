@@ -5,11 +5,13 @@
 - The check stops a run that would add or subtract amounts in two known currencies: stress
   capital and the IFRS 17 risk adjustment over several products, a stress that values
   policies of its own, and an IFRS 17 roll-forward. Before, the amounts were combined as if
-  they were in one currency. Studio shows no total over products in two currencies.
+  they were in one currency. Policy contributions of a case, a movement and an experience
+  study by amount are refused too. Studio shows no total over products in two currencies.
 - Review packs watch every file of a run by its full name, also the tables a job writes at
   its end, and miss a product or case that the run record never listed. The currency of an
   import is compared with the book it made, not with every case. An IFRS 17 group that
-  begins and ends within the period is no longer called missing.
+  begins and ends within the period is no longer called missing. A folder that an earlier job
+  used shows only what the last run wrote, and a case can be called `High_aggregate`.
 
 - Studio jobs: a run that ends while it is being stopped keeps its result, a stop during
   start-up is kept, and a job whose folder is gone no longer holds up every later one. A

@@ -60,18 +60,24 @@ def test_capital_over_products_needs_one_currency(books: Books) -> None:
     capital = books.both(books.settings("capital"))
     books.check(capital)
     books.currency("USD", "CREDIT_LIFE/policies.csv")
-    books.refused(capital, "over several products", "TERM is in GBP, CREDIT_LIFE is in USD")
+    books.refused(
+        capital,
+        "over the products",
+        "TERM in the base is in GBP",
+        "in USD",
+    )
     # The products of a valuation stand side by side: nothing adds them up.
     books.check(books.both(books.settings("valuation")))
 
 
-def test_a_stress_needs_the_currency_of_the_base(books: Books) -> None:
+@pytest.mark.parametrize("name", ["mortality", "the base", "Base case"])
+def test_a_stress_needs_the_currency_of_the_base(books: Books, name: str) -> None:
     books.currency("GBP", "TERM/policies.csv")
     path = books.folder / "TERM" / "policies.csv"
     (path.parent / "stressed.csv").write_bytes(path.read_bytes())
     capital = books.settings("capital")
     case = {
-        "Name": "mortality",
+        "Name": name,
         "Risk": "mortality",
         "Shocks": {"mortality": {"Multiplicative": 1.15}},
         "Overrides": {"Policy_Data": {"policies_term": str(path.parent / "stressed.csv")}},
@@ -101,6 +107,51 @@ def test_a_risk_adjustment_over_products_needs_one_currency(books: Books) -> Non
     books.check(measured)
     books.currency("USD", "CREDIT_LIFE/policies.csv")
     assert stress["Settings"]["Aggregation"] == "portfolio"
-    books.refused(measured, "IFRS17 over several products", "CREDIT_LIFE is in USD")
+    books.refused(measured, "risk adjustment over the products", "CREDIT_LIFE is in USD")
     stress["Settings"]["Aggregation"] = "policy"  # nothing is added over products
     books.check(measured)
+
+
+def test_two_products_that_each_name_a_currency_in_one_state_only(books: Books) -> None:
+    """Term says GBP in the base, credit life USD under stress: the pool still holds both."""
+    term, credit = (books.folder / code / "policies.csv" for code in ("TERM", "CREDIT_LIFE"))
+    (term.parent / "silent.csv").write_bytes(term.read_bytes())
+    (credit.parent / "dollar.csv").write_bytes(credit.read_bytes())
+    books.currency("GBP", "TERM/policies.csv")
+    books.currency("USD", "CREDIT_LIFE/dollar.csv")
+    capital = books.both(books.settings("capital"))
+    replaced = {
+        "policies_term": str(term.parent / "silent.csv"),
+        "policies_credit_life": str(credit.parent / "dollar.csv"),
+    }
+    case = {
+        "Name": "higher",
+        "Risk": "mortality",
+        "Shocks": {"mortality": {"Multiplicative": 1.15}},
+        "Overrides": {"Policy_Data": replaced},
+    }
+    capital["Stress_Set"] |= {"Cases": [case], "Correlation": {"mortality": {"mortality": 1.0}}}
+    books.refused(capital, "TERM in the base is in GBP", "CREDIT_LIFE in stress higher is in USD")
+
+
+def test_contributions_and_movement_need_one_currency(books: Books) -> None:
+    folder = books.folder / "TERM"
+    (folder / "other.csv").write_bytes((folder / "policies.csv").read_bytes())
+    books.currency("GBP", "TERM/policies.csv")
+    books.currency("USD", "TERM/other.csv")
+    settings = books.settings("valuation")
+    replaced = {"Policy_Data": {"policies_term": str(folder / "other.csv")}}
+    settings["Cases"] = [{"Name": "Alt", "Overrides": replaced}]
+    first, second = folder / "first.json", folder / "second.json"
+    first.write_text(json.dumps(settings), encoding="utf-8")
+    with pytest.raises(api.ConfigError, match="base is in GBP and case 'Alt' in USD"):
+        api.policy_contributions(first, case="Alt", output=books.folder / "out")
+    # The two run files declare their currency; the policies do not name one.
+    for path, currency, date in ((first, "GBP", "2025-12-31"), (second, "USD", "2026-03-31")):
+        data = books.settings("valuation") | {"Currency": currency, "Valuation_Date": date}
+        data["Inputs"]["Replace"]["policies_term"]["Path"] = str(folder / "plain.csv")
+        path.write_text(json.dumps(data), encoding="utf-8")
+    plain = pl.read_csv(folder / "policies.csv", infer_schema=False)
+    plain.drop("Currency").write_csv(folder / "plain.csv")
+    with pytest.raises(api.InputError, match="several currencies"):
+        api.explain_movement(first, second, output=books.folder / "moved")

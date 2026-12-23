@@ -141,6 +141,10 @@ def _classified(
     opening and prior-assumption tables of a roll-forward are called like the closing ones."""
     stem, folder = files[0].stem, name.rpartition("/")[0]
     inside = folder if folder in cases else None
+    for code in codes if inside else ():  # a case can itself be called "High_aggregate"
+        for suffix, kind in _SUFFIXES.items():
+            if stem == f"{code}_{inside}{suffix}":
+                return Table(name, kind, code, inside, files)
     for code in sorted(codes, key=len, reverse=True):
         for suffix, kind in _SUFFIXES.items():
             if stem.startswith(code + "_") and stem.endswith(suffix):
@@ -191,17 +195,21 @@ class FinishedRun:
     def _outputs(self) -> Mapping[str, Any]:
         """The files the run says it wrote, by their place; empty in an older record.
 
-        A job types some tables after the run has closed its record. Its manifest lists them."""
+        A job types some tables after the run has closed its record. Its manifest lists them. One
+        left by an earlier job in the same folder holds other digests and says nothing here."""
         found = self.record.get("outputs")
         if not isinstance(found, Mapping):
             return {}
         try:
             manifest = json.loads((self.folder / "manifest.json").read_text(encoding="utf-8"))
-            files = [table[kind] for table in manifest["results"] for kind in ("csv", "parquet")]
             later = {
-                file["file"]: {"bytes": file["bytes"], "sha256": file["sha256"]} for file in files
+                table["parquet"]["file"]: {
+                    key: table["parquet"][key] for key in ("bytes", "sha256")
+                }
+                for table in manifest["results"]
+                if (found.get(table["csv"]["file"]) or {}).get("sha256") == table["csv"]["sha256"]
             }
-        except (OSError, ValueError, KeyError, TypeError):
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
             later = {}
         return {**later, **found}
 

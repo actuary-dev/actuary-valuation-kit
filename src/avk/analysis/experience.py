@@ -181,6 +181,12 @@ def _checked(
     given = [name for name in AMOUNTS if name in frame.columns]
     if len(given) == 1:
         raise InputError(f"Experience file: {AMOUNTS[0]} and {AMOUNTS[1]} are given together")
+    if given and "Currency" in frame.columns:
+        held = sorted(frame["Currency"].cast(pl.String).drop_nulls().unique())
+        if len(held) > 1:
+            raise InputError(
+                f"Experience file: the amounts are in {', '.join(held)}. Study each currency alone"
+            )
     if "Loading" in frame.columns and not loaded:
         raise InputError("Experience file: Loading applies to mortality only")
     columns = ["Exposure_Years", "Events", *given]

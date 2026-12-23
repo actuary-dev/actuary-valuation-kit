@@ -171,6 +171,11 @@ def test_deaths_are_compared_with_the_loaded_rate(book):
         ([(1, 0, 9.0, 0, 5.0, 1.0)], COLUMNS, "Event_Amount without Events"),
         ([(1, 0, 9.0, 1, 2.0)], (*COLUMNS[:4], "Loading"), "applies to mortality only"),
         ([(1, 0, 9.0)], COLUMNS[:3], "missing column"),
+        (
+            [(1, 0, 9.0, 1, 5.0, 1.0, "GBP"), (1, 0, 9.0, 1, 5.0, 1.0, "USD")],
+            (*COLUMNS, "Currency"),
+            "amounts are in GBP, USD",
+        ),
         ([], COLUMNS[:4], "no rows"),
     ],
 )

@@ -291,3 +291,52 @@ def test_an_import_is_compared_with_its_own_book(
     pack = write_review_pack(copied, tmp_path / "pack", import_record=tmp_path / "import.json")
     told = [(c.expected, c.found) for c in pack.controls if c.name == "Import: currency"]
     assert told == ([] if imported == "EUR" else [("GBP", "EUR")])
+
+
+def test_a_folder_used_again_does_not_show_the_earlier_job(finished: Path, tmp_path: Path) -> None:
+    """The typed tables and the manifest of the earlier job stay; the run wrote new CSV files."""
+    file = tmp_path / "again.json"
+    settings = json.loads(Path(FinishedRun(finished).record["run_file"]).read_text("utf-8"))
+    file.write_text(json.dumps(settings), encoding="utf-8")
+    store = tmp_path / "store"
+    folder = job_result(submit_job(file, store=store).job_id, store=store).folder
+    assert folder is not None
+    used = Path(shutil.copytree(folder, tmp_path / "used"))
+    settings |= {"Projection_Term": settings["Projection_Term"] - 1, "Output_path": str(used)}
+    file.write_text(json.dumps(settings), encoding="utf-8")
+    run(file)
+    again = FinishedRun(used)
+    assert not again.outputs_kept["changed"] and not again.outputs_kept["missing"]
+    earlier = FinishedRun(folder).record["outputs"]
+    renewed = {
+        table.name: table.source.suffix
+        for table in again.tables
+        if again.record["outputs"][f"{table.name}.csv"] != earlier[f"{table.name}.csv"]
+    }
+    assert "TERM_Base_aggregate_output" in renewed and set(renewed.values()) == {".csv"}
+
+
+def test_a_case_named_like_a_table_keeps_its_tables(finished: Path, tmp_path: Path) -> None:
+    file = tmp_path / "named.json"
+    settings = json.loads(Path(FinishedRun(finished).record["run_file"]).read_text("utf-8"))
+    higher = {"mortality": {"Multiplicative": 1.15}}
+    settings["Cases"] = [{"Name": "High_aggregate", "Shocks": higher}]
+    settings |= {"Output_seriatim_cf_flag": 1, "Output_path": str(tmp_path / "out")}
+    file.write_text(json.dumps(settings), encoding="utf-8")
+    run(file)
+    found = FinishedRun(tmp_path / "out")
+    kinds = {table.kind for table in found.tables if table.case == "High_aggregate"}
+    assert kinds == {"aggregate", "seriatim", "policy months"}
+    pack = write_review_pack(tmp_path / "out", tmp_path / "pack")
+    assert "output missing" not in {finding.rule for finding in pack.findings}
+
+
+def test_the_changes_by_case_are_missed(copied: Path, tmp_path: Path) -> None:
+    (copied / "cases_impact.csv").unlink()
+    file = copied / "run_record.json"
+    record = json.loads(file.read_text(encoding="utf-8"))
+    del record["outputs"]["cases_impact.csv"]
+    file.write_text(json.dumps(record), encoding="utf-8")
+    pack = write_review_pack(copied, tmp_path / "pack")
+    (missing,) = [finding for finding in pack.findings if finding.rule == "output missing"]
+    assert "the changes by case" in missing.message

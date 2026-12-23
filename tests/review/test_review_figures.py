@@ -107,6 +107,7 @@ def test_a_case_without_its_tables_is_a_blocker(written_run: Callable[..., Path]
     shutil.copyfile(
         folder / "TERM_Base_aggregate_output.csv", folder / "TERM_Shock_aggregate_output.csv"
     )
+    (folder / "cases_impact.csv").write_text("Product,Case\nTERM,Base\nTERM,Shock\n")
     rules = {f.rule for f in run_findings(FinishedRun(folder), [])}
     assert "output missing" not in rules
 

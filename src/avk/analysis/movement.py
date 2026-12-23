@@ -53,6 +53,7 @@ from avk.analysis.movement_policies import (
     group_effects,
     magnitude,
     policy_lines,
+    require_same_currency,
     undefined_policies,
     write_policy_effects,
 )
@@ -421,6 +422,7 @@ def explain_movement(
         )
     end = _side(after, root)
     _require_same_scenario_files(start, end)
+    require_same_currency(start, end)
     chosen = product_measures(start, measures)
     walk_steps = _steps(_changed_inputs(start, end), steps, tuple(_identity(start)))
     old, new = (dict(side.report.inputs.locations) for side in (start, end))

@@ -19,6 +19,7 @@ from avk.review.finished import Table
 SECTION = "avk.review-ifrs17/1"
 NOT_PUBLISHED = "not published"
 CONTINUING, NEW, GONE, PASSED = "continuing", "new", "gone", "began and ended"
+_CURRENT = ("bel_current", "ra_current", "ri_bel_current", "ri_ra_current")
 BALANCES = ("csm", "loss_component", "ri_csm", "loss_recovery_component")
 MOVES = ("new_business", "interest", "experience", "assumptions", "release")
 STEPS = ("opening", *MOVES, "closing")
@@ -411,6 +412,7 @@ class _Product:
         dates = {*self.opening.by_group, *self.closing.by_group}
         recognised = set() if self.prior is None else set(self.prior.by_group) - dates
         ends = [f"{balance}_{step}" for balance in BALANCES for step in ("opening", "closing")]
+        ends += [*_CURRENT, "future_coverage_units", "future_outflows"]  # nothing is left to serve
         return {
             group
             for group in recognised & set(moved.by_group)

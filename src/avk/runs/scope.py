@@ -4,8 +4,9 @@ import hashlib
 import inspect
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from itertools import chain
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
@@ -129,36 +130,46 @@ def require_one_currency(report: CheckReport) -> None:
     if report.config.run_type not in ("IFRS17", "StressCapital", "TechnicalProvisions"):
         return
 
-    def same(what: str, children: Mapping[str, CheckReport]) -> None:
-        held = {name: book_currency(child) for name, child in children.items()}
-        known = {name: currency for name, currency in held.items() if currency}
-        if len(set(known.values())) > 1:
-            listed = ", ".join(f"{name} is in {currency}" for name, currency in known.items())
+    def same(what: str, books: Iterable[tuple[str, CheckReport]]) -> None:
+        # Case names are the user's own, so two books can share one: keep a list, not a mapping.
+        known = [(name, held) for name, book in books if (held := book_currency(book))]
+        if len({held for _, held in known}) > 1:
+            listed = ", ".join(dict.fromkeys(f"{name} is in {held}" for name, held in known))
             raise ConfigError(
                 f"{what} combines amounts, but {listed}. AVK does not convert currencies: use "
                 "policy data in one currency, or separate runs."
             )
 
+    def stressed(book: CheckReport, code: str) -> list[tuple[str, CheckReport]]:
+        """A book and those that the stresses of its IFRS 17 risk adjustment value."""
+        capital = book._ifrs_capital
+        cases = {} if capital is None else capital.case_reports
+        return [(code, book), *((f"{code} in stress {name}", c) for name, c in cases.items())]
+
     base = _products(report)
     for state in (report, *report.case_reports.values()):
-        children = _products(state)
-        held = [child._ifrs_capital for child in children.values()]
-        pooled = [item.capital_settings for item in held if item is not None]
-        if report.capital_settings is not None or any(
-            settings is not None and settings.aggregation == "portfolio" for settings in pooled
+        books = {code: stressed(child, code) for code, child in _products(state).items()}
+        pooled = [child._ifrs_capital for child in _products(state).values()]
+        if any(
+            item is not None
+            and item.capital_settings is not None
+            and item.capital_settings.aggregation == "portfolio"
+            for item in pooled
         ):
-            same(f"{report.config.run_type} over several products", children)
-        for code, child in children.items():
-            if child._ifrs_capital is not None:
-                stressed = child._ifrs_capital.case_reports
-                same(f"{code}: the IFRS 17 risk adjustment", {"the book": child, **stressed})
-    for code, child in base.items():
-        others = {name: _products(state)[code] for name, state in report.case_reports.items()}
-        if report.stresses:
-            same(f"{code}: stress capital", {"the base": child, **others})
-        elif report.rollforward_balances is not None:
-            ends = {name: others[name] for name in (OPENING, PRIOR)}
-            same(f"{code}: the roll-forward", {"the closing book": child, **ends})
+            same("The IFRS 17 risk adjustment over the products", chain(*books.values()))
+        for code, held in books.items():
+            same(f"{code}: the IFRS 17 risk adjustment", held)
+    states = [("the base", base)]
+    if report.stresses:
+        states += [(f"stress {name}", _products(c)) for name, c in report.case_reports.items()]
+        if report.capital_settings is not None:
+            every = [(f"{code} in {name}", held[code]) for name, held in states for code in held]
+            same(f"{report.config.run_type} over the products", every)
+    elif report.rollforward_balances is not None:
+        states += [(name, _products(report.case_reports[name])) for name in (OPENING, PRIOR)]
+    for code in base:
+        what = "stress capital" if report.stresses else "the roll-forward"
+        same(f"{code}: {what}", [(name, held[code]) for name, held in states])
 
 
 def _products(report: CheckReport) -> dict[str, CheckReport]:
