@@ -7,10 +7,14 @@ from pathlib import Path
 from typing import Any
 
 from avk_agents.agents.fixtures.world import PRODUCT, DemoWorld, WorldGateway, run_id
-from avk_agents.agents.gateway import ToolCallFailed
+from avk_agents.agents.gateway import FastMCPGateway, ToolCallFailed
 from avk_agents.agents.nodes.scope import _digest, read_runs, selection_holds
+from avk_agents.catalog.run_store import RunStore
+from avk_agents.config import Settings
+from avk_agents.mcp_servers.actuarial_data.server import build_server
+from avk_agents.mcp_servers.actuarial_data.service import ActuarialDataService
 from avk_agents.schemas.provenance import SavedRunRef
-from avk_agents.schemas.tools import TemplateRef, ToolError
+from avk_agents.schemas.tools import Principal, TemplateRef, ToolError
 from tests.agents import support
 
 OPEN, CLOSE, NEW = (run_id(f"valuation-{side}") for side in ("opening", "closing", "new"))
@@ -329,3 +333,48 @@ def test_a_saved_reference_is_verified_like_a_run() -> None:
     assert not asyncio.run(selection_holds(gateway, {"scope": scope}))
     # An answer from the methodology alone rests on no run.
     assert asyncio.run(selection_holds(gateway, {"scope": {"run_ids": {}}}))
+
+
+def test_saved_reference_lookup_has_no_listing_cutoff(tmp_path: Path) -> None:
+    principal = Principal(user_id="reader", products=(PRODUCT,))
+    settings = Settings.from_env(home=tmp_path).with_principal(principal)
+    store = RunStore(tmp_path)
+    oldest = SavedRunRef(
+        run_id="run_0000000000000000",
+        run_type="Valuation",
+        products=(PRODUCT,),
+        mode="valuation",
+        source="saved/demo",
+        reference="invented",
+        seed=1,
+        policies=20,
+        manifest_sha256="a" * 64,
+        files=(),
+        cases=(),
+    )
+    for index in range(501):
+        key = f"run_{index:016x}"
+        folder = store.run_dir(key)
+        folder.mkdir(parents=True)
+        ref = oldest.model_copy(update={"run_id": key})
+        (folder / "run_ref.json").write_text(ref.model_dump_json(), encoding="utf-8")
+    hidden = "run_00000000000001f5"
+    folder = store.run_dir(hidden)
+    folder.mkdir()
+    ref = oldest.model_copy(update={"run_id": hidden, "products": ("TERM",)})
+    (folder / "run_ref.json").write_text(ref.model_dump_json(), encoding="utf-8")
+    service = ActuarialDataService(settings, principal, store=store)
+
+    async def check() -> None:
+        async with FastMCPGateway(
+            {"actuarial-data": build_server(settings, service=service)}
+        ) as gw:
+            args = {"kind": "saved_reference", "limit": 500}
+            listed = await gw.call("actuarial-data", "list_runs", args)
+            assert len(listed) == 500 and oldest.run_id not in {r["run_id"] for r in listed}
+            assert await read_runs(gw, [oldest.run_id]) == {oldest.run_id: oldest}
+            for key in (hidden, "run_ffffffffffffffff"):
+                assert await gw.call("actuarial-data", "list_runs", args | {"run_id": key}) == []
+                assert await read_runs(gw, [key]) is None
+
+    asyncio.run(check())
