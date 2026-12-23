@@ -8,12 +8,14 @@ from dataclasses import asdict, astuple, dataclass, fields
 from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path
-from tempfile import mkdtemp
+from tempfile import TemporaryDirectory, mkdtemp
 from typing import Any
 from zipfile import ZIP_STORED, ZipFile, ZipInfo
 
+import polars as pl
+
 from avk.review import verify_pack
-from avk.review.contents import Contents
+from avk.review.contents import Contents, csv_text
 from avk.review.controls import ControlTotal, import_controls, read_import_record, run_controls
 from avk.review.figures import Difference, Figure, Movement, differences, movements, results
 from avk.review.findings import (
@@ -27,7 +29,15 @@ from avk.review.findings import (
     pair_findings,
     run_findings,
 )
-from avk.review.finished import POLICY_LEVEL, FinishedRun, Input, file_digest, file_name
+from avk.review.finished import (
+    POLICY_LEVEL,
+    FinishedRun,
+    Input,
+    classified,
+    file_digest,
+    file_name,
+)
+from avk.review.ifrs17 import HEADER, SECTION, ifrs17_section
 from avk.review.rebuild import INPUTS, RUN_FILE, input_file, portable_settings
 from avk.review.report import NO_APPROVAL, render
 from avk.runs.pairing import pair_checks
@@ -35,6 +45,7 @@ from avk.runtime.errors import InputError, OutputError
 from avk.runtime.progress import replace_file
 
 SCHEMA = "avk.review-pack/1"
+_IFRS17 = "ifrs17.csv"
 _EPOCH = (2020, 1, 1, 0, 0, 0)  # one time stamp for every zipped file: equal content, equal bytes
 _README = """\
 Review pack: {title}
@@ -84,9 +95,55 @@ class PackVerification:
     problems: tuple[str, ...]
 
 
+def _ifrs17_problems(pack: Path) -> list[str]:
+    """The IFRS 17 section worked out again from the tables in the same pack."""
+    try:
+        overview = json.loads((pack / "review-pack.json").read_text(encoding="utf-8"))
+        written = overview.get("ifrs17")
+        if written is None:
+            return []
+        if written != SECTION:
+            return [f"The IFRS 17 section ({written}) needs another version of AVK to check it."]
+        scope = json.loads((pack / "scope.json").read_text(encoding="utf-8"))["runs"][-1]
+        codes = [item["product"] for item in scope["products"]]
+        section = ifrs17_section(classified(pack / "tables", codes, scope["cases"]))
+        if section is None:
+            return ["The tables behind the IFRS 17 section are not in this pack."]
+        problems = []
+        if (pack / _IFRS17).read_text(encoding="utf-8") != csv_text(HEADER, section.rows()):
+            problems.append(f"{_IFRS17} does not follow from the tables in this pack.")
+        shown = json.loads((pack / "findings.json").read_text(encoding="utf-8"))
+        problems += [
+            f"findings.json leaves out a finding of the IFRS 17 section: {finding.rule}."
+            for finding in section.findings
+            if asdict(finding) not in shown
+        ]
+        return problems
+    except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError) as error:
+        return [f"The IFRS 17 section cannot be worked out again ({type(error).__name__})."]
+    except pl.exceptions.PolarsError as error:
+        return [f"The IFRS 17 tables cannot be read again ({type(error).__name__})."]
+
+
+def _worked_out_again(path: Path) -> list[str]:
+    if path.is_dir():
+        return _ifrs17_problems(path)
+    with TemporaryDirectory(prefix="avk-pack-") as folder, ZipFile(path) as archive:
+        for name in archive.namelist():
+            if "/" not in name or name.startswith("tables/"):
+                archive.extract(name, folder)
+        return _ifrs17_problems(Path(folder))
+
+
 def verify_review_pack(path: str | Path) -> PackVerification:
-    """Check a pack folder or zip against its own manifest, offline."""
+    """Check a pack folder or zip against its own manifest, offline.
+
+    When every file is as recorded, the IFRS 17 section is worked out again from the tables in
+    the pack, so a pack that was changed and sealed again still fails.
+    """
     digest, files, problems = verify_pack.check(path)
+    if not problems:
+        problems = _worked_out_again(Path(path))
     return PackVerification(not problems, digest, files, tuple(problems))
 
 
@@ -249,6 +306,9 @@ def _build(
     figures = results(run)
     controls = run_controls(run) + ([] if record is None else import_controls(run, record))
     findings = [*control_findings(controls), *run_findings(run, figures)]
+    measured = ifrs17_section(run.tables)
+    if measured is not None:
+        findings += measured.findings
     if record is not None:
         findings += import_findings(record)
     if currency is None and other is None:  # a pair has its own currency check
@@ -319,6 +379,13 @@ def _build(
     )
     contents.json("controls.json", "control totals", [asdict(c) for c in controls])
     contents.csv("results.csv", "results with their meaning", _names(Figure), _rows(figures))
+    if measured is not None:
+        contents.csv(
+            _IFRS17,
+            "IFRS 17 measurement and roll-forward, with the file and column of every figure",
+            HEADER,
+            measured.rows(),
+        )
     if other is not None:
         contents.csv("differences.csv", "B less A", _names(Difference), _rows(changes))
         contents.csv(
@@ -353,6 +420,7 @@ def _build(
                 decisions=[Decision(**contents.clean(asdict(d))) for d in decisions],
                 import_record=record,
                 currency=currency,
+                measured=measured,
             )
         ),
     )
@@ -391,6 +459,7 @@ def _build(
             "approval": NO_APPROVAL,
             "rebuild": {"possible": settings is not None, "reason": reason},
             "tables": tables,
+            **({} if measured is None else {"ifrs17": SECTION}),
             "files": dict(sorted(contents.index.items())),
         },
     )

@@ -28,6 +28,14 @@ def spreadsheet_safe(cell: Any) -> Any:
     return cell
 
 
+def csv_text(header: Sequence[str], rows: Iterable[Sequence[Any]]) -> str:
+    stream = io.StringIO()
+    writer = csv.writer(stream, lineterminator="\n")
+    writer.writerow(header)
+    writer.writerows([spreadsheet_safe(cell) for cell in row] for row in rows)
+    return stream.getvalue()
+
+
 class Contents:
     """The pack folder under construction, with the one line that describes each file."""
 
@@ -94,11 +102,8 @@ class Contents:
     ) -> None:
         cleaned = [[self.clean(cell) for cell in row] for row in rows]
         self._check(name, (cell for row in cleaned for cell in row if isinstance(cell, str)))
-        stream = io.StringIO()
-        writer = csv.writer(stream, lineterminator="\n")
-        writer.writerow(header)
-        writer.writerows([spreadsheet_safe(cell) for cell in row] for row in cleaned)
-        self.path(name, about).write_text(stream.getvalue(), encoding="utf-8", newline="\n")
+        text = csv_text(header, cleaned)
+        self.path(name, about).write_text(text, encoding="utf-8", newline="\n")
 
     def copy(self, name: str, about: str, source: Path) -> None:
         """A file exactly as it was written, after its text columns were checked."""
