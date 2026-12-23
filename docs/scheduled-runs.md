@@ -147,7 +147,9 @@ and left out; the next month is compared with the last one before the gap. The e
 every month is there and every figure is within its limits. With one published month there is nothing to
 compare yet, and the exit code is 0.
 
-Settings in the run file are not compared, and the engine is compared by its version only.
+An engine with the same version but different source is reported too. The digest covers all of AVK's
+Python source, so it can differ although no formula changed. Months run before the manifest recorded
+the digest are compared by version only. Settings in the run file are not compared.
 
 The report shows that a figure moved and what else changed. It does not say how much each change
 contributed: use the [movement between valuations](movement.md) for that.

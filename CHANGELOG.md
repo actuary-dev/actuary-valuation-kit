@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Job manifests record a digest of the engine's source. The drift report and the comparison
+  of two jobs say when the same engine version ran from different source.
+
 - `avk check-product` tests how a product behaves on a run file, for the base and each
   case, and compares it with figures calculated independently. It finds an undefined
   value that a formula uses, also when no total shows it.

@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from avk.outputs.typed import TypedResults
+from avk.runs.build import build_identity
 from avk.runs.jobs.records import (
     Column,
     Engine,
@@ -98,6 +99,7 @@ def engine() -> Engine:
         version=package_version("actuary-valuation-kit"),
         python=platform.python_version(),
         libraries=libraries,
+        source_sha256=build_identity()["source_sha256"],
     )
 
 

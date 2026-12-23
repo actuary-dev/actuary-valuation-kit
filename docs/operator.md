@@ -128,8 +128,8 @@ Before reading, both jobs must have **succeeded**: a queued, running, interrupte
 cancelled job is refused with its state. A published result that changed after publication
 is refused. An input changed since a job read it makes the comparison **stale**: the numbers
 are what the job computed, but no longer what its inputs give; rerun to compare current
-inputs. Two jobs with different formulas (kernel identities), engine versions or valuation
-dates are compared with a warning.
+inputs. Two jobs with different formulas (kernel identities), engine versions, engine source or
+valuation dates are compared with a warning.
 
 ## Tracing an amount
 

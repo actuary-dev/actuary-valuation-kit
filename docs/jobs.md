@@ -146,9 +146,10 @@ ISO 8601 timestamps in UTC.
 ## The shareable manifest
 
 `result/manifest.json` (and `avk job manifest`) records the job and attempt IDs, the engine
-and library versions, each product's kernel identity, a run summary (run type, valuation
-date, projection term, products, scenario IDs), each logical input's SHA-256, the result
-files by scenario ID, each result's sizes, digests, rows and column types, and the timings.
+and library versions, a digest of the engine's source, each product's kernel identity, a run
+summary (run type, valuation date, projection term, products, scenario IDs), each logical
+input's SHA-256, the result files by scenario ID, each result's sizes, digests, rows and
+column types, and the timings.
 
 Inputs are named logically: tables by their table name, the table list as `Tables`, the
 scenario index as `Scenarios`, the run file as `run_file`, and other referenced files as

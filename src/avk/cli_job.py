@@ -352,6 +352,8 @@ def drift_command(args: argparse.Namespace) -> int:
                     print(f"  changed {label}: {', '.join(names)}")
             if changes.engine:
                 print(f"  changed engine: {changes.engine[0]} to {changes.engine[1]}")
+            elif changes.source:
+                print("  changed engine: same version, different source")
         for item in drift.movements:
             if item.span == "month" and item.period == month.period:
                 print(f"  {_moved(item)}")

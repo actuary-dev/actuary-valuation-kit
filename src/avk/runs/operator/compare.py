@@ -86,6 +86,7 @@ class Side:
     inputs_digest: str  # the assumption tables the job read (manifest inputs, no policy data)
     assumption_set: str | None = None  # the declared set recorded at submission, if any
     governance: str | None = None  # "governed" or "research" when submitted that way
+    engine_source: str | None = None  # None in jobs of older engines
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -375,6 +376,7 @@ class Published:
             ),
             assumption_set=governance.assumption_set if governance is not None else None,
             governance=governance.mode if governance is not None else None,
+            engine_source=self.manifest.engine.source_sha256,
         )
 
 
@@ -433,6 +435,23 @@ def _frames(
     return {code: pl.read_parquet(found.path(entry)) for code, entry in entries.items()}
 
 
+def _differences(left: Side, right: Side) -> list[str]:
+    """What two jobs did not have in common."""
+    found = [
+        f"{code}: the two jobs ran different formulas (kernel identity)"
+        for code in sorted(set(left.kernel_identities) & set(right.kernel_identities))
+        if left.kernel_identities[code] != right.kernel_identities[code]
+    ]
+    sources = {left.engine_source, right.engine_source}
+    if left.engine_version != right.engine_version:
+        found.append("the two jobs ran different engine versions")
+    elif len(sources) > 1 and None not in sources:
+        found.append("the two jobs ran the same engine version from different source")
+    if left.valuation_date != right.valuation_date:
+        found.append(f"valuation dates differ: {left.valuation_date} and {right.valuation_date}")
+    return found
+
+
 def compare_jobs(
     base_job: str,
     shock_job: str | None = None,
@@ -470,15 +489,7 @@ def compare_jobs(
     warnings = list(dict.fromkeys((*base.warnings, *shock.warnings, *found)))
     left, right = base.side(base_name), shock.side(shock_name)
     if shock is not base:
-        for code in sorted(set(left.kernel_identities) & set(right.kernel_identities)):
-            if left.kernel_identities[code] != right.kernel_identities[code]:
-                warnings.append(f"{code}: the two jobs ran different formulas (kernel identity)")
-        if left.engine_version != right.engine_version:
-            warnings.append("the two jobs ran different engine versions")
-        if left.valuation_date != right.valuation_date:
-            warnings.append(
-                f"valuation dates differ: {left.valuation_date} and {right.valuation_date}"
-            )
+        warnings += _differences(left, right)
     stale = base.stale or shock.stale
     return Comparison(left, right, step, rows, tuple(warnings), stale, change_metric)
 
