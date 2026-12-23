@@ -12,7 +12,7 @@ from unicodedata import normalize
 
 import duckdb
 import polars as pl
-from avk.api import with_column_names
+from avk.api import currency_of, with_column_names
 
 from avk_agents.analytics.tolerance import allowed, scale_of
 from avk_agents.catalog.assumption_registry import AssumptionRegistry, RegisteredSet
@@ -327,8 +327,15 @@ class ActuarialDataService:
             )
         record = self.store.run_dir(run_id) / "original" / "run_record.json"
         settings: Any = {}
+        currencies: dict[str, dict[str, str | None]] = {}
         if record.is_file():
-            raw = json.loads(record.read_bytes()).get("settings", {})
+            recorded = json.loads(record.read_bytes())
+            own = (recorded.get("scope") or {}).get("case_inputs") or {}
+            currencies = {
+                case: {p: currency_of(recorded, p, case) for p in ref.products}
+                for case in ("Base", *own)
+            }
+            raw = recorded.get("settings", {})
             keys = {
                 "Valuation_Date",
                 "Run_Type",
@@ -348,6 +355,7 @@ class ActuarialDataService:
             status=ref.status if isinstance(ref, RunRef) else "saved",
             tables=tuple(tables),
             settings=settings,
+            currencies=currencies,
         )
 
     @_boundary

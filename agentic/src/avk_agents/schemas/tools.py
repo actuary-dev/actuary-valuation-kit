@@ -99,6 +99,9 @@ class RunDescription(Frozen):
     status: str
     tables: tuple[TableInfo, ...]
     settings: dict[str, Any] = {}  # run_record.json settings, empty for saved references
+    # Case -> product -> recorded currency (null when not recorded), empty for saved references.
+    # Only "Base" and the cases with policy data of their own are listed.
+    currencies: dict[str, dict[str, str | None]] = {}
 
 
 class ParityVerdict(Frozen):

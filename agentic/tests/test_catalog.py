@@ -27,7 +27,7 @@ from avk_agents.catalog.run_store import RunStore, file_sha256
 from avk_agents.config import Settings
 from avk_agents.mcp_servers.actuarial_data.service import ActuarialDataService
 from avk_agents.schemas.provenance import RunRef
-from avk_agents.schemas.tools import Principal, ToolError
+from avk_agents.schemas.tools import Principal, RunDescription, ToolError
 from tests.conftest import MANIFEST, REPOSITORY, SAVED, SavedStore
 
 FAKE_BUILD = EngineBuild(
@@ -323,6 +323,31 @@ def test_engine_run_ingest(tmp_path: Path) -> None:
     )
     rows = Catalog(store).query("SELECT product, identity FROM run_kernels ORDER BY product")
     assert rows.rows() == [("TERM", "c" * 64)]
+
+
+def test_a_described_run_gives_the_recorded_currency_of_each_product_and_case(
+    tmp_path: Path,
+) -> None:
+    _, output = _engine_folder(tmp_path)
+    path = output / "run_record.json"
+    record = json.loads(path.read_text(encoding="utf-8"))
+    who = Principal(user_id="test", products=("TERM",))
+
+    def currencies(home: str) -> dict[str, dict[str, str | None]]:
+        path.write_text(json.dumps(record), encoding="utf-8")
+        settings = Settings(tmp_path / home, REPOSITORY, who, "offline")
+        service = ActuarialDataService(settings, who)
+        ref = ingest_run(service.store, output, FAKE_BUILD, purpose="test")
+        described = service.describe_run(ref.run_id)
+        assert isinstance(described, RunDescription), described
+        return described.currencies
+
+    assert currencies("one") == {"Base": {"TERM": None}}
+    record["scope"] = {
+        "currencies": {"TERM": "INR", "PARTICIPATING": "GBP"},
+        "case_inputs": {"other": {"currencies": {"TERM": "USD"}}},
+    }
+    assert currencies("two") == {"Base": {"TERM": "INR"}, "other": {"TERM": "USD"}}
 
 
 def test_long_form_provisions_measure_filters_item_and_total_rows(tmp_path: Path) -> None:

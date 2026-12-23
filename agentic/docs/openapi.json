@@ -3496,6 +3496,24 @@
       "RunDescription": {
         "additionalProperties": false,
         "properties": {
+          "currencies": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            "default": {},
+            "title": "Currencies",
+            "type": "object"
+          },
           "kind": {
             "enum": [
               "engine_run",
