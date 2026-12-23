@@ -7,21 +7,18 @@ import numpy as np
 import numpy.typing as npt
 import polars as pl
 
-from avk.assumptions.context import AssumptionSpec, ScenarioVariable, declare
+from avk.assumptions.context import AssumptionSpec, ScenarioVariable
 from avk.assumptions.models import (
     CommissionAssumption,
     ExpenseAssumption,
-    InterestCurveAssumption,
-    LapseAssumption,
-    MortalityAssumption,
     TabularAssumption,
 )
 from avk.inputs.policies import ModelPointAdapter
 from avk.model.data import ScenarioSet, Table
-from avk.model.manifest import table_bindings
 from avk.outputs.grid_report import GridReport
 from avk.outputs.names import output_name
-from avk.outputs.schema import CALENDAR, POLICY, SCENARIO, STEP, OutputSchema
+from avk.outputs.schema import SCENARIO, OutputSchema
+from avk.products.authoring import AssumptionTables, DefinedProductFactory, layered, monthly_schema
 from avk.products.participating import features
 from avk.products.participating.actions_report import ActionsReport
 from avk.products.participating.bindings import (
@@ -66,9 +63,7 @@ from avk.products.participating.validation import (
     keyed_frame,
     parameter,
 )
-from avk.products.registry import ProductFactory
 from avk.products.term.bindings import SEX
-from avk.runtime.errors import ConfigError
 
 SCENARIOS = (
     ScenarioVariable("roi", "interest_rates", "ROI", "lag", months=1),
@@ -107,10 +102,12 @@ def _has_path_summary(scenarios: ScenarioSet) -> bool:
     return len(scenarios.ids) > 1 and scenarios.provenance.get("central_id") is not None
 
 
-class ParticipatingFactory(ProductFactory):
+class ParticipatingFactory(DefinedProductFactory):
     code = CODE
     policy_table = POLICY_TABLE
     definition_class = Participating
+    adapter_class = ParticipatingModelPointAdapter
+    validator_class = ParticipatingPolicyValidator
     parameter_column = CODE
     measurement_model = "VFA"
     supported_shocks = frozenset(
@@ -222,85 +219,45 @@ class ParticipatingFactory(ProductFactory):
     def nsp_threshold(self, parameters: Mapping[str, float]) -> tuple[str, float]:
         return "Sum_Assured", parameters["nsp_threshold"]
 
-    def definition(self, extensions: tuple[str, ...] = ()) -> type[Participating]:
-        if extensions:
-            raise ConfigError(f"{CODE} extensions are not implemented: {extensions}")
-        return self.definition_class
-
     def assumption_spec(self) -> AssumptionSpec:
-        declared = table_bindings(self.definition_class)
-        tables = {}
+        tables = AssumptionTables(self.definition_class)
         for name, rules in (
             (VARIANTS_TABLE, features.VARIANT_FIELDS),
             (BONUS_RATES_TABLE, features.BONUS_RATE_FIELDS),
             (REGULATION_TABLE, features.REGULATION_FIELDS),
             (FUND_MIX_TABLE, features.FUND_MIX_FIELDS),
         ):
-            tables[name] = declare(
-                declared,
+            derived = (features.DERIVED_BONUS_RATE.name,) if name == BONUS_RATES_TABLE else ()
+            tables.add(
                 name,
                 ParticipatingTableAssumption,
                 "par_keyed",
                 "mixed",
                 columns=_names(rules),
-                optional_columns=(features.DERIVED_BONUS_RATE.name,)
-                if name == BONUS_RATES_TABLE
-                else (),
+                optional_columns=derived,
                 below="error",
                 above="error",
             )
         for rule in features.BONUS_SCALE_FIELDS:
-            name = f"{BONUS_SCALES_TABLE}/{rule.name}"
-            tables[name] = declare(
-                declared,
-                name,
+            tables.add(
+                f"{BONUS_SCALES_TABLE}/{rule.name}",
                 ParticipatingTableAssumption,
                 "par_year_key",
                 "mixed",
                 columns=(rule.name,),
                 logical_name=BONUS_SCALES_TABLE,
             )
-        tables[GSV_SCALES_TABLE] = declare(
-            declared,
-            GSV_SCALES_TABLE,
-            ParticipatingTableAssumption,
-            "par_year_key",
-            "mixed",
-            columns=_names(features.GSV_SCALE_FIELDS),
-        )
-        tables[DECLARED_RATES_TABLE] = declare(
-            declared,
-            DECLARED_RATES_TABLE,
-            ParticipatingTableAssumption,
-            "par_calendar_key",
-            "mixed",
-            columns=_names(features.DECLARED_RATE_FIELDS),
-        )
-        tables["mortality"] = declare(
-            declared, "mortality", MortalityAssumption, "age_sex", "probability", columns=SEX
-        )
-        tables[LAPSE_TABLE] = declare(
-            declared, LAPSE_TABLE, LapseAssumption, "year_channel", "probability"
-        )
-        tables[COMMISSIONS_TABLE] = declare(
-            declared, COMMISSIONS_TABLE, CommissionAssumption, "year_channel", "probability"
-        )
-        for name, columns in (
-            ("interest_rates", ("ROI", "VROI", "Reference Forward Rates")),
-            (FUND_CURVES_TABLE, FUND_CURVE_FIELDS),
+        for name, kind, rules in (
+            (GSV_SCALES_TABLE, "par_year_key", features.GSV_SCALE_FIELDS),
+            (DECLARED_RATES_TABLE, "par_calendar_key", features.DECLARED_RATE_FIELDS),
         ):
-            tables[name] = declare(
-                declared,
-                name,
-                InterestCurveAssumption,
-                "annual_curve",
-                "annual_effective",
-                columns=columns,
-                below="error",
-                above="error",
-            )
-        tables[SPOT_RATES_TABLE] = declare(
-            declared,
+            tables.add(name, ParticipatingTableAssumption, kind, "mixed", columns=_names(rules))
+        tables.age_sex("mortality", SEX)
+        tables.year_channel(LAPSE_TABLE)
+        tables.year_channel(COMMISSIONS_TABLE, CommissionAssumption)
+        tables.curve()
+        tables.curve(FUND_CURVES_TABLE, FUND_CURVE_FIELDS)
+        tables.add(
             SPOT_RATES_TABLE,
             RiskFreeSpotSchedule,
             "annual_schedule",
@@ -315,43 +272,21 @@ class ParticipatingFactory(ProductFactory):
             parameter_defaults=PARAMETER_DEFAULTS,
         )
 
-    def model_point_adapter(self, tables: Mapping[str, Table]) -> ModelPointAdapter:
-        return ParticipatingModelPointAdapter(
-            self.code, self.policy_table, tables, self.definition_class.FIELDS
-        )
-
     def output_schema(self, run_type: str) -> OutputSchema:
         """Monthly valuation layers and step-zero policy amounts."""
         require_run_type(run_type)
         ifrs17 = IFRS17 if run_type == "IFRS17" else ()
-        return OutputSchema(
-            entries=(
+        bases = tuple(LAYERS)
+        return monthly_schema(
+            (
                 *((name, column, None) for name, column in FLAGS),
-                *(
-                    (output_name("DECREMENTS", column, layer), column, basis)
-                    for basis, layer in LAYERS.items()
-                    for column in DECREMENTS
-                ),
-                *(
-                    (output_name("CASHFLOWS", column, layer), column, basis)
-                    for basis, layer in LAYERS.items()
-                    for column in CASHFLOWS
-                ),
-                *(
-                    (output_name("CASHFLOWS", column, "RESERVING"), column, "reserving")
-                    for column in RESERVING
-                ),
-                *((output_name("CASHFLOWS", column, "BE"), column, "be") for column in BE),
-                *((output_name("MCEV", column, "MC"), column, "mc") for column in MCEV),
+                *layered("decrements", DECREMENTS, bases),
+                *layered("cashflows", CASHFLOWS, bases),
+                *layered("cashflows", RESERVING, ("reserving",)),
+                *layered("cashflows", BE, ("be",)),
+                *layered("mcev", MCEV, ("mc",)),
                 *((output_name("IFRS17", column), column, None) for column in ifrs17),
             ),
-            keys=(
-                ("Policy_Number", POLICY, None),
-                ("Policy_Month", "policy_month", None),
-                ("Calendar_Month", CALENDAR, None),
-                ("Projection_Step", STEP, None),
-            ),
-            integer_keys=frozenset({"Policy_Month"}),
             seriatim=tuple((name, column, basis, 0) for name, column, basis in SERIATIM),
             integer_slices=frozenset(
                 {"POLICY_MONTH", "RESERVE_FLOOR_CODE", "SV_BINDING", "IFRS17_PROFITABILITY_CODE"}
@@ -376,6 +311,3 @@ class ParticipatingFactory(ProductFactory):
             GSV_SCALES_TABLE: features.GSV_SCALE_FIELDS,
             DECLARED_RATES_TABLE: features.DECLARED_RATE_FIELDS,
         }
-
-    def validator(self) -> ParticipatingPolicyValidator:
-        return ParticipatingPolicyValidator(self.code)

@@ -6,29 +6,33 @@ import numpy as np
 import numpy.typing as npt
 import polars as pl
 
-from avk.assumptions.context import AssumptionContext, AssumptionSpec, declare
+from avk.assumptions.context import AssumptionContext, AssumptionSpec
 from avk.assumptions.models import (
     CommissionAssumption,
-    ExpenseAssumption,
-    InterestCurveAssumption,
-    LapseAssumption,
     MortalityAssumption,
 )
 from avk.inputs.policies import ModelPointAdapter
 from avk.inputs.validation import Issue
 from avk.model.data import Table
-from avk.model.manifest import table_bindings
-from avk.outputs.names import output_name
-from avk.outputs.schema import CALENDAR, POLICY, STEP, OutputSchema
+from avk.outputs.schema import OutputSchema
+from avk.products.authoring import (
+    MODAL_FACTOR,
+    SERIATIM_RESERVES,
+    SERIATIM_VALUES,
+    AssumptionTables,
+    DefinedProductFactory,
+    declare_age_sex,
+    layered,
+    monthly_schema,
+)
 from avk.products.credit_life.formulas import CreditLife, IfrsCreditLife
 from avk.products.credit_life.output_columns import CASHFLOWS, EXITS
 from avk.products.credit_life.preparation import (
     CreditLifeModelPointAdapter,
     CreditLifePolicyValidator,
 )
-from avk.products.registry import ProductFactory
 from avk.products.shock_scope import ShockChannel
-from avk.products.term.bindings import IFRS_SCHEDULES, INITIAL, RENEWAL, SEX
+from avk.products.term.bindings import SEX
 from avk.products.term.factory import SCENARIOS
 from avk.products.term.output_columns import BE_LAYER, PRESENT_VALUES
 from avk.products.term.validation import (
@@ -38,10 +42,11 @@ from avk.products.term.validation import (
     lapse_shocks,
     parameter_issues,
 )
-from avk.runtime.errors import ConfigError
+
+REINSURANCE = ("reins_sum_assured", "reins_premiums", "reins_recoveries")
 
 
-class CreditLifeFactory(ProductFactory):
+class CreditLifeFactory(DefinedProductFactory):
     shock_channels = {
         "mortality": (
             ShockChannel(
@@ -66,93 +71,27 @@ class CreditLifeFactory(ProductFactory):
     definition_class = CreditLife
     measurement = False
 
-    def definition(self, extensions: tuple[str, ...] = ()) -> type[CreditLife]:
-        if extensions:
-            raise ConfigError(f"CREDIT_LIFE extensions are not implemented: {extensions}")
-        return self.definition_class
-
     def assumption_spec(self) -> AssumptionSpec:
-        declared = table_bindings(self.definition_class)
-        tables = {}
-        for name in ("mortality", "reinsurance_mortality_credit_life"):
-            tables[name] = declare(
-                declared,
-                name,
-                MortalityAssumption,
-                "age_sex",
-                "fraction" if name == "reinsurance_mortality_credit_life" else "probability",
-                columns=SEX,
-                format_name="avk_mortality_v1",
-            )
+        tables = AssumptionTables(self.definition_class)
+        ceded, loadings = "reinsurance_mortality_credit_life", "mortality_loadings_credit_life"
+        tables["mortality"] = declare_age_sex(tables.declared, "mortality", SEX)
+        tables[ceded] = declare_age_sex(tables.declared, ceded, SEX, units="fraction")
         for basis, prefix in (("reserving", "RE"), ("be", "BE")):
-            name = f"mortality_loadings_credit_life/{basis}"
-            tables[name] = declare(
-                declared,
-                name,
+            tables.add(
+                f"{loadings}/{basis}",
                 MortalityAssumption,
                 "age_sex",
                 "fraction",
                 columns=tuple(f"{prefix}_{key}" for key in ("M_NS", "M_S", "F_NS", "F_S")),
-                logical_name="mortality_loadings_credit_life",
+                logical_name=loadings,
                 format_name="avk_mortality_v1",
             )
-        for name, model in (
-            ("lapse_rates_credit_life", LapseAssumption),
-            ("commissions_credit_life", CommissionAssumption),
-        ):
-            tables[name] = declare(declared, name, model, "year_channel", "probability")
-        tables["expenses_credit_life"] = declare(
-            declared,
-            "expenses_credit_life",
-            ExpenseAssumption,
-            "knots",
-            "mixed",
-            columns=INITIAL,
-            below="clamp",
-            above="clamp",
-        )
-        tables["expenses_credit_life/renewal"] = declare(
-            declared,
-            "expenses_credit_life/renewal",
-            ExpenseAssumption,
-            "categories",
-            "mixed",
-            columns=RENEWAL,
-            below="error",
-            above="error",
-            logical_name="expenses_credit_life",
-            format_name="avk_expenses_v1",
-        )
-        tables["interest_rates"] = declare(
-            declared,
-            "interest_rates",
-            InterestCurveAssumption,
-            "annual_curve",
-            "annual_effective",
-            columns=("ROI", "VROI", "Reference Forward Rates"),
-            below="error",
-            above="error",
-        )
-        for name, column in IFRS_SCHEDULES.items():
-            tables[name] = declare(
-                declared,
-                name,
-                ExpenseAssumption,
-                "annual_schedule",
-                "mixed",
-                columns=(column,),
-                logical_name="ifrs17_renewal_expenses_credit_life",
-            )
-        tables["ifrs17_interest_rates"] = declare(
-            declared,
-            "ifrs17_interest_rates",
-            InterestCurveAssumption,
-            "annual_curve",
-            "annual_effective",
-            columns=("if17_Current_ROI", "if17_Locked_in_Rate", "if17_Reference Forward Rates"),
-            below="error",
-            above="error",
-        )
+        tables.year_channel("lapse_rates_credit_life")
+        tables.year_channel("commissions_credit_life", CommissionAssumption)
+        tables.expenses("expenses_credit_life")
+        tables.curve()
+        tables.ifrs17_renewal("ifrs17_renewal_expenses_credit_life")
+        tables.ifrs17_curve()
         return AssumptionSpec(
             self.code, tables, SCENARIOS if self.measurement else SCENARIOS[:3] + SCENARIOS[4:]
         )
@@ -197,52 +136,19 @@ class CreditLifeFactory(ProductFactory):
         ]
 
     def output_schema(self, run_type: str) -> OutputSchema:
-        return OutputSchema(
-            entries=(
-                *(
-                    (output_name("DECREMENTS", alias, "RESERVING"), column, "reserving")
-                    for alias, column in EXITS
-                ),
-                *(
-                    (output_name("DECREMENTS", alias, "BE"), column, "be")
-                    for alias, column in EXITS
-                ),
-                *(
-                    (output_name("CASHFLOWS", alias, "RESERVING"), column, "reserving")
-                    for alias, column in CASHFLOWS
-                ),
-                *(
-                    (output_name("CASHFLOWS", name, "BE"), name, "be")
-                    for name in (
-                        "reins_sum_assured",
-                        "reins_premiums",
-                        "reins_recoveries",
-                    )
-                ),
-                *(
-                    (output_name("CASHFLOWS", name, "BE"), column, "be")
-                    for name, column in BE_LAYER
-                ),
-                *(
-                    (output_name("MCEV", name, "BE"), column, "be")
-                    for name, column in PRESENT_VALUES
-                ),
+        reserving, be = ("reserving",), ("be",)
+        return monthly_schema(
+            (
+                *layered("decrements", EXITS, ("reserving", "be")),
+                *layered("cashflows", CASHFLOWS, reserving),
+                *layered("cashflows", REINSURANCE, be),
+                *layered("cashflows", BE_LAYER, be),
+                *layered("mcev", PRESENT_VALUES, be),
             ),
-            keys=(
-                ("Policy_Number", POLICY, None),
-                ("Policy_Month", "policy_month", None),
-                ("Calendar_Month", CALENDAR, None),
-                ("Projection_Step", STEP, None),
-                ("MODAL_FACTOR", "modal_factor", None),
-            ),
-            integer_keys=frozenset({"Policy_Month"}),
+            keys=(MODAL_FACTOR,),
             seriatim=(
-                *(
-                    (output_name("MCEV", name, "BE"), name, "be", 0)
-                    for name in ("pvfp", "pv_premium", "bel", "fcc")
-                ),
-                ("CASHFLOWS_GROSS_RESERVE_PP_RESERVING", "gross_reserve_pp", "reserving", 0),
-                ("CASHFLOWS_NET_RESERVE_PP_RESERVING", "net_reserve_pp", "reserving", 0),
+                *SERIATIM_VALUES,
+                *SERIATIM_RESERVES,
                 ("ANNUALISED_PREMIUM", "premiums", "be", 1),
             ),
         )
