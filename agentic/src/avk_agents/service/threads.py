@@ -48,6 +48,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import time
 import uuid
 from collections.abc import AsyncIterator, Iterable, Mapping
@@ -63,6 +64,8 @@ from avk_agents.agents.interrupts import is_hitl, pending_from, resume_for
 from avk_agents.agents.nodes.compute import REVIEWER_ROLES
 from avk_agents.agents.nodes.scope import read_runs, selection_holds, state_runs
 from avk_agents.agents.state import AnalysisState, ComputeRequest, initial_state
+from avk_agents.agents.text import free_digits
+from avk_agents.governance.answer_record import figure_runs
 from avk_agents.governance.entitlement import reading_as
 from avk_agents.governance.ledger_postgres import PostgresLedger
 from avk_agents.schemas.plan import AnswerRecord, ThreadStatus, Verdict
@@ -417,7 +420,9 @@ class ThreadManager:
     async def answer_readable(self, answer: AnswerRecord) -> bool:
         """Whether a stored answer may be shown: it is final, so only access is checked."""
         try:
-            return await self._readable(self._record(answer.thread_id), answer_runs(answer))
+            record = self._record(answer.thread_id)
+            runs = answer_runs(answer)
+            return runs is not None and await self._readable(record, runs)
         except ThreadError:
             return False
 
@@ -437,9 +442,10 @@ class ThreadManager:
         if record.status not in ("answered", "insufficient_evidence") or state.get("withhold"):
             return False
         answer = self._answer(record.thread_id, state.get("answer_id"))
+        runs = answer_runs(answer) if answer is not None else None
         return (
-            answer is not None
-            and await self._readable(record, answer_runs(answer) | state_runs(state))
+            runs is not None
+            and await self._readable(record, runs | state_runs(state))
             and self._record(record.thread_id) == record
         )
 
@@ -985,9 +991,31 @@ class ThreadManager:
         )
 
 
-def answer_runs(answer: AnswerRecord) -> set[str]:
-    """The runs a stored answer cites or compared."""
-    runs = {run_id for row in answer.appendix for run_id in row.run_ids}
+def _may_print_figures(markdown: str) -> bool:
+    if "### Evidence appendix" in markdown:
+        return True
+    # Dates, audit checks, run ids and citations can appear without figures.
+    text = re.sub(r"\b(?:A(?:10|[1-9])(?=:)|\d{4}-\d{2}-\d{2}|run_[0-9a-f]{16})\b", "", markdown)
+    if "\n### Citations\n" in text:
+        text = re.sub(r"(?m)^\d+\. `[^\n]+`$|\[\d+\]", "", text)
+    return bool(free_digits(text))
+
+
+def answer_runs(answer: AnswerRecord) -> set[str] | None:
+    """The runs behind a stored answer, or None when its figures cannot be traced."""
+    try:
+        runs = figure_runs(answer.appendix, answer.extra)
+    except ValueError:
+        return None
+    if "figure_run_ids" in answer.extra:
+        stored = answer.extra["figure_run_ids"]
+        if not isinstance(stored, list) or not all(isinstance(key, str) for key in stored):
+            return None
+        runs.update(stored)
+    elif (answer.status != "answered" or (answer.draft is None and not answer.appendix)) and (
+        _may_print_figures(answer.markdown)
+    ):
+        return None
     selected = (answer.extra.get("selection") or {}).get("run_ids") or {}
     return runs | set(selected.values() if isinstance(selected, dict) else selected)
 
