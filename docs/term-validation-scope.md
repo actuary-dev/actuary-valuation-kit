@@ -94,7 +94,8 @@ The three riders follow the same rules, with these additions:
 - Mortality is multiplied by `Qx Mortality Proportion`; a negative proportion is rejected.
 - Morbidity: `clip((rate + add) x mult, 0, 1) x (1 + MAD)` must lie in [0, 1].
 - Lapses start in policy month 2.
-- Incidence starts in policy month 1, with the premiums; there is no claim before issue.
+- Incidence starts in policy month 1, with the premiums; there is no claim before issue, and no
+  unearned premium. The present value of the future amounts is still held.
 - A rate above 1 has no monthly equivalent, and the undefined value spreads to every reserve
   of the policy, even from a month in which nobody is alive. The morbidity rate is therefore
   checked at the attained age of every projected month, including the valuation instant,
@@ -102,7 +103,8 @@ The three riders follow the same rules, with these additions:
   disability is checked over the same months, because claimants stay on the books.
 - The reinsurance morbidity rate has no margin and is capped, so it needs no rule.
 
-Credit life uses the lapse rule above with its own lapse table. It reads the rate in every
+Credit life has no surrender value and no unearned premium before issue. It uses the lapse rule
+above with its own lapse table. It reads the rate in every
 projected month, before the loan starts and after it ends included, and also when lapses after
 the payment term are switched off. An undefined rate would count as no lapse at all. The rate in
 the month of the valuation date is checked with the shocks of the later months; no Valuation
