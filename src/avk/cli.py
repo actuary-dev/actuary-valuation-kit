@@ -39,6 +39,7 @@ from avk.runs.par_scenarios import generate_par_scenarios
 from avk.runs.scenarios import generate_scenarios, scenario_library
 from avk.runtime.errors import AvkError
 from avk.snapshots.commands import add_snapshot_arguments, snapshot_command
+from avk.start import add_start_arguments, start_command
 
 
 def _numbers(kind: type[int] | type[float]) -> Callable[[str], list[Any]]:
@@ -258,6 +259,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             "capabilities", help="List the run modes and bases each product supports"
         )
         matrix.add_argument("codes", nargs="*", metavar="CODE", help="products (default: all)")
+        add_start_arguments(
+            commands.add_parser("start", help="Open Valuation Studio on a ready demonstration")
+        )
         demo = commands.add_parser("demo", help="Work with invented demonstration books")
         demo_actions = demo.add_subparsers(dest="action", required=True)
         add_generate_arguments(demo_actions.add_parser("generate", help="Generate a demo book"))
@@ -385,6 +389,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(done.verification.to_markdown())
                 return 0 if done.verification.ok else 1
             return 0
+        if args.command == "start":
+            return start_command(args)
         if args.command == "ul":
             return _ul_command(args)
         if args.command == "config":
