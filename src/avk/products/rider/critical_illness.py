@@ -99,7 +99,9 @@ class ClaimantReserves(RiderReserves):
     @override
     def upr_floor(self, t):
         """Only active lives pay the rider premium, so claimants bring no unearned premium."""
-        return self.upr(t) * self.lives_end(t) / self.reserve_lives(t)
+        return self.upr(t) * if_(
+            self.claim_stock(t) > 0, self.lives_end(t) / self.eligible_reserve_lives(t), 1.0
+        )
 
 
 class ClaimantProfit(ProfitSignature):

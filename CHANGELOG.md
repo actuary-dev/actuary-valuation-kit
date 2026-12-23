@@ -2,9 +2,10 @@
 
 ## Unreleased
 
-- A rider or credit life policy that starts after the valuation date pays and holds nothing
-  before its start. Before, riders paid claims and held an unearned premium, and credit life
-  paid a surrender value and held a reserve before its premium was paid. This changes the
+- A rider or credit life policy that starts after the valuation date pays no claim or surrender
+  value before its start, and holds no unearned premium or surrender value; the present value
+  of its future amounts is still held. Before, riders paid claims and held an unearned premium,
+  and credit life paid and held a surrender value before its premium was paid. This changes the
   saved results of the three riders and credit life; policies already in force do not change.
   In the 10,000-policy demo, the best-estimate liability at the valuation date moves by +1.1%
   for credit life and by up to +0.12% for the riders. One month later, credit life reserves

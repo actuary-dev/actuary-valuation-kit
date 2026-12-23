@@ -126,7 +126,10 @@ a zero reserve in the cession calculation.
 Reducing credit-life cover starts from outstanding principal. Where interest
 applies, it starts at loan inception. Payments resume after the remaining holiday. Initial
 expense rates are selected using the month-one sum assured after the timing shift.
-The unearned premium reserve floor uses first-projection-month commission before
+For critical illness and disability, the reserve per life is an average over active lives and
+claimants on the reserving basis; only active lives bring an unearned premium. The best-estimate
+reserve applies that average to the best-estimate lives, whose share of claimants can differ.
+The credit life unearned premium reserve floor uses first-projection-month commission before
 decrement weighting. The reported credit-life IFRS BEL is shifted to the same
 reporting time as the Term and rider values.
 

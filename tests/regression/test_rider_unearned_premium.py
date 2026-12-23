@@ -9,6 +9,7 @@ turn, and a monthly instalment of 2,000 leaves 1,000 every month. Nothing is lef
 Someone who has claimed for critical illness or disability pays no more rider premium. With half
 of the active lives claiming every month and nobody dying or lapsing, the reserve per life is
 17,000 / 2 = 8,500 at step 1, 15,000 / 4 = 3,750 at step 2 and 13,000 / 8 = 1,625 at step 3.
+When nobody has claimed, a life holds its whole unearned premium, however few are left.
 """
 
 import json
@@ -55,8 +56,20 @@ def test_unearned_premium_follows_the_instalments(tmp_path, product):
         assert upr[10:].to_list() == [0.0] * (len(upr) - 10)
 
 
+CLAIMS = {"morbidity": 1 - 0.5**12, "mortality": 0.0, "lapse_rates_term": 0.0}
+LAPSES = {"morbidity": 0.0, "mortality": 0.0, "lapse_rates_term": 1 - 1e-10}
+
+
 @pytest.mark.parametrize("product", ["CRITICAL_ILLNESS_RIDER", "DISABILITY_RIDER"])
-def test_a_claimant_brings_no_unearned_premium(tmp_path, product):
+@pytest.mark.parametrize(
+    ("rates", "frequency", "held"),
+    [
+        (CLAIMS, 1, {1: 8_500.0, 2: 3_750.0, 3: 1_625.0}),
+        (LAPSES, 12, {1: 1_000.0, 8: 1_000.0, 9: 1_000.0}),
+    ],
+    ids=["half claim every month", "almost everybody lapses"],
+)
+def test_only_active_lives_bring_an_unearned_premium(tmp_path, product, rates, frequency, held):
     path = generate(tmp_path, product, 1, 209)
     settings = json.loads(path.read_text())
     settings |= {"Projection_Term": 2, "Output_seriatim_cf_flag": 1}
@@ -66,7 +79,7 @@ def test_a_claimant_brings_no_unearned_premium(tmp_path, product):
         "Policy Start Date": "2025-10-01",
         "Policy Term (Years)": 2,
         "Premium Payment Term": 1,
-        "Premium Frequency": 1,
+        "Premium Frequency": frequency,
         "Sum Assured": 1.0,
         "Rider Premium": 24_000.0,
         "Base Premium": 0.0,
@@ -74,16 +87,15 @@ def test_a_claimant_brings_no_unearned_premium(tmp_path, product):
     pl.read_csv(book).with_columns(
         *(pl.lit(v).alias(name) for name, v in fields.items())
     ).write_csv(book)
-    rates = {"morbidity": 1 - 0.5**12, "mortality": 0.0, "lapse_rates_term": 0.0}
     for table, rate in rates.items():
         file = tmp_path / f"basis/{table}.csv"
         pl.read_csv(file).with_columns(value=pl.lit(rate)).write_csv(file)
     file = tmp_path / "basis/product_parameters.csv"
-    margin = pl.col("parameter").str.starts_with("prudent_margin_mor")
+    margin = pl.col("parameter").str.contains("^prudent_margin_(mor|lapse)")
     pl.read_csv(file, infer_schema_length=None).with_columns(
         value=pl.when(margin).then(0.0).otherwise(pl.col("value"))
     ).write_csv(file)
     run(path)
     output = pl.read_csv(tmp_path / f"output/valuation/{product}_Base_output.csv")
     for column in ("cashflows_gross_reserve_pp_reserving", "cashflows_net_reserve_pp_reserving"):
-        assert output[column][1:4].to_list() == pytest.approx([8_500.0, 3_750.0, 1_625.0])
+        assert {step: output[column][step] for step in held} == pytest.approx(held)
