@@ -2,6 +2,7 @@
 import { formatValue, number } from "@/lib/format";
 import type { Waterfall } from "@/api/types";
 import { figureName, tableValue } from "@/lib/names";
+import { axisNote, scaleNote, useCurrency } from "@/lib/currency";
 import { Chip, Empty, Hint, Table } from "./ui";
 
 /** Residuals can be far below a cent: keep three significant digits. */
@@ -30,6 +31,7 @@ export function MovementLegend({ balance = true }: { balance?: boolean }) {
 }
 
 export function WaterfallView({ data, title }: { data: Waterfall; title: string }) {
+  const currency = useCurrency(data.steps);
   const values = data.steps.map((step) => step.value);
   if (values.length < 2 || values.some((value) => value == null || !Number.isFinite(value))) {
     return <Empty title="No waterfall for this answer">Some of its stored steps have no value.</Empty>;
@@ -75,8 +77,8 @@ export function WaterfallView({ data, title }: { data: Waterfall; title: string 
       </div>
     </div>
     <div className="line chart-foot"><MovementLegend />
-      {axisBreak && <span className="muted">The axis starts above zero.</span>}
-      {data.steps[0].unit === "currency" && <span className="muted">Values in $ millions.</span>}</div>
+      {axisBreak && <span className="muted">{axisNote}</span>}
+      {data.steps[0].unit === "currency" && <span className="muted">{scaleNote(currency)}</span>}</div>
     <div className="line muted"><span>Largest group residual <strong>{residual(data.max_residual)}</strong></span>
       <span>Largest row residual <strong>{residual(data.max_row_residual)}</strong></span></div>
     <details className="inset"><summary>Stored steps and closure checks</summary>

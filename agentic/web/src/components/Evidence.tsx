@@ -5,6 +5,7 @@ import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useApi, useApiQuery } from "@/api/provider";
 import type { AnswerRecord, Appendix, EvidenceItem, Passage } from "@/api/types";
+import { currencyOf, unknownCurrency } from "@/lib/currency";
 import { linkAnswer } from "@/lib/answer";
 import { dateTime, formatValue, productName, titleCase, unitName } from "@/lib/format";
 import { useMeasureNames } from "@/lib/measures";
@@ -55,7 +56,7 @@ export function EvidenceDrawer({ selected, onClose, actions }: {
       <Details fields={[
         ["Measure", item.measure && <span title={variableHint(item.measure)}>{measureNamed(item.measure)}</span>],
         ["Column", columns.length ? <span title={columns.map(variableHint).join("\n")}>{columns.map(columnLabel).join(", ")}</span> : null], ["Basis", basisName(item.basis ?? "none")],
-        ["Step", item.step], ["Unit", unitName(item.unit)], ["Sign", item.sign_convention && signName(item.sign_convention)],
+        ["Step", item.step], ["Unit", unitName(item.unit, currencyOf(runs.map(({ data }) => data), [item]) ?? unknownCurrency)], ["Sign", item.sign_convention && signName(item.sign_convention)],
         ["Filters", Object.keys(item.filters ?? {}).length ? Object.entries(item.filters ?? {}).map(([name, value]) => <div key={name} title={variableHint(name)}>{readable(name)}: {typeof value === "string" ? fieldText(name, value) : String(value)}</div>) : null],
         ["Value storage", item.shape === "vector" ? <DataBlock value={item.vector} /> : item.table_ref],
       ]} />

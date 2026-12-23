@@ -3,6 +3,7 @@ import { useRef, useState, type ReactNode } from "react";
 import type { BasisRow, EvidenceItem, Ladder, MovementBridge, ShockPoint } from "@/api/types";
 import { Button, Chip, Empty, Panel, Table, preserveFocus } from "./ui";
 import { MovementLegend, residual, waterfallAxisRange } from "./Waterfall";
+import { axisNote, scaleNote, useCurrency } from "@/lib/currency";
 import { formatValue, titleCase } from "@/lib/format";
 import { figureName } from "@/lib/names";
 import { equivalentFigure, formatShock } from "@/lib/explorer";
@@ -154,9 +155,10 @@ export function MovementCharts({ bridges, ctx, scope }: { bridges: MovementBridg
   const [hovered, setHovered] = useState<string>();
   const tracks = useRef(new Map<string, HTMLDivElement>());
   const axis = movementAxis(bridges);
+  const currency = useCurrency(bridges.flatMap((bridge) => bridge.steps.map(({ evidence }) => evidence)));
   if (!bridges.length) return null;
   return <div className="explorer-multiples" role="region" aria-label="Aligned movement charts">
-      <div className="line chart-foot"><MovementLegend /><span className="muted">Values in $ millions. Select a value for its evidence.</span></div>
+      <div className="line chart-foot"><MovementLegend /><span className="muted">{scaleNote(currency)} Select a value for its evidence.</span></div>
       {bridges.map((bridge) => {
         if (bridge.steps.length < 2 || bridge.steps.some(({ evidence }) => evidence.value == null)) return null;
         let cursor = 0;
@@ -177,7 +179,7 @@ export function MovementCharts({ bridges, ctx, scope }: { bridges: MovementBridg
           <ChartHeading title={title}><AskChart item={bars[0].evidence} ctx={ctx} scope={local} /></ChartHeading>
           <div className="line"><strong>{bridge.label}</strong><Chip>{bridge.basis}</Chip>
             {bridge.closes != null && <Chip tone={bridge.closes ? "positive" : "negative"}>{bridge.closes ? "Closes" : "Outside tolerance"}</Chip>}
-            {baseline !== 0 && <span className="muted">The axis starts above zero.</span>}
+            {baseline !== 0 && <span className="muted">{axisNote}</span>}
           </div>
           <div className="explorer-axis-scroll" role="region" aria-label={`${bridge.label} step axis`} tabIndex={0}
             ref={(element) => {

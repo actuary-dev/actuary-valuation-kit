@@ -78,6 +78,10 @@ it("names how a figure was made, and the fields of a recorded request", () => {
   expect(fieldText("key", "ULIP_CLASSIC")).toBe("ULIP_CLASSIC");
 });
 
+it("describes the asymmetry ratio the way it is computed: |down| / |up|", () => {
+  expect(methodName("avk_agents.analytics.sensitivity.asymmetry_ratio")).toBe("Downward change against upward change");
+});
+
 it("names a figure and its sign convention without code", () => {
   expect(figureName("attribution.delta (IFRS 17 CSM roll-forward: opening, all groups)"))
     .toBe("Change in IFRS 17 CSM roll-forward: opening, all groups");

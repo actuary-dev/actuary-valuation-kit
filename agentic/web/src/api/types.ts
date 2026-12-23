@@ -174,6 +174,8 @@ export interface TableInfo { name: string; view: string; rows: number; sha256: s
 export interface RunDescription {
   run_id: string; kind: "engine_run" | "saved_reference"; run_type: RunType; products: string[];
   valuation_date: string | null; status: string; tables: TableInfo[]; settings?: Fields;
+  /** Case to product to recorded currency; a case without its own has those of Base. */
+  currencies?: Record<string, Record<string, string | null>>;
 }
 /** The catalogue projection in interfaces §4.1, with optional registry metadata. */
 export interface Measure {

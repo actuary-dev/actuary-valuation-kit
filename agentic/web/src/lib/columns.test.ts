@@ -15,5 +15,6 @@ it("marks the variable behind a name, in capitals", () => {
 });
 
 it("writes amounts in $", () => {
-  expect(["currency", "lives", "basis_points"].map(unitName)).toEqual(["$", "Lives", "Basis points"]);
+  expect(["currency", "lives", "basis_points"].map((unit) => unitName(unit))).toEqual(["$", "Lives", "Basis points"]);
+  expect(unitName("currency", "INR")).toBe("INR");
 });

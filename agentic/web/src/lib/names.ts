@@ -93,7 +93,7 @@ const methods: Record<string, string> = {
   "attribution.rank_drivers": "Drivers ranked by size", "attribution.check_sum": "Sum checked against the total",
   "floors.bite": "Reserve held back by the floors", "ratios.book_ratio": "Ratio of two totals",
   "crossbasis.bridge": "Bridge between two bases", "sensitivity.directional": "Change under one shock",
-  "sensitivity.asymmetry_ratio": "Upward change against downward change", "sensitivity.convexity": "Curvature across the shocks",
+  "sensitivity.asymmetry_ratio": "Downward change against upward change", "sensitivity.convexity": "Curvature across the shocks",
   "sensitivity.effective_duration": "Slope across the shocks", "sensitivity.kink_locator": "Shock where the slope changes most",
 };
 /** How a figure was made, in words. The recorded query or function call shows below it. */

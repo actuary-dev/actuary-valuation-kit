@@ -9,6 +9,7 @@ import {
   Button, Chip, Details, Empty, ErrorMessage, Field, FieldBlock, Notice, PageTitle, Panel, Select,
   Status, Table, Waiting, Working, preserveFocus,
 } from "@/components/ui";
+import { currencyOf, unknownCurrency, useRunCurrency } from "@/lib/currency";
 import { dateTime, formatValue, number, productName, titleCase, unitName } from "@/lib/format";
 import { measureName, useMeasureNames } from "@/lib/measures";
 import {
@@ -55,6 +56,7 @@ function RunDetails({ id, run }: { id: string; run?: Run }) {
         ["Run ID", <code key="id">{view.run_id}</code>], ["Kind", kindName(view.kind)],
         ["Valuation date", view.valuation_date && dateTime(view.valuation_date)],
         ["Products", view.products.map(productName).join(", ")], ["Run type", runTypeName(view.run_type)],
+        ["Currency", currencyOf([view]) === "$" ? "Not recorded, shown as $" : currencyOf([view])],
         ["Engine build", run && "engine_build" in run ? run.engine_build : null],
         ["Assumption set", run && "assumption_set_id" in run ? run.assumption_set_id : null],
       ]} />
@@ -72,7 +74,7 @@ function RunDetails({ id, run }: { id: string; run?: Run }) {
             <thead><tr><th scope="col">Column</th><th scope="col">Type</th><th scope="col">Tolerance</th>
               <th scope="col">Unit</th><th scope="col">Sign</th><th scope="col">Measures</th></tr></thead>
             <tbody>{columns.map((column) => <tr key={column.name}><td className="wrap-cell" title={variableHint(column.name)}>{columnLabel(column.name)}</td>
-              <td title={column.dtype}>{dtypeName(column.dtype)}</td><td>{titleCase(column.tolerance_class)}</td><td>{column.unit ? unitName(column.unit) : "–"}</td>
+              <td title={column.dtype}>{dtypeName(column.dtype)}</td><td>{titleCase(column.tolerance_class)}</td><td>{column.unit ? unitName(column.unit, currencyOf([view]) ?? unknownCurrency) : "–"}</td>
               <td className="wrap-cell">{column.sign_convention ? signName(column.sign_convention) : "–"}</td><td className="wrap-cell">{column.measures?.length ? column.measures.map((measure) =>
                 <a key={measure} className="text-link measure-link" href={href("measures", measure)} title={variableHint(measure)}>{measureNamed(measure)}</a>) : "–"}</td></tr>)}</tbody>
           </Table> : <p className="muted">{needle ? "No matching columns." : "No column metadata supplied."}</p>}
@@ -255,10 +257,11 @@ function MeasureDetail({ item }: { item: Measure }) {
   const options = compatible.find((entry) => entry.run_id === run)?.cases ?? [];
   const query = useApiQuery(["runMeasure", run, item.key, caseName], (api) => api.runMeasure(run, item.key, { case: caseName }),
     { enabled: Boolean(run) && item.kind !== "bridge" });
+  const currency = useRunCurrency(run, item.product ?? undefined, caseName);
   return <Panel className="padded stack">
     <div><div className="overline">Measure detail</div><h2 title={variableHint(item.key)}>{measureName(item)}</h2></div>
     <Details fields={[
-      ["Unit", unitName(item.unit)], ["Sign", item.sign && signName(item.sign)], ["Basis", item.basis && basisName(item.basis)], ["Step", item.step],
+      ["Unit", unitName(item.unit, currency)], ["Sign", item.sign && signName(item.sign)], ["Basis", item.basis && basisName(item.basis)], ["Step", item.step],
       ["Table", item.table && <span title={`File: ${item.table}`}>{tableName(item.table)}</span>], ["Column", item.column && <span title={variableHint(item.column)}>{columnLabel(item.column)}</span>], ["Documentation", item.doc],
     ]} />
     {item.description && item.description !== measureName(item) && <p>{item.description}</p>}
