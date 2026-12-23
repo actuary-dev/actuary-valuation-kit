@@ -22,6 +22,7 @@ FORMULAS = ("avk.model.lang", "avk.products.common")
 FACTORY = (
     "avk.assumptions.context",
     "avk.assumptions.models",
+    "avk.extend.added_basis",
     "avk.inputs.policies",
     "avk.inputs.validation",
     "avk.model.data",

@@ -13,6 +13,7 @@ from typing import Any
 
 import polars as pl
 
+from avk.extend import bases as described
 from avk.extend.packages import CODE, module_name, package_folder
 from avk.products.registry import ProductFactory, ProductRegistry
 from avk.runtime.errors import ConfigError
@@ -29,30 +30,39 @@ POLICIES = 6
 
 FORMULAS = '''"""{name}: {base_label} with changes."""
 
-from {formula_module} import {base_class}
+{formula_imports}
 
 
-class {class_name}({base_class}):
+class {class_name}({parts}):
     """{name}."""
 
     CODE = "{code}"
     LABEL = "{name}"
-'''
+{held}'''
 
 FACTORY = '''"""What a run needs to know about {name}; everything else is inherited."""
 
 {imports}
 
 
-class {class_name}Factory({base_factory}):
+class {class_name}Factory({factory_parts}):
     code = "{code}"
     definition_class = {class_name}
-{capabilities}'''
+{added}{capabilities}'''
 
 CAPABILITIES = """    capabilities = Capabilities(
         {{"Valuation": {bases}, "Cases": {bases}}},
         bases={bases},
         note="a product package supports valuations and cases",
+    )
+"""
+
+ADDED = """    added_basis = AddedBasis(
+        "{key}",
+        parameters={{
+{parameters}
+        }},
+        net_premium={net},{tables}
     )
 """
 
@@ -90,9 +100,11 @@ def new_package(
     *,
     name: str | None = None,
     code: str | None = None,
+    basis: str | Path | None = None,
     policies: int = POLICIES,
 ) -> Path:
-    """Write `<workspace>/extensions/<slug>/` and return its folder."""
+    """Write `<workspace>/extensions/<slug>/` and return its folder. `basis` is a file that
+    describes a reserving basis to add (`avk.extend.bases`)."""
     folder = package_folder(workspace, slug)
     code = code or slug.replace("-", "_").upper()
     name = " ".join((name or slug.replace("-", " ").capitalize()).split())
@@ -106,13 +118,24 @@ def new_package(
     if folder.exists():
         raise ConfigError(f"{folder} exists already. Choose another name")
 
+    added = None if basis is None else described.read_basis(basis)
+    basis_source = "" if added is None else described.formulas(added, base)
+
     definition, kind = factory.definition(), type(factory)
     class_name = "".join(part.capitalize() for part in re.split(r"[-_]", slug))
-    bases = tuple(definition.BASES)
+    layers = tuple(definition.BASES)
     declared = factory.capabilities is None
     imports = [f"from {kind.__module__} import {kind.__name__}"]
     if declared:
         imports.append("from avk.products.capabilities import Capabilities")
+    formula_imports = [f"from {definition.__module__} import {definition.__name__}"]
+    own_part = ""
+    if added is not None:
+        imports.append("from avk.extend.added_basis import AddedBasis, WithAddedBasis")
+        own_part = described.class_name(added)
+        formula_imports.append(f"from {module_name(slug)}.{added.key}_basis import {own_part}")
+        if added.held:
+            formula_imports.insert(0, "from avk.model.lang import override")
     imports.sort()
     own = f"from {module_name(slug)}.formulas import {class_name}"
     values = {
@@ -120,16 +143,21 @@ def new_package(
         "code": code,
         "class_name": class_name,
         "base_label": definition.LABEL,
-        "formula_module": definition.__module__,
-        "base_class": definition.__name__,
-        "base_factory": kind.__name__,
+        "formula_imports": "\n".join(formula_imports),
+        "parts": ", ".join(filter(None, (own_part, definition.__name__))),
+        "held": described.HELD.format(k=added.key) if added is not None and added.held else "",
+        "factory_parts": ("WithAddedBasis, " if added is not None else "") + kind.__name__,
+        "added": _added(added, base) if added is not None else "",
         "imports": "\n".join([*imports, own]),
-        "capabilities": CAPABILITIES.format(bases=_tuple(bases)) if declared else "",
+        "capabilities": CAPABILITIES.format(bases=_tuple(layers)) if declared else "",
     }
     root = folder / "src" / module_name(slug)
     _write(root / "__init__.py", f'"""{name}."""\n')
     _write(root / "formulas.py", FORMULAS.format(**values))
     _write(root / "factory.py", FACTORY.format(**values))
+    if added is not None and basis is not None:
+        _write(root / f"{added.key}_basis.py", basis_source)
+        _write(folder / "basis.toml", Path(basis).read_text(encoding="utf-8"))
     _write(
         folder / "pyproject.toml",
         PYPROJECT.format(
@@ -180,6 +208,15 @@ def write_example(folder: Path, factory: ProductFactory, code: str, policies: in
         Inputs={"Replace": kept},
     )
     _write(example / "run.json", json.dumps(settings, indent=2) + "\n")
+
+
+def _added(basis: described.Basis, base: str) -> str:
+    rows = "\n".join(
+        f'            "{name}": {value!r},' for name, value in basis.parameters.items()
+    )
+    again = described.start_tables(basis, base)
+    tables = f"\n        tables={json.dumps(again)}," if again else ""
+    return ADDED.format(key=basis.key, parameters=rows, net=basis.net, tables=tables)
 
 
 def _tuple(items: tuple[str, ...]) -> str:

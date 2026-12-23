@@ -52,7 +52,14 @@ def extend_command(args: argparse.Namespace) -> int:
     if args.action == "new":
         from avk.extend.create import new_package
 
-        made = new_package(args.workspace, args.name, args.base, name=args.label, code=args.code)
+        made = new_package(
+            args.workspace,
+            args.name,
+            args.base,
+            name=args.label,
+            code=args.code,
+            basis=args.basis,
+        )
         print(f"Product package written: {made}")
         print(f"Next: change src/, then run avk extend check {args.name}")
         return 0
