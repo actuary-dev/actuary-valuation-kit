@@ -5,6 +5,7 @@ import os
 import shutil
 from contextlib import ExitStack
 from datetime import timedelta
+from pathlib import Path
 from threading import Event
 
 import pytest
@@ -44,6 +45,61 @@ def test_nothing_starts_beside_a_running_job_that_cannot_be_read(run_file, store
         monkeypatch.setattr(queue, "_entry_bytes", held)
         assert take(store, leases) is None
     # The worker of `a` has gone, so its entry holds nobody up.
+    with ExitStack() as leases:
+        assert take(store, leases) == "b"
+
+
+@pytest.mark.parametrize("record", ["job.json", "000001.json"])
+def test_a_running_job_with_one_locked_record_keeps_its_place(run_file, store, monkeypatch, record):  # noqa: F811
+    for name in ("a", "b"):
+        api.enqueue(run_file, store=store, job_id=name, memory_mib=150)
+    real = Path.read_text
+
+    def locked(self, *args, **more):
+        if self.name == record and self.parent.name == "a":
+            raise PermissionError(13, "in use")
+        return real(self, *args, **more)
+
+    with ExitStack() as leases:
+        assert take(store, leases) == "a"
+        monkeypatch.setattr(Path, "read_text", locked)
+        monkeypatch.setattr(records.time, "sleep", lambda seconds: None)
+        assert take(store, leases) is None  # 150 of 200 MiB are taken
+    # The worker of `a` has gone, so its locked record holds nobody up.
+    with ExitStack() as leases:
+        assert take(store, leases) == "b"
+
+
+def test_a_child_that_outlives_its_worker_keeps_its_place(run_file, store, monkeypatch):  # noqa: F811
+    for name in ("a", "b"):
+        api.enqueue(run_file, store=store, job_id=name, memory_mib=150)
+    real = Path.read_text
+
+    def locked(self, *args, **more):
+        if self.name == "job.json" and self.parent.name == "a":
+            raise PermissionError(13, "in use")
+        return real(self, *args, **more)
+
+    with ExitStack() as child, ExitStack() as leases:
+        with ExitStack() as worker:
+            assert take(store, worker) == "a"
+            assert Job(store, "a").claim_next(os.getpid(), queue_reservation=1, lease=child)
+        monkeypatch.setattr(Path, "read_text", locked)
+        monkeypatch.setattr(records.time, "sleep", lambda seconds: None)
+        assert take(store, leases) is None
+
+
+def test_a_job_that_never_started_and_cannot_be_read_holds_nobody_up(run_file, store, monkeypatch):  # noqa: F811
+    for name in ("a", "b"):
+        api.enqueue(run_file, store=store, job_id=name, memory_mib=150)
+    real = Path.read_text
+
+    def broken(self, *args, **more):
+        if self.name == "job.json" and self.parent.name == "a":
+            raise OSError(5, "input/output error")
+        return real(self, *args, **more)
+
+    monkeypatch.setattr(Path, "read_text", broken)
     with ExitStack() as leases:
         assert take(store, leases) == "b"
 

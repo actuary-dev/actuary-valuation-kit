@@ -13,10 +13,10 @@ import pytest
 
 from avk import api, cli
 from avk.analysis import projection
-from avk.conformance import Figure, check_product, load_figures
+from avk.conformance import Figure, check_product, checks, load_figures
 from avk.conformance.checks import BATCHES, DEFINED, FIGURES, ORDER
 from avk.demo.generate import generate
-from avk.model.lang import override
+from avk.model.lang import if_, override
 from avk.products.registry import ProductRegistry
 from avk.products.term.factory import TermFactory
 from avk.products.term.formulas import Term
@@ -195,6 +195,42 @@ def test_a_total_beyond_the_largest_number_is_a_failure(tmp_path, monkeypatch):
     found = check_product(generate(tmp_path / "books", "TERM", 2, 209))
     assert outcomes(found)["Base", DEFINED] == "failed"
     assert "totals are not a number: cashflows_commissions" in found.report()
+
+
+@pytest.mark.parametrize(
+    "amounts, outcome",
+    [([30_000, 20_000, 40_000, 10_000], "failed"), ([10_000, 20_000, 30_000, 40_000], "passed")],
+)
+def test_totals_are_added_up_as_a_run_adds_them(tmp_path, monkeypatch, amounts, outcome):
+    """Two policies are looked at together. Their subtotals would overflow in the other order."""
+
+    class Extreme(Term):
+        def extreme(self, t):
+            return if_(
+                self.policy.Sum_Assured < 20_000,
+                -1e308,
+                if_(self.policy.Sum_Assured < 30_000, 0.0, 1e308),
+            )
+
+    class Company(TermFactory):
+        definition_class = Extreme
+
+        def output_schema(self, run_type):
+            schema = super().output_schema(run_type)
+            return replace(schema, entries=(*schema.entries, ("Extreme", "extreme", "reserving")))
+
+    registry = ProductRegistry()
+    registry.register(Company())
+    monkeypatch.setattr(ProductRegistry, "default", lambda: registry)
+    file = generate(tmp_path / "book", "TERM", 4, 209)
+    table = Path(json.loads(file.read_text())["Inputs"]["Replace"]["policies_term"]["Path"])
+    frame = pl.read_csv(table, infer_schema_length=None)
+    frame.with_columns(pl.Series("Sum Assured", amounts)).write_csv(table)
+    (side,) = projection.product_cases(file)["TERM"]
+    pair = len(side.kernel.columns) * side.months * 8 * 2
+    monkeypatch.setattr(checks, "GRID_BYTES", pair)
+    found = check_product(file)
+    assert outcomes(found)["Base", DEFINED] == outcome, found.report()
 
 
 @pytest.mark.parametrize(

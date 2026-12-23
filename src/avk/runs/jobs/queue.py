@@ -23,6 +23,7 @@ from avk.runs.jobs.capacity import HIGHEST_PRIORITY, CapacityPlan, GroupPlan, La
 from avk.runs.jobs.manifest import digest
 from avk.runs.jobs.records import Governance, Record
 from avk.runs.jobs.store import (
+    DEFAULT_STALE_AFTER,
     Heartbeat,
     Job,
     JobError,
@@ -40,6 +41,7 @@ from avk.runs.jobs.store import (
 
 LANES: tuple[Lane, ...] = get_args(Lane)
 MIB = 1024**2
+_UNREADABLE = (JobError, OSError, UnicodeError, ValidationError)
 _EXPIRED = "The start deadline has passed."
 _TOO_LARGE = "The memory need exceeds the lane limit."
 _ATTEMPTS = "Use requeue to raise the exhausted attempt limit."
@@ -657,22 +659,51 @@ def _scan(folder: Path, at: datetime) -> tuple[list[_QueuedJob], bool]:
             job = Job(folder.parent, entry.job_id)
             if job.file_path.is_file():
                 queued.append(_inspect(entry, job, at))
-        except (JobError, OSError, UnicodeError, ValidationError):
+        except _UNREADABLE:
             # Leave damaged records in place for inspection.
             hidden = hidden or _may_run(folder, path.stem, at)
     return sorted(queued, key=lambda item: _order(item.entry)), hidden
 
 
 def _may_run(folder: Path, job_id: str, at: datetime) -> bool:
-    """Whether a worker still holds a job whose records cannot all be read."""
+    """Whether a worker still holds a job whose records cannot all be read.
+
+    An unreadable record says nothing about that, so the leases and heartbeats beside the
+    records decide: a running job is never overlooked, and one that never started holds nobody up.
+    """
     try:
         job = Job(folder.parent, job_id)
+    except JobError:
+        return False
+    try:
         stale_after = job.file().stale_after
-        reservations = list(_records(_reservation_path(job, 1).parent, _Reservation))
-        return any(_live(job, reservation, stale_after, at) for reservation in reservations)
+    except _UNREADABLE:
+        stale_after = DEFAULT_STALE_AFTER
+    try:
+        return any(
+            _holds(job, path, stale_after, at)
+            for path in _reservation_path(job, 1).parent.glob("*.json")
+        ) or any(
+            lease_held(path.with_name(".queue-live"))
+            for path in job.folder.glob("attempts/*/claim.json")
+        )
     except OSError:
         return True
-    except (JobError, UnicodeError, ValidationError):
+
+
+def _holds(job: Job, path: Path, stale_after: float, at: datetime) -> bool:
+    """Whether the worker of one reservation is there, read from its record if possible."""
+    try:
+        reservation = read(path, _Reservation)
+        return reservation is not None and _live(job, reservation, stale_after, at)
+    except _UNREADABLE:
+        if any(lease_held(path.with_suffix(suffix)) for suffix in (".lease", ".heartbeat")):
+            return True
+        # The host is not known, so a recent heartbeat counts.
+        for suffix in (".active", ".heartbeat"):
+            with suppress(FileNotFoundError):
+                if at.timestamp() - path.with_suffix(suffix).stat().st_mtime <= stale_after:
+                    return True
         return False
 
 

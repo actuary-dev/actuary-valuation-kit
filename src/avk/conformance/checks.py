@@ -175,7 +175,10 @@ def _behaviour(side: ProductCase) -> Iterator[Finding]:
     undefined = dict.fromkeys(columns, 0)
     example: dict[str, tuple[int, str]] = {}
     changed: dict[str, dict[str, None]] = {BATCHES: {}, ORDER: {}}
-    sums = np.zeros((len(totals), side.months))
+    # Added up as a run does, because the order of the additions decides what overflows.
+    sums = np.zeros((1, len(totals), side.months))
+    for start, stop in side.ranges():
+        side.project(start, stop, OutputRequest(aggregate=totals), aggregate=sums)
     size = max(1, GRID_BYTES // (len(columns) * side.months * 8))
     for start in range(0, side.policies, size):
         part = _with_rows(side, slice(start, start + size))
@@ -183,8 +186,6 @@ def _behaviour(side: ProductCase) -> Iterator[Finding]:
         found = part.project(0, part.policies, request)
         assert found.grids is not None
         values = found.grids[0]
-        with np.errstate(over="ignore", invalid="ignore"):
-            sums += found.aggregate[0]
         for label, grid in zip(found.grid_columns, values, strict=True):
             wrong = ~np.isfinite(grid)
             rows = np.flatnonzero(wrong.any(axis=1))
@@ -211,7 +212,7 @@ def _behaviour(side: ProductCase) -> Iterator[Finding]:
     # Defined values can still add up to more than a number holds.
     over = [
         f"{names[label]} at step {int(np.argmax(~np.isfinite(row)))}"
-        for label, row in zip(totals, sums, strict=True)
+        for label, row in zip(totals, sums[0], strict=True)
         if not undefined[label] and not np.isfinite(row).all()
     ]
     problems = []
