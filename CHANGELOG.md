@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Studio never gives the name of a removed workspace to another folder. Before, unsaved
+  changes and the setup of an earlier run could open on another book of the same name.
+  Linking the same folder again brings its runs and changes back.
+
 - Studio finds every file that a run file names where the engine finds it, also when the
   run file lies in a subfolder, in a case table or in a stress set that is a file of its
   own. Before, it could show and edit another table of the same name, and the run ignored

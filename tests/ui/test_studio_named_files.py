@@ -12,7 +12,7 @@ from avk import api
 from avk.ui.studio.compose import ComposeError, Setup, TableEdit, compose
 from avk.ui.studio.scopes import setup_digest
 from avk.ui.studio.server import create_app
-from avk.ui.studio.store import Store
+from avk.ui.studio.store import RunMeta, Store, now
 
 CASES = "Name,mortality.Multiplicative\nup,{}\n"
 
@@ -159,3 +159,34 @@ def test_a_selection_still_cuts_the_book_of_ordinary_cases(store: Store, tmp_pat
     assert setup_digest(store, book.setup()) != setup_digest(
         store, book.setup(policies=book.policies[:2])
     )
+
+
+def test_a_removed_workspace_never_gives_its_drafts_to_another_folder(
+    store: Store, tmp_path: Path
+) -> None:
+    first, second = tmp_path / "first" / "book", tmp_path / "second" / "book"
+    for folder in (first, second):
+        api.generate_demo(folder, "TERM", 3, 7)
+    http = TestClient(create_app(store.home))
+    http.get("/api/session")
+    old = store.add_workspace("book", first).id
+    where = {"workspace": old, "file": "valuation.json"}
+    edit = {"draft": {"label": "Edits of the first book"}, "revision": 0}
+    assert http.put("/api/draft", params=where, json=edit).is_success
+    store.remove_workspace(old)
+    other = store.add_workspace("book", second).id
+    assert other != old
+    held = http.get("/api/draft", params={**where, "workspace": other}).json()
+    assert held["draft"] is None
+    assert store.add_workspace("book", first).id == old  # its runs and drafts belong to it again
+    assert [item.id for item in store.workspaces()] == [other, old]
+
+
+def test_a_workspace_name_of_an_earlier_run_is_not_reused(store: Store, tmp_path: Path) -> None:
+    """A home of an earlier Studio kept no list of removed workspaces, but its runs name them."""
+    run_id, _ = store.new_run_dir()
+    store.save_meta(
+        RunMeta(run_id, "", "book", "valuation.json", now(), "Valuation", ["TERM"], "2020-12-31")
+    )
+    (tmp_path / "new").mkdir()
+    assert store.add_workspace("book", tmp_path / "new").id == "book-2"
