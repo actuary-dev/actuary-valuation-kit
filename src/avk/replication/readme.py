@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from avk.model.emit.excel import FORMULA_DIGITS
 from avk.model.kernel import EMITTER
+from avk.outputs.labels import run_type_label
 from avk.replication.labels import basis_label
 
 if TYPE_CHECKING:
@@ -233,7 +234,7 @@ def readme_lines(capture: "Capture", plan: "Plan", command: str | None) -> list[
         ("pair", "Generated (UTC)", capture.generated.strftime("%Y-%m-%d %H:%M:%S")),
         ("pair", "Run configuration", str(capture.config_path or "supplied in memory")),
         ("pair", "Configuration sha256", _sha256(capture)),
-        ("pair", "Run type", capture.config.run_type),
+        ("pair", "Run type", run_type_label(capture.config.run_type)),
         ("pair", "Valuation date", capture.config.valuation_date.isoformat()),
         ("pair", "Projection", f"{capture.months} months"),
         ("pair", "Product", f"{capture.label} ({capture.code})"),

@@ -83,7 +83,7 @@ export function DataGrid({
       <div className="scroll-thin min-h-0 overflow-auto" style={{ maxHeight: height }}>
         {!page && loading && <Spinner label={`Loading the ${what}`} />}
         {page && !page.rows.length && <p className="type-small px-4 py-8 text-center text-text-2">{state.q ? `Nothing matches “${state.q}”.` : `There are no ${what} here.`}</p>}
-        <table className={cn("grid-table w-full", !page?.rows.length && "hidden")}>
+        <table className={cn("grid-table wrap-heads w-full", !page?.rows.length && "hidden")}>
           <thead>
             <tr>
               {selectable && (

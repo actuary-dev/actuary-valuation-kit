@@ -110,6 +110,11 @@ def product_label(code: str) -> str:
     return str(known) if known else _sentence(code.replace("_", " ").lower())
 
 
+def run_type_label(run_type: str) -> str:
+    """A run type in plain words: `StressCapital` is Stress capital."""
+    return str(_vocabulary()["run_types"].get(run_type, run_type))
+
+
 def in_currency(units: str, currency: str | None) -> str:
     """Units of money under the currency a run states. A run that states none shows `$`."""
     return units.replace(MONEY, currency) if currency else units

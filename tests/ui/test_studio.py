@@ -163,6 +163,7 @@ def test_unchanged_run_matches_the_engine(client: TestClient, book: Path, tmp_pa
     assert job["status"] == "completed", job.get("result")
     detail = client.get(f"/api/runs/{run_id}").json()
     assert detail["run"]["status"] == "completed"
+    assert detail["run"]["label"] == "Valuation Term"
     assert detail["changes"] == []
     assert detail["headline"] and detail["headline"][0]["product"] == "TERM"
     direct = tmp_path / "direct"

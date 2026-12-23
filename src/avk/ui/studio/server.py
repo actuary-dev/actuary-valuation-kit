@@ -24,6 +24,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from avk import api
+from avk.outputs.labels import product_label, run_type_label
 from avk.ui.studio import drafts, importer, movers, operations, packs, results, scopes, traces
 from avk.ui.studio.compose import (
     ComposeError,
@@ -385,13 +386,15 @@ def create_app(
         """The run's entry, from its run file's settings and the setup they came from."""
         products_run = list(settings.get("Products_to_run") or [])
         policies = setup.get("policies")
+        run_type = str(settings.get("Run_Type"))
+        named = f"{run_type_label(run_type)} {', '.join(map(product_label, products_run))}"
         return RunMeta(
             id=run_id,
-            label=setup.get("label") or f"{settings.get('Run_Type')} {', '.join(products_run)}",
+            label=setup.get("label") or named,
             workspace=str(setup.get("workspace", "")),
             run_file=str(setup.get("run_file", "")),
             created=now(),
-            run_type=str(settings.get("Run_Type")),
+            run_type=run_type,
             products=products_run,
             valuation_date=str(settings.get("Valuation_Date")),
             changes=len(read_json(store.run_dir(run_id) / "changes.json", []) or []),

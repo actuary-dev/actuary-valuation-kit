@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
+import book from "../../../src/avk/outputs/labels.json";
 
 export const cn = (...inputs: ClassValue[]) => twMerge(clsx(inputs));
 
@@ -89,13 +90,7 @@ export function fmtSeconds(seconds: number): string {
   return `${Math.floor(seconds / 60)} min ${Math.round(seconds % 60)} s`;
 }
 
-const RUN_TYPE_LABELS: Record<string, string> = {
-  Valuation: "Valuation",
-  Sensitivities: "Sensitivities",
-  StressCapital: "Stress capital",
-  IFRS17: "IFRS 17",
-  TechnicalProvisions: "Technical provisions",
-};
+const RUN_TYPE_LABELS: Record<string, string> = book.run_types;
 export const runTypeLabel = (runType: string) => RUN_TYPE_LABELS[runType] ?? runType;
 
 export function download(name: string, text: string, type = "text/csv") {

@@ -1,5 +1,6 @@
 /** Readable names for identifiers. The identifier itself shows on hover only. */
 import type { EvidenceItem, ThreadEvent } from "@/api/types";
+import book from "../../../../src/avk/outputs/labels.json";
 import { columnLabel, inside, readable } from "../../../../studio/src/lib/columns";
 import { formatValue, productName, titleCase } from "./format";
 import { statusMeta } from "./status";
@@ -42,9 +43,7 @@ const steps: Record<string, string> = {
 /** A specialist or a graph step. */
 export const stepName = (id: string) => steps[id] ?? titleCase(id);
 
-const runTypes: Record<string, string> = {
-  StressCapital: "Stress capital", IFRS17: "IFRS 17", TechnicalProvisions: "Technical provisions",
-};
+const runTypes: Record<string, string> = book.run_types;
 export const runTypeName = (id: string) => runTypes[id] ?? id;
 const bases: Record<string, string> = {
   reserving: "Reserving", be: "Best estimate", mc: "Market-consistent", ifrs_current: "IFRS 17, current rates",

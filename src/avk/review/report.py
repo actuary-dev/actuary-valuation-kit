@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from html import escape
 from typing import Any
 
-from avk.outputs.labels import in_currency, product_label
+from avk.outputs.labels import in_currency, product_label, run_type_label
 from avk.review.controls import FAILS, TIES, UNKNOWN, ControlTotal
 from avk.review.figures import (
     ROLL_FORWARD,
@@ -192,7 +192,7 @@ def _scope(scope: Mapping[str, Any], label: str) -> str:
         (f"<h3>{escape(label)}</h3>" if label else "")
         + _facts(
             [
-                ("Run type", scope["run_type"]),
+                ("Run type", run_type_label(scope["run_type"])),
                 ("Valuation date", scope["valuation_date"]),
                 ("Projection term", f"{scope['projection_term_years']} years"),
                 ("Cases", ", ".join(scope["cases"])),

@@ -4,6 +4,11 @@
     "NONPAR_SAVINGS": "Non-participating savings",
     "UNIT_LINKED": "Unit-linked"
   },
+  "run_types": {
+    "IFRS17": "IFRS 17",
+    "StressCapital": "Stress capital",
+    "TechnicalProvisions": "Technical provisions"
+  },
   "bases": {
     "RESERVING": "reserving",
     "BE": "best estimate",

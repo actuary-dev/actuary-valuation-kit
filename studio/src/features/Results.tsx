@@ -392,7 +392,7 @@ export function Ifrs17Card({ run, file }: { run: string; file: OutputFile }) {
       padded={false}
     >
       <div className="scroll-thin overflow-x-auto">
-        <table className="grid-table w-full">
+        <table className="grid-table wrap-heads w-full">
           <thead>
             <tr>
               {keys.map((c) => <th key={c} title={variableHint(c)}>{columnLabel(c)}</th>)}

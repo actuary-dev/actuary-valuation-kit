@@ -310,6 +310,19 @@
   padding: 7px 10px;
   border-bottom: 1px solid var(--border);
 }
+/* Long headings over figures take several lines, so that the figures stay in view. */
+.grid-table.wrap-heads thead th {
+  vertical-align: bottom;
+}
+.grid-table.wrap-heads thead th.num {
+  white-space: normal;
+  text-wrap: balance;
+  min-width: 8.5rem;
+  max-width: 12rem;
+}
+.grid-table.wrap-heads thead th button {
+  text-align: inherit;
+}
 .grid-table tbody th {
   position: static;
   background: none;

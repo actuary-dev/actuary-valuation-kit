@@ -9,9 +9,16 @@ import polars as pl
 import pytest
 
 from avk.api import output_dictionary
-from avk.outputs.labels import column_label, in_currency, product_label, readable
+from avk.outputs.labels import (
+    column_label,
+    in_currency,
+    product_label,
+    readable,
+    run_type_label,
+)
 from avk.outputs.names import ROW_LABELS, column_name, with_column_names
 from avk.products.registry import ProductRegistry
+from avk.runs.registry import RunTypeRegistry
 from avk.testing.demo import column_class
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -71,6 +78,11 @@ def test_a_table_shows_each_plain_name_once(dictionary):
 @pytest.mark.parametrize("code", CODES)
 def test_products_have_plain_names(code):
     assert "_" not in product_label(code) and product_label(code)[0].isupper()
+
+
+@pytest.mark.parametrize("run_type", RunTypeRegistry.default().names())
+def test_run_types_have_plain_names(run_type):
+    assert not re.search(r"[a-z][A-Z]|IFRS1", run_type_label(run_type))
 
 
 def test_amounts_are_in_dollars_unless_the_run_states_a_currency(dictionary):
