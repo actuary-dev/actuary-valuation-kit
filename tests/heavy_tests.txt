@@ -97,6 +97,7 @@ tests/participating/test_supportability.py::test_supportability_oracle_parity
 tests/participating/test_tvog.py::test_eight_paths_match_single_runs_and_oracle
 tests/participating/test_valuation_invariance.py::test_valuation_outputs_are_batch_and_thread_invariant
 tests/regression/test_demo_guards.py::test_public_independent_small_book
+tests/regression/test_demo_inputs.py::test_preset_csv_matches_native_complete_run
 tests/regression/test_demo_suite.py::test_public_10k
 tests/regression/test_demo_suite.py::test_public_10k_unit_linked
 tests/regression/test_documentation.py::test_generated_reference_is_current
@@ -121,6 +122,7 @@ tests/replication/test_replica_workbook.py::test_reference_budget
 tests/replication/test_replica_workbook.py::test_run_output_is_reconciled
 tests/replication/test_replica_workbook.py::test_same_inputs_give_the_same_bytes
 tests/review/test_case_books.py::test_a_product_check_must_cover_the_case
+tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases
 tests/runs/test_book_currency.py::test_mixed_currency_fails_for_every_source_and_batch
 tests/runs/test_book_currency.py::test_one_currency_passes_for_every_source_and_batch
 tests/runs/test_book_currency.py::test_row_groups_do_not_change_the_verdict
