@@ -105,7 +105,10 @@ def test_a_missing_variable_is_named_and_secrets_are_not_shown(
             return own.problems
 
     assert "DEMO_KEY" in asyncio.run(go())["my data"]
-    remote = {"url": f"https://me:{SECRET}@data.example/mcp?key={SECRET}", "headers": {"X-Key": SECRET}}
+    remote = {
+        "url": f"https://me:{SECRET}@data.example/mcp?key={SECRET}",
+        "headers": {"X-Key": SECRET},
+    }
     write(home, {"remote": remote})
     (server,) = own_servers.servers(home)
     assert SECRET not in repr(server) + json.dumps(server.view())
