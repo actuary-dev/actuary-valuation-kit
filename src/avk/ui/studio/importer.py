@@ -115,7 +115,7 @@ def _draft_path(folder: Path) -> Path:
 
 
 def _public(state: dict[str, Any]) -> dict[str, Any]:
-    return {key: value for key, value in state.items() if key not in {"original", "book"}}
+    return {key: value for key, value in state.items() if key not in {"original", "book", "basis"}}
 
 
 def _source_path(folder: Path, state: dict[str, Any]) -> Path:
@@ -471,17 +471,27 @@ def router(store: Store) -> APIRouter:
     def use(session_id: str, body: Use) -> dict[str, Any]:
         with store.lock:
             folder, state = session(session_id)
+            basis = {"workspace": body.workspace, "run_file": body.run_file}
             if state.get("linked"):
+                if state.get("basis", basis) != basis:
+                    raise api.InputError(
+                        f"This book already has a run that uses {state['basis']['run_file']}. "
+                        "Open that run, or import the extract again to use other assumptions."
+                    )
                 return dict(state["linked"])
             book = _book(store, state)
             basis_file = base_path(store, Setup(workspace=body.workspace, run_file=body.run_file))
             bundle = _inside(book, "import")
             target = _inside(book, "valuation.json")
             api.use_import(bundle, basis_file, target, body.allow_demo_basis)
-            workspace = store.add_workspace(book.name, book, origin="import")
-            result = {"workspace": workspace.id, "run_file": target.name}
-            state["linked"] = result
-            write_json(_state_path(folder), state)
+            try:
+                workspace = store.add_workspace(book.name, book, origin="import")
+                result = {"workspace": workspace.id, "run_file": target.name}
+                state.update(linked=result, basis=basis)
+                write_json(_state_path(folder), state)
+            except BaseException:
+                target.unlink(missing_ok=True)  # or it would refuse the next attempt
+                raise
             return result
 
     @routes.delete("/sessions/{session_id}", status_code=204)
