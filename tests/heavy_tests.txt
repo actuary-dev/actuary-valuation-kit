@@ -38,7 +38,9 @@ tests/jobs/test_job_shards.py::test_a_killed_worker_shard_is_computed_again
 tests/jobs/test_job_shards.py::test_generated_paths_are_generated_per_shard_and_combine_identically
 tests/jobs/test_job_shards.py::test_streamed_book_shards_match_the_one_process_bytes
 tests/jobs/test_job_shards.py::test_two_worker_processes_take_shards_through_their_claims
+tests/jobs/test_queue.py::test_attempt_ceiling_and_requeue
 tests/jobs/test_queue.py::test_interrupted_worker_releases_child_for_retry
+tests/jobs/test_queue.py::test_killed_child_does_not_stop_worker
 tests/jobs/test_queue.py::test_live_batch_leaves_interactive_lane_and_parity
 tests/jobs/test_queue.py::test_two_workers_claim_each_job_once
 tests/jobs/test_reuse.py::test_a_change_to_one_product_leaves_the_other
