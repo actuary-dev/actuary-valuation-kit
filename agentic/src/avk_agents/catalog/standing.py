@@ -10,11 +10,12 @@ from avk_agents.schemas.decisions import Standing
 
 
 def run_standing(store: RunStore, decisions: DecisionBook, run_id: str) -> Standing:
-    """Only a current reviewer basis approval can confer official standing."""
+    """Only a reviewer's current designation makes a run official. A basis approval without one
+    lets a changed run compute, and the run stays research."""
     at = datetime.now(UTC)
     designated = False
     for receipt in decisions.for_run(run_id):
-        if receipt.permission == "basis" and receipt.decision == "approve":
+        if receipt.designated:
             designated = True
             if decisions.check(
                 receipt.decision_id, "basis", receipt.subject_sha256, "reviewer", at

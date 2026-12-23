@@ -113,6 +113,7 @@ When the relative change cannot be given, the status says why:
 | `sign change` | base and shock have opposite signs |
 | `missing in base`, `missing in shock` | the measure (or product) exists on one side only |
 | `undefined value` | a ratio with no lives left (NaN) |
+| `different currency` | the two sides give this amount in different currencies: both are shown, no change is |
 | `ratio: not additive` | a book ratio: see below |
 | `policy attribute: not additive` | a time index, code or indicator: the aggregate file holds a count or sum of codes, which is not a book amount |
 
@@ -164,12 +165,17 @@ found.evidence.other  # the policies that are not listed
 - `components` are the columns the formula reads, each with the step it is read at. A present
   value reads the next step, so it is not a sum of this step's columns.
 - `terms` are given only when the amount is a plain sum of written columns of the same step.
+  A formula with a condition that depends on the policy, such as the end of a guarantee, is
+  not one: the columns include policies that the amount leaves out.
 - `evidence` comes from the policy-month file, or from the per-policy file at the one step it
   holds. A policy with a blank amount counts in `missing` and is in no total.
 - `other` and `unresolved` are different things. The first is known and only not listed. The
   second is a difference nothing explains.
 - An amount per policy, a ratio or a policy attribute has no total over policies.
 - `visibility="aggregate"` shows counts and totals but no policy.
+- `notes` say when the file holds another number of policies than the run valued, and when the
+  run used another build of the engine than the one whose formula is shown. The record holds no
+  digest of the output files, so an edit that keeps the totals and the count is not noticed.
 
 ## Assumption sets and approvals
 

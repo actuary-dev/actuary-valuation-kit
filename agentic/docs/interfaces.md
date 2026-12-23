@@ -364,15 +364,16 @@ something else. It also refuses when another receipt about the same subject was 
 clocks of the service and the workers may differ by up to 60 seconds. Expiry gets no such allowance.
 
 - `issue_approval` grants `compute`. It also grants `basis` when the request changes parameters,
-  or when a reviewer passes `designate_official=True` for an unmodified template. The returned
+  or when a reviewer passes `designate_official=True` for an unmodified template. Only the second
+  makes the run official, and its receipt says so with `designated: true`. The returned
   `ApprovalRecord` carries the receipts. A rejection is recorded too and issues no token.
 - The worker checks the decisions a job was queued under again before each run. It cancels the job
   if one was revoked or changed, and starts no engine process.
 - Each derived artefact keeps the receipts that cover it in `decisions/<decision_id>.json`.
   `ArtefactRef.basis_approved` states what was decided when the artefact was approved. A later
   revocation is only in the decision book.
-- `get_run_standing(run_ids)` returns a `RunStanding` per run: `official` (a valid basis decision by
-  a reviewer covers it), `research` (an agent job made it) or `unrecorded` (stored before receipts
+- `get_run_standing(run_ids)` returns a `RunStanding` per run: `official` (a reviewer
+  designated it and the decision still holds), `research` (an agent job made it) or `unrecorded` (stored before receipts
   existed, or ingested without a job), with the ids of the decisions about it that were withdrawn.
   `list_templates` gives a `source_run_id` only for official and unrecorded runs. The graph never
   picks a research run by itself. A person may select one, and the answer then says so.

@@ -206,34 +206,44 @@ def _case_inputs(record: Mapping[str, Any]) -> Mapping[str, Any]:
     return found if isinstance(found, Mapping) else {}
 
 
+def currency_of(record: Mapping[str, Any], product: str, case: str = "Base") -> str | None:
+    """The recorded currency of a product's amounts in a case; a case without its own has the
+    currency of the base run."""
+    scope = _scope(record)
+    own = (_case_inputs(record).get(case) or {}).get("currencies") or {}
+    if product in own:
+        return _text(own[product])
+    overall = record.get("currency", scope.get("currency"))
+    return _text((scope.get("currencies") or {}).get(product) or overall)
+
+
 def _amounts(record: Mapping[str, Any], products: Sequence[str]) -> dict[str, str | None]:
     """The currency of each product's amounts, in the base run and in each case."""
-    scope = _scope(record)
-    overall = record.get("currency", scope.get("currency"))
-    known = scope.get("currencies") or {}
-    cases = {name: {} for name in scope.get("cases", ()) if name != "Base"} | dict(
-        _case_inputs(record)
-    )
+    cases = [name for name in _scope(record).get("cases", ()) if name != "Base"]
     found = {}
     for code in products or [""]:
-        found[code] = base = _text(known.get(code) or overall)
-        for name, case in cases.items():
-            own = case.get("currencies", {})
+        found[code] = currency_of(record, code)
+        for name in dict.fromkeys((*cases, *_case_inputs(record))):
             label = f"{code} in case {name}" if code else f"case {name}"
-            found[label] = _text(own[code]) if code in own else base
+            found[label] = currency_of(record, code, name)
     return found
+
+
+def _label(amounts: Mapping[str, str | None]) -> str | None:
+    values = set(amounts.values())
+    if len(values) == 1:
+        return values.pop()
+    return ", ".join(f"{value or 'not recorded'} ({part})" for part, value in amounts.items())
+
+
+def recorded_currency(record: Mapping[str, Any], products: Sequence[str]) -> str | None:
+    """The currency of the run's amounts, or each one with its product and case."""
+    return _label(_amounts(record, products))
 
 
 def _currency(a: Mapping[str, Any], b: Mapping[str, Any], products: Sequence[str]) -> PairCheck:
     left, right = (_amounts(record, products) for record in (a, b))
-
-    def label(amounts: Mapping[str, str | None]) -> str | None:
-        values = set(amounts.values())
-        if len(values) == 1:
-            return values.pop()
-        return ", ".join(f"{value or 'not recorded'} ({part})" for part, value in amounts.items())
-
-    labels = (label(left), label(right))
+    labels = (_label(left), _label(right))
     common = [part for part in left if part in right]
     differs = [p for p in common if left[p] and right[p] and left[p] != right[p]]
     if differs:

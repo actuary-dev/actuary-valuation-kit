@@ -10,6 +10,8 @@ import pytest
 
 from avk.api import ComparisonError, InputError, run, trace_run
 from avk.demo.generate import generate
+from avk.products.registry import ProductRegistry
+from avk.runs.operator.dictionary import product_entries, signed_terms
 
 FLOW = "CASHFLOWS_NET_CASHFLOWS_RESERVING"
 RESERVE = "CASHFLOWS_NET_RESERVE_PP_RESERVING"
@@ -115,6 +117,74 @@ def test_a_changed_amount_is_unresolved_and_a_blank_one_is_missing(changed):
     assert evidence.rows[-1][FLOW] is None and len(evidence.rows) == blank.height
     assert evidence.total == pytest.approx(math.fsum(float(v) for v in blank[FLOW] if v))
     assert evidence.unresolved == pytest.approx(_amount(folder, FLOW) - evidence.total)
+
+
+def test_policies_missing_from_the_file_are_noticed_without_a_difference(changed):
+    """Without the policies that add nothing, the sum still agrees."""
+    month = {"measure": "decrements_maturities_reserving", "product": "TERM"}
+    folder = changed(lambda months: months.filter(pl.col("Policy_Number") != "DEMO0"))
+    found = trace_run(folder, **month)
+    assert found.evidence.unresolved == 0
+    assert any("holds 11 policies at this step, but the run valued 12" in n for n in found.notes)
+
+
+def test_the_file_named_is_the_file_read(changed):
+    folder = changed(lambda months: months)
+    for name in (MONTHS, "TERM_Base_aggregate_output.csv"):
+        path = folder / name
+        text = {"Policy_Number": pl.String}
+        frame = pl.read_csv(
+            path, infer_schema_length=None, schema_overrides=text if name == MONTHS else {}
+        )
+        frame.with_columns(pl.col(FLOW) + 1.0).write_parquet(path.with_suffix(".parquet"))
+    # The run did not write these Parquet files, and its record says so.
+    found = trace_run(folder, product="TERM", measure=FLOW)
+    assert found.file == "TERM_Base_aggregate_output.csv" and found.amount == _amount(folder, FLOW)
+    record = json.loads((folder / "run_record.json").read_text(encoding="utf-8"))
+    del record["outputs"]
+    (folder / "run_record.json").write_text(json.dumps(record), encoding="utf-8")
+    found = trace_run(folder, product="TERM", measure=FLOW)
+    assert found.file == "TERM_Base_aggregate_output.parquet"
+    assert found.evidence.file == "TERM_Base_output.parquet"
+    assert found.amount == _amount(folder, FLOW) + 1.0
+
+
+@pytest.mark.parametrize("column", ["Projection_Step", "Policy_Number"])
+def test_a_file_without_its_key_column_is_named(changed, column):
+    folder = changed(lambda months: months.drop(column))
+    with pytest.raises(ComparisonError, match=f"{MONTHS} has no column {column}"):
+        trace_run(folder, product="TERM", measure=FLOW)
+
+
+def test_a_run_of_another_engine_build_says_so(changed):
+    folder = changed(lambda months: months)
+    assert not any("another build" in n for n in _notes(folder))
+    record = json.loads((folder / "run_record.json").read_text(encoding="utf-8"))
+    record["build"]["build_id"] = "0.0.1+old"
+    (folder / "run_record.json").write_text(json.dumps(record), encoding="utf-8")
+    assert any("used another build (0.0.1+old)" in n for n in _notes(folder))
+
+
+def _notes(folder):
+    return trace_run(folder, product="TERM", measure=FLOW).notes
+
+
+def test_a_condition_on_the_policy_is_not_dropped_from_a_sum():
+    """The payments end at the guarantee date of each policy, so the other columns do not
+    add up to this one."""
+    factory = ProductRegistry.default().for_code("IMMEDIATE_ANNUITY")
+    label = {
+        e.Output: e.Source if e.Basis is None else f"{e.Source}@{e.Basis}"
+        for e in product_entries(factory)
+        if e.Summable
+    }
+
+    def terms(output):
+        others = set(label.values()) - {label[output]}
+        return signed_terms(factory, *label[output].split("@"), others)
+
+    assert terms("decrements_guarantee_end_reserving") is None
+    assert terms("decrements_contract_exits_reserving")  # no condition on the policy
 
 
 def test_a_per_policy_amount_has_no_policy_total(detailed):

@@ -199,6 +199,7 @@ def test_old_sqlite_queue_and_tampered_receipts(tmp_path: Path) -> None:
         "role": "admin",
         "requester": "different",
         "independent": False,
+        "designated": True,
         "decided_at": (NOW - timedelta(minutes=1)).isoformat(),
         "expires_at": NOW.isoformat(),
         "scope": body["scope"] | {"thread_id": "another"},

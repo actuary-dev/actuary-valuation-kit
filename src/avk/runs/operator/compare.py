@@ -22,10 +22,11 @@ from typing import Any, Literal
 
 import polars as pl
 
+from avk.outputs.labels import MONEY
 from avk.outputs.names import column_name, with_column_names
 from avk.products.registry import ProductRegistry
 from avk.runs.jobs import service
-from avk.runs.jobs.manifest import check_inputs, check_results
+from avk.runs.jobs.manifest import check_inputs, check_results, read_record
 from avk.runs.jobs.records import Manifest, ResultEntry, Sources
 from avk.runs.jobs.store import Job, read, store_folder
 from avk.runs.operator.assumptions import data_tables, read_digest
@@ -36,6 +37,7 @@ from avk.runs.operator.changes import (
 )
 from avk.runs.operator.dictionary import as_mapping, formula, output_dictionary
 from avk.runs.operator.kinds import ATTRIBUTE, BOOK_RATIO, PER_POLICY, summable
+from avk.runs.pairing import currency_of
 from avk.runtime.errors import AvkError
 
 Visibility = Literal["aggregate", "policy"]
@@ -456,6 +458,33 @@ def _differences(left: Side, right: Side) -> list[str]:
     return found
 
 
+def _currency(found: Published, scenario: str, product: str) -> str | None:
+    return currency_of(read_record(found.folder), product, scenario)
+
+
+def _same_money(
+    rows: pl.DataFrame, base: Mapping[str, str | None], shock: Mapping[str, str | None]
+) -> tuple[pl.DataFrame, list[str]]:
+    """The rows without the change of amounts that the two sides give in different currencies."""
+    mixed = [code for code in base if base[code] and shock[code] and base[code] != shock[code]]
+    if not mixed:
+        return rows, []
+    money = (
+        pl.col("Product").is_in(mixed)
+        & pl.col("Units").str.starts_with(MONEY).fill_null(False)
+        & pl.col("Change").is_not_null()
+    )
+    gone = ("Change", "Relative_Change", "Numerator_Effect", "Denominator_Effect")
+    return rows.with_columns(
+        *(pl.when(money).then(None).otherwise(pl.col(name)).alias(name) for name in gone),
+        pl.when(money).then(pl.lit("different currency")).otherwise("Status").alias("Status"),
+    ), [
+        f"{code}: the base is in {base[code]} and the shock in {shock[code]}, so no amount is "
+        "subtracted"
+        for code in mixed
+    ]
+
+
 def compare_jobs(
     base_job: str,
     shock_job: str | None = None,
@@ -490,7 +519,12 @@ def compare_jobs(
         measures=measures,
         change_metric=change_metric,
     )
-    warnings = list(dict.fromkeys((*base.warnings, *shock.warnings, *found)))
+    rows, mixed = _same_money(
+        rows,
+        {code: _currency(base, base_name, code) for code in codes},
+        {code: _currency(shock, shock_name, code) for code in codes},
+    )
+    warnings = list(dict.fromkeys((*base.warnings, *shock.warnings, *found, *mixed)))
     left, right = base.side(base_name), shock.side(shock_name)
     if shock is not base:
         warnings += _differences(left, right)

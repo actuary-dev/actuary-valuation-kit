@@ -103,6 +103,7 @@ class DecisionBook:
         expires_at: datetime | None = None,
         linked: tuple[str, ...] = (),
         note: str | None = None,
+        designated: bool = False,
     ) -> DecisionReceipt:
         """Sign the canonical decision for storage or transport."""
         subject = scope.render_sha256 if permission == "release" else scope.spec_sha256
@@ -121,6 +122,7 @@ class DecisionBook:
             subject_sha256=subject,
             linked=linked,
             note=scrub_decision_note(note),
+            designated=designated,
         )
         digest = body.content_digest()
         return DecisionReceipt(

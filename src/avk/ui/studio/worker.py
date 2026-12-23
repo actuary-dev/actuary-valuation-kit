@@ -6,6 +6,7 @@ stage changes to `stage.json`. A separate process keeps the server responsive, l
 be stopped and returns its memory when it ends.
 """
 
+import hashlib
 import json
 import sys
 import traceback
@@ -62,7 +63,26 @@ def _run(args: dict[str, Any], stage: Path) -> dict[str, Any]:
     }
 
 
+def _unchanged(inputs: dict[str, str | None]) -> None:
+    """A workbook of a run shows the files that the run read, not later versions of them."""
+    changed = []
+    for name, digest in inputs.items():
+        try:
+            with Path(name).open("rb") as stream:
+                same = digest is None or hashlib.file_digest(stream, "sha256").hexdigest() == digest
+        except OSError:
+            same = False
+        if not same:
+            changed.append(Path(name).name)
+    if changed:
+        raise api.InputError(
+            f"Input files changed or were removed since this run: {', '.join(sorted(changed))}. "
+            "Run it again, then make the workbook of the new run."
+        )
+
+
 def _replicate(args: dict[str, Any], stage: Path) -> dict[str, Any]:
+    _unchanged(args.get("inputs") or {})
     verify = args.get("verify", "offline")
     _write(
         stage,

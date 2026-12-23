@@ -68,7 +68,8 @@ old policies, each payment frequency, the last month of a term.
 
 1. Show what changed against the template: [`avk compare-models`](comparing-models.md).
 2. Prepare a small book with invented policies, and figures from an independent calculation.
-3. Run `avk check-product` with both, and keep the output of `--json --out check.json`.
+3. Run `avk check-product` with both, and keep the output of `--json --out check.json`. A
+   [review pack](../review-packs.md#the-product-check) of the same run can carry it.
 4. Ask the other team to repeat step 3 on their computer. The kernel identity in the output must be the same.
 5. Measure how long the setup took with [`avk journey`](../journey-times.md), and record the faults found
    after delivery.

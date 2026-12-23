@@ -24,6 +24,7 @@ import polars as pl
 
 from avk.analysis.contributions import POLICY, SUM, Measure
 from avk.analysis.projection import ProductCase
+from avk.runs.scope import book_currency
 from avk.runtime.errors import ConfigError, InputError
 
 IDENTIFIER = "Policy Number"  # the column the model points take their number from
@@ -41,11 +42,16 @@ def _supplied(side: ProductCase) -> pl.DataFrame:
     return frame.rename({IDENTIFIER: POLICY}).with_columns(pl.col(POLICY).cast(pl.String))
 
 
-def _one_currency(*frames: pl.DataFrame) -> None:
+def require_same_currency(opening: ProductCase, closing: ProductCase) -> None:
+    """Refuse two known currencies, from the policy files or declared in the run files."""
     found: set[str] = set()
-    for frame in frames:
+    for side in (opening, closing):
+        frame = side.report.inputs.read(side.factory.policy_table)
         if "Currency" in frame.columns:
             found |= set(frame["Currency"].cast(pl.String).drop_nulls().unique())
+    if len(found) < 2:
+        declared = (book_currency(opening.report), book_currency(closing.report))
+        found |= {currency for currency in declared if currency}
     if len(found) > 1:
         raise InputError(f"The policy files hold several currencies: {sorted(found)}")
 
@@ -107,7 +113,6 @@ def write_policy_effects(
     """
     counted = tuple(dict.fromkeys(item.name for item in lives.values()))
     before, after = _supplied(opening), _supplied(closing)
-    _one_currency(before, after)
     if group_by is not None and not (group_by in before.columns and group_by in after.columns):
         raise ConfigError(f"Both policy files need the column {group_by!r} to group by it")
     changed, counts = _data_changes(before, after)

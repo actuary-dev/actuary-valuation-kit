@@ -159,12 +159,12 @@ class JobManager:
                 if job.status != "queued":
                     continue
                 job.status, job.started, job.stage = "running", now(), "starting"
-            folder = Path(job.folder)
+            folder, error = Path(job.folder), "WorkerExit"
             try:
                 ended = f"The worker ended with code {self._work(job, folder)} and no result"
-            except OSError as exc:  # no memory or no folder: the lane goes on to the next job
-                ended = f"The worker could not start: {exc}"
-            result = read_json(folder / "result.json", None)
+                result = read_json(folder / "result.json", None)
+            except (OSError, ValueError) as exc:  # its folder is gone, or no memory or disk space
+                error, ended, result = type(exc).__name__, f"The job could not run: {exc}", None
             with self.lock:
                 self.processes.pop(job_id, None)
                 stopped = job_id in self.stopping
@@ -175,7 +175,7 @@ class JobManager:
                     job.status, job.message = "stopped", "Stopped by the user"
                     result = _stopped(job)
                 elif result is None:
-                    job.status, job.error, job.message = "failed", "WorkerExit", ended
+                    job.status, job.error, job.message = "failed", error, ended
                     result = {"ok": False, "error": job.error, "message": job.message}
                 elif result.get("ok"):
                     job.status, job.stage = "completed", "completed"

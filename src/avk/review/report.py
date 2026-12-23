@@ -212,7 +212,8 @@ def _results(figures: Sequence[Figure], currency: str | None) -> str:
             (
                 _Named(f.measure),
                 number(f.value) if f.value is not None else f"no value: {f.reason}",
-                in_currency(f.units, currency),
+                # A case with a book of its own can be in a currency that the run does not state.
+                in_currency(f.units, currency) if f.case == "Base" else f.units,
                 f.kind,
                 "" if f.step is None else f.step,
                 f.sign,
@@ -351,6 +352,32 @@ def _import(record: Mapping[str, Any]) -> str:
                 ),
             ],
             range(1, 6),
+        )
+    )
+
+
+def _product_check(record: Mapping[str, Any]) -> str:
+    return (
+        "<h3>How the formulas behaved when checked</h3>"
+        + _facts(
+            (
+                f"{product_label(item['product'])}, policies checked one by one",
+                f"{number(item['policies'])} of {number(item['policies_in_book'])}",
+            )
+            for item in record["products"]
+        )
+        + table(
+            ("Product", "Case", "Check", "Result", "Detail"),
+            [
+                (
+                    product_label(item["product"]),
+                    item["case"],
+                    item["check"],
+                    item["outcome"],
+                    item["detail"],
+                )
+                for item in record["findings"]
+            ],
         )
     )
 
@@ -517,6 +544,7 @@ def render(
     inputs: Sequence[Mapping[str, Any]],
     decisions: Sequence[Decision],
     import_record: Mapping[str, Any] | None,
+    product_check: Mapping[str, Any] | None,
     currency: str | None,
     measured: Section | None = None,
 ) -> str:
@@ -568,6 +596,7 @@ def render(
             (4,),
         ),
         _import(import_record) if import_record is not None else "",
+        _product_check(product_check) if product_check is not None else "",
         "<h2>Results</h2>",
         f"<p>{'Run B, the new run. ' if pair else ''}Amounts: {escape(stated)}.</p>",
         _results(figures, currency),

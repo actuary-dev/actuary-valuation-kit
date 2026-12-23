@@ -263,5 +263,13 @@ def test_a_table_with_a_row_per_policy_never_enters_a_pack(
     pl.DataFrame(rows).write_csv(run.folder / name)
     pack = write_review_pack(folder, tmp_path / "pack")
     assert not [path for path in pack.folder.rglob("*") if path.name == name]
+    (added,) = [finding for finding in pack.findings if finding.rule == "output added"]
+    assert Path(name).stem in added.message
+    # An older record does not list what the run wrote: the table counts as one of the run.
+    record = json.loads((run.folder / "run_record.json").read_text(encoding="utf-8"))
+    del record["outputs"]
+    (run.folder / "run_record.json").write_text(json.dumps(record), encoding="utf-8")
+    pack = write_review_pack(folder, tmp_path / "older pack")
+    assert not [path for path in pack.folder.rglob("*") if path.name == name]
     listed = {t["table"] for t in FinishedRun(folder).scope()["policy_level_tables"]}
     assert Path(name).stem in listed

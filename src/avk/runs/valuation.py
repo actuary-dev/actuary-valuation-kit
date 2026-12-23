@@ -52,7 +52,13 @@ from avk.outputs.writers import (
 from avk.products.registry import ProductFactory
 from avk.runs import machine
 from avk.runs.batching import batch_size, compute_chunk
-from avk.runs.cases import Case, case_parameters, impact_rows, undefined_headlines
+from avk.runs.cases import (
+    Case,
+    case_parameters,
+    currency_note,
+    impact_rows,
+    undefined_headlines,
+)
 from avk.runs.check import CheckReport, check, run_factory
 from avk.runs.compile import product_kernel
 from avk.runs.config import RunConfig
@@ -63,6 +69,7 @@ from avk.runs.partition import OnBlock, ProductLayout
 from avk.runs.registry import RunType
 from avk.runs.resources import MIB, SHARDING, Machine, ResourcePlan, ValuationShape, plan_run
 from avk.runs.scenario_statistics import summarize
+from avk.runs.scope import book_currency
 from avk.runs.scratch import ScratchArray
 from avk.runs.stages import clocked, stage
 from avk.runs.stages import projected as count_projection
@@ -203,6 +210,7 @@ class Valuation(RunType):
         rows: list[dict[str, object]] = []
         results: list[RunResult] = []
         baselines: dict[str, dict[str, float | None]] = {}
+        currencies: dict[str, str | None] = {}
         undefined: list[str] = []
         prepared = []
         for case in (None, *cases):
@@ -231,7 +239,14 @@ class Valuation(RunType):
                 for path in result.files
                 if path.name.startswith(f"{code}_{name}_aggregate_output")
             )
-            added, values = impact_rows(aggregate, factories[code], name, baselines.get(code))
+            baseline = baselines.get(code)
+            currency = book_currency(item.report)
+            if baseline is None:
+                currencies[code] = currency
+            elif note := currency_note(code, name, currency, currencies[code]):
+                baseline = dict.fromkeys(baseline)
+                undefined.append(note)
+            added, values = impact_rows(aggregate, factories[code], name, baseline)
             rows.extend(added)
             undefined += undefined_headlines(factories[code], name, values)
             if case is None:

@@ -249,6 +249,29 @@ def test_a_recovery_above_its_share_of_the_loss_is_a_finding(tables, section):
     assert rules(found) == {"IFRS 17 loss recovery": "blocker"}
 
 
+def test_a_recovery_below_zero_is_a_finding(tables, section):
+    row = tables["IFRS17_rollforward"][1]
+    row["loss_recovery_component_closing"] = -10.0
+    row["loss_recovery_component_experience"] = -22.75
+    row["loss_recovery_component_release"] = 2.5
+    found = section(tables)
+    assert line(found, "loss recovery against its share of the loss", "2025").result != "ties"
+    assert rules(found) == {"IFRS 17 loss recovery": "blocker"}
+
+
+def test_small_breaks_that_only_show_in_the_total_are_a_finding(tables, section):
+    for row in tables["IFRS17_rollforward"]:
+        row["loss_recovery_component_closing"] += 0.9e-5
+    assert "IFRS 17 roll-forward" not in rules(section(tables))
+    more = [row | {"cohort": f"20{n}"} for n in range(26, 34) for row in [
+        rolled(A, NOTHING[:6], ri_csm=(*NOTHING[:6], 0.9e-5))
+    ]]  # fmt: skip
+    tables["IFRS17_rollforward"] += more
+    found = section(tables)
+    assert line(found, "ri_csm closing").result == "does not tie"
+    assert "IFRS 17 roll-forward" in rules(found)
+
+
 def test_a_release_that_does_not_follow_coverage_is_a_finding(tables, section):
     tables["IFRS17_rollforward"][0]["future_coverage_units"] = 60.0
     found = section(tables)
@@ -397,7 +420,16 @@ def test_opening_and_closing_figures_have_their_own_names(finished):
 
 
 def test_the_policies_at_the_start_are_not_held_against_those_at_the_end(finished, tmp_path):
+    record = json.loads((finished / "run_record.json").read_text(encoding="utf-8"))
+    counted = record["scope"]["case_inputs"]["Opening"]["policies"]["CREDIT_LIFE"]
     pack = write_review_pack(finished, tmp_path / "pack")
+    (count,) = [c for c in pack.controls if c.name == "Credit life, Opening: policies written"]
+    assert (count.expected, count.status) == (counted, "ties")
+    older = tmp_path / "older"
+    shutil.copytree(finished, older)
+    del record["scope"]
+    (older / "run_record.json").write_text(json.dumps(record), encoding="utf-8")
+    pack = write_review_pack(older, tmp_path / "older pack")
     (count,) = [c for c in pack.controls if c.name == "Credit life, Opening: policies written"]
     assert (count.expected, count.status) == (None, "not available")
     assert not [finding for finding in pack.findings if finding.severity == "blocker"]
@@ -411,3 +443,32 @@ def test_a_pack_without_ifrs_17_has_no_trace_of_it(runs, tmp_path):
     assert "ifrs17" not in overview
     assert "ifrs17.csv" not in overview["files"]
     assert not [finding for finding in pack.findings if finding.rule.startswith("IFRS 17")]
+
+
+@pytest.mark.parametrize("closing", [0.0, 3.0])
+def test_a_group_that_begins_and_ends_within_the_period(tables, section, closing):
+    """It is recognised and released, so neither balance holds it: no table is missing."""
+    group = {"portfolio": "LIFE", "cohort": "2025", "profitability": "other"}
+    tables["IFRS17_rollforward"].append(
+        rolled(group, (1.0, 0.0, 1.0, 0.0, 0.0, 0.0), csm=(0.0, 7.0, 0.0, 0.0, 0.0, -7.0, closing))
+    )
+    tables["Prior assumptions/TERM_IFRS17_group_output"].append(
+        group_row(group, 1, csm_at_recognition=7.0)
+    )
+    found = section(tables)
+    (state,) = [
+        x.result
+        for x in found.lines
+        if x.measure == "group" and (x.cohort, x.profitability) == ("2025", "other")
+    ]
+    assert state == ("new" if closing else "began and ended")
+    assert ("IFRS 17 group missing" in rules(found)) == bool(closing)
+
+
+def test_a_group_with_business_left_has_not_ended(tables, section):
+    """Balances of zero are not enough: the group still has an estimate and service to give."""
+    group = {"portfolio": "LIFE", "cohort": "2025", "profitability": "other"}
+    row = rolled(group, (1.0, 10.0, 0.0, 0.0, 100.0, 0.0)) | {"bel_current": 900.0}
+    tables["IFRS17_rollforward"].append(row)
+    tables["Prior assumptions/TERM_IFRS17_group_output"].append(group_row(group, 1))
+    assert rules(section(tables))["IFRS 17 group missing"] == "blocker"

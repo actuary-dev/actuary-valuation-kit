@@ -1,6 +1,7 @@
 """Studio reports on synthetic completed runs, including records beyond the visible page."""
 
 from pathlib import Path
+from typing import Any
 
 import polars as pl
 import pytest
@@ -159,3 +160,19 @@ def test_api_compares_only_completed_seriatim_and_serves_full_totals(tmp_path: P
         assert client.get(url, params=query | {"path": "../meta.json"}).status_code == 404
         store.update_meta("b", status="failed")
         assert client.get(url, params=query).status_code == 409
+
+
+def test_products_in_two_currencies_have_no_total(tmp_path: Path) -> None:
+    path = tmp_path / "IFRS17_rollforward.csv"
+    path.write_text("Product,portfolio,csm_release\nTERM,X,-2\nWHOLE_LIFE,X,-7\n")
+    held = {"TERM": "GBP", "WHOLE_LIFE": "USD"}
+
+    def total(currencies: dict[str, str | None], **chosen: Any) -> dict[str, Any]:
+        page = results.read_output(path, currencies=currencies, **chosen)
+        found: dict[str, Any] = page["totals"]["csm_release"]
+        return found
+
+    assert total(held) == {"value": None, "missing": 0, "currencies": ["GBP", "USD"]}
+    assert total(held, filters=[("Product", "TERM")]) == {"value": -2, "missing": 0}
+    assert total({"TERM": "GBP", "WHOLE_LIFE": "GBP"})["value"] == -9
+    assert total({"TERM": "GBP", "WHOLE_LIFE": None})["value"] == -9

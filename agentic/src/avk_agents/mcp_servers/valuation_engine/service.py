@@ -750,6 +750,7 @@ class ValuationEngineService:
                     scope=scope,
                     linked=(compute.decision_id,),
                     note=note,
+                    designated=designate_official,
                 ),
             )
         for receipt in receipts:

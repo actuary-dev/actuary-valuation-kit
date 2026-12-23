@@ -470,7 +470,9 @@ def _command(job: Job) -> list[str]:
 def _spawn_options() -> dict[str, Any]:
     options: dict[str, Any] = {}
     if sys.platform == "win32":
-        options["creationflags"] = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+        # A hidden console of its own, which every program the job starts then shares. Without any
+        # console, Windows would open a terminal window for each of them.
+        options["creationflags"] = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
     else:
         options["start_new_session"] = True
     return options

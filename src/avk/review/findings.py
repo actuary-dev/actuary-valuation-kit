@@ -19,7 +19,7 @@ from avk.review.figures import (
     measure_label,
     proposed_definitions,
 )
-from avk.review.finished import PATH, STEP, FinishedRun
+from avk.review.finished import PATH, STEP, FinishedRun, names_policy
 from avk.runs.operator.kinds import CLOSING
 from avk.runs.pairing import PairCheck
 
@@ -106,9 +106,79 @@ def _still_in_force(run: FinishedRun) -> Iterable[Finding]:
             )
 
 
+def _missing_tables(run: FinishedRun, whose: str) -> Iterable[Finding]:
+    """A product or a case that was valued but whose tables are not all in the folder."""
+    kinds: dict[tuple[str | None, str | None], set[str]] = {}
+    for table in run.tables:
+        kinds.setdefault((table.product, table.case), set()).add(table.kind)
+    run_type = run.settings.get("Run_Type")
+    if run_type not in ("Valuation", "Sensitivities", "IFRS17"):
+        return  # the capital runs write one table for the whole run, not one for each case
+    options = (run.record.get("scope") or {}).get("outputs") or {}
+    always = {"aggregate"} | ({"seriatim"} if options.get("aggregate_only") is False else set())
+    if options.get("per_policy_month"):
+        always.add("policy months")
+    if run_type == "IFRS17":
+        always |= {"IFRS 17 groups", "IFRS 17 policies"}
+    gone = []
+    for code in run.codes:
+        # A case writes what every other case of its product writes.
+        expected = always.union(*(kinds.get((code, case), ()) for case in run.cases))
+        for case in run.cases:
+            absent = expected - kinds.get((code, case), set())
+            if absent:
+                gone.append(f"{code} {case} ({', '.join(sorted(absent))})")
+    rolled = "Roll_Forward" in (run.settings.get("IFRS17") or {})
+    if rolled and not run.named("IFRS 17 roll-forward"):
+        gone.append("IFRS 17 roll-forward")
+    if len(run.cases) > 1 and not run.named("case impact"):
+        gone.append("the changes by case")
+    if gone:
+        yield Finding(
+            "output missing",
+            BLOCKER,
+            f"{whose}The run valued this, but its folder does not hold the tables: "
+            f"{'; '.join(gone)}.",
+            "Restore the output folder, or value again.",
+            "results",
+        )
+
+
+def output_findings(run: FinishedRun, side: str = "") -> list[Finding]:
+    """Whether the output folder still holds what the run wrote. `side` names one run of a pair."""
+    kept, found = run.outputs_kept, []
+    whose = f"{side}: " if side else ""
+    for state, severity, text, remedy in (
+        (
+            "changed",
+            BLOCKER,
+            "changed after the run wrote them",
+            "Restore the files of the run, or value again. Do not use the figures shown here.",
+        ),
+        (
+            "missing",
+            BLOCKER,
+            "written by the run and no longer in its folder",
+            "Restore the output folder, or value again.",
+        ),
+        (
+            "added",
+            REVIEW,
+            "in the folder of the run but not written by it, so they are left out",
+            "Confirm that they do not belong to this run.",
+        ),
+    ):
+        names = kept.get(state, ())
+        if names:
+            shown = ", ".join(names[:10]) + (f" and {len(names) - 10} more" if names[10:] else "")
+            message = f"{whose}{len(names)} file(s) {text}: {shown}."
+            found.append(Finding(f"output {state}", severity, message, remedy, "results"))
+    return found if kept.get("missing") else [*found, *_missing_tables(run, whose)]
+
+
 def run_findings(run: FinishedRun, figures: Sequence[Figure]) -> list[Finding]:
     """What the run itself shows, on this computer and at this moment."""
-    found = list(_still_in_force(run))
+    found = [*output_findings(run), *_still_in_force(run)]
     for state, severity, text in (
         ("changed", REVIEW, "changed since the run read it"),
         ("missing", INFO, "no longer where the run read it"),
@@ -154,9 +224,21 @@ def run_findings(run: FinishedRun, figures: Sequence[Figure]) -> list[Finding]:
     if log.is_file():
         lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
         notes = [line for line in dict.fromkeys(lines) if not line.startswith(_STANDARD_LOG)]
-        found.extend(
-            Finding("run note", INFO, note, "", "run log") for note in notes[:20] if note.strip()
-        )
+        notes = [note for note in notes if note.strip()]
+        # A note is free text of the run: it is shown only when it surely names no policy.
+        shown = [n for n in notes if run.identifiers_known and not names_policy(n, run.identifiers)]
+        found.extend(Finding("run note", INFO, note, "", "run log") for note in shown[:20])
+        if len(shown) < len(notes):
+            why = "they name a policy" if run.identifiers_known else "they could name a policy"
+            found.append(
+                Finding(
+                    "run note",
+                    INFO,
+                    f"{len(notes) - len(shown)} note(s) of the run are left out because {why}.",
+                    "Read main.log in the folder of the run.",
+                    "run log",
+                )
+            )
     for code in run.codes:
         if any(PATH in t.columns for t in run.named("aggregate") if t.product == code) and (
             run.paths(code) is None
@@ -176,19 +258,23 @@ def run_findings(run: FinishedRun, figures: Sequence[Figure]) -> list[Finding]:
 def pair_findings(
     checks: Iterable[PairCheck], differences: Iterable[Difference], *, currency: bool
 ) -> list[Finding]:
-    """The aspects on which the two runs differ."""
+    """The aspects on which the two runs differ. `currency` says that both are known to be in one
+    currency even if a run does not record it."""
+    known = "Currency" if currency else None
     found = []
     for check in checks:
-        if not check.effect or (check.aspect == "Currency" and currency):
+        if not check.effect or (check.status == "unknown" and check.aspect == known):
             continue
         sides = f" A: {check.a}. B: {check.b}." if check.a or check.b else ""
         found.append(
             Finding(
                 f"pair: {check.aspect.lower()}",
-                REVIEW if check.effect == "review" else INFO,
+                {"block": BLOCKER, "review": REVIEW}.get(check.effect, INFO),
                 f"{check.aspect} {check.status}.{sides} {check.detail}".strip(),
                 "Confirm it from the source of each run."
                 if check.status == "unknown"
+                else "Value both runs on one basis before comparing them."
+                if check.effect == "block"
                 else "Accept the difference as part of the movement, or value again on one basis.",
                 check.aspect,
             )

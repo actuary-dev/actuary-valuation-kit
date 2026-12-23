@@ -236,7 +236,11 @@ def verified_claims(
 
 
 def may_approve(approver_role: str, required: Requirement) -> bool:
-    return ROLE_RANK.get(approver_role, -1) >= ROLE_RANK[required] and approver_role != "viewer"
+    if approver_role == "viewer":
+        return False
+    # A job that needs no approval can still be decided on, by whoever may ask for it.
+    least = ROLE_RANK["requester" if required == "none" else required]
+    return ROLE_RANK.get(approver_role, -1) >= least
 
 
 def expiry(settings: Settings, now: datetime | None = None) -> datetime:

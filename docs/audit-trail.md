@@ -16,6 +16,10 @@ Before projection, `run_record.json` records the checked
 - `build` records the build ID, engine version, source SHA-256, Python version,
   platform and numerical library versions. Only the first three enter the scope
   from this record.
+- `outputs` lists every table of a completed run by its place in the output folder, with its
+  size and SHA-256. A table of more than 1 GiB can have its size only. A
+  [review pack](review-packs.md) and a trace use it to notice a table that was changed,
+  removed or added later.
 - `findings` lists the warnings and notes of the check, and the errors that refused a
   run, as typed fields (see `avk check --json`). Policy numbers and observed values are
   withheld; rows and counts stay. `notes` holds the messages of a completed run.

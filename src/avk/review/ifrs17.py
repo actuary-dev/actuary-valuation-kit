@@ -19,7 +19,8 @@ from avk.review.finished import Table
 
 SECTION = "avk.review-ifrs17/1"
 NOT_PUBLISHED = "not published"
-CONTINUING, NEW, GONE = "continuing", "new", "gone"
+CONTINUING, NEW, GONE, PASSED = "continuing", "new", "gone", "began and ended"
+_CURRENT = ("bel_current", "ra_current", "ri_bel_current", "ri_ra_current")
 BALANCES = ("csm", "loss_component", "ri_csm", "loss_recovery_component")
 MOVES = ("new_business", "interest", "experience", "assumptions", "release")
 STEPS = ("opening", *MOVES, "closing")
@@ -252,13 +253,14 @@ class _Product:
         money: bool = True,
         most: bool = False,
     ) -> Line:
-        """A figure that must equal another, or with `most` must not exceed it."""
+        """A figure that must equal another, or with `most` be between zero and it."""
         held = compared(measure, against, value, exact=False, note="")
         difference, tolerance, result = held.difference, held.tolerance, held.status
         if difference is not None and tolerance is not None:
             tolerance -= 0.0 if money else _ZERO  # a share is not money: no floor near zero
             above = difference if most else abs(difference)
-            result = TIES if above <= tolerance else FAILS
+            below = -(value or 0.0) if most else 0.0
+            result = TIES if max(above, below) <= tolerance else FAILS
         return self._line(
             group, part, measure, value, source, against, against_source, result, difference,
             tolerance,
@@ -353,11 +355,14 @@ class _Product:
         if closing is None or opening is None:
             return
         gone, kept, started = [], [], []
+        passed = self._passed(moved)
         for group in dict.fromkeys(
             row.group for table in (opening, closing, moved) for row in table.rows
         ):
             before, after = opening.by_group.get(group), closing.by_group.get(group)
             state = CONTINUING if before and after else GONE if before else NEW
+            if group in passed:
+                state = PASSED
             self._line(
                 group,
                 "groups",
@@ -404,11 +409,27 @@ class _Product:
                 "Correct the opening balances, or the group of the contracts.",
             )
 
+    def _passed(self, moved: _Published) -> set[tuple[str, str, str]]:
+        """Groups that began and ended within the period: recognised, and in no balance."""
+        assert self.opening is not None and self.closing is not None
+        dates = {*self.opening.by_group, *self.closing.by_group}
+        recognised = set() if self.prior is None else set(self.prior.by_group) - dates
+        ends = [f"{balance}_{step}" for balance in BALANCES for step in ("opening", "closing")]
+        ends += [*_CURRENT, "future_coverage_units", "future_outflows"]  # nothing is left to serve
+        return {
+            group
+            for group in recognised & set(moved.by_group)
+            if all(abs(moved.by_group[group][name] or 0.0) <= _ZERO for name in ends)
+        }
+
     def _unmatched(self, moved: _Published, opening: _Published, closing: _Published) -> None:
         measured = {*opening.by_group, *closing.by_group}
         for groups, text in (
             (measured - set(moved.by_group), f"measured but not in {moved.name}"),
-            (set(moved.by_group) - measured, f"in {moved.name} but in no group table"),
+            (
+                set(moved.by_group) - measured - self._passed(moved),
+                f"in {moved.name} but in no group table",
+            ),
         ):
             if groups:
                 self._found(
@@ -445,7 +466,7 @@ class _Product:
                 )
         self._broken(
             "IFRS 17 roll-forward",
-            [line for line in checks if line.portfolio != ALL] or checks,
+            [line for line in checks if line.portfolio != ALL and line.result == FAILS] or checks,
             "Opening and movements do not give the closing balance",
             "Find the movement that is missing or wrong. The pack does not correct it.",
         )
@@ -638,8 +659,8 @@ class _Product:
                 for row in moved.rows
                 if row.group in table.by_group
             ],
-            "The loss-recovery component is more than the share of the loss that reinsurance "
-            "is expected to pay",
+            "The loss-recovery component is negative, or more than the share of the loss that "
+            "reinsurance is expected to pay",
             "Check the recoveries and the loss component of the group (IFRS 17 B119F).",
         )
 

@@ -643,7 +643,8 @@ def _verify_table(
         pl.exceptions.PolarsError,
         AvkError,
     ) as exc:
-        problems.append(f"Cannot verify the import record or its files ({type(exc).__name__}).")
+        reason = str(exc) if isinstance(exc, InputError) else type(exc).__name__
+        problems.append(f"Cannot verify the import record or its files: {reason}")
     return problems
 
 

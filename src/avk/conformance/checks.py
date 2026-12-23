@@ -23,6 +23,7 @@ from avk.model.executor import OutputRequest
 from avk.modeldiff.model import describe
 from avk.outputs.names import column_name
 from avk.runs.config import RunConfig
+from avk.runs.scope import resolve_scope
 from avk.runtime.errors import ConfigError, InputError
 
 SCHEMA = "avk.conformance/1"
@@ -52,8 +53,12 @@ class Finding:
 
 @dataclass(frozen=True)
 class Conformance:
-    """All findings, with the kernel each product was checked with."""
+    """All findings, with the kernel each product was checked with.
 
+    `scope` identifies the inputs, settings and engine, as `scope_digest` does in a run record.
+    """
+
+    scope: str
     kernels: dict[str, str]
     policies: dict[str, tuple[int, int]]  # checked policy by policy, and in the book
     findings: tuple[Finding, ...]
@@ -75,6 +80,7 @@ class Conformance:
             "schema": SCHEMA,
             "ok": self.ok,
             "compared_with_figures": self.compared,
+            "scope": self.scope,
             "products": [
                 {"product": code, "kernel": kernel, "policies": done, "policies_in_book": book}
                 for code, kernel in self.kernels.items()
@@ -118,6 +124,7 @@ def check_product(
         raise ConfigError(f"{PURPOSE} needs at least one policy")
     given = load_figures(figures) if isinstance(figures, str | Path) else tuple(figures or ())
     products = every_case(config, root=root, purpose=PURPOSE)
+    scope = resolve_scope(config, root=root).digest
     base = {code: sides[0] for code, sides in products.items()}
     wanted = _assign(given, [side for sides in products.values() for side in sides])
     findings: list[Finding] = []
@@ -131,6 +138,7 @@ def check_product(
             told = "No independent figures were given for this product."
             findings.append(Finding(code, sides[0].case, FIGURES, NOT_CHECKED, told))
     return Conformance(
+        scope,
         {code: side.kernel.identity for code, side in base.items()},
         {code: (min(policies, side.policies), side.policies) for code, side in base.items()},
         tuple(findings),
@@ -168,7 +176,10 @@ def _behaviour(side: ProductCase) -> Iterator[Finding]:
     undefined = dict.fromkeys(columns, 0)
     example: dict[str, tuple[int, str]] = {}
     changed: dict[str, dict[str, None]] = {BATCHES: {}, ORDER: {}}
-    sums = np.zeros((len(totals), side.months))
+    # Added up as a run does, because the order of the additions decides what overflows.
+    sums = np.zeros((1, len(totals), side.months))
+    for start, stop in side.ranges():
+        side.project(start, stop, OutputRequest(aggregate=totals), aggregate=sums)
     size = max(1, GRID_BYTES // (len(columns) * side.months * 8))
     for start in range(0, side.policies, size):
         part = _with_rows(side, slice(start, start + size))
@@ -176,8 +187,6 @@ def _behaviour(side: ProductCase) -> Iterator[Finding]:
         found = part.project(0, part.policies, request)
         assert found.grids is not None
         values = found.grids[0]
-        with np.errstate(over="ignore", invalid="ignore"):
-            sums += found.aggregate[0]
         for label, grid in zip(found.grid_columns, values, strict=True):
             wrong = ~np.isfinite(grid)
             rows = np.flatnonzero(wrong.any(axis=1))
@@ -204,7 +213,7 @@ def _behaviour(side: ProductCase) -> Iterator[Finding]:
     # Defined values can still add up to more than a number holds.
     over = [
         f"{names[label]} at step {int(np.argmax(~np.isfinite(row)))}"
-        for label, row in zip(totals, sums, strict=True)
+        for label, row in zip(totals, sums[0], strict=True)
         if not undefined[label] and not np.isfinite(row).all()
     ]
     problems = []

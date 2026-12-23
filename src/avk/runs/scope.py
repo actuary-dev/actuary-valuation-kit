@@ -4,8 +4,9 @@ import hashlib
 import inspect
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from itertools import chain
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
@@ -18,6 +19,7 @@ from avk.inputs.registry import BUILTIN_FORMATS
 from avk.runs import build
 from avk.runs.check import CheckReport, check, run_factory
 from avk.runs.config import RunConfig, load_run_config
+from avk.runs.ifrs17_rollforward_settings import OPENING, PRIOR
 from avk.runs.operator.assumptions import data_tables
 from avk.runs.run_file import path_sites, set_site
 from avk.runtime.errors import ConfigError
@@ -88,7 +90,7 @@ def scope_differences(a: Mapping[str, Any], b: Mapping[str, Any]) -> tuple[str, 
     return tuple(changes)
 
 
-def _currency(report: CheckReport) -> str | None:
+def book_currency(report: CheckReport) -> str | None:
     """Reconcile declarations with the single currency of the prepared policies."""
     cfg = report.config
     declared = cfg.currency
@@ -119,6 +121,57 @@ def _currency(report: CheckReport) -> str | None:
     return actual
 
 
+def require_one_currency(report: CheckReport) -> None:
+    """Refuse a run that would add or subtract amounts in two currencies.
+
+    The products and cases of a valuation stand side by side, so each can have its own. Capital
+    over several products, a revaluation under stress and an IFRS 17 roll-forward combine them.
+    """
+    if report.config.run_type not in ("IFRS17", "StressCapital", "TechnicalProvisions"):
+        return
+
+    def same(what: str, books: Iterable[tuple[str, CheckReport]]) -> None:
+        # Case names are the user's own, so two books can share one: keep a list, not a mapping.
+        known = [(name, held) for name, book in books if (held := book_currency(book))]
+        if len({held for _, held in known}) > 1:
+            listed = ", ".join(dict.fromkeys(f"{name} is in {held}" for name, held in known))
+            raise ConfigError(
+                f"{what} combines amounts, but {listed}. AVK does not convert currencies: use "
+                "policy data in one currency, or separate runs."
+            )
+
+    def stressed(book: CheckReport, code: str) -> list[tuple[str, CheckReport]]:
+        """A book and those that the stresses of its IFRS 17 risk adjustment value."""
+        capital = book._ifrs_capital
+        cases = {} if capital is None else capital.case_reports
+        return [(code, book), *((f"{code} in stress {name}", c) for name, c in cases.items())]
+
+    base = _products(report)
+    for state in (report, *report.case_reports.values()):
+        books = {code: stressed(child, code) for code, child in _products(state).items()}
+        pooled = [child._ifrs_capital for child in _products(state).values()]
+        if any(
+            item is not None
+            and item.capital_settings is not None
+            and item.capital_settings.aggregation == "portfolio"
+            for item in pooled
+        ):
+            same("The IFRS 17 risk adjustment over the products", chain(*books.values()))
+        for code, held in books.items():
+            same(f"{code}: the IFRS 17 risk adjustment", held)
+    states = [("the base", base)]
+    if report.stresses:
+        states += [(f"stress {name}", _products(c)) for name, c in report.case_reports.items()]
+        if report.capital_settings is not None:
+            every = [(f"{code} in {name}", held[code]) for name, held in states for code in held]
+            same(f"{report.config.run_type} over the products", every)
+    elif report.rollforward_balances is not None:
+        states += [(name, _products(report.case_reports[name])) for name in (OPENING, PRIOR)]
+    for code in base:
+        what = "stress capital" if report.stresses else "the roll-forward"
+        same(f"{code}: {what}", [(name, held[code]) for name, held in states])
+
+
 def _products(report: CheckReport) -> dict[str, CheckReport]:
     return report.products or {report.config.products_to_run[0]: report}
 
@@ -147,7 +200,7 @@ def _case_inputs(
             result[name] = {
                 "inputs": tables,
                 "policies": _heights(products),
-                "currencies": {code: _currency(child) for code, child in products.items()},
+                "currencies": {code: book_currency(child) for code, child in products.items()},
             }
     return result
 
@@ -266,7 +319,7 @@ def _scope(
 ) -> RunScope:
     """Use only the files already fingerprinted by the configured check."""
     products = _products(report)
-    currencies = {code: _currency(child) for code, child in products.items()}
+    currencies = {code: book_currency(child) for code, child in products.items()}
     folder = cfg._path.parent if cfg._path else root
     files = {Path(path): entry["sha256"] for path, entry in recorded.items()}
     locations = {cfg._path}

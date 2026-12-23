@@ -5,6 +5,7 @@ value, an undefined value and zero are three different things; only summable kin
 """
 
 import math
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cache
@@ -12,7 +13,7 @@ from typing import Any
 
 import polars as pl
 
-from avk.outputs.labels import MONEY, column_label
+from avk.outputs.labels import MONEY, column_label, in_currency
 from avk.review.finished import PATH, POLICY, STEP, FinishedRun, Table
 from avk.runs.operator.dictionary import TABLE_SERIATIM, output_dictionary
 from avk.runs.operator.kinds import KEY, summable
@@ -88,7 +89,8 @@ class Difference:
     b: float | None
     change: float | None
     relative: float | None
-    status: str  # ok, new, gone, undefined, zero reference, different meaning
+    # ok, new, gone, undefined, zero reference, different meaning, different currency
+    status: str
 
 
 @dataclass(frozen=True)
@@ -141,6 +143,16 @@ def proposed_definitions(figures: Iterable[Figure]) -> int:
     )
 
 
+def _plain(units: str) -> str:
+    """The units without a recorded currency: EUR per policy is $ per policy."""
+    return re.sub(r"^[A-Z]{3}\b", lambda _: MONEY, units)
+
+
+def other_currency(a: str, b: str) -> bool:
+    """Whether two amounts have the same meaning but are recorded in different currencies."""
+    return a != b and _plain(a) == _plain(b) and a != _plain(a) and b != _plain(b)
+
+
 def _number(value: Any) -> float | None:
     try:
         number = float(value)
@@ -180,11 +192,15 @@ def _aggregate(run: FinishedRun, table: Table) -> list[Figure]:
     rows = table.scan().filter(pl.col(STEP) == step).collect()
     columns = [name for name in table.columns if name not in (STEP, PATH)]
     headline = [name for name in (*info.headline_metrics, *CAPITAL) if name in columns]
-    several = PATH in table.columns and rows.height != 1
-    weights, problem = _weights(run, info.code, rows) if several else ([1.0], "")
+    recorded = (run.paths(info.code) or {}).get("ids") or ()
+    several = PATH in table.columns and (rows.height != 1 or len(recorded) > 1)
+    weights, problem = [1.0], ""
+    if several or (PATH in table.columns and recorded):
+        weights, problem = _weights(run, info.code, rows)
     if rows.height == 0:
         problem = f"The table has no row for step {step}."
     figures = []
+    currency = run.currency(info.code, table.case or "Base")
     for name in (*headline, *(c for c in columns if c not in headline)):
         row = meanings.get((info.code, name), {})
         kind = str(row.get("Kind") or "")
@@ -211,7 +227,7 @@ def _aggregate(run: FinishedRun, table: Table) -> list[Figure]:
                 statistic=f"mean of {rows.height} weighted paths" if several else "one path",
                 step=step,
                 kind=kind or "not defined",
-                units=str(row.get("Units") or "not recorded"),
+                units=in_currency(str(row.get("Units") or "not recorded"), currency),
                 sign=str(row.get("Sign") or "not recorded"),
                 combine=str(row.get("Aggregation") or "do not add: no definition is recorded"),
                 definition=str(row.get("Description") or "No definition is recorded."),
@@ -249,7 +265,7 @@ def _group_totals(table: Table, run: FinishedRun) -> list[Figure]:
                     statistic="sum of the groups",
                     step=None,
                     kind="IFRS 17 group total",
-                    units=MONEY,
+                    units=in_currency(MONEY, run.currency(product, table.case or "Base")),
                     sign=sign,
                     combine="sum over groups and products",
                     definition=f"{definition}, summed over the IFRS 17 groups.",
@@ -292,8 +308,15 @@ def differences(a: Sequence[Figure], b: Sequence[Figure]) -> list[Difference]:
             status = "gone"
         elif before is None or after is None:
             status = "undefined"
-        elif (old.units, old.kind, old.step, old.sign) != (new.units, new.kind, new.step, new.sign):
+        elif (_plain(old.units), old.kind, old.step, old.sign) != (
+            _plain(new.units),
+            new.kind,
+            new.step,
+            new.sign,
+        ):
             status = "different meaning"
+        elif other_currency(old.units, new.units):
+            status = "different currency"
         else:
             change = after - before
             status = "ok"
@@ -351,6 +374,12 @@ def movements(a: FinishedRun, b: FinishedRun) -> tuple[list[PolicyCounts], list[
         )
         steps = b.products[table.product].seriatim_steps
         for name in names:
+            meant = str(meanings[(table.product, name)]["Units"])
+            before_units, units = (
+                in_currency(meant, run.currency(table.product, table.case)) for run in (a, b)
+            )
+            if other_currency(before_units, units):
+                continue
             if any(not part[name].is_finite().fill_null(False).all() for part in (left, right)):
                 continue
             rows.append(
@@ -359,7 +388,7 @@ def movements(a: FinishedRun, b: FinishedRun) -> tuple[list[PolicyCounts], list[
                     case=table.case,
                     measure=name,
                     step=int(steps.get(name, 0)),
-                    units=str(meanings[(table.product, name)]["Units"]),
+                    units=units,
                     a=math.fsum(left[name]),
                     left=math.fsum(left[name].filter(~kept)),
                     entered=math.fsum(right[name].filter(~stayed)),
