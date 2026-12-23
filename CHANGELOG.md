@@ -34,6 +34,11 @@
   up by their exact name needs the capitals.** `avk.api.with_column_names` gives a
   table read from any result file the current names.
 
+- Studio and the Agent Console show amounts in the currency the run records, and in `$` when
+  it records none. Where products, or two compared runs, have different currencies, each is
+  named. A job trace states what the policies leave over and how many have no value, a missing
+  change shows no percentage, and closing a tab warns while two sets of edits await a choice.
+
 - Studio, the Agent Console, the review pack, the replica workbook and the command
   line show plain names, such as Net reserve per policy (reserving). The variable
   behind a name appears on hover, or beside it in print. `avk.api.column_label`
