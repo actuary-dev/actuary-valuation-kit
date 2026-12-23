@@ -72,7 +72,7 @@ The same formula, but it reads something that changed
 - **Components**: the classes the product is composed of.
 - **Inputs**: assumption tables with their axes and rules, product and run parameters, scenario variables,
   policy schedules, policy tables and the policy fields that formulas read.
-- **Outputs, run modes and shocks**. A product that declares no run modes is shown as `not declared`.
+- **Outputs, run modes and shocks**, with the totals and the sign of each book ratio. A product that declares no run modes is shown as `not declared`.
 
 The report starts with both models: the class, the package with its version, and a digest. The digest
 covers the formulas, inputs and outputs. If it is the same later, these are the same too.
@@ -83,4 +83,6 @@ covers the formulas, inputs and outputs. If it is the same later, these are the 
   on the same book for that.
 - It does not compare Python code outside the formulas: the rules that check policies, and the preparation of
   policy fields. Read those yourself.
+- It can list a formula as replaced although its value stays the same. This happens when a formula reads one
+  basis by name and the column it reads had the same definition on every basis in one of the two models.
 - It does not sign code, approve a model or roll one back.

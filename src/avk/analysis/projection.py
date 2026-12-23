@@ -7,7 +7,7 @@ request. Ranges start on a logical block (1,024 policies), so totals continued f
 range equal the run's own bit for bit.
 """
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -104,20 +104,40 @@ def product_cases(
 ) -> dict[str, tuple[ProductCase, ...]]:
     """Each product of a single-path Valuation run file: the base and, when `case` names one,
     that case, sharing one kernel. `purpose` leads the error messages."""
+    report = _checked(config, root, purpose)
+    names = [item.name for item in report.cases]
+    if case is not None and case not in names:
+        raise ConfigError(f"{purpose}: no case {case!r} in the run file; it has {names}")
+    return _sides(report, [] if case is None else [case], purpose)
+
+
+def every_case(
+    config: str | Path | RunConfig, *, root: str | Path | None = None, purpose: str
+) -> dict[str, tuple[ProductCase, ...]]:
+    """As `product_cases`, with every case of the run file after the base."""
+    report = _checked(config, root, purpose)
+    return _sides(report, [item.name for item in report.cases], purpose)
+
+
+def _checked(config: str | Path | RunConfig, root: str | Path | None, purpose: str) -> CheckReport:
     report = check(config, root=root)
     if report.config.run_type not in ("Valuation", "Sensitivities"):
         raise ConfigError(f"{purpose} needs a Valuation or Sensitivities run file")
+    return report
+
+
+def _sides(
+    report: CheckReport, names: Sequence[str], purpose: str
+) -> dict[str, tuple[ProductCase, ...]]:
     named = {item.name: item for item in report.cases}
-    if case is not None and case not in named:
-        raise ConfigError(f"{purpose}: no case {case!r} in the run file; it has {list(named)}")
-    result: dict[str, tuple[ProductCase, ...]] = {}
+    result = {}
     for code, base in base_product_cases(report, purpose=purpose).items():
-        sides: tuple[ProductCase, ...] = (base,)
-        if case is not None:
-            changed = report.case_reports[case]
+        sides = [base]
+        for name in names:
+            changed = report.case_reports[name]
             inputs = changed.products[code] if changed.products else changed
-            sides = (base, project_case(base, named[case], inputs=inputs))
-        result[code] = sides
+            sides.append(project_case(base, named[name], inputs=inputs))
+        result[code] = tuple(sides)
     return result
 
 

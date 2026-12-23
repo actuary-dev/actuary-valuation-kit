@@ -78,11 +78,13 @@ def _package(cls: type) -> tuple[str, str]:
 
 
 def _on(node: Node, basis: str) -> Node:
-    """The formula as read on one basis: a column of the same basis needs no basis name."""
+    """The formula as read on one basis: a column of the same basis needs no basis name. A
+    column called `t` is written `t(t)`: the text would else read as the month."""
 
     def change(item: Node) -> Node:
-        if isinstance(item, Col) and item.basis == basis:
-            return Col(item.name, None, item.offset, item.default)
+        if isinstance(item, Col) and item.basis in (None, basis):
+            name = "t(t)" if item.name == "t" and item.offset == 0 else item.name
+            return Col(name, None, item.offset, item.default)
         return item
 
     return transform(node, change)
@@ -157,8 +159,13 @@ def _outputs(factory: ProductFactory) -> dict[str, str]:
     found = {}
     for run_type in _RUN_TYPES:
         schema = factory.output_schema(run_type)
+        ratios = factory.aggregate_ratios(schema)
         for name, column, basis in schema.entries:
-            found[f"{run_type}: {name}"] = column if basis is None else f"{column} on {basis}"
+            told = column if basis is None else f"{column} on {basis}"
+            if name in ratios:
+                numerator, denominator, on, sign = ratios[name]
+                told += f"; for the book {sign:+g} x {numerator} / {denominator} on {on}"
+            found[f"{run_type}: {name}"] = told
         for name, column, basis, step in schema.seriatim:
             found[f"{run_type}, by policy: {name}"] = (
                 f"{column}{'' if basis is None else f' on {basis}'} at step {step}"

@@ -26,6 +26,15 @@ class Figure:
     value: float
     tolerance: float  # absolute, stated by the person who made the figure
 
+    def __post_init__(self) -> None:
+        for name, value in (("Value", self.value), ("Tolerance", self.tolerance)):
+            if not math.isfinite(value):
+                raise InputError(f"Figures, row {self.row}: {name} {value!r} is not a number")
+        if self.tolerance < 0:
+            raise InputError(f"Figures, row {self.row}: Tolerance is below 0")
+        if self.step < 0:
+            raise InputError(f"Figures, row {self.row}: Step {self.step} is below 0")
+
     @property
     def place(self) -> str:
         whose = "the book" if self.policy is None else f"policy {self.policy}"

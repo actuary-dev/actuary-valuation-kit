@@ -192,6 +192,45 @@ def test_outputs_policy_tables_modes_and_shocks_are_compared():
     assert modes["Valuation"].after.startswith("bases ")
 
 
+def test_a_column_called_t_is_not_the_month():
+    class Month(Term):
+        def t(self, t):
+            return 9.0
+
+        @override
+        def commissions(self, t):
+            return self.premiums(t) * t
+
+    class Column(Month):
+        @override
+        def commissions(self, t):
+            return self.premiums(t) * self.t(t)
+
+    found = compare_models(factory(Month), factory(Column))
+    assert {item.column for item in found.formulas} == {"commissions"}
+    assert found.formulas[0].before.formula == "premiums * t"
+    assert found.formulas[0].after.formula == "premiums * t(t)"
+    assert found.affected
+    assert found.template.definition_sha256 != found.extension.definition_sha256
+
+
+def test_the_totals_and_sign_of_a_book_ratio_are_part_of_the_output():
+    class Reversed(TermFactory):
+        def aggregate_ratios(self, schema):
+            ratios = super().aggregate_ratios(schema)
+            return {name: (a, b, basis, -sign) for name, (a, b, basis, sign) in ratios.items()}
+
+    found = compare_models("TERM", Reversed())
+    changes = {item.name: item for item in found.items}
+    change = changes["Valuation: cashflows_net_reserve_pp_reserving"]
+    assert change.before == (
+        "net_reserve_pp on reserving; for the book "
+        "+1 x net_reserve_amount / eligible_reserve_lives on reserving"
+    )
+    assert "for the book -1 x" in change.after
+    assert found.template.definition_sha256 != found.extension.definition_sha256
+
+
 def test_the_order_in_which_formulas_are_written_does_not_matter():
     first, second = (compare_models("TERM", factory(kind)) for kind in (FirstSecond, SecondFirst))
     assert [dataclasses.replace(i.after, owner="") for i in first.formulas] == [
