@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Independent reference cases for the selectable options of the endowment, both
+  annuities, universal life and credit life. A check fails when a new option has
+  none. See `docs/reference-cases.md`.
+
 - Every product states the last month in which a policy can still have a life in
   force or a cashflow. A research run that stops earlier warns with the years
   needed, and a governed job refuses it. Universal life, both annuities and
