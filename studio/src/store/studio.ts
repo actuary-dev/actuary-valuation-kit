@@ -54,6 +54,8 @@ interface StudioState {
   openRun: string | null;
   compare: [string | null, string | null];
   auditRun: string | null;
+  /** The table of the open run to show first, as when a figure is followed to its source. */
+  openTable: string | null;
   setWorkspace: (workspace: string | null, runFile?: string | null) => void;
   setRunFile: (runFile: string | null) => void;
   setTheme: (theme: Theme) => void;
@@ -63,6 +65,7 @@ interface StudioState {
   setOpenRun: (id: string | null) => void;
   setCompare: (pair: [string | null, string | null]) => void;
   setAuditRun: (id: string | null) => void;
+  setOpenTable: (table: string | null) => void;
   mark: (key: string, saved: Saved, draft?: Draft) => void;
   /** Forget every draft and what was being worked on, as when the session ends. */
   forget: () => void;
@@ -97,6 +100,7 @@ export const useStudio = create<StudioState>()(
       openRun: null,
       compare: [null, null],
       auditRun: null,
+      openTable: null,
       setWorkspace: (workspace, runFile = null) => set({ workspace, runFile }),
       setRunFile: (runFile) => set({ runFile }),
       setTheme: (theme) => {
@@ -128,6 +132,7 @@ export const useStudio = create<StudioState>()(
       setOpenRun: (openRun) => set({ openRun }),
       setCompare: (compare) => set({ compare }),
       setAuditRun: (auditRun) => set({ auditRun }),
+      setOpenTable: (openTable) => set({ openTable }),
     }),
     {
       // What is open survives a reload of this tab. It holds names of books and runs, so it

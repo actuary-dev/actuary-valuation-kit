@@ -6,7 +6,7 @@ import {
 import { currentScreen, isScreen, navigate, type ScreenId } from "@/shell/router";
 import { useStudio } from "./studio";
 
-export type Decision = "open" | "sending" | "approved" | "declined" | "replaced";
+export type Decision = "open" | "sending" | "approved" | "declined" | "replaced" | "settled";
 
 /** One thing in a conversation, in the order it arrived. */
 export type Item =
@@ -70,14 +70,15 @@ export function heard({ items, suggestions }: Talk, { event, data }: AssistantEv
   }
 }
 
-/** A stored conversation as it stood. Proposals of an earlier visit are not acted on again. */
+/** A stored conversation as it stood. A proposal that something followed was decided then. */
 export function replay(messages: ThreadMessage[]): Talk {
   let talk: Talk = { items: [], suggestions: [] };
   for (const message of messages) {
     if ("role" in message && message.role === "user") talk = { items: [...talk.items, { is: "asked", text: message.text }], suggestions: [] };
     else for (const event of "role" in message ? message.events : [message]) talk = heard(talk, event);
   }
-  return talk;
+  const items = talk.items.map((i, n): Item => (i.is === "proposal" && i.decision === "open" && talk.items.slice(n + 1).some((later) => later.is !== "text") ? { ...i, decision: "settled" } : i));
+  return { ...talk, items };
 }
 
 /** Go to a screen, with the runs it should show. */
@@ -178,6 +179,7 @@ export const useAssistant = create<AssistantState>()((set, get) => {
       if (get().state === "asking") return;
       const mark = (to: Decision) => set((s) => ({ items: s.items.map((i): Item => (i.is === "proposal" && i.proposal.id === id ? { ...i, decision: to } : i)) }));
       mark("sending");
+      set((s) => ({ focus: s.focus + 1 })); // the pressed button goes away
       let refused = false;
       let answered = false;
       await listen(async (on, signal) => {

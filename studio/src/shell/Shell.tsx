@@ -194,9 +194,9 @@ export function TopBar() {
       <button className="-ml-1 grid size-10 place-items-center rounded-md text-text-2 hover:bg-surface-2 md:hidden" onClick={() => setMenu(true)} aria-label="Open the list of screens">
         <Menu size={20} />
       </button>
-      <div className="order-last flex w-full min-w-0 items-center gap-2 md:order-none md:w-auto">
+      <div className="order-last flex w-full min-w-0 items-center gap-2 md:order-none md:w-auto md:max-w-[29rem] md:flex-1">
         <Select
-          className="min-w-0 flex-1 md:w-44 md:flex-none xl:w-52"
+          className="min-w-0 flex-1"
           label="Book"
           value={workspace ?? ""}
           onChange={(value) => setWorkspace(value || null)}
@@ -204,7 +204,7 @@ export function TopBar() {
         />
         <span className="text-text-3" aria-hidden="true">/</span>
         <Select
-          className="min-w-0 flex-1 md:w-48 md:flex-none xl:w-60"
+          className="min-w-0 flex-1"
           value={runFile ?? ""}
           disabled={!workspace}
           onChange={(value) => setRunFile(value || null)}
@@ -230,17 +230,16 @@ export function TopBar() {
         <Button icon={<Play size={15} />} disabled={!ready} onClick={review} title="Check the run and its inputs without projecting, then approve and start it">
           Check and run
         </Button>
-        <Button
+        {!assistant.open && <Button
           variant="primary"
           icon={<MessageSquareText size={15} aria-hidden="true" />}
-          aria-expanded={assistant.open}
           aria-keyshortcuts="Control+K"
           title="Ask in your own words (Ctrl+K)"
-          onClick={() => (assistant.open ? assistant.hide() : assistant.show())}
+          onClick={() => assistant.show()}
         >
           Ask
           <kbd className="hidden rounded border border-on-accent/35 px-1 font-sans text-[11px] leading-4 opacity-85 lg:inline">Ctrl K</kbd>
-        </Button>
+        </Button>}
         <button className="rounded-md p-2 text-text-2 hover:bg-surface-2" onClick={() => setTheme(theme === "light" ? "dark" : "light")} aria-label={`Use the ${theme === "light" ? "dark" : "light"} theme`} title={`Use the ${theme === "light" ? "dark" : "light"} theme`}>
           {theme === "light" ? <Moon size={17} /> : <Sun size={17} />}
         </button>
