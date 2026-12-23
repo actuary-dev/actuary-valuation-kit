@@ -161,8 +161,8 @@ class RiderRates(CaseShocks):
         ) * (1 + self.mad_morbidity)
 
     def morbidity_monthly(self, t):
-        """Monthly morbidity; the event component masks the valuation instant."""
-        return 1 - (1 - self.morbidity_rate(t)) ** (1 / 12)
+        """Monthly morbidity, none before inception; the event masks the valuation instant."""
+        return (1 - (1 - self.morbidity_rate(t)) ** (1 / 12)) * (self.policy_month(t) > 0)
 
     def reins_rate(self, t):
         """Reinsurance morbidity, masked before inception, without a margin."""

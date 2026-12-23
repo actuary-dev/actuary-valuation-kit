@@ -94,6 +94,7 @@ The three riders follow the same rules, with these additions:
 - Mortality is multiplied by `Qx Mortality Proportion`; a negative proportion is rejected.
 - Morbidity: `clip((rate + add) x mult, 0, 1) x (1 + MAD)` must lie in [0, 1].
 - Lapses start in policy month 2.
+- Incidence starts in policy month 1, with the premiums; there is no claim before issue.
 - A rate above 1 has no monthly equivalent, and the undefined value spreads to every reserve
   of the policy, even from a month in which nobody is alive. The morbidity rate is therefore
   checked at the attained age of every projected month, including the valuation instant,
@@ -167,8 +168,6 @@ These need a decision by the model owner. The current behaviour stays until then
 - A run holds one legal entity by convention only; nothing checks it.
 - The rules for probabilities cover Term and the riders. For savings, credit life and
   universal life, a margin that takes a lapse rate above 1 is not refused yet.
-- A rider that starts after the valuation date has incidence, and pays its benefit, in the
-  projected months before its start. Premiums and expenses start with the policy.
 
 ## Tests
 
