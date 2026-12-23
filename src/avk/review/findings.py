@@ -71,7 +71,8 @@ def control_findings(controls: Iterable[ControlTotal]) -> list[Finding]:
             Finding(
                 "control not available",
                 INFO,
-                f"{len(missing)} control total(s) could not be checked: {'; '.join(missing)}.",
+                ("1 control total" if len(missing) == 1 else f"{len(missing)} control totals")
+                + f" could not be checked: {'; '.join(missing)}.",
                 "Check them against the original files.",
                 "control totals",
             )
@@ -275,7 +276,7 @@ def currency_finding() -> Finding:
     return Finding(
         "currency",
         REVIEW,
-        "The run does not record the currency of its amounts.",
+        "The run does not record the currency of its amounts, so they are shown in $.",
         "State the currency wherever these results are used.",
         "scope",
     )

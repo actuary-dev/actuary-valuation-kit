@@ -118,7 +118,11 @@ class _Named(str):
     variable: str
 
     def __new__(cls, measure: str, after: str = "") -> "_Named":
-        named = super().__new__(cls, measure_label(measure) + after)
+        return cls.of(measure_label(measure) + after, measure)
+
+    @classmethod
+    def of(cls, text: str, measure: str) -> "_Named":
+        named = super().__new__(cls, text)
         named.variable = measure.removeprefix(ROLL_FORWARD).upper()
         return named
 
@@ -520,7 +524,7 @@ def render(
     attention = [f for f in findings if f.severity != INFO]
     notes = [f for f in findings if f.severity == INFO]
     failing = [c for c in controls if c.status == FAILS]
-    stated = currency or "currency not recorded"
+    stated = currency or "$ (the run records no currency)"
     tied = sum(c.status == "ties" for c in controls)
     points = "1 point needs" if len(attention) == 1 else f"{len(attention)} points need"
     summary = (
@@ -552,7 +556,7 @@ def render(
             ("Control", "Expected", "Found", "Difference", "Result"),
             [
                 (
-                    c.name,
+                    _Named.of(c.name, c.variable) if c.variable else c.name,
                     number(c.expected, exact=True),
                     number(c.found, exact=True),
                     "" if c.difference is None else number(c.difference, exact=True),

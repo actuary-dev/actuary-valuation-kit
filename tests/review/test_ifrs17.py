@@ -398,7 +398,7 @@ def test_opening_and_closing_figures_have_their_own_names(finished):
 
 def test_the_policies_at_the_start_are_not_held_against_those_at_the_end(finished, tmp_path):
     pack = write_review_pack(finished, tmp_path / "pack")
-    (count,) = [c for c in pack.controls if c.name == "CREDIT_LIFE Opening: policies written"]
+    (count,) = [c for c in pack.controls if c.name == "Credit life, Opening: policies written"]
     assert (count.expected, count.status) == (None, "not available")
     assert not [finding for finding in pack.findings if finding.severity == "blocker"]
 

@@ -291,6 +291,6 @@ def test_the_command_prints_the_proof_and_the_largest_policies(
     output = ["--output", str(tmp_path / "cli"), "--published", published]
     assert main([*arguments, *output]) == 0
     printed = capsys.readouterr().out
-    assert f"TERM {CASE} {BEL} at step 1" in printed
+    assert f"TERM {CASE} Best estimate liability, {BEL}, at step 1" in printed
     assert "equal bit for bit" in printed and "equals the published figure" in printed
     assert "1,098 other policies" in printed

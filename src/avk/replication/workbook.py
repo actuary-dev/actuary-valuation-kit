@@ -399,7 +399,9 @@ def annual_measures(capture: Capture) -> list[Measure]:
         found.append(Measure(key, "lives", "Policies in force"))
     for layer, names in _LIABILITIES.items():
         if key := find(names, layer):
-            found.append(Measure(key, "liability", f"{basis_label(layer)} liability"))
+            title, words = readable(key[0]), basis_label(layer).lower()
+            title = title if words in title.lower() else f"{title} ({words})"
+            found.append(Measure(key, "liability", title))
     return found
 
 
@@ -753,7 +755,7 @@ class _Writer:
         self.header(
             sheet,
             "Monthly inputs",
-            f"Scenario {self.capture.scenario} ({self.capture.scenario_measure}), the "
+            f"Scenario {self.capture.scenario_title}, the "
             "assumption curves and the run type's monthly parameters, one row per month.",
             tab=TAB_INPUT,
             wide=True,
@@ -1173,7 +1175,7 @@ class _Writer:
             ("Bases", bases),
             (
                 "Scenario",
-                f"{capture.scenario} ({capture.scenario_measure}), "
+                f"{capture.scenario_title}, "
                 f"{capture.scenario_index + 1} of {capture.scenario_count}",
             ),
             ("Case", capture.case or "Base"),
@@ -1318,7 +1320,7 @@ class _Writer:
                 j,
                 f"internal:{quote(self.plan.proj[group])}!{col_name(c)}{HEAD}",
                 styles.code_right,
-                measure.key[0],
+                measure.key[0].upper(),
             )
         for year in range(self.years + 1):
             row = ANNUAL_HEAD + year

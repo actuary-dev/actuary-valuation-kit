@@ -81,6 +81,12 @@ class Capture:
     def months(self) -> int:
         return self.inputs.months
 
+    @property
+    def scenario_title(self) -> str:
+        """The scenario and its measure, once where both have the same name."""
+        same = self.scenario == self.scenario_measure
+        return self.scenario if same else f"{self.scenario} ({self.scenario_measure})"
+
     def label_of(self, key: Key) -> str:
         return self.kernel.columns[self.kernel.layout.keys.index(key)]
 

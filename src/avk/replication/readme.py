@@ -250,7 +250,7 @@ def readme_lines(capture: "Capture", plan: "Plan", command: str | None) -> list[
         (
             "pair",
             "Scenario",
-            f"{capture.scenario} ({capture.scenario_measure}), path "
+            f"{capture.scenario_title}, path "
             f"{capture.scenario_index + 1} of {capture.scenario_count}"
             + (f", seed {capture.scenario_seed}" if capture.scenario_seed is not None else ""),
         ),
