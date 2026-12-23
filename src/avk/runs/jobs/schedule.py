@@ -401,15 +401,20 @@ def _publish(job: Job, records: Path, binding: Binding, status: PeriodStatus) ->
     assert status.version
     version = records.parent.parent / status.version
     index = _pinned(version, binding.snapshot_sha256)
-    expected = {name: item.sha256 for name, item in index.inputs.items()}
-    expected["run_file"] = index.run_sha256
+    # File keys in the manifest are relative to the frozen run, not the template.
+    expected = {
+        (f"file:{item.file}" if item.role == "file" else name): (item.role, item.sha256)
+        for name, item in index.inputs.items()
+    }
+    expected["run_file"] = ("run_file", index.run_sha256)
     payload = (result.folder / "manifest.json").read_bytes()
     manifest = result.manifest
     if (
         Manifest.model_validate_json(payload) != manifest
         or manifest.job_id != binding.job_id
         or manifest.state != "succeeded"
-        or {name: item.sha256 for name, item in manifest.inputs.items()} != expected
+        or len(expected) != len(index.inputs) + 1
+        or {name: (item.role, item.sha256) for name, item in manifest.inputs.items()} != expected
         or check_results(result.folder, manifest)
     ):
         raise JobError("Cannot verify the job inputs or results.")
@@ -578,15 +583,33 @@ def _versions(folder: Path) -> list[Path]:
     )
 
 
+class InvalidPublication(JobError):
+    pass
+
+
 def _published(folder: Path) -> str | None:
-    return next(
-        (
-            p.name
-            for p in reversed(_versions(folder))
-            if (folder / "records" / p.name / "publication.json").exists()
-        ),
-        None,
-    )
+    for version in reversed(_versions(folder)):
+        records = folder / "records" / version.name
+        try:
+            publication = read(records / "publication.json", Publication)
+            if publication is None:
+                continue
+            number = len(list(records.glob("binding-*.json")))
+            binding = read(records / f"binding-{number:03d}.json", Binding)
+            if (
+                binding is None
+                or publication.version != version.name
+                or publication.job_id != binding.job_id
+                or publication.snapshot_sha256 != binding.snapshot_sha256
+            ):
+                raise JobError("Publication does not match the frozen job.")
+        except (JobError, OSError, UnicodeError):
+            raise InvalidPublication(
+                f"Cannot verify records/{version.name}/publication.json. "
+                "Restore the publication record from a verified backup before advancing."
+            ) from None
+        return version.name
+    return None
 
 
 def _period(
@@ -707,6 +730,8 @@ def _report(
                 item = _period(close, action, reason, governance)
             status = _work(close, item, progress) if isinstance(item, Work) else item
             results.append(status if action == "retry" else _with_changed_file(status))
+        except InvalidPublication as exc:
+            results.append(PeriodStatus(close.period, "invalid", message=str(exc)))
         except Exception as exc:
             if action in ("retry", "restate") and isinstance(exc, JobError):
                 raise

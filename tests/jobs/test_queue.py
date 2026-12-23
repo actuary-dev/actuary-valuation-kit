@@ -12,7 +12,7 @@ import pytest
 from avk import api
 from avk.cli import main
 from avk.runs.jobs import service
-from avk.runs.jobs.store import Job, JobError, job_ids
+from avk.runs.jobs.store import Job, JobError, job_ids, lease_held
 
 AT = datetime(2026, 1, 1, tzinfo=UTC)
 
@@ -475,6 +475,31 @@ def test_released_reservation_cannot_start_with_a_live_pid(run_file, store):
     assert job.status().attempts == ()
 
 
+def test_legacy_attempt_uses_heartbeat(run_file, store):
+    job = service.create_job(run_file, store=store)
+    attempt = job.claim_next(os.getpid())
+    assert not (attempt.folder / ".queue-live").exists()
+    assert job.status().state == "running"
+    os.utime(attempt.heartbeat_path, (1, 1))
+    assert job.status().state == "interrupted"
+
+
+def test_suspended_direct_attempt_refuses_resume(run_file, store, monkeypatch):
+    job = service.create_job(run_file, store=store)
+
+    def project(job, record, attempt, progress, verified):
+        os.utime(attempt.heartbeat_path, (1, 1))
+        assert job.status().state == "running"
+        with pytest.raises(JobError, match="already running"):
+            service.resume(job.id, store=store)
+        return job.status()
+
+    monkeypatch.setattr(service, "_run_attempt", project)
+    assert service.work(job).state == "running"
+    assert job.status().state == "interrupted"
+    assert len(job.attempts()) == 1
+
+
 def test_a_worker_that_was_suspended_keeps_its_job(run_file, store, monkeypatch):
     from avk.runs.jobs import queue
 
@@ -486,6 +511,8 @@ def test_a_worker_that_was_suspended_keeps_its_job(run_file, store, monkeypatch)
         # After a computer sleeps, every heartbeat is old although the process still runs.
         for beat in (*store.rglob("*.active"), *store.rglob("heartbeat")):
             os.utime(beat, (1, 1))
+        assert lease_held(attempt.folder / ".queue-live")
+        assert job.status().state == "running"
         states.append(api.queue_status(store=store).batch.entries[0].state)
         states.append(api.work_queue(store=store))
         return job.status()

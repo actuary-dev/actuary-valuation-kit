@@ -27,6 +27,7 @@ from avk.runs.jobs.store import (
     JobStatus,
     create_exclusive,
     host,
+    lease_held,
     locked,
     now,
     pid_alive,
@@ -414,16 +415,6 @@ def _records[T: Record](folder: Path, model: type[T]) -> Iterator[T]:
             yield record
 
 
-def _lease_held(path: Path) -> bool:
-    if path.is_file():
-        try:
-            with locked(path, blocking=False):
-                pass
-        except BlockingIOError:
-            return True
-    return False
-
-
 @contextmanager
 def _reserve(job: Job, number: int, *, pid: int) -> Iterator[_Reservation]:
     path = _reservation_path(job, number)
@@ -453,7 +444,7 @@ def _live(job: Job, reservation: _Reservation, stale_after: float, at: datetime)
     # Older workers lock and touch one heartbeat file.
     if reservation.host == host():
         return pid_alive(reservation.pid) and any(
-            _lease_held(path.with_suffix(suffix)) for suffix in (".lease", ".heartbeat")
+            lease_held(path.with_suffix(suffix)) for suffix in (".lease", ".heartbeat")
         )
     for suffix in (".active", ".heartbeat"):
         with suppress(FileNotFoundError):
@@ -496,7 +487,7 @@ def _inspect(entry: QueueEntry, job: Job, at: datetime) -> _QueuedJob:
     executing = status.state == "running" or any(
         claim.queue_reservation is not None
         and claim.host == host()
-        and _lease_held(job.attempt(claim.attempt_id).folder / ".queue-live")
+        and lease_held(job.attempt(claim.attempt_id).lease_path)
         for claim in claims[-1:]
     )
     decisions = _records(_folder(job.store) / "requeues" / job.id, _Requeue)
@@ -767,12 +758,10 @@ def _resume_reserved(job: Job, number: str | None, progress: service.Progress) -
                 raise JobError("The queue reservation is no longer available.")
             if not item.status.cancel_requested and item.late(at):
                 return _expire(job, at)
-            claimed = service._claim(job, record, reservation=reservation.number)
+            claimed = service._claim(job, record, lease, reservation=reservation.number)
             if isinstance(claimed, JobStatus):
                 return claimed
             attempt, verified = claimed
-            # Held until the attempt ends, for the same reason as the reservation's lease.
-            lease.enter_context(locked(attempt.folder / ".queue-live"))
         return service._run_attempt(job, record, attempt, progress, verified)
 
 
