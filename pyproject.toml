@@ -307,7 +307,7 @@ allow_indirect_imports = true
 [[tool.importlinter.contracts]]
 name = "Testing utilities are never production dependencies"
 type = "forbidden"
-source_modules = ["avk.model","avk.products","avk.inputs","avk.assumptions","avk.esg","avk.outputs","avk.runs","avk.runtime","avk.api","avk.cli","avk.ui","avk.onboarding","avk.review","avk.snapshots","avk.journey"]
+source_modules = ["avk.model","avk.products","avk.inputs","avk.assumptions","avk.esg","avk.outputs","avk.runs","avk.runtime","avk.api","avk.cli","avk.ui","avk.onboarding","avk.review","avk.snapshots","avk.journey","avk.modeldiff"]
 forbidden_modules = ["avk.testing"]
 
 [[tool.importlinter.contracts]]
@@ -323,15 +323,15 @@ source_modules = ["avk.review"]
 forbidden_modules = ["avk.api", "avk.cli", "avk.ui", "avk.testing", "avk.onboarding"]
 
 [[tool.importlinter.contracts]]
-name = "The engine never depends on onboarding, review packs, snapshots or journey records"
+name = "The engine never depends on onboarding, review packs, snapshots, journey records or model comparisons"
 type = "forbidden"
 source_modules = ["avk.model", "avk.products", "avk.inputs", "avk.assumptions", "avk.esg", "avk.outputs", "avk.runs", "avk.runtime"]
-forbidden_modules = ["avk.onboarding", "avk.review", "avk.snapshots", "avk.journey"]
+forbidden_modules = ["avk.onboarding", "avk.review", "avk.snapshots", "avk.journey", "avk.modeldiff"]
 
 [[tool.importlinter.contracts]]
-name = "Snapshots and journey records stand alone"
+name = "Snapshots, journey records and model comparisons stand alone"
 type = "forbidden"
-source_modules = ["avk.snapshots", "avk.journey"]
+source_modules = ["avk.snapshots", "avk.journey", "avk.modeldiff"]
 forbidden_modules = ["avk.api", "avk.cli", "avk.ui", "avk.testing", "avk.onboarding", "avk.review"]
 
 [[tool.importlinter.contracts]]

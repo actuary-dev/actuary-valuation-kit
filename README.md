@@ -83,6 +83,8 @@ No timing measurement is required for installation.
   database, read only, with a receipt (`avk snapshot`).
 - [Journey times](docs/journey-times.md): record how long each step of a valuation takes and
   compare it with your present process (`avk journey`).
+- [Comparing models](docs/developer/comparing-models.md): what an extension changed against its
+  template (`avk compare-models`).
 - [Shock scope](docs/shock-scope.md): how much of the book each case shock reaches, on the
   direct and the ceded side.
 - [Movement between valuations](docs/movement.md): walk from one valuation to the next through

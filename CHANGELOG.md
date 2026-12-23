@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `avk compare-models` shows what an extension model changed against its template,
+  formula by formula, with the formulas that read something changed.
+
 - `avk schedule drift` compares the published months of a schedule with limits you
   state, from month to month and over the whole range, and names the inputs, formulas
   and engine versions that changed.

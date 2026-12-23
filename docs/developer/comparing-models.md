@@ -5,8 +5,8 @@ comparison lists it from the compiled formulas, so a change of layout, comments 
 in the list.
 
 ```sh
-python -m avk.modeldiff TERM MY_TERM
-python -m avk.modeldiff TERM MY_TERM --json --out comparison.json
+avk compare-models TERM MY_TERM
+avk compare-models TERM MY_TERM --json --out comparison.json
 ```
 
 Both names are product codes. A company product is known by its code once its package is installed with an

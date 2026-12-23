@@ -46,6 +46,13 @@ tests/jobs/test_schedule.py::test_damaged_history
 tests/jobs/test_schedule.py::test_months
 tests/jobs/test_schedule.py::test_overlapping_publications
 tests/jobs/test_schedule.py::test_recover_delivery_record
+tests/journey/test_journey.py::test_a_console_that_cannot_show_a_character_still_shows_the_report
+tests/journey/test_journey.py::test_the_guide_works_as_written
+tests/journey/test_journey.py::test_the_output_of_the_command_passes_through
+tests/journey/test_journey.py::test_two_programs_can_add_together
+tests/modeldiff/test_modeldiff.py::test_a_console_that_cannot_show_a_character_still_shows_the_report
+tests/modeldiff/test_modeldiff.py::test_the_example_can_be_valued
+tests/modeldiff/test_modeldiff.py::test_the_same_models_give_the_same_bytes_in_another_process
 tests/onboarding/test_basis.py::test_use_demo_basis_is_explicit_and_run_checks
 tests/onboarding/test_commands.py::test_guide_walkthrough_and_valuation_results
 tests/onboarding/test_companion_tables.py::test_an_imported_participating_book_gives_the_same_results
