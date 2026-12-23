@@ -177,9 +177,54 @@ class FinishedRun:
         self.settings: dict[str, Any] = self.record.get("settings") or {}
         self.codes = tuple(self.settings.get("Products_to_run") or ())
         self.cases = tuple(self.record.get("cases") or ("Base",))
-        self.tables = classified(self.folder, self.codes, self.cases)
+        tables = [
+            replace(table, files=self._recorded(table.files) or table.files)
+            for table in classified(self.folder, self.codes, self.cases)
+        ]
+        # A table of an earlier run in the same folder, or one saved there by hand, is not a result.
+        self.added = tuple(t.name for t in tables if self._outputs and not self._recorded(t.files))
+        self.tables = tuple(table for table in tables if table.name not in self.added)
         if not any(table.kind not in POLICY_LEVEL for table in self.tables):
             raise InputError(f"The run in {self.folder.name} has no book-level results.")
+
+    @property
+    def _outputs(self) -> Mapping[str, Any]:
+        """The files the run says it wrote, by their place; empty in an older record."""
+        found = self.record.get("outputs")
+        return found if isinstance(found, Mapping) else {}
+
+    def _place(self, path: Path) -> str:
+        return path.relative_to(self.folder).as_posix()
+
+    def _recorded(self, files: tuple[Path, ...]) -> tuple[Path, ...]:
+        """The files that the record lists, so that a later change to them can be noticed."""
+        return tuple(path for path in files if self._place(path) in self._outputs)
+
+    def altered(self, table: Table) -> bool:
+        """Whether a file of the table is no longer the one the run wrote."""
+        for path in table.files:
+            wrote = self._outputs.get(self._place(path))
+            if wrote is None:
+                continue
+            if path.stat().st_size != wrote["bytes"]:
+                return True
+            if wrote["sha256"] is not None and file_digest(path) != wrote["sha256"]:
+                return True
+        return False
+
+    @cached_property
+    def outputs_kept(self) -> Mapping[str, tuple[str, ...]]:
+        """Tables that were changed, removed or added since the run wrote its folder; empty when
+        the record does not list what the run wrote."""
+        if not self._outputs:
+            return {}
+        places = [PurePosixPath(name) for name in self._outputs]
+        wrote = {p.with_suffix("").as_posix() for p in places if p.suffix in (".csv", ".parquet")}
+        return {
+            "changed": tuple(table.name for table in self.tables if self.altered(table)),
+            "missing": tuple(sorted(wrote - {table.name for table in self.tables})),
+            "added": self.added,
+        }
 
     @cached_property
     def products(self) -> dict[str, ProductInfo]:

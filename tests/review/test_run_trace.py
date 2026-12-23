@@ -137,6 +137,12 @@ def test_the_file_named_is_the_file_read(changed):
             path, infer_schema_length=None, schema_overrides=text if name == MONTHS else {}
         )
         frame.with_columns(pl.col(FLOW) + 1.0).write_parquet(path.with_suffix(".parquet"))
+    # The run did not write these Parquet files, and its record says so.
+    found = trace_run(folder, product="TERM", measure=FLOW)
+    assert found.file == "TERM_Base_aggregate_output.csv" and found.amount == _amount(folder, FLOW)
+    record = json.loads((folder / "run_record.json").read_text(encoding="utf-8"))
+    del record["outputs"]
+    (folder / "run_record.json").write_text(json.dumps(record), encoding="utf-8")
     found = trace_run(folder, product="TERM", measure=FLOW)
     assert found.file == "TERM_Base_aggregate_output.parquet"
     assert found.evidence.file == "TERM_Base_output.parquet"

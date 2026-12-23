@@ -58,6 +58,10 @@ Counts must be equal. Projected values may differ by 1e-6 of their size plus 1e-
 imported amounts by 1e-9 of their size plus 1e-5. A control that cannot be checked any more, for
 example because the policy file was moved, says "not available". It never counts as a tie.
 
+The run records the SHA-256 of every table it wrote. A table that was changed or removed after the run
+is a blocker. A table that the run did not write, such as one left by an earlier run in the same
+folder, is named and left out.
+
 ## The product check
 
 `avk check-product` tests the formulas themselves: undefined values, batches and threads, the order of

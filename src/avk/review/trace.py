@@ -186,6 +186,9 @@ def trace_run(
         notes += _other_build(run)
     detail, note = _detail(run, info.seriatim_steps, product, case, measure, step)
     notes += [note] if note else []
+    read = [aggregate, *([detail] if detail is not None else [])]
+    if altered := [table.source.name for table in read if run.altered(table)]:
+        notes.append(f"Changed after the run wrote it: {', '.join(altered)}.")
     evidence = None
     if detail is not None:
         if not additive:

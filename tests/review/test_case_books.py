@@ -13,6 +13,7 @@ from avk.demo.generate import generate
 from avk.review import replay_review_pack, write_review_pack
 from avk.review.finished import FinishedRun, file_digest
 from avk.review.recurring import compare_review_packs
+from avk.review.trace import trace_run
 from avk.runs.registry import run
 from avk.runtime.errors import OutputError
 
@@ -81,7 +82,7 @@ def test_a_missing_table_of_a_case_is_seen_twice(
     pack = write_review_pack(copied, tmp_path / "pack")
     (missing,) = [finding for finding in pack.findings if finding.rule == "output missing"]
     assert missing.severity == "blocker"
-    assert "TERM AltBook (aggregate, seriatim)" in missing.message
+    assert "2 table(s)" in missing.message and "AltBook/TERM_AltBook_aggregate" in missing.message
     replay = replay_review_pack(pack.folder, finished.parent, tmp_path / "again")
     assert not replay.identical
     extra = [table.table for table in replay.tables if not table.identical]
@@ -89,6 +90,43 @@ def test_a_missing_table_of_a_case_is_seen_twice(
         "AltBook/TERM_AltBook_aggregate_output",
         "AltBook/TERM_AltBook_seriatim_output",
     ]
+
+
+def test_the_run_records_what_it_wrote(finished: Path, tmp_path: Path) -> None:
+    record = json.loads((finished / "run_record.json").read_text(encoding="utf-8"))
+    tables = {path.relative_to(finished).as_posix(): path for path in finished.rglob("*.csv")}
+    assert record["outputs"] == {
+        name: {"bytes": path.stat().st_size, "sha256": file_digest(path)}
+        for name, path in sorted(tables.items())
+    }
+    pack = write_review_pack(finished, tmp_path / "pack")
+    assert not [finding for finding in pack.findings if finding.rule.startswith("output ")]
+
+
+def test_a_figure_edited_after_the_run_is_a_blocker(copied: Path, tmp_path: Path) -> None:
+    file = copied / "TERM_Base_aggregate_output.csv"
+    lines = file.read_text(encoding="utf-8").splitlines()
+    column = lines[0].split(",").index("MCEV_bel_BE")
+    cells = lines[2].split(",")
+    cells[column] = ("1" if cells[column][0] != "1" else "2") + cells[column][1:]
+    lines[2] = ",".join(cells)
+    file.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    pack = write_review_pack(copied, tmp_path / "pack")
+    (found,) = [finding for finding in pack.findings if finding.rule == "output changed"]
+    assert found.severity == "blocker" and found.message.endswith("TERM_Base_aggregate_output.")
+    traced = trace_run(copied, product="TERM", measure="MCEV_bel_BE")
+    assert "Changed after the run wrote it: TERM_Base_aggregate_output.csv." in traced.notes
+
+
+def test_a_table_of_another_run_is_left_out(copied: Path, tmp_path: Path) -> None:
+    shutil.copyfile(
+        copied / "TERM_Base_aggregate_output.csv", copied / "TERM_Older_aggregate_output.csv"
+    )
+    pack = write_review_pack(copied, tmp_path / "pack")
+    (found,) = [finding for finding in pack.findings if finding.rule == "output added"]
+    assert found.severity == "review" and "TERM_Older_aggregate_output" in found.message
+    assert not list(pack.folder.rglob("*Older*"))
+    assert "TERM,Older" not in (pack.folder / "results.csv").read_text(encoding="utf-8")
 
 
 def test_a_product_check_must_cover_the_case(finished: Path, tmp_path: Path) -> None:

@@ -32,6 +32,7 @@ from avk.review.findings import (
     import_findings,
     open_decisions,
     ordered,
+    output_findings,
     pair_findings,
     run_findings,
 )
@@ -339,6 +340,7 @@ def _build(
     if other is not None:
         changes = differences(results(other), figures)
         counts, moves = movements(other, run)
+        findings += output_findings(other, "Run A, the reference")
         checks = pair_checks(other.record, run.record)
         against = recorded_currency(other.record, other.codes)
         findings += pair_findings(

@@ -98,8 +98,9 @@ def _still_in_force(run: FinishedRun) -> Iterable[Finding]:
             )
 
 
-def _missing_tables(run: FinishedRun) -> Iterable[Finding]:
-    """A product or a case that was valued but whose tables are not all in the folder."""
+def _missing_tables(run: FinishedRun, whose: str) -> Iterable[Finding]:
+    """A product or a case that was valued but whose tables are not all in the folder, for a run
+    whose record does not list its output files."""
     kinds: dict[tuple[str | None, str | None], set[str]] = {}
     for table in run.tables:
         kinds.setdefault((table.product, table.case), set()).add(table.kind)
@@ -125,15 +126,48 @@ def _missing_tables(run: FinishedRun) -> Iterable[Finding]:
         yield Finding(
             "output missing",
             BLOCKER,
-            f"The run valued this, but its folder does not hold the tables: {'; '.join(gone)}.",
+            f"{whose}The run valued this, but its folder does not hold the tables: "
+            f"{'; '.join(gone)}.",
             "Restore the output folder, or value again.",
             "results",
         )
 
 
+def output_findings(run: FinishedRun, side: str = "") -> list[Finding]:
+    """Whether the output folder still holds what the run wrote. `side` names one run of a pair."""
+    kept, found = run.outputs_kept, []
+    whose = f"{side}: " if side else ""
+    for state, severity, text, remedy in (
+        (
+            "changed",
+            BLOCKER,
+            "changed after the run wrote them",
+            "Restore the files of the run, or value again. Do not use the figures shown here.",
+        ),
+        (
+            "missing",
+            BLOCKER,
+            "written by the run and no longer in its folder",
+            "Restore the output folder, or value again.",
+        ),
+        (
+            "added",
+            REVIEW,
+            "in the folder of the run but not written by it, so they are left out",
+            "Confirm that they do not belong to this run.",
+        ),
+    ):
+        names = kept.get(state, ())
+        if names:
+            shown = ", ".join(names[:10]) + (f" and {len(names) - 10} more" if names[10:] else "")
+            message = f"{whose}{len(names)} table(s) {text}: {shown}."
+            found.append(Finding(f"output {state}", severity, message, remedy, "results"))
+    return found if kept else [*_missing_tables(run, whose)]
+
+
 def run_findings(run: FinishedRun, figures: Sequence[Figure]) -> list[Finding]:
     """What the run itself shows, on this computer and at this moment."""
-    found = [*_missing_tables(run), *_still_in_force(run)]
+    found = [*output_findings(run), *_still_in_force(run)]
     for state, severity, text in (
         ("changed", REVIEW, "changed since the run read it"),
         ("missing", INFO, "no longer where the run read it"),

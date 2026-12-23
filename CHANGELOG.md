@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The run record lists the size and SHA-256 of every table the run wrote. A review pack
+  shows a blocker when one was changed or removed later, and leaves out a table that the
+  run did not write. The trace of an amount names a changed file.
+
 - A case whose own book is in another currency than the base run has no change in
   `cases_impact.csv`, and `avk compare` subtracts no amounts in different currencies. Both
   still show the amounts and say why.
