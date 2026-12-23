@@ -89,6 +89,8 @@ No timing measurement is required for installation.
   and independent figures (`avk check-product`).
 - [Shock scope](docs/shock-scope.md): how much of the book each case shock reaches, on the
   direct and the ceded side.
+- [Experience study](docs/experience-study.md): actual against expected lapses or deaths, and a
+  proposed table that never changes the current basis (`avk experience`).
 - [Movement between valuations](docs/movement.md): walk from one valuation to the next through
   time, policies, assumptions and economics, with both ends reproduced.
 - [Convergence](docs/convergence.md): how precise the mean, percentiles and tail averages of a

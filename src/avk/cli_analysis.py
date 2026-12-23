@@ -1,4 +1,5 @@
-"""Analysis commands: `avk contributions`, `movement`, `shock-scope` and `convergence`."""
+"""Analysis commands: `avk contributions`, `movement`, `shock-scope`, `convergence` and
+`experience`."""
 
 import argparse
 import math
@@ -7,11 +8,15 @@ from typing import Any
 
 from avk.api import (
     convergence,
+    experience_study,
     explain_movement,
     largest_contributions,
     policy_contributions,
+    propose_table,
+    shadow_run,
     shock_scope,
 )
+from avk.runtime.errors import ConfigError
 
 
 def add_analysis_arguments(commands: Any) -> None:
@@ -69,6 +74,25 @@ def add_analysis_arguments(commands: Any) -> None:
     precision.add_argument("--confidence", type=float, default=0.95)
     precision.add_argument("--output", type=Path, help="folder for the CSV and JSON reports")
     precision.add_argument("--root", help="root folder of relative paths")
+
+    study = commands.add_parser(
+        "experience", help="Compare actual events with the current table, and propose a new table"
+    )
+    study.add_argument("config", metavar="RUN_FILE", help="the run file with the current table")
+    study.add_argument("experience", metavar="EXPERIENCE", help="CSV or Parquet file of exposure")
+    study.add_argument("--table", required=True, help="lapse_rates_term or mortality")
+    study.add_argument("--product", help="the product whose table is studied (default TERM)")
+    study.add_argument(
+        "--group-by", nargs="+", default=[], metavar="AXIS", help="key columns with own factors"
+    )
+    study.add_argument("--weight", choices=("events", "amounts"), default="events")
+    study.add_argument("--full-credibility", type=float, help="events for full credibility")
+    study.add_argument("--minimum-events", type=float, default=0, help="fewer keep a factor of 1")
+    study.add_argument("--output", type=Path, help="folder for the files")
+    study.add_argument(
+        "--propose", action="store_true", help="write a proposed table and a run file to test it"
+    )
+    study.add_argument("--root", help="root folder of relative paths")
 
 
 def _amount(value: float | None) -> str:
@@ -173,9 +197,60 @@ def _shock_scope(args: argparse.Namespace) -> int:
 def analysis_command(args: argparse.Namespace) -> int:
     if args.command == "movement":
         return _movement(args)
+    if args.command == "experience":
+        return _experience(args)
     if args.command == "convergence":
         return _convergence(args)
     return _shock_scope(args) if args.command == "shock-scope" else _contributions(args)
+
+
+def _experience(args: argparse.Namespace) -> int:
+    if args.propose and args.output is None:
+        raise ConfigError("--propose needs --output, the folder for the proposal")
+    standard = {} if args.full_credibility is None else {"full_credibility": args.full_credibility}
+    study = experience_study(
+        args.config,
+        args.experience,
+        table=args.table,
+        product=args.product,
+        weight=args.weight,
+        group_by=args.group_by,
+        minimum_events=args.minimum_events,
+        output=args.output,
+        root=args.root,
+        **standard,
+    )
+    names = " ".join(study.group_by) or "all cells"
+    print(f"{names}  Events  Expected  A/E (95% interval)  A/E by amount  Credibility  Factor")
+    for row in study.by_group.iter_rows(named=True):
+        ratios = {
+            name: "-" if row[name] is None else f"{row[name]:.1%}"
+            for name in ("AE_Events", "AE_Lower", "AE_Upper", "AE_Amount")
+        }
+        print(
+            f"{' '.join(str(row[key]) for key in study.group_by) or 'all'}"
+            f"  {row['Events']:,.0f}  {row['Expected_Events']:,.1f}  {ratios['AE_Events']}"
+            f" ({ratios['AE_Lower']} to {ratios['AE_Upper']})  {ratios['AE_Amount']}"
+            f"  {row['Credibility']:.1%}  {row['Factor']:.4f}"
+            + (f"  {row['Reason']}" if row["Reason"] else "")
+        )
+    for line in (*study.warnings, *study.notes):
+        print(line)
+    for path in study.files:
+        print(path)
+    if args.propose:
+        proposal = propose_table(study, args.output)
+        shadow = shadow_run(args.config, proposal, args.output, root=args.root)
+        print(f"{proposal.path}\n{proposal.record}\n{shadow}")
+        if proposal.capped:
+            print(f"{len(proposal.capped)} cells are held at 1; the record lists them.")
+        print("The table is proposed, not approved. The current basis is unchanged.")
+        print(f'To see its effect: avk run "{shadow}"')
+        print(
+            f"To adopt it, name {proposal.path.name} under Inputs.Replace.{proposal.table} in a new"
+            " run file, then: avk approvals digest NEW_RUN_FILE"
+        )
+    return 0
 
 
 def _convergence(args: argparse.Namespace) -> int:

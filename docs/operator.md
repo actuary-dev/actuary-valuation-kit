@@ -148,6 +148,29 @@ Policy rows hold the policy number, policy month and computed values only, never
 fields such as ages or sums assured. `--visibility aggregate` (or
 `AVK_OPERATOR_VISIBILITY=aggregate` in the studio) shows counts and totals without policy rows.
 
+### An amount of a run folder
+
+`trace_run` does the same for the output folder of any completed run, without a job:
+
+```python
+found = api.trace_run(
+    "output/valuation", product="TERM", measure="cashflows_net_cashflows_reserving"
+)
+found.terms_gap  # the amount less the columns it adds up from
+found.evidence.unresolved  # the amount less the sum of all policies
+found.evidence.other  # the policies that are not listed
+```
+
+- `components` are the columns the formula reads, each with the step it is read at. A present
+  value reads the next step, so it is not a sum of this step's columns.
+- `terms` are given only when the amount is a plain sum of written columns of the same step.
+- `evidence` comes from the policy-month file, or from the per-policy file at the one step it
+  holds. A policy with a blank amount counts in `missing` and is in no total.
+- `other` and `unresolved` are different things. The first is known and only not listed. The
+  second is a difference nothing explains.
+- An amount per policy, a ratio or a policy attribute has no total over policies.
+- `visibility="aggregate"` shows counts and totals but no policy.
+
 ## Assumption sets and approvals
 
 An **assumption set** is every table a run file declares (`Tables` and `Inputs.Replace`)
