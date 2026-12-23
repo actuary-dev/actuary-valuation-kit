@@ -213,7 +213,7 @@ def _states(policy: Policy, basis: Basis, months: int, reserving: bool) -> Colum
         table = min(table * p["Qx Mortality Proportion"], 1.0)
         q = _monthly(min(table * (1 + margin["mortality"]), 1.0)) if t and month > 0 else 0.0
         ill = min(max(_lookup(basis.morbidity, age, field), 0.0), 1.0)
-        incidence = _monthly(ill * (1 + margin["morbidity"])) if t else 0.0
+        incidence = _monthly(ill * (1 + margin["morbidity"])) if t and month > 0 else 0.0
         # A policy lapses when it does not pay: in the month before the next instalment.
         period = 12 // policy.frequency
         may_lapse = month > 1 and month % period == 0
@@ -252,7 +252,7 @@ def _states(policy: Policy, basis: Basis, months: int, reserving: bool) -> Colum
             "covered": active + matured + eligible,
             "i": (1 + annual) ** (1 / 12) - 1,
             "ceded_rate": _monthly(ceded),
-            "upr": max(unearned, 0.0) if t and month < policy.months else 0.0,
+            "upr": max(unearned, 0.0) if t and 0 < month < policy.months else 0.0,
         }
         for name, value in values.items():
             out.setdefault(name, []).append(value)

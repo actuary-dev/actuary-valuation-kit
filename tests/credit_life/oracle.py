@@ -222,7 +222,9 @@ def _cashflows(
         claim_expenses = cover * basis.renewal["claim_expenses"] / 100 * deaths
         benefits = cover * deaths if month <= policy.months else 0.0
         left = max(policy.months - month, 0) / policy.months
-        surrender_value = 0.5 * policy.premium * left * min(cover / policy.loan, 1.0)
+        surrender_value = 0.0
+        if month > 0:  # nothing is paid before the start
+            surrender_value = 0.5 * policy.premium * left * min(cover / policy.loan, 1.0)
         surrenders = surrender_value * lapses
         ceded_rate = _lookup(basis.ceded, age, policy.sex) if started else 0.0
         ceded_cover = 0.0
@@ -287,7 +289,8 @@ def _reserves(policy: Policy, basis: Basis, v: dict[str, list[float]]) -> None:
 
     def floor(t: int) -> float:
         share = (policy.months - (policy.duration + t) + 0.5) / policy.months
-        unearned = max(earned * share, 0.0) if short and t > 0 else 0.0
+        paid = t > 0 and policy.duration + t > 0
+        unearned = max(earned * share, 0.0) if short and paid else 0.0
         return max(v["sv"][t], unearned)
 
     gross = _present_values(v["net_cashflows"], v["i"])
