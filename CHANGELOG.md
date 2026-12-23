@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Riders hold an unearned premium only for the instalment that was last paid, and none after
+  the last instalment. Before, the reserve floor went on every year after the payment term,
+  and for instalments more often than yearly it used the annual premium in some months and
+  nothing in the others. This changes the saved rider results.
+
 - Job manifests record a digest of the engine's source. The drift report and the comparison
   of two jobs say when the same engine version ran from different source.
 

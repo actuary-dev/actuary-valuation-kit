@@ -236,8 +236,10 @@ def _states(policy: Policy, basis: Basis, months: int, reserving: bool) -> Colum
         curve = "vroi" if reserving else "roi"
         annual = basis.curves[((t - 1) // 12 + 1, curve)] if t else 0.0
         ceded = min(max(_lookup(basis.ceded, age, field), 0.0), 1.0) if month > 0 else 0.0
-        used = month % 12 or period
-        unearned = policy.premium * (period - used + 0.5) / period
+        # What the last instalment still pays for: half of this month and the months to come.
+        instalment = policy.premium * basis.modal[policy.frequency]
+        unearned = instalment * (period - (month - 1) % period - 0.5) / period
+        held = t > 0 and 1 <= month <= policy.paying_months and month < policy.months
         values = {
             "month": float(month),
             "lives_begin": begin,
@@ -252,7 +254,7 @@ def _states(policy: Policy, basis: Basis, months: int, reserving: bool) -> Colum
             "covered": active + matured + eligible,
             "i": (1 + annual) ** (1 / 12) - 1,
             "ceded_rate": _monthly(ceded),
-            "upr": max(unearned, 0.0) if t and 0 < month < policy.months else 0.0,
+            "upr": unearned if held else 0.0,
         }
         for name, value in values.items():
             out.setdefault(name, []).append(value)
