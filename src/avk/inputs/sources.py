@@ -11,7 +11,7 @@ from collections import deque
 from collections.abc import Collection, Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import BinaryIO
 
 import polars as pl
 
@@ -110,15 +110,20 @@ def _path(base: Path, name: str) -> Path:
     return path.resolve()
 
 
-class _SpoolMapping(mmap.mmap):
-    """Keep the spool alive until the last Arrow view releases its mapping."""
+def policy_spool() -> BinaryIO:
+    """A temporary file for policy rows that the operating system removes itself.
 
-    spool: tempfile.TemporaryDirectory[str]
+    It has no name on POSIX. On Windows it is deleted with its last handle. Either way no
+    policy data stays on disk when the process is stopped or still holds the rows at exit."""
+    return tempfile.TemporaryFile(prefix="avk-policies-")  # type: ignore[return-value]
 
-    def __del__(self) -> None:
-        # mmap's buffer consumers retain this object. Close before the spool's
-        # last reference disappears; Windows cannot unlink an open mapping.
-        self.close()
+
+def map_spool(spool: BinaryIO) -> mmap.mmap:
+    """Map a finished spool and close it. The mapping owns the file from here on: the Arrow
+    buffers that read from it keep it, and the last one releases it."""
+    with spool:
+        spool.flush()
+        return mmap.mmap(spool.fileno(), 0, access=mmap.ACCESS_READ)
 
 
 @dataclass
@@ -127,18 +132,6 @@ class ResolvedInputs:
     fingerprints: dict[str, str] = field(default_factory=dict)
     _frames: dict[str, pl.DataFrame] = field(default_factory=dict)
     read_log: list[str] = field(default_factory=list)
-    _spools: list[Any] = field(default_factory=list)
-
-    def temporary(self) -> Path:
-        spool = tempfile.TemporaryDirectory(prefix="avk-policies-")
-        self._spools.append(spool)
-        return Path(spool.name) / "policies.arrow"
-
-    def map_prepared(self, path: Path) -> mmap.mmap:
-        with path.open("rb") as handle:
-            mapping = _SpoolMapping(handle.fileno(), 0, access=mmap.ACCESS_READ)
-        mapping.spool = self._spools[-1]
-        return mapping
 
     def policy_batches(self, name: str, size: int) -> Iterator[pl.DataFrame]:
         """Arrow decodes only bounded batches; the source payload is never read_bytes."""
@@ -223,10 +216,10 @@ class ResolvedInputs:
         assert location.path is not None
         path = Path(location.path)
         if location.source == "parquet":
+            import pyarrow as pa
             import pyarrow.ipc as ipc  # type: ignore[import-untyped]
 
-            spool = self.temporary()
-            with spool.open("wb") as handle:
+            with policy_spool() as spool:
                 writer = None
                 try:
                     for batch in self.policy_batches(name, 8192):
@@ -234,14 +227,18 @@ class ResolvedInputs:
                             continue
                         table = batch.to_arrow()
                         if writer is None:
-                            writer = ipc.new_file(handle, table.schema)
+                            writer = ipc.new_file(spool, table.schema)
                         writer.write_table(table)
                 finally:
                     if writer is not None:
                         writer.close()
-            if writer is None:
-                raise InputError(f"{name}: has no policies")
-            frame = pl.read_ipc(spool, memory_map=True)
+                if writer is None:
+                    raise InputError(f"{name}: has no policies")
+                mapping = map_spool(spool)
+            with ipc.open_file(pa.BufferReader(mapping)) as reader:
+                read = pl.from_arrow(reader.read_all())
+            assert isinstance(read, pl.DataFrame)
+            frame = read
             self._frames[name] = frame
             return frame.clone()
         try:
