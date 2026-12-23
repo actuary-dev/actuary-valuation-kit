@@ -8,6 +8,7 @@ digest its job was queued with). Replicas are stores over one bucket with their 
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
@@ -20,8 +21,10 @@ from avk_agents.catalog.object_store import ARTEFACTS
 from avk_agents.catalog.run_specs import RunSpecError, RunSpecStore, ensure_inputs
 from avk_agents.catalog.run_store import RunStore
 from avk_agents.config import Settings
+from avk_agents.jobs.decisions import DecisionBook
 from avk_agents.jobs.queue import JobQueue, RunRow
 from avk_agents.jobs.worker import EngineWorker
+from avk_agents.schemas.decisions import DecisionScope
 from avk_agents.schemas.engine import ArtefactRef
 from avk_agents.schemas.provenance import sha256_hex
 
@@ -82,6 +85,86 @@ def test_a_changed_artefact_in_the_bucket_is_refused(
     obstore.put(bucket.store, f"{ARTEFACTS}/{ref.artefact_id}/artefact.json", forged.encode())
     with pytest.raises(ArtefactError, match="does not match its id"):
         ArtefactStore(tmp_path / "c", bucket).get(ref.artefact_id)
+
+
+def test_signed_artefact_receipts_and_legacy_approval_mirror(
+    bucket_backend: Backend, tmp_path: Path
+) -> None:
+    bucket = bucket_backend.bucket
+    assert bucket is not None
+    a, b = ArtefactStore(tmp_path / "first", bucket), ArtefactStore(tmp_path / "second", bucket)
+    ref = put_curve(a)
+    aid = ref.artefact_id
+    a.approve(aid, by="legacy reviewer", role="reviewer")
+    legacy = b.get(aid)
+    assert legacy.approval == "approved" and legacy.approved_by == "legacy reviewer"
+    assert not legacy.basis_approved and not legacy.decision_ids
+    settings = Settings.from_env(home=tmp_path)
+    book = DecisionBook(JobQueue(settings.jobs_db), settings)
+    scope = DecisionScope(
+        submit_tool="submit_run",
+        request_sha256="a" * 64,
+        spec_sha256="b" * 64,
+        run_ids=(RUN_ID,),
+        products=("TERM",),
+        artefacts={aid: ref.sha256},
+    )
+    compute = book.issue(
+        permission="compute",
+        decision="approve",
+        decided_by="one",
+        requester="researcher",
+        role="reviewer",
+        decided_at=datetime.now(UTC),
+        scope=scope,
+    )
+    basis = book.issue(
+        permission="basis",
+        decision="approve",
+        decided_by="two",
+        requester="researcher",
+        role="reviewer",
+        decided_at=datetime.now(UTC),
+        scope=scope,
+        linked=(compute.decision_id,),
+    )
+    a.record_decision(aid, compute)
+    b.record_decision(aid, basis)
+    fresh = ArtefactStore(tmp_path / "fresh", bucket)
+    assert fresh.get(aid).basis_approved
+    assert fresh.get(aid).approved_by == "legacy reviewer"
+    assert fresh.approvals(aid) == tuple(sorted((compute, basis), key=lambda r: r.decision_id))
+    # A changed receipt file approves nothing and does not hide the others.
+    changed = fresh.folder(aid) / "decisions" / f"{basis.decision_id}.json"
+    for text in ("{}", basis.model_dump_json().replace('"two"', '"six"')):
+        changed.write_text(text, encoding="utf-8")
+        assert fresh.approvals(aid) == (compute,) and not fresh.get(aid).basis_approved
+
+
+def test_receipts_move_to_the_bucket_with_their_artefact(
+    bucket_backend: Backend, tmp_path: Path
+) -> None:
+    local = ArtefactStore(tmp_path / "local")
+    ref = put_curve(local)
+    settings = Settings.from_env(home=tmp_path)
+    receipt = DecisionBook(JobQueue(settings.jobs_db), settings).issue(
+        permission="compute",
+        decision="approve",
+        decided_by="one",
+        requester="researcher",
+        role="reviewer",
+        decided_at=datetime.now(UTC),
+        scope=DecisionScope(
+            submit_tool="submit_run",
+            request_sha256="a" * 64,
+            spec_sha256="b" * 64,
+            artefacts={ref.artefact_id: ref.sha256},
+        ),
+    )
+    local.record_decision(ref.artefact_id, receipt)
+    ArtefactStore(tmp_path / "local", bucket_backend.bucket).publish(ref.artefact_id)
+    moved = ArtefactStore(tmp_path / "moved", bucket_backend.bucket)
+    assert moved.approvals(ref.artefact_id) == (receipt,)
 
 
 def test_run_files_are_written_once_and_fetched_by_digest(

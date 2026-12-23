@@ -8,16 +8,26 @@ change and shock ladders.
 
 from __future__ import annotations
 
+import asyncio
 import json
+import shutil
 import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
+from langgraph.runtime import Runtime
 
+from avk_agents.agents.fixtures.world import DemoWorld, WorldGateway
+from avk_agents.agents.fixtures.world import run_id as world_run_id
+from avk_agents.agents.nodes import compute
+from avk_agents.agents.state import AnalysisState, ComputeRequest
+from avk_agents.agents.tools import ENGINE
 from avk_agents.catalog.templates import TemplateRegistry
 from avk_agents.config import Settings
-from avk_agents.jobs import approvals
+from avk_agents.governance.answer_record import build_answer_record
+from avk_agents.jobs import approvals, warmup
 from avk_agents.jobs.limits import Limits
 from avk_agents.jobs.worker import EngineWorker
 from avk_agents.mcp_servers.valuation_engine.composite import (
@@ -27,6 +37,7 @@ from avk_agents.mcp_servers.valuation_engine.composite import (
 )
 from avk_agents.mcp_servers.valuation_engine.service import GateResult, ValuationEngineService
 from avk_agents.mcp_servers.valuation_engine.spec_builder import materialise
+from avk_agents.schemas.decisions import DecisionReceipt, DecisionView, RunStanding
 from avk_agents.schemas.engine import (
     AocRequest,
     AocStep,
@@ -43,8 +54,10 @@ from avk_agents.schemas.engine import (
 from avk_agents.schemas.plan import ApprovalRecord
 from avk_agents.schemas.provenance import canonical_json, sha256_hex
 from avk_agents.schemas.tools import ToolError
+from avk_agents.service import demo
+from tests.agents import support
 
-from .conftest import FAKE_BUILD, ServiceFactory, Templates
+from .conftest import FAKE_BUILD, POLICIES, SEED, ServiceFactory, Templates
 
 BUILD = FAKE_BUILD.wheel_sha256
 COLD_ALLOWED = Limits().with_role("requester", allow_cold_compile=True)
@@ -146,6 +159,98 @@ def test_light_runs_queue_and_deduplicate(
     assert carol.list_jobs() == []
 
 
+def _store_template_run(
+    service: ValuationEngineService, submitted: JobTicket, *, legacy: bool
+) -> None:
+    (run_id,) = submitted.run_ids
+    ref = DemoWorld().runs[world_run_id("term-valuation-opening")].ref
+    folder = service.store.run_dir(run_id)
+    folder.mkdir(parents=True)
+    (folder / "run_ref.json").write_text(
+        ref.model_copy(update={"run_id": run_id}).model_dump_json(), encoding="utf-8"
+    )
+    lineage: dict[str, object] = {"job_id": submitted.job_id}
+    if not legacy:
+        lineage.update(standing="research", decision_ids=[])
+    (folder / "lineage.json").write_text(json.dumps(lineage), encoding="utf-8")
+    service.queue.set_state(submitted.job_id, "completed")
+
+
+def test_research_template_needs_designation_and_revocation_removes_it(
+    demo_templates: Templates, make_service: ServiceFactory
+) -> None:
+    requester = make_service()
+    reviewer = make_service(user="ruth", role="reviewer")
+    spec = opening(demo_templates)
+    submitted = ticket(requester.submit_run(spec, "Research"))
+    _store_template_run(requester, submitted, legacy=False)
+    (run_id,) = submitted.run_ids
+    assert all(template.source_run_id is None for template in requester.list_templates("TERM"))
+    assert requester.get_run_standing([run_id])[run_id].standing == "research"
+    assert (
+        error(
+            requester.issue_approval(
+                submitted.spec_sha256 or "", "approve", designate_official=True
+            )
+        ).code
+        == "not_entitled"
+    )
+    approval = reviewer.issue_approval(
+        submitted.spec_sha256 or "", "approve", designate_official=True
+    )
+    assert isinstance(approval, ApprovalRecord)
+    compute, basis = approval.receipts
+    assert basis.permission == "basis" and basis.linked == (compute.decision_id,)
+    assert requester.get_run_standing([run_id])[run_id].standing == "official"
+    assert run_id in {template.source_run_id for template in requester.list_templates("TERM")}
+    assert reviewer.queue.claim_next() is None
+    revoked = reviewer.revoke_decision(basis.decision_id)
+    assert isinstance(revoked, DecisionReceipt)
+    assert requester.get_run_standing([run_id]) == {
+        run_id: RunStanding(standing="research", withdrawn=(basis.decision_id,))
+    }
+    assert reviewer.get_decision(basis.decision_id) == DecisionView(
+        receipt=basis, revocations=(revoked,), problem="decision was revoked"
+    )
+    assert all(template.source_run_id is None for template in requester.list_templates("TERM"))
+
+
+def test_demo_designates_legacy_run_without_queueing_it(
+    demo_templates: Templates, make_service: ServiceFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service = make_service(user="demo-reviewer", role="reviewer")
+    shutil.copytree(demo_templates.home / "demo-books", service.settings.home / "demo-books")
+    ids: list[str] = []
+    for kind, template_id in demo_templates.ids["TERM"].items():
+        spec = opening(demo_templates, template_id=template_id)
+        old = ticket(service.submit_run(spec, f"Old demo {kind}"))
+        _store_template_run(service, old, legacy=True)
+        ids.extend(old.run_ids)
+    assert {s.standing for s in service.get_run_standing(ids).values()} == {"unrecorded"}
+    identity = "a" * 64
+    warmup.record_warm(service.settings, {"TERM": identity})
+
+    def engine_forbidden(*args: object, **kwargs: object) -> None:
+        pytest.fail("upgrading an old demo must reuse the existing runs and kernel")
+
+    monkeypatch.setattr(demo, "ValuationEngineService", lambda *_: service)
+    monkeypatch.setattr(warmup, "valuation_identity", lambda _: identity)
+    monkeypatch.setattr(warmup, "warm_products", engine_forbidden)
+    monkeypatch.setattr(EngineWorker, "run_pending", engine_forbidden)
+    monkeypatch.setattr("avk_agents.catalog.templates.generate_demo", engine_forbidden)
+    result = demo.init_demo(
+        service.settings,
+        policies=POLICIES,
+        seed=SEED,
+        products=("TERM",),
+        saved=False,
+        docs=False,
+    )
+    assert set(result["runs"].values()) == set(ids)
+    assert {s.standing for s in service.get_run_standing(ids).values()} == {"official"}
+    assert service.queue.claim_next() is None
+
+
 # The approval gate (P5) -------------------------------------------------------------------------
 
 
@@ -194,6 +299,160 @@ def test_job_without_a_valid_token_executes_nothing(
     assert stored.record.approval_token is None and stored.record.decided_by == "alice"
 
 
+def test_artefact_receipts_keep_the_reviewer_and_each_requester(
+    demo_templates: Templates, make_service: ServiceFactory
+) -> None:
+    alice, bob = make_service(), make_service(user="bob")
+    reviewer = make_service(user="ruth", role="reviewer")
+    spec = opening(
+        demo_templates,
+        policy_filter=PolicyFilter(predicates=(Predicate(field="Gender", op="eq", values=("F",)),)),
+    )
+    first = ticket(alice.submit_cohort_rerun(spec, "research"))
+    approval = reviewer.issue_approval(first.spec_sha256 or "", "approve")
+    assert isinstance(approval, ApprovalRecord)
+    assert (
+        ticket(alice.submit_cohort_rerun(spec, "research", approval.approval_token)).state
+        == "queued"
+    )
+    run = alice.queue.runs(first.job_id)[0]
+    artefact = alice.artefacts.get(run.spec["artefacts"][0])
+    assert artefact.approved_by == "ruth"
+    (compute,) = approval.receipts
+    assert compute.requester == "alice" and compute.role == "reviewer"
+    assert compute.decided_at == approval.decided_at
+    assert compute.scope.artefacts == {artefact.artefact_id: artefact.sha256}
+    assert not artefact.basis_approved
+    assert reviewer.get_decision(compute.decision_id) == DecisionView(receipt=compute)
+    job = alice.queue.get(first.job_id)
+    assert job is not None
+    assert alice.queue.approvals(job.spec_sha256)[0].record.receipts == (compute,)
+    assert alice.artefacts.approvals(artefact.artefact_id) == (compute,)
+    assert error(bob.get_decision(compute.decision_id)).code == "not_found"
+
+    assert ticket(bob.submit_cohort_rerun(spec, "research")).job_id == first.job_id
+    second = reviewer.issue_approval(first.spec_sha256 or "", "approve", requester="bob")
+    assert isinstance(second, ApprovalRecord) and second.requester == "bob"
+    assert ticket(bob.submit_cohort_rerun(spec, "research", second.approval_token)).deduplicated
+    assert set(alice.artefacts.get(artefact.artefact_id).decision_ids) == {
+        approval.decision_id,
+        second.decision_id,
+    }
+    assert [decision_id for decision_id, _ in alice.decisions.used(first.job_id)] == [
+        compute.decision_id,
+    ]
+
+
+def test_revocation_prevents_dispatch(
+    demo_templates: Templates, make_service: ServiceFactory, settings: Settings
+) -> None:
+    service = make_service()
+    reviewer = make_service(user="ruth", role="reviewer")
+    spec = opening(demo_templates, run_type="Sensitivities", cases=TWO_CASES)
+    pending = ticket(service.submit_run(spec, "research"))
+    approval = reviewer.issue_approval(pending.spec_sha256 or "", "approve")
+    assert isinstance(approval, ApprovalRecord)
+    assert ticket(service.submit_run(spec, "research", approval.approval_token)).state == "queued"
+    receipt = reviewer.revoke_decision(approval.decision_id or "", note="Withdraw compute")
+    assert not isinstance(receipt, ToolError)
+
+    def forbidden_child(job: str, position: int) -> list[str]:
+        pytest.fail("a revoked decision started a child")
+
+    worker = EngineWorker(
+        settings,
+        queue=service.queue,
+        store=service.store,
+        catalog=service.catalog,
+        engine=FAKE_BUILD,
+        child_command=forbidden_child,
+    )
+    assert worker.run_pending() == 1
+    job = service.queue.get(pending.job_id)
+    assert job is not None and job.state == "cancelled" and "revoked" in (job.error or "")
+
+
+def test_graph_and_artefact_keep_the_linked_override_receipts(
+    demo_templates: Templates,
+    make_service: ServiceFactory,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    service = make_service()
+    reviewer = make_service(user="ruth", role="reviewer")
+    spec = opening(demo_templates, parameter_overrides={"prudent_margin_lapse": 0.1})
+    waiting = ticket(service.submit_run(spec, "Review a parameter override"))
+    assert waiting.state == "awaiting_approval"
+
+    class EngineGateway(WorldGateway):
+        async def call(self, server: str, tool: str, arguments: dict[str, Any]) -> Any:
+            if (server, tool) == (ENGINE, "issue_approval"):
+                return reviewer.issue_approval(**arguments)
+            if (server, tool) == (ENGINE, "submit_run"):
+                return service.submit_run(
+                    RunSpec.model_validate(arguments["spec"]),
+                    arguments["purpose"],
+                    arguments["approval_token"],
+                )
+            return await super().call(server, tool, arguments)
+
+    request = ComputeRequest(
+        request_id="override",
+        task_id="t1",
+        agent="sensitivity",
+        tool="submit_run",
+        request=spec.model_dump(mode="json"),
+        purpose="Review a parameter override",
+        spec_sha256=waiting.spec_sha256,
+        estimate=waiting.estimate,
+        requires_approval_by="reviewer",
+        override=True,
+    )
+    state: AnalysisState = {
+        "thread_id": "override",
+        "user": {"user_id": "alice"},
+        "compute": {request.request_id: request},
+        "pending": {
+            "kind": "approve_override",
+            "required_role": "reviewer",
+            "payload": {"request_id": request.request_id},
+        },
+    }
+    monkeypatch.setattr(
+        compute,
+        "interrupt",
+        lambda _: {
+            "decision": "approve",
+            "user": {"user_id": "ruth", "role": "reviewer"},
+        },
+    )
+    rt = support.runtime(tmp_path, EngineGateway(DemoWorld()))
+    result = asyncio.run(compute.await_approval(state, Runtime(context=rt)))
+    assert result["compute"][request.request_id].job_state == "queued"
+    answer = build_answer_record(
+        thread_id="override",
+        question="Review the basis",
+        user_id="alice",
+        approvals=result["approvals"],
+        status="insufficient_evidence",
+    )
+    (approval,) = answer.approvals
+    compute_receipt, basis = approval.receipts
+    assert approval.approval_token is None
+    assert approval.interrupt == "approve_override"
+    assert approval.decided_by == "ruth" and approval.requester == "alice"
+    assert approval.decided_at == compute_receipt.decided_at == basis.decided_at
+    assert compute_receipt.permission == "compute" and basis.permission == "basis"
+    assert basis.linked == (compute_receipt.decision_id,)
+    assert reviewer.get_decision(basis.decision_id) == DecisionView(receipt=basis)
+    (artefact_id,) = compute_receipt.scope.artefacts
+    assert service.artefacts.get(artefact_id).basis_approved
+    assert {receipt.digest for receipt in service.artefacts.approvals(artefact_id)} == {
+        compute_receipt.digest,
+        basis.digest,
+    }
+
+
 def test_heavy_jobs_need_a_reviewers_token(
     demo_templates: Templates, make_service: ServiceFactory, settings: Settings
 ) -> None:
@@ -219,6 +478,7 @@ def test_heavy_jobs_need_a_reviewers_token(
     record = reviewer.issue_approval(sha, "approve", note="out of hours")
     assert isinstance(record, ApprovalRecord) and record.approval_token
     assert record.decided_by == "bob" and record.role == "reviewer"
+    assert [receipt.permission for receipt in record.receipts] == ["compute"]
     assert alice.queue.approvals(job_spec)[0].requester == "alice"
 
     def resubmit(service: ValuationEngineService, token: str | None) -> str:

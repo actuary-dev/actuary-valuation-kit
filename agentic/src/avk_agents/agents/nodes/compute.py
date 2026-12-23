@@ -33,6 +33,7 @@ from avk_agents.agents.runtime import AgentRuntime, BudgetExhausted
 from avk_agents.agents.specialists.base import request_sha256
 from avk_agents.agents.state import AnalysisState, ComputeRequest
 from avk_agents.agents.tools import DATA, ENGINE
+from avk_agents.schemas.decisions import scrub_decision_note
 from avk_agents.schemas.engine import (
     AocRequest,
     JobStatus,
@@ -145,7 +146,6 @@ def _record(
     decision: str,
     reply: dict[str, Any],
     request: ComputeRequest,
-    token: str | None = None,
 ) -> ApprovalRecord:
     user = reply["user"] or state.get("user", {})
     return ApprovalRecord.model_validate(
@@ -156,7 +156,6 @@ def _record(
             "role": str(user.get("role", "requester")),
             "decided_at": run.runtime.clock(),
             "spec_sha256": request.spec_sha256,
-            "approval_token": token,
             "note": reply["note"],
         }
     )
@@ -165,6 +164,7 @@ def _record(
 async def await_approval(state: AnalysisState, runtime: Runtime[AgentRuntime]) -> dict[str, Any]:
     card_value = state["pending"]
     reply = answer(interrupt(card_value))  # nothing irreversible happens before this line
+    reply["note"] = scrub_decision_note(reply["note"])
     run = NodeRun(state, runtime, "approval_gate")
     if card_value is None:
         return run.update(pending=None, status="running")
@@ -194,35 +194,41 @@ async def await_approval(state: AnalysisState, runtime: Runtime[AgentRuntime]) -
         }
         return run.update(pending=refused, status="awaiting_human")
     try:
-        if decision == "reject":
-            rejected = request.model_copy(
-                update={"status": "rejected", "error": reply["note"] or "rejected"}
-            )
-            run.emit(
-                "job", f"compute rejected for {request.task_id}", {"request_id": request.request_id}
-            )
-            return run.update(
-                compute={request.request_id: rejected},
-                approvals=[_record(state, run, kind, "reject", reply, request)],
-                pending=None,
-                status="running",
-            )
         if decision == "edit":
             return await _edit(state, run, ctx, request, reply, kind, card_value)
-        # The issuance and the token-bearing resubmission follow a human decision on the card,
-        # so they are outside the question's tool-call budget (plan 8.4, like job polls); the
-        # specialist's own first submission, which created the request, was counted.
+        # The human decision and resubmission are outside the question's tool-call budget.
+        owner = state.get("user", {})
+        requester = owner.get("user_id") or owner.get("id")
         approval: ApprovalRecord = await run.call(
             ctx,
             ENGINE,
             "issue_approval",
             {
                 "spec_sha256": request.spec_sha256,
-                "decision": "approve",
-                "note": reply["note"] or f"approved for task {request.task_id}",
+                "decision": decision,
+                "note": reply["note"],
+                **({"requester": requester} if requester else {}),
             },
             counted=False,
         )
+        record = (
+            approval.model_copy(update={"approval_token": None})
+            if approval.receipts
+            else _record(state, run, kind, decision, reply, request)
+        )
+        if decision == "reject":
+            rejected = request.model_copy(
+                update={"status": "rejected", "error": record.note or "rejected"}
+            )
+            run.emit(
+                "job", f"compute rejected for {request.task_id}", {"request_id": request.request_id}
+            )
+            return run.update(
+                compute={request.request_id: rejected},
+                approvals=[record],
+                pending=None,
+                status="running",
+            )
         ticket: JobTicket = await run.call(
             ctx,
             ENGINE,
@@ -247,7 +253,6 @@ async def await_approval(state: AnalysisState, runtime: Runtime[AgentRuntime]) -
         return run.update(
             compute={request.request_id: failed_request}, pending=None, status="running"
         )
-    record = _record(state, run, kind, "approve", reply, request, approval.approval_token)
     if ticket.state == "awaiting_approval":
         updated = request.model_copy(
             update={"status": "failed", "error": "the server refused the approval token"}
@@ -267,7 +272,6 @@ async def await_approval(state: AnalysisState, runtime: Runtime[AgentRuntime]) -
                 "status": "submitted",
                 "job_id": ticket.job_id,
                 "job_state": ticket.state,
-                "approval_token": approval.approval_token,
                 "run_ids": ticket.run_ids,
             }
         )

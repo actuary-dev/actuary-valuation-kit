@@ -30,7 +30,8 @@ from collections.abc import Iterator, Mapping
 from contextlib import AsyncExitStack, contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-from typing import Any, Literal, Protocol
+from functools import cached_property
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
 
@@ -55,6 +56,9 @@ from .mcp_tokens import (
     token_provider,
     tool_error,
 )
+
+if TYPE_CHECKING:
+    from avk_agents.jobs.decisions import DecisionBook
 
 Transport = Literal["in_process", "stdio", "http"]
 SERVERS: tuple[str, ...] = (DATA, ENGINE, DOCS)
@@ -424,6 +428,14 @@ class Wiring:
         self.models = self.models or ModelFactory(self.settings)
         self.gateway = self.tools or PrincipalGateway(self.settings, self.transport)
         self.ledger = open_ledger(self.settings)
+
+    @cached_property
+    def decisions(self) -> DecisionBook:
+        """The service's own signed decisions, beside the queue; opened on first use."""
+        from avk_agents.jobs.decisions import DecisionBook
+        from avk_agents.jobs.queue import open_queue
+
+        return DecisionBook(open_queue(self.settings), self.settings)
 
     async def __aenter__(self) -> Wiring:
         await self.start()

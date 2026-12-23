@@ -48,7 +48,7 @@ def pending(
 
 
 def answer(resume: Any) -> dict[str, Any]:
-    """Normalise a resume value to `{"decision", "value", "note", "user"}`."""
+    """Normalise a resume value to `{"decision", "value", "note", "user", "decision_id"}`."""
     if isinstance(resume, Mapping):
         value = resume.get("value", {})
         if not isinstance(value, Mapping):
@@ -59,10 +59,11 @@ def answer(resume: Any) -> dict[str, Any]:
             "value": dict(value),
             "note": resume.get("note"),
             "user": dict(user) if isinstance(user, Mapping) else None,
+            "decision_id": resume.get("decision_id"),
         }
     if isinstance(resume, str):
-        return {"decision": resume, "value": {}, "note": None, "user": None}
-    return {"decision": "", "value": {}, "note": None, "user": None}
+        return {"decision": resume, "value": {}, "note": None, "user": None, "decision_id": None}
+    return {"decision": "", "value": {}, "note": None, "user": None, "decision_id": None}
 
 
 def is_hitl(value: Any) -> bool:

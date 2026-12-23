@@ -43,10 +43,13 @@ TOOLS = {
     "get_aoc_result",
     "get_ladder_result",
     "issue_approval",
+    "get_decision",
+    "get_run_standing",
+    "revoke_decision",
     "run_sandboxed_script",
 }
 SUBMITS = {"submit_run", "submit_cohort_rerun", "submit_shock_ladder", "submit_aoc"}
-READS = TOOLS - SUBMITS - {"cancel_job", "issue_approval"}
+READS = TOOLS - SUBMITS - {"cancel_job", "issue_approval", "revoke_decision"}
 
 
 def test_tools_and_approval_over_mcp(
