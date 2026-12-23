@@ -7,7 +7,7 @@ that leaves goes through `FinishedRun.scrub`.
 import hashlib
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cached_property
 from pathlib import Path, PureWindowsPath
 from typing import Any
@@ -27,12 +27,12 @@ POLICY = "Policy_Number"
 _SUFFIXES = {
     "_aggregate_output": "aggregate",
     "_seriatim_output": "seriatim",
-    "_policy_month_output": "policy months",
     "_IFRS17_group_output": "IFRS 17 groups",
     "_IFRS17_policy_output": "IFRS 17 policies",
+    "_output": "policy months",  # last: the other names end with it too
 }
 # Tables that hold one row per policy never enter a pack.
-POLICY_LEVEL = frozenset({"seriatim", "policy months", "IFRS 17 policies"})
+POLICY_LEVEL = frozenset({"seriatim", "policy months", "IFRS 17 policies", "policy rows"})
 _TEXT = {POLICY, PATH, "portfolio", "profitability"}
 
 
@@ -112,7 +112,7 @@ class FinishedRun:
         if self.record.get("status") != "completed":
             raise InputError(
                 f"The run in {self.folder.name} did not complete "
-                f"({self.record.get('status', 'no status')}). A pack needs a completed run."
+                f"({self.record.get('status', 'no status')}). Choose a completed run."
             )
         self.settings: dict[str, Any] = self.record.get("settings") or {}
         self.codes = tuple(self.settings.get("Products_to_run") or ())
@@ -142,7 +142,10 @@ class FinishedRun:
                     case = stem[len(code) + 1 : -len(suffix)] or "Base"
                     return Table(name, kind, code, case, files)
         whole = {"cases_impact": "case impact", "IFRS17_rollforward": "IFRS 17 roll-forward"}
-        return Table(name, whole.get(stem, "other"), None, None, files)
+        table = Table(name, whole.get(stem, "other"), None, None, files)
+        if table.kind == "other" and POLICY in table.columns:
+            return replace(table, kind="policy rows")
+        return table
 
     def named(self, kind: str) -> list[Table]:
         order = {name: i for i, name in enumerate(self.cases)}
