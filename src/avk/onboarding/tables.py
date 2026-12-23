@@ -292,8 +292,7 @@ def _holdings() -> tuple[PolicyField, ...]:
         _field(
             "Guaranteed Unit Price",
             "rate",
-            "The highest unit price guaranteed so far, in currency units, or 0 without that "
-            "guarantee.",
+            "The highest unit price guaranteed so far, in $, or 0 without that guarantee.",
         ),
         _optional(
             _field(linked.TOPUP_UNITS, "quantity", "The part of the units that top-ups bought."),

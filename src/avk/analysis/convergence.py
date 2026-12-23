@@ -14,7 +14,7 @@ import numpy as np
 import polars as pl
 
 from avk.model.data import ScenarioSet
-from avk.outputs.names import file_name
+from avk.outputs.names import column_name, file_name, with_column_names
 from avk.outputs.scenario_statistics import (
     TOLERANCE,
     FloatArray,
@@ -124,7 +124,7 @@ def _read_values(
     columns = {SCENARIO: pl.String, step_column: pl.Int64}
     try:
         frame = (
-            pl.scan_csv(path, schema_overrides=columns, infer_schema=False)
+            with_column_names(pl.scan_csv(path, schema_overrides=columns, infer_schema=False))
             .filter(pl.col(step_column) == step)
             .select(SCENARIO, pl.col(*measures).cast(pl.Float64))
             .collect(engine="streaming")
@@ -337,6 +337,8 @@ def convergence(
     The intervals are large-sample approximations for sampling error across independent units.
     Reports go to `output` or the `convergence` subfolder of `results`.
     """
+    if not isinstance(measures, str):
+        measures = [column_name(name) for name in measures]
     if isinstance(measures, str) or not measures or len(set(measures)) != len(measures):
         raise ConfigError("Convergence needs one or more distinct aggregate measures")
     if not 0 < confidence < 1:

@@ -180,10 +180,10 @@ def test_run_detail_uses_saved_probabilities_and_exact_scenario_ids(tmp_path: Pa
     record = {"scenario_sets": {"TERM": paths}}
     (output / "run_record.json").write_text(json.dumps(record), encoding="utf-8")
     (output / FILENAME).write_text(
-        "Scenario,Projection_Step,MCEV_bel_BE,MCEV_pvfp_BE\n3,1,100,0\n01,1,20,inf\n1,1,0,10\n",
+        "Scenario,Projection_Step,MCEV_BEL_BE,MCEV_PVFP_BE\n3,1,100,0\n01,1,20,inf\n1,1,0,10\n",
         encoding="utf-8",
     )
     with TestClient(create_app(tmp_path)) as client:
         [item] = client.get("/api/runs/demo").json()["headline"]
     assert item["statistic"] == "weighted" and item["measure"] == "real_world"
-    assert item["values"] == {"MCEV_bel_BE": 30.0, "MCEV_pvfp_BE": None}
+    assert item["values"] == {"MCEV_BEL_BE": 30.0, "MCEV_PVFP_BE": None}

@@ -489,7 +489,7 @@ A6 excludes declared `counterfactual_run_ids` from chain provenance and rejects 
 the chain.
 
 **UNIT_LINKED market-consistent reserve (WP8 seam 5, kept).** The semantic layer has no
-market-consistent reserve measure for UNIT_LINKED. The `MCEV_bel_MC` columns are AoC groupings, not a
+market-consistent reserve measure for UNIT_LINKED. The `MCEV_BEL_MC` columns are AoC groupings, not a
 registered measure. A question about that variant therefore ends `insufficient_evidence` with the
 reason, and no measure is improvised.
 

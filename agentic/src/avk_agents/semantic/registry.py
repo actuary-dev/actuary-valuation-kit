@@ -11,6 +11,7 @@ import yaml
 from pydantic import model_validator
 
 from avk_agents.schemas.engine import CapabilityMatrix, ProductCode
+from avk_agents.schemas.names import column_name
 from avk_agents.schemas.provenance import Basis, Frozen, RunType, Unit
 
 MeasureKind = Literal["column", "derived", "ratio", "bridge"]
@@ -102,7 +103,7 @@ class Measure(Frozen):
     def columns(self) -> tuple[str, ...]:
         """Output columns this measure reads directly (bridges: every balance step)."""
         if self.kind == "bridge":
-            return tuple(f"{self.balance}_{step}" for step in self.steps)
+            return tuple(column_name(f"{self.balance}_{step}") for step in self.steps)
         return tuple(c for c in (self.column, self.numerator, self.denominator) if c)
 
 

@@ -241,10 +241,10 @@ def test_nonfinite_path_blanks_only_its_measure(finished):
     file, rows = finished(values, PAIR_UNITS)
     rows.with_columns(pl.lit(2.0).alias("other")).write_csv(file)
     result = convergence("valuation.json", file.parent, measures=("value", "other"))
-    bad = result.panel.filter(pl.col("Measure") == "value")
+    bad = result.panel.filter(pl.col("Measure") == "VALUE")
     assert bad["Estimate"].null_count() == bad.height
     assert all("02" in note for note in bad["Reason"])
-    assert result.panel.filter(pl.col("Measure") == "other")["Estimate"].to_list() == [2.0] * 10
+    assert result.panel.filter(pl.col("Measure") == "OTHER")["Estimate"].to_list() == [2.0] * 10
 
 
 def test_single_path_is_refused(finished):
@@ -277,7 +277,7 @@ def test_universal_life_summary_and_panel_bytes_at_two_tile_sizes(tmp_path, monk
     monkeypatch.setattr(
         DeferredScenarios, "variables", property(lambda self: pytest.fail("paths materialised"))
     )
-    measure = "MCEV_bel_BE"
+    measure = "MCEV_BEL_BE"
     for budget in (524, 1024):
         settings["Output_Request"] = {"Memory_Budget_MiB": budget, "Aggregate_Only": True}
         config.write_text(json.dumps(settings), encoding="utf-8")

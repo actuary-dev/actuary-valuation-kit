@@ -7,7 +7,7 @@ import { useCapabilities } from "@/api/client";
 import { useRunSetup } from "@/hooks/useRunSetup";
 import { unsupportedRunTypes } from "@/lib/capabilities";
 import { cn, runTypeLabel } from "@/lib/format";
-import { basisLabel, productLabel, readable, tableLabel } from "@/lib/labels";
+import { basisLabel, productLabel, readable, tableLabel, variableHint } from "@/lib/labels";
 import { navigate } from "@/shell/router";
 import { NeedRunFile } from "@/shell/Shell";
 
@@ -332,7 +332,7 @@ function CaseEditor({ item, shocks, onChange, onDelete }: { item: Obj; shocks: s
                     const shock = (Array.isArray(entry) ? entry[0] : entry) ?? {};
                     return (
                       <tr key={risk} className={cn(entry && "bg-accent-soft/40")}>
-                        <td className="font-medium">
+                        <td className="font-medium" title={variableHint(risk)}>
                           {readable(risk)}
                           {Array.isArray(entry) && entry.length > 1 && <Chip className="ml-2">{entry.length} periods, edit as JSON</Chip>}
                         </td>
@@ -398,7 +398,7 @@ function ParamOverrides({ products, value, onChange }: { products: { code: strin
       {entries.map((e) => (
         <div key={`${e.code}.${e.n}`} className="grid grid-cols-[7rem_minmax(0,1fr)_9rem_auto] items-center gap-2">
           <span className="type-small text-text-2">{productLabel(e.code)}</span>
-          <span className="min-w-0 truncate type-small font-medium" title={e.n}>{readable(e.n)}</span>
+          <span className="min-w-0 truncate type-small font-medium" title={variableHint(e.n)}>{readable(e.n)}</span>
           <NumberInput label={readable(e.n)} value={e.v} onChange={(v) => put(e.code, e.n, v)} />
           <button className="rounded p-1 text-text-3 hover:text-neg" onClick={() => put(e.code, e.n, null)} aria-label={`Remove ${readable(e.n)}`}>
             <Trash2 size={13} />
@@ -407,7 +407,7 @@ function ParamOverrides({ products, value, onChange }: { products: { code: strin
       ))}
       <div className="flex items-center gap-2">
         <Select label="Product" className="w-40" value={product} onChange={setProduct} options={products.map((p): [string, string] => [p.code, productLabel(p.code)])} />
-        <Select label="Parameter" className="min-w-0 flex-1" value={name} onChange={setName} options={[["", "Choose a parameter"], ...params.map((p): [string, string] => [p, `${readable(p)} (${p})`])]} />
+        <Select label="Parameter" className="min-w-0 flex-1" value={name} onChange={setName} options={[["", "Choose a parameter"], ...params.map((p): [string, string] => [p, readable(p)])]} />
         <Button size="sm" disabled={!name} onClick={() => { put(product, name, 0); setName(""); }}>
           Add
         </Button>

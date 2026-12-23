@@ -231,7 +231,7 @@ def test_stress_capital_audit_uses_the_valuation_basis(client: TestClient) -> No
     ran = _wait(client, started.json()["job"]["id"])
     assert ran["status"] == "completed", ran.get("result") or ran.get("error")
     detail = client.get(f"/api/runs/{run_id}").json()
-    assert "total_capital" in detail["headline"][0]["values"]
+    assert "TOTAL_CAPITAL" in detail["headline"][0]["values"]
     queued = client.post(f"/api/runs/{run_id}/audit", json={"first": 1})
     job = _wait(client, queued.json()["job"]["id"])
     assert job["status"] == "completed", job.get("result")

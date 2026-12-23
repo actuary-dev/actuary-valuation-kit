@@ -84,7 +84,7 @@ def test_exactly_one_is_a_probability_and_lives_are_conserved(tmp_path):
     table = pl.read_csv(tmp_path / "output/valuation/TERM_Base_aggregate_output.csv")
     for basis in ("reserving", "BE"):
         begin, deaths, lapses, maturities, end = (
-            table[f"decrements_{name}_{basis}"].to_numpy()
+            table[f"DECREMENTS_{name}_{basis}".upper()].to_numpy()
             for name in ("lives_so_begin", "deaths", "lapses", "maturities", "lives_so_end")
         )
         for column in (begin, deaths, lapses, maturities, end):
@@ -93,8 +93,8 @@ def test_exactly_one_is_a_probability_and_lives_are_conserved(tmp_path):
         np.testing.assert_allclose(deaths + lapses + maturities + end, begin, rtol=1e-12)
         assert (lapses <= begin - deaths + 1e-15).all()
     # Every reserving life lapses at the first lapse test; best estimate keeps half.
-    assert table["decrements_lives_so_end_reserving"].to_numpy()[-1] == 0.0
-    assert table["decrements_lives_so_end_BE"].to_numpy()[-1] > 0.0
+    assert table["DECREMENTS_LIVES_SO_END_RESERVING"].to_numpy()[-1] == 0.0
+    assert table["DECREMENTS_LIVES_SO_END_BE"].to_numpy()[-1] > 0.0
 
 
 def test_just_above_one_is_rejected(tmp_path):

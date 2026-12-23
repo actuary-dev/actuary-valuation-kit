@@ -91,4 +91,4 @@ def test_tutorial_negative_control(error, tmp_path):
     output = result.stdout + result.stderr
     assert result.returncode != 0, f"{error} was not detected:\n{output}"
     assert "Parity: FAIL" in output, output
-    assert "cashflows_be_death_benefits_BE" in output, output
+    assert "CASHFLOWS_BE_DEATH_BENEFITS_BE" in output, output

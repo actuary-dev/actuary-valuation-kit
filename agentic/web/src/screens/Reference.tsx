@@ -135,7 +135,7 @@ export function About() {
         <h3>Tool servers</h3>
         <div className="about-grid">{service.data.servers.map((server) => <article key={server.name} className="inset stack-small">
           <h4>{toolName(server.name)}</h4><div className="line"><code>{server.name}</code><Chip>{server.version}</Chip><Chip>{titleCase(server.transport)}</Chip></div>
-          <ul className="tool-list">{server.tools.map((tool) => <li key={tool}><span>{toolName(tool)}</span><code>{tool}</code></li>)}</ul>
+          <ul className="tool-list">{server.tools.map((tool) => <li key={tool} title={tool}>{toolName(tool)}</li>)}</ul>
         </article>)}</div>
       </>}
     </Panel>

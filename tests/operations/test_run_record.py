@@ -44,7 +44,7 @@ def test_the_record_holds_no_paths_or_policy_rows(book, tmp_path):
     job = submit_governed_job(run_file, basis="be", register=register, store=store).status
     comparison = compare_jobs(job.job_id, store=store)
     trace = trace_amount(
-        job.job_id, store=store, product="TERM", measure="cashflows_be_reserves_BE"
+        job.job_id, store=store, product="TERM", measure="CASHFLOWS_BE_RESERVES_BE"
     )
     assert trace.policies is not None  # the trace shows policies; the record must not
     record = run_record(

@@ -41,23 +41,23 @@ def test_every_output_column_has_one_row_per_table(dictionary):
 # Read from the TERM formulas (see docs/output-conventions.md): kind and units.
 TERM = {
     "Projection_Step": ("key", None),
-    "decrements_deaths_BE": ("flow", "lives"),
-    "decrements_lives_so_begin_BE": ("opening stock", "lives"),
-    "decrements_lives_so_end_BE": ("closing stock", "lives"),
-    "cashflows_be_premiums_BE": ("flow", "currency"),
-    "cashflows_be_death_benefits_BE": ("flow", "currency"),
-    "cashflows_be_reserves_BE": ("closing stock", "currency"),
-    "cashflows_increase_in_reserves_BE": ("flow", "currency"),
-    "cashflows_interest_on_reserves_BE": ("flow", "currency"),
-    "cashflows_required_solvency_capital_BE": ("closing stock", "currency"),
-    "cashflows_gross_sar_BE": ("closing stock", "currency"),
-    "cashflows_discounted_net_cf_reserving": ("present value", "currency"),
-    "cashflows_discounted_cf_with_reins_reserving": ("present value", "currency"),
-    "MCEV_bel_BE": ("present value", "currency"),
-    "MCEV_pvfp_BE": ("present value", "currency"),
-    "MCEV_interest_on_reserve_BE": ("flow", "currency"),
-    "MCEV_bel_pp_BE": ("book ratio", "currency per life"),
-    "cashflows_gross_reserve_pp_reserving": ("book ratio", "currency per life"),
+    "DECREMENTS_DEATHS_BE": ("flow", "lives"),
+    "DECREMENTS_LIVES_SO_BEGIN_BE": ("opening stock", "lives"),
+    "DECREMENTS_LIVES_SO_END_BE": ("closing stock", "lives"),
+    "CASHFLOWS_BE_PREMIUMS_BE": ("flow", "$"),
+    "CASHFLOWS_BE_DEATH_BENEFITS_BE": ("flow", "$"),
+    "CASHFLOWS_BE_RESERVES_BE": ("closing stock", "$"),
+    "CASHFLOWS_INCREASE_IN_RESERVES_BE": ("flow", "$"),
+    "CASHFLOWS_INTEREST_ON_RESERVES_BE": ("flow", "$"),
+    "CASHFLOWS_REQUIRED_SOLVENCY_CAPITAL_BE": ("closing stock", "$"),
+    "CASHFLOWS_GROSS_SAR_BE": ("closing stock", "$"),
+    "CASHFLOWS_DISCOUNTED_NET_CF_RESERVING": ("present value", "$"),
+    "CASHFLOWS_DISCOUNTED_CF_WITH_REINS_RESERVING": ("present value", "$"),
+    "MCEV_BEL_BE": ("present value", "$"),
+    "MCEV_PVFP_BE": ("present value", "$"),
+    "MCEV_INTEREST_ON_RESERVE_BE": ("flow", "$"),
+    "MCEV_BEL_PP_BE": ("book ratio", "$"),
+    "CASHFLOWS_GROSS_RESERVE_PP_RESERVING": ("book ratio", "$"),
 }
 
 
@@ -68,21 +68,21 @@ def test_term_columns_read_as_their_formulas_define_them(dictionary):
         assert found[output]["Kind"] == kind, output
         if units is not None:
             assert found[output]["Units"] == units, output
-    bel = found["MCEV_bel_pp_BE"]
+    bel = found["MCEV_BEL_PP_BE"]
     assert (bel["Numerator"], bel["Denominator"], bel["Ratio_Sign"]) == (
         "bel",
         "eligible_reserve_lives",
         -1.0,
     )
-    assert bel["Numerator_Output"] == "MCEV_bel_BE"
-    assert found["cashflows_gross_reserve_pp_reserving"]["Numerator_Output"] is None
-    assert found["cashflows_net_cashflows_reserving"]["Sign"].startswith("positive when")
-    assert found["cashflows_be_reserves_BE"]["Owner"] == "ProfitSignature"
-    assert found["cashflows_be_death_benefits_BE"]["Formula"] == (
+    assert bel["Numerator_Output"] == "MCEV_BEL_BE"
+    assert found["CASHFLOWS_GROSS_RESERVE_PP_RESERVING"]["Numerator_Output"] is None
+    assert found["CASHFLOWS_NET_CASHFLOWS_RESERVING"]["Sign"].startswith("positive when")
+    assert found["CASHFLOWS_BE_RESERVES_BE"]["Owner"] == "ProfitSignature"
+    assert found["CASHFLOWS_BE_DEATH_BENEFITS_BE"]["Formula"] == (
         "policy.Sum_Assured * deaths@be * (t > 0)"
     )
     seriatim = dictionary.filter((pl.col("Product") == "TERM") & (pl.col("Table") == "seriatim"))
-    gross = seriatim.filter(pl.col("Output") == "cashflows_gross_reserve_pp_reserving")
+    gross = seriatim.filter(pl.col("Output") == "CASHFLOWS_GROSS_RESERVE_PP_RESERVING")
     assert gross.row(0, named=True)["Kind"] == "per-policy value"
     assert gross.row(0, named=True)["Step"] == "0"
 
@@ -91,7 +91,7 @@ def test_the_reference_page_lists_every_product(dictionary):
     page = reference_page(dictionary)
     for code in ProductRegistry.default().codes():
         assert f"\n## {code}\n" in page
-    assert "| `MCEV_bel_pp_BE` | `bel` | `eligible_reserve_lives` | -1 | `MCEV_bel_BE` |" in page
+    assert "| `MCEV_BEL_PP_BE` | `bel` | `eligible_reserve_lives` | -1 | `MCEV_BEL_BE` |" in page
 
 
 def test_cli_writes_the_dictionary(tmp_path, capsys):
@@ -100,4 +100,5 @@ def test_cli_writes_the_dictionary(tmp_path, capsys):
     written = pl.read_csv(target)
     assert set(written["Product"]) == {"TERM"}
     assert main(["outputs", "dictionary", "TERM"]) == 0
-    assert "TERM cashflows_be_reserves_BE: closing stock, currency" in capsys.readouterr().out
+    line = "TERM Reserves (best estimate), CASHFLOWS_BE_RESERVES_BE: closing stock, $,"
+    assert line in capsys.readouterr().out

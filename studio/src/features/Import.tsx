@@ -10,6 +10,7 @@ import {
 import { confirmed } from "@/components/confirm";
 import { Button, Card, Chip, Field, Input, inputClass, Notice, Num, PageHeader, Select, Spinner, StatusChip, Unread } from "@/components/ui";
 import { cn } from "@/lib/format";
+import { inside, readable, variableHint } from "@/lib/labels";
 import { navigate } from "@/shell/router";
 import { useStudio } from "@/store/studio";
 
@@ -20,6 +21,8 @@ const number = (value: number) => value !== 0 && Math.abs(value) < 1e-20 ? Strin
 const Figure = ({ value }: { value: number }) => <Num value={value} format={number} />;
 const Tie = ({ ties }: { ties: boolean }) => <StatusChip status={ties ? "ties" : "does not tie"} />;
 const errorText = (error: unknown) => error instanceof Error ? error.message : "Try that action again.";
+/** The engine's question with the AVK input in plain words: "supply sum_assured" asks for the sum assured. */
+const said = (text: string, field: string) => text.replace(new RegExp(`\\b(for|supply) ${field.replace(/\W/g, "\\$&")}\\b`), (_, link: string) => `${link} ${inside(readable(field))}`);
 const keyFor = (question: Question) => question.field + "/" + question.kind;
 
 export function orderQuestions(questions: Question[]) {
@@ -318,7 +321,7 @@ function MatchesCard({ questions, fields, mapping, confirm, error }: {
     <Problem error={error} />
     <Table headings={["AVK input", "Meaning", "Column in your file", "Why"]}>
       {questions.map((question) => <tr key={question.field}>
-        <th scope="row">{question.field}</th>
+        <th scope="row" title={variableHint(question.field)}>{readable(question.field)}</th>
         <td><p className="min-w-42 max-w-80 whitespace-normal">{fields.find((item) => item.name === question.field)?.meaning}</p></td>
         <td className="font-medium">{mapping[question.field]?.source}</td>
         <td><p className="min-w-42 max-w-80 whitespace-normal">{question.reason}
@@ -380,8 +383,8 @@ function QuestionCard({ question, field, mapping, columns, answer, error }: {
   }
   return <Card>
     <fieldset className="space-y-3">
-      <legend className="type-subhead">{question.prompt}</legend>
-      {question.reason && <p className="type-small text-text-2">{question.reason}</p>}
+      <legend className="type-subhead">{said(question.prompt, question.field)}</legend>
+      {question.reason && <p className="type-small text-text-2">{said(question.reason, question.field)}</p>}
       <Problem error={error} />
       {kind === "codes" && mapping ? <CodeTable key={options.map((item) => item.value).join("\n")}
         question={question} field={field} mapping={mapping} answer={answer} /> : <>
@@ -464,10 +467,10 @@ function ColumnsStep({ session, product, answer, confirm, error, busy }: {
       {answering === "inputs" && <Problem error={error} />}
       <Table headings={["AVK input", "Meaning", "Source column", "Reason", "Unit", "State"]}>
         {Object.entries(mapping.fields).map(([key, item]) => <tr key={key}>
-          <th scope="row">{key}</th>
+          <th scope="row" title={variableHint(key)}>{readable(key)}</th>
           <td><p className="min-w-42 max-w-64 whitespace-normal">{product?.fields.find((field) => field.name === key)?.meaning}</p></td>
           <td>{session.written ? item.source ?? (item.constant == null ? "Not in the file" : "Every row: " + item.constant)
-            : <Select className="w-auto min-w-44" label={"Column for " + key} value={item.source ?? ""}
+            : <Select className="w-auto min-w-44" label={"Column for " + inside(readable(key))} value={item.source ?? ""}
               onChange={(source) => void change("inputs", key, source
                 ? { source, constant: null, absent: false, confirmed: false }
                 : { source: null, constant: null, absent: true })}
@@ -484,8 +487,8 @@ function ColumnsStep({ session, product, answer, confirm, error, busy }: {
           <summary>Recorded code decisions</summary>
           <Table headings={["AVK input", "Source code", "Decision"]}>
             {Object.entries(mapping.fields).flatMap(([field, item]) => [
-              ...Object.entries(item.codes).map(([code, value]) => <tr key={field + code}><td>{field}</td><td>{code}</td><td>{value}</td></tr>),
-              ...Object.entries(item.exclude).map(([code, reason]) => <tr key={field + code}><td>{field}</td><td>{code}</td><td>Left out: {reason}</td></tr>),
+              ...Object.entries(item.codes).map(([code, value]) => <tr key={field + code}><td title={variableHint(field)}>{readable(field)}</td><td>{code}</td><td>{value}</td></tr>),
+              ...Object.entries(item.exclude).map(([code, reason]) => <tr key={field + code}><td title={variableHint(field)}>{readable(field)}</td><td>{code}</td><td>Left out: {reason}</td></tr>),
             ])}
           </Table>
         </details>}
@@ -513,7 +516,7 @@ function Reconciliation({ preview }: { preview: Preview }) {
     </p>
     <Table headings={["Total", "Source", "Left out", "Rejected", "Accepted", "In AVK units", "Result"]} numeric={[1, 2, 3, 4, 5]}>
       {totalsRows(preview.totals).map((item) => <tr key={item.field}>
-        <th scope="row">{item.field === "rows" ? "Rows" : item.field}{item.unit && <span className="block type-caption font-normal text-text-2">{item.unit}</span>}
+        <th scope="row" title={item.field === "rows" ? undefined : variableHint(item.field)}>{readable(item.field)}{item.unit && <span className="block type-caption font-normal text-text-2">{item.unit}</span>}
           {!!item.unreadable_rows && <span className="block type-caption text-warn">{number(item.unreadable_rows)} unreadable</span>}</th>
         {item.counts.map((value, i) => <td key={i} className="num"><Figure value={value} />
           {i === 4 && item.written_unit && <span className="block type-caption text-text-2">{item.written_unit}</span>}</td>)}

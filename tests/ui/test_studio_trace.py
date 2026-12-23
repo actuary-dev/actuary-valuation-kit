@@ -12,7 +12,7 @@ from avk.ui.studio.compose import Setup, compose
 from avk.ui.studio.server import create_app
 from avk.ui.studio.store import RunMeta, Store, now
 
-FLOW = "cashflows_net_cashflows_reserving"
+FLOW = "CASHFLOWS_NET_CASHFLOWS_RESERVING"
 
 
 @pytest.fixture(scope="module")

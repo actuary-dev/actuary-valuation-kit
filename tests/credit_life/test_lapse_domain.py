@@ -83,7 +83,7 @@ def test_a_shocked_rate_within_one_still_runs(book, tmp_path):
     out = tmp_path / "out"
     run(book(margin=0.2, Cases=shocked(0.6)), output=out)
     (file,) = out.rglob("*high_aggregate*.csv")
-    lapses = pl.read_csv(file, infer_schema_length=None)["decrements_lapses_reserving"]
+    lapses = pl.read_csv(file, infer_schema_length=None)["DECREMENTS_LAPSES_RESERVING"]
     assert lapses[13] > 10 * lapses[12] > 0
     # Without a margin, or with a negative one, the rate is capped at 1 and nothing is refused.
     assert check(book(margin=0.0, Cases=shocked(2.0))).points is not None
@@ -119,5 +119,5 @@ def test_every_undefined_lapse_is_caught(book, monkeypatch, tmp_path):
     out = tmp_path / "out"
     run(book(margin=0.2, Cases=shocked(0.9)), output=out)
     (file,) = out.rglob("*high_aggregate*.csv")
-    lapses = pl.read_csv(file, infer_schema_length=None)["decrements_lapses_reserving"]
+    lapses = pl.read_csv(file, infer_schema_length=None)["DECREMENTS_LAPSES_RESERVING"]
     assert lapses[13] == 0.0 and lapses[12] > 0

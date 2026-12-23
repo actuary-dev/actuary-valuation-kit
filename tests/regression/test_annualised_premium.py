@@ -42,8 +42,8 @@ def test_annualised_premium_for_opening_lives(tmp_path, product):
         "Policy_Number",
         (
             pl.when(pl.col("Policy_Month") == 13).then(annual_premium).otherwise(0.0)
-            * pl.col("decrements_lives_so_begin_BE")
-        ).alias("Annualised_premium"),
+            * pl.col("DECREMENTS_LIVES_SO_BEGIN_BE")
+        ).alias("ANNUALISED_PREMIUM"),
     ).sort("Policy_Number")
     candidate = pl.read_csv(output / f"{product}_Base_seriatim_output.csv").select(expected.columns)
     candidate.sort("Policy_Number").write_csv(tmp_path / "candidate.csv")
@@ -51,5 +51,5 @@ def test_annualised_premium_for_opening_lives(tmp_path, product):
     compare(
         tmp_path / "candidate.csv",
         tmp_path / "expected.csv",
-        classes={"Policy_Number": "identifier", "Annualised_premium": "value"},
+        classes={"Policy_Number": "identifier", "ANNUALISED_PREMIUM": "value"},
     ).assert_ok()

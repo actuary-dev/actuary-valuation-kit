@@ -16,7 +16,7 @@ calculation by hand are the part only you can supply.
 
 ```csv title="figures.csv"
 Policy,Column,Step,Value,Tolerance
-DEMO0,cashflows_be_premiums_BE,2,448.7734,0.0001
+DEMO0,CASHFLOWS_BE_PREMIUMS_BE,2,448.7734,0.0001
 ```
 
 This one can be done by hand. DEMO0 pays 480 a year, and the premium is due at step 2. One month of

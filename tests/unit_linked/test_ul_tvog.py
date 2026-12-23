@@ -10,7 +10,7 @@ from avk.demo.generate import generate
 from avk.esg.library import write_parquet
 from avk.model.data import ScenarioSet
 
-VALUES = ("MCEV_pvfp_MC", "MCEV_bel_MC", "MCEV_vif_MC")
+VALUES = ("MCEV_PVFP_MC", "MCEV_BEL_MC", "MCEV_VIF_MC")
 
 
 def aggregate(result):

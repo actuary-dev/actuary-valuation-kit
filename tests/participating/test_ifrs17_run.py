@@ -55,10 +55,10 @@ def compare_live_groups(groups, results, tmp_path):
     actual = groups.sort("cohort", "profitability").select(
         "cohort",
         "profitability",
-        pl.col("policies").alias("count"),
-        (-pl.col("recognition_fcf")).alias("recognition_margin"),
-        pl.col("csm_at_recognition").alias("csm"),
-        pl.col("loss_component").alias("loss"),
+        pl.col("POLICIES").alias("count"),
+        (-pl.col("RECOGNITION_FCF")).alias("recognition_margin"),
+        pl.col("CSM_AT_RECOGNITION").alias("csm"),
+        pl.col("LOSS_COMPONENT").alias("loss"),
     )
     classes = dict.fromkeys(actual.columns, "value")
     classes.update(dict.fromkeys(("cohort", "profitability", "count"), "identifier"))
@@ -81,20 +81,20 @@ def test_ifrs17_run_uses_the_live_opening_values(par_run, par_projection, parity
         ("loss_component", "loss_component"),
     ):
         np.testing.assert_allclose(
-            policies[output].to_numpy(), projection.get(source)[0, :, 0], rtol=0, atol=1e-5
+            policies[output.upper()].to_numpy(), projection.get(source)[0, :, 0], rtol=0, atol=1e-5
         )
     expected = policies.group_by("portfolio", "cohort", "profitability").agg(
-        pl.len().alias("policies"), pl.col("recognition_fcf").sum()
+        pl.len().alias("POLICIES"), pl.col("RECOGNITION_FCF").sum()
     )
     keys = ["portfolio", "cohort", "profitability"]
     joined = groups.join(expected, on=keys, suffix="_expected")
     assert joined.height == groups.height == expected.height
-    np.testing.assert_array_equal(joined["policies"], joined["policies_expected"])
-    loss = joined["recognition_fcf_expected"].to_numpy()
+    np.testing.assert_array_equal(joined["POLICIES"], joined["POLICIES_expected"])
+    loss = joined["RECOGNITION_FCF_expected"].to_numpy()
     np.testing.assert_allclose(
-        joined["csm_at_recognition"], np.maximum(0, -loss), atol=1e-5, rtol=0
+        joined["CSM_AT_RECOGNITION"], np.maximum(0, -loss), atol=1e-5, rtol=0
     )
-    np.testing.assert_allclose(joined["loss_component"], np.maximum(0, loss), atol=1e-5, rtol=0)
+    np.testing.assert_allclose(joined["LOSS_COMPONENT"], np.maximum(0, loss), atol=1e-5, rtol=0)
 
 
 def test_rollforward_accretes_opening_csm_at_the_fund_return(par_run, tmp_path):
@@ -132,7 +132,7 @@ def test_rollforward_accretes_opening_csm_at_the_fund_return(par_run, tmp_path):
     table = pl.read_csv(next(p for p in result.files if p.name == "IFRS17_rollforward.csv"))
     held = table.filter(pl.col("cohort") == 2015)
     assert held.height == 1
-    np.testing.assert_allclose(held["csm_interest"], 100_000 * fund_return, rtol=0, atol=1e-5)
+    np.testing.assert_allclose(held["CSM_INTEREST"], 100_000 * fund_return, rtol=0, atol=1e-5)
     issued = table.filter(pl.col("cohort") == 2025)
     assert issued.height == 1
-    assert issued["csm_new_business"].item() > 0
+    assert issued["CSM_NEW_BUSINESS"].item() > 0

@@ -18,9 +18,9 @@ from avk.demo.generate import generate
 
 from .conftest import CASE, POLICIES, settings
 
-PREMIUM = "cashflows_be_premiums_BE"
-BEL = "MCEV_bel_BE"
-RESERVE_PP = "cashflows_gross_reserve_pp_reserving"
+PREMIUM = "CASHFLOWS_BE_PREMIUMS_BE"
+BEL = "MCEV_BEL_BE"
+RESERVE_PP = "CASHFLOWS_GROSS_RESERVE_PP_RESERVING"
 
 
 def test_two_policies_worked_by_hand(tmp_path):
@@ -254,7 +254,7 @@ def test_requests_that_cannot_be_answered_are_refused(term_book, tmp_path):
         assert not list((tmp_path / "none").glob("**/*"))  # no file that looks finished
 
     refuse("no case 'up' in the run file; it has", case="up")
-    refuse("did you mean", measures=["MCEV_bel_be"])
+    refuse("did you mean", measures=["MCEV_BEL_B"])
     refuse("outside 0 to 371", step=372)
     refuse("cannot read the published results", error=InputError, published=tmp_path / "absent")
     refuse("needs a Valuation", run_file=term_book.with_name("capital.json"))
@@ -278,10 +278,15 @@ def test_a_run_with_many_paths_is_refused(tmp_path):
         policy_contributions(settings(book, "paths.json", Inputs=inputs), output=tmp_path / "o")
 
 
-def test_the_command_prints_the_proof_and_the_largest_policies(term_book, tmp_path, capsys):
+@pytest.mark.parametrize("spelled", [BEL, "MCEV_bel_BE"])
+def test_the_command_prints_the_proof_and_the_largest_policies(
+    term_book, tmp_path, capsys, spelled
+):
+    """The measure may be given in capitals, or as earlier versions wrote it."""
     from avk.cli import main
 
-    arguments = ["contributions", str(term_book), "--case", CASE, "--measure", BEL, "--top", "2"]
+    arguments = ["contributions", str(term_book), "--case", CASE, "--measure", spelled]
+    arguments += ["--top", "2"]
     published = str(term_book.parent / "output" / "cases")
     output = ["--output", str(tmp_path / "cli"), "--published", published]
     assert main([*arguments, *output]) == 0

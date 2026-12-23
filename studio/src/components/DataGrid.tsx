@@ -2,7 +2,7 @@ import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Search } from "lucide-re
 import type { ReactNode } from "react";
 import type { Cell, TablePage } from "@/api/types";
 import { cn, columnFormat, fmtNumber, isCode } from "@/lib/format";
-import { columnLabel } from "@/lib/labels";
+import { columnLabel, variableHint } from "@/lib/labels";
 import { Input, Num, Spinner } from "./ui";
 
 export interface GridState {
@@ -94,16 +94,12 @@ export function DataGrid({
               {columns.map((column) => {
                 const numeric = page?.dtypes[column] === "int" || page?.dtypes[column] === "float";
                 const sorted = state.sort === column;
-                const label = columnLabel(column);
                 return (
-                  <th key={column} className={cn("align-bottom", numeric && "num")} title={[columnTitle?.(column), column].filter(Boolean).join("\n")} aria-sort={sorted ? (state.desc ? "descending" : "ascending") : undefined}>
-                    <button className={cn("inline-flex flex-col hover:text-text", numeric ? "items-end" : "items-start")} onClick={() => onState({ ...state, sort: column, desc: sorted ? !state.desc : false, offset: 0 })}>
-                      <span className="inline-flex items-center gap-1">
-                        {sorted && numeric && (state.desc ? <ArrowDown size={12} aria-hidden="true" /> : <ArrowUp size={12} aria-hidden="true" />)}
-                        {label}
-                        {sorted && !numeric && (state.desc ? <ArrowDown size={12} aria-hidden="true" /> : <ArrowUp size={12} aria-hidden="true" />)}
-                      </span>
-                      {label !== column && <span className="identifier">{column}</span>}
+                  <th key={column} className={cn("align-bottom", numeric && "num")} title={[columnTitle?.(column), variableHint(column)].filter(Boolean).join("\n")} aria-sort={sorted ? (state.desc ? "descending" : "ascending") : undefined}>
+                    <button className="inline-flex items-center gap-1 hover:text-text" onClick={() => onState({ ...state, sort: column, desc: sorted ? !state.desc : false, offset: 0 })}>
+                      {sorted && numeric && (state.desc ? <ArrowDown size={12} aria-hidden="true" /> : <ArrowUp size={12} aria-hidden="true" />)}
+                      {columnLabel(column)}
+                      {sorted && !numeric && (state.desc ? <ArrowDown size={12} aria-hidden="true" /> : <ArrowUp size={12} aria-hidden="true" />)}
                     </button>
                   </th>
                 );

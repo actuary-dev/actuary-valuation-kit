@@ -264,8 +264,8 @@ def test_a_shock_limited_to_some_months(tmp_path, code):
     expenses = in_window(base, calculator("expenses", {"expense": {"Multiplicative": 1.5}}))
     agree(tmp_path / "expenses", case_output(output, code, "expenses in months 13 to 24"), expenses)
     # The inflation rate is 2.5% a year, and doubles in the window. Prices reached stay.
-    renewal = [c for c in expenses.columns if "expense" in c and "initial" not in c]
-    renewal = [c for c in renewal if "claim" not in c]
+    renewal = [c for c in expenses.columns if "EXPENSE" in c and "INITIAL" not in c]
+    renewal = [c for c in renewal if "CLAIM" not in c]
     months = (pl.col("Projection_Step") - WINDOW[0] + 1).clip(0, 12)
     prices = base.select(
         "Policy_Number",
@@ -331,7 +331,7 @@ def test_initial_expense_between_two_bands_of_the_table(tmp_path):
     path = endowment.book_run(tmp_path, [row])
     run(path)
     engine = case_output(Path(json.loads(path.read_text())["Output_path"]), code, "Base")
-    assert engine["cashflows_be_initial_expense_BE"].max() > 225
+    assert engine["CASHFLOWS_BE_INITIAL_EXPENSE_BE"].max() > 225
     agree(tmp_path, engine, expected(code, path, flat))
 
 

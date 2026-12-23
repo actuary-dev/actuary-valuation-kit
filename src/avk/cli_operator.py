@@ -15,6 +15,7 @@ from avk.api import (
     approval_status,
     approve_assumption_set,
     assumption_set,
+    column_label,
     compare_jobs,
     job_governance,
     output_dictionary,
@@ -169,7 +170,8 @@ def _compare(args: argparse.Namespace) -> int:
     for row in comparison.rows.iter_rows(named=True):
         path = f"[{row['Path']}] " if row["Path"] is not None else ""
         print(
-            f"{row['Product']} {path}{row['Measure']} ({row['Kind'] or 'unknown'}): "
+            f"{row['Product']} {path}{column_label(row['Measure'])}, {row['Measure']} "
+            f"({row['Kind'] or 'unknown'}): "
             f"{_format(row['Base'])} -> {_format(row['Shock'])}, change {_format(row['Change'])} "
             f"({_relative(row['Relative_Change'])}) [{row['Status']}]"
         )
@@ -199,8 +201,8 @@ def _trace(args: argparse.Namespace) -> int:
         return 0
     info = trace.dictionary
     print(
-        f"{trace.product} {trace.measure} at step {trace.step} ({trace.side.scenario}, job "
-        f"{trace.side.job_id}): {_format(trace.value)}"
+        f"{trace.product} {column_label(trace.measure)}, {trace.measure}, at step {trace.step} "
+        f"({trace.side.scenario}, job {trace.side.job_id}): {_format(trace.value)}"
     )
     print(f"  kind {info.get('Kind')}, units {info.get('Units')}, sign {info.get('Sign')}")
     print(f"  aggregation: {info.get('Aggregation')}")
@@ -349,7 +351,7 @@ def operator_command(args: argparse.Namespace) -> int:
             return 0
         for row in frame.iter_rows(named=True):
             print(
-                f"{row['Product']} {row['Output']}: {row['Kind']}, {row['Units']}, "
+                f"{row['Product']} {row['Name']}, {row['Output']}: {row['Kind']}, {row['Units']}, "
                 f"basis {row['Basis'] or '-'}, step {row['Step']}; {row['Aggregation']}"
             )
         return 0

@@ -10,8 +10,8 @@ mechanisms:
   sii_scr: [floors, margins]
 products:
   TERM: &protection
-    statutory: cashflows_gross_reserve_pp_reserving
-    best_estimate: cashflows_be_reserves_BE
+    statutory: CASHFLOWS_GROSS_RESERVE_PP_RESERVING
+    best_estimate: CASHFLOWS_BE_RESERVES_BE
     ifrs_bel: ifrs.bel_current
     ifrs_ra: ifrs.ra_current
     ifrs_csm: ifrs.csm_bridge
@@ -30,12 +30,12 @@ products:
     sii_tp: [ul.mc_bel, capital.risk_margin_proxy]
     sii_scr: capital.total
   PARTICIPATING:
-    statutory: cashflows_reserve_pp_reserving
-    best_estimate: cashflows_liability_summed_BE
+    statutory: CASHFLOWS_RESERVE_PP_RESERVING
+    best_estimate: CASHFLOWS_LIABILITY_SUMMED_BE
     ifrs_bel: ifrs.bel_current
     ifrs_ra: ifrs.ra_current
     ifrs_csm: ifrs.csm_bridge
-    sii_tp: [cashflows_liability_summed_MC, capital.risk_margin_proxy]
+    sii_tp: [CASHFLOWS_LIABILITY_SUMMED_MC, capital.risk_margin_proxy]
     sii_scr: capital.total
   IMMEDIATE_ANNUITY:
     statutory: immediate_annuity.reserve

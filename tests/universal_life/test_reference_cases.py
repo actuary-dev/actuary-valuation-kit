@@ -106,14 +106,14 @@ def test_the_states_are_reached(results):
     def policy(name: str) -> pl.DataFrame:
         return engine.filter(pl.col("Policy_Number") == name, pl.col("Projection_Step") > 0)
 
-    assert policy("FLOORBINDS")["contract_floor_binds"].max() == 1
-    assert policy("FLOORZERO")["contract_floor_binds"].max() == 0
-    assert policy("DEPLETING")["decrements_depletion_lapses_BE"].sum() > 0
-    assert policy("GRACE1")["decrements_depletion_lapses_BE"].sum() > 0
+    assert policy("FLOORBINDS")["CONTRACT_FLOOR_BINDS"].max() == 1
+    assert policy("FLOORZERO")["CONTRACT_FLOOR_BINDS"].max() == 0
+    assert policy("DEPLETING")["DECREMENTS_DEPLETION_LAPSES_BE"].sum() > 0
+    assert policy("GRACE1")["DECREMENTS_DEPLETION_LAPSES_BE"].sum() > 0
     charged = policy("CHARGED").filter(pl.col("Projection_Step") == 1)
-    assert (charged["contract_surrender_value_pp"] < charged["ledger_account_end_pp"]).all()
+    assert (charged["CONTRACT_SURRENDER_VALUE_PP"] < charged["LEDGER_ACCOUNT_END_PP"]).all()
     ended = policy("CHARGEENDED").filter(pl.col("Projection_Step") == 1)
-    assert ended["contract_surrender_value_pp"][0] == ended["ledger_account_end_pp"][0]
+    assert ended["CONTRACT_SURRENDER_VALUE_PP"][0] == ended["LEDGER_ACCOUNT_END_PP"][0]
 
 
 def test_floor_switched_off_for_every_state(demo_folder, tmp_path):
@@ -177,7 +177,7 @@ def test_a_shock_limited_to_some_months(demo_folder, tmp_path):
         ),
     )
     months = (pl.col("Projection_Step") - WINDOW[0] + 1).clip(0, 12)
-    columns = ["cashflows_renewal_expenses_reserving", "cashflows_be_renewal_expenses_BE"]
+    columns = ["CASHFLOWS_RENEWAL_EXPENSES_RESERVING", "CASHFLOWS_BE_RENEWAL_EXPENSES_BE"]
     prices = base.with_columns(
         (base[c] - share[c]) * (1.05 / 1.025) ** (months / 12) + share[c] for c in columns
     ).select("Policy_Number", "Projection_Step", *columns)
@@ -214,7 +214,7 @@ def test_initial_expense_between_two_bands_of_the_table(demo_folder, tmp_path):
         value = pl.when(fixed).then(amount).otherwise(pl.col("value")).alias("value")
         frame.with_columns(value).write_csv(table)
     engine = book.run()
-    assert engine["cashflows_be_initial_expense_BE"].max() > 225
+    assert engine["CASHFLOWS_BE_INITIAL_EXPENSE_BE"].max() > 225
     agree(tmp_path, engine, calculator(book, flat))
 
 

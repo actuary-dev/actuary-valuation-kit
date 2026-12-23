@@ -22,7 +22,7 @@ from avk.model.measures.stress import (
     operational,
     stress_modules,
 )
-from avk.outputs.names import file_name
+from avk.outputs.names import file_name, output_name
 from avk.outputs.sinks import CsvSink
 from avk.products.diagnostics import ProjectionRecorder
 from avk.products.registry import ProductFactory
@@ -42,12 +42,12 @@ from avk.runtime.errors import ConfigError, OutputError
 # Policy grids held at once by a capital run (base sources plus each revaluation's BEL).
 CHUNK_BYTES = 512 * 1024 * 1024
 METRICS = {
-    "diversified": "diversified_capital",
-    "combined": "combined_capital",
-    "operational": "operational_risk",
-    "total": "total_capital",
-    "cost_of_capital": "cost_of_capital",
-    "pv_cost_of_capital": "pv_cost_of_capital",
+    "diversified": "DIVERSIFIED_CAPITAL",
+    "combined": "COMBINED_CAPITAL",
+    "operational": "OPERATIONAL_RISK",
+    "total": "TOTAL_CAPITAL",
+    "cost_of_capital": "COST_OF_CAPITAL",
+    "pv_cost_of_capital": "PV_COST_OF_CAPITAL",
 }
 SCOPE_METRICS = ("undiversified", "diversified", "diversification_benefit")
 
@@ -83,7 +83,7 @@ def _capital_frame(totals: dict[str, Array], measures: dict[str, Array]) -> pl.D
     return pl.DataFrame(
         {
             "Projection_Step": np.arange(len(next(iter(totals.values())))),
-            **{f"capital_{r}": v for r, v in totals.items()},
+            **{output_name("CAPITAL", r): v for r, v in totals.items()},
             **{METRICS[m]: v for m, v in measures.items()},
         }
     )
@@ -276,10 +276,12 @@ class StressCapital(RunType):
                 impact = []
                 for row in base_rows + rows:
                     changes = {
-                        f"{k}_change": v for k, v in row.items() if k not in ("Product", "Case")
+                        output_name(k, "CHANGE"): v
+                        for k, v in row.items()
+                        if k not in ("Product", "Case")
                     }
                     percentages = {
-                        f"{k}_change_pct": 0.0 if v == 0 else None
+                        output_name(k, "CHANGE_PCT"): 0.0 if v == 0 else None
                         for k, v in row.items()
                         if k not in ("Product", "Case")
                     }
@@ -531,9 +533,12 @@ class StressCapital(RunType):
             policy = pl.DataFrame(
                 {
                     "Policy_Number": base.points.frame["Policy_Number"],
-                    **{f"capital_{r}": np.concatenate(v) for r, v in slices.items()},
+                    **{output_name("CAPITAL", r): np.concatenate(v) for r, v in slices.items()},
                     **{METRICS[m]: np.concatenate(v) for m, v in measure_slices.items()},
-                    **{f"liability_{name}": np.concatenate(v) for name, v in liabilities.items()},
+                    **{
+                        output_name("LIABILITY", name): np.concatenate(v)
+                        for name, v in liabilities.items()
+                    },
                 }
             )
             seriatim = sink.write_table(file_name(code, "StressCapital", "seriatim_output"), policy)
@@ -545,10 +550,10 @@ class StressCapital(RunType):
                         factory.policy_capital_output,
                         policy.select(
                             "Policy_Number",
-                            pl.col("capital_diversified_nonfinancial").alias(
+                            pl.col("CAPITAL_DIVERSIFIED_NONFINANCIAL").alias(
                                 "Nonfinancial_Capital"
                             ),
-                            pl.col("capital_diversified_nonhedgeable").alias(
+                            pl.col("CAPITAL_DIVERSIFIED_NONHEDGEABLE").alias(
                                 "Nonhedgeable_Capital"
                             ),
                         ),

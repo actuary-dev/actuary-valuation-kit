@@ -62,9 +62,9 @@ def test_six_month_rollforward_balances_and_service(tmp_path, rollforward_book):
         expected[balance] = movement[f"{balance}_opening"] + sum(
             movement[f"{balance}_{stage}"] for stage in STAGES
         )
-    actual["loss_release"] = movement["loss_component_release"]
+    actual["loss_release"] = movement["LOSS_COMPONENT_RELEASE"]
     before_release = expected["loss_component"] - actual["loss_release"]
-    expected["loss_release"] = -before_release * movement["loss_release_fraction"]
+    expected["loss_release"] = -before_release * movement["LOSS_RELEASE_FRACTION"]
     assert (actual["loss_release"] < 0).any()
     assert_money(tmp_path, actual, expected)
     for numerator, future, result in (
@@ -79,13 +79,13 @@ def test_six_month_rollforward_balances_and_service(tmp_path, rollforward_book):
             where=total.to_numpy() > 0,
         )
         np.testing.assert_allclose(movement[result], fractions, rtol=1e-12, atol=0)
-    old = movement.filter(pl.col("csm_new_business") == 0)
+    old = movement.filter(pl.col("CSM_NEW_BUSINESS") == 0)
     curve = discount_curve(opening, "reference_forward")
     opening_growth = np.prod(1 + curve[1 : months + 1]) - 1
     assert_money(
         tmp_path,
-        {"interest": old["csm_interest"]},
-        {"interest": old["csm_opening"] * opening_growth},
+        {"interest": old["CSM_INTEREST"]},
+        {"interest": old["CSM_OPENING"] * opening_growth},
     )
 
 
@@ -95,7 +95,7 @@ def test_vfa_csm_absorbs_higher_underlying_items(tmp_path, rollforward_book):
     closing_policies = tmp_path / "ifrs_policies.csv"
     closing_funds = tmp_path / "ifrs_policy_funds.csv"
     funds = pl.read_csv(opening_funds)
-    one_fund = funds.group_by("Policy Number").len().filter(pl.col("len") == 1)
+    one_fund = funds.group_by("Policy Number").len().filter(pl.col("LEN") == 1)
     opening = (
         pl.read_csv(opening_policies)
         .join(one_fund.select("Policy Number"), on="Policy Number", how="semi")
@@ -113,9 +113,9 @@ def test_vfa_csm_absorbs_higher_underlying_items(tmp_path, rollforward_book):
         pl.read_csv(path).filter(pl.col("Policy Number") == number).write_csv(path)
     balances_path = tmp_path / "balances.csv"
     pl.read_csv(balances_path).filter(
-        (pl.col("portfolio") == record["Portfolio"])
-        & (pl.col("cohort") == record["Issue Cohort"])
-        & (pl.col("profitability") == group)
+        (pl.col("PORTFOLIO") == record["Portfolio"])
+        & (pl.col("COHORT") == record["Issue Cohort"])
+        & (pl.col("PROFITABILITY") == group)
     ).with_columns(pl.lit(1e6).alias("csm")).write_csv(balances_path)
     # Keep the life in force so the experiment isolates higher fund performance.
     for name in ("mortality", "lapse_rates_ul"):
@@ -139,14 +139,14 @@ def test_vfa_csm_absorbs_higher_underlying_items(tmp_path, rollforward_book):
     )
     row = pl.read_csv(prior).row(0, named=True)
     movement = pl.read_csv(next(p for p in result.files if p.name == "IFRS17_rollforward.csv"))
-    prior_non_unit = row["bel_locked"] + row["ra_locked"] - row["underlying_items"]
+    prior_non_unit = row["BEL_LOCKED"] + row["RA_LOCKED"] - row["UNDERLYING_ITEMS"]
     expected_non_unit = (
         expected["bel_locked"][6] + expected["ra_locked"][6] - expected["underlying_items"][6]
     )
     assert prior_non_unit < expected_non_unit
-    assert movement["csm_experience"][0] > 0
+    assert movement["CSM_EXPERIENCE"][0] > 0
     assert_money(
         tmp_path,
-        {"csm_experience": movement["csm_experience"]},
+        {"csm_experience": movement["CSM_EXPERIENCE"]},
         {"csm_experience": [expected_non_unit - prior_non_unit]},
     )

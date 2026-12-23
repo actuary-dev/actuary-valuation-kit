@@ -6,7 +6,7 @@ import { submitScope, usable, useRunScope } from "@/api/scopes";
 import { confirmed } from "@/components/confirm";
 import { Button, Card, Chip, Empty, Field, Input, Notice, Num, NumberInput, PageHeader, radioKeys, Segmented, Select, Spinner, StatusChip, Toggle, Unread } from "@/components/ui";
 import { cn, columnFormat, download, fmtCell, fmtNumber, fmtPct, fmtTime } from "@/lib/format";
-import { columnLabel, productLabel, readable } from "@/lib/labels";
+import { columnLabel, productLabel, readable, variableHint } from "@/lib/labels";
 import { active, statusOf, TONE_CLASS } from "@/lib/status";
 import { useConnection } from "@/store/connection";
 import { toSetup, useDraft, useSaved, useStudio } from "@/store/studio";
@@ -370,8 +370,7 @@ function Delta({ head }: { head: NonNullable<Comparison["headline"]> }) {
   const money = (value: number | null) => fmtCell(value, (v) => fmtNumber(v, 2));
   return (
     <div className="rounded-xl border border-border bg-surface p-5 shadow-[var(--shadow-1)]">
-      <div className="type-subhead">{columnLabel(head.measure)}</div>
-      <div className="identifier">{head.measure}</div>
+      <div className="type-subhead" title={variableHint(head.measure)}>{columnLabel(head.measure)}</div>
       <div className="mt-3 flex flex-wrap items-end gap-x-6 gap-y-3">
         <div>
           <div className="type-caption text-text-2">Base</div>
@@ -520,7 +519,7 @@ function TraceTab({ places, jobId, firstMeasure }: { places: Places; jobId: stri
             <Select value={scenario} onChange={setScenario} options={job.data.scenarios} />
           </Field>
           <Field label="Measure" className="sm:col-span-2">
-            <Select value={chosenMeasure} onChange={setMeasure} options={(names.length ? names : [chosenMeasure]).map((name): [string, string] => [name, `${columnLabel(name)} (${name})`])} />
+            <Select value={chosenMeasure} onChange={setMeasure} options={(names.length ? names : [chosenMeasure]).map((name): [string, string] => [name, columnLabel(name)])} />
           </Field>
           <Field label="Projection step">
             <NumberInput value={step} min={0} step={1} onChange={(v) => setStep(Math.max(0, Math.round(v ?? 0)))} />
@@ -751,12 +750,7 @@ function SimpleTable({ data, what, onRow, chosen }: { data: Rows; what: string; 
     if (column === "Product") return productLabel(String(value));
     if (/^(Submitted|Recorded|Effective)$/.test(column)) return fmtTime(String(value));
     if (column === "Measure" || column === "Output")
-      return (
-        <>
-          <span className="block">{columnLabel(String(value))}</span>
-          <span className="identifier block">{String(value)}</span>
-        </>
-      );
+      return <span title={variableHint(String(value))}>{columnLabel(String(value))}</span>;
     return String(value);
   };
   return (

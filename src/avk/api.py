@@ -139,6 +139,8 @@ from avk.runs.par_calibration import par_calibrate as par_calibrate
 from avk.runs.par_sensitivities import par_sensitivities as par_sensitivities
 from avk.runs.readiness import run_kernels as run_kernels
 from avk.runs.registry import run as run_config
+from avk.runs.result_names import column_label as column_label
+from avk.runs.result_names import with_column_names as with_column_names
 from avk.runs.scenario_statistics import tvog as tvog
 from avk.runs.scenario_statistics import ul_tvog as ul_tvog
 from avk.runs.scope import RunScope as RunScope

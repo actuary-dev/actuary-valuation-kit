@@ -34,6 +34,8 @@ export function formatValue(
     case "raw": return String(value);
   }
 }
+/** A unit as a reader writes it: every amount is in $. */
+export const unitName = (unit: string) => ({ currency: "$", fraction: "%", percent_points: "Percentage points" })[unit] ?? titleCase(unit);
 export const titleCase = (value: string) => value.replaceAll("_", " ").replace(/^./, (letter) => letter.toUpperCase());
 export const productName = (value: string) => value.toLowerCase().split("_")
   .map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");

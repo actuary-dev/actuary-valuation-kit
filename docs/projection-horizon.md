@@ -43,7 +43,7 @@ There is no approved terminal method for valuing the omitted tail in a governed 
 For one synthetic NONPAR_SAVINGS policy generated with seed 209 at 31 December 2025,
 the 17-year term and 28 months of duration give step 176 (August 2040). Fifteen years
 cover that payment. The base aggregate output column
-`cashflows_net_reserve_pp_reserving` at step 1 was **0.00** over one year and
+`CASHFLOWS_NET_RESERVE_PP_RESERVING` at step 1 was **0.00** over one year and
 **8,330.34** over 15 years, a difference of **8,330.34** in policy currency.
 
 Reproduce both readings from the repository root with

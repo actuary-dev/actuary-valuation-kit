@@ -325,7 +325,7 @@ class ReproductionCheck(Frozen):
 
 
 class AocMeasureResult(Frozen):
-    column: str  # aggregate output column, e.g. cashflows_total_reserve_reserving
+    column: str  # aggregate output column, e.g. CASHFLOWS_TOTAL_RESERVE_RESERVING
     step: int  # projection step read
     values: tuple[EvidenceItem, ...]  # V(S0) .. V(Sn)
     movements: tuple[EvidenceItem, ...]  # V(Sk) - V(Sk-1), k = 1..n

@@ -292,4 +292,4 @@ def test_fix_8_no_measure_reads_an_ifrs17_aggregate_ratio() -> None:
     the semantic layer never reads them, so no evidence depends on which build wrote them."""
     for measure in load().measures.values():
         for column in measure.columns():
-            assert not (column.startswith("IFRS17_") and column.endswith("_pp")), measure.key
+            assert not (column.startswith("IFRS17_") and column.endswith("_PP")), measure.key

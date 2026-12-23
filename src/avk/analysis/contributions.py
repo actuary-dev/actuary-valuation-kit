@@ -1,6 +1,6 @@
 """What each policy adds to a headline figure, with proof that the policies make it up.
 
-A headline is one aggregate output at one projection step, for example `MCEV_bel_BE` at
+A headline is one aggregate output at one projection step, for example `MCEV_BEL_BE` at
 step 1. `policy_contributions` projects the run file again and writes every policy's value at
 that step: for the base, and for a named case beside it with the change.
 
@@ -37,7 +37,7 @@ import polars as pl
 from avk.analysis.projection import ProductCase, output_folder, product_cases
 from avk.model.emit.common import BLOCK
 from avk.model.executor import OutputRequest
-from avk.outputs.names import file_name
+from avk.outputs.names import column_name, file_name, with_column_names
 from avk.outputs.typed import SCHEMA_VERSION, ParquetStream
 from avk.runs.config import RunConfig
 from avk.runs.valuation import BASE
@@ -154,12 +154,8 @@ def product_measures(side: ProductCase, wanted: Sequence[str] | None) -> tuple[M
     entries = {output: (column, basis) for output, column, basis in schema.entries}
     ratios = factory.aggregate_ratios(schema)
     if wanted is None:
-        folded = {name.casefold(): name for name in entries}
-        wanted = [
-            folded[name.casefold()]
-            for name in factory.case_impact_metrics
-            if name.casefold() in folded
-        ]
+        wanted = [n for n in map(column_name, factory.case_impact_metrics) if n in entries]
+    wanted = [column_name(name) for name in wanted]
     unknown = [name for name in wanted if name not in entries]
     if unknown:
         close = difflib.get_close_matches(unknown[0], entries, n=3)
@@ -238,7 +234,8 @@ def published_figures(folder: Path, code: str, case: str, step: int) -> dict[str
     where = folder if case == BASE else folder / case
     path = where / f"{file_name(code, case, 'aggregate_output')}.csv"
     try:
-        frame = pl.scan_csv(path, infer_schema_length=None).filter(pl.col(STEP) == step).collect()
+        lazy = with_column_names(pl.scan_csv(path, infer_schema_length=None))
+        frame = lazy.filter(pl.col(STEP) == step).collect()
     except (OSError, pl.exceptions.PolarsError) as exc:
         raise InputError(f"{PURPOSE}: cannot read the published results {path}: {exc}") from exc
     if frame.height != 1:
@@ -410,6 +407,9 @@ def largest_contributions(path: str | Path, measure: str, top: int = 10) -> pl.D
     try:
         lazy = pl.scan_parquet(path)
         names = set(lazy.collect_schema().names())
+        # A file written before measures were in capitals has the name in small letters.
+        spelled = {name.split("__")[0].upper(): name.split("__")[0] for name in names}
+        measure = spelled.get(measure.upper(), measure)
     except (OSError, pl.exceptions.PolarsError) as exc:
         raise InputError(f"Cannot read contributions from {path}: {exc}") from exc
     if measure in names:

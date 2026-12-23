@@ -13,6 +13,7 @@ from typing import Any
 import polars as pl
 
 from avk.inputs.sources import Sources
+from avk.outputs.names import with_column_names
 from avk.review import verify_pack
 from avk.review.finished import PATH, STEP, FinishedRun, file_digest
 from avk.runs.config import RunConfig
@@ -121,8 +122,8 @@ def _find(folder: Path, wanted: Mapping[str, str]) -> dict[str, Path]:
 
 def _frame(path: Path) -> pl.DataFrame:
     if path.suffix == ".parquet":
-        return pl.read_parquet(path)
-    return pl.read_csv(path, infer_schema_length=None)
+        return with_column_names(pl.read_parquet(path))
+    return with_column_names(pl.read_csv(path, infer_schema_length=None))
 
 
 def _compare(name: str, packed: Path, rebuilt: Path) -> TableReplay:

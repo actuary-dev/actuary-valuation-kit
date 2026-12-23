@@ -39,7 +39,7 @@ Add the following entry inside `Inputs` in `demo-ul/valuation.json`.
 
 ```sh
 avk run demo-ul/valuation.json --output demo-ul/results
-avk convergence demo-ul/valuation.json demo-ul/results --measure MCEV_bel_BE --step 0 --percentile 0.5 --percentile 0.75 --cte 0.9
+avk convergence demo-ul/valuation.json demo-ul/results --measure MCEV_BEL_BE --step 0 --percentile 0.5 --percentile 0.75 --cte 0.9
 ```
 
 The command writes three files under `demo-ul/results/convergence`. Use

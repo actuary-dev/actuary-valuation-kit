@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- Result columns are named in capitals throughout: `MCEV_bel_BE` is now
+  `MCEV_BEL_BE`, and `cashflows_net_reserve_pp_reserving` is
+  `CASHFLOWS_NET_RESERVE_PP_RESERVING`. The columns that say what a row is, such as
+  `Policy_Number`, `Projection_Step` and `cohort`, keep their names. No figure
+  changes. Earlier result files open, compare and trace as before, and commands
+  accept a measure in either spelling. **A script or spreadsheet that looks columns
+  up by their exact name needs the capitals.** `avk.api.with_column_names` gives a
+  table read from any result file the current names.
+
+- Studio, the Agent Console, the review pack, the replica workbook and the command
+  line show plain names, such as Net reserve per policy (reserving). The variable
+  behind a name appears on hover, or beside it in print. `avk.api.column_label`
+  gives the same names to scripts and notebooks.
+
+- Amounts are shown in `$`, or in the currency the run records.
+
 - `avk --help` groups the commands by the job they do and shows examples. Every
   command describes its shared arguments, and files a run writes are listed from
   the current folder when they are inside it.

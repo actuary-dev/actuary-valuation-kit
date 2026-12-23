@@ -5,7 +5,7 @@ import type { PairCheck, PolicyComparison, RunDetail } from "@/api/types";
 import { LineChart } from "@/components/LineChart";
 import { Button, Card, Chip, Empty, Notice, Num, PageHeader, Select, Spinner, Unread } from "@/components/ui";
 import { cn, columnFormat, fmtCell, fmtNumber, fmtPct, fmtTime, NONE, runTypeLabel } from "@/lib/format";
-import { caseLabel, columnLabel, outputLabel, productLabel, readable } from "@/lib/labels";
+import { caseLabel, columnLabel, outputLabel, productLabel, readable, variableHint } from "@/lib/labels";
 import { commonPaths, projection, statisticLabel } from "@/lib/reporting";
 import { useStudio } from "@/store/studio";
 
@@ -105,7 +105,7 @@ function Comparison({ a, b }: { a: RunDetail; b: RunDetail }) {
               <tbody>
                 {settings.map((d) => (
                   <tr key={d.key}>
-                    <td className="font-medium" title={d.key}>{readable(d.key)}</td>
+                    <td className="font-medium" title={variableHint(d.key)}>{readable(d.key)}</td>
                     <td className="max-w-[16rem] truncate font-mono text-[12px]" title={JSON.stringify(d.a)}>
                       {plain(d.a)}
                     </td>
@@ -116,7 +116,7 @@ function Comparison({ a, b }: { a: RunDetail; b: RunDetail }) {
                 ))}
                 {inputs.map((d) => (
                   <tr key={d.key}>
-                    <td className="font-medium" title={d.key}>{readable(d.key)}</td>
+                    <td className="font-medium" title={variableHint(d.key)}>{readable(d.key)}</td>
                     <td>{d.a}</td>
                     <td>{d.b}</td>
                   </tr>
@@ -173,7 +173,7 @@ function Comparison({ a, b }: { a: RunDetail; b: RunDetail }) {
                 const pct = diff !== null && va ? (diff / Math.abs(va)) * 100 : null;
                 return (
                   <tr key={m}>
-                    <td className="font-medium" title={m}>{columnLabel(m)}</td>
+                    <td className="font-medium" title={variableHint(m)}>{columnLabel(m)}</td>
                     <td className="num"><Num value={va} format={format} /></td>
                     <td className="num"><Num value={vb} format={format} /></td>
                     <td className="num"><Num value={diff} format={format} /></td>
@@ -242,13 +242,13 @@ function useCommonOutput(a: RunDetail, b: RunDetail, kind: "aggregate" | "seriat
   const right = useOutput(b.run.id, file?.path ?? null, { limit: 1 });
   const first = left.isPlaceholderData ? undefined : left.data;
   const second = right.isPlaceholderData ? undefined : right.data;
-  const exclude = new Set(["Policy_Number", "Projection_Step", "Calendar_Month", "Policy_Month", "Scenario", "Modal_Factor"]);
+  const exclude = new Set(["Policy_Number", "Projection_Step", "Calendar_Month", "Policy_Month", "Scenario", "MODAL_FACTOR"]);
   const columns = first && second ? first.columns.filter((c) =>
     !exclude.has(c) && second.columns.includes(c) &&
     (kind === "seriatim" || [first, second].every((page) => ["int", "float"].includes(page.dtypes[c])))
   ) : [];
   const [column, setColumn] = useState("");
-  const chosen = columns.includes(column) ? column : columns.find((c) => c.includes("be_reserves")) ?? columns[0] ?? "";
+  const chosen = columns.includes(column) ? column : columns.find((c) => c.includes("BE_RESERVES")) ?? columns[0] ?? "";
   const [selected, setSelected] = useState("");
   const problem = left.error?.message ?? right.error?.message ?? (first && second && !chosen ? "These outputs have no measure in common." : null);
   const controls = (

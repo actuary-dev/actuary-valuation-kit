@@ -9,8 +9,11 @@ import {
   Button, Chip, DataBlock, Details, Empty, ErrorMessage, Field, Notice, PageTitle, Panel, Select,
   Status, Table, Waiting, Working, preserveFocus,
 } from "@/components/ui";
-import { dateTime, formatValue, number, productName, titleCase } from "@/lib/format";
-import { basisName, figureName, purposeName, runTypeName, shortRun, signName, tableValue } from "@/lib/names";
+import { dateTime, formatValue, number, productName, titleCase, unitName } from "@/lib/format";
+import { measureName, useMeasureNames } from "@/lib/measures";
+import {
+  basisName, columnLabel, figureName, purposeName, runTypeName, shortRun, signName, tableValue, variableHint,
+} from "@/lib/names";
 import { href } from "@/route";
 
 const runTypes: RunType[] = ["Valuation", "Sensitivities", "StressCapital", "IFRS17", "TechnicalProvisions"];
@@ -19,8 +22,9 @@ function runLabel(run: Run) {
 }
 type Selection = { id: string; item: EvidenceItem };
 
-// The live semantic layer names a measure in its description; recorded catalogues may carry a label.
-function measureName(item: Measure) { return item.label ?? item.description ?? item.key; }
+/** A column type in words. */
+const dtypeName = (dtype: string) => /float|decimal/i.test(dtype) ? "Number" : /int/i.test(dtype) ? "Whole number" :
+  /date/i.test(dtype) ? "Date" : /bool/i.test(dtype) ? "Yes or no" : /str|utf/i.test(dtype) ? "Text" : dtype;
 
 function Figure({ item, onSelect }: { item: EvidenceItem; onSelect: (selection: Selection) => void }) {
   const text = tableValue(item);
@@ -37,6 +41,7 @@ function RunDetails({ id, run }: { id: string; run?: Run }) {
     table.name.toLowerCase() === "ifrs17_rollforward" ||
     table.columns.some((column) => column.measures?.includes("ifrs.csm_bridge")));
   const bridge = useApiQuery(["rollforward", id, "csm"], (api) => api.rollforward(id), { enabled: showCsm });
+  const measureNamed = useMeasureNames();
   const [columnQuery, setColumnQuery] = useState("");
   const needle = columnQuery.trim().toLowerCase();
   const view = details.data;
@@ -59,17 +64,17 @@ function RunDetails({ id, run }: { id: string; run?: Run }) {
         <input aria-label="Filter columns" placeholder="Filter columns" value={columnQuery} onChange={(event) => setColumnQuery(event.target.value)} />
       </label></div>
       {view.tables.map((table) => {
-        const columns = table.columns.filter((column) => [column.name, column.dtype, column.unit, column.sign_convention,
+        const columns = table.columns.filter((column) => [column.name, columnLabel(column.name), column.dtype, column.unit, column.sign_convention,
           column.tolerance_class, ...(column.measures ?? [])].join(" ").toLowerCase().includes(needle));
         return <details key={table.name} className="inset" open>
           <summary><strong>{titleCase(table.name)}</strong> <span className="muted">· {number(table.rows)} rows</span></summary>
           {columns.length ? <Table label={`${table.name} columns`}>
             <thead><tr><th scope="col">Column</th><th scope="col">Type</th><th scope="col">Tolerance</th>
               <th scope="col">Unit</th><th scope="col">Sign</th><th scope="col">Measures</th></tr></thead>
-            <tbody>{columns.map((column) => <tr key={column.name}><td><code>{column.name}</code></td>
-              <td><code>{column.dtype}</code></td><td>{titleCase(column.tolerance_class)}</td><td>{column.unit ? titleCase(column.unit) : "–"}</td>
+            <tbody>{columns.map((column) => <tr key={column.name}><td className="wrap-cell" title={variableHint(column.name)}>{columnLabel(column.name)}</td>
+              <td title={column.dtype}>{dtypeName(column.dtype)}</td><td>{titleCase(column.tolerance_class)}</td><td>{column.unit ? unitName(column.unit) : "–"}</td>
               <td className="wrap-cell">{column.sign_convention ? signName(column.sign_convention) : "–"}</td><td className="wrap-cell">{column.measures?.length ? column.measures.map((measure) =>
-                <a key={measure} className="text-link measure-link" href={href("measures", measure)}>{measure}</a>) : "–"}</td></tr>)}</tbody>
+                <a key={measure} className="text-link measure-link" href={href("measures", measure)} title={variableHint(measure)}>{measureNamed(measure)}</a>) : "–"}</td></tr>)}</tbody>
           </Table> : <p className="muted">{needle ? "No matching columns." : "No column metadata supplied."}</p>}
           <details><summary>Output SHA-256</summary><code>{table.sha256}</code></details>
         </details>;
@@ -138,9 +143,8 @@ function CompareRuns({ runs }: { runs: Run[] }) {
         <thead><tr><th scope="col">Measure</th><th scope="col" className="num">Run A</th><th scope="col" className="num">Run B</th>
           <th scope="col" className="num">Difference</th><th scope="col">Parity</th><th scope="col">Tolerance</th></tr></thead>
         <tbody>{comparison.data.rows.map((row, i) => <tr key={`${row.delta.evidence_id}-${i}`}>
-          <td className="wrap-cell">{names.get(row.measure) ?? row.measure}
-            {Object.values(row.keys ?? {}).length ? ` · ${Object.values(row.keys ?? {}).join(", ")}` : ""}
-            <code className="run-id">{row.measure}</code></td>
+          <td className="wrap-cell"><span title={variableHint(row.measure)}>{names.get(row.measure) ?? columnLabel(row.measure)}</span>
+            {Object.values(row.keys ?? {}).length ? ` · ${Object.values(row.keys ?? {}).join(", ")}` : ""}</td>
           <td className="num"><Figure item={row.a} onSelect={setSelected} /></td>
           <td className="num"><Figure item={row.b} onSelect={setSelected} /></td>
           <td className="num"><Figure item={row.delta} onSelect={setSelected} /></td>
@@ -252,10 +256,10 @@ function MeasureDetail({ item }: { item: Measure }) {
   const query = useApiQuery(["runMeasure", run, item.key, caseName], (api) => api.runMeasure(run, item.key, { case: caseName }),
     { enabled: Boolean(run) && item.kind !== "bridge" });
   return <Panel className="padded stack">
-    <div><div className="overline">Measure detail</div><h2>{measureName(item)}</h2><code>{item.key}</code></div>
+    <div><div className="overline">Measure detail</div><h2 title={variableHint(item.key)}>{measureName(item)}</h2></div>
     <Details fields={[
-      ["Unit", titleCase(item.unit)], ["Sign", item.sign && signName(item.sign)], ["Basis", item.basis && basisName(item.basis)], ["Step", item.step],
-      ["Table", item.table], ["Column", item.column], ["Documentation", item.doc],
+      ["Unit", unitName(item.unit)], ["Sign", item.sign && signName(item.sign)], ["Basis", item.basis && basisName(item.basis)], ["Step", item.step],
+      ["Table", item.table], ["Column", item.column && <span title={variableHint(item.column)}>{columnLabel(item.column)}</span>], ["Documentation", item.doc],
     ]} />
     {item.description && <p>{item.description}</p>}
     {item.kind === "bridge" ? <p>Open an IFRS 17 run in the <a className="text-link" href={href("runs")}>runs catalogue</a> to view the CSM roll-forward.</p> :
@@ -294,9 +298,8 @@ export function Measures({ id }: { id?: string }) {
       {visible.length > 0 ? <Table label="Measure catalogue">
         <thead><tr><th scope="col">Measure</th><th scope="col">Column</th><th scope="col">Unit</th><th scope="col">Sign</th><th scope="col">Step</th></tr></thead>
         <tbody>{visible.map((item, i) => <tr key={`${item.key}-${item.product ?? i}`}>
-          <td className="wrap-cell"><a className="text-link" href={href("measures", item.key)}>{measureName(item)}</a>
-            <code className="run-id">{item.key}</code></td>
-          <td>{item.column ? <code>{item.column}</code> : "–"}</td><td>{titleCase(item.unit)}</td>
+          <td className="wrap-cell"><a className="text-link" href={href("measures", item.key)} title={variableHint(item.key)}>{measureName(item)}</a></td>
+          <td className="wrap-cell">{item.column ? <span title={variableHint(item.column)}>{columnLabel(item.column)}</span> : "–"}</td><td>{unitName(item.unit)}</td>
           <td className="wrap-cell" title={item.sign}>{item.sign ? signName(item.sign) : "–"}</td><td>{item.step == null ? "–" : titleCase(String(item.step))}</td>
         </tr>)}</tbody>
       </Table> : measures.isSuccess && <Empty title="No matching measures" icon={LayoutGrid}>Try fewer words, or choose all products.</Empty>}

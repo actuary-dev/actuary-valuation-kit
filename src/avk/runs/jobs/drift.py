@@ -17,6 +17,7 @@ from typing import Any, Literal, Self
 import polars as pl
 from pydantic import Field, ValidationError, model_validator
 
+from avk.outputs.names import column_name
 from avk.runs.jobs import service
 from avk.runs.jobs.feeds import Declaration
 from avk.runs.jobs.manifest import check_results
@@ -150,13 +151,14 @@ class _Published:
 def _value(result: service.JobResult, figure: Figure) -> float | str:
     if figure.result not in result.names:
         return f"no result named {figure.result}"
-    columns = {column.name for column in result.entry(figure.result).columns}
-    missing = [name for name in (figure.column, STEP) if name not in columns]
+    written = {column_name(c.name): c.name for c in result.entry(figure.result).columns}
+    wanted = column_name(figure.column)
+    missing = [name for name in (wanted, STEP) if name not in written]
     if missing:
         return f"{figure.result} has no column {missing[0]}"
     path = result.folder / result.entry(figure.result).parquet.file
-    rows = pl.read_parquet(path, columns=list({figure.column, STEP}))
-    values = rows.filter(pl.col(STEP) == figure.step)[figure.column]
+    rows = pl.read_parquet(path, columns=list({written[wanted], written[STEP]}))
+    values = rows.filter(pl.col(written[STEP]) == figure.step)[written[wanted]]
     if values.len() != 1:
         return f"{figure.result} has {values.len()} rows at step {figure.step}"
     if not values.dtype.is_numeric():

@@ -86,7 +86,7 @@ def test_full_runoff_reserve_matches_the_long_projection(tmp_path):
         folder = tmp_path / str(years)
         run(_policy(folder, years))
         table = pl.read_csv(folder / "output/valuation/TERM_Base_aggregate_output.csv")
-        held[years] = table["cashflows_net_reserve_pp_reserving"][1]
+        held[years] = table["CASHFLOWS_NET_RESERVE_PP_RESERVING"][1]
     assert held[20] == pytest.approx(held[21], rel=1e-12)
     assert held[20] == pytest.approx(1742.63, abs=0.01)
 

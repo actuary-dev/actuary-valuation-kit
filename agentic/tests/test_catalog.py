@@ -141,7 +141,7 @@ def test_identifier_columns_are_stored_as_text(saved_store: SavedStore) -> None:
     schema = pl.read_parquet_schema(saved_store.store.table_path(run, "IFRS17_rollforward"))
     assert schema["cohort"] == pl.String and schema["Product"] == pl.String
     classes = saved_store.store.table(run, "IFRS17_rollforward").classes
-    assert classes["cohort"] == "identifier" and classes["csm_release"] == "value"
+    assert classes["cohort"] == "identifier" and classes["CSM_RELEASE"] == "value"
 
 
 def test_ingesting_again_returns_the_same_runs(saved_store: SavedStore) -> None:

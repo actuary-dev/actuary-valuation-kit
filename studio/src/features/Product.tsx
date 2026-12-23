@@ -6,7 +6,7 @@ import { PivotEditor } from "@/components/PivotEditor";
 import { Card, Chip, Empty, Input, NumberInput, Notice, PageHeader, Segmented, Spinner, Unread } from "@/components/ui";
 import { useRunSetup } from "@/hooks/useRunSetup";
 import { cn, exact, fmtNumber } from "@/lib/format";
-import { basisLabel, columnLabel, productLabel, readable, tableLabel } from "@/lib/labels";
+import { basisLabel, columnLabel, productLabel, readable, tableLabel, variableHint } from "@/lib/labels";
 import { NeedRunFile } from "@/shell/Shell";
 
 const GROUPS: [string, RegExp][] = [
@@ -152,11 +152,10 @@ function Parameters({ product }: { product: ProductInfo }) {
                       <tr key={r.name}>
                         <td>
                           <div className="flex flex-wrap items-center gap-x-2">
-                            <span className={cn("font-medium", !r.used && "text-text-2")}>{readable(r.name)}</span>
+                            <span className={cn("font-medium", !r.used && "text-text-2")} title={variableHint(r.name)}>{readable(r.name)}</span>
                             {!r.used && <Chip>Not read by the formulas</Chip>}
                             {r.stored === null && <Chip>Default {fmtNumber(r.fallback)}</Chip>}
                           </div>
-                          <span className="identifier block">{r.name}</span>
                         </td>
                         <td className="num text-text-2" title={exact(r.stored)}>
                           {r.stored === null ? "Not stored" : fmtNumber(r.stored)}
@@ -200,8 +199,7 @@ function Features({ product }: { product: ProductInfo }) {
       <div className="grid content-start gap-1 sm:grid-cols-2 lg:grid-cols-1">
         {tables.map((t) => (
           <button key={t.name} onClick={() => setName(t.name)} className={cn("rounded-md px-3 py-2 text-left hover:bg-surface-2", t.name === active.name && "bg-accent-soft text-accent-text")}>
-            <div className="font-medium">{tableLabel(t.name)}</div>
-            <div className="identifier">{t.name}</div>
+            <div className="font-medium" title={variableHint(t.name)}>{tableLabel(t.name)}</div>
             <div className="type-caption font-normal text-text-2">{t.fields.length} {t.fields.length === 1 ? "field" : "fields"}</div>
           </button>
         ))}
@@ -258,8 +256,7 @@ function Outputs({ product }: { product: ProductInfo }) {
             {shown.map((o) => (
               <tr key={o.name}>
                 <td className="align-top">
-                  <span className="block font-medium">{columnLabel(o.name)}</span>
-                  <span className="identifier block">{o.name}</span>
+                  <span className="font-medium" title={variableHint(o.name)}>{columnLabel(o.name)}</span>
                 </td>
                 <td className="max-w-[34rem] min-w-64 align-top whitespace-normal text-text-2">{o.definition || "Not documented"}</td>
                 <td className="align-top">{readable(o.component)}</td>

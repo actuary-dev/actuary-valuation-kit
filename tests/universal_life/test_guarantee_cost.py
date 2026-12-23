@@ -75,36 +75,36 @@ def test_floor_credit_dominates_the_unfloored_credit(book):
     first = pl.col("Projection_Step") == 1
     pre = on.filter(first).select(
         (
-            pl.col("ledger_account_begin_pp")
-            + pl.col("ledger_account_deposit_pp")
-            - pl.col("ledger_account_charge_pp")
+            pl.col("LEDGER_ACCOUNT_BEGIN_PP")
+            + pl.col("LEDGER_ACCOUNT_DEPOSIT_PP")
+            - pl.col("LEDGER_ACCOUNT_CHARGE_PP")
         ).alias("balance")
     )["balance"]
     same = off.filter(first).select(
-        pl.col("ledger_account_begin_pp")
-        + pl.col("ledger_account_deposit_pp")
-        - pl.col("ledger_account_charge_pp")
+        pl.col("LEDGER_ACCOUNT_BEGIN_PP")
+        + pl.col("LEDGER_ACCOUNT_DEPOSIT_PP")
+        - pl.col("LEDGER_ACCOUNT_CHARGE_PP")
     )
     assert (pre.to_numpy() == same.to_series().to_numpy()).all()
-    credit_on = on.filter(first)["ledger_account_credit_pp"].to_numpy()
-    credit_off = off.filter(first)["ledger_account_credit_pp"].to_numpy()
+    credit_on = on.filter(first)["LEDGER_ACCOUNT_CREDIT_PP"].to_numpy()
+    credit_off = off.filter(first)["LEDGER_ACCOUNT_CREDIT_PP"].to_numpy()
     positive = pre.to_numpy() > 0
     assert (credit_on[positive] >= credit_off[positive]).all()
-    binds = on.filter(first)["contract_floor_binds"].to_numpy() == 1
+    binds = on.filter(first)["CONTRACT_FLOOR_BINDS"].to_numpy() == 1
     assert (binds & positive).sum() > 10  # the property is exercised, not vacuous
     assert (credit_on[binds & positive] > credit_off[binds & positive]).all()
     assert (credit_on[~binds] == credit_off[~binds]).all()
     # Every month: the floor's credit is never negative, the credited rate never below the
     # declared rate, and (by induction) the floored account never below the unfloored one.
-    assert on["contract_floor_credit"].min() >= 0
-    assert off["contract_floor_credit"].abs().max() == 0
-    in_term = on.filter(pl.col("contract_declared_rate") != 0)
-    assert (in_term["contract_credited_rate"] >= in_term["contract_declared_rate"]).all()
+    assert on["CONTRACT_FLOOR_CREDIT"].min() >= 0
+    assert off["CONTRACT_FLOOR_CREDIT"].abs().max() == 0
+    in_term = on.filter(pl.col("CONTRACT_DECLARED_RATE") != 0)
+    assert (in_term["CONTRACT_CREDITED_RATE"] >= in_term["CONTRACT_DECLARED_RATE"]).all()
     assert (
-        on["ledger_account_end_pp"].to_numpy() >= off["ledger_account_end_pp"].to_numpy() - 1e-9
+        on["LEDGER_ACCOUNT_END_PP"].to_numpy() >= off["LEDGER_ACCOUNT_END_PP"].to_numpy() - 1e-9
     ).all()
-    assert (off["contract_floor_binds"] == 0).all()
-    assert on["contract_declared_rate"].min() < -0.005  # negative declared rates occur
+    assert (off["CONTRACT_FLOOR_BINDS"] == 0).all()
+    assert on["CONTRACT_DECLARED_RATE"].min() < -0.005  # negative declared rates occur
 
 
 @pytest.fixture
@@ -127,7 +127,7 @@ def test_paired_cost_is_the_mean_path_difference_with_its_standard_error(stochas
     assert legs["floor_on"]["Scenario"].to_list() == list(range(1, 17))
     assert legs["floor_off"]["Scenario"].to_list() == list(range(1, 17))
     paths = (
-        -legs["floor_on"]["MCEV_bel_BE"].to_numpy() + legs["floor_off"]["MCEV_bel_BE"].to_numpy()
+        -legs["floor_on"]["MCEV_BEL_BE"].to_numpy() + legs["floor_off"]["MCEV_BEL_BE"].to_numpy()
     )
     assert cost.scenarios == 16 and cost.measure == "risk_neutral"
     assert cost.cost == pytest.approx(paths.mean(), rel=1e-12)
@@ -153,7 +153,7 @@ def test_paired_cost_is_the_mean_path_difference_with_its_standard_error(stochas
     correlation = np.corrcoef(cost.paths["roi_average_10y"], cost.paths["Guarantee_Cost"])[0, 1]
     assert correlation < 0
     summary = json.loads((folder / "guarantee_cost_summary.json").read_text())
-    assert summary["cost"] == cost.cost and summary["liability"] == "MCEV_bel_BE"
+    assert summary["cost"] == cost.cost and summary["liability"] == "MCEV_BEL_BE"
     assert any("dynamic lapse" in note for note in cost.notes)
     assert pl.read_csv(folder / "guarantee_cost_drivers.csv").height == 4
 
@@ -288,7 +288,7 @@ def test_antithetic_guarantee_cost_uses_pair_means(antithetic_run, tmp_path, cap
         frame = pl.read_csv(folder / leg / f"{CODE}_Base_aggregate_output.csv")
         at_valuation = frame.filter(pl.col("Projection_Step") == 0).sort("Scenario")
         assert at_valuation["Scenario"].to_list() == [1, 2, 3, 4]
-        liabilities.append(-at_valuation["MCEV_bel_BE"].to_numpy())
+        liabilities.append(-at_valuation["MCEV_BEL_BE"].to_numpy())
     on, off = liabilities
     expected = _two_pair_error(on - off)
     assert expected > 0

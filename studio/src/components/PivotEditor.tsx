@@ -2,7 +2,7 @@ import { Download, LineChart as ChartIcon, RotateCcw, Rows3, Table2, Wand2 } fro
 import { useMemo, useState, type ReactNode } from "react";
 import type { Cell, FieldInfo } from "@/api/types";
 import { cn, download, exact, shown, toCsv } from "@/lib/format";
-import { readable } from "@/lib/labels";
+import { readable, variableHint } from "@/lib/labels";
 import { LineChart } from "./LineChart";
 import { BulkDialog, TableEditor, type Dtypes } from "./TableEditor";
 import { Button, Segmented, Select, Tip } from "./ui";
@@ -149,16 +149,15 @@ export function PivotEditor({
               <thead>
                 <tr>
                   {restKeys.map((k) => (
-                    <th key={k} title={k}>{readable(k)}</th>
+                    <th key={k} title={variableHint(k)}>{readable(k)}</th>
                   ))}
-                  {!restKeys.length && <th title={pivot}>{readable(pivot)}</th>}
+                  {!restKeys.length && <th title={variableHint(pivot)}>{readable(pivot)}</th>}
                   {pivot !== "field" && fields?.length ? <th>Meaning</th> : null}
                   {grid.cols.map((c) => {
                     const rule = pivot === "field" ? fieldRules.get(c) : undefined;
                     return (
-                      <th key={c} className="num" title={rule?.meaning}>
+                      <th key={c} className="num" title={pivot === "field" ? [rule?.meaning, variableHint(c)].filter(Boolean).join("\n") : undefined}>
                         {pivot === "field" ? readable(c) : c}
-                        {pivot === "field" && readable(c) !== c && <span className="identifier block">{c}</span>}
                       </th>
                     );
                   })}

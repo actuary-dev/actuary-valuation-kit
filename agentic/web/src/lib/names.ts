@@ -1,7 +1,10 @@
-/** Readable names for identifiers. Screens show the identifier as secondary text. */
+/** Readable names for identifiers. The identifier itself shows on hover only. */
 import type { EvidenceItem, ThreadEvent } from "@/api/types";
 import { formatValue, productName, titleCase } from "./format";
 import { statusMeta } from "./status";
+
+/** Result columns have the engine's plain names, by the rules Studio uses. */
+export { columnLabel, readable, variableHint } from "../../../../studio/src/lib/columns";
 
 const tools: Record<string, string> = {
   "actuarial-data": "Actuarial data", "valuation-engine": "Valuation engine", "methodology-docs": "Methodology library",

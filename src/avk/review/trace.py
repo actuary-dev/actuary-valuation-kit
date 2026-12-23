@@ -13,6 +13,7 @@ from typing import Any
 
 import polars as pl
 
+from avk.outputs.names import column_name, with_column_names
 from avk.products.registry import ProductRegistry
 from avk.review.finished import PATH, POLICY, STEP, FinishedRun, Table
 from avk.runs.operator.compare import ComparisonError
@@ -122,6 +123,7 @@ def trace_run(
     aggregate = _table(run, "aggregate", product, case)
     if aggregate is None:
         raise ComparisonError(f"{product}, {case}: the run wrote no amounts by projection step")
+    measure = column_name(measure)
     if measure not in aggregate.columns or measure in (STEP, PATH):
         raise ComparisonError(f"{product} has no output {measure}")
     step = info.headline_step if step is None else step
@@ -249,7 +251,7 @@ def _scan(table: Table, columns: Sequence[str]) -> pl.LazyFrame:
     A CSV file is read as text and converted here, so that a large file is not read twice
     and a policy number keeps its leading zeros. An unreadable amount counts as blank."""
     path = next((p for p in table.files if p.suffix == ".parquet"), table.files[0])
-    frame = (
+    frame = with_column_names(
         pl.scan_parquet(path, glob=False)
         if path.suffix == ".parquet"
         else pl.scan_csv(path, infer_schema=False, glob=False)

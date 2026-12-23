@@ -10,8 +10,15 @@ from typing import Any
 
 import polars as pl
 
+from avk.outputs.labels import product_label
 from avk.review.controls import FAILS, UNKNOWN, ControlTotal
-from avk.review.figures import Difference, Figure, dictionary, proposed_definitions
+from avk.review.figures import (
+    Difference,
+    Figure,
+    dictionary,
+    measure_label,
+    proposed_definitions,
+)
 from avk.review.finished import PATH, STEP, FinishedRun
 from avk.runs.operator.kinds import CLOSING
 from avk.runs.pairing import PairCheck
@@ -118,7 +125,9 @@ def run_findings(run: FinishedRun, figures: Sequence[Figure]) -> list[Finding]:
             )
     undefined = [f for f in figures if f.headline and f.value is None]
     for reason in dict.fromkeys(f.reason for f in undefined):
-        names = list(dict.fromkeys(f.measure for f in undefined if f.reason == reason))
+        names = list(
+            dict.fromkeys(measure_label(f.measure) for f in undefined if f.reason == reason)
+        )
         found.append(
             Finding(
                 "undefined result",
@@ -206,7 +215,10 @@ def pair_findings(
             shown = [d for d in shown if (d.product, d.case) not in whole]
     odd = [d for d in shown if d.status not in ("ok", "zero reference")]
     if odd:
-        names = ", ".join(f"{d.product} {d.case} {d.measure} ({d.status})" for d in odd)
+        names = ", ".join(
+            f"{product_label(d.product)}, {d.case}: {measure_label(d.measure)} ({d.status})"
+            for d in odd
+        )
         found.append(
             Finding(
                 "pair: no difference",

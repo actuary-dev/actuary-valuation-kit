@@ -277,8 +277,8 @@ market-consistent values.
 
 | Output_Column | Mean | P_0.5 | P_0.995 | CTE_0.9 |
 |---|---:|---:|---:|---:|
-| `MCEV_bel_BE` | 209,061.85 | 209,187.85 | 227,391.15 | 221,024.81 |
-| `MCEV_pvfp_BE` | 164,740.74 | 164,840.02 | 179,184.22 | 174,167.55 |
+| `MCEV_BEL_BE` | 209,061.85 | 209,187.85 | 227,391.15 | 221,024.81 |
+| `MCEV_PVFP_BE` | 164,740.74 | 164,840.02 | 179,184.22 | 174,167.55 |
 
 Without `Scenarios`, the deterministic run gives a PVFP of 164,954.10 and a
 BEL of 209,332.62. TERM cashflows do not depend on interest rates, so each
@@ -407,14 +407,14 @@ uv run avk run rates-term/valuation.json
 The run notes `Projected 1000 paths in 3 path tiles of up to 418 paths` and
 writes `TERM_Base_aggregate_output.csv` and `TERM_Base_scenario_summary.csv`.
 The loss measure is the best-estimate liability at the valuation date,
-`MCEV_bel_BE` at step 0: liability positive, so a larger value is a loss. Read
+`MCEV_BEL_BE` at step 0: liability positive, so a larger value is a loss. Read
 its row from the summary.
 
 ```python
 import polars as pl
 
 summary = pl.read_csv("rates-term/output/valuation/TERM_Base_scenario_summary.csv")
-print(summary.filter((pl.col("Projection_Step") == 0) & (pl.col("Output_Column") == "MCEV_bel_BE")))
+print(summary.filter((pl.col("Projection_Step") == 0) & (pl.col("Output_Column") == "MCEV_BEL_BE")))
 ```
 
 | Statistic | Column | Value |

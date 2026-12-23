@@ -27,11 +27,13 @@ from pathlib import Path
 from typing import Any, cast
 
 import polars as pl
+from avk.api import with_column_names
 
 from avk_agents.catalog.duckdb_catalog import Catalog
 from avk_agents.catalog.engine_build import EngineBuild
 from avk_agents.catalog.run_store import RunStore, file_sha256
 from avk_agents.schemas.catalog import RunFiles, StoredFile, StoredTable, ToleranceClassName
+from avk_agents.schemas.names import column_name
 from avk_agents.schemas.provenance import (
     InputDigest,
     RunId,
@@ -77,19 +79,24 @@ class DeclaredRun:
 def read_table(
     path: Path, reference: Mapping[str, ToleranceClassName] | None = None
 ) -> tuple[pl.DataFrame, dict[str, ToleranceClassName]]:
-    """A CSV or Parquet output as a frame whose exact-class columns hold written text."""
+    """A CSV or Parquet output as a frame whose exact-class columns hold written text.
+
+    Its columns take their current names: an older file wrote `bel_current` for `BEL_CURRENT`.
+    """
     if path.suffix == ".csv":
         header = pl.read_csv(path, n_rows=0).columns
         classes = classes_for(header, reference)
-        exact = {name for name, cls in classes.items() if is_exact(cls)}
         frame = pl.read_csv(
             path,
             infer_schema_length=None,
             null_values=NULL_VALUES,
-            schema_overrides={name: pl.String for name in exact},
+            schema_overrides={
+                name: pl.String for name in header if is_exact(classes[column_name(name)])
+            },
         )
+        frame = with_column_names(frame)
     elif path.suffix == ".parquet":
-        frame = pl.read_parquet(path)
+        frame = with_column_names(pl.read_parquet(path))
         classes = classes_for(frame.columns, reference)
         exact = {name for name, cls in classes.items() if is_exact(cls)}
         # A typed identifier reads as its CSV spelling, as avk.testing.parity compares it.

@@ -55,9 +55,9 @@ function Timeline({ id, status }: { id: string; status: ThreadSummary["status"] 
           <div className={`event-icon ${row.kind === "answer" ? "teal" : ""}`}>
             {row.open && live ? <LoaderCircle size={14} className="busy" aria-hidden="true" /> : <Icon size={14} aria-hidden="true" />}</div>
           <div className="event-copy">
-            <div className="event-title"><strong>{row.title}</strong><time dateTime={row.at}>{eventTime(row.at)}</time></div>
+            <div className="event-title"><strong title={row.kind.startsWith("tool") ? row.id : undefined}>{row.title}</strong><time dateTime={row.at}>{eventTime(row.at)}</time></div>
             {row.note && <p>{row.note}</p>}
-            {row.id && <code>{row.id}</code>}
+            {row.id && !row.kind.startsWith("tool") && <code>{row.id}</code>}
             {payloads.length > 0 && <details><summary>Event details</summary>
               {payloads.map((payload, index) => <DataBlock key={index} value={payload} />)}</details>}
           </div>

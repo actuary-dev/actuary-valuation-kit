@@ -76,7 +76,7 @@ def capital_comparisons(actual, results, comparison_folder):
         expected[f"capital_diversification_benefit_{name}"] = np.subtract(
             undiversified, diversified
         )
-    expected = {name: np.asarray(value, dtype=float) for name, value in expected.items()}
+    expected = {name.upper(): np.asarray(value, dtype=float) for name, value in expected.items()}
     candidate = {name: actual[name].to_numpy() for name in expected}
     parity_check(
         comparison_folder, candidate, expected, dict.fromkeys(expected, "value")
@@ -106,24 +106,26 @@ def test_participating_stress_and_two_stage_run(par_run, parity_rows, par_projec
     maxima = capital_comparisons(actual, results, tmp_path)
     (tmp_path / "stress-parity-absolute.json").write_text(json.dumps(maxima, indent=2))
     for name in STRESSES:
-        assert (actual[f"capital_{name}"] >= 0).all()
+        assert (actual[f"CAPITAL_{name}".upper()] >= 0).all()
     np.testing.assert_allclose(
-        actual["capital_module_mortality"],
-        np.hypot(actual["capital_mortality_level"], actual["capital_mortality_catastrophe"]),
+        actual["CAPITAL_MODULE_MORTALITY"],
+        np.hypot(actual["CAPITAL_MORTALITY_LEVEL"], actual["CAPITAL_MORTALITY_CATASTROPHE"]),
         rtol=1e-15,
         atol=1e-10,
     )
     np.testing.assert_array_equal(
-        actual["capital_module_discontinuance"],
-        np.maximum(actual["capital_lapse_up"], actual["capital_lapse_down"]),
+        actual["CAPITAL_MODULE_DISCONTINUANCE"],
+        np.maximum(actual["CAPITAL_LAPSE_UP"], actual["CAPITAL_LAPSE_DOWN"]),
     )
     for scope in SCOPES:
         assert (
-            actual[f"capital_diversified_{scope}"] <= actual[f"capital_undiversified_{scope}"]
+            actual[f"CAPITAL_diversified_{scope}".upper()]
+            <= actual[f"CAPITAL_undiversified_{scope}".upper()]
         ).all()
     for wider, narrower in zip(SCOPES[:-1], SCOPES[1:], strict=True):
         assert (
-            actual[f"capital_diversified_{wider}"] >= actual[f"capital_diversified_{narrower}"]
+            actual[f"CAPITAL_diversified_{wider}".upper()]
+            >= actual[f"CAPITAL_diversified_{narrower}".upper()]
         ).all()
 
     expected = pl.DataFrame(
@@ -179,7 +181,7 @@ def test_participating_stress_and_two_stage_run(par_run, parity_rows, par_projec
     path.write_text(json.dumps(config))
     output = run(with_policy_capital(path, oracle_table, tmp_path), output=tmp_path / "paths")
     support = pl.read_csv(next(p for p in output.files if "supportability" in p.name))
-    ordered = support.filter(~pl.col("is_total"))
+    ordered = support.filter(~pl.col("IS_TOTAL"))
     assert ordered["Policy_Number"].to_list() == expected["Policy_Number"].to_list()
     values = {
         "tvog": [r.mcev["tvog"] for r in results],
@@ -188,7 +190,7 @@ def test_participating_stress_and_two_stage_run(par_run, parity_rows, par_projec
     }
     parity_check(
         tmp_path,
-        {name: ordered[name] for name in values},
+        {name: ordered[name.upper()] for name in values},
         {name: np.asarray(value, dtype=float) for name, value in values.items()},
         dict.fromkeys(values, "value"),
     ).assert_ok()

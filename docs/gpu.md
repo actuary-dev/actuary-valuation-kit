@@ -42,7 +42,7 @@ projection months and risk-neutral Hull–White paths (seed 2026, annual mean
 reversion 0.05, annual volatility 0.01). Each loads the same run file, prepares
 the book in the same order and generates the same paths. Both write the normal
 aggregate CSV and scenario summary. The loss statistics use step-zero
-`MCEV_bel_BE`, the median and 99.5th percentile, and the upper 99.5% tail mean.
+`MCEV_BEL_BE`, the median and 99.5th percentile, and the upper 99.5% tail mean.
 
 The GPU computes scenario-independent passes once per policy tile and the
 remaining passes once per policy and path. It uses the same scalar formula

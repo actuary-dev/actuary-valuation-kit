@@ -8,6 +8,8 @@ from typing import Any
 
 import polars as pl
 
+from avk.api import with_column_names
+
 RECORDS = ("run_record.json", "run_status.json", "main.log", "error.log")
 
 
@@ -93,39 +95,41 @@ _TEXT_KEYS = {
 
 # Order also controls the overview. Fractions, rates and grouping keys are never summed.
 _ROLLFORWARD = (
-    "csm_opening",
-    "csm_new_business",
-    "csm_interest",
-    "csm_experience",
-    "csm_assumptions",
-    "csm_release",
-    "csm_closing",
-    "loss_component_closing",
-    "bel_current",
-    "ra_current",
+    "CSM_OPENING",
+    "CSM_NEW_BUSINESS",
+    "CSM_INTEREST",
+    "CSM_EXPERIENCE",
+    "CSM_ASSUMPTIONS",
+    "CSM_RELEASE",
+    "CSM_CLOSING",
+    "LOSS_COMPONENT_CLOSING",
+    "BEL_CURRENT",
+    "RA_CURRENT",
 )
 _MEASUREMENT = (
-    "policies",
-    "bel_current",
-    "ra_current",
-    "fulfilment_cashflow",
-    "csm_at_recognition",
-    "loss_component",
-    "csm_interest",
-    "bel_locked",
-    "ra_locked",
+    "POLICIES",
+    "BEL_CURRENT",
+    "RA_CURRENT",
+    "FULFILMENT_CASHFLOW",
+    "CSM_AT_RECOGNITION",
+    "LOSS_COMPONENT",
+    "CSM_INTEREST",
+    "BEL_LOCKED",
+    "RA_LOCKED",
 )
 
 
 def _scan(path: Path) -> pl.LazyFrame:
     if path.suffix == ".parquet":
-        return pl.scan_parquet(path, glob=False)
+        return with_column_names(pl.scan_parquet(path, glob=False))
     header = pl.scan_csv(path, infer_schema=False, glob=False).collect_schema().names()
-    return pl.scan_csv(
-        path,
-        glob=False,
-        infer_schema_length=None,
-        schema_overrides={key: pl.String for key in header if key.strip() in _TEXT_KEYS},
+    return with_column_names(
+        pl.scan_csv(
+            path,
+            glob=False,
+            infer_schema_length=None,
+            schema_overrides={key: pl.String for key in header if key.strip() in _TEXT_KEYS},
+        )
     )
 
 
@@ -288,11 +292,11 @@ def column_values(
 
 
 CAPITAL_METRICS = (
-    "total_capital",
-    "diversified_capital",
-    "operational_risk",
-    "cost_of_capital",
-    "pv_cost_of_capital",
+    "TOTAL_CAPITAL",
+    "DIVERSIFIED_CAPITAL",
+    "OPERATIONAL_RISK",
+    "COST_OF_CAPITAL",
+    "PV_COST_OF_CAPITAL",
 )
 """Headline measures of a stress-capital aggregate, which has no product reporting columns."""
 

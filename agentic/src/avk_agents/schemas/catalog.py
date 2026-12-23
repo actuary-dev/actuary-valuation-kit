@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
+
+from pydantic import field_validator
+
+from avk_agents.schemas.names import column_name
 
 from .provenance import Frozen, RunId, Sha256
 
@@ -29,6 +33,14 @@ class StoredTable(Frozen):
     columns: tuple[str, ...]  # in writer order
     classes: dict[str, ToleranceClassName]
     view: str  # DuckDB view name, r_<16 hex>__<sanitised name>
+
+    @field_validator("columns", "classes", mode="before")
+    @classmethod
+    def current_names(cls, value: Any) -> Any:
+        """Runs catalogued before result columns were in capitals read under today's names."""
+        if isinstance(value, dict):
+            return {column_name(name): item for name, item in value.items()}
+        return tuple(column_name(name) for name in value)
 
 
 class RunFiles(Frozen):

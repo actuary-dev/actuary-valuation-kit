@@ -20,6 +20,7 @@ from typing import Any
 
 import polars as pl
 
+from avk.outputs.names import with_column_names
 from avk.outputs.typed import TypedResults, typed_results
 from avk.runs.config import load_run_config
 from avk.runs.jobs import manifest as manifests
@@ -85,8 +86,8 @@ class JobResult:
         raise JobError(f"Job {self.job_id} has no result named {name!r}")
 
     def table(self, name: str) -> pl.DataFrame:
-        """One result table as typed by the run."""
-        return pl.read_parquet(self.folder / self.entry(name).parquet.file)
+        """One result table as typed by the run, under the current column names."""
+        return with_column_names(pl.read_parquet(self.folder / self.entry(name).parquet.file))
 
     def csv(self, name: str) -> Path:
         return self.folder / self.entry(name).csv.file

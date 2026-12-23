@@ -10,7 +10,7 @@ import { Bars, LineChart } from "@/components/LineChart";
 import { Button, Card, Chip, Dialog, Empty, Field, Input, Notice, Num, PageHeader, Segmented, Select, Spinner, Stat, StatusChip, Unread } from "@/components/ui";
 import { TraceButton } from "@/features/Trace";
 import { cn, columnFormat, fmtBytes, fmtCell, fmtCompact, fmtNumber, fmtPct, fmtSeconds, fmtTime, runTypeLabel } from "@/lib/format";
-import { caseLabel, columnLabel, outputLabel, productLabel, readable } from "@/lib/labels";
+import { caseLabel, columnLabel, outputLabel, productLabel, readable, variableHint } from "@/lib/labels";
 import { commonPaths, projection, statisticLabel } from "@/lib/reporting";
 import { active, stageLabel } from "@/lib/status";
 import { navigate } from "@/shell/router";
@@ -291,14 +291,14 @@ function Overview({ detail }: { detail: RunDetail }) {
         const outputs = new Map((catalog.data?.[product]?.outputs ?? []).map((o) => [o.name, o]));
         return (
           <Card key={product} title={`${productLabel(product)} at projection step ${base.step}`} subtitle={[caseLabel(base.case), statisticLabel(base), base.file].filter(Boolean).join(" · ")}>
-            {base.statistic !== "unavailable" && Object.keys(base.values).some((name) => name.includes("_pp")) && (
+            {base.statistic !== "unavailable" && Object.keys(base.values).some((name) => /_PP(_|$)/i.test(name)) && (
               <p className="type-small mb-3 text-text-2">Per-policy amounts use eligible lives as the denominator.</p>
             )}
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-5">
               {Object.entries(base.values).map(([metric, value]) => (
                 <TraceButton
                   key={metric}
-                  title={[outputs.get(metric)?.definition, metric].filter(Boolean).join("\n")}
+                  title={[outputs.get(metric)?.definition, variableHint(metric)].filter(Boolean).join("\n")}
                   target={{ run: detail.run.id, product, case: base.case, paths: base.scenarios, measure: metric, step: base.step }}
                 >
                   <Stat label={columnLabel(metric)} value={value !== null && Math.abs(value) >= 1e4 ? fmtCompact(value) : fmtCell(value)} sub={value !== null && Math.abs(value) >= 1e4 ? fmtCell(value) : undefined} />
@@ -321,13 +321,13 @@ function ImpactCard({ run, file }: { run: string; file: OutputFile }) {
   const [metric, setMetric] = useState<string>("");
   if (!table.data) return table.error ? <Unread what="The case impacts" error={table.error} retry={table.refetch} busy={table.isFetching} /> : <Spinner label="Loading the case impacts" />;
   const cols = table.data.columns;
-  const metrics = cols.filter((c) => !["Product", "Case"].includes(c) && !c.endsWith("_change") && !c.endsWith("_change_pct"));
+  const metrics = cols.filter((c) => !["Product", "Case"].includes(c) && !/_CHANGE(_PCT)?$/i.test(c));
   const chosen = metric || metrics[0];
   const rows = table.data.rows;
   const ci = cols.indexOf("Case");
   const pi = cols.indexOf("Product");
-  const change = cols.indexOf(`${chosen}_change`);
-  const pct = cols.indexOf(`${chosen}_change_pct`);
+  const change = cols.indexOf(`${chosen}_CHANGE`);
+  const pct = cols.indexOf(`${chosen}_CHANGE_PCT`);
   const value = cols.indexOf(chosen);
   const amount = columnFormat(rows.map((r) => r[value]));
   const moved = columnFormat(rows.map((r) => r[change]));
@@ -391,8 +391,8 @@ export function Ifrs17Card({ run, file }: { run: string; file: OutputFile }) {
         <table className="grid-table w-full">
           <thead>
             <tr>
-              {keys.map((c) => <th key={c} title={c}>{columnLabel(c)}</th>)}
-              {values.map((c) => <th key={c} title={c} className="num">{columnLabel(c)}</th>)}
+              {keys.map((c) => <th key={c} title={variableHint(c)}>{columnLabel(c)}</th>)}
+              {values.map((c) => <th key={c} title={variableHint(c)} className="num">{columnLabel(c)}</th>)}
             </tr>
           </thead>
           <tbody>
@@ -454,8 +454,8 @@ function Charts({ detail }: { detail: RunDetail }) {
   const catalog = useCatalog();
   const product = file?.product ? catalog.data?.[file.product] : undefined;
   const page = head.isPlaceholderData ? undefined : head.data;
-  const numeric = (page?.all_columns ?? []).filter((c) => !["Projection_Step", "Calendar_Month", "Policy_Month", "Scenario", "Modal_Factor"].includes(c) && ["int", "float"].includes(page!.dtypes[c]));
-  const defaults = (product?.headline_metrics ?? []).filter((m) => numeric.includes(m) && !m.endsWith("_pp_reserving")).slice(0, 3);
+  const numeric = (page?.all_columns ?? []).filter((c) => !["Projection_Step", "Calendar_Month", "Policy_Month", "Scenario", "MODAL_FACTOR"].includes(c) && ["int", "float"].includes(page!.dtypes[c]));
+  const defaults = (product?.headline_metrics ?? []).filter((m) => numeric.includes(m) && !m.endsWith("_PP_RESERVING")).slice(0, 3);
   const [columns, setColumns] = useState<string[]>([]);
   const chosen = columns.length ? columns : defaults.length ? defaults : numeric.slice(0, 2);
   const [query, setQuery] = useState("");
@@ -494,12 +494,9 @@ function Charts({ detail }: { detail: RunDetail }) {
           {numeric
             .filter((c) => !query || `${c} ${columnLabel(c)}`.toLowerCase().includes(query.trim().toLowerCase()))
             .map((c) => (
-              <label key={c} className="flex cursor-pointer items-start gap-2 rounded px-2 py-1.5 hover:bg-surface-2" title={[outputs.get(c)?.definition, c].filter(Boolean).join("\n")}>
+              <label key={c} className="flex cursor-pointer items-start gap-2 rounded px-2 py-1.5 hover:bg-surface-2" title={[outputs.get(c)?.definition, variableHint(c)].filter(Boolean).join("\n")}>
                 <input type="checkbox" className="mt-0.5" checked={chosen.includes(c)} onChange={() => toggle(c)} />
-                <span className="min-w-0">
-                  <span className="type-small block">{columnLabel(c)}</span>
-                  <span className="identifier block truncate">{c}</span>
-                </span>
+                <span className="type-small min-w-0">{columnLabel(c)}</span>
               </label>
             ))}
         </div>
@@ -607,7 +604,7 @@ function Provenance({ detail }: { detail: RunDetail }) {
           <dl className="type-small grid grid-cols-[1fr_auto] gap-y-1">
             {Object.entries(timings).map(([k, v]) => (
               <div key={k} className="contents">
-                <dt className="text-text-2">{readable(k)}</dt>
+                <dt className="text-text-2" title={variableHint(k)}>{readable(k)}</dt>
                 <dd className="text-right tabular-nums">{v.toFixed(2)}</dd>
               </div>
             ))}

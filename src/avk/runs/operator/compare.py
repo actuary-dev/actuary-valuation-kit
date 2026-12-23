@@ -22,6 +22,7 @@ from typing import Any, Literal
 
 import polars as pl
 
+from avk.outputs.names import column_name, with_column_names
 from avk.products.registry import ProductRegistry
 from avk.runs.jobs import service
 from avk.runs.jobs.manifest import check_inputs, check_results
@@ -193,7 +194,7 @@ def compare_frames(
     if step < 0:
         raise ComparisonError("A projection step is never negative")
     dictionary = dictionary or {}
-    wanted = None if measures is None else list(dict.fromkeys(measures))
+    wanted = None if measures is None else list(dict.fromkeys(map(column_name, measures)))
     warnings: list[str] = []
     if step == 0:
         warnings.append(
@@ -432,7 +433,10 @@ def _frames(
     entries = found.entries(scenario, "_aggregate_output")
     if products is not None:
         entries = {code: entry for code, entry in entries.items() if code in products}
-    return {code: pl.read_parquet(found.path(entry)) for code, entry in entries.items()}
+    return {
+        code: with_column_names(pl.read_parquet(found.path(entry)))
+        for code, entry in entries.items()
+    }
 
 
 def _differences(left: Side, right: Side) -> list[str]:
@@ -551,11 +555,12 @@ def drilldown(
     entry = found.entries(scenario, "_output").get(product)
     if entry is None:
         return None
-    wanted = [c for c in dict.fromkeys((POLICY_KEY, MONTH_KEY, measure, *columns))]
-    names = {column.name for column in entry.columns}
+    measure = column_name(measure)
+    wanted = list(dict.fromkeys((POLICY_KEY, MONTH_KEY, measure, *map(column_name, columns))))
+    names = {column_name(column.name) for column in entry.columns}
     if measure not in names:
         raise ComparisonError(f"{product} policy-month results have no column {measure}")
-    frame = pl.scan_parquet(found.path(entry)).filter(pl.col(STEP_KEY) == step)
+    frame = with_column_names(pl.scan_parquet(found.path(entry))).filter(pl.col(STEP_KEY) == step)
     if policy is not None:
         frame = frame.filter(pl.col(POLICY_KEY).cast(pl.String) == policy)
     return frame.select([c for c in wanted if c in names]).collect()
@@ -588,6 +593,7 @@ def trace(
     per-policy-month file, the largest policy contributions and their sum."""
     if visibility not in ("aggregate", "policy"):
         raise ComparisonError(f"Unknown visibility {visibility!r}: aggregate or policy")
+    measure = column_name(measure)
     found = published(job_id, store)
     scenario = _scenario(found, scenario, other_than=None)
     frames = _frames(found, scenario, [product])

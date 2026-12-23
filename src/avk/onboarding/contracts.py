@@ -87,11 +87,11 @@ def normalise(text: str) -> str:
 SCALES = tuple(
     UnitChoice(key, label, example)
     for key, label, example in (
-        ("1", "Currency units", "One unit means 1."),
-        ("thousand", "Thousands", "One unit means 1,000."),
-        ("lakh", "Lakhs", "One unit means 100,000."),
-        ("million", "Millions", "One unit means 1,000,000."),
-        ("crore", "Crores", "One unit means 10,000,000."),
+        ("1", "Dollars ($)", "One unit means $1."),
+        ("thousand", "Thousands", "One unit means $1,000."),
+        ("lakh", "Lakhs", "One unit means $100,000."),
+        ("million", "Millions", "One unit means $1,000,000."),
+        ("crore", "Crores", "One unit means $10,000,000."),
     )
 )
 YEARS = UnitChoice("years", "Years", "10 years is 120 months.")

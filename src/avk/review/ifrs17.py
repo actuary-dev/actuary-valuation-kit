@@ -12,6 +12,7 @@ from typing import Any
 
 import polars as pl
 
+from avk.outputs.names import column_name
 from avk.review.controls import FAILS, TIES, compared
 from avk.review.findings import BLOCKER, REVIEW, Finding
 from avk.review.finished import Table
@@ -120,7 +121,7 @@ class _Row:
         return self.cells.get(column)
 
     def source(self, *columns: str) -> str:
-        return " + ".join(f"{self.table}:{column}" for column in columns)
+        return " + ".join(f"{self.table}:{column_name(column)}" for column in columns)
 
 
 @dataclass(frozen=True)
@@ -148,14 +149,16 @@ def _finite(value: Any) -> float | None:
 def _read(table: Table) -> dict[str, _Published]:
     """The table by product; a table of one product has no product column."""
     wanted = {*_ROLLED, *_RATES, *_RECOGNITION, "policies", "pv_claims", "pv_recoveries"}
-    columns = [name for name in table.columns if name in wanted]
+    written = {name.lower(): name for name in table.columns if name.lower() in wanted}
     named = "Product" in table.columns
     keys = [name for name in _KEYS if name in table.columns]
-    frame = table.scan().select([*(["Product"] if named else []), *keys, *columns]).collect()
+    frame = (
+        table.scan().select([*(["Product"] if named else []), *keys, *written.values()]).collect()
+    )
     found: dict[str, list[_Row]] = {}
     for item in frame.with_columns(pl.col(keys).cast(pl.String)).iter_rows(named=True):
         group = tuple(str(item.get(key) or "") for key in _KEYS)
-        cells = {name: _finite(item[name]) for name in columns}
+        cells = {name: _finite(item[column]) for name, column in written.items()}
         product = str(item["Product"]) if named else str(table.product)
         found.setdefault(product, []).append(
             _Row(table.name, (group[0], group[1], group[2]), cells)
@@ -165,7 +168,7 @@ def _read(table: Table) -> dict[str, _Published]:
     return {
         product: _Published(
             table.name,
-            frozenset(columns),
+            frozenset(written),
             tuple(rows),
             {row.group: row for row in reversed(rows)},
         )
@@ -629,7 +632,7 @@ class _Product:
                     row[names[1]],
                     row.source(names[1]),
                     _limit(table.by_group.get(row.group), row[names[0]]),
-                    f"{row.source(names[0])} x {table.name}:pv_recoveries / {table.name}:pv_claims",
+                    f"{row.source(names[0])} x {table.name}:PV_RECOVERIES / {table.name}:PV_CLAIMS",
                     most=True,
                 )
                 for row in moved.rows

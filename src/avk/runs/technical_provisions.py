@@ -28,6 +28,7 @@ from avk.model.measures.technical_provisions import (
     projected_capital,
     risk_margin,
 )
+from avk.outputs.names import with_column_names
 from avk.outputs.sinks import CsvSink
 from avk.products.registry import ProductFactory
 from avk.runs.capital_settings import CapitalSettings, discount_curve
@@ -544,7 +545,10 @@ class TechnicalProvisions(RunType):
             )
         )
         return {
-            "technical_provisions": pl.DataFrame(rows),
-            "technical_provisions_capital": pl.concat(capital_frames),
-            "technical_provisions_diversification": diversification,
+            name: with_column_names(frame)
+            for name, frame in (
+                ("technical_provisions", pl.DataFrame(rows)),
+                ("technical_provisions_capital", pl.concat(capital_frames)),
+                ("technical_provisions_diversification", diversification),
+            )
         }

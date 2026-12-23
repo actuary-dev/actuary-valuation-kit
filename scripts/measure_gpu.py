@@ -132,7 +132,7 @@ def parity_classes(file):
         else "rate"
         if name in rates
         else "decrement"
-        if name.startswith("decrements_")
+        if name.startswith("DECREMENTS_")
         else "value"
         for name in columns
     }
@@ -165,7 +165,7 @@ def report_parity(gpu, cpu):
             if not cpu_summary.select(keys).equals(gpu_summary.select(keys)):
                 raise RuntimeError("CPU and GPU scenario summary row keys differ")
             for numeric_class in ("decrement", "value"):
-                is_decrement = pl.col("Output_Column").str.starts_with("decrements_")
+                is_decrement = pl.col("Output_Column").str.starts_with("DECREMENTS_")
                 mask = is_decrement if numeric_class == "decrement" else ~is_decrement
                 c_rows, g_rows = (df.filter(mask) for df in (gpu_summary, cpu_summary))
                 output = g_rows["Output_Column"].to_numpy()
@@ -377,7 +377,7 @@ def headline_report(folder, product):
         return json.loads((folder / "guarantee_cost_summary.json").read_text(encoding="utf-8"))
     summary = pl.read_csv(folder / "TERM_Base_scenario_summary.csv")
     return summary.filter(
-        (pl.col("Output_Column") == "MCEV_bel_BE") & (pl.col("Projection_Step") == 0)
+        (pl.col("Output_Column") == "MCEV_BEL_BE") & (pl.col("Projection_Step") == 0)
     ).row(0, named=True)
 
 

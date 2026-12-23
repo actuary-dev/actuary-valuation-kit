@@ -20,6 +20,7 @@ from avk.inputs.policies import ModelPointAdapter
 from avk.inputs.validation import Issue
 from avk.model.data import Table
 from avk.model.manifest import table_bindings
+from avk.outputs.names import output_name
 from avk.outputs.schema import CALENDAR, POLICY, STEP, OutputSchema
 from avk.products.registry import ProductFactory
 from avk.products.shock_scope import ShockChannel
@@ -36,7 +37,7 @@ from avk.products.term.validation import TermPolicyValidator, decrement_domain, 
 from avk.runtime.errors import ConfigError
 
 # Output layer suffixes are shared across all product families.
-LAYERS = {"reserving": "reserving", "be": "BE"}
+LAYERS = {"reserving": "RESERVING", "be": "BE"}
 SCENARIOS = (
     ScenarioVariable("roi", "interest_rates", "ROI", "lag", months=1),
     ScenarioVariable("vroi", "interest_rates", "VROI", "lag", months=1),
@@ -195,30 +196,33 @@ class TermFactory(ProductFactory):
 
         The reserving layer (decrements, gross cashflows, reinsurance, net reserve), the BE
         decrements, the BE layer (cashflows, profit chain, solvency capital), the BE
-        reinsurance and the present values, the IFRS BEL group (`MCEV_ifrs_*`) last. The
+        reinsurance and the present values, the IFRS BEL group (`MCEV_IFRS_*`) last. The
         seriatim file holds four present
         values and both reserves at step 0 and the annualised premium at step 1.
         """
         res, be = LAYERS["reserving"], LAYERS["be"]
         reserving = tuple(
-            (f"decrements_{dumped}_{res}", column, "reserving") for dumped, column in EXITS
-        ) + tuple((f"cashflows_{name}_{res}", name, "reserving") for name in CASHFLOWS)
+            (output_name("DECREMENTS", dumped, res), column, "reserving")
+            for dumped, column in EXITS
+        ) + tuple((output_name("CASHFLOWS", name, res), name, "reserving") for name in CASHFLOWS)
         best_estimate = (
-            tuple((f"decrements_{dumped}_{be}", column, "be") for dumped, column in EXITS)
-            + tuple((f"cashflows_{name}_{be}", column, "be") for name, column in BE_LAYER)
-            + tuple((f"cashflows_{name}_{be}", name, "be") for name in CASHFLOWS[11:15])
-            + tuple((f"MCEV_{name}_{be}", column, "be") for name, column in PRESENT_VALUES)
+            tuple((output_name("DECREMENTS", dumped, be), column, "be") for dumped, column in EXITS)
+            + tuple((output_name("CASHFLOWS", name, be), column, "be") for name, column in BE_LAYER)
+            + tuple((output_name("CASHFLOWS", name, be), name, "be") for name in CASHFLOWS[11:15])
+            + tuple(
+                (output_name("MCEV", name, be), column, "be") for name, column in PRESENT_VALUES
+            )
         )
         seriatim = (
             *(
-                (f"MCEV_{name}_{be}", name, "be", 0)
+                (output_name("MCEV", name, be), name, "be", 0)
                 for name in ("pvfp", "pv_premium", "bel", "fcc")
             ),
             *(
-                (f"cashflows_{name}_{res}", name, "reserving", 0)
+                (output_name("CASHFLOWS", name, res), name, "reserving", 0)
                 for name in ("gross_reserve_pp", "net_reserve_pp")
             ),
-            ("Annualised_premium", "annualised_premium", None, 1),
+            ("ANNUALISED_PREMIUM", "annualised_premium", None, 1),
         )
         return OutputSchema(
             entries=reserving + best_estimate,
@@ -227,7 +231,7 @@ class TermFactory(ProductFactory):
                 ("Policy_Month", "policy_month", None),
                 ("Calendar_Month", CALENDAR, None),
                 ("Projection_Step", STEP, None),
-                ("Modal_Factor", "modal_factor", None),
+                ("MODAL_FACTOR", "modal_factor", None),
             ),
             integer_keys=frozenset({"Policy_Month"}),
             seriatim=seriatim,

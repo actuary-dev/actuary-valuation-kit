@@ -123,7 +123,7 @@ def calculator(folder: Path, basis: Path) -> pl.DataFrame:
                 ("lives_so_end", "lives_end"),
                 ("maturities", "maturities"),
             ):
-                data[f"decrements_{label}_{suffix}"] = values[name]
+                data[f"DECREMENTS_{label}_{suffix}".upper()] = values[name]
         reserving, best = both["reserving"], both["BE"]
         for name in (
             *ITEMS,
@@ -133,18 +133,18 @@ def calculator(folder: Path, basis: Path) -> pl.DataFrame:
             "gross_reserve_pp",
             "net_reserve_pp",
         ):
-            data[f"cashflows_{name}_reserving"] = reserving[name]
+            data[f"CASHFLOWS_{name}_RESERVING".upper()] = reserving[name]
         for name in ITEMS[:8]:
-            data[f"cashflows_be_{name}_BE"] = best[name]
+            data[f"CASHFLOWS_BE_{name}_BE".upper()] = best[name]
         # Income less outgo after reinsurance, from the first projection month.
         net = zip(
             best["net_cashflows"], best["reins_premiums"], best["reins_recoveries"], strict=True
         )
         after_cession = [recovered - outgo - ceded for outgo, ceded, recovered in net]
-        data["cashflows_be_net_cf_BE"] = [0.0, *after_cession[1:]]
-        data["cashflows_be_reserves_BE"] = best["be_reserves"]
+        data["CASHFLOWS_BE_NET_CF_BE"] = [0.0, *after_cession[1:]]
+        data["CASHFLOWS_BE_RESERVES_BE"] = best["be_reserves"]
         for name in ("reins_sum_assured", "reins_premiums", "reins_recoveries"):
-            data[f"cashflows_{name}_BE"] = best[name]
+            data[f"CASHFLOWS_{name}_BE".upper()] = best[name]
         frames.append(pl.DataFrame(data))
     return pl.concat(frames)
 
@@ -185,12 +185,12 @@ def test_a_mortality_shock_leaves_the_prescribed_flat_rate(results):
         case_output(output, CODE, case).filter(pl.col("Policy_Number") == "FLAT")
         for case in ("Base", "mortality up")
     )
-    for column in ("decrements_deaths_reserving", "decrements_deaths_BE"):
+    for column in ("DECREMENTS_DEATHS_RESERVING", "DECREMENTS_DEATHS_BE"):
         assert base[column].sum() > 0 and base[column].equals(shocked[column])
     # 0.0021 a year is 1 - (1 - 0.0021) ** (1 / 12) a month, on one life.
-    first = base.filter(pl.col("Projection_Step") == 1)["decrements_deaths_reserving"][0]
+    first = base.filter(pl.col("Projection_Step") == 1)["DECREMENTS_DEATHS_RESERVING"][0]
     assert first == pytest.approx(1 - (1 - 0.0021) ** (1 / 12), rel=1e-12)
-    ceded = "cashflows_reins_premiums_BE"
+    ceded = "CASHFLOWS_REINS_PREMIUMS_BE"
     assert shocked[ceded].sum() > base[ceded].sum() > 0
 
 
@@ -225,7 +225,7 @@ def test_initial_expense_between_two_bands_of_the_table(tmp_path):
     run(path)
     engine = case_output(Path(cfg["Output_path"]), CODE, "Base")
     # 4% of the premium of 5,000 and 0.015% of the loan come on top.
-    paid = engine["cashflows_be_initial_expense_BE"].max()
+    paid = engine["CASHFLOWS_BE_INITIAL_EXPENSE_BE"].max()
     assert paid == pytest.approx(145 + 200 + 30, rel=1e-9)
     agree(tmp_path, engine, calculator(tmp_path, tmp_path / "basis"))
 
@@ -261,7 +261,8 @@ def test_shocks_limited_to_some_months_and_mass_lapse(tmp_path):
     engine = case_output(output, CODE, "expenses in months 13 to 24")
     agree(tmp_path, engine, in_window(base, changed))
     months = (pl.col("Projection_Step") - WINDOW[0] + 1).clip(0, 12)
-    renewal = [c for c in base.columns if "renewal_expenses" in c]
+    renewal = [c for c in base.columns if "RENEWAL_EXPENSES" in c]
+    assert renewal
     prices = base.select(
         "Policy_Number",
         "Projection_Step",

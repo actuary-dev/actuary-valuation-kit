@@ -152,20 +152,21 @@ def test_scope_product_and_commit_are_enforced(doc_repo: Settings) -> None:
 
 def test_output_reference_uses_dictionary_and_exact_markdown(indexed: Settings) -> None:
     service = MethodologyDocsService(indexed, indexed.principal)
-    column = "cashflows_gf_reserve_pp_reserving"
+    column = "CASHFLOWS_GF_RESERVE_PP_RESERVING"
     ref = service.get_output_column(column)
     assert isinstance(ref, ColumnReference)
     assert ref.source == "gf_reserve_pp" and ref.basis == "reserving"
     assert ref.ratio_definition == "+1 x gf_reserve_held / eligible_reserve_lives"
     assert ref.products == ("UNIT_LINKED",)
     assert ref.passage and ref.passage.path == "docs/reference/output-columns.md"
-    assert f"`{column}`" in ref.passage.text
+    assert f"`{column}`" in ref.passage.text.upper()
+    assert service.get_output_column("cashflows_gf_reserve_pp_reserving") == ref
     assert service.get_passage(ref.passage.passage_id) == ref.passage
 
-    inferred = service.get_output_column("raw_gpv")
+    inferred = service.get_output_column("RAW_GPV")
     assert isinstance(inferred, ColumnReference) and inferred.sign == "as computed"
     frame = output_dictionary(inferred.products)
-    row = frame.filter(frame["Output"] == "raw_gpv").row(0, named=True)
+    row = frame.filter(frame["Output"] == "RAW_GPV").row(0, named=True)
     assert inferred.ratio_definition == f"{row['Numerator']} / {row['Denominator']}"
 
 

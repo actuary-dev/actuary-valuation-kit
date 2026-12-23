@@ -1,6 +1,6 @@
 """IFRS 17 aggregate per-policy columns are book ratios, as in ordinary valuation.
 
-A column such as `cashflows_gross_reserve_pp_reserving` is the book's held amount divided
+A column such as `CASHFLOWS_GROSS_RESERVE_PP_RESERVING` is the book's held amount divided
 by its eligible lives. The IFRS 17 measurement and roll-forward tables, including the
 opening and prior-assumption snapshots, must not add the policies' own ratios together.
 """
@@ -93,7 +93,7 @@ def test_ratios_do_not_change_when_every_policy_is_duplicated(tmp_path, product,
         single, double = frames[1][snapshot], frames[2][snapshot]
         # The book amounts double, so the duplication took effect.
         np.testing.assert_allclose(
-            double["MCEV_bel_BE"].to_numpy(), 2 * single["MCEV_bel_BE"].to_numpy(), rtol=1e-12
+            double["MCEV_BEL_BE"].to_numpy(), 2 * single["MCEV_BEL_BE"].to_numpy(), rtol=1e-12
         )
         for column in ratios:
             # Twice the numerator over twice the lives; summation order differs by an ulp.

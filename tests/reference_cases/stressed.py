@@ -121,7 +121,8 @@ WINDOW_CASES = [
 def in_window(base: pl.DataFrame, changed: pl.DataFrame) -> pl.DataFrame:
     """The expense columns: `changed` inside the window and `base` outside it."""
     keys = ["Policy_Number", "Projection_Step"]
-    expenses = [c for c in base.columns if "expense" in c]
+    expenses = [c for c in base.columns if "EXPENSE" in c]
+    assert expenses
     inside = pl.col("Projection_Step").is_between(*WINDOW)
     base, changed = base.sort(keys), changed.sort(keys)
     return pl.concat([base.filter(~inside), changed.filter(inside)]).select(*keys, *expenses)

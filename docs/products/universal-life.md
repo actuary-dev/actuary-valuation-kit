@@ -72,7 +72,7 @@ discounting are on each basis. In one month, in this order:
    or a generated path). The declared rate may be negative. The floor applies to the
    credited rate. With the floor off the declared rate is credited as it is, negative
    included, down to the technical bound of -99% a year (never reached on the demo bases).
-   `contract_floor_credit` is the interest the floor adds: the account before crediting
+   `CONTRACT_FLOOR_CREDIT` is the interest the floor adds: the account before crediting
    times the monthly rate in excess of the unfloored rate.
 4. **Deaths** come from the opening lives during the month and are paid the death benefit
    at its end: the larger of the face amount and the closing account (level option), or the
@@ -157,17 +157,17 @@ margins, profit transfer, tax and capital factors:
 
 ## Outputs
 
-The aggregate and per-policy-month files hold decrements (`decrements_surrenders_*` and
-`decrements_depletion_lapses_*` separately), cashflows and reserves on both bases, the
+The aggregate and per-policy-month files hold decrements (`DECREMENTS_SURRENDERS_*` and
+`DECREMENTS_DEPLETION_LAPSES_*` separately), cashflows and reserves on both bases, the
 best-estimate profit chain, capital and market-consistent values (`MCEV_*_BE`), and the
-ledger (`ledger_*_pp` per policy, `ledger_*_in_force_*` for the lives in force, with
-`ledger_floor_credit_in_force_*`). The per-policy-month file also leads each row with the
-contract's own columns, which the aggregate file does not sum: `contract_premium_load_charge`,
-`contract_policy_fee_charge`, `contract_net_amount_at_risk`, `contract_coi_rate`,
-`contract_coi_charge`, `contract_charges_due`, `contract_charge_shortfall`,
-`contract_grace_months`, `contract_declared_rate`, `contract_credited_rate`,
-`contract_floor_binds`, `contract_floor_credit`, `contract_death_benefit_pp` and
-`contract_surrender_value_pp`. The seriatim file holds each policy's opening account,
+ledger (`LEDGER_*_pp` per policy, `LEDGER_*_in_force_*` for the lives in force, with
+`LEDGER_FLOOR_CREDIT_IN_FORCE_*`). The per-policy-month file also leads each row with the
+contract's own columns, which the aggregate file does not sum: `CONTRACT_PREMIUM_LOAD_CHARGE`,
+`CONTRACT_POLICY_FEE_CHARGE`, `CONTRACT_NET_AMOUNT_AT_RISK`, `CONTRACT_COI_RATE`,
+`CONTRACT_COI_CHARGE`, `CONTRACT_CHARGES_DUE`, `CONTRACT_CHARGE_SHORTFALL`,
+`CONTRACT_GRACE_MONTHS`, `CONTRACT_DECLARED_RATE`, `CONTRACT_CREDITED_RATE`,
+`CONTRACT_FLOOR_BINDS`, `CONTRACT_FLOOR_CREDIT`, `CONTRACT_DEATH_BENEFIT_PP` and
+`CONTRACT_SURRENDER_VALUE_PP`. The seriatim file holds each policy's opening account,
 opening reserves and present values at step 0 and its annualised premium at step 1.
 
 ## The cost of the floor
@@ -184,7 +184,7 @@ paths. Each leg checks the source fingerprints against the initial check before 
 and stops if an input changed.
 
 **Liability.** For each path `k` the liability is the negative of the best-estimate liability
-output at the valuation date, `-MCEV_bel_BE` at step 0: the present value, discounted on the
+output at the valuation date, `-MCEV_BEL_BE` at step 0: the present value, discounted on the
 path's own reference rates, of benefits, expenses and commission less premiums. The path's
 guarantee cost is the liability with the floor less the liability without it:
 
@@ -275,5 +275,5 @@ The defaults above are in force until decided:
   declared rate each month (`roi` compounded to a year less the spread), converted to a
   monthly rate; the floor-off counterfactual credits negative declared rates.
 - **Liability definition:** the guarantee cost reads the best-estimate market-consistent
-  liability (`MCEV_bel_BE`) at the valuation date; the reserve is the prospective gross
+  liability (`MCEV_BEL_BE`) at the valuation date; the reserve is the prospective gross
   premium reserve floored at zero, not floored at the surrender value or the account.

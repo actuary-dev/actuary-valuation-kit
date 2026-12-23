@@ -94,15 +94,15 @@ def test_stress_capital_run(tmp_path, projection_threads):
         return shocked, amount
 
     mass = 0.40 * np.maximum(base["sv"] - base["bel_pp"], 0) * inforce
-    assert step1["capital_mass lapse"] == pytest.approx(np.nansum(mass[:, 1]))
+    assert step1["CAPITAL_MASS LAPSE"] == pytest.approx(np.nansum(mass[:, 1]))
     _, lapse_up = expected("Lapse up")
     _, lapse_down = expected("Lapse down")
-    assert step1["capital_lapse"] == pytest.approx(
+    assert step1["CAPITAL_LAPSE"] == pytest.approx(
         np.nansum(np.maximum.reduce([mass, lapse_up, lapse_down])[:, 1])
     )
     eq1, equity_core = expected("Equity core")
     eq2, equity_other = expected("Equity other")
-    assert step1["capital_equity"] == pytest.approx(
+    assert step1["CAPITAL_EQUITY"] == pytest.approx(
         np.nansum(np.maximum(equity_core, equity_other)[:, 1])
     )
     assert np.sum(eq2["bel"][:, 1]) > np.sum(base["bel"][:, 1])
@@ -110,7 +110,7 @@ def test_stress_capital_run(tmp_path, projection_threads):
     down, capital_down = expected("Interest down")
     for stressed in (up, down):
         assert np.array_equal(stressed["unit_reserve"][:, 0], base["unit_reserve"][:, 0])
-    assert step1["capital_interest"] == pytest.approx(
+    assert step1["CAPITAL_INTEREST"] == pytest.approx(
         np.nansum(np.maximum(capital_up, capital_down)[:, 1])
     )
     set_num_threads(min(4, projection_threads))

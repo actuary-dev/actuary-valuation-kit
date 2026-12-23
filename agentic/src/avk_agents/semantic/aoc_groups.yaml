@@ -24,9 +24,9 @@ products:
   TERM:
     step: 1
     headline:
-      - cashflows_be_reserves_BE
-      - MCEV_bel_BE
-      - MCEV_pvfp_BE
+      - CASHFLOWS_BE_RESERVES_BE
+      - MCEV_BEL_BE
+      - MCEV_PVFP_BE
     groups:
       valuation_date_and_policy_data: [policies_term]
       economic: [interest_rates, ifrs17_interest_rates]
@@ -46,9 +46,9 @@ products:
   UNIT_LINKED:
     step: 1
     headline:
-      - cashflows_total_reserve_reserving
-      - cashflows_be_reserves_BE
-      - MCEV_bel_MC
+      - CASHFLOWS_TOTAL_RESERVE_RESERVING
+      - CASHFLOWS_BE_RESERVES_BE
+      - MCEV_BEL_MC
     groups:
       valuation_date_and_policy_data: [policies_ul, policy_funds_ul]
       economic: [interest_rates, ul_asset_returns]
@@ -70,11 +70,11 @@ products:
 ladder:
   TERM:
     step: 1
-    columns: [cashflows_be_reserves_BE, MCEV_bel_BE, MCEV_pvfp_BE]
+    columns: [CASHFLOWS_BE_RESERVES_BE, MCEV_BEL_BE, MCEV_PVFP_BE]
   UNIT_LINKED:
     step: 1
     columns:
-      - cashflows_total_reserve_reserving
-      - cashflows_gf_reserve_held_reserving
-      - MCEV_bel_MC
-      - MCEV_vif_MC
+      - CASHFLOWS_TOTAL_RESERVE_RESERVING
+      - CASHFLOWS_GF_RESERVE_HELD_RESERVING
+      - MCEV_BEL_MC
+      - MCEV_VIF_MC

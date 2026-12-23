@@ -2,7 +2,7 @@ import { Download, Plus, RotateCcw, Trash2, Upload, Wand2 } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import type { Cell } from "@/api/types";
 import { cn, download, exact, parseCsv, shown, toCsv } from "@/lib/format";
-import { readable } from "@/lib/labels";
+import { readable, variableHint } from "@/lib/labels";
 import { Button, Dialog, Field, NumberInput, Notice, Select } from "./ui";
 
 export type Dtypes = Record<string, "int" | "float" | "bool" | "text">;
@@ -100,9 +100,8 @@ export function TableEditor({
             <tr>
               <th className="w-10" aria-label="Row number" />
               {columns.map((c) => (
-                <th key={c} title={c} className={cn("align-bottom", numeric(dtypes[c]) && "num")}>
+                <th key={c} title={variableHint(c)} className={cn("align-bottom", numeric(dtypes[c]) && "num")}>
                   {readable(c)}
-                  {readable(c) !== c && <span className="identifier block">{c}</span>}
                 </th>
               ))}
               {allowRows && <th className="w-8" aria-label="Delete" />}
@@ -165,7 +164,7 @@ export function TableEditor({
   );
 }
 
-const named = (columns: string[]) => columns.map((c): [string, string] => [c, readable(c) === c ? c : `${readable(c)} (${c})`]);
+const named = (columns: string[]) => columns.map((c): [string, string] => [c, readable(c)]);
 
 type Operation = "multiply" | "add" | "set" | "round";
 

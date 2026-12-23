@@ -99,14 +99,15 @@ def test_run_reports_the_opening_unit_reserve(demo, tmp_path):
     )
     for suffix in ("reserving", "BE"):
         opening.select(
-            "Projection_Step", pl.col(f"cashflows_unit_reserve_{suffix}").alias("unit_reserve")
+            "Projection_Step",
+            pl.col(f"CASHFLOWS_UNIT_RESERVE_{suffix}".upper()).alias("unit_reserve"),
         ).write_csv(tmp_path / "actual.csv")
         classes = {"Projection_Step": "identifier", "unit_reserve": "value"}
         compare(tmp_path / "actual.csv", tmp_path / "expected.csv", classes=classes).assert_ok()
-        assert opening[f"cashflows_charges_total_{suffix}"].item() == 0
-        assert aggregate[f"cashflows_premiums_{suffix}"].sum() > 0
+        assert opening[f"CASHFLOWS_CHARGES_TOTAL_{suffix}".upper()].item() == 0
+        assert aggregate[f"CASHFLOWS_PREMIUMS_{suffix}".upper()].sum() > 0
     for suffix in ("reserving", "BE", "MC"):
-        assert opening[f"decrements_lives_total_end_{suffix}"].item() == 200
+        assert opening[f"DECREMENTS_LIVES_TOTAL_END_{suffix}".upper()].item() == 200
 
 
 def test_sensitivities_rejected(tmp_path):

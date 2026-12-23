@@ -18,6 +18,7 @@ import polars as pl
 from avk.model.compiler.explain import render
 from avk.model.ir import BinOp, BoolOp, Call, Col, Compare, Const, Node, Quantity, RunParam, UnaryOp
 from avk.model.ir import walk as walk_nodes
+from avk.outputs.labels import MONEY, column_label
 from avk.outputs.schema import CALENDAR, POLICY, STEP, OutputSchema
 from avk.products.registry import ProductFactory, ProductRegistry
 from avk.runs.compile import product_ir
@@ -44,6 +45,7 @@ COLUMNS = {
     "Product": pl.String,
     "Table": pl.String,
     "Output": pl.String,
+    "Name": pl.String,
     "Source": pl.String,
     "Basis": pl.String,
     "Owner": pl.String,
@@ -103,6 +105,7 @@ class Entry:
     Product: str
     Table: str
     Output: str
+    Name: str
     Source: str
     Basis: str | None
     Owner: str | None
@@ -408,14 +411,10 @@ def signed_terms(
     return tuple(terms) if terms else None
 
 
-def _units(output: str, kind: str) -> str:
-    if output.startswith("decrements_"):
+def _units(output: str) -> str:
+    if output.startswith("DECREMENTS_"):
         return "lives"
-    if kind == BOOK_RATIO:
-        return "currency per life"
-    if kind == PER_POLICY:
-        return "currency per policy"
-    return "currency"
+    return MONEY
 
 
 def product_entries(factory: ProductFactory, run_type: str = "Valuation") -> list[Entry]:
@@ -440,6 +439,7 @@ def product_entries(factory: ProductFactory, run_type: str = "Valuation") -> lis
                 factory.code,
                 table,
                 output,
+                column_label(output),
                 source,
                 basis,
                 owner,
@@ -461,7 +461,7 @@ def product_entries(factory: ProductFactory, run_type: str = "Valuation") -> lis
 
     def entry(table: str, output: str, source: str, basis: str | None, step: str) -> Entry:
         owner, description, expression = describe(source, basis)
-        lives = output.startswith("decrements_")
+        lives = output.startswith("DECREMENTS_")
         ratio = ratios.get(output)
         if ratio is not None:
             ratio_numerator, ratio_denominator, ratio_basis, sign = ratio
@@ -471,11 +471,12 @@ def product_entries(factory: ProductFactory, run_type: str = "Valuation") -> lis
                 factory.code,
                 table,
                 output,
+                column_label(output),
                 source,
                 basis,
                 owner,
                 kind,
-                _units(output, kind),
+                _units(output),
                 f"{sign:+g} x {ratio_numerator} / {ratio_denominator}",
                 step,
                 AGGREGATION[kind],
@@ -496,7 +497,7 @@ def product_entries(factory: ProductFactory, run_type: str = "Valuation") -> lis
             evidence = f"register ({declared.status}): {declared.note}"
         else:
             kind, evidence = classifier.kind(source, basis)
-            units = _units(output, kind)
+            units = _units(output)
         numerator = denominator = None
         if kind == PER_POLICY:
             quantity = classifier.quantity(source, basis)
@@ -517,6 +518,7 @@ def product_entries(factory: ProductFactory, run_type: str = "Valuation") -> lis
             factory.code,
             table,
             output,
+            column_label(output),
             source,
             basis,
             owner,
@@ -583,8 +585,10 @@ def reference_page(frame: pl.DataFrame) -> str:
         "return each formula and its description. The [operator guide](../operator.md)",
         "shows how the comparison and the trace use it.",
         "",
-        "Amounts are in the input currency. Step 0 is the internal valuation instant and",
-        "step 1 the valuation-date row; a seriatim column holds one step per policy.",
+        "`Name` is the plain name the apps and reports show for the variable in `Output`.",
+        "Amounts are in the currency of the inputs, written `$`. Step 0 is the internal",
+        "valuation instant and step 1 the valuation-date row; a seriatim column holds one",
+        "step per policy.",
         "Schema keys, the seriatim steps and book ratios are declared by the product.",
         "Every other seriatim column, and every column whose formula gives no clear",
         "reading, is declared in the measure register (`avk/runs/operator/measures.py`):",
@@ -606,11 +610,12 @@ def reference_page(frame: pl.DataFrame) -> str:
         lines += [
             f"## {product}",
             "",
-            "| Output | Table | Kind | Units | Sign | Basis | Step | Owner | Evidence |",
-            "|---|---|---|---|---|---|---|---|---|",
+            "| Name | Output | Table | Kind | Units | Sign | Basis | Step | Owner | Evidence |",
+            "|---|---|---|---|---|---|---|---|---|---|",
         ]
         for row in rows.iter_rows(named=True):
             cells = [
+                _cell(row["Name"]),
                 f"`{row['Output']}`",
                 *(
                     _cell(row[name])

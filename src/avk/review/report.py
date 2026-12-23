@@ -5,8 +5,16 @@ from datetime import UTC, datetime
 from html import escape
 from typing import Any
 
+from avk.outputs.labels import in_currency, product_label
 from avk.review.controls import FAILS, TIES, UNKNOWN, ControlTotal
-from avk.review.figures import Difference, Figure, Movement, PolicyCounts
+from avk.review.figures import (
+    ROLL_FORWARD,
+    Difference,
+    Figure,
+    Movement,
+    PolicyCounts,
+    measure_label,
+)
 from avk.review.findings import BLOCKER, INFO, REVIEW, Decision, Finding
 from avk.review.ifrs17 import ALL, AMOUNTS, BALANCES, LABELS, OUT_OF_SCOPE, STEPS, Line, Section
 
@@ -104,6 +112,17 @@ TONES = {
 }
 
 
+class _Named(str):
+    """A plain name in a table cell, which shows the variable behind it on hover."""
+
+    variable: str
+
+    def __new__(cls, measure: str, after: str = "") -> "_Named":
+        named = super().__new__(cls, measure_label(measure) + after)
+        named.variable = measure.removeprefix(ROLL_FORWARD).upper()
+        return named
+
+
 def _tile(figure: int | str, label: str, tone: str) -> str:
     return (
         f"<div class='tile {tone}'><strong>{escape(str(figure))}</strong><span>{label}</span></div>"
@@ -124,6 +143,8 @@ def table(
 
     def content(tag: str, i: int, cell: Any) -> str:
         text = escape(str(cell))
+        if isinstance(cell, _Named):
+            return f"<span title='Variable: {escape(cell.variable)}'>{text}</span>"
         tone = TONES.get(str(cell).lower()) if tag == "td" and i in marked else None
         return f"<span class='mark {tone}'>{text}</span>" if tone else text
 
@@ -156,7 +177,7 @@ def _facts(pairs: Iterable[tuple[str, Any]]) -> str:
 def _scope(scope: Mapping[str, Any], label: str) -> str:
     products = [
         (
-            item["product"],
+            product_label(item["product"]),
             "not recorded" if item["policies"] is None else number(item["policies"]),
             f"{item['economic_paths']['count']:,} ({item['economic_paths']['measure']})",
             (item["kernel_identity"] or "not recorded")[:12],
@@ -179,15 +200,15 @@ def _scope(scope: Mapping[str, Any], label: str) -> str:
     )
 
 
-def _results(figures: Sequence[Figure]) -> str:
+def _results(figures: Sequence[Figure], currency: str | None) -> str:
     shown = [figure for figure in figures if figure.headline]
     parts = []
     for product, case in dict.fromkeys((f.product, f.case) for f in shown):
         rows = [
             (
-                f.measure,
+                _Named(f.measure),
                 number(f.value) if f.value is not None else f"no value: {f.reason}",
-                f.units,
+                in_currency(f.units, currency),
                 f.kind,
                 "" if f.step is None else f.step,
                 f.sign,
@@ -197,7 +218,7 @@ def _results(figures: Sequence[Figure]) -> str:
             if (f.product, f.case) == (product, case)
         ]
         parts.append(
-            f"<h3>{escape(product)}, {escape(case)}</h3>"
+            f"<h3>{escape(product_label(product))}, {escape(case)}</h3>"
             + table(
                 ("Measure", "Value", "Units", "Kind", "Step", "Sign", "What it measures"),
                 rows,
@@ -223,9 +244,9 @@ def _differences(
             ("Product", "Case", "Measure", "A", "B", "Change", "Change %", "Note"),
             [
                 (
-                    d.product,
+                    product_label(d.product),
                     d.case,
-                    d.measure,
+                    _Named(d.measure),
                     number(d.a),
                     number(d.b),
                     number(d.change),
@@ -244,7 +265,7 @@ def _differences(
                 ("Product", "Case", "In A", "Left", "Entered", "In B", "In both"),
                 [
                     (
-                        c.product,
+                        product_label(c.product),
                         c.case,
                         number(c.a),
                         number(-c.left),
@@ -267,9 +288,9 @@ def _differences(
                 ("Product", "Case", "Measure", "A", "Left", "Entered", "In both", "B"),
                 [
                     (
-                        m.product,
+                        product_label(m.product),
                         m.case,
-                        f"{m.measure} (step {m.step})",
+                        _Named(m.measure, f", step {m.step}"),
                         number(m.a),
                         number(-m.left),
                         number(m.entered),
@@ -443,7 +464,7 @@ def _ifrs17(section: Section, pair: bool) -> str:
         few = groups if len(groups) <= _SHOWN_GROUPS else []
         counted = ", ".join(f"{states.count(s)} {s}" for s in ("continuing", "new", "gone"))
         parts += [
-            f"<h3>{escape(product)}</h3>",
+            f"<h3>{escape(product_label(product))}</h3>",
             f"<p>{len(groups)} group{'' if len(groups) == 1 else 's'}"
             f"{f': {counted}' if states else ''}."
             + ("" if few else " They are too many to list here: see ifrs17.csv.")
@@ -545,7 +566,7 @@ def render(
         _import(import_record) if import_record is not None else "",
         "<h2>Results</h2>",
         f"<p>{'Run B, the new run. ' if pair else ''}Amounts: {escape(stated)}.</p>",
-        _results(figures),
+        _results(figures, currency),
         _ifrs17(measured, pair) if measured is not None else "",
         "<h2>Differences</h2>" + _differences(differences, counts, movements) if pair else "",
         "<h2>Inputs</h2>",

@@ -11,8 +11,8 @@ import pytest
 from avk.api import ComparisonError, InputError, run, trace_run
 from avk.demo.generate import generate
 
-FLOW = "cashflows_net_cashflows_reserving"
-RESERVE = "cashflows_net_reserve_pp_reserving"
+FLOW = "CASHFLOWS_NET_CASHFLOWS_RESERVING"
+RESERVE = "CASHFLOWS_NET_RESERVE_PP_RESERVING"
 MONTHS = "TERM_Base_output.csv"
 
 
@@ -57,9 +57,9 @@ def test_a_flow_is_explained_by_its_columns_and_by_its_policies(detailed):
     assert found.formula == "net_cashflows@reserving"
     # The formula adds ports such as `premium_income`; the terms are the columns behind them.
     signs = {term.output: term.sign for term in found.terms}
-    assert signs["cashflows_premiums_reserving"] == -1
-    assert signs["cashflows_death_benefits_reserving"] == 1
-    assert signs["cashflows_initial_expense_reserving"] == 1
+    assert signs["CASHFLOWS_PREMIUMS_RESERVING"] == -1
+    assert signs["CASHFLOWS_DEATH_BENEFITS_RESERVING"] == 1
+    assert signs["CASHFLOWS_INITIAL_EXPENSE_RESERVING"] == 1
     assert found.terms_sum == pytest.approx(found.amount, rel=1e-12)
     assert found.terms_gap == pytest.approx(0, abs=1e-9)
 
@@ -124,12 +124,12 @@ def test_a_per_policy_amount_has_no_policy_total(detailed):
     assert any("do not add up to the book amount" in note for note in found.notes)
     by_name = {part.name: part for part in found.components}
     part = by_name["discounted_cf_with_reins@reserving"]
-    assert part.output == "cashflows_discounted_cf_with_reins_reserving"
+    assert part.output == "CASHFLOWS_DISCOUNTED_CF_WITH_REINS_RESERVING"
     assert part.amount == _amount(detailed, part.output)
 
 
 def test_a_column_read_in_another_month_says_so(detailed):
-    found = trace_run(detailed, product="TERM", measure="MCEV_bel_BE", step=3)
+    found = trace_run(detailed, product="TERM", measure="MCEV_BEL_BE", step=3)
     steps = {part.name: part.step for part in found.components}
     assert steps["pv_mcev_net_cf"] == 4
     assert found.terms == ()  # a present value is no sum of this month's columns
@@ -168,21 +168,21 @@ def test_aggregate_visibility_shows_no_policy(detailed):
 
 
 def _written(written_run, **changes):
-    aggregate = {"Projection_Step": [0, 1], FLOW: [0.0, 30.0], "MCEV_bel_BE": [6.0, 5.0]}
-    policies = {"Policy_Number": ["007", "7"], "MCEV_bel_BE": [4.0, 1.5]}
+    aggregate = {"Projection_Step": [0, 1], FLOW: [0.0, 30.0], "MCEV_BEL_BE": [6.0, 5.0]}
+    policies = {"Policy_Number": ["007", "7"], "MCEV_BEL_BE": [4.0, 1.5]}
     return written_run("run", aggregate | changes, policies)
 
 
 def test_the_per_policy_file_serves_only_the_step_it_holds(written_run):
     folder = _written(written_run)
-    found = trace_run(folder, product="TERM", measure="MCEV_bel_BE", step=0)
+    found = trace_run(folder, product="TERM", measure="MCEV_BEL_BE", step=0)
     assert [row["Policy_Number"] for row in found.evidence.rows] == ["007", "7"]
     assert (found.evidence.total, found.evidence.unresolved) == (5.5, 0.5)
-    one = trace_run(folder, product="TERM", measure="MCEV_bel_BE", step=0, policy="7")
+    one = trace_run(folder, product="TERM", measure="MCEV_BEL_BE", step=0, policy="7")
     assert [row["Policy_Number"] for row in one.evidence.rows] == ["7"]
     assert (one.evidence.other, one.evidence.unresolved) == (4.0, 0.5)
 
-    later = trace_run(folder, product="TERM", measure="MCEV_bel_BE")
+    later = trace_run(folder, product="TERM", measure="MCEV_BEL_BE")
     assert later.evidence is None
     assert any("at step 0. Trace step 0" in note for note in later.notes)
     flow = trace_run(folder, product="TERM", measure=FLOW)
@@ -216,14 +216,14 @@ def test_an_undefined_amount_stays_blank(written_run):
     [
         ({"product": "CREDIT_LIFE"}, "no CREDIT_LIFE; it values TERM"),
         ({"case": "up"}, "no case 'up'; it has Base"),
-        ({"measure": "bel"}, "TERM has no output bel"),
+        ({"measure": "bel"}, "TERM has no output BEL"),
         ({"measure": "Projection_Step"}, "no output Projection_Step"),
         ({"step": 9}, "Step 9 is outside the projection; its last step is 1"),
         ({"path": "01"}, "a single economic path"),
         ({"visibility": "all"}, "Unknown visibility"),
         ({"top": 0}, "at least one policy"),
         ({"policy": "7", "visibility": "aggregate"}, "not shown at aggregate visibility"),
-        ({"measure": "MCEV_bel_BE", "step": 0, "policy": "A-99"}, "no such policy"),
+        ({"measure": "MCEV_BEL_BE", "step": 0, "policy": "A-99"}, "no such policy"),
     ],
 )
 def test_refusals_name_the_problem(written_run, asked, message):

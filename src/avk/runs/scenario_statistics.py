@@ -13,7 +13,7 @@ from avk.outputs.scenario_statistics import Tail as Tail
 from avk.outputs.scenario_statistics import summarize as summarize
 from avk.outputs.schema import SCENARIO
 
-UL_TVOG_COLUMNS = ("MCEV_pvfp_MC", "MCEV_bel_MC", "MCEV_vif_MC")
+UL_TVOG_COLUMNS = ("MCEV_PVFP_MC", "MCEV_BEL_MC", "MCEV_VIF_MC")
 
 
 @dataclass(frozen=True)

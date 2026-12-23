@@ -31,14 +31,18 @@ def reconcile(folder, config):
     expected = {p.number: p for p in policies}
     for name, layer in LAYERS.items():
         values = {p.number: present_value(p, basis, name) for p in policies}
-        reserves = seriatim[f"cashflows_reserve_{layer}"]
+        reserves = seriatim[f"CASHFLOWS_RESERVE_{layer}".upper()]
         actual = dict(zip(seriatim["Policy_Number"], reserves, strict=True))
         for number, value in values.items():
             assert actual[number] == pytest.approx(value, rel=1e-10, abs=1e-8), number
-        book = aggregate.filter(pl.col("Projection_Step") == 0)[f"cashflows_reserve_{layer}"][0]
+        book = aggregate.filter(pl.col("Projection_Step") == 0)[
+            f"CASHFLOWS_RESERVE_{layer}".upper()
+        ][0]
         assert book == pytest.approx(sum(values.values()), rel=1e-10)
-        assert seriatim[f"cashflows_reserve_{layer}"].sum() == pytest.approx(book, rel=1e-12)
-        in_force = aggregate[f"decrements_in_force_end_{layer}"][0]
+        assert seriatim[f"CASHFLOWS_RESERVE_{layer}".upper()].sum() == pytest.approx(
+            book, rel=1e-12
+        )
+        in_force = aggregate[f"DECREMENTS_IN_FORCE_END_{layer}".upper()][0]
         assert in_force == pytest.approx(len(expected), rel=1e-12)
     assert valuation.isoformat() == "2025-12-31"
 
@@ -62,11 +66,11 @@ def test_book_states_reconcile_month_by_month(book):
     aggregate, _ = outputs(book.folder)
     for layer in LAYERS.values():
         begin = (
-            aggregate[f"decrements_annuitants_begin_{layer}"]
-            + aggregate[f"decrements_guarantee_begin_{layer}"]
+            aggregate[f"DECREMENTS_ANNUITANTS_BEGIN_{layer}".upper()]
+            + aggregate[f"DECREMENTS_GUARANTEE_BEGIN_{layer}".upper()]
         )
-        end = aggregate[f"decrements_in_force_end_{layer}"]
-        exits = aggregate[f"decrements_contract_exits_{layer}"]
+        end = aggregate[f"DECREMENTS_IN_FORCE_END_{layer}".upper()]
+        exits = aggregate[f"DECREMENTS_CONTRACT_EXITS_{layer}".upper()]
         assert ((begin - exits - end).abs() < 1e-12).all()
         assert ((begin[1:] - end[:-1]).abs() < 1e-12).all()
         assert end[-1] == 0.0

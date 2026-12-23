@@ -12,6 +12,7 @@ export default defineConfig({
     emptyOutDir: true,
     chunkSizeWarningLimit: 900,
   },
-  server: { port: 5173, proxy: { "/api": "http://127.0.0.1:8765" } },
+  // The plain names come from the engine's vocabulary, outside this folder.
+  server: { port: 5173, fs: { allow: [".."] }, proxy: { "/api": "http://127.0.0.1:8765" } },
   test: { environment: "jsdom" },
 } as never);

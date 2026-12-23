@@ -255,7 +255,7 @@ def test_real_excel_reproduces_every_column(term_book: Path, tmp_path: Path) -> 
 def test_readable_names_and_number_kinds() -> None:
     assert readable("reins_premiums") == "Reinsurance premiums"
     assert readable("bel_pp") == "Best estimate liability per policy"
-    assert readable("liability_if") == "Liability in force"
+    assert readable("liability_if") == "Liability, policies in force"
     assert readable("as_close") == "Asset share close"
     assert readable("Sum_Assured") == "Sum assured"
     assert component_label("TermDecrementRates") == "Term decrement rates"

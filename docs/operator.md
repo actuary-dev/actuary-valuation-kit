@@ -41,7 +41,7 @@ avk approvals approve book/valuation.json --name term-basis --by "A. Approver" \
 avk job submit book/cases.json --store jobs --governed --basis be --detach
 avk job status <job_id> --store jobs --wait
 avk compare <job_id> --store jobs
-avk trace <job_id> --store jobs --product TERM --measure cashflows_be_reserves_BE
+avk trace <job_id> --store jobs --product TERM --measure CASHFLOWS_BE_RESERVES_BE
 avk report <job_id> --store jobs --case "mortality increase" --output record.json
 ```
 
@@ -117,7 +117,7 @@ When the relative change cannot be given, the status says why:
 | `policy attribute: not additive` | a time index, code or indicator: the aggregate file holds a count or sum of codes, which is not a book amount |
 
 A book ratio is never compared as a sum. Where its numerator is itself an output (for
-example `MCEV_bel_BE` for `MCEV_bel_pp_BE`), the comparison shows both numerators, the
+example `MCEV_BEL_BE` for `MCEV_BEL_PP_BE`), the comparison shows both numerators, the
 implied denominators and the split of the change into a numerator effect and a denominator
 effect. A worked example, calculated by hand: a reserve of 800 on 4 lives (200 a life)
 becomes 900 on 3 lives (300 a life). The numerator effect is (900 - 800) / 3 = 33.33, the
@@ -154,7 +154,7 @@ fields such as ages or sums assured. `--visibility aggregate` (or
 
 ```python
 found = api.trace_run(
-    "output/valuation", product="TERM", measure="cashflows_net_cashflows_reserving"
+    "output/valuation", product="TERM", measure="CASHFLOWS_NET_CASHFLOWS_RESERVING"
 )
 found.terms_gap  # the amount less the columns it adds up from
 found.evidence.unresolved  # the amount less the sum of all policies
@@ -247,9 +247,9 @@ api.approve_assumption_set(
 )
 job = api.submit_governed_job("book/cases.json", basis="be", store="jobs")
 comparison = api.compare_jobs(job.status.job_id, store="jobs")
-print(comparison.row("TERM", "cashflows_be_reserves_BE"))
+print(comparison.row("TERM", "CASHFLOWS_BE_RESERVES_BE"))
 trace = api.trace_amount(
-    job.status.job_id, store="jobs", product="TERM", measure="cashflows_be_death_benefits_BE"
+    job.status.job_id, store="jobs", product="TERM", measure="CASHFLOWS_BE_DEATH_BENEFITS_BE"
 )
 record = api.run_record(job.status.job_id, store="jobs", comparison=comparison)
 ```

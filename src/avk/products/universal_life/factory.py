@@ -16,6 +16,7 @@ from avk.assumptions.models import (
 from avk.inputs.policies import ModelPointAdapter
 from avk.model.data import Table
 from avk.model.manifest import table_bindings
+from avk.outputs.names import output_name
 from avk.outputs.schema import OutputSchema
 from avk.products.authoring import (
     LAYERS,
@@ -86,14 +87,14 @@ class UniversalLifeFactory(ProductFactory):
     capabilities = CAPABILITIES
     supported_shocks = frozenset({"mortality", "lapse", "expense", "inflation", "interest"})
     case_impact_metrics = (
-        "cashflows_gross_reserve_pp_reserving",
-        "cashflows_net_reserve_pp_reserving",
-        "cashflows_be_reserves_BE",
-        "MCEV_bel_BE",
-        "MCEV_pvfp_BE",
-        "MCEV_pv_premium_BE",
-        "MCEV_fcc_BE",
-        "cashflows_required_solvency_capital_BE",
+        "CASHFLOWS_GROSS_RESERVE_PP_RESERVING",
+        "CASHFLOWS_NET_RESERVE_PP_RESERVING",
+        "CASHFLOWS_BE_RESERVES_BE",
+        "MCEV_BEL_BE",
+        "MCEV_PVFP_BE",
+        "MCEV_PV_PREMIUM_BE",
+        "MCEV_FCC_BE",
+        "CASHFLOWS_REQUIRED_SOLVENCY_CAPITAL_BE",
     )
 
     def definition(self, extensions: tuple[str, ...] = ()) -> type[UniversalLife]:
@@ -200,38 +201,40 @@ class UniversalLifeFactory(ProductFactory):
         """
         res, be = "reserving", "BE"
         decrements = layered("decrements", EXITS, BASES)
-        cashflows = tuple((f"cashflows_{name}_{res}", name, "reserving") for name in CASHFLOWS)
+        cashflows = tuple(
+            (output_name("CASHFLOWS", name, res), name, "reserving") for name in CASHFLOWS
+        )
         best_estimate = (
-            *((f"cashflows_{name}_{be}", column, "be") for name, column in BE_LAYER),
-            ("cashflows_be_maturity_benefits_BE", "maturity_benefits", "be"),
-            ("cashflows_discounted_net_cf_BE", "discounted_net_cf", "be"),
-            ("cashflows_gross_reserve_pp_BE", "gross_reserve_pp", "be"),
-            *((f"MCEV_{name}_{be}", column, "be") for name, column in PRESENT_VALUES),
+            *((output_name("CASHFLOWS", name, be), column, "be") for name, column in BE_LAYER),
+            ("CASHFLOWS_BE_MATURITY_BENEFITS_BE", "maturity_benefits", "be"),
+            ("CASHFLOWS_DISCOUNTED_NET_CF_BE", "discounted_net_cf", "be"),
+            ("CASHFLOWS_GROSS_RESERVE_PP_BE", "gross_reserve_pp", "be"),
+            *((output_name("MCEV", name, be), column, "be") for name, column in PRESENT_VALUES),
         )
         ledger = (
-            *((f"ledger_{name}_pp", name, None) for name, _, _ in LEDGER_PER_POLICY),
+            *((output_name("LEDGER", name, "PP"), name, None) for name, _, _ in LEDGER_PER_POLICY),
             *(
-                (f"ledger_{name}_{LAYERS[basis]}", name, basis)
+                (output_name("LEDGER", name, LAYERS[basis]), name, basis)
                 for basis in BASES
                 for name in LEDGER_IN_FORCE
             ),
         )
         seriatim = (
-            ("ledger_opening_account", "account_begin", None, 0),
+            ("LEDGER_OPENING_ACCOUNT", "account_begin", None, 0),
             *(
-                (f"MCEV_{name}_{be}", name, "be", 0)
+                (output_name("MCEV", name, be), name, "be", 0)
                 for name in ("pvfp", "pv_premium", "bel", "fcc")
             ),
-            ("cashflows_opening_reserve_pp_reserving", "ceding_reserve_pp", "reserving", 0),
-            ("cashflows_opening_reserve_pp_BE", "ceding_reserve_pp", "be", 0),
-            ("Annualised_premium", "annualised_premium", None, 1),
+            ("CASHFLOWS_OPENING_RESERVE_PP_RESERVING", "ceding_reserve_pp", "reserving", 0),
+            ("CASHFLOWS_OPENING_RESERVE_PP_BE", "ceding_reserve_pp", "be", 0),
+            ("ANNUALISED_PREMIUM", "annualised_premium", None, 1),
         )
         return OutputSchema(
             entries=decrements + cashflows + best_estimate + ledger,
             keys=(
                 *POLICY_MONTH_KEYS,
-                ("Modal_Factor", "modal_factor", None),
-                *((f"contract_{name}", name, None) for name in CONTRACT),
+                ("MODAL_FACTOR", "modal_factor", None),
+                *((output_name("CONTRACT", name), name, None) for name in CONTRACT),
             ),
             integer_keys=frozenset({"Policy_Month"}),
             seriatim=seriatim,
@@ -243,7 +246,7 @@ class UniversalLifeFactory(ProductFactory):
         ratios = super().aggregate_ratios(schema)
         ratios.update(
             {
-                f"ledger_{name}_pp": (numerator, lives, "be", 1.0)
+                output_name("LEDGER", name, "PP"): (numerator, lives, "be", 1.0)
                 for name, numerator, lives in LEDGER_PER_POLICY
             }
         )

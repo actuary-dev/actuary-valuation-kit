@@ -1206,15 +1206,22 @@ class DemoWorld:
         del depth
         if product != PRODUCT:
             return ToolError(code="not_found", message="no lineage for this product")
-        names = ("gf_reserve_dcf", "gf_reserve_floor", "unit_reserve", "revival_provision")
+        names = {
+            "gf_reserve_dcf": "General fund reserve before floors",
+            "gf_reserve_floor": "General fund reserve floor",
+            "unit_reserve": "Unit reserve",
+            "revival_provision": "Revival provision",
+        }
         return FormulaLineage(
             product=product,
             column=column,
+            label="General fund reserve held",
             basis=basis,
             expression="max(gf_reserve_dcf, gf_reserve_floor)",
             docstring="Invented demo lineage",
             dependencies=tuple(
-                FormulaDependency(name=name, kind="column", depth=1) for name in names
+                FormulaDependency(name=name, label=label, kind="column", depth=1)
+                for name, label in names.items()
             ),
             tables=("mortality",),
             parameters=("reserve_floor_days",),

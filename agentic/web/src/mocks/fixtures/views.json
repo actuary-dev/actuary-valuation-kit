@@ -13,7 +13,7 @@
           "basis": "Statutory / reserving",
           "measure": "protection.net_reserve_pp",
           "label": "Net reserve per policy (book ratio), reserving basis",
-          "column": "cashflows_net_reserve_pp_reserving",
+          "column": "CASHFLOWS_NET_RESERVE_PP_RESERVING",
           "opening": {
             "evidence_id": "ev_bbede589e326",
             "label": "Net reserve per policy (book ratio), reserving basis (TERM, Base), step 1",
@@ -41,7 +41,7 @@
                   "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_net_reserve_pp_reserving\" FROM \"r_164feaf8a6ddf160__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_NET_RESERVE_PP_RESERVING\" FROM \"r_164feaf8a6ddf160__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "2ea46b12e239f354944a9ed061e2af293d2d6475c96ecb2a0e7590ec088f8404",
               "function": null,
               "function_version": null,
@@ -80,7 +80,7 @@
                   "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_net_reserve_pp_reserving\" FROM \"r_639d00cf0706f442__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_NET_RESERVE_PP_RESERVING\" FROM \"r_639d00cf0706f442__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "341514de00afd094829e2b02f9226fb5484a96ed1ef3d7d7c6329ff29cc931ef",
               "function": null,
               "function_version": null,
@@ -209,7 +209,7 @@
           "basis": "Statutory / reserving",
           "measure": "protection.unfloored_net_reserve",
           "label": "Net discounted reserve before floors, reserving basis",
-          "column": "cashflows_discounted_cf_with_reins_reserving",
+          "column": "CASHFLOWS_DISCOUNTED_CF_WITH_REINS_RESERVING",
           "opening": {
             "evidence_id": "ev_595af8651282",
             "label": "Net discounted reserve before floors, reserving basis (TERM, Base), step 1",
@@ -237,7 +237,7 @@
                   "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_discounted_cf_with_reins_reserving\" FROM \"r_164feaf8a6ddf160__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_DISCOUNTED_CF_WITH_REINS_RESERVING\" FROM \"r_164feaf8a6ddf160__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "475c086f060bcedc87b7a254b396afa964b1a90b2f40a1e2c302369ed1c7d342",
               "function": null,
               "function_version": null,
@@ -276,7 +276,7 @@
                   "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_discounted_cf_with_reins_reserving\" FROM \"r_639d00cf0706f442__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_DISCOUNTED_CF_WITH_REINS_RESERVING\" FROM \"r_639d00cf0706f442__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "ce3005f9628629bdf3e70100604c71868fd78964bcd67ff3f88f74f09c7ec4e7",
               "function": null,
               "function_version": null,
@@ -405,7 +405,7 @@
           "basis": "Statutory / reserving",
           "measure": "term.unfloored_gross_reserve",
           "label": "Gross discounted reserve before floors, reserving basis",
-          "column": "cashflows_discounted_net_cf_reserving",
+          "column": "CASHFLOWS_DISCOUNTED_NET_CF_RESERVING",
           "opening": {
             "evidence_id": "ev_ff7faf3720db",
             "label": "Gross discounted reserve before floors, reserving basis (TERM, Base), step 1",
@@ -433,7 +433,7 @@
                   "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_discounted_net_cf_reserving\" FROM \"r_164feaf8a6ddf160__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_DISCOUNTED_NET_CF_RESERVING\" FROM \"r_164feaf8a6ddf160__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "4837e4d2f770d62da715bf29bf0a1ff67d2b0be02bdc4fd2a51bf590383e910a",
               "function": null,
               "function_version": null,
@@ -472,7 +472,7 @@
                   "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_discounted_net_cf_reserving\" FROM \"r_639d00cf0706f442__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_DISCOUNTED_NET_CF_RESERVING\" FROM \"r_639d00cf0706f442__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "56027b0c714215202762c2e192b95e7c9d9629f2caa4e91d83b58c869e4f655a",
               "function": null,
               "function_version": null,
@@ -601,7 +601,7 @@
           "basis": "Statutory / reserving",
           "measure": "protection.gross_reserve_pp",
           "label": "Gross reserve per policy (book ratio), reserving basis",
-          "column": "cashflows_gross_reserve_pp_reserving",
+          "column": "CASHFLOWS_GROSS_RESERVE_PP_RESERVING",
           "opening": {
             "evidence_id": "ev_6a70b0ae57a3",
             "label": "Gross reserve per policy (book ratio), reserving basis (TERM, Base), step 1",
@@ -629,7 +629,7 @@
                   "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_gross_reserve_pp_reserving\" FROM \"r_164feaf8a6ddf160__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_GROSS_RESERVE_PP_RESERVING\" FROM \"r_164feaf8a6ddf160__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "4a3d0871c3a52adb434dc622afcb4f304aa7176ba4290c1374e0c1bbcee5ae43",
               "function": null,
               "function_version": null,
@@ -668,7 +668,7 @@
                   "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_gross_reserve_pp_reserving\" FROM \"r_639d00cf0706f442__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_GROSS_RESERVE_PP_RESERVING\" FROM \"r_639d00cf0706f442__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "2118287a8ff196c1e466a57c43efc63e3dcd01cf6260501eb915ee424aa1a192",
               "function": null,
               "function_version": null,
@@ -797,7 +797,7 @@
           "basis": "Best estimate",
           "measure": "protection.be_reserve",
           "label": "Held reserve on best-estimate lives, net of reinsurance",
-          "column": "cashflows_be_reserves_BE",
+          "column": "CASHFLOWS_BE_RESERVES_BE",
           "opening": {
             "evidence_id": "ev_f331c77a9a2b",
             "label": "Held reserve on best-estimate lives, net of reinsurance (TERM, Base), step 1",
@@ -825,7 +825,7 @@
                   "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_be_reserves_BE\" FROM \"r_164feaf8a6ddf160__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_BE_RESERVES_BE\" FROM \"r_164feaf8a6ddf160__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "4b669e6111d6a862547d8c48a69d53422bd6f13678a8f681e0bbbdabcee3f939",
               "function": null,
               "function_version": null,
@@ -864,7 +864,7 @@
                   "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_be_reserves_BE\" FROM \"r_639d00cf0706f442__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_BE_RESERVES_BE\" FROM \"r_639d00cf0706f442__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "01a983c1283340a270f88ddd49e4d6f8f99fc5e9bde145fd2deb2ddef7ce0702",
               "function": null,
               "function_version": null,
@@ -993,7 +993,7 @@
           "basis": "Best estimate",
           "measure": "protection.be_mcev_bel",
           "label": "MCEV best-estimate liability on the best-estimate basis",
-          "column": "MCEV_bel_BE",
+          "column": "MCEV_BEL_BE",
           "opening": {
             "evidence_id": "ev_32bbe46857f3",
             "label": "MCEV best-estimate liability on the best-estimate basis (TERM, Base), step 1",
@@ -1021,7 +1021,7 @@
                   "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
                 }
               ],
-              "query_sql": "SELECT \"MCEV_bel_BE\" FROM \"r_164feaf8a6ddf160__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"MCEV_BEL_BE\" FROM \"r_164feaf8a6ddf160__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "f746c5bbdd7e65e1a9f6ea74614f95f84e63f4478945702ec6506cd2dab69268",
               "function": null,
               "function_version": null,
@@ -1060,7 +1060,7 @@
                   "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
                 }
               ],
-              "query_sql": "SELECT \"MCEV_bel_BE\" FROM \"r_639d00cf0706f442__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"MCEV_BEL_BE\" FROM \"r_639d00cf0706f442__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "07d116d9ea8b32ef553470578f213ccffd9745da5f1464953548668779a70524",
               "function": null,
               "function_version": null,
@@ -1189,7 +1189,7 @@
           "basis": "Best estimate",
           "measure": "protection.required_solvency_capital",
           "label": "Required solvency capital stock, best-estimate basis",
-          "column": "cashflows_required_solvency_capital_BE",
+          "column": "CASHFLOWS_REQUIRED_SOLVENCY_CAPITAL_BE",
           "opening": {
             "evidence_id": "ev_e1204a0f78f0",
             "label": "Required solvency capital stock, best-estimate basis (TERM, Base), step 1",
@@ -1217,7 +1217,7 @@
                   "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_required_solvency_capital_BE\" FROM \"r_164feaf8a6ddf160__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_REQUIRED_SOLVENCY_CAPITAL_BE\" FROM \"r_164feaf8a6ddf160__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "a7aae93e9a9b73f11f8778865eb1daf5553de501ab5a542e18231954c435971a",
               "function": null,
               "function_version": null,
@@ -1256,7 +1256,7 @@
                   "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_required_solvency_capital_BE\" FROM \"r_639d00cf0706f442__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_REQUIRED_SOLVENCY_CAPITAL_BE\" FROM \"r_639d00cf0706f442__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "14ab358533eb7a611323f6b222f870df1729426a3460074d98111ba01b2358a4",
               "function": null,
               "function_version": null,
@@ -1524,7 +1524,7 @@
           "basis": "Statutory / reserving",
           "measure": "protection.net_reserve_pp",
           "label": "Net reserve per policy (book ratio), reserving basis",
-          "column": "cashflows_net_reserve_pp_reserving",
+          "column": "CASHFLOWS_NET_RESERVE_PP_RESERVING",
           "opening": {
             "evidence_id": "ev_6a065e084d48",
             "label": "Net reserve per policy (book ratio), reserving basis (TERM, Base), step 1",
@@ -1552,7 +1552,7 @@
                   "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_net_reserve_pp_reserving\" FROM \"r_639d00cf0706f442__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_NET_RESERVE_PP_RESERVING\" FROM \"r_639d00cf0706f442__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "341514de00afd094829e2b02f9226fb5484a96ed1ef3d7d7c6329ff29cc931ef",
               "function": null,
               "function_version": null,
@@ -1591,7 +1591,7 @@
                   "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_net_reserve_pp_reserving\" FROM \"r_164feaf8a6ddf160__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_NET_RESERVE_PP_RESERVING\" FROM \"r_164feaf8a6ddf160__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "2ea46b12e239f354944a9ed061e2af293d2d6475c96ecb2a0e7590ec088f8404",
               "function": null,
               "function_version": null,
@@ -1720,7 +1720,7 @@
           "basis": "Statutory / reserving",
           "measure": "protection.unfloored_net_reserve",
           "label": "Net discounted reserve before floors, reserving basis",
-          "column": "cashflows_discounted_cf_with_reins_reserving",
+          "column": "CASHFLOWS_DISCOUNTED_CF_WITH_REINS_RESERVING",
           "opening": {
             "evidence_id": "ev_56bc22384484",
             "label": "Net discounted reserve before floors, reserving basis (TERM, Base), step 1",
@@ -1748,7 +1748,7 @@
                   "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_discounted_cf_with_reins_reserving\" FROM \"r_639d00cf0706f442__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_DISCOUNTED_CF_WITH_REINS_RESERVING\" FROM \"r_639d00cf0706f442__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "ce3005f9628629bdf3e70100604c71868fd78964bcd67ff3f88f74f09c7ec4e7",
               "function": null,
               "function_version": null,
@@ -1787,7 +1787,7 @@
                   "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_discounted_cf_with_reins_reserving\" FROM \"r_164feaf8a6ddf160__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_DISCOUNTED_CF_WITH_REINS_RESERVING\" FROM \"r_164feaf8a6ddf160__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "475c086f060bcedc87b7a254b396afa964b1a90b2f40a1e2c302369ed1c7d342",
               "function": null,
               "function_version": null,
@@ -1916,7 +1916,7 @@
           "basis": "Statutory / reserving",
           "measure": "term.unfloored_gross_reserve",
           "label": "Gross discounted reserve before floors, reserving basis",
-          "column": "cashflows_discounted_net_cf_reserving",
+          "column": "CASHFLOWS_DISCOUNTED_NET_CF_RESERVING",
           "opening": {
             "evidence_id": "ev_52d982ab2925",
             "label": "Gross discounted reserve before floors, reserving basis (TERM, Base), step 1",
@@ -1944,7 +1944,7 @@
                   "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_discounted_net_cf_reserving\" FROM \"r_639d00cf0706f442__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_DISCOUNTED_NET_CF_RESERVING\" FROM \"r_639d00cf0706f442__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "56027b0c714215202762c2e192b95e7c9d9629f2caa4e91d83b58c869e4f655a",
               "function": null,
               "function_version": null,
@@ -1983,7 +1983,7 @@
                   "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_discounted_net_cf_reserving\" FROM \"r_164feaf8a6ddf160__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_DISCOUNTED_NET_CF_RESERVING\" FROM \"r_164feaf8a6ddf160__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "4837e4d2f770d62da715bf29bf0a1ff67d2b0be02bdc4fd2a51bf590383e910a",
               "function": null,
               "function_version": null,
@@ -2112,7 +2112,7 @@
           "basis": "Statutory / reserving",
           "measure": "protection.gross_reserve_pp",
           "label": "Gross reserve per policy (book ratio), reserving basis",
-          "column": "cashflows_gross_reserve_pp_reserving",
+          "column": "CASHFLOWS_GROSS_RESERVE_PP_RESERVING",
           "opening": {
             "evidence_id": "ev_e35198a9a75c",
             "label": "Gross reserve per policy (book ratio), reserving basis (TERM, Base), step 1",
@@ -2140,7 +2140,7 @@
                   "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_gross_reserve_pp_reserving\" FROM \"r_639d00cf0706f442__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_GROSS_RESERVE_PP_RESERVING\" FROM \"r_639d00cf0706f442__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "2118287a8ff196c1e466a57c43efc63e3dcd01cf6260501eb915ee424aa1a192",
               "function": null,
               "function_version": null,
@@ -2179,7 +2179,7 @@
                   "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_gross_reserve_pp_reserving\" FROM \"r_164feaf8a6ddf160__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_GROSS_RESERVE_PP_RESERVING\" FROM \"r_164feaf8a6ddf160__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "4a3d0871c3a52adb434dc622afcb4f304aa7176ba4290c1374e0c1bbcee5ae43",
               "function": null,
               "function_version": null,
@@ -2308,7 +2308,7 @@
           "basis": "Best estimate",
           "measure": "protection.be_reserve",
           "label": "Held reserve on best-estimate lives, net of reinsurance",
-          "column": "cashflows_be_reserves_BE",
+          "column": "CASHFLOWS_BE_RESERVES_BE",
           "opening": {
             "evidence_id": "ev_73f6f5fca7d7",
             "label": "Held reserve on best-estimate lives, net of reinsurance (TERM, Base), step 1",
@@ -2336,7 +2336,7 @@
                   "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_be_reserves_BE\" FROM \"r_639d00cf0706f442__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_BE_RESERVES_BE\" FROM \"r_639d00cf0706f442__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "01a983c1283340a270f88ddd49e4d6f8f99fc5e9bde145fd2deb2ddef7ce0702",
               "function": null,
               "function_version": null,
@@ -2375,7 +2375,7 @@
                   "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_be_reserves_BE\" FROM \"r_164feaf8a6ddf160__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_BE_RESERVES_BE\" FROM \"r_164feaf8a6ddf160__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "4b669e6111d6a862547d8c48a69d53422bd6f13678a8f681e0bbbdabcee3f939",
               "function": null,
               "function_version": null,
@@ -2504,7 +2504,7 @@
           "basis": "Best estimate",
           "measure": "protection.be_mcev_bel",
           "label": "MCEV best-estimate liability on the best-estimate basis",
-          "column": "MCEV_bel_BE",
+          "column": "MCEV_BEL_BE",
           "opening": {
             "evidence_id": "ev_c19eb65f9cc2",
             "label": "MCEV best-estimate liability on the best-estimate basis (TERM, Base), step 1",
@@ -2532,7 +2532,7 @@
                   "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
                 }
               ],
-              "query_sql": "SELECT \"MCEV_bel_BE\" FROM \"r_639d00cf0706f442__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"MCEV_BEL_BE\" FROM \"r_639d00cf0706f442__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "07d116d9ea8b32ef553470578f213ccffd9745da5f1464953548668779a70524",
               "function": null,
               "function_version": null,
@@ -2571,7 +2571,7 @@
                   "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
                 }
               ],
-              "query_sql": "SELECT \"MCEV_bel_BE\" FROM \"r_164feaf8a6ddf160__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"MCEV_BEL_BE\" FROM \"r_164feaf8a6ddf160__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "f746c5bbdd7e65e1a9f6ea74614f95f84e63f4478945702ec6506cd2dab69268",
               "function": null,
               "function_version": null,
@@ -2700,7 +2700,7 @@
           "basis": "Best estimate",
           "measure": "protection.required_solvency_capital",
           "label": "Required solvency capital stock, best-estimate basis",
-          "column": "cashflows_required_solvency_capital_BE",
+          "column": "CASHFLOWS_REQUIRED_SOLVENCY_CAPITAL_BE",
           "opening": {
             "evidence_id": "ev_7fea75bda39c",
             "label": "Required solvency capital stock, best-estimate basis (TERM, Base), step 1",
@@ -2728,7 +2728,7 @@
                   "sha256": "72a5e40204414f0ce6ee672de6f664828e4f42dd3cc019b88f262cacf65d34a3"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_required_solvency_capital_BE\" FROM \"r_639d00cf0706f442__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_REQUIRED_SOLVENCY_CAPITAL_BE\" FROM \"r_639d00cf0706f442__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "14ab358533eb7a611323f6b222f870df1729426a3460074d98111ba01b2358a4",
               "function": null,
               "function_version": null,
@@ -2767,7 +2767,7 @@
                   "sha256": "6231b94da87bb3842cc91616cb0b17dc4f2cee9ac3f4f2cbe6be6d686e0f25fd"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_required_solvency_capital_BE\" FROM \"r_164feaf8a6ddf160__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_REQUIRED_SOLVENCY_CAPITAL_BE\" FROM \"r_164feaf8a6ddf160__term_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "a7aae93e9a9b73f11f8778865eb1daf5553de501ab5a542e18231954c435971a",
               "function": null,
               "function_version": null,
@@ -3035,7 +3035,7 @@
           "basis": "Statutory / reserving",
           "measure": "ul.total_reserve",
           "label": "UL total reserve, reserving basis",
-          "column": "cashflows_total_reserve_reserving",
+          "column": "CASHFLOWS_TOTAL_RESERVE_RESERVING",
           "opening": {
             "evidence_id": "ev_1487897bd423",
             "label": "UL total reserve, reserving basis (UNIT_LINKED, Base), step 1",
@@ -3063,7 +3063,7 @@
                   "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_total_reserve_reserving\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_RESERVING\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "2d0bde7114590e94031ad76c22530dd59e02d28b01b2846bd8ee4b5c5ac96233",
               "function": null,
               "function_version": null,
@@ -3102,7 +3102,7 @@
                   "sha256": "84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_total_reserve_reserving\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_RESERVING\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "eea355aab3c94d91e27ab6242cf442204d68210392202922c8b39f99be6561e4",
               "function": null,
               "function_version": null,
@@ -3231,7 +3231,7 @@
           "basis": "Statutory / reserving",
           "measure": "ul.unit_reserve",
           "label": "UL unit reserve, reserving basis",
-          "column": "cashflows_unit_reserve_reserving",
+          "column": "CASHFLOWS_UNIT_RESERVE_RESERVING",
           "opening": {
             "evidence_id": "ev_ca7fbe01fd51",
             "label": "UL unit reserve, reserving basis (UNIT_LINKED, Base), step 1",
@@ -3259,7 +3259,7 @@
                   "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_unit_reserve_reserving\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_UNIT_RESERVE_RESERVING\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "dc3f7371bd997c2599d076318d16b0f6ebadcc85aac954c046f6513e02a188db",
               "function": null,
               "function_version": null,
@@ -3298,7 +3298,7 @@
                   "sha256": "84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_unit_reserve_reserving\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_UNIT_RESERVE_RESERVING\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "62b0444c25674247e974c3e9ef44bc7e4ee08ab475d93b1bcdd037a888cf8bf1",
               "function": null,
               "function_version": null,
@@ -3427,7 +3427,7 @@
           "basis": "Statutory / reserving",
           "measure": "ul.non_unit_reserve",
           "label": "UL non-unit reserve, reserving basis",
-          "column": "cashflows_non_unit_reserve_reserving",
+          "column": "CASHFLOWS_NON_UNIT_RESERVE_RESERVING",
           "opening": {
             "evidence_id": "ev_09ee2da35b4d",
             "label": "UL non-unit reserve, reserving basis (UNIT_LINKED, Base), step 1",
@@ -3455,7 +3455,7 @@
                   "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_non_unit_reserve_reserving\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_NON_UNIT_RESERVE_RESERVING\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "aadbdce68ddf08e7fb128ffb76125cbfd8f41be20d970c86bcf8a7732d7374ac",
               "function": null,
               "function_version": null,
@@ -3494,7 +3494,7 @@
                   "sha256": "84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_non_unit_reserve_reserving\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_NON_UNIT_RESERVE_RESERVING\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "3e6696bc58f5fcdc129942471794853c6bd5e4730fd3e81ad0664729491e0cc5",
               "function": null,
               "function_version": null,
@@ -3623,7 +3623,7 @@
           "basis": "Statutory / reserving",
           "measure": "ul.gf_reserve_held",
           "label": "UL general-fund reserve held, reserving basis",
-          "column": "cashflows_gf_reserve_held_reserving",
+          "column": "CASHFLOWS_GF_RESERVE_HELD_RESERVING",
           "opening": {
             "evidence_id": "ev_8e799b5b0e87",
             "label": "UL general-fund reserve held, reserving basis (UNIT_LINKED, Base), step 1",
@@ -3651,7 +3651,7 @@
                   "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_gf_reserve_held_reserving\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_HELD_RESERVING\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "991cd0ff31f08cb6efea5cfa85451e6986cb5607d76e1291f1c38a60a100814d",
               "function": null,
               "function_version": null,
@@ -3690,7 +3690,7 @@
                   "sha256": "84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_gf_reserve_held_reserving\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_HELD_RESERVING\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "c9ca77fc9a0e2eb172691948e2fabfc67f3305a0c8ed49577065060775e1a3ee",
               "function": null,
               "function_version": null,
@@ -3819,7 +3819,7 @@
           "basis": "Statutory / reserving",
           "measure": "ul.gf_reserve_dcf",
           "label": "UL general-fund reserve before floors (DCF), reserving basis",
-          "column": "cashflows_gf_reserve_dcf_reserving",
+          "column": "CASHFLOWS_GF_RESERVE_DCF_RESERVING",
           "opening": {
             "evidence_id": "ev_70580176f57d",
             "label": "UL general-fund reserve before floors (DCF), reserving basis (UNIT_LINKED, Base), step 1",
@@ -3847,7 +3847,7 @@
                   "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_gf_reserve_dcf_reserving\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_DCF_RESERVING\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "1673cfe0ecabf2074cbb3b155346e378f86ecbd329c31963925ee38f881bf9ff",
               "function": null,
               "function_version": null,
@@ -3886,7 +3886,7 @@
                   "sha256": "84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_gf_reserve_dcf_reserving\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_DCF_RESERVING\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "5f75e3c35c897ccafa3e888791e9e483defc0ef9fad042e6717949cae8bf47ce",
               "function": null,
               "function_version": null,
@@ -4015,7 +4015,7 @@
           "basis": "Statutory / reserving",
           "measure": "ul.gf_reserve_floor",
           "label": "UL days-based general-fund reserve floor, reserving basis",
-          "column": "cashflows_gf_reserve_floor_reserving",
+          "column": "CASHFLOWS_GF_RESERVE_FLOOR_RESERVING",
           "opening": {
             "evidence_id": "ev_e44fcf132bf6",
             "label": "UL days-based general-fund reserve floor, reserving basis (UNIT_LINKED, Base), step 1",
@@ -4043,7 +4043,7 @@
                   "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_gf_reserve_floor_reserving\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_FLOOR_RESERVING\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "9702431dbe2136458d8700eb31bac32cb8192dc16553887f31df1173dffdb154",
               "function": null,
               "function_version": null,
@@ -4082,7 +4082,7 @@
                   "sha256": "84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_gf_reserve_floor_reserving\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_FLOOR_RESERVING\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "f1db799fe3fa870aa52f7a79550ae10e92907f480799a4b65200d4dab2914512",
               "function": null,
               "function_version": null,
@@ -4211,7 +4211,7 @@
           "basis": "Statutory / reserving",
           "measure": "ul.revival_provision",
           "label": "UL revival provision, reserving basis",
-          "column": "cashflows_revival_provision_reserving",
+          "column": "CASHFLOWS_REVIVAL_PROVISION_RESERVING",
           "opening": {
             "evidence_id": "ev_a54643fcf106",
             "label": "UL revival provision, reserving basis (UNIT_LINKED, Base), step 1",
@@ -4239,7 +4239,7 @@
                   "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_revival_provision_reserving\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_REVIVAL_PROVISION_RESERVING\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "7cfbd77ee1e802ab7db3ea8bc7af1b99d588d09c96519dcae0400e68d6ad5296",
               "function": null,
               "function_version": null,
@@ -4278,7 +4278,7 @@
                   "sha256": "84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_revival_provision_reserving\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_REVIVAL_PROVISION_RESERVING\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "a1c62a18e54e898edee5ba8b8d36f6f7bb0d43a82a4bee458d14bfe1278b44fb",
               "function": null,
               "function_version": null,
@@ -4603,7 +4603,7 @@
           "basis": "Statutory / reserving",
           "measure": "ul.total_reserve_pp",
           "label": "UL total reserve per policy (book ratio), reserving basis",
-          "column": "cashflows_total_reserve_pp_reserving",
+          "column": "CASHFLOWS_TOTAL_RESERVE_PP_RESERVING",
           "opening": {
             "evidence_id": "ev_e3805a6deff5",
             "label": "UL total reserve per policy (book ratio), reserving basis (UNIT_LINKED, Base), step 1",
@@ -4631,7 +4631,7 @@
                   "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_total_reserve_pp_reserving\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_PP_RESERVING\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "9316ce3fe16b279471343f2c8bc4e8d3b300196a34423beaf9e15bbed9563d3c",
               "function": null,
               "function_version": null,
@@ -4670,7 +4670,7 @@
                   "sha256": "84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_total_reserve_pp_reserving\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_PP_RESERVING\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "1d9cb81b574e5d5a2b92853d7d00c65270de256c836a9419f62ab276d1e9d9f2",
               "function": null,
               "function_version": null,
@@ -4799,7 +4799,7 @@
           "basis": "Best estimate",
           "measure": "ul.be_reserve",
           "label": "UL held reserve, best-estimate basis",
-          "column": "cashflows_be_reserves_BE",
+          "column": "CASHFLOWS_BE_RESERVES_BE",
           "opening": {
             "evidence_id": "ev_a8a473484238",
             "label": "UL held reserve, best-estimate basis (UNIT_LINKED, Base), step 1",
@@ -4827,7 +4827,7 @@
                   "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_be_reserves_BE\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_BE_RESERVES_BE\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "ab1995aace2ab4615a6708ebcbb88290e53625b8a5653e228d6ed677f92fc329",
               "function": null,
               "function_version": null,
@@ -4866,7 +4866,7 @@
                   "sha256": "84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_be_reserves_BE\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_BE_RESERVES_BE\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "d8ffd6b177e646b70e2fb1225bdf728825c93313a1295affa069c7b5d1eeb715",
               "function": null,
               "function_version": null,
@@ -4995,7 +4995,7 @@
           "basis": "Best estimate",
           "measure": "ul.sum_at_risk",
           "label": "UL sum at risk, best-estimate basis",
-          "column": "cashflows_sum_at_risk_BE",
+          "column": "CASHFLOWS_SUM_AT_RISK_BE",
           "opening": {
             "evidence_id": "ev_b0b541ed3321",
             "label": "UL sum at risk, best-estimate basis (UNIT_LINKED, Base), step 1",
@@ -5023,7 +5023,7 @@
                   "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_sum_at_risk_BE\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_SUM_AT_RISK_BE\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "6370c2db6c7c62ec67b3f91ee68bf46238cbca4b91ee724e3f311c6ba407f7fd",
               "function": null,
               "function_version": null,
@@ -5062,7 +5062,7 @@
                   "sha256": "84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_sum_at_risk_BE\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_SUM_AT_RISK_BE\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "8a0388df37ca59a05d8e439a891ef9e5b7208c2445c022cc133b62b9eaee4a38",
               "function": null,
               "function_version": null,
@@ -5191,7 +5191,7 @@
           "basis": "Best estimate",
           "measure": "ul.maturity_top_up_outgo_active",
           "label": "UL maturity top-up outgo, active policies, best-estimate basis (by step)",
-          "column": "cashflows_benefits_non_unit_active_maturity_top_up_BE",
+          "column": "CASHFLOWS_BENEFITS_NON_UNIT_ACTIVE_MATURITY_TOP_UP_BE",
           "opening": null,
           "closing": null,
           "movement": null,
@@ -5203,7 +5203,7 @@
           "basis": "Best estimate",
           "measure": "ul.dpf_guarantee_outgo",
           "label": "UL DPF minimum-rate guarantee outgo, best-estimate basis (by step)",
-          "column": "cashflows_benefits_non_unit_dpf_guarantee_BE",
+          "column": "CASHFLOWS_BENEFITS_NON_UNIT_DPF_GUARANTEE_BE",
           "opening": null,
           "closing": null,
           "movement": null,
@@ -5215,7 +5215,7 @@
           "basis": "Market-consistent",
           "measure": "ul.mc_bel",
           "label": "UL MCEV best-estimate liability, market-consistent basis",
-          "column": "MCEV_bel_MC",
+          "column": "MCEV_BEL_MC",
           "opening": {
             "evidence_id": "ev_dd60a3d8b0dd",
             "label": "UL MCEV best-estimate liability, market-consistent basis (UNIT_LINKED, Base), step 1",
@@ -5243,7 +5243,7 @@
                   "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                 }
               ],
-              "query_sql": "SELECT \"MCEV_bel_MC\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"MCEV_BEL_MC\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "2449df735c18eef21b2470499b24ed9122b930082198d73ff01b6d19fa82a389",
               "function": null,
               "function_version": null,
@@ -5282,7 +5282,7 @@
                   "sha256": "84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a"
                 }
               ],
-              "query_sql": "SELECT \"MCEV_bel_MC\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"MCEV_BEL_MC\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "92394f03494e791e6174fc226404d91df8ced00bbcc929e5e98baa5bb6b8d6cf",
               "function": null,
               "function_version": null,
@@ -5411,7 +5411,7 @@
           "basis": "Market-consistent",
           "measure": "ul.mc_gf_bel",
           "label": "UL general-fund BEL, market-consistent basis",
-          "column": "MCEV_gf_bel_MC",
+          "column": "MCEV_GF_BEL_MC",
           "opening": {
             "evidence_id": "ev_fa88a5d3ad56",
             "label": "UL general-fund BEL, market-consistent basis (UNIT_LINKED, Base), step 1",
@@ -5439,7 +5439,7 @@
                   "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                 }
               ],
-              "query_sql": "SELECT \"MCEV_gf_bel_MC\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"MCEV_GF_BEL_MC\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "877ceaba0fd170bbf424e9eea9afe2cfe61571007fe31c87ef0565470b866106",
               "function": null,
               "function_version": null,
@@ -5478,7 +5478,7 @@
                   "sha256": "84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a"
                 }
               ],
-              "query_sql": "SELECT \"MCEV_gf_bel_MC\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"MCEV_GF_BEL_MC\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "026c11e2d19bcaf6e96ccf4d2268f635d7cde9c3de1be13592f6d4ba2491e4b1",
               "function": null,
               "function_version": null,
@@ -5607,7 +5607,7 @@
           "basis": "Market-consistent",
           "measure": "ul.vif",
           "label": "UL value of in-force business, market-consistent basis",
-          "column": "MCEV_vif_MC",
+          "column": "MCEV_VIF_MC",
           "opening": {
             "evidence_id": "ev_1ea8c262fa6b",
             "label": "UL value of in-force business, market-consistent basis (UNIT_LINKED, Base), step 1",
@@ -5635,7 +5635,7 @@
                   "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                 }
               ],
-              "query_sql": "SELECT \"MCEV_vif_MC\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"MCEV_VIF_MC\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "1519545246ee054de426b4b0321745df074b1e13309b80355360fd88b43c9007",
               "function": null,
               "function_version": null,
@@ -5674,7 +5674,7 @@
                   "sha256": "84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a"
                 }
               ],
-              "query_sql": "SELECT \"MCEV_vif_MC\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"MCEV_VIF_MC\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "e3d653282d89dae47e84d33c3c10588584da19f63fc98fb9194c7d991ab3a234",
               "function": null,
               "function_version": null,
@@ -5803,7 +5803,7 @@
           "basis": "Market-consistent",
           "measure": "ul.pvfp",
           "label": "UL present value of future profits, market-consistent basis",
-          "column": "MCEV_pvfp_MC",
+          "column": "MCEV_PVFP_MC",
           "opening": {
             "evidence_id": "ev_675afad78bc0",
             "label": "UL present value of future profits, market-consistent basis (UNIT_LINKED, Base), step 1",
@@ -5831,7 +5831,7 @@
                   "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                 }
               ],
-              "query_sql": "SELECT \"MCEV_pvfp_MC\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"MCEV_PVFP_MC\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "e3a8cdf079bec52113ecde29390fc8e8dec45e0da8f25be106c1ec869e32708a",
               "function": null,
               "function_version": null,
@@ -5870,7 +5870,7 @@
                   "sha256": "84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a"
                 }
               ],
-              "query_sql": "SELECT \"MCEV_pvfp_MC\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"MCEV_PVFP_MC\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "8636c7db87a1122c8421590ed0f93c5dafc01899ca95cccef7641f6497a45025",
               "function": null,
               "function_version": null,
@@ -6559,7 +6559,7 @@
           "basis": "Statutory / reserving",
           "measure": "ul.total_reserve",
           "label": "UL total reserve, reserving basis",
-          "column": "cashflows_total_reserve_reserving",
+          "column": "CASHFLOWS_TOTAL_RESERVE_RESERVING",
           "opening": {
             "evidence_id": "ev_5237577e56db",
             "label": "UL total reserve, reserving basis (UNIT_LINKED, Base), step 1",
@@ -6587,7 +6587,7 @@
                   "sha256": "84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_total_reserve_reserving\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_RESERVING\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "eea355aab3c94d91e27ab6242cf442204d68210392202922c8b39f99be6561e4",
               "function": null,
               "function_version": null,
@@ -6626,7 +6626,7 @@
                   "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_total_reserve_reserving\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_RESERVING\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "2d0bde7114590e94031ad76c22530dd59e02d28b01b2846bd8ee4b5c5ac96233",
               "function": null,
               "function_version": null,
@@ -6755,7 +6755,7 @@
           "basis": "Statutory / reserving",
           "measure": "ul.unit_reserve",
           "label": "UL unit reserve, reserving basis",
-          "column": "cashflows_unit_reserve_reserving",
+          "column": "CASHFLOWS_UNIT_RESERVE_RESERVING",
           "opening": {
             "evidence_id": "ev_573290cc859a",
             "label": "UL unit reserve, reserving basis (UNIT_LINKED, Base), step 1",
@@ -6783,7 +6783,7 @@
                   "sha256": "84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_unit_reserve_reserving\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_UNIT_RESERVE_RESERVING\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "62b0444c25674247e974c3e9ef44bc7e4ee08ab475d93b1bcdd037a888cf8bf1",
               "function": null,
               "function_version": null,
@@ -6822,7 +6822,7 @@
                   "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_unit_reserve_reserving\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_UNIT_RESERVE_RESERVING\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "dc3f7371bd997c2599d076318d16b0f6ebadcc85aac954c046f6513e02a188db",
               "function": null,
               "function_version": null,
@@ -6951,7 +6951,7 @@
           "basis": "Statutory / reserving",
           "measure": "ul.non_unit_reserve",
           "label": "UL non-unit reserve, reserving basis",
-          "column": "cashflows_non_unit_reserve_reserving",
+          "column": "CASHFLOWS_NON_UNIT_RESERVE_RESERVING",
           "opening": {
             "evidence_id": "ev_f9400a41feee",
             "label": "UL non-unit reserve, reserving basis (UNIT_LINKED, Base), step 1",
@@ -6979,7 +6979,7 @@
                   "sha256": "84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_non_unit_reserve_reserving\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_NON_UNIT_RESERVE_RESERVING\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "3e6696bc58f5fcdc129942471794853c6bd5e4730fd3e81ad0664729491e0cc5",
               "function": null,
               "function_version": null,
@@ -7018,7 +7018,7 @@
                   "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_non_unit_reserve_reserving\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_NON_UNIT_RESERVE_RESERVING\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "aadbdce68ddf08e7fb128ffb76125cbfd8f41be20d970c86bcf8a7732d7374ac",
               "function": null,
               "function_version": null,
@@ -7147,7 +7147,7 @@
           "basis": "Statutory / reserving",
           "measure": "ul.gf_reserve_held",
           "label": "UL general-fund reserve held, reserving basis",
-          "column": "cashflows_gf_reserve_held_reserving",
+          "column": "CASHFLOWS_GF_RESERVE_HELD_RESERVING",
           "opening": {
             "evidence_id": "ev_5fcd2abec74c",
             "label": "UL general-fund reserve held, reserving basis (UNIT_LINKED, Base), step 1",
@@ -7175,7 +7175,7 @@
                   "sha256": "84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_gf_reserve_held_reserving\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_HELD_RESERVING\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "c9ca77fc9a0e2eb172691948e2fabfc67f3305a0c8ed49577065060775e1a3ee",
               "function": null,
               "function_version": null,
@@ -7214,7 +7214,7 @@
                   "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_gf_reserve_held_reserving\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_HELD_RESERVING\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "991cd0ff31f08cb6efea5cfa85451e6986cb5607d76e1291f1c38a60a100814d",
               "function": null,
               "function_version": null,
@@ -7343,7 +7343,7 @@
           "basis": "Statutory / reserving",
           "measure": "ul.gf_reserve_dcf",
           "label": "UL general-fund reserve before floors (DCF), reserving basis",
-          "column": "cashflows_gf_reserve_dcf_reserving",
+          "column": "CASHFLOWS_GF_RESERVE_DCF_RESERVING",
           "opening": {
             "evidence_id": "ev_3213ce53d91c",
             "label": "UL general-fund reserve before floors (DCF), reserving basis (UNIT_LINKED, Base), step 1",
@@ -7371,7 +7371,7 @@
                   "sha256": "84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_gf_reserve_dcf_reserving\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_DCF_RESERVING\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "5f75e3c35c897ccafa3e888791e9e483defc0ef9fad042e6717949cae8bf47ce",
               "function": null,
               "function_version": null,
@@ -7410,7 +7410,7 @@
                   "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_gf_reserve_dcf_reserving\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_DCF_RESERVING\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "1673cfe0ecabf2074cbb3b155346e378f86ecbd329c31963925ee38f881bf9ff",
               "function": null,
               "function_version": null,
@@ -7539,7 +7539,7 @@
           "basis": "Statutory / reserving",
           "measure": "ul.gf_reserve_floor",
           "label": "UL days-based general-fund reserve floor, reserving basis",
-          "column": "cashflows_gf_reserve_floor_reserving",
+          "column": "CASHFLOWS_GF_RESERVE_FLOOR_RESERVING",
           "opening": {
             "evidence_id": "ev_0f9c67fc3974",
             "label": "UL days-based general-fund reserve floor, reserving basis (UNIT_LINKED, Base), step 1",
@@ -7567,7 +7567,7 @@
                   "sha256": "84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_gf_reserve_floor_reserving\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_FLOOR_RESERVING\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "f1db799fe3fa870aa52f7a79550ae10e92907f480799a4b65200d4dab2914512",
               "function": null,
               "function_version": null,
@@ -7606,7 +7606,7 @@
                   "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_gf_reserve_floor_reserving\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_FLOOR_RESERVING\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "9702431dbe2136458d8700eb31bac32cb8192dc16553887f31df1173dffdb154",
               "function": null,
               "function_version": null,
@@ -7735,7 +7735,7 @@
           "basis": "Statutory / reserving",
           "measure": "ul.revival_provision",
           "label": "UL revival provision, reserving basis",
-          "column": "cashflows_revival_provision_reserving",
+          "column": "CASHFLOWS_REVIVAL_PROVISION_RESERVING",
           "opening": {
             "evidence_id": "ev_e3aedf1b3b6f",
             "label": "UL revival provision, reserving basis (UNIT_LINKED, Base), step 1",
@@ -7763,7 +7763,7 @@
                   "sha256": "84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_revival_provision_reserving\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_REVIVAL_PROVISION_RESERVING\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "a1c62a18e54e898edee5ba8b8d36f6f7bb0d43a82a4bee458d14bfe1278b44fb",
               "function": null,
               "function_version": null,
@@ -7802,7 +7802,7 @@
                   "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_revival_provision_reserving\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_REVIVAL_PROVISION_RESERVING\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "7cfbd77ee1e802ab7db3ea8bc7af1b99d588d09c96519dcae0400e68d6ad5296",
               "function": null,
               "function_version": null,
@@ -8127,7 +8127,7 @@
           "basis": "Statutory / reserving",
           "measure": "ul.total_reserve_pp",
           "label": "UL total reserve per policy (book ratio), reserving basis",
-          "column": "cashflows_total_reserve_pp_reserving",
+          "column": "CASHFLOWS_TOTAL_RESERVE_PP_RESERVING",
           "opening": {
             "evidence_id": "ev_a9f1bae4afe3",
             "label": "UL total reserve per policy (book ratio), reserving basis (UNIT_LINKED, Base), step 1",
@@ -8155,7 +8155,7 @@
                   "sha256": "84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_total_reserve_pp_reserving\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_PP_RESERVING\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "1d9cb81b574e5d5a2b92853d7d00c65270de256c836a9419f62ab276d1e9d9f2",
               "function": null,
               "function_version": null,
@@ -8194,7 +8194,7 @@
                   "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_total_reserve_pp_reserving\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_PP_RESERVING\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "9316ce3fe16b279471343f2c8bc4e8d3b300196a34423beaf9e15bbed9563d3c",
               "function": null,
               "function_version": null,
@@ -8323,7 +8323,7 @@
           "basis": "Best estimate",
           "measure": "ul.be_reserve",
           "label": "UL held reserve, best-estimate basis",
-          "column": "cashflows_be_reserves_BE",
+          "column": "CASHFLOWS_BE_RESERVES_BE",
           "opening": {
             "evidence_id": "ev_4b2427bb8987",
             "label": "UL held reserve, best-estimate basis (UNIT_LINKED, Base), step 1",
@@ -8351,7 +8351,7 @@
                   "sha256": "84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_be_reserves_BE\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_BE_RESERVES_BE\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "d8ffd6b177e646b70e2fb1225bdf728825c93313a1295affa069c7b5d1eeb715",
               "function": null,
               "function_version": null,
@@ -8390,7 +8390,7 @@
                   "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_be_reserves_BE\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_BE_RESERVES_BE\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "ab1995aace2ab4615a6708ebcbb88290e53625b8a5653e228d6ed677f92fc329",
               "function": null,
               "function_version": null,
@@ -8519,7 +8519,7 @@
           "basis": "Best estimate",
           "measure": "ul.sum_at_risk",
           "label": "UL sum at risk, best-estimate basis",
-          "column": "cashflows_sum_at_risk_BE",
+          "column": "CASHFLOWS_SUM_AT_RISK_BE",
           "opening": {
             "evidence_id": "ev_5d5ef4dd5835",
             "label": "UL sum at risk, best-estimate basis (UNIT_LINKED, Base), step 1",
@@ -8547,7 +8547,7 @@
                   "sha256": "84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_sum_at_risk_BE\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_SUM_AT_RISK_BE\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "8a0388df37ca59a05d8e439a891ef9e5b7208c2445c022cc133b62b9eaee4a38",
               "function": null,
               "function_version": null,
@@ -8586,7 +8586,7 @@
                   "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                 }
               ],
-              "query_sql": "SELECT \"cashflows_sum_at_risk_BE\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"CASHFLOWS_SUM_AT_RISK_BE\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "6370c2db6c7c62ec67b3f91ee68bf46238cbca4b91ee724e3f311c6ba407f7fd",
               "function": null,
               "function_version": null,
@@ -8715,7 +8715,7 @@
           "basis": "Best estimate",
           "measure": "ul.maturity_top_up_outgo_active",
           "label": "UL maturity top-up outgo, active policies, best-estimate basis (by step)",
-          "column": "cashflows_benefits_non_unit_active_maturity_top_up_BE",
+          "column": "CASHFLOWS_BENEFITS_NON_UNIT_ACTIVE_MATURITY_TOP_UP_BE",
           "opening": null,
           "closing": null,
           "movement": null,
@@ -8727,7 +8727,7 @@
           "basis": "Best estimate",
           "measure": "ul.dpf_guarantee_outgo",
           "label": "UL DPF minimum-rate guarantee outgo, best-estimate basis (by step)",
-          "column": "cashflows_benefits_non_unit_dpf_guarantee_BE",
+          "column": "CASHFLOWS_BENEFITS_NON_UNIT_DPF_GUARANTEE_BE",
           "opening": null,
           "closing": null,
           "movement": null,
@@ -8739,7 +8739,7 @@
           "basis": "Market-consistent",
           "measure": "ul.mc_bel",
           "label": "UL MCEV best-estimate liability, market-consistent basis",
-          "column": "MCEV_bel_MC",
+          "column": "MCEV_BEL_MC",
           "opening": {
             "evidence_id": "ev_5b035f1cdae0",
             "label": "UL MCEV best-estimate liability, market-consistent basis (UNIT_LINKED, Base), step 1",
@@ -8767,7 +8767,7 @@
                   "sha256": "84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a"
                 }
               ],
-              "query_sql": "SELECT \"MCEV_bel_MC\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"MCEV_BEL_MC\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "92394f03494e791e6174fc226404d91df8ced00bbcc929e5e98baa5bb6b8d6cf",
               "function": null,
               "function_version": null,
@@ -8806,7 +8806,7 @@
                   "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                 }
               ],
-              "query_sql": "SELECT \"MCEV_bel_MC\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"MCEV_BEL_MC\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "2449df735c18eef21b2470499b24ed9122b930082198d73ff01b6d19fa82a389",
               "function": null,
               "function_version": null,
@@ -8935,7 +8935,7 @@
           "basis": "Market-consistent",
           "measure": "ul.mc_gf_bel",
           "label": "UL general-fund BEL, market-consistent basis",
-          "column": "MCEV_gf_bel_MC",
+          "column": "MCEV_GF_BEL_MC",
           "opening": {
             "evidence_id": "ev_60a09c7cffb9",
             "label": "UL general-fund BEL, market-consistent basis (UNIT_LINKED, Base), step 1",
@@ -8963,7 +8963,7 @@
                   "sha256": "84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a"
                 }
               ],
-              "query_sql": "SELECT \"MCEV_gf_bel_MC\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"MCEV_GF_BEL_MC\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "026c11e2d19bcaf6e96ccf4d2268f635d7cde9c3de1be13592f6d4ba2491e4b1",
               "function": null,
               "function_version": null,
@@ -9002,7 +9002,7 @@
                   "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                 }
               ],
-              "query_sql": "SELECT \"MCEV_gf_bel_MC\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"MCEV_GF_BEL_MC\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "877ceaba0fd170bbf424e9eea9afe2cfe61571007fe31c87ef0565470b866106",
               "function": null,
               "function_version": null,
@@ -9131,7 +9131,7 @@
           "basis": "Market-consistent",
           "measure": "ul.vif",
           "label": "UL value of in-force business, market-consistent basis",
-          "column": "MCEV_vif_MC",
+          "column": "MCEV_VIF_MC",
           "opening": {
             "evidence_id": "ev_a6766e335418",
             "label": "UL value of in-force business, market-consistent basis (UNIT_LINKED, Base), step 1",
@@ -9159,7 +9159,7 @@
                   "sha256": "84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a"
                 }
               ],
-              "query_sql": "SELECT \"MCEV_vif_MC\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"MCEV_VIF_MC\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "e3d653282d89dae47e84d33c3c10588584da19f63fc98fb9194c7d991ab3a234",
               "function": null,
               "function_version": null,
@@ -9198,7 +9198,7 @@
                   "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                 }
               ],
-              "query_sql": "SELECT \"MCEV_vif_MC\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"MCEV_VIF_MC\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "1519545246ee054de426b4b0321745df074b1e13309b80355360fd88b43c9007",
               "function": null,
               "function_version": null,
@@ -9327,7 +9327,7 @@
           "basis": "Market-consistent",
           "measure": "ul.pvfp",
           "label": "UL present value of future profits, market-consistent basis",
-          "column": "MCEV_pvfp_MC",
+          "column": "MCEV_PVFP_MC",
           "opening": {
             "evidence_id": "ev_776990ca9dc4",
             "label": "UL present value of future profits, market-consistent basis (UNIT_LINKED, Base), step 1",
@@ -9355,7 +9355,7 @@
                   "sha256": "84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a"
                 }
               ],
-              "query_sql": "SELECT \"MCEV_pvfp_MC\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"MCEV_PVFP_MC\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "8636c7db87a1122c8421590ed0f93c5dafc01899ca95cccef7641f6497a45025",
               "function": null,
               "function_version": null,
@@ -9394,7 +9394,7 @@
                   "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                 }
               ],
-              "query_sql": "SELECT \"MCEV_pvfp_MC\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+              "query_sql": "SELECT \"MCEV_PVFP_MC\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
               "query_sha256": "e3a8cdf079bec52113ecde29390fc8e8dec45e0da8f25be106c1ec869e32708a",
               "function": null,
               "function_version": null,
@@ -10224,7 +10224,7 @@
               "basis": "Statutory / reserving",
               "measure": "ul.total_reserve",
               "label": "UL total reserve, reserving basis",
-              "column": "cashflows_total_reserve_reserving",
+              "column": "CASHFLOWS_TOTAL_RESERVE_RESERVING",
               "base": {
                 "evidence_id": "ev_c15b96b192ce",
                 "label": "UL total reserve, reserving basis (UNIT_LINKED, Base), step 1",
@@ -10252,7 +10252,7 @@
                       "sha256": "a89b78f602c35156f7d97a2b17be269c4da69992703d6acea9741462421387c9"
                     }
                   ],
-                  "query_sql": "SELECT \"cashflows_total_reserve_reserving\" FROM \"r_abdc3b6f72653642__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+                  "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_RESERVING\" FROM \"r_abdc3b6f72653642__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
                   "query_sha256": "49ad2b508ed0d8c2587fb29649e306845ad75099810975c68f4d71ab0cdb6740",
                   "function": null,
                   "function_version": null,
@@ -10699,7 +10699,7 @@
               "basis": "Statutory / reserving",
               "measure": "ul.unit_reserve",
               "label": "UL unit reserve, reserving basis",
-              "column": "cashflows_unit_reserve_reserving",
+              "column": "CASHFLOWS_UNIT_RESERVE_RESERVING",
               "base": {
                 "evidence_id": "ev_7254d344347b",
                 "label": "UL unit reserve, reserving basis (UNIT_LINKED, Base), step 1",
@@ -10727,7 +10727,7 @@
                       "sha256": "a89b78f602c35156f7d97a2b17be269c4da69992703d6acea9741462421387c9"
                     }
                   ],
-                  "query_sql": "SELECT \"cashflows_unit_reserve_reserving\" FROM \"r_abdc3b6f72653642__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+                  "query_sql": "SELECT \"CASHFLOWS_UNIT_RESERVE_RESERVING\" FROM \"r_abdc3b6f72653642__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
                   "query_sha256": "222baa45abfc59f5d0aaf05786f23c577dac145cb954fbf85358a32ce43d5749",
                   "function": null,
                   "function_version": null,
@@ -11174,7 +11174,7 @@
               "basis": "Statutory / reserving",
               "measure": "ul.non_unit_reserve",
               "label": "UL non-unit reserve, reserving basis",
-              "column": "cashflows_non_unit_reserve_reserving",
+              "column": "CASHFLOWS_NON_UNIT_RESERVE_RESERVING",
               "base": {
                 "evidence_id": "ev_75b578946d31",
                 "label": "UL non-unit reserve, reserving basis (UNIT_LINKED, Base), step 1",
@@ -11202,7 +11202,7 @@
                       "sha256": "a89b78f602c35156f7d97a2b17be269c4da69992703d6acea9741462421387c9"
                     }
                   ],
-                  "query_sql": "SELECT \"cashflows_non_unit_reserve_reserving\" FROM \"r_abdc3b6f72653642__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+                  "query_sql": "SELECT \"CASHFLOWS_NON_UNIT_RESERVE_RESERVING\" FROM \"r_abdc3b6f72653642__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
                   "query_sha256": "81a2e7bad130b83232386ed23b58719e32366ae56630029bc78e8a7dc2b28ed2",
                   "function": null,
                   "function_version": null,
@@ -11649,7 +11649,7 @@
               "basis": "Statutory / reserving",
               "measure": "ul.gf_reserve_held",
               "label": "UL general-fund reserve held, reserving basis",
-              "column": "cashflows_gf_reserve_held_reserving",
+              "column": "CASHFLOWS_GF_RESERVE_HELD_RESERVING",
               "base": {
                 "evidence_id": "ev_daba4e17b888",
                 "label": "UL general-fund reserve held, reserving basis (UNIT_LINKED, Base), step 1",
@@ -11677,7 +11677,7 @@
                       "sha256": "a89b78f602c35156f7d97a2b17be269c4da69992703d6acea9741462421387c9"
                     }
                   ],
-                  "query_sql": "SELECT \"cashflows_gf_reserve_held_reserving\" FROM \"r_abdc3b6f72653642__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+                  "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_HELD_RESERVING\" FROM \"r_abdc3b6f72653642__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
                   "query_sha256": "a227f252e023b6f0e2243c48df9fe874804f59b6543762ea40a77565d209e102",
                   "function": null,
                   "function_version": null,
@@ -12124,7 +12124,7 @@
               "basis": "Statutory / reserving",
               "measure": "ul.gf_reserve_dcf",
               "label": "UL general-fund reserve before floors (DCF), reserving basis",
-              "column": "cashflows_gf_reserve_dcf_reserving",
+              "column": "CASHFLOWS_GF_RESERVE_DCF_RESERVING",
               "base": {
                 "evidence_id": "ev_169501829e62",
                 "label": "UL general-fund reserve before floors (DCF), reserving basis (UNIT_LINKED, Base), step 1",
@@ -12152,7 +12152,7 @@
                       "sha256": "a89b78f602c35156f7d97a2b17be269c4da69992703d6acea9741462421387c9"
                     }
                   ],
-                  "query_sql": "SELECT \"cashflows_gf_reserve_dcf_reserving\" FROM \"r_abdc3b6f72653642__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+                  "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_DCF_RESERVING\" FROM \"r_abdc3b6f72653642__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
                   "query_sha256": "37b3ef6da4a8a4f323b6550359f4e20d26ad82803125762e9502ecf44bd85af3",
                   "function": null,
                   "function_version": null,
@@ -12599,7 +12599,7 @@
               "basis": "Statutory / reserving",
               "measure": "ul.gf_reserve_floor",
               "label": "UL days-based general-fund reserve floor, reserving basis",
-              "column": "cashflows_gf_reserve_floor_reserving",
+              "column": "CASHFLOWS_GF_RESERVE_FLOOR_RESERVING",
               "base": {
                 "evidence_id": "ev_e66c967b9e2b",
                 "label": "UL days-based general-fund reserve floor, reserving basis (UNIT_LINKED, Base), step 1",
@@ -12627,7 +12627,7 @@
                       "sha256": "a89b78f602c35156f7d97a2b17be269c4da69992703d6acea9741462421387c9"
                     }
                   ],
-                  "query_sql": "SELECT \"cashflows_gf_reserve_floor_reserving\" FROM \"r_abdc3b6f72653642__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+                  "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_FLOOR_RESERVING\" FROM \"r_abdc3b6f72653642__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
                   "query_sha256": "c5534b603b9aeac5200cc1348d5c810fa6c7d3b8ed8aa45fdbec4929fd6b882b",
                   "function": null,
                   "function_version": null,
@@ -13074,7 +13074,7 @@
               "basis": "Statutory / reserving",
               "measure": "ul.revival_provision",
               "label": "UL revival provision, reserving basis",
-              "column": "cashflows_revival_provision_reserving",
+              "column": "CASHFLOWS_REVIVAL_PROVISION_RESERVING",
               "base": {
                 "evidence_id": "ev_0a6e2f61888e",
                 "label": "UL revival provision, reserving basis (UNIT_LINKED, Base), step 1",
@@ -13102,7 +13102,7 @@
                       "sha256": "a89b78f602c35156f7d97a2b17be269c4da69992703d6acea9741462421387c9"
                     }
                   ],
-                  "query_sql": "SELECT \"cashflows_revival_provision_reserving\" FROM \"r_abdc3b6f72653642__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+                  "query_sql": "SELECT \"CASHFLOWS_REVIVAL_PROVISION_RESERVING\" FROM \"r_abdc3b6f72653642__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
                   "query_sha256": "7524ff2a6b0f79f8cf76a303a2eef2fe5354e3e11ea4ca10498c3d785374f729",
                   "function": null,
                   "function_version": null,
@@ -14024,7 +14024,7 @@
               "basis": "Statutory / reserving",
               "measure": "ul.total_reserve_pp",
               "label": "UL total reserve per policy (book ratio), reserving basis",
-              "column": "cashflows_total_reserve_pp_reserving",
+              "column": "CASHFLOWS_TOTAL_RESERVE_PP_RESERVING",
               "base": {
                 "evidence_id": "ev_6ff91743132e",
                 "label": "UL total reserve per policy (book ratio), reserving basis (UNIT_LINKED, Base), step 1",
@@ -14052,7 +14052,7 @@
                       "sha256": "a89b78f602c35156f7d97a2b17be269c4da69992703d6acea9741462421387c9"
                     }
                   ],
-                  "query_sql": "SELECT \"cashflows_total_reserve_pp_reserving\" FROM \"r_abdc3b6f72653642__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+                  "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_PP_RESERVING\" FROM \"r_abdc3b6f72653642__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
                   "query_sha256": "828830ed0e3dd77e60a2af68f4dcfec30625845647fd82ad2bb2766e8c7ce67b",
                   "function": null,
                   "function_version": null,
@@ -14499,7 +14499,7 @@
               "basis": "Best estimate",
               "measure": "ul.be_reserve",
               "label": "UL held reserve, best-estimate basis",
-              "column": "cashflows_be_reserves_BE",
+              "column": "CASHFLOWS_BE_RESERVES_BE",
               "base": {
                 "evidence_id": "ev_2c99384c1f44",
                 "label": "UL held reserve, best-estimate basis (UNIT_LINKED, Base), step 1",
@@ -14527,7 +14527,7 @@
                       "sha256": "a89b78f602c35156f7d97a2b17be269c4da69992703d6acea9741462421387c9"
                     }
                   ],
-                  "query_sql": "SELECT \"cashflows_be_reserves_BE\" FROM \"r_abdc3b6f72653642__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+                  "query_sql": "SELECT \"CASHFLOWS_BE_RESERVES_BE\" FROM \"r_abdc3b6f72653642__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
                   "query_sha256": "7eedbf904317b6bd652d87af8dd01eb0601bdafa1353ebeeb76d560ccb9247b5",
                   "function": null,
                   "function_version": null,
@@ -14974,7 +14974,7 @@
               "basis": "Best estimate",
               "measure": "ul.sum_at_risk",
               "label": "UL sum at risk, best-estimate basis",
-              "column": "cashflows_sum_at_risk_BE",
+              "column": "CASHFLOWS_SUM_AT_RISK_BE",
               "base": {
                 "evidence_id": "ev_397b74bf7fa8",
                 "label": "UL sum at risk, best-estimate basis (UNIT_LINKED, Base), step 1",
@@ -15002,7 +15002,7 @@
                       "sha256": "a89b78f602c35156f7d97a2b17be269c4da69992703d6acea9741462421387c9"
                     }
                   ],
-                  "query_sql": "SELECT \"cashflows_sum_at_risk_BE\" FROM \"r_abdc3b6f72653642__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+                  "query_sql": "SELECT \"CASHFLOWS_SUM_AT_RISK_BE\" FROM \"r_abdc3b6f72653642__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
                   "query_sha256": "6249b5e10e54316f60684a1c86df9527e5e4a43003278a981250fc11018f2a31",
                   "function": null,
                   "function_version": null,
@@ -15449,7 +15449,7 @@
               "basis": "Market-consistent",
               "measure": "ul.mc_bel",
               "label": "UL MCEV best-estimate liability, market-consistent basis",
-              "column": "MCEV_bel_MC",
+              "column": "MCEV_BEL_MC",
               "base": {
                 "evidence_id": "ev_5c6dae329f24",
                 "label": "UL MCEV best-estimate liability, market-consistent basis (UNIT_LINKED, Base), step 1",
@@ -15477,7 +15477,7 @@
                       "sha256": "a89b78f602c35156f7d97a2b17be269c4da69992703d6acea9741462421387c9"
                     }
                   ],
-                  "query_sql": "SELECT \"MCEV_bel_MC\" FROM \"r_abdc3b6f72653642__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+                  "query_sql": "SELECT \"MCEV_BEL_MC\" FROM \"r_abdc3b6f72653642__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
                   "query_sha256": "09ed443acfd71d2c71fcd366a59b98e643debfb6529d6a1ab4b2ca859cf590c4",
                   "function": null,
                   "function_version": null,
@@ -15924,7 +15924,7 @@
               "basis": "Market-consistent",
               "measure": "ul.mc_gf_bel",
               "label": "UL general-fund BEL, market-consistent basis",
-              "column": "MCEV_gf_bel_MC",
+              "column": "MCEV_GF_BEL_MC",
               "base": {
                 "evidence_id": "ev_6d00b0472097",
                 "label": "UL general-fund BEL, market-consistent basis (UNIT_LINKED, Base), step 1",
@@ -15952,7 +15952,7 @@
                       "sha256": "a89b78f602c35156f7d97a2b17be269c4da69992703d6acea9741462421387c9"
                     }
                   ],
-                  "query_sql": "SELECT \"MCEV_gf_bel_MC\" FROM \"r_abdc3b6f72653642__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+                  "query_sql": "SELECT \"MCEV_GF_BEL_MC\" FROM \"r_abdc3b6f72653642__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
                   "query_sha256": "7dd51dc0e4054f18f437fdbca64de40947fab9c9cecd0a0085323ab2bbe253e1",
                   "function": null,
                   "function_version": null,
@@ -16399,7 +16399,7 @@
               "basis": "Market-consistent",
               "measure": "ul.vif",
               "label": "UL value of in-force business, market-consistent basis",
-              "column": "MCEV_vif_MC",
+              "column": "MCEV_VIF_MC",
               "base": {
                 "evidence_id": "ev_5f3eb9c624d0",
                 "label": "UL value of in-force business, market-consistent basis (UNIT_LINKED, Base), step 1",
@@ -16427,7 +16427,7 @@
                       "sha256": "a89b78f602c35156f7d97a2b17be269c4da69992703d6acea9741462421387c9"
                     }
                   ],
-                  "query_sql": "SELECT \"MCEV_vif_MC\" FROM \"r_abdc3b6f72653642__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+                  "query_sql": "SELECT \"MCEV_VIF_MC\" FROM \"r_abdc3b6f72653642__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
                   "query_sha256": "04604851d3870d6bf6970198524bcdd7aa679b813ffb9325408dffd3ff021a7b",
                   "function": null,
                   "function_version": null,
@@ -16874,7 +16874,7 @@
               "basis": "Market-consistent",
               "measure": "ul.pvfp",
               "label": "UL present value of future profits, market-consistent basis",
-              "column": "MCEV_pvfp_MC",
+              "column": "MCEV_PVFP_MC",
               "base": {
                 "evidence_id": "ev_e41b69d1ee71",
                 "label": "UL present value of future profits, market-consistent basis (UNIT_LINKED, Base), step 1",
@@ -16902,7 +16902,7 @@
                       "sha256": "a89b78f602c35156f7d97a2b17be269c4da69992703d6acea9741462421387c9"
                     }
                   ],
-                  "query_sql": "SELECT \"MCEV_pvfp_MC\" FROM \"r_abdc3b6f72653642__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+                  "query_sql": "SELECT \"MCEV_PVFP_MC\" FROM \"r_abdc3b6f72653642__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
                   "query_sha256": "4204a586110c51dcab0c99b99b0027151a3f796f37086c3676ef1717c9b9fd65",
                   "function": null,
                   "function_version": null,
@@ -17357,7 +17357,7 @@
               "basis": "Statutory / reserving",
               "measure": "ul.total_reserve",
               "label": "UL total reserve, reserving basis",
-              "column": "cashflows_total_reserve_reserving",
+              "column": "CASHFLOWS_TOTAL_RESERVE_RESERVING",
               "base": {
                 "evidence_id": "ev_1487897bd423",
                 "label": "UL total reserve, reserving basis (UNIT_LINKED, Base), step 1",
@@ -17385,7 +17385,7 @@
                       "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                     }
                   ],
-                  "query_sql": "SELECT \"cashflows_total_reserve_reserving\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+                  "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_RESERVING\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
                   "query_sha256": "2d0bde7114590e94031ad76c22530dd59e02d28b01b2846bd8ee4b5c5ac96233",
                   "function": null,
                   "function_version": null,
@@ -18684,7 +18684,7 @@
               "basis": "Statutory / reserving",
               "measure": "ul.unit_reserve",
               "label": "UL unit reserve, reserving basis",
-              "column": "cashflows_unit_reserve_reserving",
+              "column": "CASHFLOWS_UNIT_RESERVE_RESERVING",
               "base": {
                 "evidence_id": "ev_ca7fbe01fd51",
                 "label": "UL unit reserve, reserving basis (UNIT_LINKED, Base), step 1",
@@ -18712,7 +18712,7 @@
                       "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                     }
                   ],
-                  "query_sql": "SELECT \"cashflows_unit_reserve_reserving\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+                  "query_sql": "SELECT \"CASHFLOWS_UNIT_RESERVE_RESERVING\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
                   "query_sha256": "dc3f7371bd997c2599d076318d16b0f6ebadcc85aac954c046f6513e02a188db",
                   "function": null,
                   "function_version": null,
@@ -20011,7 +20011,7 @@
               "basis": "Statutory / reserving",
               "measure": "ul.non_unit_reserve",
               "label": "UL non-unit reserve, reserving basis",
-              "column": "cashflows_non_unit_reserve_reserving",
+              "column": "CASHFLOWS_NON_UNIT_RESERVE_RESERVING",
               "base": {
                 "evidence_id": "ev_09ee2da35b4d",
                 "label": "UL non-unit reserve, reserving basis (UNIT_LINKED, Base), step 1",
@@ -20039,7 +20039,7 @@
                       "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                     }
                   ],
-                  "query_sql": "SELECT \"cashflows_non_unit_reserve_reserving\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+                  "query_sql": "SELECT \"CASHFLOWS_NON_UNIT_RESERVE_RESERVING\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
                   "query_sha256": "aadbdce68ddf08e7fb128ffb76125cbfd8f41be20d970c86bcf8a7732d7374ac",
                   "function": null,
                   "function_version": null,
@@ -21338,7 +21338,7 @@
               "basis": "Statutory / reserving",
               "measure": "ul.gf_reserve_held",
               "label": "UL general-fund reserve held, reserving basis",
-              "column": "cashflows_gf_reserve_held_reserving",
+              "column": "CASHFLOWS_GF_RESERVE_HELD_RESERVING",
               "base": {
                 "evidence_id": "ev_8e799b5b0e87",
                 "label": "UL general-fund reserve held, reserving basis (UNIT_LINKED, Base), step 1",
@@ -21366,7 +21366,7 @@
                       "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                     }
                   ],
-                  "query_sql": "SELECT \"cashflows_gf_reserve_held_reserving\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+                  "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_HELD_RESERVING\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
                   "query_sha256": "991cd0ff31f08cb6efea5cfa85451e6986cb5607d76e1291f1c38a60a100814d",
                   "function": null,
                   "function_version": null,
@@ -22665,7 +22665,7 @@
               "basis": "Statutory / reserving",
               "measure": "ul.gf_reserve_dcf",
               "label": "UL general-fund reserve before floors (DCF), reserving basis",
-              "column": "cashflows_gf_reserve_dcf_reserving",
+              "column": "CASHFLOWS_GF_RESERVE_DCF_RESERVING",
               "base": {
                 "evidence_id": "ev_70580176f57d",
                 "label": "UL general-fund reserve before floors (DCF), reserving basis (UNIT_LINKED, Base), step 1",
@@ -22693,7 +22693,7 @@
                       "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                     }
                   ],
-                  "query_sql": "SELECT \"cashflows_gf_reserve_dcf_reserving\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+                  "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_DCF_RESERVING\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
                   "query_sha256": "1673cfe0ecabf2074cbb3b155346e378f86ecbd329c31963925ee38f881bf9ff",
                   "function": null,
                   "function_version": null,
@@ -23992,7 +23992,7 @@
               "basis": "Statutory / reserving",
               "measure": "ul.gf_reserve_floor",
               "label": "UL days-based general-fund reserve floor, reserving basis",
-              "column": "cashflows_gf_reserve_floor_reserving",
+              "column": "CASHFLOWS_GF_RESERVE_FLOOR_RESERVING",
               "base": {
                 "evidence_id": "ev_e44fcf132bf6",
                 "label": "UL days-based general-fund reserve floor, reserving basis (UNIT_LINKED, Base), step 1",
@@ -24020,7 +24020,7 @@
                       "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                     }
                   ],
-                  "query_sql": "SELECT \"cashflows_gf_reserve_floor_reserving\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+                  "query_sql": "SELECT \"CASHFLOWS_GF_RESERVE_FLOOR_RESERVING\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
                   "query_sha256": "9702431dbe2136458d8700eb31bac32cb8192dc16553887f31df1173dffdb154",
                   "function": null,
                   "function_version": null,
@@ -25319,7 +25319,7 @@
               "basis": "Statutory / reserving",
               "measure": "ul.revival_provision",
               "label": "UL revival provision, reserving basis",
-              "column": "cashflows_revival_provision_reserving",
+              "column": "CASHFLOWS_REVIVAL_PROVISION_RESERVING",
               "base": {
                 "evidence_id": "ev_a54643fcf106",
                 "label": "UL revival provision, reserving basis (UNIT_LINKED, Base), step 1",
@@ -25347,7 +25347,7 @@
                       "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                     }
                   ],
-                  "query_sql": "SELECT \"cashflows_revival_provision_reserving\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+                  "query_sql": "SELECT \"CASHFLOWS_REVIVAL_PROVISION_RESERVING\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
                   "query_sha256": "7cfbd77ee1e802ab7db3ea8bc7af1b99d588d09c96519dcae0400e68d6ad5296",
                   "function": null,
                   "function_version": null,
@@ -27973,7 +27973,7 @@
               "basis": "Statutory / reserving",
               "measure": "ul.total_reserve_pp",
               "label": "UL total reserve per policy (book ratio), reserving basis",
-              "column": "cashflows_total_reserve_pp_reserving",
+              "column": "CASHFLOWS_TOTAL_RESERVE_PP_RESERVING",
               "base": {
                 "evidence_id": "ev_e3805a6deff5",
                 "label": "UL total reserve per policy (book ratio), reserving basis (UNIT_LINKED, Base), step 1",
@@ -28001,7 +28001,7 @@
                       "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                     }
                   ],
-                  "query_sql": "SELECT \"cashflows_total_reserve_pp_reserving\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+                  "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_PP_RESERVING\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
                   "query_sha256": "9316ce3fe16b279471343f2c8bc4e8d3b300196a34423beaf9e15bbed9563d3c",
                   "function": null,
                   "function_version": null,
@@ -29300,7 +29300,7 @@
               "basis": "Best estimate",
               "measure": "ul.be_reserve",
               "label": "UL held reserve, best-estimate basis",
-              "column": "cashflows_be_reserves_BE",
+              "column": "CASHFLOWS_BE_RESERVES_BE",
               "base": {
                 "evidence_id": "ev_a8a473484238",
                 "label": "UL held reserve, best-estimate basis (UNIT_LINKED, Base), step 1",
@@ -29328,7 +29328,7 @@
                       "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                     }
                   ],
-                  "query_sql": "SELECT \"cashflows_be_reserves_BE\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+                  "query_sql": "SELECT \"CASHFLOWS_BE_RESERVES_BE\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
                   "query_sha256": "ab1995aace2ab4615a6708ebcbb88290e53625b8a5653e228d6ed677f92fc329",
                   "function": null,
                   "function_version": null,
@@ -30627,7 +30627,7 @@
               "basis": "Best estimate",
               "measure": "ul.sum_at_risk",
               "label": "UL sum at risk, best-estimate basis",
-              "column": "cashflows_sum_at_risk_BE",
+              "column": "CASHFLOWS_SUM_AT_RISK_BE",
               "base": {
                 "evidence_id": "ev_b0b541ed3321",
                 "label": "UL sum at risk, best-estimate basis (UNIT_LINKED, Base), step 1",
@@ -30655,7 +30655,7 @@
                       "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                     }
                   ],
-                  "query_sql": "SELECT \"cashflows_sum_at_risk_BE\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+                  "query_sql": "SELECT \"CASHFLOWS_SUM_AT_RISK_BE\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
                   "query_sha256": "6370c2db6c7c62ec67b3f91ee68bf46238cbca4b91ee724e3f311c6ba407f7fd",
                   "function": null,
                   "function_version": null,
@@ -31954,7 +31954,7 @@
               "basis": "Market-consistent",
               "measure": "ul.mc_bel",
               "label": "UL MCEV best-estimate liability, market-consistent basis",
-              "column": "MCEV_bel_MC",
+              "column": "MCEV_BEL_MC",
               "base": {
                 "evidence_id": "ev_dd60a3d8b0dd",
                 "label": "UL MCEV best-estimate liability, market-consistent basis (UNIT_LINKED, Base), step 1",
@@ -31982,7 +31982,7 @@
                       "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                     }
                   ],
-                  "query_sql": "SELECT \"MCEV_bel_MC\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+                  "query_sql": "SELECT \"MCEV_BEL_MC\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
                   "query_sha256": "2449df735c18eef21b2470499b24ed9122b930082198d73ff01b6d19fa82a389",
                   "function": null,
                   "function_version": null,
@@ -33281,7 +33281,7 @@
               "basis": "Market-consistent",
               "measure": "ul.mc_gf_bel",
               "label": "UL general-fund BEL, market-consistent basis",
-              "column": "MCEV_gf_bel_MC",
+              "column": "MCEV_GF_BEL_MC",
               "base": {
                 "evidence_id": "ev_fa88a5d3ad56",
                 "label": "UL general-fund BEL, market-consistent basis (UNIT_LINKED, Base), step 1",
@@ -33309,7 +33309,7 @@
                       "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                     }
                   ],
-                  "query_sql": "SELECT \"MCEV_gf_bel_MC\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+                  "query_sql": "SELECT \"MCEV_GF_BEL_MC\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
                   "query_sha256": "877ceaba0fd170bbf424e9eea9afe2cfe61571007fe31c87ef0565470b866106",
                   "function": null,
                   "function_version": null,
@@ -34608,7 +34608,7 @@
               "basis": "Market-consistent",
               "measure": "ul.vif",
               "label": "UL value of in-force business, market-consistent basis",
-              "column": "MCEV_vif_MC",
+              "column": "MCEV_VIF_MC",
               "base": {
                 "evidence_id": "ev_1ea8c262fa6b",
                 "label": "UL value of in-force business, market-consistent basis (UNIT_LINKED, Base), step 1",
@@ -34636,7 +34636,7 @@
                       "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                     }
                   ],
-                  "query_sql": "SELECT \"MCEV_vif_MC\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+                  "query_sql": "SELECT \"MCEV_VIF_MC\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
                   "query_sha256": "1519545246ee054de426b4b0321745df074b1e13309b80355360fd88b43c9007",
                   "function": null,
                   "function_version": null,
@@ -35935,7 +35935,7 @@
               "basis": "Market-consistent",
               "measure": "ul.pvfp",
               "label": "UL present value of future profits, market-consistent basis",
-              "column": "MCEV_pvfp_MC",
+              "column": "MCEV_PVFP_MC",
               "base": {
                 "evidence_id": "ev_675afad78bc0",
                 "label": "UL present value of future profits, market-consistent basis (UNIT_LINKED, Base), step 1",
@@ -35963,7 +35963,7 @@
                       "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                     }
                   ],
-                  "query_sql": "SELECT \"MCEV_pvfp_MC\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+                  "query_sql": "SELECT \"MCEV_PVFP_MC\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
                   "query_sha256": "e3a8cdf079bec52113ecde29390fc8e8dec45e0da8f25be106c1ec869e32708a",
                   "function": null,
                   "function_version": null,
@@ -37321,7 +37321,7 @@
                       "sha256": "84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a"
                     }
                   ],
-                  "query_sql": "SELECT \"cashflows_total_reserve_reserving\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+                  "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_RESERVING\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
                   "query_sha256": "eea355aab3c94d91e27ab6242cf442204d68210392202922c8b39f99be6561e4",
                   "function": null,
                   "function_version": null,
@@ -37333,7 +37333,7 @@
                   "result_sha256": "ab63f4847db4adf5fdddaffba8613e702eb4790d28c3606046855c73ba4fc0dc"
                 }
               },
-              "column": "cashflows_total_reserve_reserving"
+              "column": "CASHFLOWS_TOTAL_RESERVE_RESERVING"
             },
             {
               "name": "Data roll-forward",
@@ -37419,7 +37419,7 @@
                   "result_sha256": "54467bff678e2a616daeb8344de2687aeb10598cc09132699fbfd58c6f8003f8"
                 }
               },
-              "column": "cashflows_total_reserve_reserving"
+              "column": "CASHFLOWS_TOTAL_RESERVE_RESERVING"
             },
             {
               "name": "Economic",
@@ -37505,7 +37505,7 @@
                   "result_sha256": "67d1daaaa7f48f84be85f0a57d56bc7e4d32c39ab8091ab5f069e5d1b7ef9809"
                 }
               },
-              "column": "cashflows_total_reserve_reserving"
+              "column": "CASHFLOWS_TOTAL_RESERVE_RESERVING"
             },
             {
               "name": "Demographic",
@@ -37591,7 +37591,7 @@
                   "result_sha256": "9b5bbe4754ae15930d6b39fdaaa4d6d4e4f17ac90250f869dfb4451ad2d7430d"
                 }
               },
-              "column": "cashflows_total_reserve_reserving"
+              "column": "CASHFLOWS_TOTAL_RESERVE_RESERVING"
             },
             {
               "name": "Expense and parameters",
@@ -37677,7 +37677,7 @@
                   "result_sha256": "ccba2e61e1dfef7c01cb3455fcd6a14364583e1eef837334498ef3e6255c5692"
                 }
               },
-              "column": "cashflows_total_reserve_reserving"
+              "column": "CASHFLOWS_TOTAL_RESERVE_RESERVING"
             },
             {
               "name": "Closing",
@@ -37708,7 +37708,7 @@
                       "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                     }
                   ],
-                  "query_sql": "SELECT \"cashflows_total_reserve_reserving\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+                  "query_sql": "SELECT \"CASHFLOWS_TOTAL_RESERVE_RESERVING\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
                   "query_sha256": "2d0bde7114590e94031ad76c22530dd59e02d28b01b2846bd8ee4b5c5ac96233",
                   "function": null,
                   "function_version": null,
@@ -37720,7 +37720,7 @@
                   "result_sha256": "b6e252a133d63e86d7dc1319300d08a7a98008b7921fb091a4e4acf6c43b6da0"
                 }
               },
-              "column": "cashflows_total_reserve_reserving"
+              "column": "CASHFLOWS_TOTAL_RESERVE_RESERVING"
             }
           ],
           "residual": {
@@ -37842,7 +37842,7 @@
                       "sha256": "84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a"
                     }
                   ],
-                  "query_sql": "SELECT \"cashflows_be_reserves_BE\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+                  "query_sql": "SELECT \"CASHFLOWS_BE_RESERVES_BE\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
                   "query_sha256": "d8ffd6b177e646b70e2fb1225bdf728825c93313a1295affa069c7b5d1eeb715",
                   "function": null,
                   "function_version": null,
@@ -37854,7 +37854,7 @@
                   "result_sha256": "e62c659978d05bff7d1774afff10f41616aa9642b8dad181efe1db288ac5ac4c"
                 }
               },
-              "column": "cashflows_be_reserves_BE"
+              "column": "CASHFLOWS_BE_RESERVES_BE"
             },
             {
               "name": "Data roll-forward",
@@ -37940,7 +37940,7 @@
                   "result_sha256": "daa45041a6df42cd1b498472c134a5b7cf12c048c77a84f1f5caec664e4e786b"
                 }
               },
-              "column": "cashflows_be_reserves_BE"
+              "column": "CASHFLOWS_BE_RESERVES_BE"
             },
             {
               "name": "Economic",
@@ -38026,7 +38026,7 @@
                   "result_sha256": "41830f4150da034c010a42d828033470b1135cd2aaadaed4e0109cf03f9ac681"
                 }
               },
-              "column": "cashflows_be_reserves_BE"
+              "column": "CASHFLOWS_BE_RESERVES_BE"
             },
             {
               "name": "Demographic",
@@ -38112,7 +38112,7 @@
                   "result_sha256": "76ba967bdb9fd4c0f5be8a449fa1f71add814878f3b0f71ae5e818361ff15349"
                 }
               },
-              "column": "cashflows_be_reserves_BE"
+              "column": "CASHFLOWS_BE_RESERVES_BE"
             },
             {
               "name": "Expense and parameters",
@@ -38198,7 +38198,7 @@
                   "result_sha256": "ccba2e61e1dfef7c01cb3455fcd6a14364583e1eef837334498ef3e6255c5692"
                 }
               },
-              "column": "cashflows_be_reserves_BE"
+              "column": "CASHFLOWS_BE_RESERVES_BE"
             },
             {
               "name": "Closing",
@@ -38229,7 +38229,7 @@
                       "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                     }
                   ],
-                  "query_sql": "SELECT \"cashflows_be_reserves_BE\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+                  "query_sql": "SELECT \"CASHFLOWS_BE_RESERVES_BE\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
                   "query_sha256": "ab1995aace2ab4615a6708ebcbb88290e53625b8a5653e228d6ed677f92fc329",
                   "function": null,
                   "function_version": null,
@@ -38241,7 +38241,7 @@
                   "result_sha256": "3e67e6fdc7d50408aeafc66d55cf5179cd782ecf6b3b7101954e3178a9ee2309"
                 }
               },
-              "column": "cashflows_be_reserves_BE"
+              "column": "CASHFLOWS_BE_RESERVES_BE"
             }
           ],
           "residual": {
@@ -38363,7 +38363,7 @@
                       "sha256": "84e29fcd7f990029f3f6687fa8e9d909c9f63bffd2c987f46a6cfee7a2751a0a"
                     }
                   ],
-                  "query_sql": "SELECT \"MCEV_bel_MC\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+                  "query_sql": "SELECT \"MCEV_BEL_MC\" FROM \"r_66d54a525d991eda__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
                   "query_sha256": "92394f03494e791e6174fc226404d91df8ced00bbcc929e5e98baa5bb6b8d6cf",
                   "function": null,
                   "function_version": null,
@@ -38375,7 +38375,7 @@
                   "result_sha256": "67683b034980619eb079143901a5e9ceccfa633960681de40fbdfdbb47050700"
                 }
               },
-              "column": "MCEV_bel_MC"
+              "column": "MCEV_BEL_MC"
             },
             {
               "name": "Data roll-forward",
@@ -38461,7 +38461,7 @@
                   "result_sha256": "acf59c1ebbc392411b1b1eb5cb1ac37b6eb844e050683cc1587ccc7f4e6b061e"
                 }
               },
-              "column": "MCEV_bel_MC"
+              "column": "MCEV_BEL_MC"
             },
             {
               "name": "Economic",
@@ -38547,7 +38547,7 @@
                   "result_sha256": "cfed4c2fbeb581053f25ecfda0c401f4c9ad83da692707f2be98329f90b528b1"
                 }
               },
-              "column": "MCEV_bel_MC"
+              "column": "MCEV_BEL_MC"
             },
             {
               "name": "Demographic",
@@ -38633,7 +38633,7 @@
                   "result_sha256": "e10570df0e70acf1089c27930847ead1bc91c052a06ee2f55086aec579f74172"
                 }
               },
-              "column": "MCEV_bel_MC"
+              "column": "MCEV_BEL_MC"
             },
             {
               "name": "Expense and parameters",
@@ -38719,7 +38719,7 @@
                   "result_sha256": "ccba2e61e1dfef7c01cb3455fcd6a14364583e1eef837334498ef3e6255c5692"
                 }
               },
-              "column": "MCEV_bel_MC"
+              "column": "MCEV_BEL_MC"
             },
             {
               "name": "Closing",
@@ -38750,7 +38750,7 @@
                       "sha256": "99a19276f5785292f7608af57e606ff7e42b7cbeb7926e1f55153cfa4e27c219"
                     }
                   ],
-                  "query_sql": "SELECT \"MCEV_bel_MC\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
+                  "query_sql": "SELECT \"MCEV_BEL_MC\" FROM \"r_83bc3c3c4ad8395d__unit_linked_base_aggregate_output\" WHERE \"Projection_Step\" = '1'",
                   "query_sha256": "2449df735c18eef21b2470499b24ed9122b930082198d73ff01b6d19fa82a389",
                   "function": null,
                   "function_version": null,
@@ -38762,7 +38762,7 @@
                   "result_sha256": "d2df48438598ad91fccde7391fdba945ed473fd6cc6053fab1eab9a54c0e1b2f"
                 }
               },
-              "column": "MCEV_bel_MC"
+              "column": "MCEV_BEL_MC"
             }
           ],
           "residual": {

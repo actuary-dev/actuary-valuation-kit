@@ -64,7 +64,7 @@ The generator writes invented inputs for 10,000 policies. Results are under
 An empty error log is expected after success. Preserve the record and logs with
 the exported results; see [the audit guide](audit-trail.md) for failures.
 Read step **1** for the reported valuation-date row, and
-**cashflows_be_reserves_BE** for the held reserve amount. Read
+**CASHFLOWS_BE_RESERVES_BE** for the held reserve amount. Read
 [the output conventions](output-conventions.md) before interpreting ratios.
 
 Quote paths containing spaces. In JSON use forward slashes such as

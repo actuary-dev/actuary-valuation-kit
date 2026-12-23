@@ -23,6 +23,7 @@ from pathlib import Path
 import avk.api
 import polars as pl
 import pytest
+from avk.api import with_column_names
 
 from avk_agents.analytics.tolerance import scale_of, within
 from avk_agents.catalog.engine_build import EngineBuild
@@ -139,11 +140,11 @@ def _run_file(book: Path, run_type: str) -> Path:
 
 
 def _kernel_column(metric: str) -> tuple[str, str] | None:
-    """cashflows_<name>_<basis> -> (name, basis); other metrics are written by the writer."""
-    if not metric.startswith("cashflows_"):
+    """CASHFLOWS_<NAME>_<BASIS> -> (name, basis); other metrics are written by the writer."""
+    if not metric.startswith("CASHFLOWS_"):
         return None
-    name, basis = metric.removeprefix("cashflows_").rsplit("_", 1)
-    return name, basis.lower()
+    name, basis = metric.removeprefix("CASHFLOWS_").rsplit("_", 1)
+    return name.lower(), basis.lower()
 
 
 def _impact_metrics(columns: list[str]) -> tuple[str, ...]:
@@ -151,7 +152,7 @@ def _impact_metrics(columns: list[str]) -> tuple[str, ...]:
     return tuple(
         c
         for c in columns
-        if c not in ("Product", "Case") and not c.endswith(("_change", "_change_pct"))
+        if c not in ("Product", "Case") and not c.endswith(("_CHANGE", "_CHANGE_PCT"))
     )
 
 
@@ -225,10 +226,12 @@ def test_capital_step_matches_the_saved_demo(product: str) -> None:
     """The StressCapital case-impact row reports the aggregate total at capital_step, and at
     no other step (value class)."""
     folder = SAVED / product / "capital"
-    impact = pl.read_parquet(folder / "cases_impact.parquet")
-    reported = impact.filter(pl.col("Case") == "StressCapital")["total_capital"][0]
-    aggregate = pl.read_parquet(folder / f"{product}_StressCapital_aggregate_output.parquet")
-    totals = aggregate["total_capital"].to_list()
+    impact = with_column_names(pl.read_parquet(folder / "cases_impact.parquet"))
+    reported = impact.filter(pl.col("Case") == "StressCapital")["TOTAL_CAPITAL"][0]
+    aggregate = with_column_names(
+        pl.read_parquet(folder / f"{product}_StressCapital_aggregate_output.parquet")
+    )
+    totals = aggregate["TOTAL_CAPITAL"].to_list()
     scale = scale_of(totals)
     matching = [
         int(step)
@@ -262,7 +265,7 @@ def test_every_native_cases_product_has_saved_case_impacts() -> None:
     "product", sorted(p for p in MATRIX if (SAVED / p / "cases" / "cases_impact.parquet").exists())
 )
 def test_case_impact_metrics_match_the_saved_demo(product: str) -> None:
-    frame = pl.read_parquet(SAVED / product / "cases" / "cases_impact.parquet")
+    frame = with_column_names(pl.read_parquet(SAVED / product / "cases" / "cases_impact.parquet"))
     assert _impact_metrics(frame.columns) == MATRIX[product].case_impact_metrics
 
 
@@ -305,7 +308,7 @@ def test_unit_linked_cannot_use_cases(
     assert "Sensitivities" not in ul.run_types
     # Root cause: the default case-impact metric of the other products is not a UL column.
     standard = MATRIX["TERM"].case_impact_metrics[0]
-    assert standard == "cashflows_gross_reserve_pp_reserving"
+    assert standard == "CASHFLOWS_GROSS_RESERVE_PP_RESERVING"
     assert "gross_reserve_pp@reserving" in listing["TERM"].columns
     assert "gross_reserve_pp@reserving" not in listing["UNIT_LINKED"].columns
     # The engine refuses Sensitivities up front (its message understates the run types).
@@ -350,14 +353,14 @@ def test_every_run_type_completes(books: dict[str, Path], tmp_path: Path, produc
             assert _impact_metrics(impact.columns) == caps.case_impact_metrics
         if run_type == "StressCapital":
             impact = pl.read_csv(output / "cases_impact.csv")
-            reported = impact.filter(pl.col("Case") == "StressCapital")["total_capital"][0]
+            reported = impact.filter(pl.col("Case") == "StressCapital")["TOTAL_CAPITAL"][0]
             aggregate = pl.read_csv(output / f"{product}_StressCapital_aggregate_output.csv")
             at_step = aggregate.filter(pl.col("Projection_Step") == caps.capital_step)
             assert within(
                 "value",
-                at_step["total_capital"][0],
+                at_step["TOTAL_CAPITAL"][0],
                 reported,
-                scale_of(aggregate["total_capital"]),
+                scale_of(aggregate["TOTAL_CAPITAL"]),
             )
         if run_type == "TechnicalProvisions":
             _check_provisions_measures(output, config, product, tmp_path)

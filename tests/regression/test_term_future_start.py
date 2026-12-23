@@ -42,8 +42,8 @@ FLOWS = frozenset(
         "net_cf_with_reinsurance",
     }
 )
-PREMIUMS = {"BE": "cashflows_be_premiums_BE", "reserving": "cashflows_premiums_reserving"}
-COMMISSIONS = {"BE": "cashflows_be_commissions_BE", "reserving": "cashflows_commissions_reserving"}
+PREMIUMS = {"BE": "CASHFLOWS_BE_PREMIUMS_BE", "reserving": "CASHFLOWS_PREMIUMS_RESERVING"}
+COMMISSIONS = {"BE": "CASHFLOWS_BE_COMMISSIONS_BE", "reserving": "CASHFLOWS_COMMISSIONS_RESERVING"}
 
 
 def _single(tmp_path, start, frequency, term=10, payment_term=10, years=2):
@@ -67,9 +67,9 @@ def _single(tmp_path, start, frequency, term=10, payment_term=10, years=2):
 
 def _flow_columns(table):
     names = {
-        column: column.removeprefix("cashflows_").removeprefix("be_").rsplit("_", 1)[0]
+        column: column.removeprefix("CASHFLOWS_").removeprefix("BE_").rsplit("_", 1)[0].lower()
         for column in table.columns
-        if column.startswith("cashflows_")
+        if column.startswith("CASHFLOWS_")
     }
     found = [column for column, name in names.items() if name in FLOWS]
     assert len(found) >= 20, found
@@ -99,23 +99,25 @@ def test_no_cashflow_before_issue(tmp_path, start, frequency, first_step, instal
     for column in _flow_columns(table):
         assert table[column][:first_step].to_list() == [0.0] * first_step, column
     # The policy is issued in the first step: an issue month takes the initial expense.
-    assert table["cashflows_be_initial_expense_BE"][first_step] > 0
+    assert table["CASHFLOWS_BE_INITIAL_EXPENSE_BE"][first_step] > 0
 
 
 def test_instalments_follow_the_mode_after_issue(tmp_path):
     table = _single(tmp_path, "2026-04-01", 4, years=2)
-    due = [step for step, value in enumerate(table["cashflows_be_premiums_BE"]) if value]
+    due = [step for step, value in enumerate(table["CASHFLOWS_BE_PREMIUMS_BE"]) if value]
     assert due == [4, 7, 10, 13, 16, 19, 22]
 
 
 def test_terminal_month_collects_its_premium_and_closes_the_policy(tmp_path):
     # Start Feb 2016, 10-year term: policy month 120 is January 2026, step 1.
     table = _single(tmp_path, "2016-02-01", 12, years=1)
-    assert table["cashflows_be_premiums_BE"][1] == pytest.approx(100.0, **MONEY)
-    begin = table["decrements_lives_so_begin_BE"][1]
-    exits = sum(table[f"decrements_{name}_BE"][1] for name in ("deaths", "lapses", "maturities"))
+    assert table["CASHFLOWS_BE_PREMIUMS_BE"][1] == pytest.approx(100.0, **MONEY)
+    begin = table["DECREMENTS_LIVES_SO_BEGIN_BE"][1]
+    exits = sum(
+        table[f"DECREMENTS_{name}_BE".upper()][1] for name in ("deaths", "lapses", "maturities")
+    )
     assert begin == pytest.approx(1.0, **MONEY)
     assert exits == pytest.approx(begin, rel=1e-12)
-    assert table["decrements_lives_so_end_BE"][1] == 0.0
+    assert table["DECREMENTS_LIVES_SO_END_BE"][1] == 0.0
     for column in _flow_columns(table):
         assert table[column][2:].to_list() == [0.0] * (table.height - 2), column

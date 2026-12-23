@@ -16,18 +16,18 @@ import numpy as np
 import polars as pl
 
 RATIOS = (
-    "cashflows_gross_reserve_pp_reserving",
-    "cashflows_net_reserve_pp_reserving",
-    "MCEV_bel_pp_BE",
-    "MCEV_ifrs_bel_pp_BE",
+    "CASHFLOWS_GROSS_RESERVE_PP_RESERVING",
+    "CASHFLOWS_NET_RESERVE_PP_RESERVING",
+    "MCEV_BEL_PP_BE",
+    "MCEV_IFRS_BEL_PP_BE",
     # PARTICIPATING
-    "cashflows_liability_pp_reserving",
-    "cashflows_res_raw_pp_reserving",
-    "cashflows_reserve_pp_reserving",
-    "cashflows_capital_pp_BE",
-    "cashflows_liability_pp_BE",
-    "cashflows_liability_pp_MC",
-    "cashflows_rsm_pp_BE",
+    "CASHFLOWS_LIABILITY_PP_RESERVING",
+    "CASHFLOWS_RES_RAW_PP_RESERVING",
+    "CASHFLOWS_RESERVE_PP_RESERVING",
+    "CASHFLOWS_CAPITAL_PP_BE",
+    "CASHFLOWS_LIABILITY_PP_BE",
+    "CASHFLOWS_LIABILITY_PP_MC",
+    "CASHFLOWS_RSM_PP_BE",
 )
 MODES = ("measurement", "rollforward")
 

@@ -28,6 +28,7 @@ export default defineConfig(({ mode }) => ({
     chunkSizeWarningLimit: 900,
     ...(mode === "showcase" ? { modulePreload: false } : {}),
   },
-  server: { port: 5174, strictPort: true, proxy: { "/api": "http://127.0.0.1:8770" } },
+  // The plain names come from the engine's vocabulary and Studio's rules, outside this folder.
+  server: { port: 5174, strictPort: true, fs: { allow: ["../.."] }, proxy: { "/api": "http://127.0.0.1:8770" } },
   test: { include: ["src/**/*.test.{ts,tsx}"], environment: "node" },
 }));

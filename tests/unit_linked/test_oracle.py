@@ -77,7 +77,7 @@ def test_oracle_reconciles_every_output_column(reconciled, tmp_path):
     golden.write_parquet(tmp_path / "oracle.parquet")
     classes = {"Policy_Number": "identifier", "Projection_Step": "identifier"}
     for name in golden.columns[2:]:
-        classes[name] = "decrement" if name.startswith("decrements_") else "value"
+        classes[name] = "decrement" if name.startswith("DECREMENTS_") else "value"
     report = compare(tmp_path / "model.parquet", tmp_path / "oracle.parquet", classes=classes)
     assert len(report.columns) == len(schema.entries) + 2
     report.assert_ok()
@@ -103,11 +103,11 @@ def test_seriatim_matches_the_oracle_at_step_zero(reconciled):
     for row in seriatim.iter_rows(named=True):
         data = results[row["Policy_Number"]]
         expected = {
-            "cashflows_unit_reserve_reserving": data["reserving"]["unit_reserve"][0],
-            "cashflows_total_reserve_reserving": data["reserving"]["total_reserve"][0],
-            "MCEV_bel_MC": data[None]["bel"][0],
-            "MCEV_vif_MC": data[None]["vif"][0],
-            "cashflows_sum_at_risk_BE": data["be"]["sum_at_risk"][0],
+            "CASHFLOWS_UNIT_RESERVE_RESERVING": data["reserving"]["unit_reserve"][0],
+            "CASHFLOWS_TOTAL_RESERVE_RESERVING": data["reserving"]["total_reserve"][0],
+            "MCEV_BEL_MC": data[None]["bel"][0],
+            "MCEV_VIF_MC": data[None]["vif"][0],
+            "CASHFLOWS_SUM_AT_RISK_BE": data["be"]["sum_at_risk"][0],
         }
         for name, value in expected.items():
             assert row[name] == pytest.approx(value, rel=1e-6, abs=1e-5), name

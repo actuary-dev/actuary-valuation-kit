@@ -53,7 +53,7 @@ def test_tvog_reads_term_step_zero_pvfp_under_matching_bases(tmp_path):
     config_file = generate(tmp_path, "TERM", 8, 209)
     base = check(config_file).scenarios
     assert base is not None and base.measure == "deterministic"
-    label = "MCEV_pvfp_BE"
+    label = "MCEV_PVFP_BE"
     baseline = run(config_file, output=tmp_path / "reference")
     reference_path = next(file for file in baseline.files if "aggregate_output" in file.name)
     reference = pl.read_csv(reference_path).filter(pl.col("Projection_Step") == 0)[label].item()

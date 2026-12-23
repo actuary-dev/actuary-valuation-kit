@@ -95,16 +95,16 @@ def expected_flags(book: pl.DataFrame, step: int) -> dict[str, float]:
     )
     m = pl.col("m")
     return frame.select(
-        ((m > 0) & (m <= pl.col("term"))).sum().cast(pl.Float64).alias("time_in_projection"),
+        ((m > 0) & (m <= pl.col("term"))).sum().cast(pl.Float64).alias("TIME_IN_PROJECTION"),
         ((m <= pl.col("ppt")) & ((m - 1) % pl.col("gap") == 0) & pl.col("paying"))
         .sum()
         .cast(pl.Float64)
-        .alias("time_premium_due"),
+        .alias("TIME_PREMIUM_DUE"),
         ((m % 12 == 0) & (m <= pl.col("term")) & pl.col("paying"))
         .sum()
         .cast(pl.Float64)
-        .alias("time_bonus_vests"),
-        (m == pl.col("term")).sum().cast(pl.Float64).alias("time_maturity"),
+        .alias("TIME_BONUS_VESTS"),
+        (m == pl.col("term")).sum().cast(pl.Float64).alias("TIME_MATURITY"),
     ).row(0, named=True)
 
 
@@ -119,14 +119,14 @@ def test_run_reports_the_flags(demo):
         actual = aggregate.filter(pl.col("Projection_Step") == step).row(0, named=True)
         expected = expected_flags(book, step)
         if step == 0:
-            expected |= {"time_premium_due": 0.0, "time_bonus_vests": 0.0}
+            expected |= {"TIME_PREMIUM_DUE": 0.0, "TIME_BONUS_VESTS": 0.0}
         assert {k: actual[k] for k in expected} == expected, step
-    assert expected_flags(book, 1)["time_premium_due"] > 0
-    assert expected_flags(book, 1)["time_bonus_vests"] > 0
+    assert expected_flags(book, 1)["TIME_PREMIUM_DUE"] > 0
+    assert expected_flags(book, 1)["TIME_BONUS_VESTS"] > 0
     seriatim = pl.read_csv(folder / "output/valuation/PARTICIPATING_Base_seriatim_output.csv")
     assert seriatim.height == 200
     opening = aggregate.filter(pl.col("Projection_Step") == 0)
-    for name in ("time_in_projection", "time_premium_due"):
+    for name in ("TIME_IN_PROJECTION", "TIME_PREMIUM_DUE"):
         assert seriatim[name].sum() == opening[name].item()
 
 

@@ -21,23 +21,23 @@ CELLS = [(mode, basis) for mode in RUN_MODES for basis in LAYERS]
 RESERVES = {
     "NONPAR_SAVINGS": {
         "reserving": (
-            "cashflows_opening_reserve_pp_reserving",
-            "cashflows_gross_reserve_pp_reserving",
+            "CASHFLOWS_OPENING_RESERVE_PP_RESERVING",
+            "CASHFLOWS_GROSS_RESERVE_PP_RESERVING",
         ),
-        "be": ("cashflows_opening_reserve_pp_BE", "cashflows_be_reserves_BE"),
+        "be": ("CASHFLOWS_OPENING_RESERVE_PP_BE", "CASHFLOWS_BE_RESERVES_BE"),
     },
     "DEFERRED_ANNUITY": {
-        "reserving": ("cashflows_reserve_reserving", "cashflows_reserve_reserving"),
-        "be": ("cashflows_reserve_BE", "cashflows_reserve_BE"),
+        "reserving": ("CASHFLOWS_RESERVE_RESERVING", "CASHFLOWS_RESERVE_RESERVING"),
+        "be": ("CASHFLOWS_RESERVE_BE", "CASHFLOWS_RESERVE_BE"),
     },
 }
 IMPACT_STEP = {"NONPAR_SAVINGS": 1, "DEFERRED_ANNUITY": 0}
 # The premium income each product reports on each basis.
 PREMIUMS = {
-    ("NONPAR_SAVINGS", "reserving"): "cashflows_premiums_reserving",
-    ("NONPAR_SAVINGS", "be"): "cashflows_be_premiums_BE",
-    ("DEFERRED_ANNUITY", "reserving"): "cashflows_premiums_reserving",
-    ("DEFERRED_ANNUITY", "be"): "cashflows_premiums_BE",
+    ("NONPAR_SAVINGS", "reserving"): "CASHFLOWS_PREMIUMS_RESERVING",
+    ("NONPAR_SAVINGS", "be"): "CASHFLOWS_BE_PREMIUMS_BE",
+    ("DEFERRED_ANNUITY", "reserving"): "CASHFLOWS_PREMIUMS_RESERVING",
+    ("DEFERRED_ANNUITY", "be"): "CASHFLOWS_PREMIUMS_BE",
 }
 REJECTED = {
     "StressCapital": {"Run_Type": "StressCapital", "Stress_Set": "stress-source.yaml"},
@@ -120,7 +120,7 @@ def test_cases_report_the_basis(books, product, mode, basis, run_type):
     assert impact["Product"].unique().to_list() == [product]
     assert impact["Case"].to_list() == ["Base", *(case["Name"] for case in cases)]
     # Each shock moves the reserve on this basis, and the base row is the base run's value.
-    assert (impact[f"{metric}_change"][1:] != 0).all()
+    assert (impact[f"{metric}_CHANGE"][1:] != 0).all()
     base = pl.read_csv(output / f"{product}_Base_aggregate_output.csv")
     assert impact[metric][0] == base[metric][IMPACT_STEP[product]]
 

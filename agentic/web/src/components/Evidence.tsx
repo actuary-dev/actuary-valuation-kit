@@ -6,8 +6,9 @@ import remarkGfm from "remark-gfm";
 import { useApi, useApiQuery } from "@/api/provider";
 import type { AnswerRecord, Appendix, EvidenceItem, Passage } from "@/api/types";
 import { linkAnswer } from "@/lib/answer";
-import { dateTime, formatValue, productName, titleCase } from "@/lib/format";
-import { basisName, figureName, shortRun, signName, toolName } from "@/lib/names";
+import { dateTime, formatValue, productName, titleCase, unitName } from "@/lib/format";
+import { useMeasureNames } from "@/lib/measures";
+import { basisName, columnLabel, figureName, readable, shortRun, signName, toolName, variableHint } from "@/lib/names";
 import { JsonExport } from "./JsonExport";
 import { Chip, DataBlock, Details, Drawer, ErrorMessage, Hint, Table, Waiting, preserveFocus } from "./ui";
 
@@ -21,6 +22,7 @@ export function EvidenceDrawer({ selected, onClose, actions }: {
   const item = evidence.data?.item ?? selected?.item;
   const appendix = evidence.data?.appendix;
   const provenance = item?.provenance;
+  const measureNamed = useMeasureNames(Boolean(item?.measure));
   const runs = useQueries({
     queries: (provenance?.run_ids ?? []).map((id) => ({
       queryKey: [mode, identity.user, identity.role, "run", id],
@@ -39,9 +41,9 @@ export function EvidenceDrawer({ selected, onClose, actions }: {
       };
     }),
   });
-  const column = selected?.column ?? [...new Set(runs.flatMap(({ data: run }) =>
+  const columns = selected?.column ? [selected.column] : [...new Set(runs.flatMap(({ data: run }) =>
     run?.tables.flatMap((table) => table.columns.filter((entry) =>
-      item?.measure && entry.measures?.includes(item.measure)).map((entry) => entry.name)) ?? []))].join(", ");
+      item?.measure && entry.measures?.includes(item.measure)).map((entry) => entry.name)) ?? []))];
   return <Drawer open={Boolean(selected)} onClose={onClose} title={item ? figureName(item.label) : "Evidence provenance"}
     description={selected?.id ?? "Evidence details"}>
     {evidence.isPending && !item && !evidence.error && selected && <Waiting>Loading evidence…</Waiting>}
@@ -50,9 +52,10 @@ export function EvidenceDrawer({ selected, onClose, actions }: {
       <div className="drawer-figure">{appendix?.formatted || formatValue(item)}</div>
       {actions?.(item)}
       <Details fields={[
-        ["Measure", item.measure], ["Column", column], ["Basis", basisName(item.basis ?? "none")],
-        ["Step", item.step], ["Unit", titleCase(item.unit)], ["Sign", item.sign_convention && signName(item.sign_convention)],
-        ["Filters", Object.keys(item.filters ?? {}).length ? <DataBlock value={item.filters} /> : null],
+        ["Measure", item.measure && <span title={variableHint(item.measure)}>{measureNamed(item.measure)}</span>],
+        ["Column", columns.length ? <span title={columns.map(variableHint).join("\n")}>{columns.map(columnLabel).join(", ")}</span> : null], ["Basis", basisName(item.basis ?? "none")],
+        ["Step", item.step], ["Unit", unitName(item.unit)], ["Sign", item.sign_convention && signName(item.sign_convention)],
+        ["Filters", Object.keys(item.filters ?? {}).length ? Object.entries(item.filters ?? {}).map(([name, value]) => <div key={name} title={variableHint(name)}>{readable(name)}: {String(value)}</div>) : null],
         ["Value storage", item.shape === "vector" ? <DataBlock value={item.vector} /> : item.table_ref],
       ]} />
       <h3>Runs and inputs</h3>
@@ -91,7 +94,7 @@ export function EvidenceDrawer({ selected, onClose, actions }: {
       <h3>Computation</h3>
       <DataBlock value={provenance.query_sql ?? provenance.function ?? appendix?.query_or_function ?? provenance.tool} />
       <Details fields={[
-        ["Tool", <span key="tool">{toolName(provenance.tool)} <code>{provenance.tool}</code></span>], ["Function version", provenance.function_version],
+        ["Tool", <span key="tool" title={provenance.tool}>{toolName(provenance.tool)}</span>], ["Function version", provenance.function_version],
         ["Computed", dateTime(provenance.computed_at)], ["Parents", provenance.parents?.join(", ")],
         ["Query SHA-256", provenance.query_sha256], ["Arguments SHA-256", provenance.arguments_sha256],
         ["Result SHA-256", provenance.result_sha256],
@@ -139,7 +142,7 @@ function AnswerEvidenceChip({ row, thread, item, onSelect, children, active }: {
     (api) => api.evidence(thread, row.evidence_id), { enabled: hovered && !item });
   const result = item ?? evidence.data?.item;
   const tip = <><strong>{figureName(row.label)}</strong><br />{row.run_ids.length === 1 ? "Run" : "Runs"} {row.run_ids.map(shortRun).join(", ")}
-    {result && <><br />{basisName(result.basis ?? "none")}{result.step != null && ` · step ${result.step}`}<br /><code>{result.measure}</code></>}</>;
+    {result && <><br />{basisName(result.basis ?? "none")}{result.step != null && ` · step ${result.step}`}{result.measure && <><br />{variableHint(result.measure)}</>}</>}</>;
   return <Hint text={tip} onOpenChange={setHovered}><button type="button" className="evidence-chip"
     data-figure-active={active || undefined} onClick={(event) => {
     preserveFocus(event.currentTarget);

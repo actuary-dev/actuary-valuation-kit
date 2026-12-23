@@ -7,7 +7,7 @@ import { Button, Chip, Notice, PageHeader, Segmented, Stat, Unread } from "@/com
 import { useRunSetup } from "@/hooks/useRunSetup";
 import { headlineAmounts } from "@/lib/capabilities";
 import { fmtCompact, fmtNumber, isCode } from "@/lib/format";
-import { readable, tableLabel } from "@/lib/labels";
+import { readable, tableLabel, variableHint } from "@/lib/labels";
 import { navigate } from "@/shell/router";
 import { NeedRunFile } from "@/shell/Shell";
 
@@ -77,7 +77,7 @@ function PoliciesBody() {
         actions={tables.length > 1 ? <Segmented label="Policy table" value={name} onChange={(v) => { setTableName(v); setGrid(initialGrid(100)); setFilters([]); }} options={tables.map((t): [string, string] => [t, tableLabel(t)])} /> : undefined}
       />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Policies" value={summary.data?.rows.toLocaleString("en-GB") ?? (summary.error ? "n/a" : "…")} sub={summary.error ? "The summary could not be read" : name} />
+        <Stat label="Policies" value={summary.data?.rows.toLocaleString("en-GB") ?? (summary.error ? "n/a" : "…")} sub={summary.error ? "The summary could not be read" : tableLabel(name)} />
         {amounts.map((c) => (
           <Stat key={c.name} label={`Total ${readable(c.name).replace(/^[A-Z](?=[a-z])/, (x) => x.toLowerCase())}`} value={fmtCompact(c.total)} sub={`${fmtCompact(c.minimum)} to ${fmtCompact(c.maximum)} a policy`} />
         ))}
@@ -87,7 +87,7 @@ function PoliciesBody() {
         <div role="group" aria-label="Filter by value" className="flex flex-wrap gap-x-6 gap-y-3 rounded-xl border border-border bg-surface p-3">
           {categorical.slice(0, 8).map((c) => (
             <div key={c.name} className="min-w-40">
-              <div className="type-caption mb-1 text-text-2" title={c.name}>{readable(c.name)}</div>
+              <div className="type-caption mb-1 text-text-2" title={variableHint(c.name)}>{readable(c.name)}</div>
               <div className="flex flex-wrap gap-1">
                 {c.values!.slice(0, 8).map(([value, count]) => {
                   const on = filters.some(([fc, fv]) => fc === c.name && fv === value);

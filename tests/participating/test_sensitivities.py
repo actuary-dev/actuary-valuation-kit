@@ -24,7 +24,7 @@ def test_sensitivity_grid_runs_the_baseline_and_one_way_cases(par_run, par_case,
     assert grid["payout_ratio"].is_sorted()
     zero = grid.filter(pl.col("bonus_step_bp") == 0).row(0, named=True)
     for name in ("reserve", "bel", "payout_ratio"):
-        assert zero[name] == base[name]
+        assert zero[name] == base[name.upper()]
     crossing = grid.filter(pl.col("payout_ratio") >= zero["payout_target"])
     assert not crossing.is_empty()
     assert result.first_target_step == crossing["bonus_step_bp"][0]

@@ -6,7 +6,7 @@ import { PivotEditor } from "@/components/PivotEditor";
 import { Chip, Input, Notice, PageHeader, Spinner, StatusChip, Toggle, Unread } from "@/components/ui";
 import { useRunSetup } from "@/hooks/useRunSetup";
 import { cn } from "@/lib/format";
-import { productLabel, readable, tableLabel } from "@/lib/labels";
+import { productLabel, readable, tableLabel, variableHint } from "@/lib/labels";
 import { NeedRunFile } from "@/shell/Shell";
 
 const ORDER = ["Mortality and morbidity", "Persistency", "Expenses and commission", "Interest and economic", "Factors and scales", "Reinsurance", "Product features", "Parameters", "Analysis", "Other"];
@@ -62,8 +62,7 @@ function ListItem({ item, active, edited, only, onClick }: { item: InputInfo; ac
   return (
     <button onClick={onClick} aria-current={active || undefined} className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-surface-2", active && "bg-accent-soft text-accent-text")}>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[13px] font-medium" title={tableLabel(item.name)}>{tableLabel(item.name)}</span>
-        <span className="identifier block truncate">{item.name}</span>
+        <span className="block truncate text-[13px] font-medium" title={variableHint(item.name)}>{tableLabel(item.name)}</span>
         {(item.products.length !== 1 || item.products[0] !== only) && <span className="type-caption block truncate font-normal text-text-2">{item.products.length ? item.products.map(productLabel).join(", ") : "Not read by this run"}</span>}
       </span>
       {!item.exists && item.source !== "sql" && <AlertTriangle size={13} className="shrink-0 text-warn" aria-label="Its file is missing" />}
@@ -79,13 +78,13 @@ function TableDetail({ input, info }: { input: InputInfo; info?: TableInfo }) {
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-surface">
       <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
-        <h2 className="type-title mr-2">{tableLabel(input.name)}</h2>
+        <h2 className="type-title mr-2" title={variableHint(input.name)}>{tableLabel(input.name)}</h2>
         {edit && <StatusChip status="edited" />}
         {input.format && <Chip>{input.format.length <= 7 ? input.format.toUpperCase() : readable(input.format)}</Chip>}
         {info?.kinds.map((k) => <Chip key={k}>{readable(k)}</Chip>)}
         {info?.units.map((u) => <Chip key={u}>{readable(u)}</Chip>)}
         <div className="identifier w-full truncate" title={input.path ?? ""}>
-          {[input.name, input.path].filter(Boolean).join(" · ")}
+          {input.path}
         </div>
         {info && info.columns.length > 0 && <div className="type-caption w-full font-normal text-text-2">Columns read: {info.columns.map(readable).join(", ")}</div>}
       </div>

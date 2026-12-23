@@ -117,7 +117,7 @@ def reconcile(result: Result, case: str, shocks: Any = None, tables_by_risk: Any
     stressed = folder / "calculator.json"
     stressed.write_text(json.dumps(cfg))
     _, policies, tables = load(stressed)
-    columns = {f"cashflows_reserve_{layer}": name for name, layer in LAYERS.items()}
+    columns = {f"CASHFLOWS_RESERVE_{layer}".upper(): name for name, layer in LAYERS.items()}
     golden = pl.DataFrame(
         [
             {

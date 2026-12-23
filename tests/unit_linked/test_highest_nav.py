@@ -147,9 +147,9 @@ def test_highest_nav_shortfall_is_reported_through_valuation(tmp_path):
     aggregate = pl.read_csv(tmp_path / "output/valuation/UNIT_LINKED_Base_aggregate_output.csv")
     for suffix in ("reserving", "BE", "MC"):
         # Units and guarantee together pay the 5 units at the guaranteed price.
-        cost = aggregate[f"benefits_non_unit_highest_nav_{suffix}"]
+        cost = aggregate[f"BENEFITS_NON_UNIT_HIGHEST_NAV_{suffix}".upper()]
         assert cost[0] == 0
         assert 0 < cost[1] < 10 * price
         if suffix != "MC":
-            units = aggregate[f"cashflows_benefits_unit_active_maturity_{suffix}"][1]
+            units = aggregate[f"CASHFLOWS_BENEFITS_UNIT_ACTIVE_MATURITY_{suffix}".upper()][1]
             assert cost[1] + units == pytest.approx(10 * price)

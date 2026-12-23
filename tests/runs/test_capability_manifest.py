@@ -125,11 +125,11 @@ def test_names():
         (support("TERM", output="?"), "aggregate"),
     ]:
         assert not answer.supported and valid in answer.reasons[0]
-    assert support("TERM", output="cashflows_be_reserves_BE").supported
+    assert support("TERM", output="CASHFLOWS_BE_RESERVES_BE").supported
     assert not support("UNIT_LINKED", "Sensitivities").supported
-    assert support("TERM", "IFRS17", output="IFRS17_bel_current").supported
+    assert support("TERM", "IFRS17", output="IFRS17_BEL_CURRENT").supported
     assert support("TERM", "TechnicalProvisions", output="risk_margin").supported
-    assert support("TERM", cases=True, output="MCEV_bel_BE_change").supported
+    assert support("TERM", cases=True, output="MCEV_BEL_BE_CHANGE").supported
     assert not support("TERM", cases=True, output="scenario_summary").supported
 
 

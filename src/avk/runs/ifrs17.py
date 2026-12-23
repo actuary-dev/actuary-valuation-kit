@@ -19,7 +19,7 @@ from avk.model.kernel import Kernel
 from avk.model.measures.ifrs17 import measurement, recognition
 from avk.model.measures.ifrs17_rollforward import period_service
 from avk.model.measures.stress import Array, combine, cost_and_pv, operational
-from avk.outputs.names import file_name
+from avk.outputs.names import file_name, output_name, with_column_names
 from avk.outputs.schema import CALENDAR, POLICY, STEP, OutputSchema
 from avk.outputs.sinks import CsvSink
 from avk.outputs.writers import write_aggregate, write_per_policy_month, write_seriatim
@@ -538,7 +538,7 @@ def _assess(
                 *(
                     (f"{ratio}:{part}", column, basis)
                     for ratio, (numerator, denominator, basis, _) in ratios.items()
-                    for part, column in (("numerator", numerator), ("denominator", denominator))
+                    for part, column in (("NUMERATOR", numerator), ("DENOMINATOR", denominator))
                 ),
             ),
         )
@@ -656,13 +656,13 @@ def _assess(
                         aggregate[out] = aggregate.get(out, np.zeros(months)) + partial[i]
                     for i, (out, _, _, _) in enumerate(schema.seriatim):
                         ordinary_slices.setdefault(out, []).append(slices[i])
-                    extra_names = [f"IFRS17_{name}" for name in measured]
+                    extra_names = [output_name("IFRS17", name) for name in measured]
                     extended = replace(
                         schema,
                         entries=(*schema.entries, *((name, name, None) for name in extra_names)),
                     )
                     for name, value in measured.items():
-                        key = f"IFRS17_{name}"
+                        key = output_name("IFRS17", name)
                         aggregate[key] = aggregate.get(key, np.zeros(months)) + np.nansum(
                             value, axis=0
                         )
@@ -673,7 +673,7 @@ def _assess(
                             if c not in (POLICY, STEP, CALENDAR)
                         }
                         columns.update(
-                            {f"IFRS17_{name}": value for name, value in measured.items()}
+                            {output_name("IFRS17", name): value for name, value in measured.items()}
                         )
                         write_per_policy_month(
                             stream,
@@ -729,8 +729,8 @@ def _assess(
     with stage("writing"):
         if sink and schema:
             for ratio, (_, _, _, sign) in ratios.items():
-                numerator = aggregate.pop(f"{ratio}:numerator")
-                denominator = aggregate.pop(f"{ratio}:denominator")
+                numerator = aggregate.pop(f"{ratio}:NUMERATOR")
+                denominator = aggregate.pop(f"{ratio}:DENOMINATOR")
                 with np.errstate(divide="ignore", invalid="ignore"):
                     aggregate[ratio] = sign * numerator / denominator
             extended = replace(
@@ -947,7 +947,9 @@ class IFRS17(RunType):
             results.append(result)
             impacts.extend(rows)
         with stage("writing"):
-            impact_file = CsvSink(ctx.output).write_table("cases_impact", pl.DataFrame(impacts))
+            impact_file = CsvSink(ctx.output).write_table(
+                "cases_impact", with_column_names(pl.DataFrame(impacts))
+            )
         rollforward_files: tuple[Path, ...] = ()
         if report.rollforward_balances is not None:
             from avk.runs.ifrs17_rollforward import build_rollforward
@@ -956,7 +958,9 @@ class IFRS17(RunType):
                 movements = build_rollforward(report, captured)
             with stage("writing"):
                 rollforward_files = (
-                    CsvSink(ctx.output).write_table("IFRS17_rollforward", movements),
+                    CsvSink(ctx.output).write_table(
+                        "IFRS17_rollforward", with_column_names(movements)
+                    ),
                 )
         return RunResult(
             self.name,
@@ -1183,8 +1187,9 @@ class IFRS17(RunType):
             grouping.__exit__(None, None, None)
             with stage("writing"):
                 sink = CsvSink(folder)
-                files.append(sink.write_table(file_name(code, self.name, "policy_output"), values))
-                files.append(sink.write_table(file_name(code, self.name, "group_output"), group))
+                for kind, table in (("policy_output", values), ("group_output", group)):
+                    name_ = file_name(code, self.name, kind)
+                    files.append(sink.write_table(name_, with_column_names(table)))
             metrics = {
                 n: float(group[n].sum())
                 for n in (

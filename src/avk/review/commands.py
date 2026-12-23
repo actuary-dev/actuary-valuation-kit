@@ -6,6 +6,8 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
+from avk.outputs.labels import product_label
+from avk.review.figures import measure_label
 from avk.review.findings import INFO
 from avk.review.pack import verify_review_pack, write_review_pack
 from avk.review.rebuild import replay_review_pack
@@ -150,7 +152,10 @@ def _compare(args: argparse.Namespace) -> int:
     print(f"{changes.unchanged_inputs} inputs are the same. {changes.column_matching}".rstrip())
     for row in largest_changes(changes):
         share = "" if row.relative is None else f" ({row.relative:+.2%})"
-        print(f"{row.product} {row.case} {row.measure}: {row.change:+,.2f}{share}")
+        print(
+            f"{product_label(row.product)}, {row.case}, {measure_label(row.measure)}: "
+            f"{row.change:+,.2f}{share}"
+        )
     return 0
 
 
