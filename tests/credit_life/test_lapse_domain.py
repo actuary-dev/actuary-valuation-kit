@@ -62,6 +62,23 @@ def test_a_shocked_rate_above_one_is_refused(book):
     assert "prudent_margin_lapse 0.2" in str(info.value)
 
 
+def test_lapses_switched_off_do_not_hide_an_undefined_rate(book):
+    """The switch multiplies the monthly rate, so an undefined one stays undefined."""
+
+    def switched_off(file: Path) -> Path:
+        path = Path(json.loads(file.read_text())["Inputs"]["Replace"]["product_parameters"]["Path"])
+        name = pl.col("parameter") == "lapses_after_payment_term"
+        row = (pl.col("product") == "CREDIT_LIFE") & name
+        table = pl.read_csv(path)
+        assert table.filter(row).height == 1
+        table.with_columns(pl.when(row).then(0.0).otherwise("value").alias("value")).write_csv(path)
+        return file
+
+    with pytest.raises(AvkError, match="lapse probability exceeds 1"):
+        run(switched_off(book(margin=0.2, Cases=shocked(0.9))))
+    assert check(switched_off(book())).points is not None
+
+
 def test_a_shocked_rate_within_one_still_runs(book, tmp_path):
     out = tmp_path / "out"
     run(book(margin=0.2, Cases=shocked(0.6)), output=out)

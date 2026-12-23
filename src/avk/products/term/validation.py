@@ -361,7 +361,9 @@ def lapse_issues(
     table = context.tables[lapse_table].table
     years, keys = table.axes
     assert years.start is not None
-    gated = context.params.get("lapses_after_payment_term", 1.0) == 0
+    # A formula that reads the rate in every month applies the switch to the monthly rate,
+    # where an undefined value stays undefined.
+    gated = first_lapse is not None and context.params.get("lapses_after_payment_term", 1.0) == 0
     name, mad = basis_margin(definition, "mad_lapse", basis, context.params)
     # Reachable (channel, policy year) cells: at most the table's size, never policy rows.
     cells = [
