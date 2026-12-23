@@ -59,13 +59,14 @@ class DecisionBody(Frozen):
     subject_sha256: Sha256
     linked: tuple[DecisionId, ...] = ()
     note: str | None = None
+    # Set only when a reviewer made the run official, never by approving its basis alone.
+    designated: bool = False
 
     def content_digest(self) -> str:
-        return sha256_hex(
-            canonical_json(
-                self.model_dump(mode="json", exclude={"decision_id", "digest", "signature"})
-            )
-        )
+        left_out = {"decision_id", "digest", "signature"}
+        if not self.designated:
+            left_out.add("designated")  # receipts signed before the field existed still verify
+        return sha256_hex(canonical_json(self.model_dump(mode="json", exclude=left_out)))
 
     @model_validator(mode="after")
     def subject_matches_scope(self) -> Self:
@@ -93,6 +94,8 @@ class DecisionBody(Frozen):
             raise ValueError("a compute or basis decision needs a resolved submit request")
         if self.independent != (self.decided_by != self.requester):
             raise ValueError("independence must match the decider and requester")
+        if self.designated and (self.permission, self.decision) != ("basis", "approve"):
+            raise ValueError("only a basis approval can make a run official")
         if self.decision == "revoke" and len(self.linked) != 1:
             raise ValueError("a revocation must identify one decision")
         return self

@@ -267,12 +267,13 @@ revocations. To withdraw a decision, a reviewer sends `POST /api/decisions/{deci
 with an optional note:
 
 - a withdrawn compute or basis decision stops a queued job before the engine starts;
-- a withdrawn basis decision takes the official label from the run;
+- a withdrawn designation takes the official label from the run;
 - a withdrawn decision about a cited run, or a withdrawn release, stops an answer that is not yet
   recorded. An answer already recorded stays as it is, and its receipt shows the withdrawal.
 
 A run an agent made is a research run until a reviewer designates it with
-`issue_approval(..., designate_official=True)`. This does not run the engine again.
+`issue_approval(..., designate_official=True)`. This does not run the engine again. Approving
+changed parameters lets that run compute and does not make it official.
 
 Use the thread's pending decision to clarify scope, approve compute or release the answer.
 Review the audit checks and evidence before releasing a qualified or external answer. For an

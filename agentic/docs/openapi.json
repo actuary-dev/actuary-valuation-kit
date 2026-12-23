@@ -883,6 +883,11 @@
             "title": "Decision Id",
             "type": "string"
           },
+          "designated": {
+            "default": false,
+            "title": "Designated",
+            "type": "boolean"
+          },
           "digest": {
             "pattern": "^[0-9a-f]{64}$",
             "title": "Digest",

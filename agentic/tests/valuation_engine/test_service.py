@@ -215,6 +215,43 @@ def test_research_template_needs_designation_and_revocation_removes_it(
     assert all(template.source_run_id is None for template in requester.list_templates("TERM"))
 
 
+def test_approving_changed_parameters_does_not_make_the_run_official(
+    demo_templates: Templates, make_service: ServiceFactory
+) -> None:
+    requester = make_service()
+    reviewer = make_service(user="ruth", role="reviewer")
+    spec = opening(demo_templates, parameter_overrides={"prudent_margin_lapse": 0.1})
+    submitted = ticket(requester.submit_run(spec, "What if"))
+    approval = reviewer.issue_approval(submitted.spec_sha256 or "", "approve")
+    assert isinstance(approval, ApprovalRecord)
+    _, basis = approval.receipts
+    assert basis.permission == "basis" and not basis.designated
+    allowed = ticket(requester.submit_run(spec, "What if", approval.approval_token))
+    assert allowed.state == "queued"
+    _store_template_run(requester, submitted, legacy=False)
+    (run_id,) = submitted.run_ids
+    assert requester.get_run_standing([run_id])[run_id].standing == "research"
+    # The flag is signed: setting it in the stored receipt makes the receipt invalid.
+    changed = basis.model_copy(update={"designated": True})
+    with pytest.raises(ValueError, match="receipt is invalid"):
+        reviewer.decisions.record(changed)
+
+
+def test_a_receipt_signed_before_designations_were_marked_still_verifies(
+    demo_templates: Templates, make_service: ServiceFactory
+) -> None:
+    requester = make_service()
+    submitted = ticket(requester.submit_run(opening(demo_templates), "Research"))
+    approval = make_service(user="ruth", role="reviewer").issue_approval(
+        submitted.spec_sha256 or "", "approve"
+    )
+    assert isinstance(approval, ApprovalRecord)
+    [receipt] = approval.receipts
+    without = {"decision_id", "digest", "signature", "designated"}
+    fields = receipt.model_dump(mode="json", exclude=without)
+    assert receipt.digest == sha256_hex(canonical_json(fields))
+
+
 def test_demo_designates_legacy_run_without_queueing_it(
     demo_templates: Templates, make_service: ServiceFactory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
