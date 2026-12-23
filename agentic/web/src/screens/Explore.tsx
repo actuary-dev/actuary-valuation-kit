@@ -38,7 +38,7 @@ function ThreadExplorer({ threadId, name, setName, pins, setPins }: {
   const current = thread.data;
   const [active, setActive] = useState<FigureSelection>();
   const [drawer, setDrawer] = useState(false);
-  const { draft, edit, beginSubmit } = useDraft(threadId);
+  const { draft, edit, beginSubmit, sending } = useDraft(threadId);
   const [conflict, setConflict] = useState<string>();
   const composer = useRef<HTMLTextAreaElement>(null);
 
@@ -125,7 +125,7 @@ function ThreadExplorer({ threadId, name, setName, pins, setPins }: {
     <div className="explorer-layout">
       <ExploreChat threads={threads.data ?? []} thread={threadId} view={current} answers={answers.data ?? []}
         form={{ text: draft.text, set: (text) => edit({ ...draft, text }), ref: composer,
-          selection, blocked: partial, beginSubmit,
+          selection, blocked: partial, beginSubmit, sending,
           scope: <div aria-live="polite" className="stack-small">
             {selection ? <>
               <Selection {...scope} missing={missing} />

@@ -172,30 +172,29 @@ function QuestionForm({ view, draftThread, fresh, toggle }: {
   const { api, identity, canSend } = useApi();
   const client = useQueryClient();
   const thread = fresh ? undefined : view?.summary.thread_id;
-  const { draft, edit, beginSubmit } = useDraft(thread ?? draftThread);
+  const { draft, edit, beginSubmit, sending } = useDraft(thread ?? draftThread);
   const question = draft.text;
   const setQuestion = (text: string) => edit({ ...draft, text });
   const [external, setExternal] = useState(false);
   const questionId = useId();
   const questionInput = useRef<HTMLTextAreaElement>(null);
   const ask = useMutation({
-    mutationFn: ({ request }: { request: AskRequest; draft: ReturnType<typeof beginSubmit> }) =>
+    mutationFn: ({ request }: { request: AskRequest; draft: ReturnType<typeof beginSubmit>; origin: string }) =>
       api.ask(request),
     onError: (_error, { draft }) => draft.refused(),
-    onSuccess: () => {
+    // Here and not in submit: a call's own callbacks are dropped once the composer has closed.
+    onSuccess: (summary, { draft, origin }) => {
+      if (draft.accepted() && window.location.hash === origin) go("ask", summary.thread_id);
       for (const key of ["threads", "thread", "answers"]) void client.invalidateQueries({ predicate: (query) => query.queryKey[3] === key });
     },
   });
+  const pending = ask.isPending || sending;
   const blocked = identity.role === "viewer" || (!fresh && (view?.summary.status === "awaiting_human" || view?.summary.status === "running"));
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!canSend || blocked || ask.isPending || question.trim().length < 3) return;
-    const origin = window.location.hash;
-    const pending = beginSubmit();
+    if (!canSend || blocked || pending || question.trim().length < 3) return;
     const request = { question: question.trim(), thread_id: thread ?? null, tags: external ? ["external"] : [] };
-    ask.mutate({ request, draft: pending }, { onSuccess: (summary) => {
-      if (pending.accepted() && window.location.hash === origin) go("ask", summary.thread_id);
-    } });
+    ask.mutate({ request, draft: beginSubmit(), origin: window.location.hash });
   }
   return <form className="composer" onSubmit={submit}>
     <div className="section-heading"><label htmlFor={questionId}>{fresh ? "Ask a valuation question" : "Continue this thread"}</label>
@@ -213,8 +212,8 @@ function QuestionForm({ view, draftThread, fresh, toggle }: {
         "The current turn needs to finish before you can continue it."}</p>}
     <div className="section-heading">
       <label className="checkbox"><input type="checkbox" checked={external} onChange={(event) => setExternal(event.target.checked)} disabled={blocked} />External release review</label>
-      <Button type="submit" tone="primary" disabled={!canSend || blocked || ask.isPending || question.trim().length < 3}>
-        <Send size={15} />{ask.isPending ? "Submitting…" : "Ask"}
+      <Button type="submit" tone="primary" disabled={!canSend || blocked || pending || question.trim().length < 3}>
+        <Send size={15} />{pending ? "Submitting…" : "Ask"}
       </Button>
     </div>
     <ErrorMessage error={ask.error} />

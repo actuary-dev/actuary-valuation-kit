@@ -23,6 +23,10 @@
   cannot start no longer holds up the jobs behind it. Studio also opens when its
   printed link is pasted into a tab that already shows it.
 
+- The Agent Console no longer sends a question twice when its page is left and
+  reopened while the question is on its way. The reopened page shows it as being
+  submitted, then clears it or offers it again if it was refused.
+
 - Independent reference cases for the selectable options of the endowment, both
   annuities, universal life and credit life. A check fails when a new option has
   none. See `docs/reference-cases.md`.

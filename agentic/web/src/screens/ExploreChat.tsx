@@ -134,7 +134,7 @@ function Orchestration({ activity, view, record }: {
 function Composer({ thread, view, form }: {
   thread?: string; view?: ThreadView; form: {
     text: string; set: (text: string) => void; ref: React.RefObject<HTMLTextAreaElement>;
-    selection?: RunSelection; blocked: boolean; scope: React.ReactNode; beginSubmit: () => { accepted: () => boolean; refused: () => void };
+    selection?: RunSelection; blocked: boolean; sending: boolean; scope: React.ReactNode; beginSubmit: () => { accepted: () => boolean; refused: () => void };
   };
 }) {
   const { api, identity, canSend } = useApi();
@@ -142,30 +142,29 @@ function Composer({ thread, view, form }: {
   const id = useId();
   const [external, setExternal] = useState(false);
   const ask = useMutation({
-    mutationFn: ({ request }: { request: AskRequest; draft: ReturnType<typeof form.beginSubmit> }) =>
+    mutationFn: ({ request }: { request: AskRequest; draft: ReturnType<typeof form.beginSubmit>; origin: string }) =>
       api.ask(request),
     onError: (_error, { draft }) => draft.refused(),
-    onSuccess() {
+    // Here and not in the submit handler: a call's own callbacks are dropped once the composer has closed.
+    onSuccess(summary, { draft, origin }) {
+      if (draft.accepted() && window.location.hash === origin) {
+        setExternal(false);
+        go("explore", summary.thread_id);
+      }
       for (const key of ["threads", "thread", "answers"]) {
         void cache.invalidateQueries({ predicate: (query) => query.queryKey[3] === key });
       }
     },
   });
+  const pending = ask.isPending || form.sending;
   const unavailable = !canSend || identity.role === "viewer" || Boolean(thread && (!view ||
     ["awaiting_human", "running"].includes(view.summary.status)));
   return <form className="explorer-composer" onSubmit={(event) => {
     event.preventDefault();
-    if (unavailable || form.blocked || ask.isPending || form.text.trim().length < 3) return;
-    const origin = window.location.hash;
+    if (unavailable || form.blocked || pending || form.text.trim().length < 3) return;
     const request: AskRequest = { question: form.text.trim(), thread_id: thread,
       tags: external ? ["external"] : [], selection: form.selection };
-    const draft = form.beginSubmit();
-    ask.mutate({ request, draft }, { onSuccess: (summary) => {
-      if (draft.accepted() && window.location.hash === origin) {
-        setExternal(false);
-        go("explore", summary.thread_id);
-      }
-    } });
+    ask.mutate({ request, draft: form.beginSubmit(), origin: window.location.hash });
   }}>
     {!thread && <div className="suggestions" aria-label="Suggested questions">
       {suggestions.map((question) => <button type="button" key={question}
@@ -181,8 +180,8 @@ function Composer({ thread, view, form }: {
     <div className="section-heading">
       <label className="checkbox"><input type="checkbox" checked={external} disabled={identity.role === "viewer"}
         onChange={(event) => setExternal(event.target.checked)} />External release review</label>
-      <Button type="submit" tone="primary" disabled={unavailable || form.blocked || ask.isPending || form.text.trim().length < 3}>
-        <Send size={15} />{ask.isPending ? "Submitting…" : "Ask"}
+      <Button type="submit" tone="primary" disabled={unavailable || form.blocked || pending || form.text.trim().length < 3}>
+        <Send size={15} />{pending ? "Submitting…" : "Ask"}
       </Button>
     </div>
     {identity.role === "viewer" && <p className="muted">Switch roles to ask a question.</p>}
