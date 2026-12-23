@@ -446,5 +446,44 @@ def probability_issues(
     return issues
 
 
+CEDED_SHARE = "Reinsurance Retention Limit proportion"
+
+
+def parameter_issues(
+    code: str,
+    contexts: Mapping[str, AssumptionContext],
+    rules: Mapping[str, tuple[Callable[[float], bool], str]],
+) -> list[Issue]:
+    """Product parameters that a formula cannot use, each once: name to test and description."""
+    values = {
+        (name, float(context.params[name]))
+        for context in contexts.values()
+        for name in rules
+        if name in context.params
+    }
+    return [
+        Issue(
+            "error",
+            f"{code}: {name} is {value:.6g}, but must be {accepted}",
+            "basis.invalid_parameter",
+            table="product_parameters",
+            column=name,
+            accepted=accepted,
+            action=f"Supply {accepted} in the basis",
+            sample=(Occurrence(observed=str(value)),),
+            stage=Stage.BASIS,
+        )
+        for name, value in sorted(values)
+        for accepts, accepted in [rules[name]]
+        if not accepts(value)
+    ]
+
+
+def ceded_share(value: float) -> bool:
+    """A share of the cover above the retention. Beyond 1 the reinsurer would pay more than
+    the policy does; below 0 the insurer would."""
+    return 0 <= value <= 1
+
+
 def runoff(code: str, points: pl.DataFrame, months: int) -> list[Issue]:
     return horizon_findings(code, points, maturity(points), months, required=False)
