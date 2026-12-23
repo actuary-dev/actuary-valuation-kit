@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Agent layer: decisions leave signed receipts, and compute, basis and release are separate
+  permissions. A reviewer can withdraw a decision, and a job or an answer that relied on it
+  stops. Before upgrading, let the queue run empty: a queued job that needed an approval has
+  no receipt, so the worker cancels it.
+
 - A headline amount in Studio opens its source file, its formula, the columns it adds up
   from and the largest policies, with a command that rebuilds them in Excel.
   `api.trace_run` does the same for the output folder of any completed run.
