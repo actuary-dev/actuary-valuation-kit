@@ -397,21 +397,15 @@ def _check_provisions_measures(output: Path, config: Path, product: str, tmp_pat
         assert isinstance(identity, IdentityResult) and identity.holds, identity
 
 
-@pytest.mark.engine
-def test_unit_linked_cases_fail_at_run_time(books: dict[str, Path], tmp_path: Path) -> None:
-    """Projects UNIT_LINKED (a cold compile takes minutes; set AVK_CACHE_DIR to a warm cache)."""
-    assert os.environ.get("AVK_CACHE_DIR"), "set AVK_CACHE_DIR to the demo kernel cache"
+def test_unit_linked_cases_are_refused_before_projection(
+    books: dict[str, Path], tmp_path: Path
+) -> None:
     cases = _variant(
         books["UNIT_LINKED"],
         "ul-cases-run",
         Cases=[{"Name": "probe", "Shocks": {"interest": ALL_SHOCKS["interest"]}}],
     )
     output = tmp_path / "out"
-    with pytest.raises(avk.api.ConfigError) as raised:
+    with pytest.raises(avk.api.ConfigError, match="UNIT_LINKED does not support Cases"):
         avk.api.run(cases, output=output)
-    assert str(raised.value) == (
-        "UNIT_LINKED: impact measure cashflows_gross_reserve_pp_reserving is absent"
-    )
-    # The Base outputs were written before the failure.
-    assert (output / "UNIT_LINKED_Base_aggregate_output.csv").is_file()
-    assert json.loads((output / "run_record.json").read_text())["status"] == "failed"
+    assert not list(output.glob("*.csv"))
