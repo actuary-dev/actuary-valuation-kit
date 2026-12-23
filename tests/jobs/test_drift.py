@@ -93,6 +93,24 @@ def test_the_range_and_the_exit_code(published, tmp_path, capsys):
     assert main([*words, "--from", "2027-01"]) != 0
 
 
+def test_every_month_that_was_asked_for_is_there_or_named(published, tmp_path):
+    path, store = published
+    file = limits(tmp_path, BEL | {"Absolute": 1e12})
+    later = schedule_drift(path, file, store=store, first="2026-04", last="2026-06")
+    assert [(m.period, m.problem) for m in later.months] == [
+        ("2026-04", None),
+        ("2026-05", "not published"),
+        ("2026-06", "not published"),
+    ]
+    assert not later.ok
+    earlier = schedule_drift(path, file, store=store, first="2025-12", last="2026-02")
+    assert earlier.months[0].problem == "not published" and not earlier.ok
+    for month in ("2026-4", "2026-13", "Feb", "2026"):
+        for bound in ("first", "last"):
+            with pytest.raises(JobError, match="YYYY-MM"):
+                schedule_drift(path, file, store=store, **{bound: month})
+
+
 def test_a_restated_month_is_compared_by_its_current_version(published, tmp_path):
     path, store = published
     inbox = path.parent / "inbox"
