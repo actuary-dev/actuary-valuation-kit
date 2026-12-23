@@ -165,9 +165,9 @@ class CreditLifeFactory(ProductFactory):
     ) -> list[Issue]:
         """Lapse: clip((rate + add) x mult, max(0, rate - maximum decrease), 1) x (1 + MAD)
         has no cap after the margin and is read in every projected month, before issue and
-        after the loan ends included. A rate above 1 has no monthly equivalent, and the
-        undefined lapse would leave the policy out of every total. The formula caps
-        mortality, and the flat rates are checked with the parameters."""
+        after the loan ends included. A rate above 1 has no monthly equivalent, and an
+        undefined rate would count as no lapse at all. The formula caps mortality, and the
+        flat rates are checked with the parameters."""
         shocks = lapse_shocks(parameters, months)
         return [
             issue

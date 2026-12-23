@@ -85,6 +85,8 @@ No timing measurement is required for installation.
   compare it with your present process (`avk journey`).
 - [Comparing models](docs/developer/comparing-models.md): what an extension changed against its
   template (`avk compare-models`).
+- [Checking a product](docs/developer/checking-a-product.md): undefined values, batches, policy order
+  and independent figures (`avk check-product`).
 - [Shock scope](docs/shock-scope.md): how much of the book each case shock reaches, on the
   direct and the ceded side.
 - [Movement between valuations](docs/movement.md): walk from one valuation to the next through

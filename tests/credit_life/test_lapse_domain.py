@@ -1,5 +1,5 @@
-"""A credit life lapse probability above 1 is refused. Undefined lapses would leave the policies
-out of every total: the run would finish with no lapses at all in the months concerned."""
+"""A credit life lapse probability above 1 is refused. It has no monthly equivalent, and the
+undefined rate would count as no lapse at all: the run would finish with a plausible reserve."""
 
 import json
 import re

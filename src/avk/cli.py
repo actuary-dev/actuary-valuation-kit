@@ -28,6 +28,7 @@ from avk.api import (
 from avk.cli_analysis import add_analysis_arguments, analysis_command
 from avk.cli_job import add_job_arguments, job_command
 from avk.cli_operator import add_operator_arguments, operator_command
+from avk.conformance.commands import add_product_check_arguments, product_check_command
 from avk.demo.generate import add_generate_arguments, generate
 from avk.journey.commands import add_journey_arguments, journey_command
 from avk.modeldiff.__main__ import add_comparison_arguments, comparison_command
@@ -263,6 +264,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         add_pack_arguments(commands)
         add_snapshot_arguments(commands)
         add_journey_arguments(commands)
+        add_product_check_arguments(
+            commands.add_parser(
+                "check-product",
+                help="Check how a product behaves on a run file, and compare independent figures",
+            )
+        )
         add_comparison_arguments(
             commands.add_parser(
                 "compare-models", help="Show what an extension model changed against its template"
@@ -387,6 +394,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return snapshot_command(args)
         if args.command == "journey":
             return journey_command(args)
+        if args.command == "check-product":
+            return product_check_command(args)
         if args.command == "compare-models":
             return comparison_command(args)
         if args.command in ("outputs", "compare", "trace", "report", "approvals"):

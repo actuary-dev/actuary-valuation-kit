@@ -21,6 +21,8 @@ codes or a source file for compilation. Running a new code requires an installed
 [Adding a product](adding-a-product.md) lists the files, shared components,
 authoring helpers (`avk.products.authoring`) and capability declaration of a new family.
 [Comparing models](comparing-models.md) shows what an extension changed against its template.
+[Checking a product](checking-a-product.md) tests how a product behaves and compares it with
+independent figures; it also says how to deliver a product to another team.
 
 Formula modules import the authoring language and other formulas only. A formula
 has a docstring and one return expression. Use `if_` rather than Python conditional

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `avk check-product` tests how a product behaves on a run file, for the base and each
+  case, and compares it with figures calculated independently. It finds an undefined
+  value that a formula uses, also when no total shows it.
+
 - Credit life refuses a lapse probability above 1 after margins and shocks, as Term
   and the riders do. Such a run used to finish with no lapses in the months concerned
   and a reserve that looked plausible.
