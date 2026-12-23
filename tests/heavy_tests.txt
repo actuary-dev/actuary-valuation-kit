@@ -4,6 +4,7 @@
 # One entry per test function (`path::name`, every parametrization included).
 # Run only these with `uv run pytest -m heavy`.
 tests/analysis/test_contributions.py::test_other_products_reconcile_too
+tests/analysis/test_experience.py::test_the_shadow_run_differs_from_the_base_by_the_table_alone
 tests/analysis/test_movement.py::test_a_reported_figure_that_avk_does_not_reproduce_has_its_own_line
 tests/analysis/test_movement.py::test_batch_size_and_threads_change_nothing
 tests/analysis/test_movement.py::test_both_ends_are_the_published_figures_and_nothing_is_left_over

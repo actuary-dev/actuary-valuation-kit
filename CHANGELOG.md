@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- A headline amount in Studio opens its source file, its formula, the columns it adds up
+  from and the largest policies, with a command that rebuilds them in Excel.
+  `api.trace_run` does the same for the output folder of any completed run.
+
+- `avk experience` compares actual with expected lapses or deaths of Term. It can write
+  a proposed table with a run file that tests it, and never changes the current basis.
+
 - Policy import from Excel reads number cells as stored when text cells use a decimal
   comma, keeps the day of a time near midnight, and refuses mapped formulas without a
   current value. Policy numbers that differ only in spaces keep their spelling in every
