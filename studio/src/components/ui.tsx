@@ -299,6 +299,9 @@ export function Spinner({ label }: { label?: string }) {
   );
 }
 
+/** The place of something on its way, so that nothing moves when it arrives. */
+export const Skeleton = ({ className }: { className?: string }) => <div aria-hidden="true" className={cn("animate-pulse rounded-lg bg-surface-2", className)} />;
+
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** Something that could not be read, with why and the way to ask again. */

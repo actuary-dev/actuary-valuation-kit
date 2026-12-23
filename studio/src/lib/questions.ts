@@ -24,7 +24,7 @@ const RUNS: Record<string, { text: (date: string | null) => string; words: strin
   Sensitivities: { text: () => "Which assumption moves the result most?", words: "sensitivity sensitivities what if lapse mortality expense interest shock case cases change higher lower" },
   StressCapital: { text: () => "How much capital do the stresses ask for?", words: "capital stress solvency risk margin scr cost" },
   TechnicalProvisions: { text: () => "What are the technical provisions, with the risk margin?", words: "technical provisions risk margin best estimate solvency" },
-  IFRS17: { text: () => "How much profit is still to be earned under IFRS 17?", words: "ifrs 17 csm contractual service margin fulfilment onerous group profit" },
+  IFRS17: { text: () => "What is the contractual service margin under IFRS 17?", words: "ifrs 17 csm contractual service margin fulfilment onerous group profit" },
 };
 
 /** Four to six questions the open book can answer, from its run files and its finished runs. */
