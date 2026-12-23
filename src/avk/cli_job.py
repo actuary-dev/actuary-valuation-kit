@@ -8,9 +8,12 @@ from pathlib import Path
 from typing import Any
 
 from avk.api import (
+    JobError,
     JobShards,
     JobStatus,
+    QueueReport,
     cancel_job,
+    capacity_plan,
     combine_job,
     enqueue,
     job_governance,
@@ -20,11 +23,13 @@ from avk.api import (
     job_status,
     list_jobs,
     queue_limits,
+    queue_report,
     queue_status,
     replay_governed_job,
     replay_job,
     requeue,
     resume_job,
+    set_capacity_plan,
     set_queue_limits,
     split_job,
     submit_governed_job,
@@ -142,7 +147,11 @@ def add_job_arguments(commands: Any) -> None:
 
     add = queue_action("add", "Add a run file to the queue")
     add.add_argument("config")
-    add.add_argument("--lane", choices=("interactive", "batch"), default="batch")
+    add.add_argument(
+        "--lane", choices=("interactive", "batch"), help="default: the group's lane, or batch"
+    )
+    add.add_argument("--group", help="a group of the capacity plan")
+    add.add_argument("--priority", type=int, default=0, help="0 to 9, higher first")
     add.add_argument("--memory", type=float, metavar="MIB")
     add.add_argument("--disk", type=float, metavar="MIB")
     add.add_argument("--start-by", metavar="ISO", help="latest start time")
@@ -152,14 +161,64 @@ def add_job_arguments(commands: Any) -> None:
     queue_status_parser.add_argument("--finished", action="store_true")
     worker = queue_action("work", "Run jobs as slots, memory and disk permit")
     worker.add_argument("--lane", choices=("interactive", "batch"))
+    worker.add_argument("--group", help="take only the jobs of this group")
     worker.add_argument("--wait", action="store_true")
     limits = queue_action("limits", "Show or update the queue limits")
     for lane in ("interactive", "batch"):
         limits.add_argument(f"--{lane}-slots", type=int)
         limits.add_argument(f"--{lane}-memory", type=float, metavar="MIB")
+    plan = queue_action("plan", "Show, set or clear the capacity plan")
+    plan.add_argument("file", nargs="?", help="a JSON plan to put in force")
+    plan.add_argument("--clear", action="store_true", help="return to the lanes alone")
+    report = queue_action("report", "Show waiting, running, deadlines and slot use per group")
+    report.add_argument("--since", metavar="ISO", required=True)
+    report.add_argument("--until", metavar="ISO", help="default: now")
+    report.add_argument("--json", action="store_true")
     retry = queue_action("requeue", "Allow another attempt for an exhausted job")
     retry.add_argument("job_id")
     retry.add_argument("--max-attempts", type=int)
+
+
+def _minutes(spread: Any) -> str:
+    if spread is None:
+        return "none"
+    figures = (spread.median, spread.percentile_95, spread.longest)
+    return " / ".join(f"{seconds / 60:.1f}" for seconds in figures) + f" ({spread.count})"
+
+
+def _report_text(report: QueueReport) -> str:
+    lines = [
+        f"{report.since:%Y-%m-%d %H:%M} to {report.until:%Y-%m-%d %H:%M} UTC. Minutes are "
+        "median / 95th percentile / longest (cases)."
+    ]
+    for group in report.groups:
+        states = ", ".join(f"{count} {state}" for state, count in group.states.items())
+        lines += [
+            f"{group.group or 'no group'} ({group.lane}): {group.jobs} job(s)"
+            + (f", {states}" if states else ""),
+            f"  waited {_minutes(group.waiting)}; ran {_minutes(group.running)}",
+            f"  {group.not_started} not started, {group.missed_deadlines} missed deadline(s), "
+            f"{group.retries} retry(s)",
+            f"  slots: at most {group.busiest_slots} at once, {group.average_slots:.2f} on average"
+            + (f", {group.plan.reserved_slots} reserved" if group.plan else ""),
+        ]
+        if group.plan is not None and group.over_target is not None:
+            lines.append(
+                f"  {group.over_target} waited longer than the target of "
+                f"{group.plan.target_wait_minutes:g} minutes"
+            )
+    lines += [f"{retry.job_id} start {retry.start}: {retry.reason}" for retry in report.retries]
+    if report.attempts_without_end:
+        lines.append(
+            f"{report.attempts_without_end} interrupted attempt(s) have no recorded end and are "
+            "left out of the slot use"
+        )
+    if report.plan_changes:
+        lines.append(
+            f"the capacity plan changed {len(report.plan_changes)} time(s) in the period; "
+            "the last one is shown"
+        )
+    return "\n".join(lines)
 
 
 def _queue_command(args: argparse.Namespace) -> int:
@@ -173,6 +232,8 @@ def _queue_command(args: argparse.Namespace) -> int:
             disk_mib=args.disk,
             start_by=args.start_by,
             max_attempts=args.max_attempts,
+            group=args.group,
+            priority=args.priority,
         )
         print(f"job {entry.job_id} queued in {entry.lane}")
     elif args.queue_action == "work":
@@ -181,7 +242,9 @@ def _queue_command(args: argparse.Namespace) -> int:
             state = event.get("state", event["event"])
             print(f"job {event['job_id']} {state}", flush=True)
 
-        return work_queue(store=store, lane=args.lane, wait=args.wait, progress=progress)
+        return work_queue(
+            store=store, lane=args.lane, group=args.group, wait=args.wait, progress=progress
+        )
     elif args.queue_action == "status":
         status = queue_status(store=store, finished=args.finished)
         if args.json:
@@ -194,6 +257,13 @@ def _queue_command(args: argparse.Namespace) -> int:
                 )
                 for queued in lane.entries:
                     print(f"  {queued.job_id} {queued.state}. {queued.reason}")
+            for group in status.groups:
+                most = group.plan.most_slots or "all"
+                print(
+                    f"group {group.name} ({group.plan.lane}) uses {group.slots_used} slot(s), "
+                    f"{group.plan.reserved_slots} reserved, at most {most}; "
+                    f"{group.waiting} not running"
+                )
     elif args.queue_action == "limits":
         changes = {
             "interactive_slots": args.interactive_slots,
@@ -207,6 +277,16 @@ def _queue_command(args: argparse.Namespace) -> int:
             else queue_limits(store)
         )
         print(json.dumps(limits.as_dict(), indent=2))
+    elif args.queue_action == "plan":
+        if args.clear and args.file:
+            raise JobError("Give a plan file or --clear, not both.")
+        shown = capacity_plan(store)
+        if args.clear or args.file:
+            shown = set_capacity_plan(args.file, store=store)
+        print(json.dumps(shown.as_dict(), indent=2) if shown else "No capacity plan is in force.")
+    elif args.queue_action == "report":
+        found = queue_report(args.since, args.until, store=store)
+        print(json.dumps(found.as_dict(), indent=2) if args.json else _report_text(found))
     else:
         requeue(args.job_id, store=store, max_attempts=args.max_attempts)
         print(f"job {args.job_id} released")
