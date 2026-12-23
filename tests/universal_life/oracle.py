@@ -178,7 +178,9 @@ def project(
         qx = min(basis.mortality[(min(age, 120), policy.sex)], 1.0) if pm > 0 else 0.0
         q = (1 - (1 - min(qx * (1 + mad_q), 1.0)) ** (1 / 12)) if active else 0.0
         annual_w = (
-            _clamp(year, basis.surrender, policy.channel) * (1 + mad_w)
+            _clamp(year, basis.surrender, policy.channel)
+            * (1 + mad_w)
+            * (p["lapses_after_payment_term"] == 1 or pm <= policy.payment_term * 12)
             if 0 < pm < term_months
             else 0.0
         )
@@ -221,6 +223,8 @@ def project(
         account = begin + deposit + credit - charge
         # Lives and exits.
         w = (1.0 if depleted else 1 - (1 - min(annual_w, 1.0)) ** (1 / 12)) if active else 0.0
+        if t == 1 and pm > 0:  # a share of those who would have stayed leaves at once
+            w += (1 - w) * p.get("mass_lapse", 0.0)
         deaths = lives * q
         lapses = (lives - deaths) * w if q + w > 0 else 0.0
         maturities = (lives - deaths - lapses) * float(pm == term_months)
