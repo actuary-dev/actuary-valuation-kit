@@ -133,7 +133,9 @@ from avk.runs.operator.governance import GovernedReplay as GovernedReplay
 from avk.runs.operator.governance import JobGovernance as JobGovernance
 from avk.runs.operator.report import JobProgress as JobProgress
 from avk.runs.pairing import PairCheck as PairCheck
+from avk.runs.pairing import currency_of as currency_of
 from avk.runs.pairing import pair_checks as pair_checks
+from avk.runs.pairing import pair_currency as pair_currency
 from avk.runs.pairing import pair_digest as pair_digest
 from avk.runs.par_calibration import par_calibrate as par_calibrate
 from avk.runs.par_sensitivities import par_sensitivities as par_sensitivities
@@ -141,6 +143,7 @@ from avk.runs.readiness import run_kernels as run_kernels
 from avk.runs.registry import run as run_config
 from avk.runs.result_names import column_label as column_label
 from avk.runs.result_names import column_name as column_name
+from avk.runs.result_names import in_currency as in_currency
 from avk.runs.result_names import product_label as product_label
 from avk.runs.result_names import run_type_label as run_type_label
 from avk.runs.result_names import with_column_names as with_column_names

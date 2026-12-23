@@ -17,6 +17,7 @@ from avk.api import (
     assumption_set,
     column_label,
     compare_jobs,
+    in_currency,
     job_governance,
     output_dictionary,
     revoke_approval,
@@ -204,7 +205,8 @@ def _trace(args: argparse.Namespace) -> int:
         f"{trace.product} {column_label(trace.measure)}, {trace.measure}, at step {trace.step} "
         f"({trace.side.scenario}, job {trace.side.job_id}): {_format(trace.value)}"
     )
-    print(f"  kind {info.get('Kind')}, units {info.get('Units')}, sign {info.get('Sign')}")
+    units = in_currency(str(info.get("Units")), trace.currency)
+    print(f"  kind {info.get('Kind')}, units {units}, sign {info.get('Sign')}")
     print(f"  aggregation: {info.get('Aggregation')}")
     print(f"  formula {info.get('Owner')}.{info.get('Source')}@{info.get('Basis')}:")
     print(f"    {trace.expression}")

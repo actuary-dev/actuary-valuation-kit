@@ -37,7 +37,7 @@ from avk.runs.operator.changes import (
 )
 from avk.runs.operator.dictionary import as_mapping, formula, output_dictionary
 from avk.runs.operator.kinds import ATTRIBUTE, BOOK_RATIO, PER_POLICY, summable
-from avk.runs.pairing import currency_of
+from avk.runs.pairing import currency_of, pair_currency
 from avk.runtime.errors import AvkError
 
 Visibility = Literal["aggregate", "policy"]
@@ -114,6 +114,8 @@ class Comparison:
     warnings: tuple[str, ...] = ()
     stale: bool = False
     change_metric: str = CHANGE_OVER_ABSOLUTE_BASE  # what every `Relative_Change` divides by
+    # Product to the recorded currency of its amounts; both are named when the sides differ.
+    currencies: Mapping[str, str | None] = field(default_factory=dict)
 
     def row(self, product: str, measure: str, path: str | None = None) -> dict[str, Any]:
         found = self.rows.filter(
@@ -519,17 +521,18 @@ def compare_jobs(
         measures=measures,
         change_metric=change_metric,
     )
-    rows, mixed = _same_money(
-        rows,
-        {code: _currency(base, base_name, code) for code in codes},
-        {code: _currency(shock, shock_name, code) for code in codes},
-    )
+    before = {code: _currency(base, base_name, code) for code in codes}
+    after = {code: _currency(shock, shock_name, code) for code in codes}
+    rows, mixed = _same_money(rows, before, after)
+    currencies = {
+        code: pair_currency(before[code], after[code], ("base", "shock")) for code in codes
+    }
     warnings = list(dict.fromkeys((*base.warnings, *shock.warnings, *found, *mixed)))
     left, right = base.side(base_name), shock.side(shock_name)
     if shock is not base:
         warnings += _differences(left, right)
     stale = base.stale or shock.stale
-    return Comparison(left, right, step, rows, tuple(warnings), stale, change_metric)
+    return Comparison(left, right, step, rows, tuple(warnings), stale, change_metric, currencies)
 
 
 # Trace and drilldown ----------------------------------------------------------------------
@@ -554,6 +557,8 @@ class Trace:
     policy_count: int | None
     reproduced: float | None  # the sum of policy values, for an additive measure
     notes: tuple[str, ...] = field(default=())
+    currency: str | None = None  # of the product's amounts in this scenario, as recorded
+    policies_missing: int | None = None  # policies without a value; they count as 0 in the sum
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -568,7 +573,9 @@ class Trace:
             "dependencies": list(self.dependencies),
             "tables": dict(self.tables),
             "visibility": self.visibility,
+            "currency": self.currency,
             "policy_count": self.policy_count,
+            "policies_missing": self.policies_missing,
             "reproduced": self.reproduced,
             "notes": list(self.notes),
         }
@@ -657,7 +664,7 @@ def trace(
         if found_formula is not None and name in found_formula.tables
     }
     policies = None
-    count = reproduced = None
+    count = missing = reproduced = None
     kind = info.get("Kind")
     additive = kind is None or summable(str(kind))
     exported = _exported_dependencies(product, found_formula.dependencies if found_formula else ())
@@ -670,7 +677,7 @@ def trace(
             "run again with per-policy cash flows on (Output_seriatim_cf_flag 1)."
         )
     else:
-        count = detail.height
+        count, missing = detail.height, detail[measure].null_count()
         if additive and policy is None:
             reproduced = math.fsum(float(v) for v in detail[measure].fill_null(0.0))
         if not additive and kind == ATTRIBUTE:
@@ -705,4 +712,6 @@ def trace(
         policy_count=count,
         reproduced=reproduced,
         notes=(*found.warnings, *notes),
+        currency=_currency(found, scenario, product),
+        policies_missing=missing,
     )

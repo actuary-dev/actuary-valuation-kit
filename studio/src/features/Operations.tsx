@@ -1,16 +1,17 @@
 import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Ban, CheckCircle2, Download, FlaskConical, GitCompare, ListChecks, Loader2, Play, RotateCw, ShieldCheck, ShieldX, Sigma, Stamp } from "lucide-react";
+import { ArrowRight, Ban, CheckCircle2, CircleAlert, Download, FlaskConical, GitCompare, ListChecks, Loader2, Play, RotateCw, ShieldCheck, ShieldX, Sigma, Stamp } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { post, qs, refused, request, useWorkspaces } from "@/api/client";
 import { submitScope, usable, useRunScope } from "@/api/scopes";
 import { confirmed } from "@/components/confirm";
 import { Button, Card, Chip, Empty, Field, Input, Notice, Num, NumberInput, PageHeader, radioKeys, Segmented, Select, Spinner, StatusChip, Toggle, Unread } from "@/components/ui";
 import { cn, columnFormat, download, fmtCell, fmtNumber, fmtPct, fmtTime } from "@/lib/format";
-import { BASIS_OPTIONS, caseLabel, columnLabel, productLabel, prose, readable, tableLabel, variableHint } from "@/lib/labels";
+import { BASIS_OPTIONS, caseLabel, columnLabel, inCurrency, productLabel, prose, readable, tableLabel, variableHint } from "@/lib/labels";
 import { active, statusOf, TONE_CLASS } from "@/lib/status";
 import { useConnection } from "@/store/connection";
 import { toSetup, useDraft, useSaved, useStudio } from "@/store/studio";
 import { ScopeFacts, ScopeState, useReview } from "./RunReview";
+import { residual } from "./Trace";
 
 // The operator's view of the job store and the approval register (src/avk/ui/studio/operations.py).
 
@@ -58,7 +59,9 @@ interface Trace {
     description: string | null;
     dependencies: string[];
     tables: Record<string, string>;
+    currency: string | null;
     policy_count: number | null;
+    policies_missing: number | null;
     reproduced: number | null;
     notes: string[];
   };
@@ -380,7 +383,7 @@ function useOperatorJob(id: string | null, places: Places) {
 
 /** The first measure, base to shock, with the change in money and per cent. */
 function Delta({ head }: { head: NonNullable<Comparison["headline"]> }) {
-  const pct = head.base ? ((head.change ?? 0) / Math.abs(head.base)) * 100 : null;
+  const pct = head.base && head.change !== null ? (head.change / Math.abs(head.base)) * 100 : null;
   const money = (value: number | null) => fmtCell(value, (v) => fmtNumber(v, 2));
   return (
     <div className="rounded-xl border border-border bg-surface p-5 shadow-[var(--shadow-1)]">
@@ -570,19 +573,25 @@ function TracedAmount({ trace }: { trace: Trace["trace"] }) {
   const tables = Object.entries(trace.tables).sort(([a], [b]) => a.localeCompare(b));
   // `net_reserve_pp@reserving` is the net reserve per policy on the reserving basis.
   const inputs = [...new Map(trace.dependencies.map((name) => [name, columnLabel(name.replace("@", "_"))])).entries()];
+  const missing = trace.policies_missing ?? 0;
+  const left = trace.reproduced === null || trace.value === null ? null : residual(trace.value - trace.reproduced, trace.value);
   return (
     <Card title={<span title={variableHint(trace.measure)}>{columnLabel(trace.measure)}</span>} subtitle={`${productLabel(trace.product)}, ${caseLabel(trace.side.scenario)}, step ${trace.step}`} icon={<Sigma size={16} />}>
       <div className="flex flex-col gap-4">
         <div>
           <div className="type-figure text-[26px] leading-8">{trace.value === null ? "Blank" : fmtNumber(trace.value)}</div>
           <div className="type-small mt-1 text-text-2">
-            {[facts.Units && `In ${facts.Units}`, facts.Kind, facts.Sign && `sign: ${facts.Sign}`].filter(Boolean).join(" · ")}
+            {[facts.Units && `In ${inCurrency(facts.Units, trace.currency)}`, facts.Kind, facts.Sign && `sign: ${facts.Sign}`].filter(Boolean).join(" · ")}
           </div>
         </div>
         {trace.reproduced !== null && (
           <div className="flex items-center gap-2">
-            <CheckCircle2 size={15} className="text-accent" />
-            <span>The {fmtNumber(trace.policy_count ?? 0, 0)} policy values add up to <b>{fmtNumber(trace.reproduced)}</b></span>
+            {left === 0 ? <CheckCircle2 size={15} className="shrink-0 text-accent" aria-hidden="true" /> : <CircleAlert size={15} className="shrink-0 text-warn" aria-hidden="true" />}
+            <span>
+              The {fmtNumber((trace.policy_count ?? 0) - missing, 0)} policy values add up to <b>{fmtNumber(trace.reproduced)}</b>.
+              {left === null ? " The amount is blank, so they cannot be checked against it." : left !== 0 && <> Unresolved: <b>{fmtNumber(left)}</b>.</>}
+              {missing > 0 && ` ${fmtNumber(missing, 0)} ${missing === 1 ? "policy has" : "policies have"} no value and ${missing === 1 ? "is" : "are"} not in the sum.`}
+            </span>
           </div>
         )}
         {(trace.description || trace.expression) && (

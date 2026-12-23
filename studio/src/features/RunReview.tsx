@@ -42,8 +42,8 @@ export function timeText(scope: RunScope): string {
 export function currencyText(body: ScopeBody): string {
   if (body.currency) return body.currency;
   const parts = Object.entries(body.currencies).map(([code, currency]) => [currency, productLabel(code)]);
-  for (const [name, own] of Object.entries(body.case_inputs))
-    for (const [code, currency] of Object.entries(own.currencies))
+  for (const [name, own] of Object.entries(body.case_inputs ?? {}))
+    for (const [code, currency] of Object.entries(own.currencies ?? {}))
       if (currency !== body.currencies[code]) parts.push([currency, `${productLabel(code)} in ${name}`]);
   return parts.some(([currency]) => currency) ? parts.map(([currency, what]) => `${currency ?? "Not stated"} (${what})`).join(", ") : "";
 }

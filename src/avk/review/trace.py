@@ -222,7 +222,7 @@ def trace_run(
         measure=measure,
         step=step,
         amount=amount,
-        currency=run.record.get("currency"),
+        currency=run.currency(product, case),
         file=aggregate.source.name,
         dictionary={k.lower(): v for k, v in entry.items() if k != "Formula"},
         formula=None if found is None else _name(found.name, found.basis),

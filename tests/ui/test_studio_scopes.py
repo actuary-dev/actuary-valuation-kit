@@ -364,3 +364,28 @@ def test_a_copy_keeps_the_scope_and_holds_its_own_inputs(books: Path, tmp_path: 
     shutil.rmtree(source)
     assert settings["Scope_Digest"] == digest
     assert api.resolve_scope(tmp_path / "target" / "run.json").digest == digest
+
+
+def test_policy_changes_are_in_the_recorded_currency(client: TestClient) -> None:
+    home = Path(client.get("/api/health").json()["home"])
+    name = "TERM_Base_seriatim_output.csv"
+    for run, held in (("a", {"TERM": "INR"}), ("b", {"TERM": "INR"}), ("c", {})):
+        output = home / "runs" / run / "output"
+        output.mkdir(parents=True)
+        (output / name).write_text("Policy_Number,MCEV_PVFP_BE\n001,2\n")
+        scope = {"currency": None, "currencies": held}
+        record = {"settings": {}, "scope_digest": run * 64, "currency": None, "scope": scope}
+        (output / "run_record.json").write_text(json.dumps(record))
+        meta = RunMeta(run, run, "term", "valuation.json", "", "Valuation", ["TERM"], "")
+        (home / "runs" / run / "meta.json").write_text(
+            json.dumps(vars(meta) | {"status": "completed"})
+        )
+
+    def units(run: str, other: str) -> str:
+        ask = {"path": name, "column": "MCEV_PVFP_BE", "other": other}
+        reply = client.get(f"/api/runs/{run}/movers", params=ask)
+        assert reply.status_code == 200, reply.text
+        return str(reply.json()["measure"]["units"])
+
+    assert units("a", "b") == "INR"
+    assert units("a", "c") == "INR (A), $ (B)"

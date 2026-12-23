@@ -308,3 +308,20 @@ def test_only_a_completed_run_with_a_record_is_traced(written_run, tmp_path):
         trace_run(failed, product="TERM", measure=FLOW)
     with pytest.raises(InputError, match="no run record"):
         trace_run(tmp_path, product="TERM", measure=FLOW)
+
+
+def test_an_amount_is_in_the_currency_of_its_product_and_case(changed):
+    """A run whose books are in two currencies records no single one."""
+    folder = changed(lambda months: months)
+    path = folder / "run_record.json"
+    record = json.loads(path.read_text(encoding="utf-8"))
+    record["currency"] = None
+    record["scope"]["currency"] = None
+    record["scope"]["currencies"] = {"TERM": "INR", "PARTICIPATING": "GBP"}
+    record["scope"]["case_inputs"] = {
+        "more lapses": {"inputs": {}, "policies": {}, "currencies": {"TERM": "USD"}}
+    }
+    path.write_text(json.dumps(record), encoding="utf-8")
+    asked = {"product": "TERM", "measure": FLOW, "step": 1}
+    assert trace_run(folder, **asked).currency == "INR"
+    assert trace_run(folder, **asked, case="more lapses").currency == "USD"

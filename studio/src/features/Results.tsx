@@ -2,12 +2,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BarChart3, Check, Copy, Download, FileSpreadsheet, GitCompare, Pencil, RotateCw, Search, Square, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { request, useCatalog, useOutput, useRun, useRuns, useSeries } from "@/api/client";
-import { rerun } from "@/api/scopes";
+import { rerun, type ScopeBody } from "@/api/scopes";
 import type { OutputFile, RunDetail, RunMeta } from "@/api/types";
 import { confirmed } from "@/components/confirm";
 import { DataGrid, initialGrid, type GridState } from "@/components/DataGrid";
 import { Bars, LineChart } from "@/components/LineChart";
 import { Button, Card, Chip, Dialog, Empty, Field, Input, Notice, Num, PageHeader, Segmented, Select, Spinner, Stat, StatusChip, Unread } from "@/components/ui";
+import { currencyText } from "@/features/RunReview";
 import { TraceButton } from "@/features/Trace";
 import { cn, columnFormat, fmtBytes, fmtCell, fmtCompact, fmtNumber, fmtPct, fmtSeconds, fmtTime, runTypeLabel } from "@/lib/format";
 import { caseLabel, columnLabel, outputLabel, productLabel, prose, readable, summaryText, variableHint } from "@/lib/labels";
@@ -171,7 +172,7 @@ function RunView({ id }: { id: string }) {
             <StatusChip status={run.status} detail={busy && run.stage ? stageLabel(run.stage) : undefined} />
           </span>
         }
-        subtitle={[runTypeLabel(run.run_type), run.products.map(productLabel).join(", "), `valued ${run.valuation_date}`, run.currency, `from ${run.run_file}`, fmtTime(run.created), fmtSeconds(run.seconds)].filter(Boolean).join(" · ")}
+        subtitle={[runTypeLabel(run.run_type), run.products.map(productLabel).join(", "), `valued ${run.valuation_date}`, recordedCurrency(detail.data), `from ${run.run_file}`, fmtTime(run.created), fmtSeconds(run.seconds)].filter(Boolean).join(" · ")}
         actions={
           <>
             {busy && (
@@ -556,6 +557,12 @@ function Tables({ detail }: { detail: RunDetail }) {
   );
 }
 
+/** The run's currency, or each product's where they differ; empty when none is recorded. */
+function recordedCurrency({ run, record }: RunDetail): string {
+  const scope = record?.scope as ScopeBody | undefined;
+  return run.currency ?? (scope?.currencies ? currencyText(scope) : "");
+}
+
 function Provenance({ detail }: { detail: RunDetail }) {
   const record = (detail.record ?? {}) as Record<string, unknown>;
   const inputs = Object.values((record.inputs as Record<string, { path: string; sha256: string }>) ?? {});
@@ -576,7 +583,7 @@ function Provenance({ detail }: { detail: RunDetail }) {
             <dt className="text-text-2">Approved to run</dt>
             <dd>{run.approved.at ? `${run.approved.by || "No name given"}, ${fmtTime(run.approved.at)}` : "Started without a review"}</dd>
             <dt className="text-text-2">Currency</dt>
-            <dd>{run.currency ?? "Not stated: amounts read as $"}</dd>
+            <dd>{recordedCurrency(detail) || "Not stated: amounts read as $"}</dd>
             <dt className="text-text-2">Engine build</dt>
             <dd className="break-all">{build.build_id ?? "Not recorded"}</dd>
             {run.rerun_of && (

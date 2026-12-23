@@ -19,6 +19,7 @@ from dataclasses import asdict, dataclass
 from pathlib import PureWindowsPath
 from typing import Any
 
+from avk.outputs.labels import MONEY
 from avk.products.registry import ProductRegistry
 from avk.runtime.errors import ConfigError
 
@@ -215,6 +216,11 @@ def currency_of(record: Mapping[str, Any], product: str, case: str = "Base") -> 
         return _text(own[product])
     overall = record.get("currency", scope.get("currency"))
     return _text((scope.get("currencies") or {}).get(product) or overall)
+
+
+def pair_currency(a: str | None, b: str | None, names: tuple[str, str]) -> str | None:
+    """The currency of two amounts shown side by side, or each with the name of its side."""
+    return a if a == b else f"{a or MONEY} ({names[0]}), {b or MONEY} ({names[1]})"
 
 
 def _amounts(record: Mapping[str, Any], products: Sequence[str]) -> dict[str, str | None]:

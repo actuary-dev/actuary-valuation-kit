@@ -611,6 +611,9 @@ def create_app(
         except ValueError as error:
             raise HTTPException(422, str(error)) from error
 
+    def run_record(run_id: str) -> dict[str, Any]:
+        return read_json(store.run_dir(run_id) / "output" / "run_record.json", None) or {}
+
     @app.get("/api/runs/{run_id}/movers")
     def policy_movers(
         run_id: str,
@@ -634,6 +637,11 @@ def create_app(
             raise HTTPException(422, "Choose a policy output that both runs have.")
         product = products()[info["product"]]
         measure = seriatim_measure(info["product"], column)
+        held = [
+            api.currency_of(run_record(key), info["product"], info["case"] or "Base")
+            for key in (run_id, other)
+        ]
+        currency = api.pair_currency(held[0], held[1], ("A", "B"))
         try:
             additive = measure is not None and bool(measure["Summable"])
             return movers.compare(a, b, column, scenario, additive=additive) | {
@@ -642,9 +650,9 @@ def create_app(
                 "measure": None
                 if measure is None
                 else {
-                    key.lower(): measure[key]
-                    for key in ("Kind", "Units", "Sign", "Aggregation", "Evidence")
-                },
+                    key.lower(): measure[key] for key in ("Kind", "Sign", "Aggregation", "Evidence")
+                }
+                | {"units": api.in_currency(measure["Units"], currency)},
             }
         except ValueError as error:
             raise HTTPException(422, str(error)) from error
@@ -657,10 +665,7 @@ def create_app(
         metas = [store.meta(key) for key in (run_id, other)]
         if any(meta.status != "completed" for meta in metas):
             raise HTTPException(409, "Choose two completed runs.")
-        records = [
-            read_json(store.run_dir(key) / "output" / "run_record.json", None) or {}
-            for key in (run_id, other)
-        ]
+        records = [run_record(key) for key in (run_id, other)]
         products = sorted(set(metas[0].products) | set(metas[1].products))
         checks = [check.as_dict() for check in api.pair_checks(records[0], records[1], products)]
         return {

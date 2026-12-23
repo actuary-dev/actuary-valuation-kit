@@ -130,6 +130,20 @@ describe("a run", () => {
     await until(() => expect(page()).toContain("The worker did not stop"));
   });
 
+  it("in two currencies names each of them", async () => {
+    const products = ["TERM", "PARTICIPATING"];
+    const meta = run("a1", { digest: "ab".repeat(32), products } as Partial<RunMeta>);
+    routes["/api/runs"] = { runs: [meta] };
+    const scope = { currency: null, currencies: { TERM: "GBP", PARTICIPATING: "INR" }, case_inputs: {} };
+    routes["/api/runs/a1"] = { ...detail(meta), record: { scope } };
+    useStudio.setState({ workspace: "a", openRun: "a1" });
+    await show(<ResultsScreen />);
+    await until(() => expect(page()).toContain("GBP (Term), INR (Participating)"));
+    await press("Changes and provenance");
+    await until(() => expect(page()).toContain("CurrencyGBP (Term), INR (Participating)"));
+    expect(page()).not.toContain("amounts read as $");
+  });
+
   it("list is not called empty while it loads", async () => {
     routes["/api/runs"] = () => new Promise(() => undefined);
     await show(<ResultsScreen />);
@@ -282,6 +296,48 @@ describe("the operator", () => {
     await typeIn("Policy number", "7");
     expect(page()).not.toContain("Term, Base, step 1");
     expect(page()).toContain("have changed since the last trace");
+  });
+
+  const traced = async (change: object) => {
+    const facts = { Units: "$ per policy", Kind: "flow", Sign: null, Owner: "Cashflows", Aggregation: null };
+    routes["POST /api/operator/trace"] = {
+      trace: { side: { scenario: "Base" }, product: "TERM", measure: "CASHFLOWS_PREMIUM_BE", step: 1, value: 1000, dictionary: facts, expression: null, description: null, dependencies: [], tables: {}, currency: null, policy_count: 5, policies_missing: 0, reproduced: 1000, notes: [], ...change },
+      policies: null,
+    };
+    await show(<OperationsScreen />);
+    await until(() => expect(button("Trace")).toBeDefined());
+    await press("Trace");
+    await until(() => expect(page()).toContain("Policy number"));
+    await act(async () => [...host.querySelectorAll("button")].filter((b) => b.textContent === "Trace").at(-1)!.click());
+    await until(() => expect(page()).toContain("Term, Base, step 1"));
+  };
+  const ticked = () => host.querySelector(".lucide-circle-check, .lucide-check-circle-2, .lucide-circle-check-big") !== null;
+
+  it("reads a traced amount in the currency the job recorded", async () => {
+    await traced({ currency: "INR", reproduced: 1000 + 1e-9 });
+    expect(page()).toContain("In INR per policy");
+    expect(page()).toContain("The 5 policy values add up to 1,000");
+    expect(page()).not.toContain("Unresolved");
+    expect(ticked()).toBe(true);
+  });
+
+  it("sees what the policies leave over, and how many have no value", async () => {
+    await traced({ reproduced: 900, policies_missing: 2 });
+    expect(page()).toContain("In $ per policy");
+    expect(page()).toContain("Unresolved: 100");
+    expect(page()).toContain("2 policies have no value and are not in the sum");
+    expect(ticked()).toBe(false);
+  });
+
+  it("is given no percentage for a change that is missing", async () => {
+    routes["/api/operator/jobs/one"] = { job_id: "one", state: "succeeded", stage: null, tables: 1, done: true, text: "", fraction: 1, governance: [], scenarios: ["Base", "up"], products: ["TERM"] };
+    const compared = (change: number | null) => ({ lines: [], stale: false, headline: { measure: "CASHFLOWS_PREMIUM_BE", base: 100, shock: 250, change }, table: { columns: ["Measure"], rows: [] } });
+    routes["POST /api/operator/compare"] = compared(null);
+    await show(<OperationsScreen />);
+    await until(() => expect(button("Compare")).toBeDefined());
+    await press("Compare");
+    await until(() => expect(page()).toContain("Shock250.00"));
+    expect(page()).toMatch(/Changen\/a(?!–|\d)/);
   });
 
   it("cannot record the same approval twice by pressing again", async () => {
