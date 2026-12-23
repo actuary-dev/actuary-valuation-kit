@@ -491,10 +491,15 @@ def propose_table(study: ExperienceStudy, output: str | Path) -> Proposal:
         tuple(row[key] for key in study.group_by): row["Factor"]
         for row in study.by_group.iter_rows(named=True)
     }
+    # A Parquet table may hold its years as text or decimals, as the engine accepts them.
+    types = {key: pl.String if key == "field" else pl.Int64 for key in study.group_by}
+    groups = list(frame.select(pl.col(key).cast(kind) for key, kind in types.items()).iter_rows())
+    if lost := [group for group in factors if group and group not in groups]:
+        raise ConfigError(f"{study.source.name} has no cell of the group(s) {lost}")
     values: list[float | None] = []
     capped = []
-    for row in frame.iter_rows(named=True):  # table cells, never policies
-        factor = factors.get(tuple(row[key] for key in study.group_by), 1.0)
+    for index, row in enumerate(frame.iter_rows(named=True)):  # table cells, never policies
+        factor = factors.get(groups[index] if groups else (), 1.0)
         proposed = row["value"] * factor
         if proposed > 1:
             capped.append({key: row[key] for key in keys} | {"uncapped": proposed})

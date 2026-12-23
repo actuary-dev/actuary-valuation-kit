@@ -342,6 +342,25 @@ def test_a_parquet_table_and_study_work_alike(book, tmp_path):
     assert shadow_run(path, proposal, tmp_path / "study").exists()
 
 
+@pytest.mark.parametrize("kind", [pl.String, pl.Float64])
+def test_a_table_with_its_keys_as_text_or_decimals_gets_the_same_factors(book, tmp_path, kind):
+    """The factors were not found under a text key, and the proposal kept every rate."""
+    table = book / "basis" / "lapse_rates_term.csv"
+    frame = pl.read_csv(table).with_columns(pl.col("year", "channel").cast(kind))
+    frame.write_parquet(table.with_suffix(".parquet"))
+    settings = json.loads((book / "cases.json").read_text(encoding="utf-8"))
+    source = settings["Inputs"]["Replace"]["lapse_rates_term"]
+    source |= {"Source": "parquet", "Path": "basis/lapse_rates_term.parquet"}
+    (book / "cases.json").write_text(json.dumps(settings), encoding="utf-8")
+    study = _lapses(book, group_by=["year"])
+    new = pl.read_parquet(propose_table(study, tmp_path / "study").path)
+    factors = dict(study.by_group.select("year", "Factor").iter_rows())
+    assert min(factors.values()) < 1
+    years = frame["year"].cast(pl.Int64)
+    wanted = frame["value"] * years.replace_strict(factors, default=1.0)
+    assert new["value"].to_list() == pytest.approx(wanted.to_list())
+
+
 def test_the_command_proposes_and_names_the_next_steps(book, tmp_path, capsys):
     rows = [(*row, "P-000123") for row in ROWS]
     data = _data(book, rows, (*COLUMNS, "Policy_Number"))
