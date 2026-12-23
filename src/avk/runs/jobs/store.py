@@ -12,8 +12,9 @@ Layout under the store folder::
 
 Every decision that must happen once is the exclusive creation of a complete file: the
 content is written to a private temporary file and hard-linked into place, or renamed under
-a lock where the volume has no hard links. A claim, an abandonment mark and both outcomes are created that way, so of
-two racing parties exactly one wins and the other reads the winner's record.
+a lock where the volume has no hard links. A claim, an abandonment mark and both outcomes are
+created that way, so of two racing parties exactly one wins and the other reads the winner's
+record.
 """
 
 import json
