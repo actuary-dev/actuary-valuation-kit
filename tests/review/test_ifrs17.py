@@ -328,7 +328,7 @@ def test_the_report_lists_the_groups_only_when_they_are_few():
     assert found is not None
     text = report._ifrs17(found, False)
     assert "240 groups: 240 continuing, 0 new, 0 gone. They are too many to list here" in text
-    assert "All groups" in text
+    assert "Contractual service margin, all groups" in text
     assert len(text) < 20_000
 
 

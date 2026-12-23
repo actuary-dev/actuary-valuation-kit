@@ -49,6 +49,7 @@ th{font-size:12.5px;font-weight:600;color:var(--accent-text);background:var(--ac
 vertical-align:bottom}
 tbody tr:last-child td{border-bottom:0}
 tbody tr:hover td{background:#faf9f5}
+.total td{font-weight:600;background:#faf9f5}.total~tr:not(.total) td:first-child{padding-left:28px}
 .n{text-align:right;white-space:nowrap}
 .strong{font-weight:600}
 .mark{display:inline-block;padding:1px 9px;border-radius:99px;font-size:12.5px;font-weight:600;
@@ -114,10 +115,12 @@ def table(
     rows: Iterable[Sequence[Any]],
     numeric: Iterable[int] = (),
     marks: Iterable[int] = (),
+    totals: Iterable[int] = (),
 ) -> str:
     """Rows of plain text; the columns in `numeric` are aligned right, and those in `marks`
-    hold a state, shown as a coloured mark. The word always carries the meaning too."""
-    right, marked = set(numeric), set(marks)
+    hold a state, shown as a coloured mark. The word always carries the meaning too. The rows
+    in `totals` stand out, and the rows below each are set in as its parts."""
+    right, marked, whole = set(numeric), set(marks), set(totals)
 
     def content(tag: str, i: int, cell: Any) -> str:
         text = escape(str(cell))
@@ -131,7 +134,10 @@ def table(
             for i, cell in enumerate(row)
         )
 
-    body = "".join(f"<tr>{cells('td', row)}</tr>" for row in rows)
+    body = "".join(
+        f"<tr{' class=total' if i in whole else ''}>{cells('td', row)}</tr>"
+        for i, row in enumerate(rows)
+    )
     return (
         f"<div class=wide><table><thead><tr>{cells('th', headers)}</tr></thead>"
         f"<tbody>{body}</tbody></table></div>"
@@ -329,17 +335,19 @@ _SHOWN_GROUPS = 12
 
 def _rolled(lines: Mapping[tuple[str, str], Line], groups: Sequence[str]) -> str:
     """Opening, movements and closing: every balance in total, then the groups that have one."""
-    rows = []
+    rows: list[tuple[str, ...]] = []
+    totals = []
     for balance in BALANCES:
         for group in (ALL, *groups):
             found = [lines.get((group, f"{balance} {step}")) for step in STEPS]
             closing = found[-1]
             if closing is None or (group != ALL and not any(x and x.value for x in found)):
                 continue
+            if group == ALL:
+                totals.append(len(rows))
             rows.append(
                 (
-                    LABELS[balance],
-                    "All groups" if group == ALL else group,
+                    f"{LABELS[balance]}, all groups" if group == ALL else group,
                     *("" if x is None else number(x.value) for x in found),
                     number(closing.difference),
                     closing.result,
@@ -348,7 +356,8 @@ def _rolled(lines: Mapping[tuple[str, str], Line], groups: Sequence[str]) -> str
     if not rows:
         return ""
     steps = [step.replace("_", " ").capitalize() for step in STEPS]
-    return table(("Balance", "Group", *steps, "Residual", "Result"), rows, range(2, 10), (10,))
+    headers = ("Balance and group", *steps, "Residual", "Result")
+    return table(headers, rows, range(1, 9), (9,), totals)
 
 
 def _released(lines: Mapping[tuple[str, str], Line], groups: Sequence[str]) -> str:
