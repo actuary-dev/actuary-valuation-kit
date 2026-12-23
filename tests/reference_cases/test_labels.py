@@ -26,6 +26,8 @@ def test_other_spellings_and_labels_change_nothing(tmp_path, code):
     plain = pl.read_csv(book)
     assert set(plain["Gender"]) <= set(SPELLINGS)
     labels = [pl.col("Gender").replace(SPELLINGS)]
+    if "Smoker" in plain.columns:
+        labels.append(pl.col("Smoker").replace({"NS": "Non-Smoker", "S": "Smoker"}))
     for field in policy_contract(code).fields:
         if field.name in plain.columns or field.required:
             continue

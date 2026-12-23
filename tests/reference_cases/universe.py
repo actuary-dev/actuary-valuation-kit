@@ -18,11 +18,16 @@ from avk.products.capabilities import RUN_MODES
 from avk.products.registry import ProductRegistry
 from avk.runs.cases import Case, Shock
 
-PRODUCTS = ("NONPAR_SAVINGS", "DEFERRED_ANNUITY", "IMMEDIATE_ANNUITY", "UNIVERSAL_LIFE")
+PRODUCTS = (
+    "NONPAR_SAVINGS",
+    "DEFERRED_ANNUITY",
+    "IMMEDIATE_ANNUITY",
+    "UNIVERSAL_LIFE",
+    "CREDIT_LIFE",
+)
 # Products a user can import that have no entry in the list yet, and where their tests are.
 ELSEWHERE = {
     "TERM": "tests/regression and docs/term-validation-scope.md",
-    "CREDIT_LIFE": "tests/regression/test_credit_life_*.py",
     "ACCIDENTAL_DEATH_RIDER": "tests/regression",
     "CRITICAL_ILLNESS_RIDER": "tests/regression",
     "DISABILITY_RIDER": "tests/regression",

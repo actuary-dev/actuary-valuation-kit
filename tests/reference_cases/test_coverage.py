@@ -10,7 +10,7 @@ import pytest
 from .render import DOCUMENT, ROOT, document, entries
 from .universe import ELSEWHERE, PRODUCTS, Item, every_product, universe
 
-EVIDENCE = {"independent calculator", "same as a proven value", "open"}
+EVIDENCE = {"independent calculator", "same as a proven value", "refused", "open"}
 # Boundary states come from the product rules, not from a list in the code.
 BY_HAND = "state"
 
@@ -69,7 +69,12 @@ def test_every_product_is_accounted_for():
 
 
 def test_the_calculators_share_no_code_with_the_engine():
-    for name in ("savings/oracle", "savings/deferred_oracle", "immediate_annuity/oracle"):
+    for name in (
+        "savings/oracle",
+        "savings/deferred_oracle",
+        "immediate_annuity/oracle",
+        "credit_life/oracle",
+    ):
         assert "avk" not in imports(Path("tests") / f"{name}.py")
     assert "avk" not in imports(Path("tests/universal_life/oracle.py"))
 

@@ -3040,5 +3040,1250 @@
   "tests": [
    "tests/universal_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
   ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "Gender",
+  "value": "F",
+  "what": "Female.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "Gender",
+  "value": "Female",
+  "what": "Female, written in full.",
+  "evidence": "same as a proven value",
+  "tests": [
+   "tests/reference_cases/test_labels.py::test_other_spellings_and_labels_change_nothing"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "Gender",
+  "value": "M",
+  "what": "Male.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "Gender",
+  "value": "Male",
+  "what": "Male, written in full.",
+  "evidence": "same as a proven value",
+  "tests": [
+   "tests/reference_cases/test_labels.py::test_other_spellings_and_labels_change_nothing"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "Interest Accrue",
+  "value": "0",
+  "what": "No interest is added to the insured loan.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "Interest Accrue",
+  "value": "1",
+  "what": "Interest is added each month.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "Mode",
+  "value": "1",
+  "what": "One single premium.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "Mortality Table Loading Flag",
+  "value": "0",
+  "what": "The prescribed flat death rate.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "Mortality Table Loading Flag",
+  "value": "1",
+  "what": "The death table times the loading for sex and smoking.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "Policy Status",
+  "value": "1",
+  "what": "A label. It does not enter the projection.",
+  "evidence": "same as a proven value",
+  "tests": [
+   "tests/reference_cases/test_labels.py::test_other_spellings_and_labels_change_nothing"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "Product Code",
+  "value": "CREDIT_LIFE",
+  "what": "A label. It does not enter the projection.",
+  "evidence": "same as a proven value",
+  "tests": [
+   "tests/reference_cases/test_labels.py::test_other_spellings_and_labels_change_nothing"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "Reducing SA",
+  "value": "0",
+  "what": "Cover stays at the loan amount.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "Reducing SA",
+  "value": "1",
+  "what": "Cover follows the outstanding loan.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "Smoker",
+  "value": "NS",
+  "what": "Non-smoker.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "Smoker",
+  "value": "Non-Smoker",
+  "what": "Non-smoker, written in full.",
+  "evidence": "same as a proven value",
+  "tests": [
+   "tests/reference_cases/test_labels.py::test_other_spellings_and_labels_change_nothing"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "Smoker",
+  "value": "S",
+  "what": "Smoker.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "Smoker",
+  "value": "Smoker",
+  "what": "Smoker, written in full.",
+  "evidence": "same as a proven value",
+  "tests": [
+   "tests/reference_cases/test_labels.py::test_other_spellings_and_labels_change_nothing"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "case setting",
+  "value": "additive",
+  "what": "An amount added to the rate.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "case setting",
+  "value": "end",
+  "what": "Last projection month of a shock.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_shocks_limited_to_some_months_and_mass_lapse"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "case setting",
+  "value": "mass_lapse",
+  "what": "This share of the survivors leaves in the first month.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_shocks_limited_to_some_months_and_mass_lapse"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "case setting",
+  "value": "maximum_decrease",
+  "what": "The largest fall of a surrender rate.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "case setting",
+  "value": "multiplicative",
+  "what": "A factor on the rate.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "case setting",
+  "value": "overrides",
+  "what": "Another input table for one case.",
+  "evidence": "open",
+  "tests": [],
+  "note": "Not proven yet. Which tables do users replace?"
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "case setting",
+  "value": "start",
+  "what": "First projection month of a shock.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_shocks_limited_to_some_months_and_mass_lapse"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "case setting",
+  "value": "windows",
+  "what": "Several periods for one shock.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_shocks_limited_to_some_months_and_mass_lapse"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "parameter",
+  "value": "Capital Expense Inflation Addition",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "parameter",
+  "value": "Capital Expense Multiplier",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "parameter",
+  "value": "Catastrophe Risk Factor",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "parameter",
+  "value": "Cost of Capital Charge",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "parameter",
+  "value": "Diversification Floor Factor",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "parameter",
+  "value": "IFRS 17 RA Ratio",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "parameter",
+  "value": "IFRS 17 RI RA Ratio",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "parameter",
+  "value": "IFRS 17 stress expense",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "parameter",
+  "value": "IFRS 17 stress inflation",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "parameter",
+  "value": "IFRS17 Addition Renewal Expenses",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "parameter",
+  "value": "IFRS17 Multiplier Initial Commission",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "parameter",
+  "value": "IFRS17 Multiplier Renewal Expenses",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "parameter",
+  "value": "Inflation",
+  "what": "Yearly growth of expenses.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "parameter",
+  "value": "Int rate to calculate PV of WOP",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "parameter",
+  "value": "Mass Lapse Stress Factor",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "parameter",
+  "value": "Max term for which UPR to be held (months)",
+  "what": "Longest term for which the unearned premium is a floor under the reserve.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "parameter",
+  "value": "Minimum SA Multiplier",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "parameter",
+  "value": "Operational Risk Charge - Earned Premium",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "parameter",
+  "value": "Operational risk charge - Technical provisions",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "parameter",
+  "value": "Qx Mortality Proportion",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "parameter",
+  "value": "Reinsurance Retention Limit abs",
+  "what": "Cover kept before anything is ceded.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "parameter",
+  "value": "Reinsurance Retention Limit proportion",
+  "what": "Share of the cover above the limit that is ceded.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "parameter",
+  "value": "Reserving Method",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "parameter",
+  "value": "Setback in years",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "parameter",
+  "value": "Tax Rate",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "parameter",
+  "value": "Use Male Mortality for Female",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "parameter",
+  "value": "flat_mortality_be",
+  "what": "Prescribed yearly death rate, best estimate. No shock moves it.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "parameter",
+  "value": "flat_mortality_reserving",
+  "what": "Prescribed yearly death rate, reserving basis. No shock moves it.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "parameter",
+  "value": "ifrs_initial_expense_multiplier",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "parameter",
+  "value": "lapses_after_payment_term",
+  "what": "Switch: surrenders continue after the last premium. Both settings are proven.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases",
+   "tests/credit_life/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "parameter",
+  "value": "profit_transfer_rate",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "parameter",
+  "value": "prudent_margin_expense",
+  "what": "Margin on expenses, reserving basis only.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "parameter",
+  "value": "prudent_margin_lapse",
+  "what": "Margin on surrender rates, reserving basis only.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "parameter",
+  "value": "prudent_margin_morbidity",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "parameter",
+  "value": "prudent_margin_mortality",
+  "what": "No effect here: the loading table carries the margin.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "parameter",
+  "value": "renewal_premium_expense_after_payment_term",
+  "what": "No effect here: the renewal expense has no premium share.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases",
+   "tests/credit_life/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "parameter",
+  "value": "reserve_capital_factor",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "parameter",
+  "value": "reserve_reinsurance_credit_floor",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "parameter",
+  "value": "sum_at_risk_capital_factor",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "parameter",
+  "value": "sum_at_risk_reinsurance_credit_floor",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "parameter",
+  "value": "target_capital_ratio",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "policy column",
+  "value": "Age at Policy Start",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "policy column",
+  "value": "Currency",
+  "what": "A label. It does not enter the projection.",
+  "evidence": "same as a proven value",
+  "tests": [
+   "tests/reference_cases/test_labels.py::test_other_spellings_and_labels_change_nothing"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "policy column",
+  "value": "Distribution Channel",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "policy column",
+  "value": "EMI amount",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "policy column",
+  "value": "Gender",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "policy column",
+  "value": "Interest Accrue",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "policy column",
+  "value": "Interest Rate",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "policy column",
+  "value": "Loan Amount",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "policy column",
+  "value": "Mode",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "policy column",
+  "value": "Moratorium Period (months)",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "policy column",
+  "value": "Mortality Table Loading Flag",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "policy column",
+  "value": "Policy ID",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "policy column",
+  "value": "Policy Status",
+  "what": "A label. It does not enter the projection.",
+  "evidence": "same as a proven value",
+  "tests": [
+   "tests/reference_cases/test_labels.py::test_other_spellings_and_labels_change_nothing"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "policy column",
+  "value": "Policy Term (Years)",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "policy column",
+  "value": "Policy start date",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "policy column",
+  "value": "Premium",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "policy column",
+  "value": "Product Code",
+  "what": "A label. It does not enter the projection.",
+  "evidence": "same as a proven value",
+  "tests": [
+   "tests/reference_cases/test_labels.py::test_other_spellings_and_labels_change_nothing"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "policy column",
+  "value": "Reducing SA",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "policy column",
+  "value": "Smoker",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "run mode",
+  "value": "Cases, be",
+  "what": "The figures are reported on this basis.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "run mode",
+  "value": "Cases, reserving",
+  "what": "The figures are reported on this basis.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "run mode",
+  "value": "IFRS17 roll-forward, be",
+  "what": "The figures of this run type.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which method should an independent case follow for these figures?"
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "run mode",
+  "value": "IFRS17 roll-forward, reserving",
+  "what": "The figures of this run type.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which method should an independent case follow for these figures?"
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "run mode",
+  "value": "IFRS17, be",
+  "what": "The figures of this run type.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which method should an independent case follow for these figures?"
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "run mode",
+  "value": "IFRS17, reserving",
+  "what": "The figures of this run type.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which method should an independent case follow for these figures?"
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "run mode",
+  "value": "StressCapital, be",
+  "what": "The figures of this run type.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which method should an independent case follow for these figures?"
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "run mode",
+  "value": "StressCapital, reserving",
+  "what": "The figures of this run type.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which method should an independent case follow for these figures?"
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "run mode",
+  "value": "Valuation, be",
+  "what": "The figures are reported on this basis.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "run mode",
+  "value": "Valuation, reserving",
+  "what": "The figures are reported on this basis.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "shock",
+  "value": "expense, be",
+  "what": "Up and down by a fifth, and an added fixed amount.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "shock",
+  "value": "expense, reserving",
+  "what": "Up and down by a fifth, and an added fixed amount.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "shock",
+  "value": "inflation, be",
+  "what": "Up and down by a fifth.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "shock",
+  "value": "inflation, reserving",
+  "what": "Up and down by a fifth.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "shock",
+  "value": "interest, be",
+  "what": "Up and down by a fifth, and an added amount.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "shock",
+  "value": "interest, reserving",
+  "what": "Up and down by a fifth, and an added amount.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "shock",
+  "value": "lapse, be",
+  "what": "Up and down by a fifth.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "shock",
+  "value": "lapse, reserving",
+  "what": "Up and down by a fifth.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "shock",
+  "value": "morbidity, be",
+  "what": "This product has no illness rate.",
+  "evidence": "refused",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_a_morbidity_shock_is_refused"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "shock",
+  "value": "morbidity, reserving",
+  "what": "This product has no illness rate.",
+  "evidence": "refused",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_a_morbidity_shock_is_refused"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "shock",
+  "value": "mortality, be",
+  "what": "Up and down by a fifth, an added amount, and a rate held at 1.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "shock",
+  "value": "mortality, reserving",
+  "what": "Up and down by a fifth, an added amount, and a rate held at 1.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "state",
+  "value": "entry age 0",
+  "what": "A life insured from birth.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "state",
+  "value": "entry age 100",
+  "what": "The oldest life in the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "state",
+  "value": "flat death rate under a mortality shock",
+  "what": "The prescribed rate and the deaths stay the same, and the ceded premium moves.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_a_mortality_shock_leaves_the_prescribed_flat_rate"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "state",
+  "value": "initial expense between two bands",
+  "what": "The rate is read on a straight line between bands.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_initial_expense_between_two_bands_of_the_table"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "state",
+  "value": "last month of cover",
+  "what": "One month left.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "state",
+  "value": "last month of the payment holiday",
+  "what": "Repayment starts in the next month.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "state",
+  "value": "level cover",
+  "what": "The whole loan stays insured.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "state",
+  "value": "loan below the retention limit",
+  "what": "Nothing is ceded.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "state",
+  "value": "loan far above the retention limit",
+  "what": "Most of the cover is ceded.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "state",
+  "value": "loan interest rate of zero",
+  "what": "Each instalment repays the loan only.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "state",
+  "value": "loan repaid before the cover ends",
+  "what": "The cover falls to nothing and stays there.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "state",
+  "value": "payment holiday for the whole term",
+  "what": "Nothing is repaid before the cover ends.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "state",
+  "value": "payment holiday over",
+  "what": "Repayment started before the valuation date.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "state",
+  "value": "payment holiday running, interest added",
+  "what": "The insured loan grows until repayment starts.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "state",
+  "value": "payment holiday running, no interest",
+  "what": "The insured loan stays level until repayment starts.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "state",
+  "value": "premium in the valuation month",
+  "what": "The policy starts in the valuation month, so the premium falls at step 0.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "state",
+  "value": "shock in months 13 to 24 only",
+  "what": "Deaths, surrenders, expenses, inflation and interest change in those months. Prices reached stay.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_shocks_limited_to_some_months_and_mass_lapse"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "state",
+  "value": "start in the month after the valuation date",
+  "what": "The premium falls in the first projection month.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "state",
+  "value": "start several months after the valuation date",
+  "what": "No cash flow before the loan starts, although the policy can lapse.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "state",
+  "value": "term of five and a half years",
+  "what": "A part year counts in whole months.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CREDIT_LIFE",
+  "dimension": "state",
+  "value": "term of one year, reducing and level",
+  "what": "The unearned premium is a floor under the reserve.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
  }
 ]
