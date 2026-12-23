@@ -1,0 +1,18 @@
+[build-system]
+requires = ["uv_build>=0.12,<0.13"]
+build-backend = "uv_build"
+
+[project]
+name = "avk-ext-whole-life"
+version = "0.1.0"
+description = "Whole life with guaranteed additions"
+requires-python = ">=3.13"
+dependencies = []
+
+[project.entry-points."avk.products"]
+whole_life = "avk_ext_whole_life.factory:WholeLifeFactory"
+
+[tool.avk]
+name = "Whole life with guaranteed additions"
+code = "WHOLE_LIFE"
+base = "NONPAR_SAVINGS"

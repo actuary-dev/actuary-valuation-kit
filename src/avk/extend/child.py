@@ -174,7 +174,7 @@ def _engine(job: dict[str, Any]) -> Work:
                 if job["base_output"]:
                     stage = f"What changed from {package.base}"
                     usual_rows = pl.read_csv(job["base_output"], infer_schema_length=None)
-                    checks.append(_changes(mine, usual_rows, stage, found))
+                    checks.append(_changes(mine, usual_rows, job["second"], stage, found))
         except AvkError as error:
             checks.append(check(stage, FAILED, " ".join(str(error).split())[:1500]))
         except Exception as error:
@@ -259,8 +259,9 @@ def _second(mine: Any, rows: Any, added: Iterable[str], name: str) -> Check:
     return check(name, PASSED, f"{counted:,} figures of {columns} results agree, step by step.")
 
 
-def _changes(mine: Any, usual: Any, name: str, found: dict[str, Any]) -> Check:
-    """The base product on the same policies: which results moved. A report, not a test."""
+def _changes(mine: Any, usual: Any, rows: Any, name: str, found: dict[str, Any]) -> Check:
+    """The base product on the same policies: which results moved. One of them at least needs
+    a figure from the second calculation; the report lists the others."""
     import numpy as np
 
     keys = {"Policy_Number", "Policy_Month", "Calendar_Month", "Projection_Step"}
@@ -277,6 +278,10 @@ def _changes(mine: Any, usual: Any, name: str, found: dict[str, Any]) -> Check:
     found["changed"] = [{"column": column, "sum_of_changes": move} for column, move in changed]
     names = ", ".join(column for column, _ in changed[:12])
     told = f"{same} results are the same to the last digit; {len(changed)} moved"
+    second = {row[1] for row in rows} if isinstance(rows, list) else set()
+    if changed and second.isdisjoint(column for column, _ in changed):
+        told += ". checks/independent.py works out none of them. Add one, a reserve if it moved"
+        return check(name, FAILED, f"{told}: {names}.")
     return check(name, PASSED, f"{told}: {names}{', ...' if len(changed) > 12 else ''}." if changed
                  else f"{told}.")  # fmt: skip
 
