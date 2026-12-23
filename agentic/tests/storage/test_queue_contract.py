@@ -14,6 +14,7 @@ from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Literal
 
 import pytest
 
@@ -235,6 +236,45 @@ def test_a_changed_revocation_does_not_restore_the_approval(tmp_path: Path) -> N
                 f"UPDATE decisions SET {change} WHERE decision_id = ?", (withdrawn.decision_id,)
             )
         assert not book.check(receipt.decision_id, "release", SPEC, "reviewer", NOW)[0], change
+        view = book.view(receipt.decision_id)
+        assert view is not None and view.receipt == receipt and view.problem, change
+
+
+def test_withdrawn_decisions_are_named_for_the_runs_they_cover(tmp_path: Path) -> None:
+    settings = Settings.from_env(home=tmp_path)
+    book = DecisionBook(JobQueue(settings.jobs_db), settings)
+    run_id = "run_0123456789abcdef"
+
+    def issue(permission: Literal["compute", "release"]) -> str:
+        compute = permission == "compute"
+        receipt = book.issue(
+            permission=permission,
+            decision="approve" if compute else "release",
+            decided_by="reviewer",
+            role="reviewer",
+            requester="alice",
+            decided_at=NOW,
+            scope=DecisionScope(
+                submit_tool="submit_run", request_sha256=OTHER, spec_sha256=SPEC, run_ids=(run_id,)
+            )
+            if compute
+            else DecisionScope(thread_id="thread", render_sha256=OTHER, run_ids=(run_id,)),
+        )
+        book.record(receipt)
+        return receipt.decision_id
+
+    compute, release = issue("compute"), issue("release")
+    assert book.withdrawn(run_id) == ()
+    # Withdrawing the release of one answer says nothing about the run it cites.
+    assert book.revoke(release, "reviewer", None) and book.withdrawn(run_id) == ()
+    withdrawn = book.revoke(compute, "reviewer", None)
+    assert withdrawn is not None and book.withdrawn(run_id) == (compute,)
+    with sqlite3.connect(settings.jobs_db) as db:
+        db.execute(
+            "UPDATE decisions SET receipt_json = '{}' WHERE decision_id = ?",
+            (withdrawn.decision_id,),
+        )
+    assert book.withdrawn(run_id) == (withdrawn.decision_id,)
 
 
 def test_a_decision_used_by_one_job_does_not_release_another(tmp_path: Path) -> None:

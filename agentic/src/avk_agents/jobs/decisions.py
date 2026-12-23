@@ -16,6 +16,7 @@ from avk_agents.schemas.decisions import (
     DecisionBody,
     DecisionReceipt,
     DecisionScope,
+    DecisionView,
     Permission,
     scrub_decision_note,
 )
@@ -202,6 +203,53 @@ class DecisionBook:
             if (receipt := self._read(row)) is not None and run_id in receipt.scope.run_ids
         )
 
+    def withdrawn(self, run_id: str) -> tuple[str, ...]:
+        """The decisions about the run itself that were revoked or no longer verify."""
+        with self.queue._connect() as connection:
+            rows = connection.execute(
+                "SELECT d.* FROM decisions d JOIN decision_runs r ON d.decision_id = r.decision_id"
+                " WHERE r.run_id = ?",
+                [run_id],
+            ).fetchall()
+        found = set()
+        for row in rows:
+            receipt = self._read(row)
+            if receipt is None:
+                found.add(str(row["decision_id"]))
+            elif receipt.permission != "release" and (target := _target(receipt)) is not None:
+                found.add(target)
+        return tuple(sorted(found))
+
+    def _withdrawal(
+        self, receipt: DecisionReceipt
+    ) -> tuple[tuple[DecisionReceipt, ...], str | None]:
+        """The revocations of a decision, and why it no longer holds."""
+        with self.queue._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM decisions WHERE revokes = ? OR subject_sha256 = ?",
+                [receipt.decision_id, receipt.subject_sha256],
+            ).fetchall()
+        related = [self._read(row) for row in rows]
+        revoked = tuple(
+            found
+            for found in related
+            if found is not None and _target(found) == receipt.decision_id
+        )
+        if revoked:
+            return revoked, "decision was revoked"
+        # A changed row may have been the revocation, so it cannot be passed over.
+        if any(found is None for found in related):
+            return (), "a decision about this subject was changed"
+        return (), None
+
+    def view(self, decision_id: str) -> DecisionView | None:
+        """A verified decision with its revocations, for the people who may read it."""
+        receipt = self.get(decision_id)
+        if receipt is None:
+            return None
+        revocations, problem = self._withdrawal(receipt)
+        return DecisionView(receipt=receipt, revocations=revocations, problem=problem)
+
     def revoke(
         self, decision_id: str, by: str, note: str | None, *, role: Role = "reviewer"
     ) -> DecisionReceipt | None:
@@ -325,15 +373,5 @@ class DecisionBook:
             return False, "decision had not been made at the time of use"
         if receipt.expires_at is not None and at >= receipt.expires_at:
             return False, "decision expired"
-        with self.queue._connect() as connection:
-            rows = connection.execute(
-                "SELECT * FROM decisions WHERE revokes = ? OR subject_sha256 = ?",
-                [decision_id, subject_sha256],
-            ).fetchall()
-        # A changed row may have been the revocation, so it cannot be passed over.
-        related = [self._read(row) for row in rows]
-        if any(found is None for found in related):
-            return False, "a decision about this subject was changed"
-        if any(found is not None and _target(found) == decision_id for found in related):
-            return False, "decision was revoked"
-        return True, "decision verified"
+        _, problem = self._withdrawal(receipt)
+        return problem is None, problem or "decision verified"

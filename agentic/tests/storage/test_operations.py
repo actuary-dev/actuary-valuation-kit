@@ -7,9 +7,11 @@ never shown, and the default install never imports psycopg. The rest need Postgr
 from __future__ import annotations
 
 import json
+import sqlite3
 import subprocess
 import sys
 from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -17,8 +19,10 @@ import pytest
 from avk_agents.config import Settings
 from avk_agents.governance.ledger import _TABLES
 from avk_agents.governance.ledger_store import DuckDBLedger, open_ledger
+from avk_agents.jobs.decisions import DecisionBook
 from avk_agents.jobs.queue import JobQueue, open_queue
 from avk_agents.jobs.worker import child_environment
+from avk_agents.schemas.decisions import DecisionScope
 from avk_agents.service import cli
 from avk_agents.storage.postgres import describe, loop_factory, uvicorn_loop
 
@@ -119,7 +123,35 @@ def workspace(home: Path) -> Settings:
     queue.set_state(done.job_id, "completed")
     submit(queue, OTHER)  # still queued: reported as active
     queue.record_request("r" * 64, "submit_run", SPEC, "alice")
+    book = DecisionBook(queue, settings)
+    decided = datetime.now(UTC)
+    receipt = book.issue(
+        permission="compute",
+        decision="approve",
+        decided_by="ruth",
+        role="reviewer",
+        requester="alice",
+        decided_at=decided,
+        scope=DecisionScope(
+            submit_tool="submit_run",
+            request_sha256="e" * 64,
+            spec_sha256=SPEC,
+            run_ids=("run_0123456789abcdef",),
+        ),
+    )
+    book.record(receipt)
+    book.use(done.job_id, receipt.decision_id, decided)
     return settings
+
+
+def test_a_workspace_older_than_the_decision_tables_is_read(tmp_path: Path) -> None:
+    from avk_agents.storage.copy import _rows
+
+    source = workspace(tmp_path / "home")
+    with sqlite3.connect(source.jobs_db) as db:
+        assert len(_rows(db, "decisions")[1]) == 1 and len(_rows(db, "jobs")[1]) == 2
+        db.execute("DROP TABLE decisions")
+        assert _rows(db, "decisions") == ([], [])
 
 
 @POSTGRES
@@ -142,6 +174,9 @@ def test_copy_moves_a_workspace_and_verifies_it(database: Database, tmp_path: Pa
         "job_runs": 4,
         "requests": 1,
         "approval_records": 0,
+        "decisions": 1,
+        "decision_runs": 1,
+        "decision_uses": 1,
     }
     assert report.active_jobs == (submit_id(OTHER),)
     assert report.database.endswith("(password set)")

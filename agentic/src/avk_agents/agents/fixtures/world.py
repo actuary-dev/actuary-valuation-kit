@@ -31,7 +31,7 @@ from avk_agents.analytics.evidence import derive
 from avk_agents.analytics.sensitivity import EFFECTIVE_DURATION_UNIT
 from avk_agents.analytics.tolerance import scale_of, within
 from avk_agents.schemas.data import Waterfall
-from avk_agents.schemas.decisions import Standing
+from avk_agents.schemas.decisions import RunStanding
 from avk_agents.schemas.docs import (
     FormulaDependency,
     FormulaLineage,
@@ -596,7 +596,7 @@ class DemoWorld:
             return ToolError(code="not_found", message="unknown run", tool=f"{ENGINE}/get_run")
         return found.ref
 
-    def get_run_standing(self, run_ids: list[str]) -> dict[str, Standing]:
+    def get_run_standing(self, run_ids: list[str]) -> dict[str, RunStanding]:
         official = {
             template.source_run_id
             for product in {p for run in self.runs.values() for p in run.ref.products}
@@ -604,7 +604,13 @@ class DemoWorld:
         }
         research = {run.run_id for job in self.jobs.values() for run in job.runs}
         return {
-            key: "official" if key in official else "research" if key in research else "unrecorded"
+            key: RunStanding(
+                standing="official"
+                if key in official
+                else "research"
+                if key in research
+                else "unrecorded"
+            )
             for key in run_ids
             if key in self.runs
         }

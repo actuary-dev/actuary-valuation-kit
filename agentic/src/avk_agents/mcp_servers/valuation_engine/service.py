@@ -66,7 +66,12 @@ from avk_agents.jobs.limits import (
     job_violations,
 )
 from avk_agents.jobs.queue import TERMINAL, JobQueue, JobRow, NewRun, StoredApproval, open_queue
-from avk_agents.schemas.decisions import DecisionReceipt, DecisionScope, Standing
+from avk_agents.schemas.decisions import (
+    DecisionReceipt,
+    DecisionScope,
+    DecisionView,
+    RunStanding,
+)
 from avk_agents.schemas.engine import (
     AocMeasureResult,
     AocRequest,
@@ -802,21 +807,21 @@ class ValuationEngineService:
             and self.templates.get(spec.template_id).counterfactual_of is None
         )
 
-    def get_decision(self, decision_id: str) -> DecisionReceipt | ToolError:
-        """Return a verified engine decision visible under the job's entitlements."""
-        receipt = self.decisions.get(decision_id)
-        if receipt is not None and receipt.permission != "release":
-            job = self.queue.latest_for_spec(receipt.subject_sha256)
+    def get_decision(self, decision_id: str) -> DecisionView | ToolError:
+        """Return a verified engine decision visible under the job's entitlements, with its
+        revocations."""
+        view = self.decisions.view(decision_id)
+        if view is not None and view.receipt.permission != "release":
+            job = self.queue.latest_for_spec(view.receipt.subject_sha256)
             if job is not None and self._visible(job):
-                return receipt
+                return view
         return self._error("get_decision", "not_found", "unknown decision")
 
     def revoke_decision(
         self, decision_id: str, note: str | None = None
     ) -> DecisionReceipt | ToolError:
         """A reviewer may append a revocation of a visible engine decision."""
-        receipt = self.get_decision(decision_id)
-        if isinstance(receipt, ToolError):
+        if isinstance(self.get_decision(decision_id), ToolError):
             return self._error("revoke_decision", "not_found", "unknown decision")
         if self.principal.role not in ("reviewer", "admin"):
             return self._error("revoke_decision", "not_entitled", "revocation needs a reviewer")
@@ -935,9 +940,10 @@ class ValuationEngineService:
             return self._error("get_run", "not_entitled", f"not entitled to {run_id}")
         return ref
 
-    def get_run_standing(self, run_ids: list[str]) -> dict[str, Standing]:
-        """Return standing for the stored runs within the caller's entitlements."""
-        result: dict[str, Standing] = {}
+    def get_run_standing(self, run_ids: list[str]) -> dict[str, RunStanding]:
+        """Return the standing of the stored runs within the caller's entitlements, with the
+        decisions about each run that were withdrawn."""
+        result: dict[str, RunStanding] = {}
         if self.enforce_run_entitlements and self.principal.legal_entities is not None:
             return result
         for run_id in dict.fromkeys(run_ids):
@@ -948,7 +954,10 @@ class ValuationEngineService:
             except RunStoreError:
                 continue
             if all(self.principal.may_see(p) for p in ref.products):
-                result[run_id] = run_standing(self.store, self.decisions, run_id)
+                result[run_id] = RunStanding(
+                    standing=run_standing(self.store, self.decisions, run_id),
+                    withdrawn=self.decisions.withdrawn(run_id),
+                )
         return result
 
     def get_cashflow_vectors(

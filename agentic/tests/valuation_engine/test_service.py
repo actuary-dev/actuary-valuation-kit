@@ -37,6 +37,7 @@ from avk_agents.mcp_servers.valuation_engine.composite import (
 )
 from avk_agents.mcp_servers.valuation_engine.service import GateResult, ValuationEngineService
 from avk_agents.mcp_servers.valuation_engine.spec_builder import materialise
+from avk_agents.schemas.decisions import DecisionReceipt, DecisionView, RunStanding
 from avk_agents.schemas.engine import (
     AocRequest,
     AocStep,
@@ -185,7 +186,7 @@ def test_research_template_needs_designation_and_revocation_removes_it(
     _store_template_run(requester, submitted, legacy=False)
     (run_id,) = submitted.run_ids
     assert all(template.source_run_id is None for template in requester.list_templates("TERM"))
-    assert requester.get_run_standing([run_id]) == {run_id: "research"}
+    assert requester.get_run_standing([run_id])[run_id].standing == "research"
     assert (
         error(
             requester.issue_approval(
@@ -200,11 +201,17 @@ def test_research_template_needs_designation_and_revocation_removes_it(
     assert isinstance(approval, ApprovalRecord)
     compute, basis = approval.receipts
     assert basis.permission == "basis" and basis.linked == (compute.decision_id,)
-    assert requester.get_run_standing([run_id]) == {run_id: "official"}
+    assert requester.get_run_standing([run_id])[run_id].standing == "official"
     assert run_id in {template.source_run_id for template in requester.list_templates("TERM")}
     assert reviewer.queue.claim_next() is None
-    assert not isinstance(reviewer.revoke_decision(basis.decision_id), ToolError)
-    assert requester.get_run_standing([run_id]) == {run_id: "research"}
+    revoked = reviewer.revoke_decision(basis.decision_id)
+    assert isinstance(revoked, DecisionReceipt)
+    assert requester.get_run_standing([run_id]) == {
+        run_id: RunStanding(standing="research", withdrawn=(basis.decision_id,))
+    }
+    assert reviewer.get_decision(basis.decision_id) == DecisionView(
+        receipt=basis, revocations=(revoked,), problem="decision was revoked"
+    )
     assert all(template.source_run_id is None for template in requester.list_templates("TERM"))
 
 
@@ -219,7 +226,7 @@ def test_demo_designates_legacy_run_without_queueing_it(
         old = ticket(service.submit_run(spec, f"Old demo {kind}"))
         _store_template_run(service, old, legacy=True)
         ids.extend(old.run_ids)
-    assert service.get_run_standing(ids) == dict.fromkeys(ids, "unrecorded")
+    assert {s.standing for s in service.get_run_standing(ids).values()} == {"unrecorded"}
     identity = "a" * 64
     warmup.record_warm(service.settings, {"TERM": identity})
 
@@ -240,7 +247,7 @@ def test_demo_designates_legacy_run_without_queueing_it(
         docs=False,
     )
     assert set(result["runs"].values()) == set(ids)
-    assert service.get_run_standing(ids) == dict.fromkeys(ids, "official")
+    assert {s.standing for s in service.get_run_standing(ids).values()} == {"official"}
     assert service.queue.claim_next() is None
 
 
@@ -316,7 +323,7 @@ def test_artefact_receipts_keep_the_reviewer_and_each_requester(
     assert compute.decided_at == approval.decided_at
     assert compute.scope.artefacts == {artefact.artefact_id: artefact.sha256}
     assert not artefact.basis_approved
-    assert reviewer.get_decision(compute.decision_id) == compute
+    assert reviewer.get_decision(compute.decision_id) == DecisionView(receipt=compute)
     job = alice.queue.get(first.job_id)
     assert job is not None
     assert alice.queue.approvals(job.spec_sha256)[0].record.receipts == (compute,)
@@ -437,7 +444,7 @@ def test_graph_and_artefact_keep_the_linked_override_receipts(
     assert approval.decided_at == compute_receipt.decided_at == basis.decided_at
     assert compute_receipt.permission == "compute" and basis.permission == "basis"
     assert basis.linked == (compute_receipt.decision_id,)
-    assert reviewer.get_decision(basis.decision_id) == basis
+    assert reviewer.get_decision(basis.decision_id) == DecisionView(receipt=basis)
     (artefact_id,) = compute_receipt.scope.artefacts
     assert service.artefacts.get(artefact_id).basis_approved
     assert {receipt.digest for receipt in service.artefacts.approvals(artefact_id)} == {

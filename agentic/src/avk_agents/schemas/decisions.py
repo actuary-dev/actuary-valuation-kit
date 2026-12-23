@@ -102,3 +102,18 @@ class DecisionReceipt(DecisionBody):
     decision_id: DecisionId
     digest: Sha256
     signature: Sha256
+
+
+class DecisionView(Frozen):
+    """A stored decision, whoever withdrew it, and why it no longer holds, if it does not."""
+
+    receipt: DecisionReceipt
+    revocations: tuple[DecisionReceipt, ...] = ()
+    problem: str | None = None
+
+
+class RunStanding(Frozen):
+    """A run's standing, and the decisions about it that were withdrawn or changed."""
+
+    standing: Standing
+    withdrawn: tuple[str, ...] = ()

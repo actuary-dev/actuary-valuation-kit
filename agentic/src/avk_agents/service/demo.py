@@ -98,7 +98,8 @@ def submit_official(service: ValuationEngineService, spec: RunSpec, purpose: str
     ticket = _ticket(service.submit_run(spec, purpose))
     standings = service.get_run_standing(list(ticket.run_ids))
     if ticket.state == "completed" and all(
-        standings.get(run_id) == "official" for run_id in ticket.run_ids
+        run_id in standings and standings[run_id].standing == "official"
+        for run_id in ticket.run_ids
     ):
         return ticket
     approval = service.issue_approval(

@@ -34,7 +34,7 @@ from avk_agents.agents.selection import (
 )
 from avk_agents.agents.state import AnalysisState, Scope
 from avk_agents.agents.tools import DATA, ENGINE
-from avk_agents.schemas.decisions import Standing
+from avk_agents.schemas.decisions import RunStanding, Standing
 from avk_agents.schemas.plan import ApprovalRecord
 from avk_agents.schemas.provenance import RunRef, SavedRunRef, canonical_json, sha256_hex
 from avk_agents.schemas.selection import BoundSelection, RunSelection
@@ -156,24 +156,39 @@ def _official_only(runs: Sequence[AnyRun], officials: set[str] | None) -> list[A
     return kept
 
 
+async def read_standings(gateway: ToolGateway, run_ids: Iterable[str]) -> dict[str, RunStanding]:
+    """What was decided about each run, as the engine reports it now."""
+    ids = sorted(run_ids)
+    raw = await gateway.call(ENGINE, "get_run_standing", {"run_ids": ids}) if ids else {}
+    found: dict[str, RunStanding] = validate(ENGINE, "get_run_standing", raw)
+    return found
+
+
 async def _standings(run: NodeRun, ctx: ToolContext, refs: Sequence[AnyRun]) -> dict[str, Standing]:
     ids = sorted({r.run_id for r in refs if isinstance(r, RunRef)})
     if not ids:
         return {}
     try:
-        result: dict[str, Standing] = await run.call(
+        result: dict[str, RunStanding] = await run.call(
             ctx, ENGINE, "get_run_standing", {"run_ids": ids}, counted=False
         )
     except ToolCallFailed:
         return {}
-    return result
+    return {run_id: found.standing for run_id, found in result.items()}
 
 
-def _record_explicit_standing(scope: Scope, ref: RunRef, standing: Standing | None) -> None:
-    if standing is None:
-        scope["notes"].append(f"The selected run {ref.run_id} has no verified standing.")
-    elif standing != "official":
-        scope["notes"].append(f"The selected run {ref.run_id} has {standing} standing.")
+STANDING_WORDS: dict[Standing | None, str] = {
+    "research": "is a research run that no reviewer has made official",
+    "unrecorded": "was stored without a recorded decision about its basis",
+    None: "has no standing the engine could confirm",
+}
+
+
+def _record_explicit_standing(scope: Scope, name: str, standing: Standing | None) -> None:
+    """Note a run the person chose that is not official. Notes reach the draft, which may hold
+    no free digit, so the run is named by its role rather than its id."""
+    if standing != "official":
+        scope["notes"].append(f"The selected {name} run {STANDING_WORDS[standing]}.")
 
 
 def _record_commit(commits: dict[str, str], *runs: AnyRun | None) -> None:
@@ -374,15 +389,9 @@ async def selection_holds(gateway: ToolGateway, state: AnalysisState) -> bool:
             if not bound:
                 raw = await gateway.call(ENGINE, "list_templates", {"product": selected.product})
                 officials = official_ids(validate(ENGINE, "list_templates", raw))
-                standing = validate(
-                    ENGINE,
-                    "get_run_standing",
-                    await gateway.call(
-                        ENGINE, "get_run_standing", {"run_ids": sorted((a.run_id, b.run_id))}
-                    ),
-                )
-                if any(
-                    standing.get(ref.run_id) not in ("official", "unrecorded") for ref in (a, b)
+                standings = await read_standings(gateway, (a.run_id, b.run_id))
+                if len(standings) != 2 or any(
+                    found.standing == "research" for found in standings.values()
                 ):
                     return False
             if (
@@ -444,8 +453,8 @@ async def _selected_roles(
     a, b = refs
     _record_pair(scope, product, "valuation", a, b)
     standing = await _standings(run, ctx, refs)
-    for ref in refs:
-        _record_explicit_standing(scope, ref, standing.get(ref.run_id))
+    for name, ref in (("opening valuation", a), ("closing valuation", b)):
+        _record_explicit_standing(scope, name, standing.get(ref.run_id))
     scope["products"] = [product]
     if bound.selection.measure:
         scope["measures"] = [bound.selection.measure]
@@ -481,7 +490,7 @@ async def _selected_roles(
                 continue
             ref = chosen or automatic[0]
             if chosen is not None:
-                _record_explicit_standing(scope, ref, standing.get(ref.run_id))
+                _record_explicit_standing(scope, name.replace("_", " "), standing.get(ref.run_id))
             found.append(ref)
             _record(scope, product, name, ref)
         if role == "capital" and len(found) == 2:

@@ -1077,6 +1077,39 @@
         "title": "DecisionScope",
         "type": "object"
       },
+      "DecisionView": {
+        "additionalProperties": false,
+        "description": "A stored decision, whoever withdrew it, and why it no longer holds, if it does not.",
+        "properties": {
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          },
+          "receipt": {
+            "$ref": "#/components/schemas/DecisionReceipt"
+          },
+          "revocations": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/DecisionReceipt"
+            },
+            "title": "Revocations",
+            "type": "array"
+          }
+        },
+        "required": [
+          "receipt"
+        ],
+        "title": "DecisionView",
+        "type": "object"
+      },
       "Draft": {
         "additionalProperties": false,
         "description": "Narrative with {{E:ev_...|fmt}} placeholders and [[C:ps_...]] citations, no free digits.",
@@ -3399,6 +3432,24 @@
         "title": "ReviewRequest",
         "type": "object"
       },
+      "RevokeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "title": "RevokeRequest",
+        "type": "object"
+      },
       "RubricScores": {
         "additionalProperties": false,
         "description": "The \u00a714 narrative rubric, each 1 (poor) to 5 (excellent).",
@@ -5038,6 +5089,160 @@
           }
         },
         "summary": "Compare"
+      }
+    },
+    "/api/decisions/{decision_id}": {
+      "get": {
+        "description": "A signed decision and its revocations: a release, or the engine's own.",
+        "operationId": "decision_api_decisions__decision_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "decision_id",
+            "required": true,
+            "schema": {
+              "title": "Decision Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-AVK-User",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Avk-User"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-AVK-Role",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Avk-Role"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decision"
+      }
+    },
+    "/api/decisions/{decision_id}/revoke": {
+      "post": {
+        "description": "Withdraw a decision with a new receipt (a reviewer or an admin).",
+        "operationId": "revoke_api_decisions__decision_id__revoke_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "decision_id",
+            "required": true,
+            "schema": {
+              "title": "Decision Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-AVK-User",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Avk-User"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-AVK-Role",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Avk-Role"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionReceipt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revoke"
       }
     },
     "/api/docs/search": {

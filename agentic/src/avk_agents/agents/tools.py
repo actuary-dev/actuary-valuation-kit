@@ -15,7 +15,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 from avk_agents.schemas.data import IdentityResult, Waterfall
-from avk_agents.schemas.decisions import DecisionReceipt, Standing
+from avk_agents.schemas.decisions import DecisionReceipt, DecisionView, RunStanding
 from avk_agents.schemas.docs import (
     ColumnReference,
     FormulaLineage,
@@ -323,8 +323,8 @@ _SPECS = (
     ToolSpec(ENGINE, "cancel_job", _adapter(JobStatus), read_only=False),
     ToolSpec(ENGINE, "list_jobs", _adapter(list[JobStatus])),
     ToolSpec(ENGINE, "get_run", _adapter(RunRef)),
-    ToolSpec(ENGINE, "get_run_standing", _adapter(dict[str, Standing])),
-    ToolSpec(ENGINE, "get_decision", _adapter(DecisionReceipt)),
+    ToolSpec(ENGINE, "get_run_standing", _adapter(dict[str, RunStanding])),
+    ToolSpec(ENGINE, "get_decision", _adapter(DecisionView)),
     ToolSpec(ENGINE, "revoke_decision", _adapter(DecisionReceipt), read_only=False),
     ToolSpec(
         ENGINE,

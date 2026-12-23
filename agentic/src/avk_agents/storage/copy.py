@@ -27,6 +27,7 @@ import sqlite3
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from avk_agents.governance.ledger import _TABLES, _Table
 from avk_agents.governance.ledger_postgres import PostgresLedger
@@ -99,15 +100,24 @@ def _copy_table(source: LedgerStore, target: PostgresLedger, table: _Table) -> T
     return TableCopy(table, len(rows), len(present), copied)
 
 
+def _rows(source: sqlite3.Connection, table: str) -> tuple[list[str], list[tuple[Any, ...]]]:
+    """A queue table's columns and rows; none for a table newer than this workspace."""
+    known = source.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", [table]
+    ).fetchone()
+    if known is None:
+        return [], []
+    cursor = source.execute(f"SELECT * FROM {table}")
+    return [column[0] for column in cursor.description], cursor.fetchall()
+
+
 def _copy_jobs(jobs_db: Path, url: str, schema: str) -> tuple[list[TableCopy], list[str], bool]:
     source = sqlite3.connect(f"{jobs_db.resolve().as_uri()}?mode=ro", uri=True)
     try:
         copies: list[TableCopy] = []
         with pooled(url, schema) as target, target.transaction():
             for table in QUEUE_TABLES:
-                cursor = source.execute(f"SELECT * FROM {table}")
-                columns = [column[0] for column in cursor.description]
-                rows = cursor.fetchall()
+                columns, rows = _rows(source, table)
                 names = ", ".join(identifier(column) for column in columns)
                 marks = ", ".join(["%s"] * len(columns))
                 inserted = 0

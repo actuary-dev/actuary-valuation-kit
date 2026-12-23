@@ -13,7 +13,7 @@ from avk_agents.catalog.run_store import RunStore
 from avk_agents.config import Settings
 from avk_agents.mcp_servers.actuarial_data.server import build_server
 from avk_agents.mcp_servers.actuarial_data.service import ActuarialDataService
-from avk_agents.schemas.decisions import Standing
+from avk_agents.schemas.decisions import RunStanding
 from avk_agents.schemas.provenance import SavedRunRef
 from avk_agents.schemas.tools import Principal, TemplateRef, ToolError
 from tests.agents import support
@@ -82,8 +82,11 @@ def test_research_is_skipped_automatically_and_can_be_selected(tmp_path: Path) -
         def list_templates(self, product: str) -> list[TemplateRef]:
             return [t for t in super().list_templates(product) if t.source_run_id != NEW]
 
-        def get_run_standing(self, run_ids: list[str]) -> dict[str, Standing]:
-            return {key: "research" if key == NEW else "official" for key in run_ids}
+        def get_run_standing(self, run_ids: list[str]) -> dict[str, RunStanding]:
+            return {
+                key: RunStanding(standing="research" if key == NEW else "official")
+                for key in run_ids
+            }
 
     world = Research()
     rt = support.runtime(tmp_path, WorldGateway(world))
@@ -101,7 +104,10 @@ def test_research_is_skipped_automatically_and_can_be_selected(tmp_path: Path) -
     state["selection"] = bind(selected, world.runs[CLOSE].ref, world.runs[NEW].ref, "request")
     explicit = asyncio.run(scope_resolver(state, context))
     assert set(explicit["scope"]["run_ids"].values()) == {CLOSE, NEW}
-    assert any("research" in note for note in explicit["scope"]["notes"])
+    (note,) = [n for n in explicit["scope"]["notes"] if "research" in n]
+    assert note == (
+        "The selected closing valuation run is a research run that no reviewer has made official."
+    )
 
 
 def test_choice_binds_the_listed_pair(tmp_path: Path) -> None:

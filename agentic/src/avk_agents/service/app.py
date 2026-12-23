@@ -26,6 +26,7 @@ from pydantic import BaseModel, ValidationError
 
 from avk_agents.agents.gateway import ToolCallFailed, validate
 from avk_agents.agents.models import ModelFactory
+from avk_agents.agents.nodes.compute import REVIEWER_ROLES
 from avk_agents.agents.nodes.scope import read_runs
 from avk_agents.agents.tools import DATA, DOCS, ENGINE
 from avk_agents.config import Settings
@@ -35,6 +36,7 @@ from avk_agents.governance.render import appendix_row, format_value
 from avk_agents.governance.reviews import open_review_store
 from avk_agents.jobs.limits import Limits
 from avk_agents.schemas.data import Waterfall
+from avk_agents.schemas.decisions import DecisionReceipt, DecisionView
 from avk_agents.schemas.docs import Passage
 from avk_agents.schemas.engine import CapabilityMatrix
 from avk_agents.schemas.experiments import (
@@ -53,6 +55,7 @@ from avk_agents.schemas.service import (
     JobView,
     PendingInterrupt,
     ResumeRequest,
+    RevokeRequest,
     ServiceInfo,
     ThreadEvent,
     ThreadSummary,
@@ -335,6 +338,37 @@ def create_app(
         if found is None or not await threads.answer_readable(found):
             raise ThreadError(404, "No released answer has this id.")
         return found
+
+    # Decisions ----------------------------------------------------------------------------
+
+    @app.get("/api/decisions/{decision_id}", response_model=DecisionView)
+    async def decision(decision_id: str, x_user: User = None, x_role: Role = None) -> DecisionView:
+        """A signed decision and its revocations: a release, or the engine's own."""
+        principal = caller(x_user, x_role)
+        found: DecisionView = threads.release_decision(decision_id, principal) or await tool(
+            principal, ENGINE, "get_decision", decision_id=decision_id
+        )
+        return found
+
+    @app.post("/api/decisions/{decision_id}/revoke", response_model=DecisionReceipt)
+    async def revoke(
+        decision_id: str, body: RevokeRequest, x_user: User = None, x_role: Role = None
+    ) -> DecisionReceipt:
+        """Withdraw a decision with a new receipt (a reviewer or an admin)."""
+        principal = caller(x_user, x_role)
+        if threads.release_decision(decision_id, principal) is None:
+            engine: DecisionReceipt = await tool(
+                principal, ENGINE, "revoke_decision", decision_id=decision_id, note=body.note
+            )
+            return engine
+        if principal.role not in REVIEWER_ROLES:
+            raise ThreadError(403, "Only a reviewer can withdraw a decision.")
+        receipt = wiring.decisions.revoke(
+            decision_id, principal.user_id, body.note, role=principal.role
+        )
+        if receipt is None:
+            raise ThreadError(422, "This decision cannot be withdrawn.")
+        return receipt
 
     # Reviews (WP14; plan 8.5, 11 M1 and 14) ------------------------------------------------
 
