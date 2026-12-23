@@ -1,11 +1,15 @@
 """Kernels: a product definition compiled for one basis set and device, cached on disk.
 
 `compile_product` builds the IR, emits one module and hashes it. The identity is the sha256 of
-the generated source plus the emitter version, the Numba version and the target, so
-docstrings and labels, which are never emitted, cannot change it. The module is written once
-per identity to `<cache>/kernels/<code>-<identity16>/kernel.py` (one file per identity, never
-rewritten, so Numba's source stamp and cache stay valid) and imported; its functions use
-`cache=True`, so a later process loads the compiled driver instead of compiling it.
+the generated scalar source plus the emitter version, the Numba version, the driver and the
+target, so docstrings and labels, which are never emitted, cannot change it. The scalar module
+is written once per identity to `<cache>/kernels/<code>-<identity16>/kernel.py` (never
+rewritten, so that source stamps and caches stay valid).
+
+The default driver, `lanes`, runs the same formulas as vector code (`avk.model.emit.lanes`),
+compiled through LLVM in seconds and saved beside the module. The `reference` driver is the
+scalar module compiled by Numba, with its own disk cache: the test oracle. With
+`NUMBA_DISABLE_JIT=1` nothing is compiled and the scalar module runs as pure Python.
 
 Within a process a loaded kernel is reused by identity: compiling is idempotent, and nothing
 about a run is kept.
@@ -35,9 +39,11 @@ from avk.model.emit.common import Layout
 from avk.model.ir import ProductIR
 from avk.model.lang import Product
 from avk.model.manifest import Manifest
+from avk.model.native import LaneRows
 
-EMITTER = "avk-emitter-3"
+EMITTER = "avk-emitter-4"
 DEVICES = ("cpu",)
+DRIVERS = ("lanes", "reference")
 _LOADED: dict[str, Callable[..., None]] = {}
 
 
@@ -56,7 +62,7 @@ class Kernel:
     layout: Layout
     source: str
     compile_seconds: float  # compiling, or loading from the cache
-    run_rows: Callable[..., None]  # the driver (see `avk.model.emit.numba_cpu`)
+    run_rows: Callable[..., None]  # the driver, called as `numba_cpu` writes it
     cache_hit: bool = False  # the driver was loaded, not compiled
     path: Path | None = None  # the generated module
 
@@ -69,6 +75,7 @@ class Emitted:
     source: str
     layout: Layout
     identity: str
+    driver: str = "lanes"
 
 
 def target(device: str) -> str:
@@ -81,25 +88,26 @@ def emit_product(
     bases: tuple[str, ...],
     device: str = "cpu",
     outputs: Iterable[tuple[str, str | None]] | None = None,
-    driver: str = "local",
+    driver: str = "lanes",
 ) -> Emitted:
     """Check, schedule and emit `definition`, and hash the source into its identity.
 
     `outputs` restricts the kernel to those column keys and what they read (see
     `avk.model.compiler.restrict`); a restricted kernel has its own source and identity.
-    `driver` selects the driver (`avk.model.emit.numba_cpu.DRIVERS`); the `reference`
-    driver is the test oracle for the default one.
+    `driver` is one of `DRIVERS`; the `reference` driver is the test oracle for the default.
     """
+    if driver not in DRIVERS:
+        raise ValueError(f"unknown driver {driver!r}; expected one of {DRIVERS}")
     if device not in DEVICES:
         raise ValueError(f"device {device!r} is not available in this release")
     ir = build_ir(definition, bases=bases)
     if outputs is not None:
         ir = restrict(ir, outputs)
-    source, layout = numba_cpu.emit(ir, driver=driver)
+    source, layout = numba_cpu.emit(ir)
     identity = hashlib.sha256(
-        "\n".join((source, EMITTER, numba.__version__, target(device))).encode()
+        "\n".join((source, EMITTER, numba.__version__, driver, target(device))).encode()
     ).hexdigest()
-    return Emitted(ir, source, layout, identity)
+    return Emitted(ir, source, layout, identity, driver)
 
 
 def _signature(tables: tuple[int, ...]) -> Any:
@@ -179,6 +187,14 @@ def _tables(layout: Layout) -> tuple[int, ...]:
     return tuple(len(axes) for _, axes in layout.tables) + (1,) * len(layout.curves)
 
 
+def _lanes(emitted: Emitted, folder: Path) -> LaneRows | None:
+    """The lane driver, or None where nothing is compiled (`NUMBA_DISABLE_JIT=1`)."""
+    config: Any = numba.config
+    if emitted.driver != "lanes" or config.DISABLE_JIT:
+        return None
+    return LaneRows(emitted.ir, emitted.layout, folder)
+
+
 def _use_cache() -> None:
     config: Any = numba.config
     if not config.CACHE_DIR:  # Numba was imported before Actuary Valuation Kit set its default
@@ -189,16 +205,19 @@ def is_compiled(emitted: Emitted) -> bool:
     """Whether `compile_product` would load this kernel's driver rather than compile it.
 
     True only if this process holds the driver, or the generated module is on disk with this
-    source and Numba's index for it names a saved driver with this signature, processor and
-    bytecode whose file can be opened. A module left by an interrupted build, a removed driver
-    file, a rewritten module and a cache copied from another processor all give False.
-    Nothing is compiled.
+    source beside a complete driver for this processor. For the `reference` driver, Numba's
+    index names it. A module left by an interrupted build, a removed or damaged driver file, a
+    rewritten module and a cache copied from another processor all give False. Nothing is
+    compiled.
     """
     if emitted.identity in _LOADED:
         return True
     path = _module_path(emitted.ir.code, emitted.identity)
     if not path.is_file() or path.read_text(encoding="utf-8") != emitted.source:
         return False
+    lanes = _lanes(emitted, path.parent)
+    if lanes is not None:
+        return lanes.saved()
     _use_cache()
     rows = _load(emitted.identity, path).run_rows
     if not hasattr(rows, "compile"):  # NUMBA_DISABLE_JIT=1: there is nothing to compile
@@ -222,7 +241,7 @@ def compile_product(
     bases: tuple[str, ...],
     device: str = "cpu",
     outputs: Iterable[tuple[str, str | None]] | None = None,
-    driver: str = "local",
+    driver: str = "lanes",
 ) -> Kernel:
     """Check, schedule, emit and compile `definition` on `bases` for `device`, through the
     disk cache; `outputs` restricts it to those columns and their dependencies, and `driver`
@@ -233,18 +252,20 @@ def compile_product(
     path = _module_file(ir.code, identity, emitted.source)
     hit = identity in _LOADED
     if not hit:
-        _use_cache()
-        module = _load(identity, path)
-        rows = module.run_rows
-        if hasattr(rows, "compile"):  # absent under NUMBA_DISABLE_JIT=1
-            try:
-                rows.compile(_signature(_tables(layout)))
-            except NumbaError as exc:
-                raise KernelBuildError(
-                    f"{ir.code}: Numba cannot compile the kernel: {exc}"
-                ) from exc
-            hit = _hits(rows)
-        _LOADED[identity] = rows
+        lanes = _lanes(emitted, path.parent)
+        try:
+            if lanes is not None:
+                hit = lanes.build()
+                _LOADED[identity] = lanes
+            else:
+                _use_cache()
+                rows = _load(identity, path).run_rows
+                if hasattr(rows, "compile"):  # absent under NUMBA_DISABLE_JIT=1
+                    rows.compile(_signature(_tables(layout)))
+                    hit = _hits(rows)
+                _LOADED[identity] = rows
+        except (NumbaError, RuntimeError) as exc:
+            raise KernelBuildError(f"{ir.code}: the kernel does not compile: {exc}") from exc
     rows = _LOADED[identity]
     return Kernel(
         identity,

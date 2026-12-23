@@ -194,7 +194,7 @@ class Function:
 
     # Integers and memory (scalars only, except whole-lane loads).
 
-    def int(self, code: str, a: "Val | int", b: "Val | int") -> Val:
+    def integer(self, code: str, a: "Val | int", b: "Val | int") -> Val:
         left, right = (v if isinstance(v, Val) else Val("i64", False, str(v)) for v in (a, b))
         return self.pure("i64", False, f"{code} i64 {{0}}, {{1}}", left, right)
 
@@ -808,7 +808,7 @@ class LaneEmitter:
     # Columns and tables.
 
     def month(self, offset: int) -> Val:
-        return self.t if not offset else self.f.int("add", self.t, offset)
+        return self.t if not offset else self.f.integer("add", self.t, offset)
 
     def place(self, key: Key, offset: int) -> Val:
         """The address of a column at month `t + offset`."""
@@ -817,14 +817,14 @@ class LaneEmitter:
             slot, base = self.common[key], self.input("common", "ptr")
             if slot >= self.shared:  # one copy for each path of the tile
                 slot, base = slot - self.shared, self.input("common_path", "ptr")
-            column = f.address(base, f.int("mul", f.int("add", self.input("M"), 2), slot))
-            return f.address(column, f.int("add", self.month(offset), 1))
+            column = f.address(base, f.integer("mul", f.integer("add", self.input("M"), 2), slot))
+            return f.address(column, f.integer("add", self.month(offset), 1))
         elif self.stage_of[key] == self.stage_index:
             base = self.frames[offset != 0]
             return f.address(base, self.row[key] * self.lanes)
         else:
             base, width = self.input("kept", "ptr"), len(self.kept) * self.lanes
-            start = f.int("mul", f.int("add", self.month(offset), 1), width)
+            start = f.integer("mul", f.integer("add", self.month(offset), 1), width)
             return f.address(f.address(base, start), self.kept[key] * self.lanes)
 
     def column(self, node: Col) -> Val:
@@ -854,7 +854,10 @@ class LaneEmitter:
         f = self.f
         first = f.pure("double", False, "sitofp i64 {0} to double", start)
         last = f.pure(
-            "double", False, "sitofp i64 {0} to double", f.int("sub", f.int("add", start, size), 1)
+            "double",
+            False,
+            "sitofp i64 {0} to double",
+            f.integer("sub", f.integer("add", start, size), 1),
         )
         low = f.select(f.compare("ogt", value, first), value, first)
         held = f.select(f.compare("olt", low, last), low, last)
@@ -900,7 +903,7 @@ class LaneEmitter:
         if node.kind == "scen_vars":
             slot = self.layout.scen_vars.index(node.name)
             base = f.address(
-                self.input("path", "ptr"), f.int("mul", self.input("variable size"), slot)
+                self.input("path", "ptr"), f.integer("mul", self.input("variable size"), slot)
             )
             if isinstance(node.index[0], Time):
                 return self.read(base, self.t)
@@ -956,7 +959,7 @@ class LaneEmitter:
             first = f.pure("double", False, "sitofp i64 {0} to double", start)
             found = f.select(f.compare("oge", value, first), found, ZERO)
         if above == "zero":
-            end = f.pure("double", False, "sitofp i64 {0} to double", f.int("add", start, size))
+            end = f.pure("double", False, "sitofp i64 {0} to double", f.integer("add", start, size))
             found = f.select(f.compare("olt", value, end), found, ZERO)
         return found
 
@@ -975,9 +978,9 @@ class LaneEmitter:
             frame = self.input("frame", "ptr")
 
             def side(month: Val) -> Val:
-                return f.address(frame, f.int("mul", f.int("and", month, 1), size))
+                return f.address(frame, f.integer("mul", f.integer("and", month, 1), size))
 
-            self.frames = (side(self.t), side(f.int("add", self.t, 1)))
+            self.frames = (side(self.t), side(f.integer("add", self.t, 1)))
         self.edges(stage)
         for key in stage.members:
             self.current = key
@@ -997,7 +1000,7 @@ class LaneEmitter:
                 f"call void @month_out(ptr %W, ptr {self.frames[0].text}, i64 {index}, i64 %t)"
             )
         if stage.backward:
-            first, step, test = f.int("sub", months, 1).text, -1, "icmp sge i64 %t.next, 0"
+            first, step, test = f.integer("sub", months, 1).text, -1, "icmp sge i64 %t.next, 0"
         else:
             first, step, test = "0", 1, f"icmp slt i64 %t.next, {months.text}"
         return "\n".join(
@@ -1040,7 +1043,7 @@ class LaneEmitter:
                 self.t = edge
                 if varying and offset == (1 if stage.backward else -1):
                     size = len(stage.members) * self.lanes
-                    side = f.int("mul", f.int("and", edge, 1), size)
+                    side = f.integer("mul", f.integer("and", edge, 1), size)
                     at = f.address(self.input("frame", "ptr"), side)
                     f.store(val, f.address(at, self.row[key] * self.lanes))
                 if not varying or key in self.kept:
@@ -1071,7 +1074,7 @@ class LaneEmitter:
     def _entry(self, base: Val, index: Val, field: int, width: int, kind: str = "i64") -> Val:
         """Field `field` of record `index` of a request list of `width` words a record."""
         f = self.f
-        at = f.address(base, f.int("add", f.int("mul", index, width), field), "i64")
+        at = f.address(base, f.integer("add", f.integer("mul", index, width), field), "i64")
         return f.load(at, kind)
 
     def _range(self, name: str, stage: Val) -> tuple[Val, Val]:
@@ -1080,7 +1083,7 @@ class LaneEmitter:
         base = self.input(f"{name} ranges", "ptr")
         return (
             f.load(f.address(base, stage, "i64"), "i64"),
-            f.load(f.address(base, f.int("add", stage, 1), "i64"), "i64"),
+            f.load(f.address(base, f.integer("add", stage, 1), "i64"), "i64"),
         )
 
     def _month_out(self) -> None:
@@ -1121,8 +1124,8 @@ class LaneEmitter:
                 self.input("grid out", "ptr"), self._entry(self.input("grids", "ptr"), j, 1, 2)
             )
             with f.loop(paths) as s, f.loop(count) as u:
-                at = f.address(out, f.int("mul", s, self.input("grid path step")))
-                at = f.address(at, f.int("add", f.int("mul", u, self.input("M")), t))
+                at = f.address(out, f.integer("mul", s, self.input("grid path step")))
+                at = f.address(at, f.integer("add", f.integer("mul", u, self.input("M")), t))
                 f.store(f.load(f.address(source, u)), at)
         start, stop = self._range("picks", stage)
         with f.loop(stop, start=start) as j:
@@ -1132,7 +1135,7 @@ class LaneEmitter:
                 source = f.address(frame, self._entry(picks, j, 0, 3))
                 out = f.address(self.input("pick out", "ptr"), self._entry(picks, j, 1, 3))
                 with f.loop(paths) as s, f.loop(count) as u:
-                    at = f.address(out, f.int("mul", s, self.input("pick path step")))
+                    at = f.address(out, f.integer("mul", s, self.input("pick path step")))
                     f.store(f.load(f.address(source, u)), f.address(at, u))
 
     def _common_out(self) -> None:
@@ -1144,7 +1147,7 @@ class LaneEmitter:
         width = 4 * n  # months added at once
         start, stop = self._range("common sums", group)
         sums = self.input("common sums", "ptr")
-        whole = f.int("sub", size, f.int("srem", size, width))
+        whole = f.integer("sub", size, f.integer("srem", size, width))
 
         def add(j: Val, t: Val, count: int) -> None:
             """The same value once for each policy: the additions a loop over them makes."""
@@ -1190,13 +1193,13 @@ class LaneEmitter:
             paths = self.input("copy paths")
             start, stop = self._range("common grids", group)
             grids, picks = self.input("common grids", "ptr"), self.input("common picks", "ptr")
-            count = f.int("sub", last, first)
+            count = f.integer("sub", last, first)
             with f.loop(stop, start=start) as j, f.loop(size) as t:
                 val = f.load(self._common_row(self._entry(grids, j, 0, 2), group, t))
                 out = f.address(self.input("grid out", "ptr"), self._entry(grids, j, 1, 2))
                 with f.loop(paths) as s, f.loop(count) as i:
-                    at = f.address(out, f.int("mul", s, self.input("grid path step")))
-                    f.store(val, f.address(at, f.int("add", f.int("mul", i, size), t)))
+                    at = f.address(out, f.integer("mul", s, self.input("grid path step")))
+                    f.store(val, f.address(at, f.integer("add", f.integer("mul", i, size), t)))
             start, stop = self._range("common picks", group)
             with f.loop(stop, start=start) as j:
                 val = f.load(
@@ -1206,7 +1209,7 @@ class LaneEmitter:
                 )
                 out = f.address(self.input("pick out", "ptr"), self._entry(picks, j, 1, 3))
                 with f.loop(paths) as s, f.loop(last, start=first) as i:
-                    at = f.address(out, f.int("mul", s, self.input("pick path step")))
+                    at = f.address(out, f.integer("mul", s, self.input("pick path step")))
                     f.store(val, f.address(at, i))
 
     def _common_row(self, slot: Val, group: Val, t: Val) -> Val:
@@ -1222,8 +1225,8 @@ class LaneEmitter:
             self.input("common_path", "ptr"),
         )
         return f.address(
-            f.address(base, f.int("mul", slot, f.int("add", self.input("M"), 2))),
-            f.int("add", t, 1),
+            f.address(base, f.integer("mul", slot, f.integer("add", self.input("M"), 2))),
+            f.integer("add", t, 1),
         )
 
     def _set(self, name: str, val: Val) -> None:
@@ -1247,10 +1250,13 @@ class LaneEmitter:
         dependent = any(stage.dependent for stage in self.stages)
 
         def on_path(s: Val) -> None:
-            self._set("path", f.address(path0, f.int("mul", s, size)))
-            self._set("partial", f.address(partial0, f.int("mul", s, self.input("partial step"))))
+            self._set("path", f.address(path0, f.integer("mul", s, size)))
             self._set(
-                "common_path", f.address(common0, f.int("mul", s, self.input("common_path step")))
+                "partial", f.address(partial0, f.integer("mul", s, self.input("partial step")))
+            )
+            self._set(
+                "common_path",
+                f.address(common0, f.integer("mul", s, self.input("common_path step"))),
             )
 
         zero = Val("i64", False, "0")
@@ -1265,8 +1271,8 @@ class LaneEmitter:
             with f.loop(paths) as s:
                 on_path(s)
                 self._calls(False, True)
-                grid = f.int("mul", s, self.input("grid path step"))
-                pick = f.int("mul", s, self.input("pick path step"))
+                grid = f.integer("mul", s, self.input("grid path step"))
+                pick = f.integer("mul", s, self.input("pick path step"))
                 self._set("grid out", f.address(self.input("grid 0", "ptr"), grid))
                 self._set("pick out", f.address(self.input("pick 0", "ptr"), pick))
                 f.lines.append("call void @common_out(ptr %W, i64 1)")
@@ -1274,7 +1280,7 @@ class LaneEmitter:
         fields, keys = self.input("fields", "ptr"), self.input("keys", "ptr")
         mask = self.input("lane mask", "ptr")
         with f.loop(last, step=n, start=first) as i:
-            left = f.int("sub", last, i)
+            left = f.integer("sub", last, i)
             full = f.compare("sgt", left, Val("i64", False, str(n)), "icmp")
             count = f.select(full, Val("i64", False, str(n)), left)
             self._set("lane size", count)
@@ -1282,21 +1288,21 @@ class LaneEmitter:
                 use = f.compare("slt", Val("i64", False, str(u)), count, "icmp")
                 bit = f.pure("i64", False, "sext i1 {0} to i64", use)
                 f.store(bit, f.address(mask, u, "i64"))
-                policy = f.select(use, f.int("add", i, u), f.int("sub", last, 1))
+                policy = f.select(use, f.integer("add", i, u), f.integer("sub", last, 1))
                 for slot in range(len(self.layout.fields)):
-                    at = f.int("add", f.int("mul", self.input("policies"), slot), policy)
+                    at = f.integer("add", f.integer("mul", self.input("policies"), slot), policy)
                     val = f.load(f.address(self.input("fld", "ptr"), at))
                     f.store(val, f.address(fields, slot * n + u))
                 for slot in range(len(self.layout.keymaps)):
-                    at = f.int("add", f.int("mul", self.input("policies"), slot), policy)
+                    at = f.integer("add", f.integer("mul", self.input("policies"), slot), policy)
                     whole = f.load(f.address(self.input("key", "ptr"), at, "i64"), "i64")
                     short = f.pure("i32", False, "trunc i64 {0} to i32", whole)
                     f.lines.append(
                         f"store i32 {short.text}, "
                         f"ptr {f.address(keys, slot * n + u, 'i32').text}, align 4"
                     )
-            row = f.int("sub", i, self.input("first"))
-            lane_grid = f.address(self.input("grid 0", "ptr"), f.int("mul", row, size))
+            row = f.integer("sub", i, self.input("first"))
+            lane_grid = f.address(self.input("grid 0", "ptr"), f.integer("mul", row, size))
             lane_pick = f.address(self.input("pick 0", "ptr"), i)
             self._set("grid out", lane_grid)
             self._set("pick out", lane_pick)
@@ -1306,15 +1312,15 @@ class LaneEmitter:
                 self._set("copy paths", one)
                 with f.loop(paths) as s:
                     on_path(s)
-                    grid = f.int("mul", s, self.input("grid path step"))
-                    pick = f.int("mul", s, self.input("pick path step"))
+                    grid = f.integer("mul", s, self.input("grid path step"))
+                    pick = f.integer("mul", s, self.input("pick path step"))
                     self._set("grid out", f.address(lane_grid, grid))
                     self._set("pick out", f.address(lane_pick, pick))
                     self._calls(True, True)
                 on_path(zero)
         # A column no path changes was added on the first path alone: every path has its sums.
         with f.loop(paths, start=one) as s:
-            shift = f.int("mul", s, self.input("partial step"))
+            shift = f.integer("mul", s, self.input("partial step"))
             with f.loop(self.input("mirror count")) as j:
                 row = f.address(partial0, self._entry(self.input("mirrors", "ptr"), j, 0, 1))
                 other = f.address(row, shift)

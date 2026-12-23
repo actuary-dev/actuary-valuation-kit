@@ -1,17 +1,26 @@
-"""Compile, load and run a lane kernel (`avk.model.emit.lanes`) through LLVM directly.
+"""Compile, save, load and run lane kernels (`avk.model.emit.lanes`) through LLVM directly.
 
 The module's text goes through llvmlite's optimizer to one object file, saved beside the
 generated scalar module and loaded by later processes. `LaneRows` has the arguments of the
 scalar driver `run_rows` (see `avk.model.emit.numba_cpu`) and the same results, bit for bit.
 Work items run on Python threads: the compiled code releases the interpreter lock.
+
+A kernel has two forms: `one` for a run with a single path, and `many`, which computes what
+no path changes once for all paths. Each is compiled when first needed.
 """
 
+import contextlib
 import ctypes
+import functools
 import hashlib
 import itertools
+import json
+import os
 import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict
+from pathlib import Path
 from typing import Any, cast
 
 import llvmlite.binding as llvm  # type: ignore[import-untyped]
@@ -19,8 +28,9 @@ import numpy as np
 import numpy.typing as npt
 from numba import get_num_threads
 
+from avk.model.emit import lanes as lanes_module
 from avk.model.emit.common import BLOCK, Layout
-from avk.model.emit.lanes import LaneEmitter, LanePlan
+from avk.model.emit.lanes import LaneEmitter, LanePlan, StagePlan
 from avk.model.ir import ProductIR
 
 Array = npt.NDArray[np.float64]
@@ -40,9 +50,14 @@ def _machine() -> Any:
     )
 
 
-def processor() -> str:
-    """What saved machine code depends on besides its source: compiler, processor, features."""
+@functools.cache
+def _origin() -> str:
+    """What saved machine code depends on besides the formulas: this code, LLVM, the processor."""
     parts = (
+        *(
+            Path(str(file)).read_text(encoding="utf-8")
+            for file in (lanes_module.__file__, __file__)
+        ),
         ".".join(map(str, llvm.llvm_version_info)),
         llvm.get_process_triple(),
         llvm.get_host_cpu_name(),
@@ -96,25 +111,94 @@ def _pool(threads: int) -> ThreadPoolExecutor:
     return _POOL[threads]
 
 
+def _write(path: Path, plan: LanePlan, code: bytes) -> None:
+    """Save a driver as one line of JSON and its machine code; readers never see a part."""
+    head = {"sha256": hashlib.sha256(code).hexdigest(), "plan": asdict(plan)}
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    try:
+        temporary.write_bytes(json.dumps(head).encode() + b"\n" + code)
+        os.replace(temporary, path)
+    except PermissionError:  # another process holds the same driver open; it stays valid
+        if not path.is_file():
+            raise
+    finally:
+        with contextlib.suppress(OSError):
+            temporary.unlink(missing_ok=True)
+
+
+def _read(path: Path) -> tuple[LanePlan, bytes] | None:
+    """A saved driver, or None when it is absent, unreadable or damaged."""
+    try:
+        head, _, code = path.read_bytes().partition(b"\n")
+        found = json.loads(head)
+        if found["sha256"] != hashlib.sha256(code).hexdigest():
+            return None
+        plan = found["plan"]
+        stages = tuple(
+            StagePlan(**{**stage, "members": tuple(tuple(key) for key in stage["members"])})
+            for stage in plan["stages"]
+        )
+        keys = {name: tuple(tuple(key) for key in plan[name]) for name in ("kept", "common")}
+        rest = {name: tuple(plan[name]) for name in ("sites", "words")}
+        return LanePlan(**{**plan, "stages": stages, **keys, **rest}), code
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 class LaneRows:
-    """The driver of a loaded lane kernel, called like the scalar driver."""
+    """The lane driver of one kernel, called like the scalar driver."""
+
+    def __init__(self, ir: ProductIR, layout: Layout, folder: Path) -> None:
+        self.ir, self.layout, self.folder = ir, layout, folder
+        self._forms: dict[bool, _Form] = {}
+        self._lock = threading.Lock()
+
+    def _file(self, single: bool) -> Path:
+        return self.folder / f"lanes-{'one' if single else 'many'}-{_origin()}.bin"
+
+    def saved(self, *, single: bool = True) -> bool:
+        """Whether `build` would load the driver rather than compile it."""
+        return single in self._forms or _read(self._file(single)) is not None
+
+    def build(self, *, single: bool = True) -> bool:
+        """Load or compile one form; True when it was not compiled now."""
+        with self._lock:
+            if single in self._forms:
+                return True
+            path = self._file(single)
+            found = _read(path)
+            if found is None:
+                text, plan = LaneEmitter(self.ir, single=single).module()
+                code = compile_object(text)
+                _write(path, plan, code)
+                self._forms[single] = _Form(self.layout, plan, Loaded(code))
+                return False
+            self._forms[single] = _Form(self.layout, found[0], Loaded(found[1]))
+            return True
+
+    def __call__(self, lo: int, hi: int, *arguments: Any) -> None:
+        partial = arguments[5 + len(self.layout.tables) + len(self.layout.curves) + 3]
+        single = partial.shape[0] == 1
+        self.build(single=single)
+        self._forms[single].run(lo, hi, *arguments)
+
+
+class _Form:
+    """One compiled form: packs a call's arguments into words and runs its work items."""
 
     def __init__(self, layout: Layout, plan: LanePlan, loaded: Loaded) -> None:
         self.layout, self.plan, self.loaded = layout, plan, loaded
         self.word = {name: k for k, name in enumerate(plan.words)}
-        self.kind: list[tuple[str, int, int]] = []  # (class, stage or group, slot) by column
-        place: dict[Any, tuple[str, int, int]] = {}
-        for stage_index, stage in enumerate(plan.stages):
-            for slot, key in enumerate(stage.members):
-                if stage.varying:
-                    place[key] = ("own", stage_index, slot)
+        place: dict[Any, tuple[str, int, int]] = {}  # (class, stage or group, slot)
+        for index, stage in enumerate(plan.stages):
+            if stage.varying:
+                place |= {key: ("own", index, slot) for slot, key in enumerate(stage.members)}
         for slot, key in enumerate(plan.common):
             path = slot >= plan.common_shared
             place[key] = ("common", int(path), slot - plan.common_shared * path)
+        dependent = {key: stage.dependent for stage in plan.stages for key in stage.members}
         self.place = [place[key] for key in layout.keys]
-        self.dependent = [
-            {key: s.dependent for s in plan.stages for key in s.members}[key] for key in layout.keys
-        ]
+        self.dependent = [dependent[key] for key in layout.keys]
 
     def _records(
         self, columns: Ints, record: Callable[[int], tuple[int, ...]]
@@ -129,7 +213,7 @@ class LaneRows:
                 common[group].append((slot, *record(k)))
         return own, common
 
-    def __call__(self, lo: int, hi: int, *arguments: Any) -> None:
+    def run(self, lo: int, hi: int, *arguments: Any) -> None:
         layout, plan, lanes = self.layout, self.plan, self.plan.lanes
         fld, key, ist, prm, scn = arguments[:5]
         ntables = len(layout.tables)
@@ -228,7 +312,9 @@ class LaneRows:
                 place("path 0", scn.ctypes.data + s0 * M * 8)
                 place("partial 0", part.ctypes.data + (s0 * part.shape[1] + block) * nout * M * 8)
                 start = max(lo, block * BLOCK) - lo
-                place("grid 0", grid_out.ctypes.data + (s0 * grid_out.shape[1] * rows + start * M) * 8)
+                place(
+                    "grid 0", grid_out.ctypes.data + (s0 * grid_out.shape[1] * rows + start * M) * 8
+                )
                 place("pick 0", sel_out.ctypes.data + s0 * sel_out.shape[1] * sel_out.shape[2] * 8)
                 self.loaded.item(mine.ctypes.data)
 
@@ -238,7 +324,3 @@ class LaneRows:
             return
         for done in [_pool(threads).submit(worker) for _ in range(threads)]:
             done.result()
-
-
-def emit_lanes(ir: ProductIR, *, single: bool, lanes: int = 8) -> tuple[str, LanePlan]:
-    return LaneEmitter(ir, single=single, lanes=lanes).module()
