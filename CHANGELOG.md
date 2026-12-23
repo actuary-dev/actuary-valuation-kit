@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Runs that read Parquet policies no longer leave policy data in the temporary folder
+  when a script still holds the check report at exit, or when the process is stopped.
+  Folders named `avk-policies-*` from earlier versions can be deleted.
+
 - The riders refuse a mortality, lapse or morbidity probability outside 0 to 1 after
   margins and shocks. Such a policy's amounts used to become undefined and were left
   out of the aggregate without a message.
