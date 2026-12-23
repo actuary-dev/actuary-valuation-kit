@@ -10,17 +10,15 @@ Layout under `Settings.artefacts`::
 
     <artefact_id>/artefact.json    ArtefactRef without approval
     <artefact_id>/<file_name>      the content, byte for byte
-    <artefact_id>/approval.json    created once, when the digest is approved (G-5)
+    <artefact_id>/approval.json    first approval, for existing readers
+    <artefact_id>/decisions/<decision_id>.json    one receipt per decision
 
-A folder appears only complete: it is built under `.staging` and renamed into place, and
-`approval.json` is created exclusively, so of two approvers exactly one is recorded.
+A folder appears only complete: it is built under `.staging` and renamed into place.
 
 With object storage (WP22; plan section 12) the bucket holds the same layout under
 `artefacts/`, written once: the content first, then `artefact.json` as the commit marker, and
-`approval.json` with a create-only put, so of two replicas' approvers exactly one is recorded
-there too. This folder is then the replica's mirror: an artefact stored by another replica is
-fetched on first use and its id and content digest are checked before it is visible, and an
-approval recorded elsewhere is picked up when the local copy has none.
+all approvals with create-only puts. An artefact stored by another replica is fetched on
+first use and its id and content digest are checked before it is visible.
 """
 
 from __future__ import annotations
@@ -33,6 +31,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from pydantic import ValidationError
+
+from avk_agents.schemas.decisions import DecisionReceipt
 from avk_agents.schemas.engine import ArtefactKind, ArtefactRef
 from avk_agents.schemas.provenance import Frozen, canonical_json, sha256_hex
 
@@ -97,11 +98,51 @@ class ArtefactStore:
             raise ArtefactError(f"unknown artefact {artefact_id}")
         ref = ArtefactRef.model_validate_json(path.read_bytes())
         approval = self._approval(artefact_id)
+        receipts = self._receipts(ref)
+        ref = ref.model_copy(
+            update={
+                "decision_ids": tuple(r.decision_id for r in receipts),
+                "basis_approved": any(r.permission == "basis" for r in receipts),
+            }
+        )
         if approval is not None and approval.sha256 == ref.sha256:
             ref = ref.model_copy(
                 update={"approval": "approved", "approved_by": approval.approved_by}
             )
         return ref
+
+    def approvals(self, artefact_id: str) -> tuple[DecisionReceipt, ...]:
+        """Read the signed decisions that name this artefact and its content digest."""
+        path = self.folder(artefact_id) / "artefact.json"
+        if not path.is_file() and not self._fetch(artefact_id):
+            raise ArtefactError(f"unknown artefact {artefact_id}")
+        return self._receipts(ArtefactRef.model_validate_json(path.read_bytes()))
+
+    def _receipts(self, ref: ArtefactRef) -> tuple[DecisionReceipt, ...]:
+        directory = self.folder(ref.artefact_id) / "decisions"
+        if self.bucket is not None:
+            for key in self.bucket.keys(self.key(ref.artefact_id, "decisions")):
+                path = directory / key.rsplit("/", 1)[-1]
+                if path.is_file() or not path.name.endswith(".json"):
+                    continue
+                data = self.bucket.read(key)
+                if data is not None:
+                    create_exclusive(path, data.decode("utf-8").rstrip("\n"))
+        receipts = []
+        for path in sorted(directory.glob("dec_*.json")):
+            try:
+                receipt = DecisionReceipt.model_validate_json(path.read_bytes())
+            except ValidationError:
+                continue  # a changed file approves nothing
+            if (
+                receipt.decision_id == path.stem
+                and receipt.decision_id == "dec_" + receipt.digest[:24]
+                and receipt.content_digest() == receipt.digest
+                and receipt.decision == "approve"
+                and receipt.scope.artefacts.get(ref.artefact_id) == ref.sha256
+            ):
+                receipts.append(receipt)
+        return tuple(receipts)
 
     def path(self, artefact_id: str) -> Path:
         """The content file, after checking it still has its recorded digest."""
@@ -182,7 +223,7 @@ class ArtefactStore:
         return True
 
     def publish(self, artefact_id: str) -> None:
-        """Store a local artefact in the bucket write-once: content, marker, then approval."""
+        """Store a local artefact in the bucket write-once: content, marker, then approvals."""
         if self.bucket is None:
             return
         from avk_agents.catalog.object_store import ObjectConflict, put_once
@@ -197,6 +238,8 @@ class ArtefactStore:
         approval = folder / "approval.json"
         if approval.is_file():
             self.bucket.create(self.key(artefact_id, "approval.json"), approval)
+        for path in sorted((folder / "decisions").glob("dec_*.json")):
+            self.bucket.create(self.key(artefact_id, f"decisions/{path.name}"), path)
 
     # Writing -------------------------------------------------------------------------------
 
@@ -262,14 +305,40 @@ class ArtefactStore:
         record = _Approval(
             approved_by=by, role=role, approved_at=datetime.now(UTC), sha256=ref.sha256
         )
+        self._first_approval(artefact_id, record)
+        return self.get(artefact_id)
+
+    def record_decision(self, artefact_id: str, receipt: DecisionReceipt) -> None:
+        """Keep the full approval for the exact digest alongside the first approval."""
+        ref = self.get(artefact_id)
+        if receipt.decision != "approve" or receipt.scope.artefacts.get(artefact_id) != ref.sha256:
+            raise ArtefactError("decision does not approve this artefact digest")
+        name = f"decisions/{receipt.decision_id}.json"
+        text = receipt.model_dump_json()
+        if self.bucket is not None:
+            from avk_agents.catalog.object_store import put_once
+
+            put_once(self.bucket, self.key(artefact_id, name), (text + "\n").encode())
+        create_exclusive(self.folder(artefact_id) / name, text)
+        if ref.approval != "approved":
+            self._first_approval(
+                artefact_id,
+                _Approval(
+                    approved_by=receipt.decided_by,
+                    role=receipt.role,
+                    approved_at=receipt.decided_at,
+                    sha256=ref.sha256,
+                ),
+            )
+
+    def _first_approval(self, artefact_id: str, record: _Approval) -> None:
         text = record.model_dump_json()
         if self.bucket is not None:
             # The bucket decides between replicas: a create-only put keeps the first approval.
             data = (text + "\n").encode("utf-8")
             if not self.bucket.create(self.key(artefact_id, "approval.json"), data):
-                return self.get(artefact_id)  # approved elsewhere: mirrored by `_approval`
+                return  # approved elsewhere: mirrored by `_approval`
         create_exclusive(self.folder(artefact_id) / "approval.json", text)
-        return self.get(artefact_id)
 
 
 def create_exclusive(path: Path, text: str) -> bool:

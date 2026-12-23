@@ -31,6 +31,7 @@ from avk_agents.analytics.evidence import derive
 from avk_agents.analytics.sensitivity import EFFECTIVE_DURATION_UNIT
 from avk_agents.analytics.tolerance import scale_of, within
 from avk_agents.schemas.data import Waterfall
+from avk_agents.schemas.decisions import Standing
 from avk_agents.schemas.docs import (
     FormulaDependency,
     FormulaLineage,
@@ -595,6 +596,19 @@ class DemoWorld:
             return ToolError(code="not_found", message="unknown run", tool=f"{ENGINE}/get_run")
         return found.ref
 
+    def get_run_standing(self, run_ids: list[str]) -> dict[str, Standing]:
+        official = {
+            template.source_run_id
+            for product in {p for run in self.runs.values() for p in run.ref.products}
+            for template in self.list_templates(product)
+        }
+        research = {run.run_id for job in self.jobs.values() for run in job.runs}
+        return {
+            key: "official" if key in official else "research" if key in research else "unrecorded"
+            for key in run_ids
+            if key in self.runs
+        }
+
     def _value(self, world_run: WorldRun, measure: str) -> float | None:
         return world_run.values.get(measure)
 
@@ -1088,10 +1102,17 @@ class DemoWorld:
         return self.submit_run(spec, purpose, approval_token)
 
     def issue_approval(
-        self, spec_sha256: str, decision: str, note: str | None = None
+        self,
+        spec_sha256: str,
+        decision: str,
+        note: str | None = None,
+        requester: str | None = None,
+        designate_official: bool = False,
     ) -> ApprovalRecord:
-        token = "tok_" + digest(f"approval {spec_sha256}", 24)
-        self.approvals[spec_sha256] = token
+        token = None
+        if decision == "approve":
+            token = "tok_" + digest(f"approval {spec_sha256}", 24)
+            self.approvals[spec_sha256] = token
         return ApprovalRecord(
             interrupt="approve_compute",
             decision="approve" if decision == "approve" else "reject",
@@ -1101,6 +1122,7 @@ class DemoWorld:
             spec_sha256=spec_sha256,
             approval_token=token,
             note=note,
+            requester=requester,
         )
 
     def wait_job(self, job_id: str, timeout_s: int = 20) -> JobStatus | ToolError:
@@ -1610,6 +1632,7 @@ SERVER_TOOLS: dict[str, tuple[str, ...]] = {
         "wait_job",
         "get_job",
         "get_run",
+        "get_run_standing",
         "get_aoc_result",
     ),
     DOCS: (

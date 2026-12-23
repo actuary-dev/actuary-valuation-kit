@@ -231,9 +231,10 @@ reviewer).
 | Server | Tools | Needs |
 |---|---|---|
 | data | `list_runs`, `describe_run`, `list_measures`, `get_measure`, `compare_runs`, `get_rollforward`, `check_identity`, `attribute_movement`, `list_assumption_sets`, `diff_assumptions`, `get_assumption_table`, `run_analytic`, `get_evidence`, `query_sql` | `avk:read` with any role |
-| engine | `describe_capabilities`, `validate_run_spec`, `list_templates`, `list_jobs`, `get_cashflow_vectors`, `estimate_cost`, `get_job`, `wait_job`, `get_run`, `get_aoc_result`, `get_ladder_result`, `run_sandboxed_script` | `avk:read` with any role |
+| engine | `describe_capabilities`, `validate_run_spec`, `list_templates`, `list_jobs`, `get_cashflow_vectors`, `estimate_cost`, `get_job`, `wait_job`, `get_run`, `get_aoc_result`, `get_ladder_result`, `get_decision`, `get_run_standing`, `run_sandboxed_script` | `avk:read` with any role |
 | engine | `submit_run`, `submit_shock_ladder`, `submit_aoc`, `submit_cohort_rerun`, `cancel_job` | `avk:compute` with requester, reviewer, admin |
 | engine | `issue_approval` | `avk:approve` with reviewer, admin; or `avk:compute` with requester (own requests that need only requester approval) |
+| engine | `revoke_decision` | `avk:approve` with reviewer, admin |
 | docs | `search_methodology`, `get_run_settings_explained`, `get_governance_record`, `get_section`, `get_passage`, `explain_formula`, `get_output_column`, `get_regulatory_reference` | `avk:read` with any role |
 <!-- scope-table:end -->
 

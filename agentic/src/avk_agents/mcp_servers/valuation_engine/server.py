@@ -89,6 +89,7 @@ def build_server(
         service.list_templates,
         service.list_jobs,
         service.get_cashflow_vectors,
+        service.get_run_standing,
     )
     for tool in plain:
         _register(server, tool, READ, union=False, bind=bind)
@@ -99,6 +100,7 @@ def build_server(
         service.get_run,
         service.get_aoc_result,
         service.get_ladder_result,
+        service.get_decision,
     )
     for tool in reads:
         _register(server, tool, READ, union=True, bind=bind)
@@ -112,6 +114,7 @@ def build_server(
         _register(server, tool, WRITE, union=True, bind=bind)
     _register(server, service.cancel_job, CANCEL, union=True, bind=bind)
     _register(server, service.issue_approval, APPROVE, union=True, bind=bind)
+    _register(server, service.revoke_decision, APPROVE, union=True, bind=bind)
     _register(server, service.run_sandboxed_script, SANDBOX, union=True, bind=bind)
     return server
 

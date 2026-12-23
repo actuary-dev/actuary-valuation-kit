@@ -11,6 +11,7 @@ from typing import Any, Literal
 
 from pydantic import Field
 
+from .decisions import DecisionReceipt
 from .provenance import Frozen, Sha256
 
 AgentName = Literal["aoc", "cross_basis", "sensitivity", "data_analyst", "methodology"]
@@ -74,6 +75,10 @@ class ApprovalRecord(Frozen):
     spec_sha256: str | None = None
     approval_token: str | None = None  # signed, bound to spec hash and user (jobs/approvals.py)
     note: str | None = None
+    decision_id: str | None = None
+    requester: str | None = None
+    expires_at: datetime | None = None
+    receipts: tuple[DecisionReceipt, ...] = ()
 
 
 class AuditCheck(Frozen):
