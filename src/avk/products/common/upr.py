@@ -19,7 +19,8 @@ class UnearnedPremiumReserve(Component):
         )
 
     def upr(self, t):
-        """Unearned rider premium through half a month; zero at maturity and step zero."""
+        """Unearned rider premium through half a month; zero before the first instalment, at
+        maturity and at step zero."""
         return (
             max(
                 0.0,
@@ -28,5 +29,6 @@ class UnearnedPremiumReserve(Component):
                 / self.premium_period(t),
             )
             * (t > 0)
+            * (self.policy_month(t) > 0)
             * (self.policy_month(t) < self.term_months(t))
         )
