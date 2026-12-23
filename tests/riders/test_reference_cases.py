@@ -29,6 +29,7 @@ from reference_cases.stressed import (
 
 from avk.api import run
 from avk.demo.generate import generate
+from avk.runtime.errors import ConfigError
 
 from .oracle import Basis, Policy, project
 
@@ -314,6 +315,14 @@ def test_shocks_limited_to_some_months_and_mass_lapse(tmp_path, code):
     )
     for case, figures in expected.items():
         agree(tmp_path, case_output(output, code, case), figures)
+
+
+@pytest.mark.parametrize("code", EVENT)
+def test_an_event_rate_above_one_after_the_margin_is_refused(tmp_path, code):
+    """The shock takes the yearly rate to 1, and the reserving margin takes it to 1.15."""
+    shock = {"morbidity": {"Additive": 1.0}}
+    with pytest.raises(ConfigError, match=r"morbidity probability exceeds 1 .*largest 1\.15 "):
+        completed(tmp_path, code, [rider("CERTAIN")], cases({"certain": shock}), {})
 
 
 def test_initial_expense_between_two_bands_of_the_table(tmp_path):

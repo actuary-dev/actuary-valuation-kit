@@ -525,7 +525,7 @@ The evidence is one of four kinds:
 
 ### ACCIDENTAL_DEATH_RIDER
 
-83 of 120 proven, 37 open.
+84 of 120 proven, 36 open.
 
 | Option | Value or state | What it means | Evidence |
 | --- | --- | --- | --- |
@@ -634,7 +634,7 @@ The evidence is one of four kinds:
 | shock | morbidity, reserving | Up and down by a fifth, and an added amount. | independent calculator |
 | shock | mortality, be | Up and down by a fifth, an added amount, and a rate held at 1. | independent calculator |
 | shock | mortality, reserving | Up and down by a fifth, an added amount, and a rate held at 1. | independent calculator |
-| state | added morbidity shock that takes the rate to 1 | The rate after the prudence margin passes 1, and the reserve cannot be calculated. A fault in the model, reported to the maintainers. With the usual margin of 15%, keep the shocked yearly rate at 0.86 or below. | open |
+| state | added morbidity shock that takes the rate to 1 | The rate after the prudence margin passes 1. The run stops before it projects anything and names the rate. With the usual margin of 15%, keep the shocked yearly rate at 0.86 or below. | refused |
 | state | cover below the retention limit | Nothing is ceded. | independent calculator |
 | state | cover far above the retention limit | Most of the cover is ceded. | independent calculator |
 | state | entry age 0 | A life insured from birth. | independent calculator |
@@ -652,7 +652,7 @@ The evidence is one of four kinds:
 
 ### CRITICAL_ILLNESS_RIDER
 
-88 of 126 proven, 38 open.
+89 of 126 proven, 37 open.
 
 | Option | Value or state | What it means | Evidence |
 | --- | --- | --- | --- |
@@ -761,7 +761,7 @@ The evidence is one of four kinds:
 | shock | morbidity, reserving | Up and down by a fifth, and an added amount. | independent calculator |
 | shock | mortality, be | Up and down by a fifth, an added amount, and a rate held at 1. | independent calculator |
 | shock | mortality, reserving | Up and down by a fifth, an added amount, and a rate held at 1. | independent calculator |
-| state | added morbidity shock that takes the rate to 1 | The rate after the prudence margin passes 1, and the reserve cannot be calculated. A fault in the model, reported to the maintainers. With the usual margin of 15%, keep the shocked yearly rate at 0.86 or below. | open |
+| state | added morbidity shock that takes the rate to 1 | The rate after the prudence margin passes 1. The run stops before it projects anything and names the rate. With the usual margin of 15%, keep the shocked yearly rate at 0.86 or below. | refused |
 | state | base premium above the cover | The waived premiums are worth more than the lump sum. | independent calculator |
 | state | cover below the retention limit | Nothing is ceded. | independent calculator |
 | state | cover far above the retention limit | Most of the cover is ceded. | independent calculator |
@@ -785,7 +785,7 @@ The evidence is one of four kinds:
 
 ### DISABILITY_RIDER
 
-88 of 126 proven, 38 open.
+89 of 126 proven, 37 open.
 
 | Option | Value or state | What it means | Evidence |
 | --- | --- | --- | --- |
@@ -894,7 +894,7 @@ The evidence is one of four kinds:
 | shock | morbidity, reserving | Up and down by a fifth, and an added amount. | independent calculator |
 | shock | mortality, be | Up and down by a fifth, an added amount, and a rate held at 1. | independent calculator |
 | shock | mortality, reserving | Up and down by a fifth, an added amount, and a rate held at 1. | independent calculator |
-| state | added morbidity shock that takes the rate to 1 | The rate after the prudence margin passes 1, and the reserve cannot be calculated. A fault in the model, reported to the maintainers. With the usual margin of 15%, keep the shocked yearly rate at 0.86 or below. | open |
+| state | added morbidity shock that takes the rate to 1 | The rate after the prudence margin passes 1. The run stops before it projects anything and names the rate. With the usual margin of 15%, keep the shocked yearly rate at 0.86 or below. | refused |
 | state | base premium above the cover | The waived premiums are worth more than the lump sum. | independent calculator |
 | state | cover below the retention limit | Nothing is ceded. | independent calculator |
 | state | cover far above the retention limit | Most of the cover is ceded. | independent calculator |

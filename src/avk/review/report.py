@@ -5,9 +5,10 @@ from datetime import UTC, datetime
 from html import escape
 from typing import Any
 
-from avk.review.controls import FAILS, ControlTotal
+from avk.review.controls import FAILS, TIES, UNKNOWN, ControlTotal
 from avk.review.figures import Difference, Figure, Movement, PolicyCounts
 from avk.review.findings import INFO, Decision, Finding
+from avk.review.ifrs17 import ALL, AMOUNTS, BALANCES, LABELS, OUT_OF_SCOPE, STEPS, Line, Section
 
 NO_APPROVAL = (
     "This pack records no approval. The file hashes show that nothing changed after it was "
@@ -266,6 +267,149 @@ def _import(record: Mapping[str, Any]) -> str:
     )
 
 
+_SHOWN_GROUPS = 12
+
+
+def _rolled(lines: Mapping[tuple[str, str], Line], groups: Sequence[str]) -> str:
+    """Opening, movements and closing: every balance in total, then the groups that have one."""
+    rows = []
+    for balance in BALANCES:
+        for group in (ALL, *groups):
+            found = [lines.get((group, f"{balance} {step}")) for step in STEPS]
+            closing = found[-1]
+            if closing is None or (group != ALL and not any(x and x.value for x in found)):
+                continue
+            rows.append(
+                (
+                    LABELS[balance],
+                    "All groups" if group == ALL else group,
+                    *("" if x is None else number(x.value) for x in found),
+                    number(closing.difference),
+                    closing.result,
+                )
+            )
+    if not rows:
+        return ""
+    steps = [step.replace("_", " ").capitalize() for step in STEPS]
+    return table(("Balance", "Group", *steps, "Residual", "Result"), rows, range(2, 10))
+
+
+def _released(lines: Mapping[tuple[str, str], Line], groups: Sequence[str]) -> str:
+    """The units and outflows behind each release, and the share released."""
+    names = (
+        "provided_coverage_units",
+        "future_coverage_units",
+        "release_fraction",
+        "released_outflows",
+        "future_outflows",
+        "loss_release_fraction",
+    )
+    rows = [
+        (group, *(number(x.value) if (x := lines.get((group, name))) else "" for name in names))
+        for group in groups
+        if (group, names[0]) in lines
+    ]
+    return (
+        "<p>Margins are released with coverage units. Losses and loss recovery are released with "
+        "the expected outflows.</p>"
+        + table(("Group", *(n.replace("_", " ").capitalize() for n in names)), rows, range(1, 7))
+        if rows
+        else ""
+    )
+
+
+def _worded(measure: str) -> str:
+    name, _, rest = measure.partition(" ")
+    return (
+        f"{LABELS[name]}, {rest.replace('_', ' ')}"
+        if name in LABELS
+        else measure.replace("_", " ").capitalize()
+    )
+
+
+def _largest(lines: Iterable[Line]) -> float | None:
+    """The largest difference; a figure that is well within a limit is no difference."""
+    return max(
+        (
+            abs(x.difference)
+            for x in lines
+            if x.difference is not None
+            and (x.result == FAILS or abs(x.difference) <= (x.tolerance or 0.0))
+        ),
+        default=None,
+    )
+
+
+def _checked(lines: Sequence[Line]) -> str:
+    """How many groups were held against what, and the largest difference."""
+    found: dict[str, list[Line]] = {}
+    for line in lines:
+        if line.result in (TIES, FAILS, UNKNOWN) and line.portfolio != ALL:
+            found.setdefault(line.measure, []).append(line)
+    return table(
+        ("Check", "Groups", "Tie", "Do not tie", "Not available", "Largest difference"),
+        [
+            (
+                _worded(measure),
+                len(part),
+                *(sum(x.result == result for x in part) for result in (TIES, FAILS, UNKNOWN)),
+                number(_largest(part)),
+            )
+            for measure, part in found.items()
+        ],
+        range(1, 6),
+    )
+
+
+def _ifrs17(section: Section, pair: bool) -> str:
+    parts = [
+        "<h2>IFRS 17 measurement and roll-forward</h2>",
+        f"<p>{'Run B, the new run. ' if pair else ''}This section shows arithmetic, not "
+        "compliance. It reads only the tables the run published. ifrs17.csv holds every figure "
+        "by group with its file and column.</p>",
+    ]
+    for product in dict.fromkeys(line.product for line in section.lines):
+        lines = [line for line in section.lines if line.product == product]
+        # The same measure can stand in two parts; the first is the roll-forward's own.
+        by_name = {(ALL if x.portfolio == ALL else x.group, x.measure): x for x in reversed(lines)}
+        groups = sorted({x.group for x in lines if x.portfolio != ALL})
+        states = [x.result for x in lines if x.part == "groups"]
+        few = groups if len(groups) <= _SHOWN_GROUPS else []
+        counted = ", ".join(f"{states.count(s)} {s}" for s in ("continuing", "new", "gone"))
+        parts += [
+            f"<h3>{escape(product)}</h3>",
+            f"<p>{len(groups)} group(s){f': {counted}' if states else ''}."
+            + ("" if few else " They are too many to list here: see ifrs17.csv.")
+            + "</p>",
+            _rolled(by_name, few),
+            table(
+                ("Estimate, all groups", "Current rates", "Locked-in rates", "Difference", ""),
+                [
+                    (
+                        LABELS[amount],
+                        number(x.value),
+                        number(x.against),
+                        number(x.difference),
+                        x.result,
+                    )
+                    for amount in AMOUNTS
+                    if (x := by_name.get((ALL, f"{amount} current less locked"))) is not None
+                ],
+                (1, 2, 3),
+            ),
+            _released(by_name, few),
+            _checked(lines),
+        ]
+    return "\n".join(
+        [
+            *(part for part in parts if part),
+            "<h3>What this section does not cover</h3>",
+            "<ul>" + "".join(f"<li>{escape(item)}</li>" for item in OUT_OF_SCOPE) + "</ul>",
+            "<p>Your company approves its own methodology. Nothing here does that.</p>",
+        ]
+    )
+
+
 def render(
     *,
     title: str,
@@ -282,6 +426,7 @@ def render(
     decisions: Sequence[Decision],
     import_record: Mapping[str, Any] | None,
     currency: str | None,
+    measured: Section | None = None,
 ) -> str:
     """The whole report. Every text is escaped; nothing is fetched or run."""
     attention = [f for f in findings if f.severity != INFO]
@@ -330,6 +475,7 @@ def render(
         "<h2>Results</h2>",
         f"<p>{'Run B, the new run. ' if pair else ''}Amounts: {escape(stated)}.</p>",
         _results(figures),
+        _ifrs17(measured, pair) if measured is not None else "",
         "<h2>Differences</h2>" + _differences(differences, counts, movements) if pair else "",
         "<h2>Inputs</h2>",
         table(

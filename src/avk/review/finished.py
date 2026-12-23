@@ -7,6 +7,7 @@ that leaves goes through `FinishedRun.scrub`.
 import hashlib
 import json
 import re
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, replace
 from functools import cached_property
 from pathlib import Path, PureWindowsPath
@@ -24,6 +25,7 @@ RECORD = "run_record.json"
 STEP = "Projection_Step"
 PATH = "Scenario"
 POLICY = "Policy_Number"
+OPENING = "Opening"  # the case of a roll-forward that values the book at its start
 _SUFFIXES = {
     "_aggregate_output": "aggregate",
     "_seriatim_output": "seriatim",
@@ -33,7 +35,7 @@ _SUFFIXES = {
 }
 # Tables that hold one row per policy never enter a pack.
 POLICY_LEVEL = frozenset({"seriatim", "policy months", "IFRS 17 policies", "policy rows"})
-_TEXT = {POLICY, PATH, "portfolio", "profitability"}
+_TEXT = {POLICY, PATH, "portfolio", "cohort", "profitability"}
 
 
 def file_digest(path: Path) -> str:
@@ -104,6 +106,36 @@ def _record(folder: Path) -> tuple[Path, dict[str, Any]]:
     raise InputError(f"{folder.name} holds no run record. Name the output folder of a run.")
 
 
+def _classified(
+    name: str, files: tuple[Path, ...], codes: Sequence[str], cases: Collection[str]
+) -> Table:
+    """What a table holds, from its name. A case of its own folder is named by the folder: the
+    opening and prior-assumption tables of a roll-forward are called like the closing ones."""
+    stem, folder = files[0].stem, name.rpartition("/")[0]
+    inside = folder if folder in cases else None
+    for code in sorted(codes, key=len, reverse=True):
+        for suffix, kind in _SUFFIXES.items():
+            if stem.startswith(code + "_") and stem.endswith(suffix):
+                case = inside or stem[len(code) + 1 : -len(suffix)] or "Base"
+                return Table(name, kind, code, case, files)
+    if stem == "IFRS17_rollforward":
+        return Table(name, "IFRS 17 roll-forward", None, inside or "Base", files)
+    if stem == "cases_impact":
+        return Table(name, "case impact", None, None, files)
+    other = Table(name, "other", None, None, files)
+    return replace(other, kind="policy rows") if POLICY in other.columns else other
+
+
+def classified(folder: Path, codes: Sequence[str], cases: Collection[str]) -> tuple[Table, ...]:
+    """Every output table below `folder`, in name order."""
+    found: dict[str, list[Path]] = {}
+    for path in sorted(folder.rglob("*")):
+        if path.is_file() and path.suffix in (".csv", ".parquet"):
+            name = path.relative_to(folder).with_suffix("").as_posix()
+            found.setdefault(name, []).append(path)
+    return tuple(_classified(name, tuple(files), codes, cases) for name, files in found.items())
+
+
 class FinishedRun:
     """A completed run as its output folder describes it."""
 
@@ -117,7 +149,7 @@ class FinishedRun:
         self.settings: dict[str, Any] = self.record.get("settings") or {}
         self.codes = tuple(self.settings.get("Products_to_run") or ())
         self.cases = tuple(self.record.get("cases") or ("Base",))
-        self.tables = self._tables()
+        self.tables = classified(self.folder, self.codes, self.cases)
         if not any(table.kind not in POLICY_LEVEL for table in self.tables):
             raise InputError(f"The run in {self.folder.name} has no book-level results.")
 
@@ -125,27 +157,6 @@ class FinishedRun:
     def products(self) -> dict[str, ProductInfo]:
         known = set(ProductRegistry.default().codes())
         return {info.code: info for info in catalog(tuple(c for c in self.codes if c in known))}
-
-    def _tables(self) -> tuple[Table, ...]:
-        found: dict[str, list[Path]] = {}
-        for path in sorted(self.folder.rglob("*")):
-            if path.is_file() and path.suffix in (".csv", ".parquet"):
-                name = path.relative_to(self.folder).with_suffix("").as_posix()
-                found.setdefault(name, []).append(path)
-        return tuple(self._classified(name, tuple(files)) for name, files in found.items())
-
-    def _classified(self, name: str, files: tuple[Path, ...]) -> Table:
-        stem = files[0].stem
-        for code in sorted(self.codes, key=len, reverse=True):
-            for suffix, kind in _SUFFIXES.items():
-                if stem.startswith(code + "_") and stem.endswith(suffix):
-                    case = stem[len(code) + 1 : -len(suffix)] or "Base"
-                    return Table(name, kind, code, case, files)
-        whole = {"cases_impact": "case impact", "IFRS17_rollforward": "IFRS 17 roll-forward"}
-        table = Table(name, whole.get(stem, "other"), None, None, files)
-        if table.kind == "other" and POLICY in table.columns:
-            return replace(table, kind="policy rows")
-        return table
 
     def named(self, kind: str) -> list[Table]:
         order = {name: i for i, name in enumerate(self.cases)}

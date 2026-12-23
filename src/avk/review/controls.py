@@ -10,7 +10,7 @@ from typing import Any
 import polars as pl
 
 from avk.review.figures import dictionary, table_total
-from avk.review.finished import PATH, POLICY, STEP, FinishedRun, Input
+from avk.review.finished import OPENING, PATH, POLICY, STEP, FinishedRun, Input
 from avk.runs.operator.kinds import summable
 from avk.runtime.errors import InputError
 
@@ -97,14 +97,17 @@ def run_controls(run: FinishedRun) -> list[ControlTotal]:
         if PATH in table.columns or POLICY not in table.columns:
             continue
         label = f"{table.product} {table.case}"
-        valued = run.policies.get(table.product or "")
+        start = table.case == OPENING
+        valued = None if start else run.policies.get(table.product or "")
         found.append(
             compared(
                 f"{label}: policies written",
                 valued,
                 table.rows,
                 exact=True,
-                note="Policies the run counted against rows of the policy-level table.",
+                note="The run counts the policies at the end of the period only."
+                if start
+                else "Policies the run counted against rows of the policy-level table.",
             )
         )
         book, info = books.get((table.product, table.case)), run.products.get(table.product or "")

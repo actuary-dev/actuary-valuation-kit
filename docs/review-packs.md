@@ -37,8 +37,9 @@ Open `report.html`. It needs no internet connection and prints cleanly. Read it 
 1. **What needs attention.** Blockers first, then points to review, each with what to do.
 2. **Control totals.** Every line should say "ties".
 3. **Results.** Each figure has its units, sign, projection step and definition.
-4. **Differences**, for a pair: the change, then policies that left, entered and stayed.
-5. **Decisions still open.** Who has to decide what.
+4. **IFRS 17**, for a measurement or a roll-forward: see [below](#the-ifrs-17-section).
+5. **Differences**, for a pair: the change, then policies that left, entered and stayed.
+6. **Decisions still open.** Who has to decide what.
 
 `results.csv` adds every other book-level measure and says how each may be combined.
 
@@ -64,6 +65,46 @@ For every policy-level measure that can be added:
 
 This splits a change by policy. It does not split it by cause. New assumptions, ageing and a new
 version of the formulas all sit in the last term, and the findings list which of them differ.
+
+## The IFRS 17 section
+
+A pack of an IFRS 17 run has one more section. It reads only the tables the run published and asks
+whether they hang together. It shows arithmetic, not compliance.
+
+| Part | What it compares |
+| --- | --- |
+| Groups | Every group at the start with the end of the period: continuing, new or gone |
+| Roll-forward | Opening plus every movement with the closing balance, by group and in total |
+| Rates | Best estimate and risk adjustment at current and at locked-in rates |
+| Recognition | The margin or loss of a new group with its fulfilment cashflows |
+| Release | Each release with the coverage units or outflows published beside it |
+| Loss | The loss recovery with the share of the loss that reinsurance is expected to pay |
+| Group table | New business and current estimates with the group tables of the same run |
+
+The four balances are the contractual service margin, the loss component, and the margin and loss
+recovery of reinsurance held. Each has its own roll-forward. The residual is always shown, also when
+it is zero. Amounts may differ by 1e-6 of their size plus 1e-5, shares by 1e-6 of their size.
+
+These points become findings: a residual outside that range, a margin and a loss in one group, a
+new group with an opening balance, a group that is gone but had a balance, a group that stands twice
+or in one table only, and a value that is missing or not a number. A missing value is never read as
+zero, and nothing is corrected.
+
+`ifrs17.csv` holds every figure by group, what it was held against, and the file and column of both.
+`avk pack verify` works the section out again from the tables in the pack. A pack whose section was
+changed fails, even when it was sealed again. The checker inside the pack only compares files.
+
+Two things to know when you read it:
+
+- The opening balances come from your `opening_balances` table. The run does not publish the closing
+  balances of the period before, so the section compares the two only when that roll-forward is in
+  the `Opening` folder. The run itself refuses an opening loss recovery above its share of the loss.
+- Only the base case is read. In a pair, the section is about run B.
+
+**Not covered:** accounting policy choices such as grouping and coverage units; how discount rates
+and the risk adjustment were set; transition; the premium allocation approach, and which model fits a
+contract; insurance revenue, service expenses, presentation and disclosure; investment components
+and currency translation. Your company approves its own methodology. The section does not do that.
 
 ## Check that nothing changed
 
