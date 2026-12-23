@@ -33,7 +33,6 @@ from avk.inputs.validation import Issue, Stage, batch_scope, book_issues, row_fi
 from avk.model.compiler import bound
 from avk.model.data import ModelPoints, ScenarioSet, Table
 from avk.model.manifest import Manifest
-from avk.products.capabilities import require_supported
 from avk.products.registry import ProductFactory, ProductRegistry
 from avk.runs.batching import group_by_code
 from avk.runs.compile import product_ir
@@ -144,7 +143,12 @@ def run_factory(cfg: RunConfig) -> ProductFactory:
     if len(cfg.products_to_run) != 1:
         raise ConfigError("Preparation currently supports one product per run")
     # Technical provisions value the IFRS 17 measurement cashflows of the same products.
-    if cfg.run_type in ("IFRS17", "TechnicalProvisions"):
+    return output_factory(cfg.products_to_run[0], cfg.run_type)
+
+
+def output_factory(code: str, run_type: str) -> ProductFactory:
+    """Select the same measurement definition for reporting and preparation."""
+    if run_type in ("IFRS17", "TechnicalProvisions"):
         from avk.products.credit_life.factory import IfrsCreditLifeFactory
         from avk.products.rider.factory import (
             IfrsAccidentalDeathFactory,
@@ -162,9 +166,9 @@ def run_factory(cfg: RunConfig) -> ProductFactory:
             "CREDIT_LIFE": IfrsCreditLifeFactory,
             "UNIT_LINKED": IfrsUnitLinkedFactory,
         }
-        if cfg.products_to_run[0] in factories:
-            return factories[cfg.products_to_run[0]]()
-    return ProductRegistry.default().for_code(cfg.products_to_run[0])
+        if code in factories:
+            return factories[code]()
+    return ProductRegistry.default().for_code(code)
 
 
 def _resolve_inputs(cfg: RunConfig, base_root: Path) -> ResolvedInputs:
@@ -827,20 +831,13 @@ def check(
     dump_inputs: str | Path | None = None,
 ) -> CheckReport:
     """The same complete input gate for ordinary runs and every independent case."""
+    from avk.runs.capabilities import require_support
     from avk.runs.cases import load_cases
     from avk.runs.ifrs17_rollforward_settings import configure_rollforward
     from avk.runs.stresses import load_stresses
 
     cfg = _gate_config(config)
-    # The capability matrix rejects an unsupported run mode before any input is read.
-    registry = ProductRegistry.default()
-    for code in cfg.products_to_run:
-        factory = registry.for_code(code)
-        try:
-            require_supported(code, factory.capabilities, cfg)
-        except ConfigError as exc:
-            exc.findings = (Finding("error", str(exc), "capability.unsupported", product=code),)
-            raise
+    require_support(cfg)
     cfg, rollforward_logical = configure_rollforward(cfg)
     base_root = Path(root or cfg.root_folder or Path.cwd()).resolve()
     cfg, stresses = load_stresses(cfg, base_root)

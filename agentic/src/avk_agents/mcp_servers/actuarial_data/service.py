@@ -241,15 +241,22 @@ class ActuarialDataService:
         template_id: str | None = None,
         kind: Literal["engine_run", "saved_reference"] | None = None,
         limit: int = 50,
+        run_id: str | None = None,
     ) -> list[RunRef | SavedRunRef] | ToolError:
-        """List runs fully covered by the caller's product entitlements."""
+        """List runs covered by the caller's entitlements, optionally matching one exact id."""
         if limit < 0 or (
             valuation_date_from and valuation_date_to and valuation_date_from > valuation_date_to
         ):
             raise Rejected("invalid_argument", "Set a nonnegative limit and an ordered date range")
+        if run_id is None:
+            candidates = self.store.run_ids()
+        elif _RUN_ID.fullmatch(run_id) and self.store.exists(run_id):
+            candidates = [run_id]
+        else:
+            return []
         refs = []
-        for run_id in self.store.run_ids():
-            ref = self.store.ref(run_id)
+        for key in candidates:
+            ref = self.store.ref(key)
             if not self._visible(ref.products) or (product and product not in ref.products):
                 continue
             if run_type and ref.run_type != run_type:

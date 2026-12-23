@@ -166,7 +166,7 @@ def test_edits_then_another_workspace_then_a_governed_submission(
     first = approve(client, freeze(client, setup(policies=["DEMO2", "DEMO1"])))
     assert first["stale"] == []
 
-    credit = blank | {"settings": {"Projection_Term": 15}, "scope": "all", "selected": []}
+    credit = blank | {"settings": {"Projection_Term": 25}, "scope": "all", "selected": []}
     save_draft(client, "credit_life", credit, 0)
     second = approve(client, freeze(client, setup("credit_life", settings=credit["settings"])))
     assert second["digest"] != first["digest"]

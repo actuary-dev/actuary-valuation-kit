@@ -64,7 +64,7 @@ Jobs run Valuation, Sensitivities, StressCapital and IFRS17 run files. The run-o
 | Job state | Meaning |
 |---|---|
 | `queued` | submitted; no attempt has started |
-| `running` | the latest attempt's process is alive and its heartbeat is fresh |
+| `running` | the latest attempt holds a local lease or passes the process and heartbeat checks |
 | `interrupted` | the latest attempt's process ended without an outcome; `resume` it |
 | `succeeded` | an attempt published a verified inventory |
 | `failed` | an attempt failed; `error` says why, without paths |
@@ -89,12 +89,12 @@ Store layout:
 ```
 
 1. **Claim.** A worker takes the next attempt number by creating `claim.json` (process ID,
-   host, time, token) exclusively: the file is written in full, then hard-linked into place,
-   which fails if the name exists. Of two workers, one claims and the other reports that the
-   job is running.
-2. **Liveness.** A heartbeat thread touches `heartbeat` every few seconds. An attempt is
-   abandoned when its process on this host has ended, or when its heartbeat is older than
-   `--stale-after` seconds (default 300; covers other hosts and reused process IDs). A
+   host, time, token) exclusively. Under a lock, the worker links the complete record into
+   place or renames it if links are unavailable. Of two workers, one claims and the other
+   reports that the job is running.
+2. **Liveness.** A local attempt holding its lease stays running even after sleep.
+   Otherwise an attempt is abandoned when its local process ends or its heartbeat is older than
+   `--stale-after` seconds (default 300, covering other hosts and reused process IDs). A
    restarted worker marks it with `abandoned.json` before claiming the next attempt.
 3. **Run.** The run writes into the attempt's `staging` folder. Before every table, after
    every batch and at every run stage, the worker checks for a cancellation request, a

@@ -13,6 +13,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import ExitStack
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -402,18 +403,19 @@ def work(job: Job, progress: Progress = None) -> JobStatus:
     from avk.runs.jobs.queue import _entry_path, _folder
 
     record = job.file()
-    with locked(_folder(job.store) / ".lock"):
-        if _entry_path(job).exists():
-            return _queued_resume_status(job)
-        claimed = _claim(job, record)
-    if isinstance(claimed, JobStatus):
-        return claimed
-    attempt, verified = claimed
-    return _run_attempt(job, record, attempt, progress, verified)
+    with ExitStack() as lease:
+        with locked(_folder(job.store) / ".lock"):
+            if _entry_path(job).exists():
+                return _queued_resume_status(job)
+            claimed = _claim(job, record, lease)
+        if isinstance(claimed, JobStatus):
+            return claimed
+        attempt, verified = claimed
+        return _run_attempt(job, record, attempt, progress, verified)
 
 
 def _claim(
-    job: Job, record: JobFile, *, reservation: int | None = None
+    job: Job, record: JobFile, lease: ExitStack, *, reservation: int | None = None
 ) -> JobStatus | tuple[Attempt, dict[Path, tuple[str, int, int]] | None]:
     while True:
         publish(job)
@@ -443,7 +445,7 @@ def _claim(
 
             verify_frozen(Path(record.run_file).parent, record.frozen_sha256)
         attempt = job.claim_next(
-            os.getpid(), after=len(current.attempts), queue_reservation=reservation
+            os.getpid(), after=len(current.attempts), queue_reservation=reservation, lease=lease
         )
         if attempt is None:
             continue  # another worker claimed it; the next pass reports that
