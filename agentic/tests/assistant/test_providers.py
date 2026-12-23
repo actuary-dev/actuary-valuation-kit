@@ -192,7 +192,11 @@ def test_a_busy_service_is_asked_again() -> None:
 def make(tmp_path: Path) -> Callable[..., Providers]:
     def providers(**given: Any) -> Providers:
         nobody = httpx.MockTransport(lambda r: httpx.Response(404))
-        options = {"keys": FileKeys(tmp_path / "k.json"), "environment": {}, "transport": nobody}
+        options: dict[str, Any] = {
+            "keys": FileKeys(tmp_path / "k.json"),
+            "environment": {},
+            "transport": nobody,
+        }
         return Providers(tmp_path, **(options | given))
 
     return providers

@@ -389,7 +389,8 @@ def _openai(
 
 
 async def _read_openai(events: AsyncIterator[dict[str, Any]]) -> AsyncIterator[str | Reply]:
-    text, thought, details = "", "", []
+    text, thought = "", ""
+    details: list[Any] = []
     calls: list[dict[str, Any]] = []
     places: dict[Any, dict[str, Any]] = {}
     finish = None
