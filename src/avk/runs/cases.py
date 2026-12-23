@@ -179,6 +179,7 @@ def _parse_shock(factors: object, key: str, name: str, months: int) -> Shock:
 
 
 def load_cases(cfg: "RunConfig", root: Path) -> tuple[Case, ...]:
+    from avk.model.lang import Binding
     from avk.products.registry import ProductRegistry
     from avk.runs.overrides import csv_override, parse_overrides
 
@@ -285,6 +286,11 @@ def load_cases(cfg: "RunConfig", root: Path) -> tuple[Case, ...]:
         mass = finite_number(item.get("Mass_Lapse", 0), f"{name}: Mass_Lapse")
         if not 0 <= mass <= 1:
             raise ConfigError(f"{name}: Mass_Lapse must be between 0 and 1")
+        for factory in factories if mass else ():
+            model = factory.definition()
+            bindings = (getattr(model, attribute, None) for attribute in dir(model))
+            if not any(isinstance(b, Binding) and b.name == "case_mass_lapse" for b in bindings):
+                raise ConfigError(f"{name}: Mass_Lapse is not supported by {factory.code}")
         result.append(Case(name, shocks, mass, parse_overrides(item.get("Overrides", {}), name)))
     return tuple(result)
 

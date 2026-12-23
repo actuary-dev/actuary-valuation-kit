@@ -3,7 +3,8 @@
 import hashlib
 import json
 import math
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime
 from importlib.metadata import version
@@ -15,12 +16,13 @@ import polars as pl
 import yaml  # type: ignore[import-untyped]
 
 from avk.inputs.validation import Issue, SingleValueRule
-from avk.onboarding.contracts import PolicyContract, _registry, policy_contract
+from avk.onboarding.contracts import PolicyContract, _registry
 from avk.onboarding.converting import Conversion, Exclusion, Rejection, convert
 from avk.onboarding.mapping import Mapping, _publish, load_mapping, mapping_digest
 from avk.onboarding.proposal import Question, open_questions
 from avk.onboarding.reading import read_source
 from avk.onboarding.source import BLOCKER, Finding, SourceOptions, SourceTable
+from avk.onboarding.tables import contract_for
 from avk.onboarding.totals import (
     Control,
     ControlResult,
@@ -117,6 +119,8 @@ def _rows(source: SourceTable, conversion: Conversion, written: pl.DataFrame) ->
 def _validate(
     contract: PolicyContract, frame: pl.DataFrame, valuation_date: date
 ) -> tuple[Issue, ...]:
+    if contract.companion:
+        return ()  # The product checks these rows against the policies, not on their own.
     if frame.is_empty():
         return (
             Issue("error", "No policies remain to value. Review the mapping and row decisions."),
@@ -243,7 +247,7 @@ def preview_import(
     controls: Sequence[Control] = (),
 ) -> ImportPreview:
     """Review mapped rows, reconciliations, controls and product validation before writing."""
-    contract = policy_contract(mapping.product)
+    contract = contract_for(mapping.product, mapping.table)
     questions = open_questions(source, mapping)
     try:
         conversion = convert(source, mapping, contract, valuation_date)
@@ -268,22 +272,26 @@ def preview_import(
     )
 
 
-def _guard(preview: ImportPreview, accept_rejected: str) -> None:
+def _guard(preview: ImportPreview, accept_rejected: str, where: str = "") -> None:
     for finding in preview.findings:
         if finding.severity == BLOCKER:
-            raise InputError(finding.message + (" " + finding.remedy if finding.remedy else ""))
+            raise InputError(
+                where + finding.message + (" " + finding.remedy if finding.remedy else "")
+            )
     for issue in preview.validation:
         if issue.severity == "error":
-            raise InputError(issue.message)
+            raise InputError(where + issue.message)
     for control in preview.controls:
         if not control.ties:
-            raise InputError(f"The control for {control.name} does not tie. Check the control.")
+            raise InputError(
+                f"{where}The control for {control.name} does not tie. Check the control."
+            )
     if not all(total.ties for total in preview.totals):
-        raise InputError("Import totals do not reconcile. Check the source and mapping.")
+        raise InputError(where + "Import totals do not reconcile. Check the source and mapping.")
     if preview.rows.rejected and not accept_rejected.strip():
         first = min(r.first_row for r in preview.rejections)
         raise InputError(
-            f"{preview.rows.rejected} row(s) rejected, first at data row {first}. "
+            f"{where}{preview.rows.rejected} row(s) rejected, first at data row {first}. "
             "Correct the source or state why valuation may proceed without them."
         )
 
@@ -305,6 +313,7 @@ def _manifest(
     return {
         "schema": SCHEMA,
         "product": contract.product,
+        **({} if mapping.table is None else {"table": mapping.table}),
         "policy_table": contract.policy_table,
         "engine_version": version("actuary-valuation-kit"),
         "created": datetime.now(UTC).isoformat(),
@@ -340,6 +349,77 @@ def _manifest(
     }
 
 
+def _ready(source: SourceTable, mapping: Mapping, where: str = "") -> None:
+    if questions := open_questions(source, mapping):
+        raise InputError(
+            f"{where}Answer the {len(questions)} open mapping question(s) before writing."
+        )
+    if (
+        not mapping.confirmed_by
+        or not mapping.confirmed_at
+        or not all(m.confirmed for m in mapping.fields.values())
+    ):
+        raise InputError(f"{where}Confirm the mapping before writing a policy import.")
+
+
+def _stage(
+    directory: Path,
+    source: SourceTable,
+    mapping: Mapping,
+    contract: PolicyContract,
+    valuation_date: date,
+    conversion: Conversion,
+    controls: Sequence[Control],
+    accept_rejected: str,
+    where: str = "",
+) -> ImportPreview:
+    """Write one table with its evidence and prove the figures read back from the file."""
+    preview = _preview(
+        source, mapping, contract, conversion, conversion.frame, valuation_date, controls, ()
+    )
+    _guard(preview, accept_rejected, where)
+    filename = contract.policy_table + ".parquet"
+    conversion.frame.rechunk().write_parquet(directory / filename)
+    read_back = pl.read_parquet(directory / filename)
+    if not read_back.equals(conversion.frame):
+        raise InputError(f"{where}Parquet read-back differs from the converted policy book.")
+    preview = _preview(
+        source, mapping, contract, conversion, read_back, valuation_date, controls, ()
+    )
+    _guard(preview, accept_rejected, where)
+    for name, frame in (("rejected", conversion.rejected), ("excluded", conversion.excluded)):
+        if frame.height:
+            frame.write_csv(directory / f"{name}.csv")
+    _json(directory / "mapping.json", mapping.model_dump(mode="json"))
+    manifest = _manifest(
+        source, mapping, contract, valuation_date, preview, accept_rejected, directory, filename
+    )
+    manifest["currency"] = read_back["Currency"][0] if "Currency" in read_back else None
+    _json(directory / "import.json", manifest)
+    if _digest(source.path) != source.sha256:
+        raise InputError(f"{source.name} changed during the import. Read it again.")
+    return preview
+
+
+@contextmanager
+def _publish_folder(path: Path) -> Iterator[Path]:
+    """Give a staging folder that becomes `path` only when the caller finishes without error."""
+    try:
+        if path.exists() and (not path.is_dir() or any(path.iterdir())):
+            raise InputError(f"{path} already contains data. Choose an empty import folder.")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=path.parent, prefix=".avk-import-") as staging:
+            yield Path(staging)
+            if path.exists():
+                path.rmdir()
+            replace_file(Path(staging), path)
+    except (OSError, pl.exceptions.PolarsError, OverflowError) as exc:
+        raise InputError(
+            f"Cannot write import to {path}. Check its files and folder access "
+            f"({type(exc).__name__})."
+        ) from None
+
+
 def write_import(
     source_path: str | Path,
     mapping: Mapping,
@@ -351,87 +431,70 @@ def write_import(
 ) -> ImportResult:
     """Publish a bundle only after the Parquet read-back and source fingerprint checks pass."""
     path = Path(out)
-    try:
-        if path.exists() and (not path.is_dir() or any(path.iterdir())):
-            raise InputError(f"{path} already contains data. Choose an empty import folder.")
+    if mapping.table is not None:
+        raise InputError(
+            f"The mapping is for the table {mapping.table} of a {mapping.product} book. "
+            "Write all its tables together from a book file."
+        )
+    with _publish_folder(path) as directory:
         source = read_source(source_path, options or mapping.reader)
         if options is not None and source.options != mapping.reader:
             mapping = mapping.model_copy(update={"reader": source.options})
-        questions = open_questions(source, mapping)
-        if questions:
-            raise InputError(
-                f"Answer the {len(questions)} open mapping question(s) before writing."
-            )
-        if (
-            not mapping.confirmed_by
-            or not mapping.confirmed_at
-            or not all(m.confirmed for m in mapping.fields.values())
-        ):
-            raise InputError("Confirm the mapping before writing a policy import.")
-        contract = policy_contract(mapping.product)
+        _ready(source, mapping)
+        contract = contract_for(mapping.product, mapping.table)
         conversion = convert(source, mapping, contract, valuation_date)
-        preview = _preview(
-            source, mapping, contract, conversion, conversion.frame, valuation_date, controls, ()
+        preview = _stage(
+            directory,
+            source,
+            mapping,
+            contract,
+            valuation_date,
+            conversion,
+            controls,
+            accept_rejected,
         )
-        _guard(preview, accept_rejected)
-        filename = contract.policy_table + ".parquet"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with TemporaryDirectory(dir=path.parent, prefix=".avk-import-") as staging:
-            directory = Path(staging)
-            conversion.frame.rechunk().write_parquet(directory / filename)
-            read_back = pl.read_parquet(directory / filename)
-            if not read_back.equals(conversion.frame):
-                raise InputError("Parquet read-back differs from the converted policy book.")
-            preview = _preview(
-                source, mapping, contract, conversion, read_back, valuation_date, controls, ()
-            )
-            _guard(preview, accept_rejected)
-            for name, frame in (
-                ("rejected", conversion.rejected),
-                ("excluded", conversion.excluded),
-            ):
-                if frame.height:
-                    frame.write_csv(directory / f"{name}.csv")
-            _json(directory / "mapping.json", mapping.model_dump(mode="json"))
-            manifest = _manifest(
-                source,
-                mapping,
-                contract,
-                valuation_date,
-                preview,
-                accept_rejected,
-                directory,
-                filename,
-            )
-            manifest["currency"] = read_back["Currency"][0] if "Currency" in read_back else None
-            _json(directory / "import.json", manifest)
-            if _digest(source.path) != source.sha256:
-                raise InputError(f"{source.name} changed during the import. Read it again.")
-            if path.exists():
-                path.rmdir()
-            replace_file(directory, path)
-    except (OSError, pl.exceptions.PolarsError, OverflowError) as exc:
-        raise InputError(
-            f"Cannot write import to {path}. Check its files and folder access "
-            f"({type(exc).__name__})."
-        ) from None
-    return ImportResult(path, path / filename, preview)
+    return ImportResult(path, path / f"{contract.policy_table}.parquet", preview)
 
 
-def _read_manifest(folder: Path) -> dict[str, Any]:
+def _read_manifest(folder: Path, *schemas: str) -> dict[str, Any]:
     data = json.loads((folder / "import.json").read_bytes())
-    if not isinstance(data, dict) or data.get("schema") != SCHEMA:
+    if not isinstance(data, dict) or data.get("schema") not in (schemas or (SCHEMA,)):
         raise ValueError("Invalid import schema")
     return data
 
 
+def _book_manifest(folder: Path) -> dict[str, Any] | None:
+    """The record of a book of several tables, or nothing for any other folder."""
+    from avk.onboarding.book import SCHEMA as BOOK
+
+    try:
+        return _read_manifest(folder, BOOK)
+    except (OSError, ValueError):
+        return None
+
+
 def verify_import(folder: str | Path, source: str | Path | None = None) -> ImportVerification:
-    """Check bundle members, the written totals and an optional original extract."""
+    """Check bundle members, the written totals and an optional original extract. For a book of
+    several tables the source is the book file that lists the extracts."""
+    from avk.onboarding.book import verify_book
+
     directory = Path(folder)
-    problems = []
+    if (book := _book_manifest(directory)) is not None:
+        return verify_book(directory, book, Path(source) if source is not None else None)
+    problems = _verify_table(directory, None, source)
+    return ImportVerification(not problems, tuple(problems))
+
+
+def _verify_table(
+    directory: Path, table: str | None, source: str | Path | None = None
+) -> list[str]:
+    """What is wrong with the record and files of one table."""
+    problems: list[str] = []
     try:
         manifest = _read_manifest(directory)
-        contract = policy_contract(manifest["product"])
+        if manifest.get("table") != table:
+            raise ValueError("Invalid table")
+        contract = contract_for(manifest["product"], table)
         filename = contract.policy_table + ".parquet"
         output = manifest["output"]
         if output["file"] != filename or manifest["policy_table"] != contract.policy_table:
@@ -457,7 +520,14 @@ def verify_import(folder: str | Path, source: str | Path | None = None) -> Impor
                 problems.append("The mapping rules differ from the import record.")
             frame = pl.read_parquet(directory / filename)
             valuation_date = date.fromisoformat(manifest["valuation_date"])
-            expected_totals = {"rows", *(f.name for f in contract.fields if f.kind == "amount")}
+            expected_totals = {
+                "rows",
+                *(
+                    f.name
+                    for f in contract.fields
+                    if f.kind in ("amount", "quantity") and not mapping.fields[f.name].absent
+                ),
+            }
             totals = {t["field"]: t for t in manifest["totals"]}
             if totals.keys() != expected_totals or len(totals) != len(manifest["totals"]):
                 raise ValueError("Missing or repeated control totals")
@@ -548,7 +618,16 @@ def verify_import(folder: str | Path, source: str | Path | None = None) -> Impor
         AvkError,
     ) as exc:
         problems.append(f"Cannot verify the import record or its files ({type(exc).__name__}).")
-    return ImportVerification(not problems, tuple(problems))
+    return problems
+
+
+def _basis_problems(run_file: Path) -> str:
+    """Why the run's own input check refuses a book: an unknown fund or variant, for example."""
+    from avk.runs.check import diagnose
+
+    result = diagnose(run_file)
+    errors = [f.message for f in result.findings if f.severity == "error"]
+    return "" if result.ok else " ".join(errors[:5])
 
 
 def use_import(
@@ -565,7 +644,8 @@ def use_import(
     if not verification.ok:
         raise InputError("The import failed verification. " + " ".join(verification.problems))
     try:
-        manifest = _read_manifest(directory)
+        book = _book_manifest(directory)
+        manifest = book or _read_manifest(directory)
         cfg = load_run_config(source)
         product = manifest["product"]
         if product not in cfg.products_to_run:
@@ -579,7 +659,13 @@ def use_import(
                 "The run file uses a demonstration basis. Supply the valuation basis "
                 "or explicitly allow demonstration inputs."
             )
-        written = pl.read_parquet(directory / manifest["output"]["file"])
+        main = manifest["policy_table"]
+        files = (
+            {name: directory / name / f"{name}.parquet" for name in book["tables"]}
+            if book
+            else {main: directory / manifest["output"]["file"]}
+        )
+        written = pl.read_parquet(files[main])
         if problem := channel_problem(source, product, written):
             raise InputError(problem)
         output = target.with_name(target.name + ".output")
@@ -589,10 +675,11 @@ def use_import(
             )
         data = cfg.model_dump(mode="json", by_alias=True, exclude_none=True)
         inputs = data.setdefault("Inputs", {})
-        inputs.setdefault("Replace", {})[manifest["policy_table"]] = {
-            "Source": "parquet",
-            "Path": str((directory / manifest["output"]["file"]).resolve()),
-        }
+        for name, file in files.items():
+            inputs.setdefault("Replace", {})[name] = {
+                "Source": "parquet",
+                "Path": str(file.resolve()),
+            }
         if source.parent != target.parent:
             _relocate(data, source.parent, target.parent, target)
         data["Output_path"] = str(output)
@@ -603,6 +690,11 @@ def use_import(
         else:
             raise InputError("Choose a .json, .yml or .yaml name for the new run file.")
         _publish(target, content.encode())
+        if book and (problems := _basis_problems(target)):
+            target.unlink()
+            raise InputError(
+                "The basis of the run file does not accept the imported book. " + problems
+            )
     except OSError:
         raise InputError(
             f"Cannot write {target}. Check the destination and its folder access."

@@ -12,9 +12,10 @@ from typing import Any, Final, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, PositiveFloat, ValidationError, model_validator
 
-from avk.onboarding.contracts import PolicyField, Value, policy_contract
+from avk.onboarding.contracts import PolicyField, Value
 from avk.onboarding.profiling import DATE_FORMATS
 from avk.onboarding.source import SourceOptions
+from avk.onboarding.tables import contract_for
 from avk.products.term.validation import FREQUENCIES
 from avk.runtime.errors import ConfigError, InputError
 
@@ -118,6 +119,7 @@ class Mapping(_FileModel):
     schema_name: Literal["avk.import-mapping/1"] = Field(default=SCHEMA, alias="schema")
     name: str
     product: str
+    table: str | None = None
     version: int = Field(default=1, ge=1)
     previous: str | None = Field(default=None, pattern="^[a-f0-9]{64}$")
     fields: dict[str, FieldMapping]
@@ -135,7 +137,7 @@ class Mapping(_FileModel):
 
     @model_validator(mode="after")
     def check_contract(self) -> Self:
-        contract = policy_contract(self.product)
+        contract = contract_for(self.product, self.table)
         allowed = {f.name: f for f in contract.fields}
         for name, m in self.fields.items():
             if name not in allowed:
@@ -212,6 +214,8 @@ def mapping_digest(mapping: Mapping) -> str:
         rules["exclude"] = sorted(value.exclude)
         fields[key] = rules
     data = {"product": mapping.product, "reader": mapping.model_dump()["reader"], "fields": fields}
+    if mapping.table is not None:
+        data["table"] = mapping.table
     canonical = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(canonical.encode()).hexdigest()
 

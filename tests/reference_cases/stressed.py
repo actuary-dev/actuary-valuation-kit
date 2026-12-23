@@ -16,7 +16,7 @@ from avk.testing.demo import column_class
 from avk.testing.parity import compare
 
 Shocks = Mapping[str, Mapping[str, float]]
-DECREMENTS = ("mortality", "lapse")
+DECREMENTS = ("mortality", "morbidity", "lapse")
 UP_AND_DOWN = {
     f"{risk} {direction}": {risk: {"Multiplicative": factor}}
     for risk in ("mortality", "lapse", "expense", "inflation", "interest")

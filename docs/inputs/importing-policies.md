@@ -89,6 +89,138 @@ the figure read back from Parquet. Reconciliations allow a difference of 1e-9 ti
 larger magnitude plus 1e-6. A CLI control requires an exact tie. The Python API can
 also record an explicit absolute tolerance for an individual control.
 
+## Import a unit-linked or participating book
+
+These books can have more than one table. Each table has its own extract and its own mapping,
+and all tables are written together or not at all.
+
+| Product | Table | Holds | Needed |
+| --- | --- | --- | --- |
+| UNIT_LINKED | `policies_ul` | One row for each policy | Yes |
+| UNIT_LINKED | `policy_funds_ul` | One row for each fund that a policy holds | Yes |
+| PARTICIPATING | `policies_par` | One row for each policy, with its bonus and asset share | Yes |
+| PARTICIPATING | `par_policy_capital` | Capital of each policy, from an earlier capital run | No |
+
+### Unit-linked walkthrough
+
+Map each table with `--table`. The word `all` gives one answer to every field that can take it
+and has none yet: here, amounts in single currency units, one date format, terms in years and
+no optional column. Read `avk import questions` before you use it on your own extract.
+
+```sh
+avk demo generate linked --product UNIT_LINKED --count 8 --seed 209
+avk import fields --product UNIT_LINKED --table policy_funds_ul
+avk import propose linked/policies.csv --product UNIT_LINKED --table policies_ul --name ul-policies --out ul-policies.json
+avk import set ul-policies.json all --scale 1
+avk import set ul-policies.json all --dates "%Y-%m-%d"
+avk import set ul-policies.json all --unit years
+avk import set ul-policies.json all --unit annual
+avk import set ul-policies.json all --absent
+avk import set ul-policies.json "Age at Policy Start" --unit completed
+avk import set ul-policies.json "Policy Status"
+avk import set ul-policies.json Currency
+avk import confirm linked/policies.csv --mapping ul-policies.json --by "A. Actuary" --save mappings
+avk import propose linked/policy_funds.csv --product UNIT_LINKED --table policy_funds_ul --name ul-funds --out ul-funds.json
+avk import set ul-funds.json all --scale 1
+avk import set ul-funds.json all --dates "%Y-%m-%d"
+avk import set ul-funds.json all --unit fraction
+avk import set ul-funds.json all --absent
+avk import confirm linked/policy_funds.csv --mapping ul-funds.json --by "A. Actuary" --save mappings
+```
+
+List the tables in a book file, here `linked-book.json`. Its paths start from its own folder.
+The control totals are optional and come from your source system.
+
+```json
+{
+  "schema": "avk.import-book/1",
+  "product": "UNIT_LINKED",
+  "tables": {
+    "policies_ul": {
+      "source": "linked/policies.csv",
+      "mapping": "mappings/ul-policies/v1.json",
+      "controls": {"rows": 8}
+    },
+    "policy_funds_ul": {
+      "source": "linked/policy_funds.csv",
+      "mapping": "mappings/ul-funds/v1.json"
+    }
+  }
+}
+```
+
+```sh
+avk import preview linked-book.json --date 2025-12-31
+avk import write linked-book.json --date 2025-12-31 --out linked-import
+avk import verify linked-import --source linked-book.json
+avk import use linked-import --run-file linked/valuation.json --out linked-run.json --allow-demo-basis
+avk run linked-run.json
+```
+
+### Participating walkthrough
+
+```sh
+avk demo generate par --product PARTICIPATING --count 8 --seed 209
+avk import propose par/policies.csv --product PARTICIPATING --table policies_par --name par-policies --out par-policies.json
+avk import set par-policies.json all --scale 1
+avk import set par-policies.json all --dates "%Y-%m-%d"
+avk import set par-policies.json all --unit years
+avk import set par-policies.json all --unit annual
+avk import set par-policies.json "Age at Policy Start" --unit completed
+avk import set par-policies.json "Policy Status"
+avk import set par-policies.json Currency
+avk import confirm par/policies.csv --mapping par-policies.json --by "A. Actuary" --save mappings
+```
+
+The book file, `par-book.json`, lists one table. Add `par_policy_capital` when the parameter
+`stress_capital_source` is 1. See [stress capital](../products/participating.md#stress-capital).
+
+```json
+{
+  "schema": "avk.import-book/1",
+  "product": "PARTICIPATING",
+  "tables": {
+    "policies_par": {
+      "source": "par/policies.csv",
+      "mapping": "mappings/par-policies/v1.json"
+    }
+  }
+}
+```
+
+```sh
+avk import preview par-book.json --date 2025-12-31
+avk import write par-book.json --date 2025-12-31 --out par-import
+avk import verify par-import --source par-book.json
+avk import use par-import --run-file par/valuation.json --out par-run.json --allow-demo-basis
+avk run par-run.json
+```
+
+### What is checked across the tables
+
+- A row that names an unknown policy stops the import.
+- The rows of an excluded policy are excluded with it, and the preview counts them.
+- A policy with a rejected fund row is rejected with all its rows, because part of its data is
+  missing. As with other rejected rows, writing then needs `--accept-rejected` and a reason.
+- The product's own checks follow: each policy has the rows it needs, no fund is listed twice,
+  premium allocations add up to 1, and dates and product codes agree with the policy.
+- `avk import use` runs the full input check of the run file. It refuses the book when the basis
+  does not hold one of its funds, plans, strategies or channels.
+
+The preview gives rows, money and units for each table, before and after conversion.
+
+### What you must decide yourself
+
+AVK checks figures, not company policy. Settle these points with your fund and bonus policies:
+
+- **Unit-linked:** the unit prices and charges in `ul_funds`, how your system allocates premiums
+  to closed funds, the price behind a highest-price guarantee, and which units come from top-ups.
+- **Participating:** which declared bonus is already in the vested bonus, how the asset share is
+  built up and whether it was scaled, and when a policy counts as revived or paid-up.
+
+The importer asks for a yearly premium for these two products and does not convert instalments.
+[Valuation Studio](../studio.md) imports books with one table only.
+
 ## Reuse the mapping next month
 
 Keep the version saved by `confirm`. Preview the next extract with that mapping,
@@ -97,8 +229,7 @@ and the treatment of rejected rows. When the decisions change, revise a draft,
 confirm it and retain the new version with the import it produced.
 
 The workflow covers one supported policy product at a time. A mixed extract can be
-used when codes and stated exclusion rules identify all other products. Unit-linked
-and participating books need additional data handled by their product workflows.
+used when codes and stated exclusion rules identify all other products.
 The importer does not query SQL or derive age at entry from a date of birth.
 
 Mapping confirmation records who reviewed the conversion rules. Approval of the input

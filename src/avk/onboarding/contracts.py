@@ -19,7 +19,17 @@ from avk.products.universal_life.validation import REQUIRED as LIFE_REQUIRED
 from avk.runtime.errors import ConfigError
 
 type Kind = Literal[
-    "identifier", "date", "amount", "rate", "years", "months", "count", "code", "label"
+    "identifier",
+    "date",
+    "amount",
+    "quantity",
+    "rate",
+    "years",
+    "months",
+    "count",
+    "code",
+    "label",
+    "text",
 ]
 type Value = str | int | float
 
@@ -35,7 +45,11 @@ class UnitChoice:
 
 @dataclass(frozen=True)
 class PolicyField:
-    """Describe one field the product uses and the decisions needed to import it."""
+    """Describe one field the product uses and the decisions needed to import it.
+
+    An identifier that `repeats` may name one policy on several rows. With `ask`, a person must
+    say that an optional column is absent. A `nullable` cell may stay empty. `lookup` names the
+    basis table that must hold each value."""
 
     name: str
     kind: Kind
@@ -47,17 +61,23 @@ class PolicyField:
     synonyms: dict[str, Value] = field(default_factory=dict)
     whole: bool = False
     note: str = ""
+    repeats: bool = False
+    ask: bool = False
+    nullable: bool = False
+    lookup: str = ""
 
 
 @dataclass(frozen=True)
 class PolicyContract:
-    """List policy columns in valuation order and name the product's input table."""
+    """List the columns of one input table in valuation order. A companion table holds rows
+    that belong to policies of another table."""
 
     product: str
     policy_table: str
     fields: tuple[PolicyField, ...]
     premium_fields: tuple[str, ...]
     companions: tuple[str, ...]
+    companion: bool = False
 
 
 def normalise(text: str) -> str:
@@ -440,7 +460,9 @@ def policy_contract(code: str) -> PolicyContract:
         guide = code.lower().replace("_", "-")
         raise ConfigError(
             f"The wizard does not import {code} because the book also needs "
-            f"companion tables and policy history. See docs/products/{guide}.md."
+            f"companion tables and policy history. See docs/products/{guide}.md. "
+            "The command line imports its tables together as one book. "
+            "See docs/inputs/importing-policies.md."
         )
     if code not in _REQUIRED:
         raise ConfigError(f"Unknown import product {code}. Choose a supported product.")
