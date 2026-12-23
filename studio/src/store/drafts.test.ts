@@ -246,6 +246,25 @@ describe("drafts", () => {
     expect(server.drafts.get(KEY)?.draft.label).toBe("mine, further");
   });
 
+  it("warn before the page closes until the conflict is settled", async () => {
+    await open();
+    const leave = () => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    server.drafts.set(KEY, { draft: { ...emptyDraft(), label: "theirs" }, revision: 7 });
+    edit("mine");
+    await tick(600);
+    expect(useStudio.getState().saved[KEY].state).toBe("conflict");
+    const puts = server.puts;
+    expect(leave()).toBe(true);
+    await tick();
+    expect(server.puts).toBe(puts);
+    await settle(KEY, "theirs");
+    expect(leave()).toBe(false);
+  });
+
   it("load for a run file left while the studio was silent once it is opened again", async () => {
     await open();
     server.drafts.set(draftKey("term", "cases.json"), { draft: { ...emptyDraft(), label: "cases" }, revision: 2 });

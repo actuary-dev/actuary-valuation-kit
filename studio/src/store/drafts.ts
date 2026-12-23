@@ -174,6 +174,8 @@ export async function endSession(): Promise<void> {
   await openSession();
 }
 
+/** Edits the studio does not have: those still to save, and those waiting for a choice. */
+const atRisk = () => unsaved().length > 0 || Object.values(useStudio.getState().saved).some((s) => s.state === "conflict");
 const unsaved = () => Object.entries(useStudio.getState().saved).filter(([, s]) => s.state === "unsaved" || s.state === "saving" || s.state === "refused");
 
 /** Save everything that is waiting; resolves once the open draft is stored. */
@@ -226,7 +228,7 @@ export function followDrafts(onReconnect: () => void): () => void {
     });
   };
   const leaving = (event: BeforeUnloadEvent) => {
-    if (!unsaved().length) return;
+    if (!atRisk()) return;
     void saveAll();
     event.preventDefault();
   };
