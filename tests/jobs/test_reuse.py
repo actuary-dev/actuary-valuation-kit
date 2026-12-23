@@ -444,3 +444,38 @@ def test_a_contribution_of_an_older_engine_is_still_read(term):
         del record[name]
     assert Contribution.model_validate(record).work is None
     assert job_result(first, store=term.store).names
+
+
+def test_a_second_worker_leaves_a_shard_alone_while_the_first_copies(term, monkeypatch):
+    first = term.job(blocks=3)
+    split = split_job(term.file, store=term.store, blocks_per_shard=3, reuse=(first,))
+    copy, seen = shards.copy_verified, []
+
+    def paused(folder, files, staging):
+        problem = copy(folder, files, staging)
+        if not seen:  # the copy is complete and not yet published
+            seen.append(None)
+            seen[0] = work_job(split.job_id, store=term.store).counts()
+        return problem
+
+    monkeypatch.setattr(shards, "copy_verified", paused)
+    work_job(split.job_id, store=term.store)
+    assert seen[0]["running"] == 1 and seen[0].get("succeeded", 0) == 0
+    assert combine_job(split.job_id, store=term.store).state == "succeeded"
+    summary = shards_of(split.job_id, term.store)
+    assert (len(summary.reused), len(summary.recomputed)) == (1, 0)
+    attempts = Job(store_folder(term.store), split.job_id).folder / "shards" / "s0001" / "attempts"
+    assert len([item for item in attempts.iterdir() if item.is_dir()]) == 1
+    assert verify_job(split.job_id, store=term.store).ok
+
+
+def test_two_worker_processes_reuse_what_a_clean_run_gives(term):
+    first = term.job(blocks=1)
+    split = split_job(term.file, store=term.store, blocks_per_shard=1, reuse=(first,))
+    count = len(job_shards(split.job_id, store=term.store).shards)
+    assert count > 1
+    work_job(split.job_id, store=term.store, processes=2)
+    assert combine_job(split.job_id, store=term.store).state == "succeeded"
+    summary = shards_of(split.job_id, term.store)
+    assert (len(summary.reused), len(summary.recomputed)) == (count, 0)
+    same_results(term.store, term.clean(), split.job_id)

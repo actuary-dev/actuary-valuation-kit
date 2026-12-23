@@ -38,6 +38,7 @@ tests/jobs/test_queue.py::test_two_workers_claim_each_job_once
 tests/jobs/test_reuse.py::test_a_change_to_one_product_leaves_the_other
 tests/jobs/test_reuse.py::test_a_changed_input_is_projected_again
 tests/jobs/test_reuse.py::test_a_damaged_result_is_never_used
+tests/jobs/test_reuse.py::test_a_second_worker_leaves_a_shard_alone_while_the_first_copies
 tests/jobs/test_reuse.py::test_an_earlier_job_deleted_after_the_split_is_reported
 tests/jobs/test_reuse.py::test_another_engine_or_environment_reuses_nothing
 tests/jobs/test_reuse.py::test_generated_paths_are_compared_by_their_values
@@ -45,6 +46,7 @@ tests/jobs/test_reuse.py::test_paths_are_compared_one_range_at_a_time
 tests/jobs/test_reuse.py::test_streaming_and_memory_settings_do_not_change_a_digest
 tests/jobs/test_reuse.py::test_the_command_names_what_was_reused
 tests/jobs/test_reuse.py::test_three_cycles_equal_a_clean_replay
+tests/jobs/test_reuse.py::test_two_worker_processes_reuse_what_a_clean_run_gives
 tests/jobs/test_reuse.py::test_what_the_kernel_does_not_read_changes_nothing
 tests/jobs/test_schedule.py::test_a_pending_restatement_can_be_replaced_or_withdrawn
 tests/jobs/test_schedule.py::test_damaged_history
