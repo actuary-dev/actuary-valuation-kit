@@ -101,6 +101,12 @@ The three riders follow the same rules, with these additions:
   disability is checked over the same months, because claimants stay on the books.
 - The reinsurance morbidity rate has no margin and is capped, so it needs no rule.
 
+Credit life uses the lapse rule above with its own lapse table. It reads the rate in every
+projected month, before the loan starts and after it ends included, and also when lapses after
+the payment term are switched off. An undefined rate would count as no lapse at all. The rate in
+the month of the valuation date is checked with the shocks of the later months; no Valuation
+result uses the lapse of that month.
+
 ## Runoff
 
 Term pays each death in the month it occurs and holds no claim stock, so its runoff ends
@@ -151,7 +157,7 @@ These need a decision by the model owner. The current behaviour stays until then
 | D2 | Capital and stocks before issue for future starts | Cash flows are zero before issue. Sum at risk, required solvency capital, cost of capital, reserves and IFRS BEL are still held from step 1. Minimal case (1 Apr 2026, sum assured 80,000, monthly): required capital is 180 at steps 1–3 and cost of capital is 180 at step 1. In the 10,000-policy saved demo, 2,027 policies start on 1 Feb 2026 and are affected at step 1. Changing this alters approved outputs, so it needs a separate, quantified change of the saved results. IFRS 17 coverage units before issue fall under the same decision. |
 | D3 | An approved terminal method (tail) for governed results that need a shorter horizon | There is none. Governed jobs require the full runoff, and research runs are labelled as truncated. |
 | D4 | Date convention for ambiguous slash and dash dates (`04/01/2026` is read day first) | Unchanged. Not validated for ambiguity. |
-| D5 | Whether the lapse domain should match shock windows to policy years exactly | It is conservative across shock months, so a valid run can be refused but an invalid one is never accepted. |
+| D5 | Whether the lapse domain should match shock windows to policy years exactly | It is conservative across shock months, so a valid run can be refused but an invalid one is never accepted. The riders and credit life use the same rule. |
 
 ## Not covered
 
