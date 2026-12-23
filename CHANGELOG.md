@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- A split job can take the unchanged shard results of an earlier job
+  (`avk job split --reuse`). A result is taken only when the kernel would read exactly
+  the same arrays in the same environment, and its files still match their digests. The
+  manifest names every reused result and says what changed for the others.
+
 - `avk snapshot` takes a read-only snapshot of database tables with a receipt that the
   destination acknowledges once. `avk journey` records how long each step of a
   valuation takes, on request, and compares it with figures you enter.

@@ -192,6 +192,17 @@ class Environment(Record):
     fastmath: Literal[False] = False
 
 
+class ReusedShard(Record):
+    """The earlier result a shard took instead of projecting."""
+
+    job_id: str = Field(description="The job whose result was copied.")
+    shard_id: str
+    attempt_id: str
+    projected_in: str = Field(
+        description="The job that projected it; an earlier one when job_id reused it too."
+    )
+
+
 class ShardSummary(Record):
     """How a sharded job's results were combined (no paths, hosts or values)."""
 
@@ -207,6 +218,14 @@ class ShardSummary(Record):
     bytes_read: int = Field(description="Contribution bytes the combine read.")
     shard_seconds: float = Field(description="Seconds the shards took to compute, summed.")
     combine_seconds: float = Field(description="Seconds the combine took to reduce them.")
+    reused: dict[str, ReusedShard] | None = Field(
+        default=None,
+        description="Shard to the earlier result it took; null when no reuse was asked for.",
+    )
+    recomputed: dict[str, list[str]] | None = Field(
+        default=None,
+        description="Shard to what had changed, for the shards that could not reuse a result.",
+    )
 
 
 class Manifest(Record):
@@ -360,6 +379,19 @@ class ShardPlan(Record):
     )
     products: dict[str, ShardProduct]
     shards: list[ShardRange]
+    reuse: list[str] = Field(
+        default=[], description="Earlier jobs whose unchanged shard results may be reused."
+    )
+
+
+class Work(Record):
+    """What a shard's projection reads. Equal digests mean the same computation."""
+
+    sha256: str = Field(description="Digest over every part.")
+    parts: dict[str, str] = Field(
+        description="Digest by part: policies, scenarios, each table, the parameters of each "
+        "basis, the outputs, the formulas, the engine source and the environment."
+    )
 
 
 class Contribution(Record):
@@ -386,6 +418,16 @@ class Contribution(Record):
     environment_sha256: str
     files: list[FileDigest]
     seconds: float = Field(description="Seconds the shard took to project and store.")
+    work: Work | None = Field(
+        default=None, description="What the shard read; null in records of older engines."
+    )
+    reused: ReusedShard | None = Field(
+        default=None, description="The earlier result this one was copied from, if it was."
+    )
+    changed: list[str] | None = Field(
+        default=None,
+        description="With reuse asked for, what kept this shard from taking an earlier result.",
+    )
 
 
 class ShardOutcome(Record):

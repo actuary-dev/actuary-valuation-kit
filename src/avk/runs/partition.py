@@ -40,6 +40,13 @@ class BlockProjector(Protocol):
         ...
 
 
+class InputDigester(Protocol):
+    def __call__(self, paths: PathTile, first: int, stop: int) -> dict[str, str]:
+        """Digests, by part, of everything the kernel reads to project the policies of blocks
+        `[first, stop)` for `paths`. Nothing is projected."""
+        ...
+
+
 @dataclass(frozen=True)
 class ProductLayout:
     """What one product of a Valuation projects: enough to cut it into shards and to check
@@ -66,7 +73,9 @@ class ProductLayout:
 
 
 class Partition(Protocol):
-    def product(self, layout: ProductLayout, projector: BlockProjector) -> bool:
+    def product(
+        self, layout: ProductLayout, projector: BlockProjector, digester: InputDigester
+    ) -> bool:
         """Called once per product before any output; True ends the product unwritten."""
         ...
 

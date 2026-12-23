@@ -51,6 +51,7 @@ import numpy.typing as npt
 
 from avk.model.emit.common import BLOCK
 from avk.model.executor import PathTile, Projection
+from avk.runs.build import build_identity
 from avk.runs.config import load_run_config
 from avk.runs.jobs import service
 from avk.runs.jobs.manifest import digest, engine, input_names, logical_inputs
@@ -65,13 +66,16 @@ from avk.runs.jobs.records import (
     Outcome,
     Qualification,
     Ratio,
+    ReusedShard,
     ShardOutcome,
     ShardPlan,
     ShardProduct,
     ShardRange,
     ShardSummary,
     Slice,
+    Work,
 )
+from avk.runs.jobs.reuse import Earlier, copy_verified, source_of, work_record
 from avk.runs.jobs.store import (
     DEFAULT_STALE_AFTER,
     Attempt,
@@ -88,7 +92,7 @@ from avk.runs.jobs.store import (
     store_folder,
     write_atomic,
 )
-from avk.runs.partition import BlockProjector, ProductLayout, partitioned
+from avk.runs.partition import BlockProjector, InputDigester, ProductLayout, partitioned
 from avk.runs.resources import READ_BYTES, SLICE_MEMORY, Sharding, planning_shards
 from avk.runs.scratch import ScratchArray
 from avk.runtime.errors import ConfigError, FormulaError, InputError, KernelError
@@ -374,6 +378,8 @@ class ShardStatus:
     detail: str | None = None
     bytes: int | None = None
     seconds: float | None = None
+    reused_from: str | None = None  # the job whose result the shard took
+    changed: tuple[str, ...] = ()  # why it did not, when reuse was asked for
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -385,6 +391,8 @@ class ShardStatus:
             "detail": self.detail,
             "bytes": self.bytes,
             "seconds": self.seconds,
+            "reused_from": self.reused_from,
+            "changed": list(self.changed),
             "attempts": [
                 {"attempt_id": a.attempt_id, "state": a.state, "pid": a.pid, "detail": a.detail}
                 for a in self.attempts
@@ -476,6 +484,8 @@ def shard_status(shard: Shard, planned: ShardRange, stale_after: float) -> Shard
             detail,
             sum(item.bytes for item in contribution.files) if contribution else None,
             contribution.seconds if contribution else None,
+            contribution.reused.job_id if contribution and contribution.reused else None,
+            tuple(contribution.changed or ()) if contribution else (),
         )
 
     conflict = shard.conflict()
@@ -547,7 +557,9 @@ class _Planner:
         self.layouts: dict[str, ProductLayout] = {}
         self.inputs: dict[str, InputEntry] | None = None
 
-    def product(self, layout: ProductLayout, projector: BlockProjector) -> bool:
+    def product(
+        self, layout: ProductLayout, projector: BlockProjector, digester: InputDigester
+    ) -> bool:
         _unsupported(layout)
         if self.inputs is None:
             self.inputs = _read_inputs(self.record)
@@ -574,6 +586,31 @@ def _digest(folder: Path, name: str) -> FileDigest:
     return FileDigest(file=name, bytes=path.stat().st_size, sha256=digest(path))
 
 
+def _reusable_results(store: Path, job_id: str) -> list[tuple[Contribution, Path]]:
+    """The committed shard results of a job. JobError when it is not a split job that
+    succeeded: only its combine checked every shard."""
+    job = Job(store, job_id)
+    job.file()
+    plan = read_plan(job)
+    if plan is None:
+        raise JobError(f"Job {job_id} was not split into shards, so nothing can be reused")
+    state = job.status().state
+    if state != "succeeded":
+        raise JobError(f"Job {job_id} is {state}: only a combined job's shards can be reused")
+    found = []
+    for planned in plan.shards:
+        shard = Shard(job, planned.shard_id)
+        outcome = shard.outcome()
+        if outcome is not None and outcome.contribution is not None and shard.conflict() is None:
+            found.append((outcome.contribution, shard.result))
+    if not any(contribution.work is not None for contribution, _ in found):
+        raise JobError(
+            f"The shards of job {job_id} do not record what they read, so nothing can be "
+            "reused; an older engine computed them"
+        )
+    return found
+
+
 class _Worker:
     """Claims and computes shards inside one run, one shard at a time."""
 
@@ -593,6 +630,8 @@ class _Worker:
         self.limit = limit
         self.emit = emit
         self.computed: list[str] = []
+        self.earlier: Earlier | None = None
+        self.gone: list[str] = []  # why a job named for reuse can no longer be read
         self.scrub = service._scrubber(job, record, None)
 
     def _queue(self, product: str) -> list[ShardRange]:
@@ -610,7 +649,9 @@ class _Worker:
             or (self.limit is not None and len(self.computed) >= self.limit)
         )
 
-    def product(self, layout: ProductLayout, projector: BlockProjector) -> bool:
+    def product(
+        self, layout: ProductLayout, projector: BlockProjector, digester: InputDigester
+    ) -> bool:
         _unsupported(layout)
         planned = self.plan.products.get(layout.product)
         if planned is None:
@@ -629,6 +670,7 @@ class _Worker:
                 planned_range,
                 layout,
                 projector,
+                digester,
                 inputs,
                 backend,
             )
@@ -647,6 +689,7 @@ class _Worker:
         planned: ShardRange,
         layout: ProductLayout,
         projector: BlockProjector,
+        digester: InputDigester,
         inputs: dict[str, InputEntry],
         backend: str,
     ) -> None:
@@ -675,7 +718,7 @@ class _Worker:
                 )
                 self.emit({"event": "claimed", "shard_id": shard.id, "attempt_id": attempt.id})
                 self.computed.append(shard.id)
-                self._compute(shard, attempt, planned, layout, projector, inputs, backend)
+                self._compute(shard, attempt, planned, layout, projector, digester, inputs, backend)
             return
 
     def _compute(
@@ -685,16 +728,11 @@ class _Worker:
         planned: ShardRange,
         layout: ProductLayout,
         projector: BlockProjector,
+        digester: InputDigester,
         inputs: dict[str, InputEntry],
         backend: str,
     ) -> None:
         job = self.job
-        (first_path, stop_path), (first, stop) = planned.paths, planned.blocks
-        paths = stop_path - first_path
-        shape = (stop - first, paths, len(layout.aggregate), layout.months)
-        width = len(layout.aggregate) * layout.months
-        row = planned.policies[1] - planned.policies[0]
-        step = layout.path_tile if layout.path_tile is not None else paths
 
         def checkpoint() -> None:
             if job.outcome_path.exists() or attempt.abandoned_path.exists():
@@ -707,46 +745,17 @@ class _Worker:
             with Heartbeat(attempt.heartbeat_path, min(5.0, self.record.stale_after / 4)):
                 checkpoint()
                 attempt.staging.mkdir(parents=True, exist_ok=True)
-                with (
-                    (attempt.staging / PARTIALS).open("wb") as stream,
-                    (attempt.staging / SLICES).open("wb") as output,
-                ):
-                    _header(stream, shape)
-                    origin = stream.tell()
-                    if step < paths:
-                        _header(output, (paths, len(layout.slices), row))
-                    slices_origin = output.tell()
-
-                    cursor: int
-
-                    def on_block(block: int, partial: Array) -> None:
-                        nonlocal cursor
-                        if block != cursor:
-                            raise AssertionError(f"block {block} arrived before block {cursor}")
-                        offset = ((block - first) * paths + start - first_path) * width
-                        stream.seek(origin + offset * 8)
-                        stream.write(np.ascontiguousarray(partial, dtype=np.float64))
-                        cursor += 1
-                        checkpoint()
-
-                    for index, start in enumerate(range(first_path, stop_path, step)):
-                        cursor = first
-                        tile = PathTile(index, start, min(stop_path, start + step))
-                        slices = projector(tile, first, stop, on_block)
-                        if cursor != stop:
-                            raise AssertionError(f"blocks {cursor} to {stop} were not projected")
-                        values = np.ascontiguousarray(slices, dtype=np.float64)
-                        if step >= paths:
-                            np.save(output, values)
-                        else:
-                            offset = (start - first_path) * len(layout.slices) * row
-                            output.seek(slices_origin + offset * 8)
-                            output.write(values)
-                        del slices, values
-                    for staged in (stream, output):
-                        staged.flush()
-                        os.fsync(staged.fileno())
                 record = environment(backend)
+                work = work_record(
+                    digester(PathTile(0, *planned.paths), *planned.blocks),
+                    kernel=layout.kernel_identity,
+                    engine_source=build_identity()["source_sha256"],
+                    environment=fingerprint(record),
+                )
+                checkpoint()
+                reused, changed = self._reuse(shard, attempt, planned, work)
+                if reused is None:
+                    self._project(attempt.staging, planned, layout, projector, checkpoint)
                 contribution = Contribution(
                     job_id=job.id,
                     shard_id=shard.id,
@@ -762,6 +771,9 @@ class _Worker:
                     environment_sha256=fingerprint(record),
                     files=[_digest(attempt.staging, PARTIALS), _digest(attempt.staging, SLICES)],
                     seconds=time.perf_counter() - begun,
+                    work=work,
+                    reused=reused,
+                    changed=changed,
                 )
                 write_atomic(attempt.staging / CONTRIBUTION, contribution)
                 checkpoint()
@@ -808,6 +820,83 @@ class _Worker:
             if won:
                 job.log(f"shard {shard.id} attempt {attempt.id} failed: {error}")
                 _fail_job(job, self.record, f"shard {shard.id} failed: {error}")
+
+    def _reuse(
+        self, shard: Shard, attempt: Attempt, planned: ShardRange, work: Work
+    ) -> tuple[ReusedShard | None, list[str] | None]:
+        """Stage an earlier result of the same work, if one can be verified. Otherwise say
+        what is different."""
+        if not self.plan.reuse:
+            return None, None
+        if self.earlier is None:
+            results = []
+            for job_id in self.plan.reuse:
+                try:
+                    results += _reusable_results(self.job.store, job_id)
+                except JobError as exc:  # it was sound when this job was split
+                    self.gone.append(str(exc))
+            self.earlier = Earlier(results)
+        unusable = list(self.gone)
+        for contribution, folder in self.earlier.matches(work):
+            problem = copy_verified(folder, contribution.files, attempt.staging)
+            name = f"shard {contribution.shard_id} of job {contribution.job_id}"
+            if problem is None:
+                self.job.log(f"shard {shard.id} attempt {attempt.id} reuses {name}")
+                return source_of(contribution), None
+            unusable.append(f"{name} cannot be used: {problem}")
+        return None, unusable or self.earlier.changes(planned, work)
+
+    def _project(
+        self,
+        staging: Path,
+        planned: ShardRange,
+        layout: ProductLayout,
+        projector: BlockProjector,
+        checkpoint: Callable[[], None],
+    ) -> None:
+        """Project the shard into its two staged files, and flush them to disk."""
+        (first_path, stop_path), (first, stop) = planned.paths, planned.blocks
+        paths = stop_path - first_path
+        shape = (stop - first, paths, len(layout.aggregate), layout.months)
+        width = len(layout.aggregate) * layout.months
+        row = planned.policies[1] - planned.policies[0]
+        step = layout.path_tile if layout.path_tile is not None else paths
+        with (staging / PARTIALS).open("wb") as stream, (staging / SLICES).open("wb") as output:
+            _header(stream, shape)
+            origin = stream.tell()
+            if step < paths:
+                _header(output, (paths, len(layout.slices), row))
+            slices_origin = output.tell()
+
+            cursor: int
+
+            def on_block(block: int, partial: Array) -> None:
+                nonlocal cursor
+                if block != cursor:
+                    raise AssertionError(f"block {block} arrived before block {cursor}")
+                offset = ((block - first) * paths + start - first_path) * width
+                stream.seek(origin + offset * 8)
+                stream.write(np.ascontiguousarray(partial, dtype=np.float64))
+                cursor += 1
+                checkpoint()
+
+            for index, start in enumerate(range(first_path, stop_path, step)):
+                cursor = first
+                tile = PathTile(index, start, min(stop_path, start + step))
+                slices = projector(tile, first, stop, on_block)
+                if cursor != stop:
+                    raise AssertionError(f"blocks {cursor} to {stop} were not projected")
+                values = np.ascontiguousarray(slices, dtype=np.float64)
+                if step >= paths:
+                    np.save(output, values)
+                else:
+                    offset = (start - first_path) * len(layout.slices) * row
+                    output.seek(slices_origin + offset * 8)
+                    output.write(values)
+                del slices, values
+            for staged in (stream, output):
+                staged.flush()
+                os.fsync(staged.fileno())
 
     def _commit(self, shard: Shard, attempt: Attempt, contribution: Contribution) -> None:
         job = self.job
@@ -954,7 +1043,9 @@ class _Combiner:
     def __exit__(self, *exc: object) -> None:
         self.scratch.close()
 
-    def product(self, layout: ProductLayout, projector: BlockProjector) -> bool:
+    def product(
+        self, layout: ProductLayout, projector: BlockProjector, digester: InputDigester
+    ) -> bool:
         _unsupported(layout)
         planned = self.plan.products.get(layout.product)
         if planned is None:
@@ -1051,6 +1142,12 @@ class _Combiner:
             bytes_read=self.bytes_read,
             shard_seconds=sum(c.seconds for c in contributions),
             combine_seconds=self.seconds,
+            reused={c.shard_id: c.reused for c in contributions if c.reused is not None}
+            if self.plan.reuse
+            else None,
+            recomputed={c.shard_id: c.changed for c in contributions if c.changed is not None}
+            if self.plan.reuse
+            else None,
         )
 
 
@@ -1187,11 +1284,13 @@ def split(
     blocks_per_shard: int = DEFAULT_BLOCKS_PER_SHARD,
     paths_per_shard: int | None = None,
     stale_after: float | None = None,
+    reuse: Sequence[str] = (),
 ) -> JobShards:
     """Validate a Valuation run file and create a job split into shards (nothing projected).
 
     Each product's book is cut into ranges of `blocks_per_shard` logical blocks of 1,024
     policies, and its paths into ranges of `paths_per_shard` (default: every path at once).
+    A shard that reads exactly what a shard of a `reuse` job read takes its result.
     """
     from avk.runs.registry import run
 
@@ -1206,6 +1305,8 @@ def split(
     if settings.cases is not None:
         raise JobError("A run file with Cases cannot be split; submit it as one job")
     folder = store_folder(store)
+    for job_id in reuse:
+        _reusable_results(folder, job_id)
     (folder / "jobs").mkdir(parents=True, exist_ok=True)
     while True:
         job = Job(folder, new_job_id())
@@ -1240,6 +1341,7 @@ def split(
             inputs=planner.inputs or {},
             products={code: product_record(layout) for code, layout in planner.layouts.items()},
             shards=cut(planner.layouts, blocks_per_shard, paths_per_shard),
+            reuse=list(reuse),
         )
         problems = check_plan(plan)
         if problems:

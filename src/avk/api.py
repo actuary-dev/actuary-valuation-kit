@@ -554,12 +554,16 @@ def split_job(
     blocks_per_shard: int = 8,
     paths_per_shard: int | None = None,
     stale_after: float | None = None,
+    reuse: Sequence[str] = (),
 ) -> JobShards:
     """Validate a Valuation run file and create a job split into shards, projecting nothing.
 
     Each product's book is cut into ranges of `blocks_per_shard` logical blocks of 1,024
     policies, and its paths into ranges of `paths_per_shard` (default: every path at once).
-    Run `work_job` in one or more processes, then `combine_job`."""
+    Run `work_job` in one or more processes, then `combine_job`.
+
+    `reuse` names earlier split jobs of the store. A shard whose kernel would read exactly
+    what one of their shards read takes that verified result instead of projecting."""
     return _jobs.split(
         config,
         store=store,
@@ -567,6 +571,7 @@ def split_job(
         blocks_per_shard=blocks_per_shard,
         paths_per_shard=paths_per_shard,
         stale_after=stale_after,
+        reuse=reuse,
     )
 
 

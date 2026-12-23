@@ -137,6 +137,49 @@ the seconds spent computing and combining.
   computation was not reproducible (a changed environment or input); investigate it and split
   a new job.
 
+## Reuse unchanged shards
+
+A correction to a few policies, or a new table for one product, leaves most shards as they were.
+Name the earlier job and its unchanged results are taken instead of projected:
+
+```sh
+avk job split valuation.json --store jobs --reuse <earlier_job_id>   # repeat --reuse for more jobs
+```
+
+In Python, pass `split_job(..., reuse=[earlier_job_id])`. Nothing is reused unless you ask.
+
+**When a shard counts as unchanged.** Each shard records a digest of every array its kernel read:
+the policies, each table, the parameters of each basis, the curves, the scenario paths and the
+requested outputs. It adds the formulas, the engine source and the environment. A result is taken
+only when all of them are equal, so it is the same computation. Input files, mappings and settings
+have already done their work by then: any of them that changes a number the kernel reads makes the
+shard new, and one that does not (a renamed policy, other percentiles) does not.
+
+**What is checked.** The earlier job must have been split and combined. The worker copies the
+result and checks the digest of the copy. A result that is missing or changed is not used, and the
+shard is projected.
+
+**What you see.** `avk job shards` shows for each shard the job it was reused from, or what had
+changed:
+
+```text
+s0001 TERM paths 0-0 blocks 0-7 succeeded; reused from j20261223-024702-378f9a
+s0002 TERM paths 0-0 blocks 8-15 succeeded; not reused: policies, table mortality
+```
+
+The manifest's `shards` entry holds the same: `reused` names the earlier job and shard and the job
+that projected the result; `recomputed` lists what changed.
+
+**What to expect:**
+
+- A new valuation date changes every policy, so nothing is reused from the month before. Reuse helps
+  when the same valuation is run again after a correction.
+- Shards are ranges of the book in file order. Put new policies at the end: one inserted at the top
+  moves every policy after it, and all those shards are projected again.
+- Keep `--blocks-per-shard` and `--paths-per-shard` the same. Smaller shards reuse more.
+- An update of the engine makes every earlier result unusable, even when no formula changed.
+- The inputs are still read and checked in full, and the combine still reads every shard.
+
 ## Environments
 
 Every contribution records the environment its worker ran in: the engine version, Python,

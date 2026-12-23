@@ -122,6 +122,13 @@ def add_job_arguments(commands: Any) -> None:
         type=float,
         help="seconds without a heartbeat before a shard attempt counts as abandoned",
     )
+    split.add_argument(
+        "--reuse",
+        action="append",
+        default=[],
+        metavar="JOB_ID",
+        help="earlier split job whose unchanged shard results may be taken; repeat for more",
+    )
     work = action("work", help="Compute the shards of a split job that nobody is computing")
     work.add_argument("job_id")
     work.add_argument(
@@ -312,6 +319,10 @@ def _print_shards(shards: JobShards) -> None:
     for shard in shards.shards:
         (p0, p1), (b0, b1) = shard.paths, shard.blocks
         detail = f": {shard.detail}" if shard.detail else ""
+        if shard.reused_from:
+            detail += f"; reused from {shard.reused_from}"
+        elif shard.changed:
+            detail += f"; not reused: {', '.join(shard.changed)}"
         print(
             f"  {shard.shard_id} {shard.product} paths {p0}-{p1 - 1} blocks {b0}-{b1 - 1} "
             f"{shard.state}{detail}"
@@ -423,6 +434,7 @@ def job_command(args: argparse.Namespace) -> int:
             blocks_per_shard=args.blocks_per_shard,
             paths_per_shard=args.paths_per_shard,
             stale_after=args.stale_after,
+            reuse=args.reuse,
         )
         _print_shards(split)
         print(f"compute them with: avk job work {split.job_id}; then: avk job combine")
