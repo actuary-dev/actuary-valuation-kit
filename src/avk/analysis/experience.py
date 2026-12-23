@@ -304,7 +304,7 @@ def _notes(
                 else "The file has no Loading column, so a loading of 1 is assumed."
             )
         )
-        yield "Reinsurance premiums read their own table, reinsurance_mortality, which stays as it is."
+        yield "Reinsurance premiums read their own table, reinsurance_mortality: it stays as it is."
     else:
         yield (
             "The model lets policies lapse only when a premium falls due. Leave out exposure in "
