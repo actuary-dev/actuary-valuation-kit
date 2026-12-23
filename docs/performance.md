@@ -73,6 +73,18 @@ run is on record the command gives no time. Compiling is reported apart from run
 command checks the inputs first, as a run does. It treats a cached driver it cannot
 open for reading as unavailable. Other work on the computer is not allowed for.
 
+Checked on one Windows laptop with nine demo runs of 16 to 65 seconds, each larger than the
+three recorded runs it was estimated from:
+
+| Run | Times the largest recorded run | Actual time above the estimate |
+|---|---|---|
+| PARTICIPATING | 1.5 to 2.5 | 1% to 3% |
+| UNIT_LINKED | 1.5 to 3.8 | 8% to 11% |
+| TERM with a row per policy and month | 1.4 to 3.3 | 18%, 31% and 46% |
+
+Every run stayed inside its range, and every one took longer than its estimate. For a run well
+above the recorded sizes, above all one that writes policy months, plan with the high figure.
+
 ## How cost grows
 
 - **Time** grows with policies times paths. A TERM policy-path costs about 10 to
