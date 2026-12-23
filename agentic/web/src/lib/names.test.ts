@@ -1,8 +1,11 @@
+import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import type { ThreadEvent } from "@/api/types";
 import catalogue from "@/mocks/fixtures/catalogue.json";
 import recordings from "@/mocks/fixtures/threads.json";
 import { activityRows, fieldName, fieldText, figureName, methodName, purposeName, signName, stepName, tableName, toolName } from "./names";
+import { nodePhase } from "./explorer";
+import { titleCase } from "./format";
 import { statusMeta, threadStatus } from "./status";
 
 const events = Object.values(recordings.events) as unknown as ThreadEvent[][];
@@ -10,6 +13,16 @@ const events = Object.values(recordings.events) as unknown as ThreadEvent[][];
 it("names every tool the service publishes", () => {
   for (const { name, tools } of catalogue.info.servers) {
     for (const tool of [name, ...tools]) expect(toolName(`${name}/${tool}`)).not.toMatch(/_|\//);
+  }
+});
+
+it("names every step of the service's graph and places it in a phase", () => {
+  const graph = readFileSync("../src/avk_agents/agents/graph.py", "utf8");
+  const nodes = [...graph.matchAll(/add_node\(\s*"(\w+)"/g)].map(([, node]) => node);
+  expect(nodes).toContain("release");
+  for (const node of nodes) {
+    expect(nodePhase[node], node).toBeDefined();
+    if (node.includes("_")) expect(stepName(node), node).not.toBe(titleCase(node));
   }
 });
 

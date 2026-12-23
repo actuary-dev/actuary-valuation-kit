@@ -261,7 +261,8 @@ export function createDemoStore() {
             const item: PendingInterrupt = {
               interrupt_id: uuid(), thread_id: id, kind: "release_answer", title: "Review external release",
               required_role: "reviewer", allowed_decisions: ["release", "return_for_rework"], created_at: now,
-              payload: { answer: updated.answer.markdown, audit: JSON.parse(JSON.stringify(updated.answer.audit)) },
+              payload: { answer: updated.answer.markdown, audit: JSON.parse(JSON.stringify(updated.answer.audit)),
+                run_standing: Object.fromEntries(updated.answer.appendix.flatMap((item) => item.run_ids).map((run) => [run, "unrecorded"])) },
             };
             remember({ ...updated, answer: null, pending: [item],
               summary: { ...updated.summary, status: "awaiting_human" } });

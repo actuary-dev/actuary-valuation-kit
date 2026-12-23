@@ -34,9 +34,10 @@ export function toolName(id: string) {
 const steps: Record<string, string> = {
   aoc: "Analysis of change", cross_basis: "Cross-basis comparison", data_analyst: "Data analysis",
   methodology: "Methodology", sensitivity: "Sensitivity analysis",
-  service: "Service", intake: "Intake", scope_resolver: "Scope", planner: "Planning", validate_plan: "Plan check",
-  dispatch: "Task dispatch", approval_gate: "Approval", job_waiter: "Job monitor", synthesiser: "Drafting",
-  critic: "Reasoning review", audit_gate: "Audit", release_gate: "Release", renderer: "Answer rendering", finalise: "Completion",
+  service: "Service", intake: "Intake", clarify: "Question to you", scope_resolver: "Scope", clarify_runs: "Choice of runs", planner: "Planning", validate_plan: "Plan check",
+  dispatch: "Task dispatch", join: "Findings collected", approval_gate: "Approval", await_approval: "Approval",
+  job_waiter: "Job monitor", job_notice: "Job update", synthesiser: "Drafting",
+  critic: "Reasoning review", audit_gate: "Audit", release: "Release", release_gate: "Release", renderer: "Answer rendering", finalise: "Completion",
 };
 /** A specialist or a graph step. */
 export const stepName = (id: string) => steps[id] ?? titleCase(id);

@@ -198,6 +198,9 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); margi
 .approval-grid, .about-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 14px; align-items: start; }
 .approval-card { display: grid; gap: 13px; padding: 18px; }
 .approval-card .data-block { max-height: 260px; }
+/* An answer to release is a page of prose: it takes the whole row and a readable measure. */
+.approval-card:has(.answer-markdown) { grid-column: 1 / -1; }
+.approval-card .answer-markdown { max-width: 78ch; }
 .decision-form { padding-top: 13px; border-top: 1px solid var(--border); }
 .selected-card { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), var(--shadow-1); }
 .choice:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
