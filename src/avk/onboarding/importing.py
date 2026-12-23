@@ -17,7 +17,13 @@ import yaml  # type: ignore[import-untyped]
 
 from avk.inputs.validation import Issue, SingleValueRule
 from avk.onboarding.contracts import PolicyContract, _registry
-from avk.onboarding.converting import Conversion, Exclusion, Rejection, convert
+from avk.onboarding.converting import (
+    Conversion,
+    Exclusion,
+    Rejection,
+    convert,
+    require_formula_values,
+)
 from avk.onboarding.mapping import Mapping, _publish, load_mapping, mapping_digest
 from avk.onboarding.proposal import Question, open_questions
 from avk.onboarding.reading import read_source
@@ -350,6 +356,9 @@ def _manifest(
 
 
 def _ready(source: SourceTable, mapping: Mapping, where: str = "") -> None:
+    require_formula_values(
+        source, mapping, contract_for(mapping.product, mapping.table).policy_table
+    )
     if questions := open_questions(source, mapping):
         raise InputError(
             f"{where}Answer the {len(questions)} open mapping question(s) before writing."
@@ -485,6 +494,21 @@ def verify_import(folder: str | Path, source: str | Path | None = None) -> Impor
     return ImportVerification(not problems, tuple(problems))
 
 
+def _source_difference(
+    table: str, source: SourceTable, conversion: Conversion, written: pl.DataFrame
+) -> str | None:
+    fresh = conversion.frame
+    if fresh.equals(written):
+        return None
+    if fresh.schema == written.schema and fresh.height == written.height:
+        for name in fresh.columns:
+            different = fresh[name].ne_missing(written[name])
+            if different.any():
+                row = source.row_numbers.filter(conversion.accepted_mask)[different.arg_max() or 0]
+                return f"In table {table}, column {name} differs from the source at data row {row}."
+    return f"Converting the source again gives a different table for {table}."
+
+
 def _verify_table(
     directory: Path, table: str | None, source: str | Path | None = None
 ) -> list[str]:
@@ -604,9 +628,11 @@ def _verify_table(
                 else:
                     conversion = convert(extract, mapping, contract, valuation_date)
                     fresh = reconcile(extract, mapping, contract, conversion, frame)
-                    if json.loads(json.dumps([asdict(t) for t in fresh])) != manifest[
-                        "totals"
-                    ] or not conversion.frame.equals(frame):
+                    if difference := _source_difference(
+                        contract.policy_table, extract, conversion, frame
+                    ):
+                        problems.append(difference)
+                    elif json.loads(json.dumps([asdict(t) for t in fresh])) != manifest["totals"]:
                         problems.append("The source totals differ from the import record.")
     except (
         OSError,

@@ -1,9 +1,152 @@
-import pytest
+import json
+from zipfile import ZipFile
 
-from avk.onboarding.contracts import policy_contract
+import polars as pl
+import pytest
+import xlsxwriter
+
+from avk.onboarding.contracts import PolicyContract, policy_contract
 from avk.onboarding.converting import convert
+from avk.onboarding.importing import verify_import, write_import
+from avk.onboarding.mapping import answer, confirm
+from avk.onboarding.proposal import propose
+from avk.onboarding.reading import read_source
 from avk.onboarding.totals import Control, control_results, reconcile
+from avk.runtime.errors import InputError
 from tests.onboarding.test_converting import DATE, legacy
+
+
+def _write_extract(path, frame, edit):
+    with xlsxwriter.Workbook(path) as workbook:
+        sheet = workbook.add_worksheet("Policies")
+        sheet.write_row(0, 0, frame.columns)
+        for row, values in enumerate(frame.iter_rows(), 1):
+            sheet.write_row(row, 0, values)
+        edit(workbook, sheet)
+
+
+@pytest.mark.parametrize("verify_old_import", [False, True])
+def test_excel_decimal_comma_only_applies_to_text(tmp_path, verify_old_import):
+    sample, mapping = legacy(["0001", "0002"], SUM_INS=["1.234", "1,234"])
+    mapping = answer(mapping, "Sum Assured", number_format="decimal_comma", scale="1")
+    mapping = confirm(mapping, "Reviewer", ())
+    col = sample.frame.columns.index("SUM_INS")
+    source = tmp_path / "extract.xlsx"
+    _write_extract(source, sample.frame, lambda _, sheet: sheet.write_number(1, col, 1.234))
+    out = tmp_path / "import"
+    if verify_old_import:
+        # An older import treated both cells as text, including in its recorded totals.
+        text_only = tmp_path / "text.xlsx"
+        _write_extract(text_only, sample.frame, lambda *_: None)
+        write_import(text_only, mapping, out, DATE)
+        extract = read_source(source)
+        record_path = out / "import.json"
+        record = json.loads(record_path.read_bytes())
+        record["source"].update(sha256=extract.sha256, size=extract.size)
+        record_path.write_text(json.dumps(record), encoding="utf-8")
+        assert verify_import(out).ok
+        verification = verify_import(out, source)
+        assert not verification.ok
+        assert any(
+            "policies_term" in message and "Sum Assured" in message and "data row 1" in message
+            for message in verification.problems
+        )
+    else:
+        result = write_import(source, mapping, out, DATE)
+        assert pl.read_parquet(result.policy_file)["Sum Assured"].to_list() == [1.234, 1.234]
+        assert verify_import(out, source).ok
+
+
+def test_excel_percent_cells_keep_the_mapped_unit(tmp_path):
+    source = tmp_path / "extract.xlsx"
+    with xlsxwriter.Workbook(source) as workbook:
+        sheet = workbook.add_worksheet()
+        sheet.write("A1", "Rate")
+        sheet.write_number("A2", 0.085, workbook.add_format({"num_format": "0.00%"}))
+        sheet.write_number("A3", 12.5)
+        sheet.write_string("A4", "8,5%")
+    extract = read_source(source)
+    product = policy_contract("CREDIT_LIFE")
+    fields = tuple(f for f in product.fields if f.name == "Interest Rate")
+    contract = PolicyContract(product.product, product.policy_table, fields, (), ())
+    mapping, _ = propose(extract, contract.product)
+    mapping = answer(
+        mapping, "Interest Rate", source="Rate", unit="percent", number_format="decimal_comma"
+    )
+    percent = convert(extract, mapping, contract, DATE)
+    assert percent.frame["Interest Rate"].to_list() == pytest.approx([0.00085, 0.125, 0.085])
+    fraction = convert(extract, answer(mapping, "Interest Rate", unit="fraction"), contract, DATE)
+    assert fraction.frame["Interest Rate"][0] == 0.085
+
+
+@pytest.mark.parametrize(
+    ("cache", "mapped"),
+    [
+        ("recalculate", True),
+        ("missing", True),
+        ("recalculate", False),
+        ("missing", False),
+        ("saved", True),
+    ],
+)
+def test_excel_only_refuses_unreliable_formulas_in_mapped_columns(tmp_path, cache, mapped):
+    sample, mapping = legacy(["0001", "0002"], SUM_INS=["100", "100"])
+    column = "SUM_INS" if mapped else "Unused"
+    frame = sample.frame.with_columns(pl.lit("100").alias(column))
+    mapping = mapping.model_copy(update={"source_columns": tuple(frame.columns)})
+    mapping = confirm(mapping, "Reviewer", ())
+    col = frame.columns.index(column)
+    source = tmp_path / "extract.xlsx"
+
+    def formulas(workbook, sheet):
+        if cache != "recalculate":
+            workbook.set_calc_mode("manual")
+        for row in (1, 2):
+            if cache == "saved":
+                sheet.write_formula(row, col, "=50+50", value=100)
+            else:
+                sheet.write_formula(row, col, "=50+50")
+
+    _write_extract(source, frame, formulas)
+    if cache == "missing":
+        original = source.rename(tmp_path / "original.xlsx")
+        with ZipFile(original) as old, ZipFile(source, "w") as new:
+            for name in old.namelist():
+                content = old.read(name)
+                if name == "xl/worksheets/sheet1.xml":
+                    content = content.replace(b"</f><v>0</v>", b"</f><v/>")
+                new.writestr(name, content)
+
+    out = tmp_path / "import"
+    if mapped and cache != "saved":
+        with pytest.raises(InputError) as refused:
+            write_import(source, mapping, out, DATE)
+        message = str(refused.value)
+        assert all(word in message for word in ("Policies", "SUM_INS", "2 formula", "C2"))
+        assert all(word in message.lower() for word in ("open", "excel", "save", "import again"))
+        assert not out.exists()
+    else:
+        result = write_import(source, mapping, out, DATE)
+        assert pl.read_parquet(result.policy_file)["Sum Assured"].to_list() == [10_000_000.0] * 2
+        assert verify_import(out, source).ok
+
+
+@pytest.mark.parametrize(("date1904", "day"), [(False, 43831), (True, 42369)])
+def test_excel_date_uses_the_serial_day_near_midnight(tmp_path, date1904, day):
+    sample, mapping = legacy(["0001"])
+    mapping = answer(mapping, "Policy Start Date", date_formats=("%Y-%m-%d %H:%M:%S",))
+    mapping = confirm(mapping, "Reviewer", ())
+    source = tmp_path / "extract.xlsx"
+
+    def late_date(workbook, sheet):
+        workbook.date_1904 = date1904
+        fmt = workbook.add_format({"num_format": "yyyy-mm-dd hh:mm:ss.000"})
+        sheet.write_number("B2", day + 86399.8 / 86400, fmt)
+
+    _write_extract(source, sample.frame, late_date)
+    result = write_import(source, mapping, tmp_path / "import", DATE)
+    start = pl.read_parquet(result.policy_file)["Policy Start Date"].item()
+    assert start.isoformat() == "2020-01-01"
 
 
 def test_totals_reconcile_source_and_written_groups():

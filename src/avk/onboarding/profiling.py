@@ -73,13 +73,16 @@ def text_values(series: pl.Series) -> pl.Series:
     return text.set(text == "", None)
 
 
-def _number(text: pl.Expr, fmt: str) -> pl.Expr:
+def _number(text: pl.Expr, fmt: str, numeric_cells: pl.Series | None = None) -> pl.Expr:
+    stored = text
     valid = text.str.contains("^" + NUMBER_PATTERNS[fmt] + "$")
     if fmt == "decimal_comma":
         text = text.str.replace_all(".", "", literal=True).str.replace(",", ".", literal=True)
     elif fmt != "plain":
         text = text.str.replace_all(",", "", literal=True)
-    value = pl.when(valid).then(text.cast(pl.Float64, strict=False))
+    value: pl.Expr = pl.when(valid).then(text.cast(pl.Float64, strict=False))
+    if numeric_cells is not None:
+        value = pl.when(numeric_cells).then(stored.cast(pl.Float64, strict=False)).otherwise(value)
     return pl.when(value.is_finite()).then(value)
 
 
@@ -132,7 +135,9 @@ def _invalid(text: pl.Series, parsed: pl.DataFrame, rows: pl.Series) -> tuple[in
     return int(bad.sum()), int(rows[bad.arg_max() or 0]) if bad.any() else None
 
 
-def _profile(series: pl.Series, rows: pl.Series) -> ColumnProfile:
+def _profile(
+    series: pl.Series, rows: pl.Series, numeric_cells: pl.Series | None = None
+) -> ColumnProfile:
     text = text_values(series)
     present = text.drop_nulls()
     n = len(present)
@@ -151,7 +156,9 @@ def _profile(series: pl.Series, rows: pl.Series) -> ColumnProfile:
         numbers = (
             clean.rename("value")
             .to_frame()
-            .select(_number(pl.col("value"), fmt).alias(fmt) for fmt in NUMBER_PATTERNS)
+            .select(
+                _number(pl.col("value"), fmt, numeric_cells).alias(fmt) for fmt in NUMBER_PATTERNS
+            )
         )
     bad_numbers, first_number = _invalid(text, numbers, rows)
     fits = [fmt for fmt in numbers.columns if n and numbers[fmt].count() == n]
@@ -233,4 +240,7 @@ def _profile(series: pl.Series, rows: pl.Series) -> ColumnProfile:
 
 def profile(source: SourceTable) -> dict[str, ColumnProfile]:
     """Profile nonblank cells by label, retaining counts for small vocabularies only."""
-    return {c: _profile(source.frame[c], source.row_numbers) for c in source.columns}
+    return {
+        c: _profile(source.frame[c], source.row_numbers, source.numeric_mask(c))
+        for c in source.columns
+    }

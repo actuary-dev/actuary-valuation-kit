@@ -261,6 +261,45 @@ def test_a_policy_with_a_rejected_row_is_rejected_with_all_its_rows(book, tmp_pa
     assert verify_import(tmp_path / "imported").ok
 
 
+def test_rejected_holding_only_removes_its_exact_policy(book, tmp_path):
+    spaced = f" {FIRST}"
+
+    def with_spaced_policy(frame):
+        other = frame.filter(mine()).with_columns(pl.lit(spaced).alias("Policy Number"))
+        return pl.concat([frame, other])
+
+    def with_rejected_holding(frame):
+        return put("Units", "unknown", mine(FIRST))(with_spaced_policy(frame))
+
+    tables = book(policies=with_spaced_policy, funds=with_rejected_holding)
+    out = tmp_path / "imported"
+    result = write_book(tables, out, DATE, "The insurer will correct the rejected holding.")
+    assert result.preview.tables[POLICIES].rows.rejected == 1
+    assert pl.read_parquet(result.files[POLICIES]).filter(mine(spaced)).height == 1
+    assert pl.read_parquet(result.files[FUNDS]).filter(mine(spaced)).height == 1
+    assert not pl.read_parquet(result.files[POLICIES]).filter(mine()).height
+    assert verify_import(out, book_file(tables, tmp_path)).ok
+
+
+def test_companion_keeps_the_policy_spelling_when_only_policies_collide(book, tmp_path):
+    spaced = f" {FIRST}"
+
+    def with_rejected_policy(frame):
+        other = put("Policy Start Date", "unknown")(frame.filter(mine()))
+        return pl.concat([put("Policy Number", spaced)(frame), other])
+
+    tables = book(policies=with_rejected_policy, funds=put("Policy Number", spaced))
+    result = write_book(tables, tmp_path / "imported", DATE, "One start date is unknown.")
+    assert pl.read_parquet(result.files[POLICIES]).filter(mine(spaced)).height == 1
+    assert pl.read_parquet(result.files[FUNDS]).filter(mine(spaced)).height == 1
+
+
+def test_a_spelling_difference_between_tables_still_trims_safely(book, tmp_path):
+    tables = book(funds=put("Policy Number", f" {FIRST}"))
+    result = write_book(tables, tmp_path / "imported", DATE)
+    assert pl.read_parquet(result.files[FUNDS]).filter(mine()).height == 1
+
+
 def test_a_book_needs_its_required_tables_and_their_own_mappings(book, tmp_path):
     tables = book()
     with pytest.raises(InputError, match=f"needs the table {FUNDS}"):
