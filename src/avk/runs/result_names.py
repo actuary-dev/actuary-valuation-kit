@@ -5,6 +5,8 @@
 import polars as pl
 
 from avk.outputs.labels import column_label as _column_label
+from avk.outputs.labels import product_label as product_label
+from avk.outputs.labels import run_type_label as run_type_label
 from avk.outputs.names import column_name as _column_name
 from avk.outputs.names import with_column_names as _with_column_names
 
