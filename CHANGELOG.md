@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- Policy import from Excel reads number cells as stored when text cells use a decimal
+  comma, keeps the day of a time near midnight, and refuses mapped formulas without a
+  current value. Policy numbers that differ only in spaces keep their spelling in every
+  table of the book.
+
+- The job queue refuses a job ID that an earlier job used, or that ends in a dot or space.
+  A group at its own limit no longer holds up the other groups, and a report on a past
+  period shows the states and times as they were at its end.
+
+- Riders and credit life refuse a ceded share outside 0 to 1, and riders a waiver
+  discount rate of -100% or below. Such a run used to finish.
+
+- `avk snapshot` refuses a statement with text in dollar signs, timestamps finer than a
+  microsecond, and integers that a `number` column cannot hold exactly.
+
 - Job manifests record a digest of the engine's source. The drift report and the comparison
   of two jobs say when the same engine version ran from different source.
 

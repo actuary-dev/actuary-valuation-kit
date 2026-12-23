@@ -94,6 +94,9 @@ The three riders follow the same rules, with these additions:
 - Mortality is multiplied by `Qx Mortality Proportion`; a negative proportion is rejected.
 - Morbidity: `clip((rate + add) x mult, 0, 1) x (1 + MAD)` must lie in [0, 1].
 - Lapses start in policy month 2.
+- `Reinsurance Retention Limit proportion`, the ceded share of the cover above the retention,
+  must lie in [0, 1]. Credit life has the same rule. `Int rate to calculate PV of WOP` must
+  be above -1.
 - A rate above 1 has no monthly equivalent, and the undefined value spreads to every reserve
   of the policy, even from a month in which nobody is alive. The morbidity rate is therefore
   checked at the attained age of every projected month, including the valuation instant,
