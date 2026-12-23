@@ -1,7 +1,7 @@
 /** A waterfall plots stored values. Offsets are drawing coordinates, never reported balances (§9). */
 import { formatValue, number } from "@/lib/format";
 import type { Waterfall } from "@/api/types";
-import { tableValue } from "@/lib/names";
+import { figureName, tableValue } from "@/lib/names";
 import { Chip, Empty, Hint, Table } from "./ui";
 
 /** Residuals can be far below a cent: keep three significant digits. */
@@ -57,7 +57,7 @@ export function WaterfallView({ data, title }: { data: Waterfall; title: string 
         {bars.map(({ from, to, amount, total }, index) => {
           const start = total ? baseline : from;
           const step = data.steps[index];
-          return <Hint key={step.evidence_id} text={<><strong>{step.label}</strong><br />{formatValue(step)}</>}>
+          return <Hint key={step.evidence_id} text={<><strong>{figureName(step.label)}</strong><br />{formatValue(step)}</>}>
             <div className="waterfall-column">
             <div className="waterfall-value">{formatValue(step, step.unit === "currency" ? "money_m" : undefined)}</div>
             <div className="waterfall-track">
@@ -69,19 +69,19 @@ export function WaterfallView({ data, title }: { data: Waterfall; title: string 
                 style={{ bottom: `${position(Math.min(start, to))}%`, height: `${Math.abs(position(to) - position(start))}%` }} />
               {index < bars.length - 1 && <div className="waterfall-connector" style={{ bottom: `${position(to)}%` }} />}
             </div>
-            <div className="waterfall-label">{step.label}</div>
+            <div className="waterfall-label">{figureName(step.label)}</div>
           </div></Hint>;
         })}
       </div>
     </div>
     <div className="line chart-foot"><MovementLegend />
       {axisBreak && <span className="muted">The axis starts above zero.</span>}
-      {data.steps[0].unit === "currency" && <span className="muted">Values in millions.</span>}</div>
+      {data.steps[0].unit === "currency" && <span className="muted">Values in $ millions.</span>}</div>
     <div className="line muted"><span>Largest group residual <strong>{residual(data.max_residual)}</strong></span>
       <span>Largest row residual <strong>{residual(data.max_row_residual)}</strong></span></div>
     <details className="inset"><summary>Stored steps and closure checks</summary>
       <Table label={title}><thead><tr><th scope="col">Step</th><th scope="col" className="num">Value</th></tr></thead>
-        <tbody>{data.steps.map((step) => <tr key={step.evidence_id}><td>{step.label}</td>
+        <tbody>{data.steps.map((step) => <tr key={step.evidence_id}><td>{figureName(step.label)}</td>
           <td className="num">{tableValue(step)}</td></tr>)}</tbody></Table>
       {data.groups?.map((group, i) => <p key={i}>{Object.values(group.keys).join(" / ")} · {group.closes ? "Closes" : "Open"}
         {" · "}Residual {residual(group.residual)} · Allowed {residual(group.allowed)} · {number(group.rows)} rows</p>)}

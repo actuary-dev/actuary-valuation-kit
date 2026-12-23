@@ -265,7 +265,11 @@ describe("the operator", () => {
   });
 
   it("sees a trace only for the choices it was asked with", async () => {
-    routes["POST /api/operator/trace"] = { lines: ["TERM m1 is 42"], policies: null };
+    const facts = { Units: "$", Kind: "flow", Sign: null, Owner: "Cashflows", Aggregation: null };
+    routes["POST /api/operator/trace"] = {
+      trace: { side: { scenario: "Base" }, product: "TERM", measure: "CASHFLOWS_PREMIUM_BE", step: 1, value: 42, dictionary: facts, expression: "premium_pp@be * lives_begin@be", description: "Premiums received", dependencies: ["premium_pp@be"], tables: { mortality: "ab12" }, policy_count: 2, reproduced: 42, notes: [] },
+      policies: null,
+    };
     await show(<OperationsScreen />);
     await until(() => expect(button("Trace")).toBeDefined());
     await press("Trace");
@@ -273,9 +277,10 @@ describe("the operator", () => {
     await until(() => expect(page()).toContain("Policy number"));
     const trace = [...host.querySelectorAll("button")].filter((b) => b.textContent === "Trace").at(-1)!;
     await act(async () => trace.click());
-    await until(() => expect(page()).toContain("TERM m1 is 42"));
+    await until(() => expect(page()).toContain("Term, Base, step 1"));
+    expect(page()).toContain("The 2 policy values add up to 42");
     await typeIn("Policy number", "7");
-    expect(page()).not.toContain("TERM m1 is 42");
+    expect(page()).not.toContain("Term, Base, step 1");
     expect(page()).toContain("have changed since the last trace");
   });
 

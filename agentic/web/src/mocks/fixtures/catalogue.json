@@ -51698,17 +51698,19 @@
     {
       "key": "capital.total",
       "product": "ACCIDENTAL_DEATH_RIDER",
+      "label": "Total capital",
       "table": "{product}_StressCapital_aggregate_output",
       "column": "total_capital",
       "unit": "currency",
       "sign": "capital_requirement",
       "step": "capital_step",
       "doc": "docs/output-conventions.md#capital-and-ifrs-group-tables",
-      "description": "Total capital"
+      "description": "Exact by the engine's aggregation: total = combined + operational risk. The modules reach the combined capital through the correlation matrix, which is not additive; the capital.diversification_* measures state the difference."
     },
     {
       "key": "capital.diversified",
       "product": "ACCIDENTAL_DEATH_RIDER",
+      "label": "Diversified capital",
       "table": "{product}_StressCapital_aggregate_output",
       "column": "diversified_capital",
       "unit": "currency",
@@ -51720,6 +51722,7 @@
     {
       "key": "capital.operational_risk",
       "product": "ACCIDENTAL_DEATH_RIDER",
+      "label": "Operational risk capital",
       "table": "{product}_StressCapital_aggregate_output",
       "column": "operational_risk",
       "unit": "currency",
@@ -51731,17 +51734,19 @@
     {
       "key": "capital.risk_margin_proxy",
       "product": "ACCIDENTAL_DEATH_RIDER",
+      "label": "Present value of the cost of capital (risk-margin proxy)",
       "table": "{product}_StressCapital_aggregate_output",
       "column": "pv_cost_of_capital",
       "unit": "currency",
       "sign": "cost_of_capital_pv",
       "step": "capital_step",
       "doc": "docs/output-conventions.md#capital-and-ifrs-group-tables",
-      "description": "CoC present value on the run's Discount_Curve; not a regulatory risk margin."
+      "description": "Present value of the cost of capital on the run's discount curve; not a regulatory risk margin."
     },
     {
       "key": "ifrs.csm_bridge",
       "product": "ACCIDENTAL_DEATH_RIDER",
+      "label": "IFRS 17 CSM roll-forward",
       "table": "IFRS17_rollforward",
       "column": null,
       "unit": "currency",
@@ -51753,6 +51758,7 @@
     {
       "key": "ifrs.loss_component_bridge",
       "product": "ACCIDENTAL_DEATH_RIDER",
+      "label": "IFRS 17 loss component roll-forward",
       "table": "IFRS17_rollforward",
       "column": null,
       "unit": "currency",
@@ -51764,6 +51770,7 @@
     {
       "key": "ifrs.ri_csm_bridge",
       "product": "ACCIDENTAL_DEATH_RIDER",
+      "label": "IFRS 17 reinsurance-held CSM roll-forward",
       "table": "IFRS17_rollforward",
       "column": null,
       "unit": "currency",
@@ -51775,6 +51782,7 @@
     {
       "key": "ifrs.loss_recovery_component_bridge",
       "product": "ACCIDENTAL_DEATH_RIDER",
+      "label": "IFRS 17 loss recovery component roll-forward",
       "table": "IFRS17_rollforward",
       "column": null,
       "unit": "currency",
@@ -51786,6 +51794,7 @@
     {
       "key": "ifrs.bel_current",
       "product": "ACCIDENTAL_DEATH_RIDER",
+      "label": "IFRS 17 BEL on the current curve, closing",
       "table": "IFRS17_rollforward",
       "column": "bel_current",
       "unit": "currency",
@@ -51797,6 +51806,7 @@
     {
       "key": "ifrs.ra_current",
       "product": "ACCIDENTAL_DEATH_RIDER",
+      "label": "IFRS 17 risk adjustment on the current curve, closing",
       "table": "IFRS17_rollforward",
       "column": "ra_current",
       "unit": "currency",
@@ -51808,6 +51818,7 @@
     {
       "key": "ifrs.csm_at_recognition",
       "product": "ACCIDENTAL_DEATH_RIDER",
+      "label": "IFRS 17 CSM at recognition, by group",
       "table": "{product}_IFRS17_group_output",
       "column": "csm_at_recognition",
       "unit": "currency",
@@ -51819,17 +51830,19 @@
     {
       "key": "capital.total",
       "product": "CREDIT_LIFE",
+      "label": "Total capital",
       "table": "{product}_StressCapital_aggregate_output",
       "column": "total_capital",
       "unit": "currency",
       "sign": "capital_requirement",
       "step": "capital_step",
       "doc": "docs/output-conventions.md#capital-and-ifrs-group-tables",
-      "description": "Total capital"
+      "description": "Exact by the engine's aggregation: total = combined + operational risk. The modules reach the combined capital through the correlation matrix, which is not additive; the capital.diversification_* measures state the difference."
     },
     {
       "key": "capital.diversified",
       "product": "CREDIT_LIFE",
+      "label": "Diversified capital",
       "table": "{product}_StressCapital_aggregate_output",
       "column": "diversified_capital",
       "unit": "currency",
@@ -51841,6 +51854,7 @@
     {
       "key": "capital.operational_risk",
       "product": "CREDIT_LIFE",
+      "label": "Operational risk capital",
       "table": "{product}_StressCapital_aggregate_output",
       "column": "operational_risk",
       "unit": "currency",
@@ -51852,17 +51866,19 @@
     {
       "key": "capital.risk_margin_proxy",
       "product": "CREDIT_LIFE",
+      "label": "Present value of the cost of capital (risk-margin proxy)",
       "table": "{product}_StressCapital_aggregate_output",
       "column": "pv_cost_of_capital",
       "unit": "currency",
       "sign": "cost_of_capital_pv",
       "step": "capital_step",
       "doc": "docs/output-conventions.md#capital-and-ifrs-group-tables",
-      "description": "CoC present value on the run's Discount_Curve; not a regulatory risk margin."
+      "description": "Present value of the cost of capital on the run's discount curve; not a regulatory risk margin."
     },
     {
       "key": "ifrs.csm_bridge",
       "product": "CREDIT_LIFE",
+      "label": "IFRS 17 CSM roll-forward",
       "table": "IFRS17_rollforward",
       "column": null,
       "unit": "currency",
@@ -51874,6 +51890,7 @@
     {
       "key": "ifrs.loss_component_bridge",
       "product": "CREDIT_LIFE",
+      "label": "IFRS 17 loss component roll-forward",
       "table": "IFRS17_rollforward",
       "column": null,
       "unit": "currency",
@@ -51885,6 +51902,7 @@
     {
       "key": "ifrs.ri_csm_bridge",
       "product": "CREDIT_LIFE",
+      "label": "IFRS 17 reinsurance-held CSM roll-forward",
       "table": "IFRS17_rollforward",
       "column": null,
       "unit": "currency",
@@ -51896,6 +51914,7 @@
     {
       "key": "ifrs.loss_recovery_component_bridge",
       "product": "CREDIT_LIFE",
+      "label": "IFRS 17 loss recovery component roll-forward",
       "table": "IFRS17_rollforward",
       "column": null,
       "unit": "currency",
@@ -51907,6 +51926,7 @@
     {
       "key": "ifrs.bel_current",
       "product": "CREDIT_LIFE",
+      "label": "IFRS 17 BEL on the current curve, closing",
       "table": "IFRS17_rollforward",
       "column": "bel_current",
       "unit": "currency",
@@ -51918,6 +51938,7 @@
     {
       "key": "ifrs.ra_current",
       "product": "CREDIT_LIFE",
+      "label": "IFRS 17 risk adjustment on the current curve, closing",
       "table": "IFRS17_rollforward",
       "column": "ra_current",
       "unit": "currency",
@@ -51929,6 +51950,7 @@
     {
       "key": "ifrs.csm_at_recognition",
       "product": "CREDIT_LIFE",
+      "label": "IFRS 17 CSM at recognition, by group",
       "table": "{product}_IFRS17_group_output",
       "column": "csm_at_recognition",
       "unit": "currency",
@@ -51940,17 +51962,19 @@
     {
       "key": "capital.total",
       "product": "CRITICAL_ILLNESS_RIDER",
+      "label": "Total capital",
       "table": "{product}_StressCapital_aggregate_output",
       "column": "total_capital",
       "unit": "currency",
       "sign": "capital_requirement",
       "step": "capital_step",
       "doc": "docs/output-conventions.md#capital-and-ifrs-group-tables",
-      "description": "Total capital"
+      "description": "Exact by the engine's aggregation: total = combined + operational risk. The modules reach the combined capital through the correlation matrix, which is not additive; the capital.diversification_* measures state the difference."
     },
     {
       "key": "capital.diversified",
       "product": "CRITICAL_ILLNESS_RIDER",
+      "label": "Diversified capital",
       "table": "{product}_StressCapital_aggregate_output",
       "column": "diversified_capital",
       "unit": "currency",
@@ -51962,6 +51986,7 @@
     {
       "key": "capital.operational_risk",
       "product": "CRITICAL_ILLNESS_RIDER",
+      "label": "Operational risk capital",
       "table": "{product}_StressCapital_aggregate_output",
       "column": "operational_risk",
       "unit": "currency",
@@ -51973,17 +51998,19 @@
     {
       "key": "capital.risk_margin_proxy",
       "product": "CRITICAL_ILLNESS_RIDER",
+      "label": "Present value of the cost of capital (risk-margin proxy)",
       "table": "{product}_StressCapital_aggregate_output",
       "column": "pv_cost_of_capital",
       "unit": "currency",
       "sign": "cost_of_capital_pv",
       "step": "capital_step",
       "doc": "docs/output-conventions.md#capital-and-ifrs-group-tables",
-      "description": "CoC present value on the run's Discount_Curve; not a regulatory risk margin."
+      "description": "Present value of the cost of capital on the run's discount curve; not a regulatory risk margin."
     },
     {
       "key": "ifrs.csm_bridge",
       "product": "CRITICAL_ILLNESS_RIDER",
+      "label": "IFRS 17 CSM roll-forward",
       "table": "IFRS17_rollforward",
       "column": null,
       "unit": "currency",
@@ -51995,6 +52022,7 @@
     {
       "key": "ifrs.loss_component_bridge",
       "product": "CRITICAL_ILLNESS_RIDER",
+      "label": "IFRS 17 loss component roll-forward",
       "table": "IFRS17_rollforward",
       "column": null,
       "unit": "currency",
@@ -52006,6 +52034,7 @@
     {
       "key": "ifrs.ri_csm_bridge",
       "product": "CRITICAL_ILLNESS_RIDER",
+      "label": "IFRS 17 reinsurance-held CSM roll-forward",
       "table": "IFRS17_rollforward",
       "column": null,
       "unit": "currency",
@@ -52017,6 +52046,7 @@
     {
       "key": "ifrs.loss_recovery_component_bridge",
       "product": "CRITICAL_ILLNESS_RIDER",
+      "label": "IFRS 17 loss recovery component roll-forward",
       "table": "IFRS17_rollforward",
       "column": null,
       "unit": "currency",
@@ -52028,6 +52058,7 @@
     {
       "key": "ifrs.bel_current",
       "product": "CRITICAL_ILLNESS_RIDER",
+      "label": "IFRS 17 BEL on the current curve, closing",
       "table": "IFRS17_rollforward",
       "column": "bel_current",
       "unit": "currency",
@@ -52039,6 +52070,7 @@
     {
       "key": "ifrs.ra_current",
       "product": "CRITICAL_ILLNESS_RIDER",
+      "label": "IFRS 17 risk adjustment on the current curve, closing",
       "table": "IFRS17_rollforward",
       "column": "ra_current",
       "unit": "currency",
@@ -52050,6 +52082,7 @@
     {
       "key": "ifrs.csm_at_recognition",
       "product": "CRITICAL_ILLNESS_RIDER",
+      "label": "IFRS 17 CSM at recognition, by group",
       "table": "{product}_IFRS17_group_output",
       "column": "csm_at_recognition",
       "unit": "currency",
@@ -52061,6 +52094,7 @@
     {
       "key": "account.end_in_force",
       "product": "DEFERRED_ANNUITY",
+      "label": "Closing policy account of the lives in force, best-estimate basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "LEDGER_ACCOUNT_END_IN_FORCE_BE",
       "unit": "currency",
@@ -52072,6 +52106,7 @@
     {
       "key": "account.begin_in_force",
       "product": "DEFERRED_ANNUITY",
+      "label": "Opening policy account of the lives in force, best-estimate basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "LEDGER_ACCOUNT_BEGIN_IN_FORCE_BE",
       "unit": "currency",
@@ -52083,6 +52118,7 @@
     {
       "key": "account.deposits",
       "product": "DEFERRED_ANNUITY",
+      "label": "Premiums credited to the policy account, best-estimate basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "LEDGER_ACCOUNT_DEPOSIT_IN_FORCE_BE",
       "unit": "currency",
@@ -52094,6 +52130,7 @@
     {
       "key": "account.credits",
       "product": "DEFERRED_ANNUITY",
+      "label": "Interest credited to the policy account, best-estimate basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "LEDGER_ACCOUNT_CREDIT_IN_FORCE_BE",
       "unit": "currency",
@@ -52105,6 +52142,7 @@
     {
       "key": "account.charges",
       "product": "DEFERRED_ANNUITY",
+      "label": "Charges taken from the policy account, best-estimate basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "LEDGER_ACCOUNT_CHARGE_IN_FORCE_BE",
       "unit": "currency",
@@ -52116,6 +52154,7 @@
     {
       "key": "account.withdrawals",
       "product": "DEFERRED_ANNUITY",
+      "label": "Partial withdrawals from the policy account, best-estimate basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "LEDGER_ACCOUNT_WITHDRAWAL_IN_FORCE_BE",
       "unit": "currency",
@@ -52127,6 +52166,7 @@
     {
       "key": "account.exits",
       "product": "DEFERRED_ANNUITY",
+      "label": "Accounts of the lives exiting (death, surrender, maturity, vesting), best-estimate basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "LEDGER_ACCOUNT_EXITS_IN_FORCE_BE",
       "unit": "currency",
@@ -52138,6 +52178,7 @@
     {
       "key": "deferred_annuity.reserve",
       "product": "DEFERRED_ANNUITY",
+      "label": "Deferred annuity reserve, reserving basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "CASHFLOWS_RESERVE_RESERVING",
       "unit": "currency",
@@ -52149,6 +52190,7 @@
     {
       "key": "deferred_annuity.deferral_reserve",
       "product": "DEFERRED_ANNUITY",
+      "label": "Deferred annuity deferral-stream reserve, reserving basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "CASHFLOWS_DEFERRAL_RESERVE_RESERVING",
       "unit": "currency",
@@ -52160,6 +52202,7 @@
     {
       "key": "deferred_annuity.payout_reserve",
       "product": "DEFERRED_ANNUITY",
+      "label": "Deferred annuity payout-stream reserve, reserving basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "CASHFLOWS_PAYOUT_RESERVE_RESERVING",
       "unit": "currency",
@@ -52171,17 +52214,19 @@
     {
       "key": "deferred_annuity.reserve_pp",
       "product": "DEFERRED_ANNUITY",
+      "label": "Deferred annuity reserve per contract in force (book ratio), reserving basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "CASHFLOWS_RESERVE_PP_RESERVING",
       "unit": "currency",
       "sign": "book_ratio",
       "step": 0,
       "doc": "docs/output-conventions.md#book-ratios-and-missing-values",
-      "description": "reserve / in_force_end: recomputed from the exported amount and contracts in force when combined."
+      "description": "Reserve over the contracts in force at the end of the step: recomputed from the exported amount and contracts when combined."
     },
     {
       "key": "deferred_annuity.be_reserve",
       "product": "DEFERRED_ANNUITY",
+      "label": "Deferred annuity reserve, best-estimate basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "CASHFLOWS_RESERVE_BE",
       "unit": "currency",
@@ -52193,6 +52238,7 @@
     {
       "key": "deferred_annuity.be_deferral_reserve",
       "product": "DEFERRED_ANNUITY",
+      "label": "Deferred annuity deferral-stream reserve, best-estimate basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "CASHFLOWS_DEFERRAL_RESERVE_BE",
       "unit": "currency",
@@ -52204,6 +52250,7 @@
     {
       "key": "deferred_annuity.be_payout_reserve",
       "product": "DEFERRED_ANNUITY",
+      "label": "Deferred annuity payout-stream reserve, best-estimate basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "CASHFLOWS_PAYOUT_RESERVE_BE",
       "unit": "currency",
@@ -52215,28 +52262,31 @@
     {
       "key": "deferred_annuity.be_reserve_pp",
       "product": "DEFERRED_ANNUITY",
+      "label": "Deferred annuity reserve per contract in force (book ratio), best-estimate basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "CASHFLOWS_RESERVE_PP_BE",
       "unit": "currency",
       "sign": "book_ratio",
       "step": 0,
       "doc": "docs/output-conventions.md#book-ratios-and-missing-values",
-      "description": "reserve / in_force_end: recomputed from the exported amount and contracts in force when combined."
+      "description": "Reserve over the contracts in force at the end of the step: recomputed from the exported amount and contracts when combined."
     },
     {
       "key": "capital.total",
       "product": "DISABILITY_RIDER",
+      "label": "Total capital",
       "table": "{product}_StressCapital_aggregate_output",
       "column": "total_capital",
       "unit": "currency",
       "sign": "capital_requirement",
       "step": "capital_step",
       "doc": "docs/output-conventions.md#capital-and-ifrs-group-tables",
-      "description": "Total capital"
+      "description": "Exact by the engine's aggregation: total = combined + operational risk. The modules reach the combined capital through the correlation matrix, which is not additive; the capital.diversification_* measures state the difference."
     },
     {
       "key": "capital.diversified",
       "product": "DISABILITY_RIDER",
+      "label": "Diversified capital",
       "table": "{product}_StressCapital_aggregate_output",
       "column": "diversified_capital",
       "unit": "currency",
@@ -52248,6 +52298,7 @@
     {
       "key": "capital.operational_risk",
       "product": "DISABILITY_RIDER",
+      "label": "Operational risk capital",
       "table": "{product}_StressCapital_aggregate_output",
       "column": "operational_risk",
       "unit": "currency",
@@ -52259,17 +52310,19 @@
     {
       "key": "capital.risk_margin_proxy",
       "product": "DISABILITY_RIDER",
+      "label": "Present value of the cost of capital (risk-margin proxy)",
       "table": "{product}_StressCapital_aggregate_output",
       "column": "pv_cost_of_capital",
       "unit": "currency",
       "sign": "cost_of_capital_pv",
       "step": "capital_step",
       "doc": "docs/output-conventions.md#capital-and-ifrs-group-tables",
-      "description": "CoC present value on the run's Discount_Curve; not a regulatory risk margin."
+      "description": "Present value of the cost of capital on the run's discount curve; not a regulatory risk margin."
     },
     {
       "key": "ifrs.csm_bridge",
       "product": "DISABILITY_RIDER",
+      "label": "IFRS 17 CSM roll-forward",
       "table": "IFRS17_rollforward",
       "column": null,
       "unit": "currency",
@@ -52281,6 +52334,7 @@
     {
       "key": "ifrs.loss_component_bridge",
       "product": "DISABILITY_RIDER",
+      "label": "IFRS 17 loss component roll-forward",
       "table": "IFRS17_rollforward",
       "column": null,
       "unit": "currency",
@@ -52292,6 +52346,7 @@
     {
       "key": "ifrs.ri_csm_bridge",
       "product": "DISABILITY_RIDER",
+      "label": "IFRS 17 reinsurance-held CSM roll-forward",
       "table": "IFRS17_rollforward",
       "column": null,
       "unit": "currency",
@@ -52303,6 +52358,7 @@
     {
       "key": "ifrs.loss_recovery_component_bridge",
       "product": "DISABILITY_RIDER",
+      "label": "IFRS 17 loss recovery component roll-forward",
       "table": "IFRS17_rollforward",
       "column": null,
       "unit": "currency",
@@ -52314,6 +52370,7 @@
     {
       "key": "ifrs.bel_current",
       "product": "DISABILITY_RIDER",
+      "label": "IFRS 17 BEL on the current curve, closing",
       "table": "IFRS17_rollforward",
       "column": "bel_current",
       "unit": "currency",
@@ -52325,6 +52382,7 @@
     {
       "key": "ifrs.ra_current",
       "product": "DISABILITY_RIDER",
+      "label": "IFRS 17 risk adjustment on the current curve, closing",
       "table": "IFRS17_rollforward",
       "column": "ra_current",
       "unit": "currency",
@@ -52336,6 +52394,7 @@
     {
       "key": "ifrs.csm_at_recognition",
       "product": "DISABILITY_RIDER",
+      "label": "IFRS 17 CSM at recognition, by group",
       "table": "{product}_IFRS17_group_output",
       "column": "csm_at_recognition",
       "unit": "currency",
@@ -52347,6 +52406,7 @@
     {
       "key": "immediate_annuity.reserve",
       "product": "IMMEDIATE_ANNUITY",
+      "label": "Immediate annuity reserve, reserving basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "CASHFLOWS_RESERVE_RESERVING",
       "unit": "currency",
@@ -52358,17 +52418,19 @@
     {
       "key": "immediate_annuity.reserve_pp",
       "product": "IMMEDIATE_ANNUITY",
+      "label": "Immediate annuity reserve per contract in force (book ratio), reserving basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "CASHFLOWS_RESERVE_PP_RESERVING",
       "unit": "currency",
       "sign": "book_ratio",
       "step": 0,
       "doc": "docs/output-conventions.md#book-ratios-and-missing-values",
-      "description": "reserve / in_force_end: recomputed from the exported amount and contracts in force when combined."
+      "description": "Reserve over the contracts in force at the end of the step: recomputed from the exported amount and contracts when combined."
     },
     {
       "key": "immediate_annuity.be_reserve",
       "product": "IMMEDIATE_ANNUITY",
+      "label": "Immediate annuity reserve, best-estimate basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "CASHFLOWS_RESERVE_BE",
       "unit": "currency",
@@ -52380,17 +52442,19 @@
     {
       "key": "immediate_annuity.be_reserve_pp",
       "product": "IMMEDIATE_ANNUITY",
+      "label": "Immediate annuity reserve per contract in force (book ratio), best-estimate basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "CASHFLOWS_RESERVE_PP_BE",
       "unit": "currency",
       "sign": "book_ratio",
       "step": 0,
       "doc": "docs/output-conventions.md#book-ratios-and-missing-values",
-      "description": "reserve / in_force_end: recomputed from the exported amount and contracts in force when combined."
+      "description": "Reserve over the contracts in force at the end of the step: recomputed from the exported amount and contracts when combined."
     },
     {
       "key": "nonpar_savings.be_reserve",
       "product": "NONPAR_SAVINGS",
+      "label": "Non-par savings held reserve, best-estimate basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "CASHFLOWS_BE_RESERVES_BE",
       "unit": "currency",
@@ -52402,6 +52466,7 @@
     {
       "key": "nonpar_savings.gross_reserve_pp",
       "product": "NONPAR_SAVINGS",
+      "label": "Non-par savings gross reserve per policy (book ratio), reserving basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "CASHFLOWS_GROSS_RESERVE_PP_RESERVING",
       "unit": "currency",
@@ -52413,6 +52478,7 @@
     {
       "key": "nonpar_savings.net_reserve_pp",
       "product": "NONPAR_SAVINGS",
+      "label": "Non-par savings net reserve per policy (book ratio), reserving basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "CASHFLOWS_NET_RESERVE_PP_RESERVING",
       "unit": "currency",
@@ -52424,6 +52490,7 @@
     {
       "key": "nonpar_savings.gross_reserve_pp_be",
       "product": "NONPAR_SAVINGS",
+      "label": "Non-par savings gross reserve per policy (book ratio), best-estimate basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "CASHFLOWS_GROSS_RESERVE_PP_BE",
       "unit": "currency",
@@ -52435,6 +52502,7 @@
     {
       "key": "nonpar_savings.mcev_bel",
       "product": "NONPAR_SAVINGS",
+      "label": "Non-par savings MCEV best-estimate liability, best-estimate basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "MCEV_BEL_BE",
       "unit": "currency",
@@ -52446,6 +52514,7 @@
     {
       "key": "nonpar_savings.pvfp",
       "product": "NONPAR_SAVINGS",
+      "label": "Non-par savings present value of future profits, best-estimate basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "MCEV_PVFP_BE",
       "unit": "currency",
@@ -52457,6 +52526,7 @@
     {
       "key": "nonpar_savings.required_capital",
       "product": "NONPAR_SAVINGS",
+      "label": "Non-par savings required solvency capital, best-estimate basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "CASHFLOWS_REQUIRED_SOLVENCY_CAPITAL_BE",
       "unit": "currency",
@@ -52468,6 +52538,7 @@
     {
       "key": "account.end_in_force",
       "product": "NONPAR_SAVINGS",
+      "label": "Closing policy account of the lives in force, best-estimate basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "LEDGER_ACCOUNT_END_IN_FORCE_BE",
       "unit": "currency",
@@ -52479,6 +52550,7 @@
     {
       "key": "account.begin_in_force",
       "product": "NONPAR_SAVINGS",
+      "label": "Opening policy account of the lives in force, best-estimate basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "LEDGER_ACCOUNT_BEGIN_IN_FORCE_BE",
       "unit": "currency",
@@ -52490,6 +52562,7 @@
     {
       "key": "account.deposits",
       "product": "NONPAR_SAVINGS",
+      "label": "Premiums credited to the policy account, best-estimate basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "LEDGER_ACCOUNT_DEPOSIT_IN_FORCE_BE",
       "unit": "currency",
@@ -52501,6 +52574,7 @@
     {
       "key": "account.credits",
       "product": "NONPAR_SAVINGS",
+      "label": "Interest credited to the policy account, best-estimate basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "LEDGER_ACCOUNT_CREDIT_IN_FORCE_BE",
       "unit": "currency",
@@ -52512,6 +52586,7 @@
     {
       "key": "account.charges",
       "product": "NONPAR_SAVINGS",
+      "label": "Charges taken from the policy account, best-estimate basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "LEDGER_ACCOUNT_CHARGE_IN_FORCE_BE",
       "unit": "currency",
@@ -52523,6 +52598,7 @@
     {
       "key": "account.withdrawals",
       "product": "NONPAR_SAVINGS",
+      "label": "Partial withdrawals from the policy account, best-estimate basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "LEDGER_ACCOUNT_WITHDRAWAL_IN_FORCE_BE",
       "unit": "currency",
@@ -52534,6 +52610,7 @@
     {
       "key": "account.exits",
       "product": "NONPAR_SAVINGS",
+      "label": "Accounts of the lives exiting (death, surrender, maturity, vesting), best-estimate basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "LEDGER_ACCOUNT_EXITS_IN_FORCE_BE",
       "unit": "currency",
@@ -52545,17 +52622,19 @@
     {
       "key": "capital.total",
       "product": "PARTICIPATING",
+      "label": "Total capital",
       "table": "{product}_StressCapital_aggregate_output",
       "column": "total_capital",
       "unit": "currency",
       "sign": "capital_requirement",
       "step": "capital_step",
       "doc": "docs/output-conventions.md#capital-and-ifrs-group-tables",
-      "description": "Total capital"
+      "description": "Exact by the engine's aggregation: total = combined + operational risk. The modules reach the combined capital through the correlation matrix, which is not additive; the capital.diversification_* measures state the difference."
     },
     {
       "key": "capital.diversified",
       "product": "PARTICIPATING",
+      "label": "Diversified capital",
       "table": "{product}_StressCapital_aggregate_output",
       "column": "diversified_capital",
       "unit": "currency",
@@ -52567,6 +52646,7 @@
     {
       "key": "capital.operational_risk",
       "product": "PARTICIPATING",
+      "label": "Operational risk capital",
       "table": "{product}_StressCapital_aggregate_output",
       "column": "operational_risk",
       "unit": "currency",
@@ -52578,6 +52658,7 @@
     {
       "key": "capital.interest_up",
       "product": "PARTICIPATING",
+      "label": "PARTICIPATING interest-rate up stress capital",
       "table": "{product}_StressCapital_aggregate_output",
       "column": "capital_interest_up",
       "unit": "currency",
@@ -52589,6 +52670,7 @@
     {
       "key": "capital.interest_down",
       "product": "PARTICIPATING",
+      "label": "PARTICIPATING interest-rate down stress capital",
       "table": "{product}_StressCapital_aggregate_output",
       "column": "capital_interest_down",
       "unit": "currency",
@@ -52600,6 +52682,7 @@
     {
       "key": "capital.equity",
       "product": "PARTICIPATING",
+      "label": "Equity capital",
       "table": "{product}_StressCapital_aggregate_output",
       "column": "capital_equity",
       "unit": "currency",
@@ -52611,17 +52694,19 @@
     {
       "key": "capital.risk_margin_proxy",
       "product": "PARTICIPATING",
+      "label": "Present value of the cost of capital (risk-margin proxy)",
       "table": "{product}_StressCapital_aggregate_output",
       "column": "pv_cost_of_capital",
       "unit": "currency",
       "sign": "cost_of_capital_pv",
       "step": "capital_step",
       "doc": "docs/output-conventions.md#capital-and-ifrs-group-tables",
-      "description": "CoC present value on the run's Discount_Curve; not a regulatory risk margin."
+      "description": "Present value of the cost of capital on the run's discount curve; not a regulatory risk margin."
     },
     {
       "key": "ifrs.csm_bridge",
       "product": "PARTICIPATING",
+      "label": "IFRS 17 CSM roll-forward",
       "table": "IFRS17_rollforward",
       "column": null,
       "unit": "currency",
@@ -52633,6 +52718,7 @@
     {
       "key": "ifrs.loss_component_bridge",
       "product": "PARTICIPATING",
+      "label": "IFRS 17 loss component roll-forward",
       "table": "IFRS17_rollforward",
       "column": null,
       "unit": "currency",
@@ -52644,6 +52730,7 @@
     {
       "key": "ifrs.ri_csm_bridge",
       "product": "PARTICIPATING",
+      "label": "IFRS 17 reinsurance-held CSM roll-forward",
       "table": "IFRS17_rollforward",
       "column": null,
       "unit": "currency",
@@ -52655,6 +52742,7 @@
     {
       "key": "ifrs.loss_recovery_component_bridge",
       "product": "PARTICIPATING",
+      "label": "IFRS 17 loss recovery component roll-forward",
       "table": "IFRS17_rollforward",
       "column": null,
       "unit": "currency",
@@ -52666,6 +52754,7 @@
     {
       "key": "ifrs.bel_current",
       "product": "PARTICIPATING",
+      "label": "IFRS 17 BEL on the current curve, closing",
       "table": "IFRS17_rollforward",
       "column": "bel_current",
       "unit": "currency",
@@ -52677,6 +52766,7 @@
     {
       "key": "ifrs.ra_current",
       "product": "PARTICIPATING",
+      "label": "IFRS 17 risk adjustment on the current curve, closing",
       "table": "IFRS17_rollforward",
       "column": "ra_current",
       "unit": "currency",
@@ -52688,6 +52778,7 @@
     {
       "key": "ifrs.csm_at_recognition",
       "product": "PARTICIPATING",
+      "label": "IFRS 17 CSM at recognition, by group",
       "table": "{product}_IFRS17_group_output",
       "column": "csm_at_recognition",
       "unit": "currency",
@@ -52699,17 +52790,19 @@
     {
       "key": "capital.total",
       "product": "TERM",
+      "label": "Total capital",
       "table": "{product}_StressCapital_aggregate_output",
       "column": "total_capital",
       "unit": "currency",
       "sign": "capital_requirement",
       "step": "capital_step",
       "doc": "docs/output-conventions.md#capital-and-ifrs-group-tables",
-      "description": "Total capital"
+      "description": "Exact by the engine's aggregation: total = combined + operational risk. The modules reach the combined capital through the correlation matrix, which is not additive; the capital.diversification_* measures state the difference."
     },
     {
       "key": "capital.diversified",
       "product": "TERM",
+      "label": "Diversified capital",
       "table": "{product}_StressCapital_aggregate_output",
       "column": "diversified_capital",
       "unit": "currency",
@@ -52721,6 +52814,7 @@
     {
       "key": "capital.operational_risk",
       "product": "TERM",
+      "label": "Operational risk capital",
       "table": "{product}_StressCapital_aggregate_output",
       "column": "operational_risk",
       "unit": "currency",
@@ -52732,17 +52826,19 @@
     {
       "key": "capital.risk_margin_proxy",
       "product": "TERM",
+      "label": "Present value of the cost of capital (risk-margin proxy)",
       "table": "{product}_StressCapital_aggregate_output",
       "column": "pv_cost_of_capital",
       "unit": "currency",
       "sign": "cost_of_capital_pv",
       "step": "capital_step",
       "doc": "docs/output-conventions.md#capital-and-ifrs-group-tables",
-      "description": "CoC present value on the run's Discount_Curve; not a regulatory risk margin."
+      "description": "Present value of the cost of capital on the run's discount curve; not a regulatory risk margin."
     },
     {
       "key": "ifrs.csm_bridge",
       "product": "TERM",
+      "label": "IFRS 17 CSM roll-forward",
       "table": "IFRS17_rollforward",
       "column": null,
       "unit": "currency",
@@ -52754,6 +52850,7 @@
     {
       "key": "ifrs.loss_component_bridge",
       "product": "TERM",
+      "label": "IFRS 17 loss component roll-forward",
       "table": "IFRS17_rollforward",
       "column": null,
       "unit": "currency",
@@ -52765,6 +52862,7 @@
     {
       "key": "ifrs.ri_csm_bridge",
       "product": "TERM",
+      "label": "IFRS 17 reinsurance-held CSM roll-forward",
       "table": "IFRS17_rollforward",
       "column": null,
       "unit": "currency",
@@ -52776,6 +52874,7 @@
     {
       "key": "ifrs.loss_recovery_component_bridge",
       "product": "TERM",
+      "label": "IFRS 17 loss recovery component roll-forward",
       "table": "IFRS17_rollforward",
       "column": null,
       "unit": "currency",
@@ -52787,6 +52886,7 @@
     {
       "key": "ifrs.bel_current",
       "product": "TERM",
+      "label": "IFRS 17 BEL on the current curve, closing",
       "table": "IFRS17_rollforward",
       "column": "bel_current",
       "unit": "currency",
@@ -52798,6 +52898,7 @@
     {
       "key": "ifrs.ra_current",
       "product": "TERM",
+      "label": "IFRS 17 risk adjustment on the current curve, closing",
       "table": "IFRS17_rollforward",
       "column": "ra_current",
       "unit": "currency",
@@ -52809,6 +52910,7 @@
     {
       "key": "ifrs.csm_at_recognition",
       "product": "TERM",
+      "label": "IFRS 17 CSM at recognition, by group",
       "table": "{product}_IFRS17_group_output",
       "column": "csm_at_recognition",
       "unit": "currency",
@@ -52820,6 +52922,7 @@
     {
       "key": "ul.total_reserve",
       "product": "UNIT_LINKED",
+      "label": "UL total reserve, reserving basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "CASHFLOWS_TOTAL_RESERVE_RESERVING",
       "unit": "currency",
@@ -52831,6 +52934,7 @@
     {
       "key": "ul.unit_reserve",
       "product": "UNIT_LINKED",
+      "label": "UL unit reserve, reserving basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "CASHFLOWS_UNIT_RESERVE_RESERVING",
       "unit": "currency",
@@ -52842,6 +52946,7 @@
     {
       "key": "ul.non_unit_reserve",
       "product": "UNIT_LINKED",
+      "label": "UL non-unit reserve, reserving basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "CASHFLOWS_NON_UNIT_RESERVE_RESERVING",
       "unit": "currency",
@@ -52853,17 +52958,19 @@
     {
       "key": "ul.gf_reserve_held",
       "product": "UNIT_LINKED",
+      "label": "UL general-fund reserve held, reserving basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "CASHFLOWS_GF_RESERVE_HELD_RESERVING",
       "unit": "currency",
       "sign": "liability_positive",
       "step": 1,
       "doc": "docs/products/unit-linked.md#reserves-and-floors",
-      "description": "Per policy max(gf_reserve_dcf, 0, gf_reserve_floor)."
+      "description": "Per policy, the largest of the discounted cash flow reserve, zero and the days-based floor."
     },
     {
       "key": "ul.gf_reserve_dcf",
       "product": "UNIT_LINKED",
+      "label": "UL general-fund reserve before floors (DCF), reserving basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "CASHFLOWS_GF_RESERVE_DCF_RESERVING",
       "unit": "currency",
@@ -52875,17 +52982,19 @@
     {
       "key": "ul.gf_reserve_floor",
       "product": "UNIT_LINKED",
+      "label": "UL days-based general-fund reserve floor, reserving basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "CASHFLOWS_GF_RESERVE_FLOOR_RESERVING",
       "unit": "currency",
       "sign": "liability_positive",
       "step": 1,
       "doc": "docs/products/unit-linked.md#reserves-and-floors",
-      "description": "reserve_floor_days / 365 x annual mortality charge, per policy."
+      "description": "Per policy, the days of cover in the floor, over 365, times the annual mortality charge."
     },
     {
       "key": "ul.revival_provision",
       "product": "UNIT_LINKED",
+      "label": "UL revival provision, reserving basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "CASHFLOWS_REVIVAL_PROVISION_RESERVING",
       "unit": "currency",
@@ -52897,6 +53006,7 @@
     {
       "key": "ul.gf_reserve_floor_bite",
       "product": "UNIT_LINKED",
+      "label": "Reserve held back by the UL general-fund floors, reserving basis",
       "table": null,
       "column": null,
       "unit": "currency",
@@ -52908,17 +53018,19 @@
     {
       "key": "ul.total_reserve_pp",
       "product": "UNIT_LINKED",
+      "label": "UL total reserve per policy (book ratio), reserving basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "CASHFLOWS_TOTAL_RESERVE_PP_RESERVING",
       "unit": "currency",
       "sign": "book_ratio",
       "step": 1,
       "doc": "docs/output-conventions.md#book-ratios-and-missing-values",
-      "description": "UNIT_LINKED does not export its eligible lives (lives in force plus those exiting at maturity or the last instalment), so the ratio is read as written for one run and cannot be recomputed from the aggregate output; never sum or average it."
+      "description": "Unit-linked does not export its eligible lives (lives in force plus those exiting at maturity or the last instalment), so the ratio is read as written for one run and cannot be recomputed from the aggregate output; never sum or average it."
     },
     {
       "key": "ul.be_reserve",
       "product": "UNIT_LINKED",
+      "label": "UL held reserve, best-estimate basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "CASHFLOWS_BE_RESERVES_BE",
       "unit": "currency",
@@ -52930,17 +53042,19 @@
     {
       "key": "ul.mc_bel",
       "product": "UNIT_LINKED",
+      "label": "UL MCEV best-estimate liability, market-consistent basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "MCEV_BEL_MC",
       "unit": "currency",
       "sign": "mcev_bel",
       "step": 1,
       "doc": "docs/products/unit-linked.md#market-consistent-embedded-value",
-      "description": "BEL = mc unit reserve + gf_bel."
+      "description": "The market-consistent unit reserve plus the general-fund best estimate liability."
     },
     {
       "key": "ul.mc_gf_bel",
       "product": "UNIT_LINKED",
+      "label": "UL general-fund BEL, market-consistent basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "MCEV_GF_BEL_MC",
       "unit": "currency",
@@ -52952,6 +53066,7 @@
     {
       "key": "ul.vif",
       "product": "UNIT_LINKED",
+      "label": "UL value of in-force business, market-consistent basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "MCEV_VIF_MC",
       "unit": "currency",
@@ -52963,6 +53078,7 @@
     {
       "key": "ul.pvfp",
       "product": "UNIT_LINKED",
+      "label": "UL present value of future profits, market-consistent basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "MCEV_PVFP_MC",
       "unit": "currency",
@@ -52974,6 +53090,7 @@
     {
       "key": "ul.sum_at_risk",
       "product": "UNIT_LINKED",
+      "label": "UL sum at risk, best-estimate basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "CASHFLOWS_SUM_AT_RISK_BE",
       "unit": "currency",
@@ -52985,6 +53102,7 @@
     {
       "key": "ul.maturity_top_up_outgo_active",
       "product": "UNIT_LINKED",
+      "label": "UL maturity top-up outgo, active policies, best-estimate basis (by step)",
       "table": "{product}_{case}_aggregate_output",
       "column": "CASHFLOWS_BENEFITS_NON_UNIT_ACTIVE_MATURITY_TOP_UP_BE",
       "unit": "currency",
@@ -52996,6 +53114,7 @@
     {
       "key": "ul.dpf_guarantee_outgo",
       "product": "UNIT_LINKED",
+      "label": "UL DPF minimum-rate guarantee outgo, best-estimate basis (by step)",
       "table": "{product}_{case}_aggregate_output",
       "column": "CASHFLOWS_BENEFITS_NON_UNIT_DPF_GUARANTEE_BE",
       "unit": "currency",
@@ -53007,17 +53126,19 @@
     {
       "key": "capital.total",
       "product": "UNIT_LINKED",
+      "label": "Total capital",
       "table": "{product}_StressCapital_aggregate_output",
       "column": "total_capital",
       "unit": "currency",
       "sign": "capital_requirement",
       "step": "capital_step",
       "doc": "docs/output-conventions.md#capital-and-ifrs-group-tables",
-      "description": "Total capital"
+      "description": "Exact by the engine's aggregation: total = combined + operational risk. The modules reach the combined capital through the correlation matrix, which is not additive; the capital.diversification_* measures state the difference."
     },
     {
       "key": "capital.diversified",
       "product": "UNIT_LINKED",
+      "label": "Diversified capital",
       "table": "{product}_StressCapital_aggregate_output",
       "column": "diversified_capital",
       "unit": "currency",
@@ -53029,6 +53150,7 @@
     {
       "key": "capital.operational_risk",
       "product": "UNIT_LINKED",
+      "label": "Operational risk capital",
       "table": "{product}_StressCapital_aggregate_output",
       "column": "operational_risk",
       "unit": "currency",
@@ -53040,6 +53162,7 @@
     {
       "key": "capital.interest",
       "product": "UNIT_LINKED",
+      "label": "Interest-rate capital (per-policy maximum of the up and down stresses, floored at zero)",
       "table": "{product}_StressCapital_aggregate_output",
       "column": "capital_interest",
       "unit": "currency",
@@ -53051,6 +53174,7 @@
     {
       "key": "capital.equity",
       "product": "UNIT_LINKED",
+      "label": "Equity capital",
       "table": "{product}_StressCapital_aggregate_output",
       "column": "capital_equity",
       "unit": "currency",
@@ -53062,17 +53186,19 @@
     {
       "key": "capital.risk_margin_proxy",
       "product": "UNIT_LINKED",
+      "label": "Present value of the cost of capital (risk-margin proxy)",
       "table": "{product}_StressCapital_aggregate_output",
       "column": "pv_cost_of_capital",
       "unit": "currency",
       "sign": "cost_of_capital_pv",
       "step": "capital_step",
       "doc": "docs/output-conventions.md#capital-and-ifrs-group-tables",
-      "description": "CoC present value on the run's Discount_Curve; not a regulatory risk margin."
+      "description": "Present value of the cost of capital on the run's discount curve; not a regulatory risk margin."
     },
     {
       "key": "ifrs.csm_bridge",
       "product": "UNIT_LINKED",
+      "label": "IFRS 17 CSM roll-forward",
       "table": "IFRS17_rollforward",
       "column": null,
       "unit": "currency",
@@ -53084,6 +53210,7 @@
     {
       "key": "ifrs.loss_component_bridge",
       "product": "UNIT_LINKED",
+      "label": "IFRS 17 loss component roll-forward",
       "table": "IFRS17_rollforward",
       "column": null,
       "unit": "currency",
@@ -53095,6 +53222,7 @@
     {
       "key": "ifrs.ri_csm_bridge",
       "product": "UNIT_LINKED",
+      "label": "IFRS 17 reinsurance-held CSM roll-forward",
       "table": "IFRS17_rollforward",
       "column": null,
       "unit": "currency",
@@ -53106,6 +53234,7 @@
     {
       "key": "ifrs.loss_recovery_component_bridge",
       "product": "UNIT_LINKED",
+      "label": "IFRS 17 loss recovery component roll-forward",
       "table": "IFRS17_rollforward",
       "column": null,
       "unit": "currency",
@@ -53117,6 +53246,7 @@
     {
       "key": "ifrs.bel_current",
       "product": "UNIT_LINKED",
+      "label": "IFRS 17 BEL on the current curve, closing",
       "table": "IFRS17_rollforward",
       "column": "bel_current",
       "unit": "currency",
@@ -53128,6 +53258,7 @@
     {
       "key": "ifrs.ra_current",
       "product": "UNIT_LINKED",
+      "label": "IFRS 17 risk adjustment on the current curve, closing",
       "table": "IFRS17_rollforward",
       "column": "ra_current",
       "unit": "currency",
@@ -53139,6 +53270,7 @@
     {
       "key": "ifrs.csm_at_recognition",
       "product": "UNIT_LINKED",
+      "label": "IFRS 17 CSM at recognition, by group",
       "table": "{product}_IFRS17_group_output",
       "column": "csm_at_recognition",
       "unit": "currency",
@@ -53150,6 +53282,7 @@
     {
       "key": "universal_life.be_reserve",
       "product": "UNIVERSAL_LIFE",
+      "label": "Universal life held reserve, best-estimate basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "CASHFLOWS_BE_RESERVES_BE",
       "unit": "currency",
@@ -53161,6 +53294,7 @@
     {
       "key": "universal_life.gross_reserve_pp",
       "product": "UNIVERSAL_LIFE",
+      "label": "Universal life gross reserve per policy (book ratio), reserving basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "CASHFLOWS_GROSS_RESERVE_PP_RESERVING",
       "unit": "currency",
@@ -53172,6 +53306,7 @@
     {
       "key": "universal_life.net_reserve_pp",
       "product": "UNIVERSAL_LIFE",
+      "label": "Universal life net reserve per policy (book ratio), reserving basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "CASHFLOWS_NET_RESERVE_PP_RESERVING",
       "unit": "currency",
@@ -53183,6 +53318,7 @@
     {
       "key": "universal_life.gross_reserve_pp_be",
       "product": "UNIVERSAL_LIFE",
+      "label": "Universal life gross reserve per policy (book ratio), best-estimate basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "CASHFLOWS_GROSS_RESERVE_PP_BE",
       "unit": "currency",
@@ -53194,6 +53330,7 @@
     {
       "key": "universal_life.mcev_bel",
       "product": "UNIVERSAL_LIFE",
+      "label": "Universal life MCEV best-estimate liability, best-estimate basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "MCEV_BEL_BE",
       "unit": "currency",
@@ -53205,6 +53342,7 @@
     {
       "key": "universal_life.pvfp",
       "product": "UNIVERSAL_LIFE",
+      "label": "Universal life present value of future profits, best-estimate basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "MCEV_PVFP_BE",
       "unit": "currency",
@@ -53216,6 +53354,7 @@
     {
       "key": "universal_life.required_capital",
       "product": "UNIVERSAL_LIFE",
+      "label": "Universal life required solvency capital, best-estimate basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "CASHFLOWS_REQUIRED_SOLVENCY_CAPITAL_BE",
       "unit": "currency",
@@ -53227,6 +53366,7 @@
     {
       "key": "account.end_in_force",
       "product": "UNIVERSAL_LIFE",
+      "label": "Closing policy account of the lives in force, best-estimate basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "LEDGER_ACCOUNT_END_IN_FORCE_BE",
       "unit": "currency",
@@ -53238,6 +53378,7 @@
     {
       "key": "account.begin_in_force",
       "product": "UNIVERSAL_LIFE",
+      "label": "Opening policy account of the lives in force, best-estimate basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "LEDGER_ACCOUNT_BEGIN_IN_FORCE_BE",
       "unit": "currency",
@@ -53249,6 +53390,7 @@
     {
       "key": "account.deposits",
       "product": "UNIVERSAL_LIFE",
+      "label": "Premiums credited to the policy account, best-estimate basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "LEDGER_ACCOUNT_DEPOSIT_IN_FORCE_BE",
       "unit": "currency",
@@ -53260,6 +53402,7 @@
     {
       "key": "account.credits",
       "product": "UNIVERSAL_LIFE",
+      "label": "Interest credited to the policy account, best-estimate basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "LEDGER_ACCOUNT_CREDIT_IN_FORCE_BE",
       "unit": "currency",
@@ -53271,6 +53414,7 @@
     {
       "key": "account.charges",
       "product": "UNIVERSAL_LIFE",
+      "label": "Charges taken from the policy account, best-estimate basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "LEDGER_ACCOUNT_CHARGE_IN_FORCE_BE",
       "unit": "currency",
@@ -53282,6 +53426,7 @@
     {
       "key": "account.withdrawals",
       "product": "UNIVERSAL_LIFE",
+      "label": "Partial withdrawals from the policy account, best-estimate basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "LEDGER_ACCOUNT_WITHDRAWAL_IN_FORCE_BE",
       "unit": "currency",
@@ -53293,6 +53438,7 @@
     {
       "key": "account.exits",
       "product": "UNIVERSAL_LIFE",
+      "label": "Accounts of the lives exiting (death, surrender, maturity, vesting), best-estimate basis",
       "table": "{product}_{case}_aggregate_output",
       "column": "LEDGER_ACCOUNT_EXITS_IN_FORCE_BE",
       "unit": "currency",

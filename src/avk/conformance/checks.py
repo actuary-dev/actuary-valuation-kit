@@ -21,6 +21,7 @@ from avk.conformance.figures import Figure, load_figures
 from avk.model.data import ModelPoints
 from avk.model.executor import OutputRequest
 from avk.modeldiff.model import describe
+from avk.outputs.names import column_name
 from avk.runs.config import RunConfig
 from avk.runtime.errors import ConfigError, InputError
 
@@ -294,6 +295,7 @@ def _assign(
         side = bases[code]
         schema = side.factory.valuation_output_schema(side.config.run_type, side.points.frame)
         names = [name for name, _, _ in schema.entries]
+        item = replace(item, column=column_name(item.column))
         if item.column not in names:
             close = difflib.get_close_matches(item.column, names, n=3)
             hint = f"; did you mean {close}?" if close else "; see `avk outputs dictionary`"

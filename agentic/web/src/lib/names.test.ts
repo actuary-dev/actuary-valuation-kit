@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import type { ThreadEvent } from "@/api/types";
 import catalogue from "@/mocks/fixtures/catalogue.json";
 import recordings from "@/mocks/fixtures/threads.json";
-import { activityRows, figureName, purposeName, signName, stepName, toolName } from "./names";
+import { activityRows, fieldName, fieldText, figureName, methodName, purposeName, signName, stepName, tableName, toolName } from "./names";
 import { statusMeta, threadStatus } from "./status";
 
 const events = Object.values(recordings.events) as unknown as ThreadEvent[][];
@@ -45,11 +45,31 @@ it("names a run by its purpose, without the job that made it", () => {
   expect(purposeName("Official closing valuation (IFRS 17)")).toBe("Official closing valuation (IFRS 17)");
 });
 
+it("names a result table by what it holds", () => {
+  expect(tableName("UNIT_LINKED_Base_aggregate_output")).toBe("Unit Linked: totals by step · Base");
+  expect(tableName("TERM_StressCapital_aggregate_output")).toBe("Term: totals by step · Stress capital");
+  expect(tableName("Prior assumptions/UNIT_LINKED_IFRS17_group_output")).toBe("Unit Linked: IFRS 17 groups · Prior assumptions");
+  expect(tableName("mortality increase/TERM_mortality increase_aggregate_output")).toBe("Term: totals by step · Mortality increase");
+  expect(tableName("cases_impact")).toBe("Case impacts");
+  expect(tableName("{product}_{case}_aggregate_output")).toBe("Totals by step");
+});
+
+it("names how a figure was made, and the fields of a recorded request", () => {
+  expect(methodName('SELECT "TOTAL_CAPITAL" FROM "r_1"')).toBe("Read from the run's results");
+  expect(methodName('avk_agents.analytics.attribution.delta {"evidence_ids":["ev_1"]}')).toBe("Difference between two figures");
+  expect(methodName("avk_agents.analytics.newmodule.some_step {}")).toBe("Some step");
+  expect(fieldName("opening_template_id")).toBe("Opening template ID");
+  expect(fieldName("include_expected_rollforward")).toBe("Include expected roll-forward");
+  expect(fieldText("product", "UNIT_LINKED")).toBe("Unit Linked");
+  expect(fieldText("tool", "submit_aoc")).toBe("Start an analysis of change");
+  expect(fieldText("key", "ULIP_CLASSIC")).toBe("ULIP_CLASSIC");
+});
+
 it("names a figure and its sign convention without code", () => {
   expect(figureName("attribution.delta (IFRS 17 CSM roll-forward: opening, all groups)"))
     .toBe("Change in IFRS 17 CSM roll-forward: opening, all groups");
   expect(figureName("identities.check_sum.component_sum")).toBe("Component sum");
-  expect(figureName("Change in UL total reserve (UNIT_LINKED, Base), step 1")).toBe("Change in UL total reserve (UNIT_LINKED, Base), step 1");
+  expect(figureName("Change in UL total reserve (UNIT_LINKED, Base), step 1")).toBe("Change in UL total reserve (Unit Linked, Base), step 1");
   expect(signName("ri_csm_balance")).toBe("RI CSM balance");
   expect(signName("capital_requirement")).toBe("Capital requirement");
 });

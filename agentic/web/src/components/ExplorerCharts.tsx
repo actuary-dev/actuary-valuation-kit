@@ -156,7 +156,7 @@ export function MovementCharts({ bridges, ctx, scope }: { bridges: MovementBridg
   const axis = movementAxis(bridges);
   if (!bridges.length) return null;
   return <div className="explorer-multiples" role="region" aria-label="Aligned movement charts">
-      <div className="line chart-foot"><MovementLegend /><span className="muted">Currency values in millions. Select a value for its evidence.</span></div>
+      <div className="line chart-foot"><MovementLegend /><span className="muted">Values in $ millions. Select a value for its evidence.</span></div>
       {bridges.map((bridge) => {
         if (bridge.steps.length < 2 || bridge.steps.some(({ evidence }) => evidence.value == null)) return null;
         let cursor = 0;

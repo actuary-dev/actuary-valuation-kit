@@ -98,6 +98,8 @@ def test_the_tolerance_is_the_stated_one(term, results):
     for offset, tolerance, ok in ((0.5, 0.51, True), (0.5, 0.49, False), (-0.5, 0.49, False)):
         found = check_product(term, figures=[figure(AMOUNT, DUE, actual + offset, tolerance)])
         assert found.ok is ok
+    lower = figure(AMOUNT.lower(), DUE, actual, 0.01)
+    assert check_product(term, figures=[lower]).ok  # a file written before the capitals
     (detail,) = [item.detail for item in found.findings if item.check == FIGURES]
     assert "1 of 1 figures differ" in detail and f"{AMOUNT} at step {DUE} of the book" in detail
 
@@ -256,7 +258,7 @@ def test_a_figures_file_with_a_fault_is_refused(text, told, tmp_path):
 def test_a_figure_without_a_place_is_refused(term):
     good = figure(AMOUNT, 1, 1.0)
     for change, told in (
-        ({"column": "cashflows_premium_reserving"}, "did you mean"),
+        ({"column": "CASHFLOWS_PREMIUM_RESERVING"}, "did you mean"),
         ({"step": 372}, "the last step of this run is 371"),
         ({"case": "lapse down"}, "no case 'lapse down'"),
         ({"product": "UNIT_LINKED"}, "no product UNIT_LINKED"),

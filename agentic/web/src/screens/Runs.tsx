@@ -6,13 +6,13 @@ import type { EvidenceItem, Measure, Run, RunFilters, RunType } from "@/api/type
 import { EvidenceDrawer } from "@/components/Evidence";
 import { WaterfallView, readWaterfall } from "@/components/Waterfall";
 import {
-  Button, Chip, DataBlock, Details, Empty, ErrorMessage, Field, Notice, PageTitle, Panel, Select,
+  Button, Chip, Details, Empty, ErrorMessage, Field, FieldBlock, Notice, PageTitle, Panel, Select,
   Status, Table, Waiting, Working, preserveFocus,
 } from "@/components/ui";
 import { dateTime, formatValue, number, productName, titleCase, unitName } from "@/lib/format";
 import { measureName, useMeasureNames } from "@/lib/measures";
 import {
-  basisName, columnLabel, figureName, purposeName, runTypeName, shortRun, signName, tableValue, variableHint,
+  basisName, columnLabel, figureName, purposeName, runTypeName, shortRun, signName, tableName, tableValue, variableHint,
 } from "@/lib/names";
 import { href } from "@/route";
 
@@ -30,7 +30,7 @@ function Figure({ item, onSelect }: { item: EvidenceItem; onSelect: (selection: 
   const text = tableValue(item);
   return <button type="button" className="evidence-chip" onClick={(event) => {
     preserveFocus(event.currentTarget); onSelect({ id: item.evidence_id, item });
-  }} aria-label={`${item.label}, ${formatValue(item)}, open evidence`}>{text}<Fingerprint size={13} aria-hidden="true" /></button>;
+  }} aria-label={`${figureName(item.label)}, ${formatValue(item)}, open evidence`}>{text}<Fingerprint size={13} aria-hidden="true" /></button>;
 }
 
 const kindName = (kind: string) => kind === "saved_reference" ? "Saved reference" : "Engine run";
@@ -59,7 +59,7 @@ function RunDetails({ id, run }: { id: string; run?: Run }) {
         ["Assumption set", run && "assumption_set_id" in run ? run.assumption_set_id : null],
       ]} />
       {view.settings && Object.keys(view.settings).length > 0 && <details className="inset"><summary>Run settings</summary>
-        <DataBlock value={view.settings} /></details>}
+        <FieldBlock value={view.settings} /></details>}
       <div className="section-heading wrap"><h3>Output columns</h3><label className="search-box"><Search size={16} />
         <input aria-label="Filter columns" placeholder="Filter columns" value={columnQuery} onChange={(event) => setColumnQuery(event.target.value)} />
       </label></div>
@@ -67,8 +67,8 @@ function RunDetails({ id, run }: { id: string; run?: Run }) {
         const columns = table.columns.filter((column) => [column.name, columnLabel(column.name), column.dtype, column.unit, column.sign_convention,
           column.tolerance_class, ...(column.measures ?? [])].join(" ").toLowerCase().includes(needle));
         return <details key={table.name} className="inset" open>
-          <summary><strong>{titleCase(table.name)}</strong> <span className="muted">· {number(table.rows)} rows</span></summary>
-          {columns.length ? <Table label={`${table.name} columns`}>
+          <summary><strong title={`File: ${table.name}`}>{tableName(table.name)}</strong> <span className="muted">· {number(table.rows)} rows</span></summary>
+          {columns.length ? <Table label={`${tableName(table.name)}, columns`}>
             <thead><tr><th scope="col">Column</th><th scope="col">Type</th><th scope="col">Tolerance</th>
               <th scope="col">Unit</th><th scope="col">Sign</th><th scope="col">Measures</th></tr></thead>
             <tbody>{columns.map((column) => <tr key={column.name}><td className="wrap-cell" title={variableHint(column.name)}>{columnLabel(column.name)}</td>
@@ -259,9 +259,9 @@ function MeasureDetail({ item }: { item: Measure }) {
     <div><div className="overline">Measure detail</div><h2 title={variableHint(item.key)}>{measureName(item)}</h2></div>
     <Details fields={[
       ["Unit", unitName(item.unit)], ["Sign", item.sign && signName(item.sign)], ["Basis", item.basis && basisName(item.basis)], ["Step", item.step],
-      ["Table", item.table], ["Column", item.column && <span title={variableHint(item.column)}>{columnLabel(item.column)}</span>], ["Documentation", item.doc],
+      ["Table", item.table && <span title={`File: ${item.table}`}>{tableName(item.table)}</span>], ["Column", item.column && <span title={variableHint(item.column)}>{columnLabel(item.column)}</span>], ["Documentation", item.doc],
     ]} />
-    {item.description && <p>{item.description}</p>}
+    {item.description && item.description !== measureName(item) && <p>{item.description}</p>}
     {item.kind === "bridge" ? <p>Open an IFRS 17 run in the <a className="text-link" href={href("runs")}>runs catalogue</a> to view the CSM roll-forward.</p> :
       <div className="filters"><Field label="Run to inspect"><Select value={run} onChange={(event) => { setRun(event.target.value); setCase("Base"); }}>
         <option value="">Choose a run</option>{compatible.map((entry) => <option key={entry.run_id} value={entry.run_id}>{runLabel(entry)}</option>)}
@@ -296,9 +296,10 @@ export function Measures({ id }: { id?: string }) {
       <ErrorMessage error={measures.error ?? matrix.error} />
       {measures.isPending && !measures.error && <Waiting>Loading measures…</Waiting>}
       {visible.length > 0 ? <Table label="Measure catalogue">
-        <thead><tr><th scope="col">Measure</th><th scope="col">Column</th><th scope="col">Unit</th><th scope="col">Sign</th><th scope="col">Step</th></tr></thead>
+        <thead><tr><th scope="col">Measure</th>{!product && <th scope="col">Product</th>}<th scope="col">Column</th><th scope="col">Unit</th><th scope="col">Sign</th><th scope="col">Step</th></tr></thead>
         <tbody>{visible.map((item, i) => <tr key={`${item.key}-${item.product ?? i}`}>
           <td className="wrap-cell"><a className="text-link" href={href("measures", item.key)} title={variableHint(item.key)}>{measureName(item)}</a></td>
+          {!product && <td>{item.product ? productName(item.product) : "Any"}</td>}
           <td className="wrap-cell">{item.column ? <span title={variableHint(item.column)}>{columnLabel(item.column)}</span> : "–"}</td><td>{unitName(item.unit)}</td>
           <td className="wrap-cell" title={item.sign}>{item.sign ? signName(item.sign) : "–"}</td><td>{item.step == null ? "–" : titleCase(String(item.step))}</td>
         </tr>)}</tbody>

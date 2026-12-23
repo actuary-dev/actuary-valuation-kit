@@ -381,6 +381,8 @@
     "IN_FORCE_BEGIN": "Policies in force, start of month",
     "IN_FORCE_END": "Policies in force, end of month",
     "IN_PAYMENT_END": "Policies in payment, end of month",
+    "LIVES_BEGIN": "Lives in force, start of month",
+    "LIVES_END": "Lives in force, end of month",
     "LIVES_SO_BEGIN": "Lives in force, start of month",
     "LIVES_SO_END": "Lives in force, end of month",
     "LIVES_TOTAL_END": "Total lives, end of month",

@@ -68,7 +68,7 @@ def test_stress_capital_run(tmp_path, projection_threads):
     assert pl.read_csv(by_name["cases_impact.csv"]).height == 2
     step1 = aggregate.row(1, named=True)
     for risk in ("mortality", "expense", "lapse up", "equity", "interest"):
-        assert step1[f"capital_{risk}"] > 0
+        assert step1[f"CAPITAL_{risk}".upper()] > 0
 
     factory = ProductRegistry.default().for_code("UNIT_LINKED")
     kernel = product_kernel(factory.definition())

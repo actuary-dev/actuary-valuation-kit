@@ -1,8 +1,9 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { AlertCircle, Inbox, LoaderCircle, RotateCw, Unplug, X, type LucideIcon } from "lucide-react";
-import type { ButtonHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
+import { Fragment, type ButtonHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
 import { useOnline } from "@/api/provider";
+import { fieldName, fieldText, inside, variableHint } from "@/lib/names";
 import { statusMeta } from "@/lib/status";
 
 export function Button({ children, tone = "plain", className = "", ...props }:
@@ -62,6 +63,44 @@ export function Details({ fields }: { fields: ReadonlyArray<readonly [string, Re
 export function DataBlock({ value }: { value: unknown }) {
   if (value == null) return null;
   return <pre className="data-block" tabIndex={0}>{typeof value === "string" ? value : JSON.stringify(value, null, 2)}</pre>;
+}
+const empty = (value: unknown) => value == null || value === ""
+  || typeof value === "object" && Object.keys(value).length === 0;
+
+const grouped = (value: unknown) => typeof value === "object" && value !== null
+  && (!Array.isArray(value) || value.some((entry) => entry !== null && typeof entry === "object"));
+
+/** A recorded value in words. Identifiers and digests stay as written. */
+function FieldValue({ name, value }: { name: string; value: unknown }): ReactNode {
+  if (Array.isArray(value)) {
+    if (value.every((entry) => entry === null || typeof entry !== "object"))
+      return value.map((entry, i) => <Fragment key={i}>{i > 0 && ", "}<FieldValue name={name} value={entry} /></Fragment>);
+    return <ol className="field-items">{value.map((entry, i) => <li key={i}><FieldValue name={name} value={entry} /></li>)}</ol>;
+  }
+  if (value && typeof value === "object") return <Fields value={value as Record<string, unknown>} />;
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (typeof value !== "string") return String(value);
+  if (/(^|_)(ids?|sha256)$/.test(name) || /^[a-z]+_[0-9a-f]{8,}$/.test(value)) return <code>{value}</code>;
+  return <span title={value}>{fieldText(name, value)}</span>;
+}
+function Fields({ value }: { value: Record<string, unknown> }) {
+  const entries = Object.entries(value);
+  const unset = entries.filter(([, item]) => empty(item)).map(([name]) => name);
+  return <div className="field-list">
+    <dl className="details">{entries.filter(([, item]) => !empty(item)).map(([name, item]) =>
+      <div key={name} className={grouped(item) ? "field-group" : undefined}><dt title={variableHint(name)}>{fieldName(name)}</dt><dd><FieldValue name={name} value={item} /></dd></div>)}</dl>
+    {unset.length > 0 && <p className="muted" title={unset.map(variableHint).join("\n")}>
+      Not set: {unset.map((name, i) => i ? inside(fieldName(name)) : fieldName(name)).join(", ")}</p>}
+  </div>;
+}
+/** A recorded object as named fields, with the record itself one click away. */
+export function FieldBlock({ value }: { value: unknown }) {
+  if (value == null) return null;
+  if (typeof value !== "object") return <DataBlock value={value} />;
+  return <div className="field-block">
+    <FieldValue name="" value={value} />
+    <details><summary>As recorded</summary><DataBlock value={value} /></details>
+  </div>;
 }
 export function Hint({ children, text, onOpenChange }: {
   children: ReactNode; text: ReactNode; onOpenChange?: (open: boolean) => void;

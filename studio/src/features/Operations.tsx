@@ -1,12 +1,12 @@
 import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Ban, CheckCircle2, Download, FlaskConical, GitCompare, ListChecks, Loader2, Play, RotateCw, Scale, ShieldCheck, ShieldX, Sigma, Stamp } from "lucide-react";
+import { ArrowRight, Ban, CheckCircle2, Download, FlaskConical, GitCompare, ListChecks, Loader2, Play, RotateCw, ShieldCheck, ShieldX, Sigma, Stamp } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { post, qs, refused, request, useWorkspaces } from "@/api/client";
 import { submitScope, usable, useRunScope } from "@/api/scopes";
 import { confirmed } from "@/components/confirm";
 import { Button, Card, Chip, Empty, Field, Input, Notice, Num, NumberInput, PageHeader, radioKeys, Segmented, Select, Spinner, StatusChip, Toggle, Unread } from "@/components/ui";
 import { cn, columnFormat, download, fmtCell, fmtNumber, fmtPct, fmtTime } from "@/lib/format";
-import { BASIS_OPTIONS, columnLabel, productLabel, readable, variableHint } from "@/lib/labels";
+import { BASIS_OPTIONS, caseLabel, columnLabel, productLabel, prose, readable, tableLabel, variableHint } from "@/lib/labels";
 import { active, statusOf, TONE_CLASS } from "@/lib/status";
 import { useConnection } from "@/store/connection";
 import { toSetup, useDraft, useSaved, useStudio } from "@/store/studio";
@@ -47,7 +47,21 @@ interface Comparison {
 }
 
 interface Trace {
-  lines: string[];
+  trace: {
+    side: { scenario: string };
+    product: string;
+    measure: string;
+    step: number;
+    value: number | null;
+    dictionary: Record<string, string | null>;
+    expression: string | null;
+    description: string | null;
+    dependencies: string[];
+    tables: Record<string, string>;
+    policy_count: number | null;
+    reproduced: number | null;
+    notes: string[];
+  };
   policies: Rows | null;
 }
 
@@ -540,34 +554,7 @@ function TraceTab({ places, jobId, firstMeasure }: { places: Places; jobId: stri
       {!current && trace.data && <Notice>The choices have changed since the last trace. Press Trace to see the new one.</Notice>}
       {current && trace.error && <Notice tone="error">{message(trace.error)}</Notice>}
       {traced && (
-        <Card title="Trace" icon={<Sigma size={16} />}>
-          <div className="flex flex-col gap-3">
-            <div className="type-figure text-[20px] leading-7">{traced.lines[0]}</div>
-            {traced.lines
-              .filter((line) => line.startsWith("Formula "))
-              .map((line) => (
-                <pre key={line} className="overflow-x-auto rounded-xl bg-rail px-4 py-3 font-mono text-[12.5px] leading-6 whitespace-pre-wrap text-rail-text">
-                  <span className="text-signal">{line.slice(8, line.indexOf(":") + 1)}</span>
-                  {line.slice(line.indexOf(":") + 1)}
-                </pre>
-              ))}
-            <div className="flex flex-wrap gap-1.5">
-              {traced.lines
-                .filter((line) => line.startsWith("Looks up table "))
-                .map((line) => (
-                  <span key={line} className="type-caption inline-flex items-center gap-1 rounded-full border border-border bg-surface-2 px-2.5 py-1 font-mono font-normal" title={line}>
-                    <Scale size={12} className="text-accent" />
-                    {line.slice(15).replace(/ \(sha256 ([0-9a-f]+)\)/, " · $1")}
-                  </span>
-                ))}
-            </div>
-            <ul className="type-small flex flex-col gap-1 text-text-2">
-              {traced.lines.slice(1).filter((line) => !line.startsWith("Formula ") && !line.startsWith("Looks up table ")).map((line, i) => (
-                <li key={i}>{line}</li>
-              ))}
-            </ul>
-          </div>
-        </Card>
+        <TracedAmount trace={traced.trace} />
       )}
       {traced?.policies && (
         <Card title="Policies" padded={false}>
@@ -575,6 +562,60 @@ function TraceTab({ places, jobId, firstMeasure }: { places: Places; jobId: stri
         </Card>
       )}
     </div>
+  );
+}
+
+function TracedAmount({ trace }: { trace: Trace["trace"] }) {
+  const { dictionary: facts } = trace;
+  const tables = Object.entries(trace.tables).sort(([a], [b]) => a.localeCompare(b));
+  // `net_reserve_pp@reserving` is the net reserve per policy on the reserving basis.
+  const inputs = [...new Map(trace.dependencies.map((name) => [name, columnLabel(name.replace("@", "_"))])).entries()];
+  return (
+    <Card title={<span title={variableHint(trace.measure)}>{columnLabel(trace.measure)}</span>} subtitle={`${productLabel(trace.product)}, ${caseLabel(trace.side.scenario)}, step ${trace.step}`} icon={<Sigma size={16} />}>
+      <div className="flex flex-col gap-4">
+        <div>
+          <div className="type-figure text-[26px] leading-8">{trace.value === null ? "Blank" : fmtNumber(trace.value)}</div>
+          <div className="type-small mt-1 text-text-2">
+            {[facts.Units && `In ${facts.Units}`, facts.Kind, facts.Sign && `sign: ${facts.Sign}`].filter(Boolean).join(" · ")}
+          </div>
+        </div>
+        {trace.reproduced !== null && (
+          <div className="flex items-center gap-2">
+            <CheckCircle2 size={15} className="text-accent" />
+            <span>The {fmtNumber(trace.policy_count ?? 0, 0)} policy values add up to <b>{fmtNumber(trace.reproduced)}</b></span>
+          </div>
+        )}
+        {(trace.description || trace.expression) && (
+          <section className="flex flex-col gap-1.5">
+            <h3 className="font-semibold">Formula</h3>
+            {trace.description && <p>{prose(trace.description)}</p>}
+            {trace.expression && (
+              <details>
+                <summary className="type-small cursor-pointer text-text-2">Formula as written in the code</summary>
+                <code className="type-small mt-2 block overflow-x-auto rounded-md bg-surface-2 p-2 whitespace-pre-wrap">{facts.Owner} = {trace.expression}</code>
+              </details>
+            )}
+          </section>
+        )}
+        {inputs.length > 0 && <Names title="Uses" items={inputs.map(([name, label]) => [label, variableHint(name)])} />}
+        {tables.length > 0 && <Names title="Tables it looks up" items={tables.map(([name, sha]) => [tableLabel(name), `${variableHint(name)}\nContent (SHA-256): ${sha}`])} />}
+        {facts.Aggregation && <p className="type-small text-text-2">How to combine: {facts.Aggregation}</p>}
+        {trace.notes.length > 0 && <Notice>{trace.notes.map((note) => <div key={note}>{note.charAt(0).toUpperCase() + note.slice(1)}</div>)}</Notice>}
+      </div>
+    </Card>
+  );
+}
+
+function Names({ title, items }: { title: string; items: [string, string][] }) {
+  return (
+    <section className="flex flex-col gap-1.5">
+      <h3 className="font-semibold">{title}</h3>
+      <div className="flex flex-wrap gap-1.5">
+        {items.map(([label, hint]) => (
+          <span key={hint} title={hint} className="type-small rounded-full border border-border bg-surface-2 px-2.5 py-1">{label}</span>
+        ))}
+      </div>
+    </section>
   );
 }
 

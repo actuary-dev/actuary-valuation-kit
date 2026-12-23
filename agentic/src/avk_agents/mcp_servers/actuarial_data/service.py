@@ -357,6 +357,7 @@ class ActuarialDataService:
             {
                 "key": m.key,
                 "product": p,
+                "label": m.label,
                 "table": m.table,
                 "column": m.column,
                 "unit": m.unit,

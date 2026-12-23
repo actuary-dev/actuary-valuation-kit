@@ -117,6 +117,7 @@ def test_the_studio_serves_the_operator_screens(cases_job, tmp_path, monkeypatch
     trace = {"job_id": job_id, "product": "TERM", "measure": logic.FIRST_MEASURE}
     traced = client.post("/api/operator/trace", json=trace).json()
     assert any(line.startswith("Formula ProfitSignature:") for line in traced["lines"])
+    assert traced["trace"]["measure"] == logic.FIRST_MEASURE and traced["trace"]["value"] > 0
     assert traced["policies"] is None  # aggregate visibility, whatever the request asks
     assert "aggregate visibility: policy rows are not shown" in " ".join(traced["lines"])
 

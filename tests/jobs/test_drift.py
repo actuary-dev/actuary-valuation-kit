@@ -192,7 +192,7 @@ def test_a_figure_without_a_value_is_unknown(published, tmp_path):
     assert [(m.verdict, m.change) for m in found.movements] == [("unknown", None)] * 3
     notes = [m.note for m in found.movements]
     assert notes[0] == "2026-01: no result named No_table; 2026-02: no result named No_table"
-    assert "has no column no_column" in notes[1] and "0 rows at step 9999" in notes[2]
+    assert "has no column NO_COLUMN" in notes[1] and "0 rows at step 9999" in notes[2]
 
 
 def test_the_guide_works_as_written(published, tmp_path):

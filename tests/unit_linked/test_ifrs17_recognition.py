@@ -117,16 +117,16 @@ def test_recognition_balances_match_scalar_issue_cashflows(tmp_path, issue_book)
         expected.append((number, bel, ra, csm, max(bel + ra, 0.0), csm * rate))
     names = [
         "Policy_Number",
-        "recognition_bel",
-        "recognition_ra",
-        "csm_at_recognition",
-        "loss_component",
-        "csm_interest",
+        "RECOGNITION_BEL",
+        "RECOGNITION_RA",
+        "CSM_AT_RECOGNITION",
+        "LOSS_COMPONENT",
+        "CSM_INTEREST",
     ]
     pl.DataFrame(expected, schema=names, orient="row").sort("Policy_Number").write_parquet(
         tmp_path / "expected.parquet"
     )
-    got = actual.filter(pl.col("recognised_new_business"))
+    got = actual.filter(pl.col("RECOGNISED_NEW_BUSINESS"))
     got.select(names).sort("Policy_Number").write_parquet(tmp_path / "actual.parquet")
     compare(
         tmp_path / "actual.parquet",
@@ -134,10 +134,10 @@ def test_recognition_balances_match_scalar_issue_cashflows(tmp_path, issue_book)
         classes={"Policy_Number": "identifier", **dict.fromkeys(names[1:], "value")},
     ).assert_ok()
     assert got["profitability"].to_list() == ["no_significant_possibility", "onerous"]
-    assert got["csm_at_recognition"][0] > 0
-    assert got["loss_component"][1] > 0
+    assert got["CSM_AT_RECOGNITION"][0] > 0
+    assert got["LOSS_COMPONENT"][1] > 0
     assert (
-        actual.filter(pl.col("Policy_Number") == older["Policy Number"][0])["recognition_fcf"][0]
+        actual.filter(pl.col("Policy_Number") == older["Policy Number"][0])["RECOGNITION_FCF"][0]
         == 0
     )
 

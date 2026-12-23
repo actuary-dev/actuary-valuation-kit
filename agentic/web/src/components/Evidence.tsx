@@ -8,9 +8,9 @@ import type { AnswerRecord, Appendix, EvidenceItem, Passage } from "@/api/types"
 import { linkAnswer } from "@/lib/answer";
 import { dateTime, formatValue, productName, titleCase, unitName } from "@/lib/format";
 import { useMeasureNames } from "@/lib/measures";
-import { basisName, columnLabel, figureName, readable, shortRun, signName, toolName, variableHint } from "@/lib/names";
+import { basisName, columnLabel, fieldText, figureName, methodName, readable, shortRun, signName, toolName, variableHint } from "@/lib/names";
 import { JsonExport } from "./JsonExport";
-import { Chip, DataBlock, Details, Drawer, ErrorMessage, Hint, Table, Waiting, preserveFocus } from "./ui";
+import { Chip, DataBlock, Details, Drawer, FieldBlock, ErrorMessage, Hint, Table, Waiting, preserveFocus } from "./ui";
 
 export function EvidenceDrawer({ selected, onClose, actions }: {
   selected: { thread?: string; id: string; item?: EvidenceItem; column?: string | null } | null;
@@ -22,6 +22,7 @@ export function EvidenceDrawer({ selected, onClose, actions }: {
   const item = evidence.data?.item ?? selected?.item;
   const appendix = evidence.data?.appendix;
   const provenance = item?.provenance;
+  const recipe = provenance?.query_sql ?? provenance?.function ?? appendix?.query_or_function ?? provenance?.tool ?? "";
   const measureNamed = useMeasureNames(Boolean(item?.measure));
   const runs = useQueries({
     queries: (provenance?.run_ids ?? []).map((id) => ({
@@ -55,7 +56,7 @@ export function EvidenceDrawer({ selected, onClose, actions }: {
         ["Measure", item.measure && <span title={variableHint(item.measure)}>{measureNamed(item.measure)}</span>],
         ["Column", columns.length ? <span title={columns.map(variableHint).join("\n")}>{columns.map(columnLabel).join(", ")}</span> : null], ["Basis", basisName(item.basis ?? "none")],
         ["Step", item.step], ["Unit", unitName(item.unit)], ["Sign", item.sign_convention && signName(item.sign_convention)],
-        ["Filters", Object.keys(item.filters ?? {}).length ? Object.entries(item.filters ?? {}).map(([name, value]) => <div key={name} title={variableHint(name)}>{readable(name)}: {String(value)}</div>) : null],
+        ["Filters", Object.keys(item.filters ?? {}).length ? Object.entries(item.filters ?? {}).map(([name, value]) => <div key={name} title={variableHint(name)}>{readable(name)}: {typeof value === "string" ? fieldText(name, value) : String(value)}</div>) : null],
         ["Value storage", item.shape === "vector" ? <DataBlock value={item.vector} /> : item.table_ref],
       ]} />
       <h3>Runs and inputs</h3>
@@ -72,11 +73,11 @@ export function EvidenceDrawer({ selected, onClose, actions }: {
             ["Engine version", engine?.engine_version],
             ["Engine build", engine?.engine_build ?? (typeof run?.settings?.engine_build === "string" ? run.settings.engine_build : null)],
             ["Kernel identities", engine && Object.keys(engine.kernel_identities).length ?
-              <DataBlock value={engine.kernel_identities} /> : null],
-            ["Spec SHA-256", engine?.spec_sha256], ["Config SHA-256", engine?.config_sha256],
+              Object.entries(engine.kernel_identities).map(([product, digest]) => <div key={product}>{productName(product)}: <code>{String(digest)}</code></div>) : null],
+            ["Specification SHA-256", engine?.spec_sha256], ["Configuration SHA-256", engine?.config_sha256],
           ]} />
           {engine?.inputs.length ? <details><summary>Input digests</summary>
-            <DataBlock value={engine.inputs} /></details> : null}
+            <FieldBlock value={engine.inputs} /></details> : null}
           <ErrorMessage error={runs[index]?.error} />
           <ErrorMessage error={refs[index]?.error} />
         </div>;
@@ -91,17 +92,18 @@ export function EvidenceDrawer({ selected, onClose, actions }: {
             ["Kernel identities", appendix.kernel_identities?.join(", ")],
           ]} />
         </details>}
-      <h3>Computation</h3>
-      <DataBlock value={provenance.query_sql ?? provenance.function ?? appendix?.query_or_function ?? provenance.tool} />
+      <h3>How it was made</h3>
+      <p>{methodName(recipe)}</p>
+      <DataBlock value={recipe} />
       <Details fields={[
         ["Tool", <span key="tool" title={provenance.tool}>{toolName(provenance.tool)}</span>], ["Function version", provenance.function_version],
-        ["Computed", dateTime(provenance.computed_at)], ["Parents", provenance.parents?.join(", ")],
+        ["Computed", dateTime(provenance.computed_at)], ["Made from", provenance.parents?.join(", ")],
         ["Query SHA-256", provenance.query_sha256], ["Arguments SHA-256", provenance.arguments_sha256],
         ["Result SHA-256", provenance.result_sha256],
       ]} />
-      {provenance.arguments && <><h3>Arguments</h3><DataBlock value={provenance.arguments} /></>}
+      {provenance.arguments && <><h3>Arguments</h3><FieldBlock value={provenance.arguments} /></>}
       <h3>Output file digests</h3>
-      <DataBlock value={provenance.source_files} />
+      <FieldBlock value={provenance.source_files} />
       <JsonExport key={item.evidence_id} filename={`${item.evidence_id}.json`} label="evidence JSON" value={() => evidence.data ?? { item }} />
     </>}
   </Drawer>;

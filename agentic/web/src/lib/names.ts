@@ -1,10 +1,11 @@
 /** Readable names for identifiers. The identifier itself shows on hover only. */
 import type { EvidenceItem, ThreadEvent } from "@/api/types";
+import { columnLabel, inside, readable } from "../../../../studio/src/lib/columns";
 import { formatValue, productName, titleCase } from "./format";
 import { statusMeta } from "./status";
 
 /** Result columns have the engine's plain names, by the rules Studio uses. */
-export { columnLabel, readable, variableHint } from "../../../../studio/src/lib/columns";
+export { columnLabel, inside, readable, variableHint } from "../../../../studio/src/lib/columns";
 
 const tools: Record<string, string> = {
   "actuarial-data": "Actuarial data", "valuation-engine": "Valuation engine", "methodology-docs": "Methodology library",
@@ -63,12 +64,64 @@ const figures: Record<string, string> = {
   "sensitivity.convexity": "Convexity of", "sensitivity.effective_duration": "Effective duration of",
 };
 /** An evidence label in words. The engine labels some figures with the function that computed them. */
-export function figureName(label: string) {
+export function figureName(recorded: string) {
+  const label = recorded.replace(/\(([A-Z]+(?:_[A-Z]+)*), /g, (_all, product: string) => `(${productName(product)}, `);
   const [, id, subject] = /^([a-z_]+\.[a-z_.]+)(?: \((.*)\))?$/.exec(label) ?? [];
   if (!id) return label;
   if (figures[id] && subject) return `${figures[id]} ${subject}`;
   return titleCase(id.split(".").slice(1).join(" ").replace(/^(sequential|rank_drivers|check_sum|bite|kink_locator) /, "")) + (subject ? `: ${subject}` : "");
 }
+const contents: Record<string, string> = {
+  aggregate: "Totals by step", seriatim: "Policy results", policy_month: "Results by policy month",
+  IFRS17_group: "IFRS 17 groups", IFRS17_policy: "IFRS 17 policies",
+};
+/** A result table by what it holds: `UNIT_LINKED_Base_aggregate_output` is Unit Linked totals by step · Base. */
+export function tableName(name: string) {
+  if (/^cases_impact$/i.test(name)) return "Case impacts";
+  if (/^IFRS17_rollforward$/i.test(name)) return "IFRS 17 roll-forward";
+  const [folder, file] = name.includes("/") ? name.split("/", 2) : ["", name];
+  const [, product, kase, kind] = /^((?:\{product\}|[A-Z]+(?:_[A-Z]+)*))_(?:(.+)_)?(aggregate|seriatim|policy_month|IFRS17_group|IFRS17_policy)_output$/.exec(file) ?? [];
+  if (!product) return titleCase(name);
+  const what = product.startsWith("{") ? contents[kind] : `${productName(product)}: ${inside(contents[kind])}`;
+  const place = [...new Set([folder, kase === "{case}" ? "" : kase])].filter(Boolean).map((part) => runTypes[part] ?? titleCase(part));
+  return [what, ...place].join(" · ");
+}
+
+const methods: Record<string, string> = {
+  "movement.attribute": "Movement split by policy group", "attribution.delta": "Difference between two figures",
+  "attribution.pct_change": "Percentage change between two figures", "attribution.sequential": "Movement split into steps",
+  "attribution.rank_drivers": "Drivers ranked by size", "attribution.check_sum": "Sum checked against the total",
+  "floors.bite": "Reserve held back by the floors", "ratios.book_ratio": "Ratio of two totals",
+  "crossbasis.bridge": "Bridge between two bases", "sensitivity.directional": "Change under one shock",
+  "sensitivity.asymmetry_ratio": "Upward change against downward change", "sensitivity.convexity": "Curvature across the shocks",
+  "sensitivity.effective_duration": "Slope across the shocks", "sensitivity.kink_locator": "Shock where the slope changes most",
+};
+/** How a figure was made, in words. The recorded query or function call shows below it. */
+export function methodName(recipe: string) {
+  if (/^\s*(select|with)\b/i.test(recipe)) return "Read from the run's results";
+  const id = recipe.split(/[\s{(]/, 1)[0].split(".").slice(-2).join(".");
+  return methods[id] ?? titleCase(id.split(".").at(-1) ?? id);
+}
+
+const fields: Record<string, string> = {
+  evidence_ids: "Figures used", run_ids: "Runs", run_a: "First run", run_b: "Second run", min_cell: "Smallest group shown",
+  top_n: "Largest groups shown", params: "Options", spec: "Run specification", spec_sha256: "Specification SHA-256",
+  Products_to_run: "Products to run", Output_seriatim_cf_flag: "Write per-policy cash flows", policy_filter: "Policy filter",
+  logical_name: "File", path: "Location", sha256: "SHA-256", output: "Part of the result",
+  output_detail: "Level of detail", reproduce_official: "Reproduce the official run first", override: "Assumption change", request_id: "Request", task_id: "Task", basis: "Basis",
+};
+/** The name of a setting, argument or event field in words. */
+export const fieldName = (name: string) => fields[name] ??
+  readable(name).replace(/\bid\b/gi, "ID").replace(/\brollforward\b/, "roll-forward");
+/** Its value in words where it is a choice from a list; anything else as recorded. */
+export function fieldText(name: string, value: string) {
+  if (/^products?(_to_run)?$/i.test(name)) return productName(value);
+  if (name === "tool") return toolName(value);
+  if (/^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/.test(value) && name === "column") return columnLabel(value);
+  if (/^run_type$/i.test(name)) return runTypeName(value);
+  return /^[a-z]+(_[a-z]+)*$/.test(value) ? titleCase(value) : value;
+}
+
 /** The short form of a run ID. */
 export const shortRun = (id: string) => id.replace(/^run_/, "").slice(-8);
 

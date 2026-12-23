@@ -46,6 +46,14 @@ def assert_money(tmp_path, actual, expected):
     ).assert_ok()
 
 
+def test_opening_balances_may_keep_the_capitals_of_a_result_table(tmp_path, rollforward_book):
+    path = tmp_path / "balances.csv"
+    given = check(rollforward_book).case_reports[OPENING].points.frame.height
+    values = ("csm", "loss_component", "ri_csm", "loss_recovery_component")
+    pl.read_csv(path).rename({name: name.upper() for name in values}).write_csv(path)
+    assert check(rollforward_book).case_reports[OPENING].points.frame.height == given
+
+
 def test_six_month_rollforward_balances_and_service(tmp_path, rollforward_book):
     report = check(rollforward_book)
     opening = report.case_reports[OPENING]
@@ -58,9 +66,9 @@ def test_six_month_rollforward_balances_and_service(tmp_path, rollforward_book):
     actual = {}
     expected = {}
     for balance in ("csm", "loss_component"):
-        actual[balance] = movement[f"{balance}_closing"]
-        expected[balance] = movement[f"{balance}_opening"] + sum(
-            movement[f"{balance}_{stage}"] for stage in STAGES
+        actual[balance] = movement[f"{balance}_closing".upper()]
+        expected[balance] = movement[f"{balance}_opening".upper()] + sum(
+            movement[f"{balance}_{stage}".upper()] for stage in STAGES
         )
     actual["loss_release"] = movement["LOSS_COMPONENT_RELEASE"]
     before_release = expected["loss_component"] - actual["loss_release"]
@@ -68,8 +76,8 @@ def test_six_month_rollforward_balances_and_service(tmp_path, rollforward_book):
     assert (actual["loss_release"] < 0).any()
     assert_money(tmp_path, actual, expected)
     for numerator, future, result in (
-        ("provided_coverage_units", "future_coverage_units", "release_fraction"),
-        ("released_outflows", "future_outflows", "loss_release_fraction"),
+        ("PROVIDED_COVERAGE_UNITS", "FUTURE_COVERAGE_UNITS", "RELEASE_FRACTION"),
+        ("RELEASED_OUTFLOWS", "FUTURE_OUTFLOWS", "LOSS_RELEASE_FRACTION"),
     ):
         total = movement[numerator] + movement[future]
         fractions = np.divide(
@@ -95,7 +103,7 @@ def test_vfa_csm_absorbs_higher_underlying_items(tmp_path, rollforward_book):
     closing_policies = tmp_path / "ifrs_policies.csv"
     closing_funds = tmp_path / "ifrs_policy_funds.csv"
     funds = pl.read_csv(opening_funds)
-    one_fund = funds.group_by("Policy Number").len().filter(pl.col("LEN") == 1)
+    one_fund = funds.group_by("Policy Number").len().filter(pl.col("len") == 1)
     opening = (
         pl.read_csv(opening_policies)
         .join(one_fund.select("Policy Number"), on="Policy Number", how="semi")
@@ -113,9 +121,9 @@ def test_vfa_csm_absorbs_higher_underlying_items(tmp_path, rollforward_book):
         pl.read_csv(path).filter(pl.col("Policy Number") == number).write_csv(path)
     balances_path = tmp_path / "balances.csv"
     pl.read_csv(balances_path).filter(
-        (pl.col("PORTFOLIO") == record["Portfolio"])
-        & (pl.col("COHORT") == record["Issue Cohort"])
-        & (pl.col("PROFITABILITY") == group)
+        (pl.col("portfolio") == record["Portfolio"])
+        & (pl.col("cohort") == record["Issue Cohort"])
+        & (pl.col("profitability") == group)
     ).with_columns(pl.lit(1e6).alias("csm")).write_csv(balances_path)
     # Keep the life in force so the experiment isolates higher fund performance.
     for name in ("mortality", "lapse_rates_ul"):

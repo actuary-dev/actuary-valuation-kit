@@ -11,7 +11,7 @@ import {
   Button, Chip, Empty, ErrorMessage, Field, Notice, PageTitle, Panel, Select, Status, Table, Waiting, preserveFocus,
 } from "@/components/ui";
 import { dateTime, titleCase } from "@/lib/format";
-import { figureName } from "@/lib/names";
+import { figureName, methodName } from "@/lib/names";
 import {
   applyAction, criteria, draftProblems, emptyDraft, failureLabel, failures, flagLabels, fromEditable,
   historyRows, nextWaiting, queueGroups, reviewBlock, reviewRequest, shortcut, verdictLabel, verdicts,
@@ -68,13 +68,13 @@ function AnswerPanel({ item, answer, evidence, error, retry }: {
     {answer && <section className="stack-small">
       <h3>Evidence appendix</h3>
       {answer.appendix.length ? <Table label="Evidence appendix">
-        <thead><tr><th scope="col">Figure</th><th scope="col" className="num">Value</th><th scope="col">Runs</th><th scope="col">Computation</th></tr></thead>
+        <thead><tr><th scope="col">Figure</th><th scope="col" className="num">Value</th><th scope="col">Runs</th></tr></thead>
         <tbody>{answer.appendix.map((row) => <tr key={row.evidence_id}>
           <td className="wrap-cell"><Button tone="ghost" className="cell-link" onClick={(event) => {
             preserveFocus(event.currentTarget); setSelected({ thread: answer.thread_id, id: row.evidence_id });
-          }}>{figureName(row.label)}</Button></td>
+          }}>{figureName(row.label)}</Button>
+            <details className="recipe"><summary>{methodName(row.query_or_function)}</summary><code>{row.query_or_function}</code></details></td>
           <td className="num mono">{row.formatted}</td><td className="wrap-cell"><RunRefs ids={row.run_ids} /></td>
-          <td className="wrap-cell"><code>{row.query_or_function}</code></td>
         </tr>)}</tbody>
       </Table> : <p className="muted">This answer cites no figures.</p>}
     </section>}

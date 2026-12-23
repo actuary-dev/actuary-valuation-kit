@@ -15,7 +15,7 @@ import { useHeld } from "@/lib/useHeld";
 import { AnswerText } from "@/components/Evidence";
 import { WaterfallView, readWaterfall } from "@/components/Waterfall";
 import {
-  Button, Chip, DataBlock, Empty, ErrorMessage, Notice, PageTitle, Panel, Status, Waiting, Working,
+  Button, Chip, Empty, ErrorMessage, FieldBlock, Notice, PageTitle, Panel, Status, Waiting, Working,
 } from "@/components/ui";
 import { dateTime, eventTime, productName, titleCase } from "@/lib/format";
 import { activityRows, decisionTitle, stepName } from "@/lib/names";
@@ -59,7 +59,7 @@ function Timeline({ id, status }: { id: string; status: ThreadSummary["status"] 
             {row.note && <p>{row.note}</p>}
             {row.id && !row.kind.startsWith("tool") && <code>{row.id}</code>}
             {payloads.length > 0 && <details><summary>Event details</summary>
-              {payloads.map((payload, index) => <DataBlock key={index} value={payload} />)}</details>}
+              {payloads.map((payload, index) => <FieldBlock key={index} value={payload} />)}</details>}
           </div>
         </li>;
       })}

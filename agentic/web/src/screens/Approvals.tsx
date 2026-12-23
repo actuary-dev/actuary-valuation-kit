@@ -8,7 +8,7 @@ import { useApi, useApiQuery } from "@/api/provider";
 import type { AuditReport, Decision, Fields, Json, PendingInterrupt } from "@/api/types";
 import { AuditReportView } from "@/components/Audit";
 import {
-  Button, Chip, DataBlock, Details, Empty, ErrorMessage, Field, Notice, PageTitle, Panel, Table, Waiting, Working,
+  Button, Chip, DataBlock, Details, Empty, ErrorMessage, Field, FieldBlock, Notice, PageTitle, Panel, Table, Waiting, Working,
 } from "@/components/ui";
 import { answerBody } from "@/lib/answer";
 import { dateTime, number, titleCase } from "@/lib/format";
@@ -72,6 +72,7 @@ export function ApprovalCard({ item, highlighted, owner, inline = false }: {
   const [note, setNote] = useState("");
   const cost = object(payload.cost_estimate ?? payload.estimate ?? payload.cost);
   const audit = object(payload.audit_report ?? payload.audit);
+  const change = payload.assumption_diff ?? payload.diff ?? object(payload.override);
   const canDecide = mayDecide(identity, item, owner);
   const nothingToDecide = !item.allowed_decisions.length;
   function refresh() {
@@ -147,24 +148,25 @@ export function ApprovalCard({ item, highlighted, owner, inline = false }: {
       </> : <Field label="Scope"><input className="input" value={freeText}
         onChange={(event) => setFreeText(event.target.value)} /></Field>)}
     </fieldset>}
-    {kind === "approve_compute" && <div className="stack">
+    {(kind === "approve_compute" || kind === "approve_override") && <div className="stack">
+      {kind === "approve_override" && change && <div className="stack-small"><h3>What changes</h3><FieldBlock value={change} /></div>}
       <Details fields={[
         ["Purpose", purposeName(string(payload.purpose) ?? "") || null], ["Compute class", titleCase(string(cost?.compute_class) ?? string(payload.compute_class) ?? "") || null],
-        ["Estimated cost", typeof cost?.estimated_seconds === "number" ? `${number(cost.estimated_seconds, 1)} s` : null],
+        ["Estimated time", typeof cost?.estimated_seconds === "number" ? `${number(cost.estimated_seconds, 1)} s` : null],
         ["Projections", typeof cost?.projections === "number" ? number(cost.projections) : null],
         ["Policy months", typeof cost?.policy_months === "number" ? number(cost.policy_months) : null],
         ["Cold-compile risk", typeof cost?.cold_compile_risk === "boolean" ? (cost.cold_compile_risk ? "Yes" : "No") : "Unavailable"],
-        ["Estimate basis", string(cost?.basis)], ["Assumption set", string(payload.assumption_set ?? payload.assumption_set_id)],
+        ["Assumption set", string(payload.assumption_set ?? payload.assumption_set_id)],
         ["Assumption approval", string(payload.assumption_approval)],
-        ["Spec SHA-256", string(payload.spec_sha256)],
+        ["Specification SHA-256", string(payload.spec_sha256) && <code>{string(payload.spec_sha256)}</code>],
       ]} />
-      <div className="stack-small"><h3>Spec diff</h3>
-        <DataBlock value={payload.spec_diff ?? payload.diff ?? spec ?? "No spec diff supplied."} /></div>
-      <div className="stack-small"><h3>Artefact digests</h3>
-        <DataBlock value={payload.artefact_digests ?? payload.artifact_digests ?? "No artefact digests supplied."} /></div>
+      {string(cost?.basis) && <details><summary>How the time was estimated</summary><p className="muted">{string(cost?.basis)}</p></details>}
+      <div className="stack-small"><h3>{payload.spec_diff ? "Changes to the run" : "What will run"}</h3>
+        <FieldBlock value={payload.spec_diff ?? (kind === "approve_compute" ? payload.diff : undefined) ?? spec ?? "No run specification supplied."} /></div>
+      {kind === "approve_compute" && <div className="stack-small"><h3>Artefact digests</h3>
+        <DataBlock value={payload.artefact_digests ?? payload.artifact_digests ?? "No artefact digests supplied."} /></div>}
     </div>}
-    {kind === "approve_override" && <div className="stack-small"><h3>Assumption diff</h3>
-      <DataBlock value={payload.assumption_diff ?? payload.diff ?? payload} /></div>}
+    {kind === "approve_override" && <details><summary>The whole request, as recorded</summary><DataBlock value={payload} /></details>}
     {kind === "release_answer" && <div className="stack">
       {typeof payload.answer === "string" && <div className="answer-markdown"><Markdown skipHtml remarkPlugins={[remarkGfm]}
         components={{ a: ({ children }) => <>{children}</>, img: () => null,

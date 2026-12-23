@@ -632,7 +632,8 @@ def trace(
     )
     if detail is None:
         notes.append(
-            "no per-policy-month file: run with Output_seriatim_cf_flag 1 to drill to policies"
+            "The run wrote no policy results by month. To trace an amount to its policies, "
+            "run again with per-policy cash flows on (Output_seriatim_cf_flag 1)."
         )
     else:
         count = detail.height
