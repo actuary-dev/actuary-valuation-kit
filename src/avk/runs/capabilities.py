@@ -403,7 +403,7 @@ def _product(registry: ProductRegistry, code: str) -> dict[str, Any]:
         measurement_model=factory.measurement_model,
         bases=list(bases),
         time_step="month",
-        supported_shocks=sorted(factory.supported_shocks),
+        supported_shocks=sorted(factory.usable_shocks),
         policy_table=factory.policy_table,
         companion_tables=[*factory.companion_tables, *factory.optional_companion_tables],
         modes=modes,
