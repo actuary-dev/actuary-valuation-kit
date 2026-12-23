@@ -398,6 +398,19 @@ def impact_rows(
     return [row], current
 
 
+def currency_note(product: str, case: str, currency: str | None, base: str | None) -> str | None:
+    """Why the amounts of a case cannot be subtracted from the base run, if they cannot.
+
+    A case can value a book of its own, in a currency of its own.
+    """
+    if not currency or not base or currency == base:
+        return None
+    return (
+        f"{product}, case {case}: its amounts are in {currency} and those of the base run in "
+        f"{base}; cases_impact.csv gives no change"
+    )
+
+
 def undefined_headlines(
     factory: "ProductFactory", case: str, values: dict[str, float | None]
 ) -> list[str]:

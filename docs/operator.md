@@ -113,6 +113,7 @@ When the relative change cannot be given, the status says why:
 | `sign change` | base and shock have opposite signs |
 | `missing in base`, `missing in shock` | the measure (or product) exists on one side only |
 | `undefined value` | a ratio with no lives left (NaN) |
+| `different currency` | the two sides give this amount in different currencies: both are shown, no change is |
 | `ratio: not additive` | a book ratio: see below |
 | `policy attribute: not additive` | a time index, code or indicator: the aggregate file holds a count or sum of codes, which is not a book amount |
 

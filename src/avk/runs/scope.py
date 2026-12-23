@@ -88,7 +88,7 @@ def scope_differences(a: Mapping[str, Any], b: Mapping[str, Any]) -> tuple[str, 
     return tuple(changes)
 
 
-def _currency(report: CheckReport) -> str | None:
+def book_currency(report: CheckReport) -> str | None:
     """Reconcile declarations with the single currency of the prepared policies."""
     cfg = report.config
     declared = cfg.currency
@@ -147,7 +147,7 @@ def _case_inputs(
             result[name] = {
                 "inputs": tables,
                 "policies": _heights(products),
-                "currencies": {code: _currency(child) for code, child in products.items()},
+                "currencies": {code: book_currency(child) for code, child in products.items()},
             }
     return result
 
@@ -266,7 +266,7 @@ def _scope(
 ) -> RunScope:
     """Use only the files already fingerprinted by the configured check."""
     products = _products(report)
-    currencies = {code: _currency(child) for code, child in products.items()}
+    currencies = {code: book_currency(child) for code, child in products.items()}
     folder = cfg._path.parent if cfg._path else root
     files = {Path(path): entry["sha256"] for path, entry in recorded.items()}
     locations = {cfg._path}

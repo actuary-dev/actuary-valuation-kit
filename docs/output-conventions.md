@@ -25,6 +25,9 @@ The `*_change_pct` columns of `cases_impact.csv` divide by the base with its sig
 otherwise. For a negative base the two have opposite signs; see
 [the two conventions](operator.md#comparing-a-base-with-a-shock).
 
+A case can value a book of its own. When that book is in another currency than the base run, its row
+in `cases_impact.csv` shows the amounts and leaves every change blank, and a note of the run says so.
+
 ## Book ratios and missing values
 The aggregate reserve/BEL columns ending in *_pp* are **book ratios**: the sum
 of the relevant held numerator divided by the sum of its eligible lives.

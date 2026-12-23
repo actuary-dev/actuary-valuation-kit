@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A case whose own book is in another currency than the base run has no change in
+  `cases_impact.csv`, and `avk compare` subtracts no amounts in different currencies. Both
+  still show the amounts and say why.
+
 - Review packs: the policy file of a case stays out of a pack that carries its basis, and a
   note, title or file name that shows a policy number does not get in, also for a run that
   wrote totals only. Amounts in different currencies are not subtracted. A missing table of

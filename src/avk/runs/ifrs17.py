@@ -25,7 +25,7 @@ from avk.outputs.sinks import CsvSink
 from avk.outputs.writers import write_aggregate, write_per_policy_month, write_seriatim
 from avk.products.registry import ProductFactory
 from avk.runs.capital_settings import CapitalSettings, capital_settings, discount_curve
-from avk.runs.cases import Case, case_parameters, case_report, load_cases
+from avk.runs.cases import Case, case_parameters, case_report, currency_note, load_cases
 from avk.runs.check import CheckReport, _check_single, check, check_decrements, run_factory
 from avk.runs.compile import product_ir, product_kernel, read_columns
 from avk.runs.context import RunContext, RunResult
@@ -42,6 +42,7 @@ from avk.runs.measurement import (
 )
 from avk.runs.overrides import resolve_overrides
 from avk.runs.registry import RunType
+from avk.runs.scope import book_currency
 from avk.runs.stages import clocked, reused, stage
 from avk.runs.stages import projected as counted
 from avk.runs.stress_capital import _blocks_per_call, _grids, _lower_batch
@@ -967,7 +968,7 @@ class IFRS17(RunType):
             ),
             {code: value for result in results for code, value in result.kernels.items()},
             {"total": time.perf_counter() - begun},
-            tuple(report.notes),
+            (*report.notes, *(note for result in results for note in result.notes)),
             ctx.diagnostics,
             cache_hits={
                 code: value for result in results for code, value in result.cache_hits.items()
@@ -1050,6 +1051,7 @@ class IFRS17(RunType):
         files: list[Path] = []
         impacts = []
         baseline: dict[str, float] = {}
+        notes: list[str] = []
         rolling = period_months is not None
         entries = {(entry[0].name if entry[0] else "Base"): entry for entry in prepared}
         recognised_frames: dict[str, pl.DataFrame | None] = {}
@@ -1200,26 +1202,28 @@ class IFRS17(RunType):
             }
             if case is None:
                 baseline = metrics
-            impacts.append(
-                {
-                    "Product": code,
-                    "Case": name,
-                    **metrics,
-                    **{f"{n}_change": v - baseline[n] for n, v in metrics.items()},
-                    **{
-                        f"{n}_change_pct": (v - baseline[n]) / baseline[n] * 100
-                        if baseline[n]
-                        else (0.0 if v == 0 else None)
-                        for n, v in metrics.items()
-                    },
-                }
-            )
+            row: dict[str, Any] = {
+                "Product": code,
+                "Case": name,
+                **metrics,
+                **{f"{n}_change": v - baseline[n] for n, v in metrics.items()},
+                **{
+                    f"{n}_change_pct": (v - baseline[n]) / baseline[n] * 100
+                    if baseline[n]
+                    else (0.0 if v == 0 else None)
+                    for n, v in metrics.items()
+                },
+            }
+            if note := currency_note(code, name, book_currency(child), book_currency(report)):
+                row |= {n: None for n in row if n.endswith(("_change", "_change_pct"))}
+                notes.append(note)
+            impacts.append(row)
         return RunResult(
             self.name,
             tuple(files),
             {code: kernel.identity},
             {},
-            tuple(report.notes),
+            tuple(notes),  # the caller adds those of the report
             ctx.diagnostics,
             cache_hits={code: kernel.cache_hit},
         ), impacts

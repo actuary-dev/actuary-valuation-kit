@@ -398,6 +398,78 @@ def test_policy_column_on_term_and_case_currency_conflict(book: Path):
     assert mixed.body["case_inputs"]["other"]["currencies"] == {"TERM": "USD"}
 
 
+def _with_books(run_file: Path) -> Path:
+    """The run file in GBP with two cases on five of its policies, one of them in USD."""
+    import polars as pl
+
+    data = read(run_file)
+    path = run_file.with_name("policies.csv")
+    frame = pl.read_csv(path).with_columns(pl.lit("GBP").alias("Currency"))
+    frame.write_csv(path)
+    for name, currency in (("same", "GBP"), ("other", "USD")):
+        part = frame.head(5).with_columns(pl.lit(currency).alias("Currency"))
+        part.write_csv(run_file.with_name(f"{name}.csv"))
+    data["Cases"] = [
+        {"Name": name, "Overrides": {"Policy_Data": {"policies_term": f"{name}.csv"}}}
+        for name in ("same", "other")
+    ]
+    return write(run_file, data)
+
+
+def _changes_only_in_one_currency(path: Path) -> None:
+    import polars as pl
+
+    rows = {row["Case"]: row for row in pl.read_csv(path).to_dicts()}
+    changes = [name for name in rows["Base"] if name.endswith("_change")]
+    percentages = [f"{name}_pct" for name in changes]
+    assert changes and all(rows["same"][name] is not None for name in changes)
+    assert all(rows["other"][name] is None for name in (*changes, *percentages))
+    values = [name.removesuffix("_change") for name in changes]
+    assert all(rows["other"][name] == rows["same"][name] for name in values)
+    assert any(rows["other"][name] != rows["Base"][name] for name in values)
+
+
+def test_a_measurement_case_in_another_currency_has_no_change(books: Path, tmp_path: Path):
+    copy = Path(shutil.copytree(books / "term", tmp_path / "book"))
+    path = copy / "measurement.json"
+    data = read(path)
+    for location in data["Inputs"]["Replace"].values():
+        location["Path"] = str(Path(location["Path"]).relative_to(books / "term"))
+    data |= {"Output_path": "output"}
+    result = api.run(_with_books(write(path, data)), root=copy)
+    _changes_only_in_one_currency(
+        next(file for file in result.files if file.name == "cases_impact.csv")
+    )
+    assert any("other: its amounts are in USD" in note for note in result.notes)
+
+
+def test_amounts_of_a_case_in_another_currency_are_not_subtracted(book: Path, tmp_path: Path):
+    import polars as pl
+
+    store = tmp_path / "store"
+    job = api.submit_job(_with_books(book), store=store)
+    assert job.state == "succeeded", job.error
+    result = api.job_result(job.job_id, store=store)
+    _changes_only_in_one_currency(result.csv("cases_impact"))
+    value = "cashflows_be_reserves_BE"
+    notes = read(result.folder / "run_record.json")["notes"]
+    assert any("other: its amounts are in USD" in note and "GBP" in note for note in notes)
+
+    changed = api.compare_jobs(job.job_id, store=store, shock_scenario="same")
+    assert changed.row("TERM", value)["Status"] == "ok" and not changed.warnings
+    mixed = api.compare_jobs(job.job_id, store=store, shock_scenario="other")
+    row = mixed.row("TERM", value)
+    assert (row["Status"], row["Change"], row["Relative_Change"]) == ("different currency",) + (
+        None,
+    ) * 2
+    assert row["Shock"] == changed.row("TERM", value)["Shock"]
+    lives = mixed.rows.filter(pl.col("Units") == "lives")
+    assert lives.height and lives["Change"].null_count() == 0
+    assert mixed.warnings == (
+        "TERM: the base is in GBP and the shock in USD, so no amount is subtracted",
+    )
+
+
 def test_observer_check_cannot_supply_run_scope(books: Path, tmp_path: Path):
     path = books / "term" / "valuation.json"
     digest = api.resolve_scope(path).digest
