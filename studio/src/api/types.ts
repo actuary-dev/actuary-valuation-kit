@@ -105,7 +105,8 @@ export interface Description {
 }
 
 export interface TablePage {
-  totals?: Record<string, { value: number | null; missing: number }>;
+  /** A total over rows in several currencies has no value: `currencies` names them. */
+  totals?: Record<string, { value: number | null; missing: number; currencies?: string[] }>;
   scenarios?: (string | null)[];
   columns: string[];
   all_columns: string[];

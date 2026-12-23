@@ -127,7 +127,7 @@ def _missing_tables(run: FinishedRun, whose: str) -> Iterable[Finding]:
         for case in run.cases:
             absent = expected - kinds.get((code, case), set())
             if absent:
-                gone.append(f"{code} {case} ({', '.join(sorted(absent))})")
+                gone.append(f"{product_label(code)}, {case} ({', '.join(sorted(absent))})")
     rolled = "Roll_Forward" in (run.settings.get("IFRS17") or {})
     if rolled and not run.named("IFRS 17 roll-forward"):
         gone.append("IFRS 17 roll-forward")

@@ -379,6 +379,7 @@ export function Ifrs17Card({ run, file }: { run: string; file: OutputFile }) {
   const values = Object.keys(totals);
   const format = Object.fromEntries(values.map((c) => [c, columnFormat([totals[c].value, ...rows.map((r) => r[cols.indexOf(c)])])]));
   const title = file.kind === "rollforward" ? "IFRS 17 roll-forward" : "IFRS 17 contract groups";
+  const mixed = [...new Set(values.flatMap((c) => totals[c].currencies ?? []))].sort();
   const range = total ? `${start + 1}–${start + rows.length} of ${fmtNumber(total)} groups` : "No groups";
   return (
     <Card
@@ -400,10 +401,13 @@ export function Ifrs17Card({ run, file }: { run: string; file: OutputFile }) {
           </thead>
           <tbody>
             <tr className="bg-accent-soft font-semibold">
-              <td colSpan={keys.length}>All {fmtNumber(total)} groups</td>
+              <td colSpan={keys.length}>
+                All {fmtNumber(total)} groups
+                {!!mixed.length && <span className="type-caption block font-normal text-text-2">In {mixed.join(" and ")}, so not added</span>}
+              </td>
               {values.map((c) => (
                 <td key={c} className="num">
-                  {totals[c].missing > 0 ? <span className="type-caption text-warn">{totals[c].missing} missing</span> : <Num value={totals[c].value} format={format[c]} />}
+                  {totals[c].currencies ? <span className="type-caption font-normal text-text-2">No total</span> : totals[c].missing > 0 ? <span className="type-caption text-warn">{totals[c].missing} missing</span> : <Num value={totals[c].value} format={format[c]} />}
                 </td>
               ))}
             </tr>

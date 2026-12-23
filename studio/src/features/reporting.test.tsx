@@ -6,6 +6,9 @@ import { Ifrs17Card } from "./Results";
 import { Comparability, Movers, Overlay } from "./Compare";
 
 const data = vi.hoisted(() => ({
+  totals: {
+    csm_release: { value: -9500, missing: 0 }, csm_closing: { value: null, missing: 1 },
+  } as Record<string, { value: number | null; missing: number; currencies?: string[] }>,
   stepsB: [3, 1, 2],
   pathsB: ["01", "1"],
   series: vi.fn((id: string, _path: string, _columns: string[], _scenario?: string) => ({
@@ -20,7 +23,7 @@ vi.mock("@/api/client", () => ({
       ? {
           columns: ["portfolio", "csm_release", "csm_closing"],
           rows: [["01", -1, 0]], total: 501, offset: 0,
-          totals: { csm_release: { value: -9500, missing: 0 }, csm_closing: { value: null, missing: 1 } },
+          totals: data.totals,
         }
       : {
           columns: ["Scenario", "Projection_Step", "amount"], all_columns: ["Scenario", "Projection_Step", "amount"],
@@ -88,6 +91,16 @@ describe("review screens", () => {
     expect(html).toContain("(9,500");
     expect(html).toContain("1 missing");
     expect(html).toContain(">–<");
+  });
+
+  it("names the currencies of a total that cannot be added", () => {
+    const { totals } = data;
+    data.totals = { csm_release: { value: null, missing: 0, currencies: ["GBP", "USD"] }, csm_closing: { value: null, missing: 0, currencies: ["GBP", "USD"] } };
+    const file = { kind: "rollforward", path: "IFRS17_rollforward.csv" } as OutputFile;
+    const html = renderToStaticMarkup(<Ifrs17Card run="term" file={file} />);
+    data.totals = totals;
+    expect(html).toContain("In GBP and USD, so not added");
+    expect(html.match(/No total/g)).toHaveLength(2);
   });
 
   it("aligns the selected path by step, preserving unmatched and missing values", () => {

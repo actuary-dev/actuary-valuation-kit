@@ -94,10 +94,10 @@ def test_a_check_of_other_formulas_or_products_is_refused(
 ) -> None:
     other = json.loads(json.dumps(checked))
     other["products"][0]["kernel"] = "0" * 64
-    with pytest.raises(InputError, match="used other formulas for TERM"):
+    with pytest.raises(InputError, match="used other formulas for Term"):
         write(other)
     renamed = json.loads(json.dumps(checked).replace('"TERM"', '"SAVINGS"'))
-    with pytest.raises(InputError, match="covers SAVINGS; the run values TERM"):
+    with pytest.raises(InputError, match="covers Savings; the run values Term"):
         write(renamed)
 
 

@@ -72,38 +72,38 @@ def test_paths_are_weighted_only_with_matching_probabilities(
     assert all(f.value is None and "exactly the recorded" in f.reason for f in figures)
     alone = {"TERM": {"ids": ["p1"], "weights": [1.0], "measure": "real world"}}
     figures = results(FinishedRun(written_run("one", half, scenario_sets=alone)))
-    figure = next(f for f in figures if f.measure == "MCEV_bel_BE")
+    figure = next(f for f in figures if f.measure == "MCEV_BEL_BE")
     assert (figure.value, figure.statistic) == (100.0, "one path")
 
 
 def test_amounts_in_two_currencies_are_never_subtracted(written_run: Callable[..., Path]) -> None:
-    book = {STEP: [1], "MCEV_bel_BE": [120.0], "lives_boy_BE": [3.0]}
-    policies = {"Policy_Number": ["P1", "P2"], "MCEV_bel_BE": [60.0, 60.0]}
+    book = {STEP: [1], "MCEV_BEL_BE": [120.0], "LIVES_BOY_BE": [3.0]}
+    policies = {"Policy_Number": ["P1", "P2"], "MCEV_BEL_BE": [60.0, 60.0]}
     a, b, c = (
         FinishedRun(written_run(name, book, policies, currency=currency))
         for name, currency in (("a", "USD"), ("b", "EUR"), ("c", None))
     )
     found = {d.measure: d for d in differences(results(a), results(b))}
-    assert (found["MCEV_bel_BE"].status, found["MCEV_bel_BE"].change) == (
+    assert (found["MCEV_BEL_BE"].status, found["MCEV_BEL_BE"].change) == (
         "different currency",
         None,
     )
-    assert (found["lives_boy_BE"].status, found["lives_boy_BE"].change) == ("ok", 0.0)
+    assert (found["LIVES_BOY_BE"].status, found["LIVES_BOY_BE"].change) == ("ok", 0.0)
     counts, moves = movements(a, b)
     assert (counts[0].continuing, moves) == (2, [])
     blocked = pair_findings(pair_checks(a.record, b.record), found.values(), currency=True)
     assert {f.rule: f.severity for f in blocked}["pair: currency"] == "blocker"
     # One side without a currency is subtracted, with a point to confirm it.
     found = {d.measure: d for d in differences(results(c), results(b))}
-    assert (found["MCEV_bel_BE"].status, found["MCEV_bel_BE"].units) == ("ok", "EUR")
+    assert (found["MCEV_BEL_BE"].status, found["MCEV_BEL_BE"].units) == ("ok", "EUR")
     assert movements(c, b)[1][0].units == "EUR"
 
 
 def test_a_case_without_its_tables_is_a_blocker(written_run: Callable[..., Path]) -> None:
-    book = {STEP: [1], "MCEV_bel_BE": [120.0]}
+    book = {STEP: [1], "MCEV_BEL_BE": [120.0]}
     folder = written_run("run", book, cases=["Base", "Shock"])
     (found,) = [f for f in run_findings(FinishedRun(folder), []) if f.rule == "output missing"]
-    assert found.severity == "blocker" and "TERM Shock (aggregate)" in found.message
+    assert found.severity == "blocker" and "Term, Shock (aggregate)" in found.message
     shutil.copyfile(
         folder / "TERM_Base_aggregate_output.csv", folder / "TERM_Shock_aggregate_output.csv"
     )

@@ -169,7 +169,7 @@ def test_products_in_two_currencies_have_no_total(tmp_path: Path) -> None:
 
     def total(currencies: dict[str, str | None], **chosen: Any) -> dict[str, Any]:
         page = results.read_output(path, currencies=currencies, **chosen)
-        found: dict[str, Any] = page["totals"]["csm_release"]
+        found: dict[str, Any] = page["totals"]["CSM_RELEASE"]
         return found
 
     assert total(held) == {"value": None, "missing": 0, "currencies": ["GBP", "USD"]}

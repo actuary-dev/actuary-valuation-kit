@@ -420,11 +420,11 @@ def _changes_only_in_one_currency(path: Path) -> None:
     import polars as pl
 
     rows = {row["Case"]: row for row in pl.read_csv(path).to_dicts()}
-    changes = [name for name in rows["Base"] if name.endswith("_change")]
-    percentages = [f"{name}_pct" for name in changes]
+    changes = [name for name in rows["Base"] if name.endswith("_CHANGE")]
+    percentages = [f"{name}_PCT" for name in changes]
     assert changes and all(rows["same"][name] is not None for name in changes)
     assert all(rows["other"][name] is None for name in (*changes, *percentages))
-    values = [name.removesuffix("_change") for name in changes]
+    values = [name.removesuffix("_CHANGE") for name in changes]
     assert all(rows["other"][name] == rows["same"][name] for name in values)
     assert any(rows["other"][name] != rows["Base"][name] for name in values)
 
@@ -451,7 +451,7 @@ def test_amounts_of_a_case_in_another_currency_are_not_subtracted(book: Path, tm
     assert job.state == "succeeded", job.error
     result = api.job_result(job.job_id, store=store)
     _changes_only_in_one_currency(result.csv("cases_impact"))
-    value = "cashflows_be_reserves_BE"
+    value = "CASHFLOWS_BE_RESERVES_BE"
     notes = read(result.folder / "run_record.json")["notes"]
     assert any("other: its amounts are in USD" in note and "GBP" in note for note in notes)
 

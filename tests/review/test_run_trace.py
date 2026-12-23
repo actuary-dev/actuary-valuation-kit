@@ -183,8 +183,8 @@ def test_a_condition_on_the_policy_is_not_dropped_from_a_sum():
         others = set(label.values()) - {label[output]}
         return signed_terms(factory, *label[output].split("@"), others)
 
-    assert terms("decrements_guarantee_end_reserving") is None
-    assert terms("decrements_contract_exits_reserving")  # no condition on the policy
+    assert terms("DECREMENTS_GUARANTEE_END_RESERVING") is None
+    assert terms("DECREMENTS_CONTRACT_EXITS_RESERVING")  # no condition on the policy
 
 
 def test_a_per_policy_amount_has_no_policy_total(detailed):
