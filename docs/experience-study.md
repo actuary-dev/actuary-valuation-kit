@@ -90,8 +90,8 @@ In Python the steps are `api.experience_study`, `api.propose_table` and `api.sha
 - Events are treated as independent. An epidemic or a mass lapse breaks that.
 - The table holds independent annual rates. Deaths during the year reduce the exposure to lapse, so
   adjust the lapse exposure when deaths are frequent.
-- The model lets policies lapse only when a premium falls due. Leave out exposure in which no lapse
-  could happen, such as years after the last premium.
+- The model lets policies lapse only at the end of a paid period, and after the premium payment term
+  only when `lapses_after_payment_term` is 1. Leave out exposure in which no lapse could happen.
 - A mortality proposal leaves `reinsurance_mortality` as it is, so ceded premiums keep the present
   rates while the claims change.
 - When other products of the run file read the same table, a proposal moves them too. The notes

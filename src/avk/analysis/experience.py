@@ -307,8 +307,9 @@ def _notes(
         yield "Reinsurance premiums read their own table, reinsurance_mortality: it stays as it is."
     else:
         yield (
-            "The model lets policies lapse only when a premium falls due. Leave out exposure in "
-            "which no lapse could happen, such as years after the last premium."
+            "The model lets policies lapse only at the end of a paid period, and after the premium "
+            "payment term only when lapses_after_payment_term is 1. Leave out exposure in which "
+            "no lapse could happen."
         )
     registry = ProductRegistry.default()
     others = [
