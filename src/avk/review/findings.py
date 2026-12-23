@@ -99,8 +99,7 @@ def _still_in_force(run: FinishedRun) -> Iterable[Finding]:
 
 
 def _missing_tables(run: FinishedRun, whose: str) -> Iterable[Finding]:
-    """A product or a case that was valued but whose tables are not all in the folder, for a run
-    whose record does not list its output files."""
+    """A product or a case that was valued but whose tables are not all in the folder."""
     kinds: dict[tuple[str | None, str | None], set[str]] = {}
     for table in run.tables:
         kinds.setdefault((table.product, table.case), set()).add(table.kind)
@@ -160,9 +159,9 @@ def output_findings(run: FinishedRun, side: str = "") -> list[Finding]:
         names = kept.get(state, ())
         if names:
             shown = ", ".join(names[:10]) + (f" and {len(names) - 10} more" if names[10:] else "")
-            message = f"{whose}{len(names)} table(s) {text}: {shown}."
+            message = f"{whose}{len(names)} file(s) {text}: {shown}."
             found.append(Finding(f"output {state}", severity, message, remedy, "results"))
-    return found if kept else [*_missing_tables(run, whose)]
+    return found if kept.get("missing") else [*found, *_missing_tables(run, whose)]
 
 
 def run_findings(run: FinishedRun, figures: Sequence[Figure]) -> list[Finding]:

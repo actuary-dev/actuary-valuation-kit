@@ -18,6 +18,7 @@ from avk.inputs.registry import BUILTIN_FORMATS
 from avk.runs import build
 from avk.runs.check import CheckReport, check, run_factory
 from avk.runs.config import RunConfig, load_run_config
+from avk.runs.ifrs17_rollforward_settings import OPENING, PRIOR
 from avk.runs.operator.assumptions import data_tables
 from avk.runs.run_file import path_sites, set_site
 from avk.runtime.errors import ConfigError
@@ -117,6 +118,47 @@ def book_currency(report: CheckReport) -> str | None:
             f"Correct {key} to match the policy data."
         )
     return actual
+
+
+def require_one_currency(report: CheckReport) -> None:
+    """Refuse a run that would add or subtract amounts in two currencies.
+
+    The products and cases of a valuation stand side by side, so each can have its own. Capital
+    over several products, a revaluation under stress and an IFRS 17 roll-forward combine them.
+    """
+    if report.config.run_type not in ("IFRS17", "StressCapital", "TechnicalProvisions"):
+        return
+
+    def same(what: str, children: Mapping[str, CheckReport]) -> None:
+        held = {name: book_currency(child) for name, child in children.items()}
+        known = {name: currency for name, currency in held.items() if currency}
+        if len(set(known.values())) > 1:
+            listed = ", ".join(f"{name} is in {currency}" for name, currency in known.items())
+            raise ConfigError(
+                f"{what} combines amounts, but {listed}. AVK does not convert currencies: use "
+                "policy data in one currency, or separate runs."
+            )
+
+    base = _products(report)
+    for state in (report, *report.case_reports.values()):
+        children = _products(state)
+        held = [child._ifrs_capital for child in children.values()]
+        pooled = [item.capital_settings for item in held if item is not None]
+        if report.capital_settings is not None or any(
+            settings is not None and settings.aggregation == "portfolio" for settings in pooled
+        ):
+            same(f"{report.config.run_type} over several products", children)
+        for code, child in children.items():
+            if child._ifrs_capital is not None:
+                stressed = child._ifrs_capital.case_reports
+                same(f"{code}: the IFRS 17 risk adjustment", {"the book": child, **stressed})
+    for code, child in base.items():
+        others = {name: _products(state)[code] for name, state in report.case_reports.items()}
+        if report.stresses:
+            same(f"{code}: stress capital", {"the base": child, **others})
+        elif report.rollforward_balances is not None:
+            ends = {name: others[name] for name in (OPENING, PRIOR)}
+            same(f"{code}: the roll-forward", {"the closing book": child, **ends})
 
 
 def _products(report: CheckReport) -> dict[str, CheckReport]:

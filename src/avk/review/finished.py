@@ -187,11 +187,23 @@ class FinishedRun:
         if not any(table.kind not in POLICY_LEVEL for table in self.tables):
             raise InputError(f"The run in {self.folder.name} has no book-level results.")
 
-    @property
+    @cached_property
     def _outputs(self) -> Mapping[str, Any]:
-        """The files the run says it wrote, by their place; empty in an older record."""
+        """The files the run says it wrote, by their place; empty in an older record.
+
+        A job types some tables after the run has closed its record. Its manifest lists them."""
         found = self.record.get("outputs")
-        return found if isinstance(found, Mapping) else {}
+        if not isinstance(found, Mapping):
+            return {}
+        try:
+            manifest = json.loads((self.folder / "manifest.json").read_text(encoding="utf-8"))
+            files = [table[kind] for table in manifest["results"] for kind in ("csv", "parquet")]
+            later = {
+                file["file"]: {"bytes": file["bytes"], "sha256": file["sha256"]} for file in files
+            }
+        except (OSError, ValueError, KeyError, TypeError):
+            later = {}
+        return {**later, **found}
 
     def _place(self, path: Path) -> str:
         return path.relative_to(self.folder).as_posix()
@@ -218,11 +230,9 @@ class FinishedRun:
         the record does not list what the run wrote."""
         if not self._outputs:
             return {}
-        places = [PurePosixPath(name) for name in self._outputs]
-        wrote = {p.with_suffix("").as_posix() for p in places if p.suffix in (".csv", ".parquet")}
         return {
             "changed": tuple(table.name for table in self.tables if self.altered(table)),
-            "missing": tuple(sorted(wrote - {table.name for table in self.tables})),
+            "missing": tuple(name for name in self._outputs if not (self.folder / name).is_file()),
             "added": self.added,
         }
 

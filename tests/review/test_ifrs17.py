@@ -443,3 +443,23 @@ def test_a_pack_without_ifrs_17_has_no_trace_of_it(runs, tmp_path):
     assert "ifrs17" not in overview
     assert "ifrs17.csv" not in overview["files"]
     assert not [finding for finding in pack.findings if finding.rule.startswith("IFRS 17")]
+
+
+@pytest.mark.parametrize("closing", [0.0, 3.0])
+def test_a_group_that_begins_and_ends_within_the_period(tables, section, closing):
+    """It is recognised and released, so neither balance holds it: no table is missing."""
+    group = {"portfolio": "LIFE", "cohort": "2025", "profitability": "other"}
+    tables["IFRS17_rollforward"].append(
+        rolled(group, (1.0, 0.0, 1.0, 0.0, 0.0, 0.0), csm=(0.0, 7.0, 0.0, 0.0, 0.0, -7.0, closing))
+    )
+    tables["Prior assumptions/TERM_IFRS17_group_output"].append(
+        group_row(group, 1, csm_at_recognition=7.0)
+    )
+    found = section(tables)
+    (state,) = [
+        x.result
+        for x in found.lines
+        if x.measure == "group" and (x.cohort, x.profitability) == ("2025", "other")
+    ]
+    assert state == ("new" if closing else "began and ended")
+    assert ("IFRS 17 group missing" in rules(found)) == bool(closing)

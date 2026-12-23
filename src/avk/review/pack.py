@@ -319,9 +319,10 @@ def _build(
 
     figures = results(run)
     controls = run_controls(run) + ([] if record is None else import_controls(run, record))
-    if imported and currency != imported:
-        note = "The currency the import recorded against the currency of the run."
-        controls.append(same("Import: currency", imported, currency, note))
+    valued = None if record is None else run.currency(str(record["product"]), "Base")
+    if imported and valued and valued != imported:
+        note = "The currency the import recorded against the currency of the book the run valued."
+        controls.append(same("Import: currency", imported, valued, note))
     findings = [*control_findings(controls), *run_findings(run, figures)]
     measured = ifrs17_section(run.tables)
     if measured is not None:

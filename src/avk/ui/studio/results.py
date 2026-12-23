@@ -2,8 +2,9 @@
 figures. Reading never changes the outputs."""
 
 import math
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 
 import polars as pl
@@ -200,9 +201,12 @@ def page(
     filters: Sequence[tuple[str, str]] = (),
     additive: Sequence[str] = (),
     projection: bool = False,
+    currencies: Mapping[str, str | None] = MappingProxyType({}),
 ) -> dict[str, Any]:
     """One page of a table, optionally searched (any text column contains the words),
-    filtered (`column`, `value` pairs, exact text) and sorted."""
+    filtered (`column`, `value` pairs, exact text) and sorted.
+
+    `currencies` gives the currency of each product: rows in two currencies have no total."""
     lazy = frame.lazy()
     schema = lazy.collect_schema()
     names = list(schema.names())
@@ -218,6 +222,9 @@ def page(
     wanted = [name for name in (columns or names) if name in names]
     measures = [c for c in measures if c in wanted]
     paths = []
+    mixed = "Product" in names and len({held for held in currencies.values() if held}) > 1
+    if mixed and measures:
+        paths.append(pl.col("Product").cast(pl.String).unique().implode().alias("products"))
     if projection and "Scenario" in names:
         paths.append(pl.col("Scenario").cast(pl.String).unique().sort().implode().alias("paths"))
     stats = (
@@ -245,12 +252,14 @@ def page(
         "offset": offset,
         "rows": rows_of(chunk),
     }
-    if paths:
+    if "paths" in stats:
         result["scenarios"] = stats["paths"]
     if measures:
+        held = {currencies.get(product) for product in stats.get("products") or ()} - {None}
         result["totals"] = {
             c: {
-                "value": stats[c],
+                "value": stats[c] if len(held) < 2 else None,
+                **({"currencies": sorted(held)} if len(held) > 1 else {}),
                 "missing": total - stats[c + "_valid"],
             }
             for c in measures

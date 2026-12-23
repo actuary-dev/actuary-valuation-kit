@@ -581,8 +581,10 @@ def create_app(
         if target.suffix not in (".csv", ".parquet"):
             text = target.read_text(encoding="utf-8", errors="replace")
             return {"text": text[-200_000:]}
+        record = read_json(store.run_dir(run_id) / "output" / "run_record.json", None) or {}
         return results.read_output(
             target,
+            currencies=(record.get("scope") or {}).get("currencies") or {},
             offset=offset,
             limit=limit,
             search=q,

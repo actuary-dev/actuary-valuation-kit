@@ -8,6 +8,7 @@ from pathlib import Path
 import polars as pl
 import pytest
 
+from avk.api import job_result, submit_job
 from avk.conformance import check_product
 from avk.demo.generate import generate
 from avk.review import replay_review_pack, write_review_pack
@@ -82,7 +83,7 @@ def test_a_missing_table_of_a_case_is_seen_twice(
     pack = write_review_pack(copied, tmp_path / "pack")
     (missing,) = [finding for finding in pack.findings if finding.rule == "output missing"]
     assert missing.severity == "blocker"
-    assert "2 table(s)" in missing.message and "AltBook/TERM_AltBook_aggregate" in missing.message
+    assert "2 file(s)" in missing.message and "AltBook/TERM_AltBook_aggregate" in missing.message
     replay = replay_review_pack(pack.folder, finished.parent, tmp_path / "again")
     assert not replay.identical
     extra = [table.table for table in replay.tables if not table.identical]
@@ -237,3 +238,56 @@ def test_a_file_at_the_root_is_a_local_path(
     written = json.loads((pack.folder / "findings.json").read_text(encoding="utf-8"))
     notes = [finding["message"] for finding in written if finding["rule"] == "run note"]
     assert notes == ["Read <path> once. Lapses are 2 /month and and/or."]
+
+
+def test_a_table_the_record_never_listed_is_still_missed(copied: Path, tmp_path: Path) -> None:
+    """A record that lists its files must still list one for every product and case."""
+    shutil.rmtree(copied / "AltBook")
+    file = copied / "run_record.json"
+    record = json.loads(file.read_text(encoding="utf-8"))
+    record["outputs"] = {k: v for k, v in record["outputs"].items() if "AltBook" not in k}
+    file.write_text(json.dumps(record), encoding="utf-8")
+    pack = write_review_pack(copied, tmp_path / "pack")
+    (missing,) = [finding for finding in pack.findings if finding.rule == "output missing"]
+    assert missing.severity == "blocker" and "TERM AltBook (aggregate" in missing.message
+
+
+def test_every_table_of_a_job_is_watched(finished: Path, tmp_path: Path) -> None:
+    """A job types some tables after the run has closed its record; both forms count."""
+    store = tmp_path / "store"
+    job = submit_job(FinishedRun(finished).record["run_file"], store=store)
+    folder = job_result(job.job_id, store=store).folder
+    assert folder is not None
+    assert not any(FinishedRun(folder).outputs_kept.values())
+    impact = folder / "cases_impact.parquet"
+    pl.read_parquet(impact).with_columns(pl.lit(1).alias("extra")).write_parquet(impact)
+    (folder / "TERM_Base_aggregate_output.parquet").unlink()
+    kept = FinishedRun(folder).outputs_kept
+    assert kept["changed"] == ("cases_impact",)
+    assert kept["missing"] == ("TERM_Base_aggregate_output.parquet",)
+
+
+@pytest.mark.parametrize("imported", ["EUR", "GBP"])
+def test_an_import_is_compared_with_its_own_book(
+    copied: Path, tmp_path: Path, imported: str
+) -> None:
+    """A case in another currency says nothing about the policies that were imported."""
+    file = copied / "run_record.json"
+    record = json.loads(file.read_text(encoding="utf-8"))
+    record["scope"]["case_inputs"]["AltBook"]["currencies"] = {"TERM": "USD"}
+    file.write_text(json.dumps(record), encoding="utf-8")
+    rows = {"source": 12, "blank": 0, "excluded": 0, "rejected": 0, "written": 12}
+    book = {
+        "schema": "avk.import/1",
+        "product": "TERM",
+        "policy_table": "policies_term",
+        "source": {"name": "extract.csv", "size": 1, "sha256": "0" * 64},
+        "currency": imported,
+        "rows": rows,
+        "totals": [],
+        "output": {"file": "policies_term.parquet", "sha256": "0" * 64},
+    }
+    (tmp_path / "import.json").write_text(json.dumps(book), encoding="utf-8")
+    pack = write_review_pack(copied, tmp_path / "pack", import_record=tmp_path / "import.json")
+    told = [(c.expected, c.found) for c in pack.controls if c.name == "Import: currency"]
+    assert told == ([] if imported == "EUR" else [("GBP", "EUR")])

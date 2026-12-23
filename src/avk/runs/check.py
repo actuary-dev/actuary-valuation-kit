@@ -832,6 +832,7 @@ def check(
     from avk.runs.capabilities import require_support
     from avk.runs.cases import load_cases
     from avk.runs.ifrs17_rollforward_settings import configure_rollforward
+    from avk.runs.scope import require_one_currency
     from avk.runs.stresses import load_stresses
 
     cfg = _gate_config(config)
@@ -843,6 +844,7 @@ def check(
     report = _check_base(cfg, root=base_root, dump_inputs=dump_inputs)
     with _carry_findings(report):
         _check_analyses(report, base_root, dump_inputs, cases, stresses, rollforward_logical)
+        require_one_currency(report)
         checked(report)
     return report
 
