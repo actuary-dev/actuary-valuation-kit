@@ -107,20 +107,28 @@ class JobManager:
 
     def stop(self, job_id: str) -> Job:
         with self.lock:
-            job = self.jobs[job_id]
+            job, process = self.jobs[job_id], self.processes.get(job_id)
             if job.status == "queued":
                 job.status, job.finished = "stopped", now()
                 job.message = "Stopped before it started"
-            process = self.processes.get(job_id)
-        if process is not None and process.poll() is None:
-            process.terminate()
-            try:
-                process.wait(10)
-            except subprocess.TimeoutExpired:
-                process.kill()
-            with self.lock:
+                self._finish(job, {"ok": False, "error": "Stopped", "message": job.message})
+            elif job.status == "running" and (process is None or process.poll() is None):
+                # Said before the process ends, so that its lane does not report a failure. A
+                # worker that is only starting has no process yet: the lane ends it.
                 job.status, job.message = "stopped", "Stopped by the user"
+        if process is not None:
+            _end(process)
         return job
+
+    def _finish(self, job: Job, result: dict[str, Any]) -> None:
+        """Bookkeeping, under the lock, so no reader sees a finished job whose run or audit
+        record is not yet updated."""
+        callback = self.callbacks.pop(job.id, None)
+        if callback is not None:
+            try:
+                callback(job, result)
+            except Exception as exc:  # a callback failure must not stop the lane
+                job.message = f"{job.message} (bookkeeping failed: {exc})".strip()
 
     def _stage(self, job: Job) -> str:
         """The stage the worker last reported. The server never opens a run's own output
@@ -137,20 +145,12 @@ class JobManager:
                     continue
                 job.status, job.started, job.stage = "running", now(), "starting"
             folder = Path(job.folder)
-            env = dict(os.environ)
-            env.setdefault("PYTHONIOENCODING", "utf-8")
-            with (folder / "log.txt").open("wb") as log:
-                process = subprocess.Popen(
-                    [sys.executable, "-m", "avk.ui.studio.worker", str(folder)],
-                    stdout=log,
-                    stderr=subprocess.STDOUT,
-                    env=env,
-                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-                )
-                with self.lock:
-                    self.processes[job_id] = process
-                code = process.wait()
-            result = read_json(folder / "result.json", None)
+            try:
+                code = self._work(job, folder)
+                result = read_json(folder / "result.json", None)
+            except (OSError, ValueError) as error:  # its folder is gone, or the disk is full
+                code = None
+                result = {"ok": False, "error": type(error).__name__, "message": str(error)}
             with self.lock:
                 self.processes.pop(job_id, None)
                 job.finished = now()
@@ -168,14 +168,35 @@ class JobManager:
                     job.status = "failed"
                     job.error = str(result.get("error", ""))
                     job.message = str(result.get("message", ""))
-                # Bookkeeping runs under the lock, so no reader sees a finished job whose run
-                # or audit record is not yet updated.
-                callback = self.callbacks.pop(job_id, None)
-                if callback is not None:
-                    try:
-                        callback(job, result)
-                    except Exception as exc:  # a callback failure must not stop the lane
-                        job.message = f"{job.message} (bookkeeping failed: {exc})".strip()
+                self._finish(job, result)
+
+    def _work(self, job: Job, folder: Path) -> int:
+        """Run the worker process to its end; returns its exit code."""
+        env = dict(os.environ)
+        env.setdefault("PYTHONIOENCODING", "utf-8")
+        with (folder / "log.txt").open("wb") as log:
+            process = subprocess.Popen(
+                [sys.executable, "-m", "avk.ui.studio.worker", str(folder)],
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                env=env,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            with self.lock:
+                self.processes[job.id] = process
+                stopped = job.status == "stopped"
+            if stopped:
+                _end(process)
+            return process.wait()
+
+
+def _end(process: subprocess.Popen[bytes]) -> None:
+    if process.poll() is None:
+        process.terminate()
+        try:
+            process.wait(10)
+        except subprocess.TimeoutExpired:
+            process.kill()
 
 
 def _epoch(stamp: str) -> float:

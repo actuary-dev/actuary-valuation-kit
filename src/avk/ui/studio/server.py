@@ -7,6 +7,7 @@ the studio printed (`avk.ui.studio.drafts`).
 """
 
 import argparse
+import itertools
 import shutil
 import threading
 import time
@@ -542,7 +543,11 @@ def create_app(
         meta = store.meta(run_id)
         if meta.job and meta.job in jobs.jobs:
             jobs.stop(meta.job)
-        return live(store.update_meta(run_id, status="stopped", stage="stopped"))
+        with jobs.lock:  # a run that ended by itself in the meantime keeps its result
+            meta = store.meta(run_id)
+            if meta.status in ("queued", "running"):
+                meta = store.update_meta(run_id, status="stopped", stage="stopped")
+        return live(meta)
 
     @app.patch("/api/runs/{run_id}")
     def rename(run_id: str, body: dict[str, str]) -> dict[str, Any]:
@@ -710,9 +715,17 @@ def create_app(
             raise HTTPException(422, "verify must be none, offline or excel")
         if not body.policies and body.first is None:
             raise HTTPException(422, "Choose up to 50 model points")
-        stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
-        folder = run_dir / "audit" / stamp
-        folder.mkdir(parents=True, exist_ok=True)
+        product = body.product or (meta.products[0] if len(meta.products) == 1 else None)
+        if product is None:
+            raise HTTPException(422, "Choose the product: the run has several")
+        moment = stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
+        for number in itertools.count(2):
+            folder = run_dir / "audit" / stamp
+            try:
+                folder.mkdir(parents=True)
+                break
+            except FileExistsError:  # another workbook asked for in the same second
+                stamp = f"{moment}-{number}"
         config = run_dir / "run.json"
         run_output: str | None = str(run_dir / "output")
         note = "Reconciled with this run's seriatim results"
@@ -725,9 +738,7 @@ def create_app(
                 f"The projection of this {meta.run_type} run's inputs on the valuation basis; "
                 "its run-type aggregation is outside the workbook"
             )
-        product = body.product or (meta.products[0] if len(meta.products) == 1 else None)
-        if product is None:
-            raise HTTPException(422, "Choose the product: the run has several")
+        record_of_run = read_json(run_dir / "output" / "run_record.json", None) or {}
         name = f"{product}_audit_{stamp}.xlsx"
         args = {
             "config": str(config),
@@ -741,6 +752,10 @@ def create_app(
             "verify": body.verify,
             "output": str(folder / name),
             "run_output": run_output,
+            "inputs": {
+                item["path"]: item.get("sha256")
+                for item in (record_of_run.get("inputs") or {}).values()
+            },
         }
         record: dict[str, Any] = {
             "id": stamp,

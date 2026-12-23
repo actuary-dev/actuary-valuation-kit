@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Studio jobs: a run that ends while it is being stopped keeps its result, a stop during
+  start-up is kept, and a job whose folder is gone no longer holds up every later one. A
+  check that is stopped before it starts leaves no policy data behind. An audit workbook is
+  refused when an input file changed after the run.
+
 - Studio never gives the name of a removed workspace to another folder. Before, unsaved
   changes and the setup of an earlier run could open on another book of the same name.
   Linking the same folder again brings its runs and changes back.
