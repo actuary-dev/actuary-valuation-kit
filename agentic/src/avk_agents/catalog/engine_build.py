@@ -80,16 +80,16 @@ KERNELS_AMD64 = {
     "UNIVERSAL_LIFE": "46d7cfb8d83034fec5079af3d0e969eaf18c7ac41cd45fb4a69118c2668ce517",
 }
 BASELINE = EngineBaseline(
-    description="engine source at e7d5f2b2226e",
-    source_commit="e7d5f2b2226ef230b0273336dd39bf3246835090",
-    source_tree="db2d67129570d80801cf0bc2f526e244cebb6749",
+    description="engine source at 54e6b82698c1",
+    source_commit="54e6b82698c18f29d9c81dba3576bf4447a63271",
+    source_tree="a6a5fbed2a99971cdfade7c943b5107adea34e48",
     engine_version="0.1.0",
-    wheel_sha256="eb42f4c016ea8d6baa9285162acacea13cdbcf946354e4a615c86b58b391e615",
+    wheel_sha256="639169874a1659fa8d86b99c7a370453295b923d62a763971312987942b4a96f",
     wheel_recorded_on="windows, crlf sources",
     kernel_identities={"AMD64": KERNELS_AMD64},
     saved_manifest_sha256="2a0b8b0436831035dab29bbe92c5ea790b2d3e103d13f377ab4effa876eca8ce",
     saved_tables_sha256="3230a14f524234462195bb395ec0d1507a976ec2c9b6fcab03cf78684da45839",
-    parity_sha256="4a4cc42c7256f680e14462461bde861a64f2f0cb71f254d949ef028b549474c0",
+    parity_sha256="05fe35028ccd1525e4385ffac14595e8955b11c5a3dabb620759fdd984c957b7",
 )
 # END BASELINE
 
