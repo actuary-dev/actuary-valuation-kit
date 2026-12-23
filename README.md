@@ -79,6 +79,10 @@ No timing measurement is required for installation.
   product supports in this build, with conditions and known limits.
 - [Reference cases](docs/reference-cases.md): which selectable options an independent
   calculation proves, per product, and which are still open.
+- [Database snapshots](docs/inputs/database-snapshots.md): extract policy tables from a
+  database, read only, with a receipt (`avk snapshot`).
+- [Journey times](docs/journey-times.md): record how long each step of a valuation takes and
+  compare it with your present process (`avk journey`).
 - [Shock scope](docs/shock-scope.md): how much of the book each case shock reaches, on the
   direct and the ceded side.
 - [Movement between valuations](docs/movement.md): walk from one valuation to the next through

@@ -88,14 +88,14 @@ no password gets into a file, a message or a receipt. In PowerShell, write
 
 ```sh
 export CONTRACTS_DATABASE=sqlite:///book/contracts.db
-python -m avk.snapshots take request.json --out snapshot
+avk snapshot take request.json --out snapshot
 ```
 
 Send the folder, and send the **receipt digest** it prints another way. At the destination:
 
 ```sh
-python -m avk.snapshots verify snapshot
-python -m avk.snapshots acknowledge snapshot --by "B. Lee"
+avk snapshot verify snapshot
+avk snapshot acknowledge snapshot --by "B. Lee"
 ```
 
 To value the snapshot, name the file in the run file:

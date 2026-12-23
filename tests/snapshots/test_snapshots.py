@@ -16,9 +16,9 @@ from typing import Any
 import polars as pl
 import pytest
 
+from avk.cli import main as avk
 from avk.runtime.errors import InputError
 from avk.snapshots import acknowledge, take_snapshot, verify_snapshot
-from avk.snapshots.__main__ import main
 
 pytest.importorskip("sqlalchemy", reason="snapshots need the sql extra")
 
@@ -446,11 +446,7 @@ def test_the_guide_works_as_written(tmp_path, monkeypatch, capsys):
                 words = shlex.split(command)
                 if words[0] == "export":
                     monkeypatch.setenv(*words[1].split("=", 1))
-                elif words[0] == "avk":
-                    from avk.cli import main as avk
-
-                    assert avk(words[1:]) == 0, capsys.readouterr()
                 else:
-                    assert words[:3] == ["python", "-m", "avk.snapshots"]
-                    assert main(words[3:]) == 0, capsys.readouterr()
+                    assert words[0] == "avk"
+                    assert avk(words[1:]) == 0, capsys.readouterr()
     assert Path("snapshot/acknowledgement.json").exists()

@@ -9,14 +9,14 @@ holds the command, a path, a user name or policy data.
 ## Record a valuation
 
 ```sh
-python -m avk.journey start record.jsonl --name "Q4 valuation" --scope "Term book, one valuation"
+avk journey start record.jsonl --name "Q4 valuation" --scope "Term book, one valuation"
 ```
 
 Put `time` in front of a command. Its output and its exit code stay the same:
 
 ```sh
-python -m avk.journey time record.jsonl import -- avk demo generate book --product TERM --count 5
-python -m avk.journey time record.jsonl check -- avk check book/valuation.json
+avk journey time record.jsonl import -- avk demo generate book --product TERM --count 5
+avk journey time record.jsonl check -- avk check book/valuation.json
 ```
 
 The steps are `import`, `check`, `run`, `review` and `pack`. The second attempt of a step, and every one
@@ -25,9 +25,9 @@ after it, counts as rework.
 Add the time a person spent. It stays marked as entered:
 
 ```sh
-python -m avk.journey note record.jsonl import --minutes 20 --kind hands-on
-python -m avk.journey note record.jsonl review --minutes 25 --kind hands-on
-python -m avk.journey note record.jsonl review --minutes 60 --kind waiting
+avk journey note record.jsonl import --minutes 20 --kind hands-on
+avk journey note record.jsonl review --minutes 25 --kind hands-on
+avk journey note record.jsonl review --minutes 60 --kind waiting
 ```
 
 ## Describe your present process
@@ -55,7 +55,7 @@ missing is shown as missing, never as zero.
 ## Compare
 
 ```sh
-python -m avk.journey compare record.jsonl present.json --packs-accepted 1 --out report.md
+avk journey compare record.jsonl present.json --packs-accepted 1 --out report.md
 ```
 
 Some lines of the report:

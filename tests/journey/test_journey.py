@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from avk.cli import main as avk
 from avk.journey import compare_journey, load_journey, note_step, start_journey, time_step
 from avk.journey import record as module
 from avk.journey.__main__ import main
@@ -303,8 +304,8 @@ def test_the_guide_works_as_written(tmp_path, monkeypatch, capfd):
         elif kind == "sh":
             for command in body.replace("\\\n", " ").splitlines():
                 words = shlex.split(command)
-                assert words[:3] == ["python", "-m", "avk.journey"], command
-                assert main(words[3:]) == 0, capfd.readouterr()
+                assert words[:2] == ["avk", "journey"], command
+                assert avk(words[1:]) == 0, capfd.readouterr()
     (shown,) = [body for kind, _, body in blocks if kind == "text"]
     report = Path("report.md").read_text(encoding="utf-8")
     for line in shown.splitlines():

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- `avk snapshot` takes a read-only snapshot of database tables with a receipt that the
+  destination acknowledges once. `avk journey` records how long each step of a
+  valuation takes, on request, and compares it with figures you enter.
+
+- Review packs of an IFRS 17 run have a section that ties the measurement and the
+  roll-forward, with the file and column of every figure. `avk pack verify` works it
+  out again. Packs name the opening and prior-assumption tables of a roll-forward by
+  their case; they used to call them all Base.
+
 - Runs that read Parquet policies no longer leave policy data in the temporary folder
   when a script still holds the check report at exit, or when the process is stopped.
   Folders named `avk-policies-*` from earlier versions can be deleted.
