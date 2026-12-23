@@ -8,7 +8,8 @@ copied and their digests checked on the copy, so a damaged result is never used.
 
 import hashlib
 import json
-from collections.abc import Iterable, Mapping
+import os
+from collections.abc import Iterable, Iterator, Mapping
 from pathlib import Path
 
 from avk.model.fingerprint import changed_parts
@@ -64,17 +65,34 @@ def source_of(contribution: Contribution) -> ReusedShard:
     )
 
 
+class _Unreadable(Exception):
+    """An earlier file cannot be read; the shard is projected instead."""
+
+
+def _chunks(path: Path) -> Iterator[bytes]:
+    try:
+        with path.open("rb") as source:
+            while chunk := source.read(_CHUNK):
+                yield chunk
+    except FileNotFoundError:
+        raise _Unreadable("is missing") from None
+    except OSError as error:
+        raise _Unreadable("cannot be read") from error
+
+
 def copy_verified(folder: Path, files: Iterable[FileDigest], staging: Path) -> str | None:
     """Copy a result's files into `staging`. Returns why the copy cannot be used, if so."""
     for item in files:
         digest = hashlib.sha256()
-        try:
-            with (folder / item.file).open("rb") as source, (staging / item.file).open("wb") as out:
-                while chunk := source.read(_CHUNK):
+        with (staging / item.file).open("wb") as out:  # an error here is not the source's
+            try:
+                for chunk in _chunks(folder / item.file):
                     digest.update(chunk)
                     out.write(chunk)
-        except FileNotFoundError:
-            return f"its {item.file} is missing"
+            except _Unreadable as problem:
+                return f"its {item.file} {problem}"
+            out.flush()
+            os.fsync(out.fileno())  # as for a projected result
         if digest.hexdigest() != item.sha256:
             return f"its {item.file} has changed since publication"
     return None

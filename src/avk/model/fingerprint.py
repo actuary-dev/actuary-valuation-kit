@@ -24,7 +24,7 @@ class InputDigests:
     """Digests of one range of policies and paths.
 
     Call `add_policies` with consecutive chunks of `DIGEST_POLICIES` policies (the last may
-    be shorter), then `add_paths` with consecutive paths."""
+    be shorter), then `add_paths` with consecutive paths, then `result` once."""
 
     def __init__(self, kernel: Kernel, request: OutputRequest) -> None:
         self.layout = kernel.layout
@@ -34,6 +34,7 @@ class InputDigests:
         self.parts: dict[str, hashlib._Hash] = {}
         self._text("outputs", *request.aggregate, *(f"{k}@{step}" for k, step in request.slices))
         self.shared = False
+        self.policies = self.paths = 0  # counted: a kernel may read nothing of either
 
     def _part(self, name: str) -> "hashlib._Hash":
         return self.parts.setdefault(name, hashlib.sha256())
@@ -47,6 +48,7 @@ class InputDigests:
 
     def add_policies(self, inputs: KernelInputs) -> None:
         layout = self.layout
+        self.policies += inputs.policies
         for name in layout.fields:
             self._array("policies", name, inputs.fields[name])
         for name, axis in layout.keymaps:
@@ -78,11 +80,14 @@ class InputDigests:
             self._array(part, name, inputs.curves[name])
 
     def add_paths(self, variables: Mapping[str, npt.NDArray[np.float64]], paths: range) -> None:
+        self.paths += len(paths)
         for path in paths:
             for name in self.layout.scen_vars:
                 self._array("scenarios", name, variables[name][path])
 
     def result(self) -> dict[str, str]:
+        self._text("policies", self.policies)
+        self._text("scenarios", self.paths)
         return {name: part.hexdigest() for name, part in sorted(self.parts.items())}
 
 

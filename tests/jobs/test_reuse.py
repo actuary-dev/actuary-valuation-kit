@@ -5,6 +5,7 @@ import json
 import shutil
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import polars as pl
@@ -273,13 +274,22 @@ def test_streaming_and_memory_settings_do_not_change_a_digest(tmp_path):
     same_results(whole.store, streamed.clean(), second)
 
 
-@pytest.mark.parametrize("damage", ["changed", "missing"])
-def test_a_damaged_result_is_never_used(term, damage):
+@pytest.mark.parametrize(
+    "damage, reason",
+    [
+        ("changed", "has changed since publication"),
+        ("missing", "is missing"),
+        ("unreadable", "cannot be read"),
+    ],
+)
+def test_a_damaged_result_is_never_used(term, damage, reason):
     first = term.job(blocks=3)
     file = Job(store_folder(term.store), first).folder / "shards" / "s0001" / "result"
     partials = file / shards.PARTIALS
-    if damage == "missing":
+    if damage != "changed":
         partials.unlink()
+        if damage == "unreadable":
+            partials.mkdir()  # opening it fails, as for a file that is locked or refused
     else:
         content = bytearray(partials.read_bytes())
         content[-1] ^= 1
@@ -287,7 +297,6 @@ def test_a_damaged_result_is_never_used(term, damage):
     second = term.job(first, blocks=3)
     same_results(term.store, term.clean(), second)
     reused, recomputed = term.outcome(second)
-    reason = "is missing" if damage == "missing" else "has changed since publication"
     assert not reused
     assert recomputed["s0001"] == [
         f"shard s0001 of job {first} cannot be used: its partials.npy {reason}"
@@ -404,6 +413,27 @@ def test_every_array_the_kernel_reads_changes_a_digest(term, monkeypatch):
     assert not missed
     fewer = replace(request, aggregate=request.aggregate[1:])
     assert fingerprint.changed_parts(digests(inputs, fewer), base) == ["outputs"]
+
+
+def test_the_number_of_paths_and_policies_counts_even_when_nothing_of_them_is_read():
+    """A company product may read no scenario variable; its files still have one row a path."""
+    layout = SimpleNamespace(
+        fields=(), keymaps=(), tables=(), starts=(), bases=(), run_params=(), curves=(),
+        monthly_params=(), scen_vars=(),
+    )  # fmt: skip
+    kernel = SimpleNamespace(layout=layout, manifest={})
+    request = SimpleNamespace(aggregate=("deaths",), slices=())
+
+    def parts(policies: int, *paths: int) -> dict[str, str]:
+        digests = fingerprint.InputDigests(kernel, request)
+        digests.add_policies(SimpleNamespace(months=12, policies=policies))
+        for stop, start in zip(paths, (0, *paths), strict=False):
+            digests.add_paths({}, range(start, stop))
+        return digests.result()
+
+    assert parts(5, 4) == parts(5, 2, 4)  # however they are fed
+    assert fingerprint.changed_parts(parts(5, 4), parts(5, 3)) == ["scenarios"]
+    assert fingerprint.changed_parts(parts(5, 4), parts(6, 4)) == ["policies"]
 
 
 def test_a_contribution_of_an_older_engine_is_still_read(term):
