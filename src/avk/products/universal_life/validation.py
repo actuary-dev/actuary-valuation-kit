@@ -1,14 +1,16 @@
 """UNIVERSAL_LIFE policy validation: every rule that needs only the policy rows and the
 valuation date. Rules that need the loaded tables (known frequencies, channels and premium
-patterns; ages in the rate tables; the grace period; the projection horizon) run in
+patterns; ages in the rate tables; the grace period) run in
 preparation."""
 
+from collections.abc import Mapping
 from datetime import date
 
 import polars as pl
 
 from avk.inputs.policies import numeric
 from avk.inputs.validation import Issue, MaturityRule, PolicyValidator, Stage
+from avk.model.data import Table
 from avk.products.authoring import (
     DUPLICATE_ID,
     ROW_COUNT,
@@ -18,6 +20,7 @@ from avk.products.authoring import (
     months_in_force,
     product_labels,
 )
+from avk.products.horizon import maturity
 from avk.products.term.validation import GENDERS
 from avk.products.universal_life.bindings import CODE, OPTION_CODES
 
@@ -60,6 +63,10 @@ MAXIMUM_FLOOR = 0.25
 
 
 class UniversalLifePolicyValidator(PolicyValidator):
+    def final_steps(self, points: pl.DataFrame, tables: Mapping[str, Table]) -> pl.Series:
+        # in_term includes the account payment at maturity.
+        return maturity(points)
+
     maturity_rule = MaturityRule("Policy Start Date", "Policy Term (Years)")
 
     def __init__(self, code: str = CODE) -> None:

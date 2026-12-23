@@ -1,9 +1,12 @@
 """Raw policy domains for credit life."""
 
+from collections.abc import Mapping
+
 import polars as pl
 
 from avk.inputs.policies import dates, numeric
 from avk.inputs.validation import Issue, MaturityRule, PolicyValidator, row_finding
+from avk.model.data import Table
 from avk.products.authoring import (
     ROW_COUNT,
     PolicyChecks,
@@ -12,6 +15,7 @@ from avk.products.authoring import (
     ignored_policy_status,
     product_labels,
 )
+from avk.products.horizon import maturity
 from avk.products.term.validation import GENDER_CODES, SMOKING_CODES
 
 NUMERIC = (
@@ -38,6 +42,10 @@ CODE = "CREDIT_LIFE"
 
 
 class CreditLifePolicyValidator(PolicyValidator):
+    def final_steps(self, points: pl.DataFrame, tables: Mapping[str, Table]) -> pl.Series:
+        # term_months takes whole months of the loan term.
+        return maturity(points)
+
     identifier = "Policy ID"
     day_first_dates = (START,)
     maturity_rule = MaturityRule(START, TERM)
