@@ -289,7 +289,11 @@ def test_supported_shocks_match_the_case_contract(books: dict[str, Path], produc
         )
         is True
     }
-    assert accepted == set(MATRIX[product].supported_shocks)
+    caps = MATRIX[product]
+    # Without native Cases the engine refuses every case; its stress runs still take the shocks.
+    assert accepted == (set(caps.supported_shocks) if caps.native_cases else set())
+    (entry,) = avk.api.capability_manifest([product])["products"]
+    assert set(entry["supported_shocks"]) == set(caps.supported_shocks)
 
 
 def test_unit_linked_cannot_use_cases(
@@ -312,14 +316,15 @@ def test_unit_linked_cannot_use_cases(
         Cases=[{"Name": "probe", "Shocks": {"interest": ALL_SHOCKS["interest"]}}],
     )
     assert _accepted(sensitivities) == "UNIT_LINKED supports the Valuation run type only"
-    # ... but `check` still passes Valuation with Cases, which `run` cannot complete. If this
-    # starts failing, the engine has closed G2 (enabler E1): update the matrix and the plan.
+    # Valuation with Cases is refused up front too, with the way round it. If this starts
+    # failing, the engine has closed G2 (enabler E1): update the matrix and the plan.
     cases = _variant(
         books["UNIT_LINKED"],
         "ul-cases",
         Cases=[{"Name": "probe", "Shocks": {"interest": ALL_SHOCKS["interest"]}}],
     )
-    assert _accepted(cases) is True
+    refusal = _accepted(cases)
+    assert isinstance(refusal, str) and "UNIT_LINKED does not support Cases" in refusal
 
 
 # Opt-in: projections ---------------------------------------------------------------------------
