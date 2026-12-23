@@ -5,6 +5,7 @@ import os
 import signal
 import subprocess
 import threading
+import time
 from collections import defaultdict
 from collections.abc import Collection, Iterable, Iterator, Mapping
 from contextlib import ExitStack, contextmanager, suppress
@@ -331,6 +332,8 @@ def enqueue(
         request = _request(
             lane, memory_mib, disk_mib, start_by, max_attempts, group, priority, plan
         )
+        if job_id is not None:
+            _refuse_used(Job(folder, job_id))
         run_file = Path(config).resolve()
         if not run_file.is_file():
             raise JobError(f"Run file {run_file.name} does not exist")
@@ -378,6 +381,7 @@ def enqueue_job(
             if existing.model_dump(include=set(_Request.model_fields)) != request.model_dump():
                 raise JobError("The job already has a different queue request.")
             return existing
+        _refuse_used(job)
         if (job.folder / "shards" / "plan.json").exists():
             raise JobError("A split job has its own workers.")
         if job.status().terminal:
@@ -391,6 +395,16 @@ class Admission:
     job_id: str
     state: Literal["start", "wait", "expired", "held"]
     reason: str
+
+
+def _refuse_used(job: Job) -> None:
+    """Refuse an ID under which the queue still has records of an earlier job: its expiry,
+    attempts or limits would apply to the new one."""
+    folder = _folder(job.store)
+    records = [folder / "expired" / f"{job.id}.json"]
+    records += [folder / name / job.id for name in ("reservations", "requeues")]
+    if _entry_path(job).exists() or any(path.exists() for path in records):
+        raise JobError(f"The queue has records of an earlier job {job.id}. Choose another ID.")
 
 
 def _order(entry: QueueEntry) -> tuple[datetime, str]:
@@ -481,7 +495,8 @@ def admit(
         else:
             share = capacity.share(plan, entry, busy[lane], limit) if plan is not None else None
             group_reason = share.group_reason if share is not None else None
-            if entry.group is not None and entry.group in blocked_groups:
+            behind = entry.group is not None and entry.group in blocked_groups
+            if behind:
                 reason: str | None = "An earlier job in this group is waiting."
             elif lane in blocked and not (share is not None and share.inside):
                 reason = "An earlier job in this lane is waiting."
@@ -500,8 +515,9 @@ def admit(
             if reason:
                 if plan is not None and entry.group is not None:
                     blocked_groups.add(entry.group)
-                # A group at its own limit leaves the lane open to the other groups.
-                if group_reason is None:
+                # A group at its own limit leaves the lane open to the other groups. A job
+                # behind one of its group adds nothing: that one closed the lane, or did not.
+                if group_reason is None and not behind:
                     blocked.add(lane)
                 decision = Admission(entry.job_id, "wait", reason)
             else:
@@ -619,11 +635,23 @@ def _inspect(entry: QueueEntry, job: Job, at: datetime) -> _QueuedJob:
     )
 
 
-def _jobs(folder: Path, at: datetime) -> list[_QueuedJob]:
+def _entry_bytes(path: Path) -> bytes:
+    """An entry's content. Another program may hold the file for a moment."""
+    for pause in (0.02, 0.1):
+        try:
+            return path.read_bytes()
+        except PermissionError:
+            time.sleep(pause)
+    return path.read_bytes()
+
+
+def _scan(folder: Path, at: datetime) -> tuple[list[_QueuedJob], bool]:
+    """The queued jobs, and whether a job may be running that could not be read."""
     queued = []
+    hidden = False
     for path in (folder / "entries").glob("*.json"):
         try:
-            entry = QueueEntry.model_validate_json(path.read_bytes())
+            entry = QueueEntry.model_validate_json(_entry_bytes(path))
             if path.stem != entry.job_id:
                 continue
             job = Job(folder.parent, entry.job_id)
@@ -631,8 +659,25 @@ def _jobs(folder: Path, at: datetime) -> list[_QueuedJob]:
                 queued.append(_inspect(entry, job, at))
         except (JobError, OSError, UnicodeError, ValidationError):
             # Leave damaged records in place for inspection.
-            continue
-    return sorted(queued, key=lambda item: _order(item.entry))
+            hidden = hidden or _may_run(folder, path.stem, at)
+    return sorted(queued, key=lambda item: _order(item.entry)), hidden
+
+
+def _may_run(folder: Path, job_id: str, at: datetime) -> bool:
+    """Whether a worker still holds a job whose records cannot all be read."""
+    try:
+        job = Job(folder.parent, job_id)
+        stale_after = job.file().stale_after
+        reservations = list(_records(_reservation_path(job, 1).parent, _Reservation))
+        return any(_live(job, reservation, stale_after, at) for reservation in reservations)
+    except OSError:
+        return True
+    except (JobError, UnicodeError, ValidationError):
+        return False
+
+
+def _jobs(folder: Path, at: datetime) -> list[_QueuedJob]:
+    return _scan(folder, at)[0]
 
 
 def _past_deadline(entry: QueueEntry, at: datetime) -> bool:
@@ -650,13 +695,12 @@ def _decide(
     at: datetime,
     lane: Lane | None,
     plan: CapacityPlan | None = None,
-    group: str | None = None,
 ) -> dict[str, Admission]:
     waiting = []
     decisions = {}
     for item in items:
         entry = item.entry
-        if item.active or item.status.terminal or not _chosen(entry, lane, group):
+        if item.active or item.status.terminal or not _chosen(entry, lane, None):
             continue
         if item.expired_at is not None:
             decisions[entry.job_id] = Admission(entry.job_id, "expired", _EXPIRED)
@@ -1007,14 +1051,21 @@ def _next(
         if stop.is_set():
             return None
         at = now()
-        items = _jobs(folder, at)
+        items, hidden = _scan(folder, at)
         limits = queue_limits(folder.parent)
         plan = _plan(folder, limits)
         if group is not None:
-            _check_group(plan, group, lane)
-        decisions = _decide(items, limits, folder, at, lane, plan, group)
-        # The decisions are in the order in which the jobs may start.
-        first = next((d.job_id for d in decisions.values() if d.state == "start"), None)
+            lane = _group_lane(plan, group, lane)
+        # Jobs of the other groups in the lane keep their place in the order.
+        decisions = _decide(items, limits, folder, at, lane, plan)
+        own = {item.entry.job_id for item in items if _chosen(item.entry, lane, group)}
+        # The decisions are in the order in which the jobs may start. What an unreadable job
+        # uses is unknown, so nothing starts beside it.
+        first = next(
+            (d.job_id for d in decisions.values() if d.state == "start" and d.job_id in own), None
+        )
+        if hidden:
+            first = None
         ready = None
         for item in items:
             if item.active or item.status.terminal or not _chosen(item.entry, lane, group):
@@ -1034,12 +1085,13 @@ def _next(
         return ready.job, reservation
 
 
-def _check_group(plan: CapacityPlan | None, group: str, lane: Lane | None) -> None:
+def _group_lane(plan: CapacityPlan | None, group: str, lane: Lane | None) -> Lane:
     own = plan.groups.get(group) if plan is not None else None
     if own is None:
         raise JobError(f"The capacity plan has no group {group}.")
     if lane is not None and lane != own.lane:
         raise JobError(f"Group {group} runs in the {own.lane} lane.")
+    return own.lane
 
 
 def work_queue(

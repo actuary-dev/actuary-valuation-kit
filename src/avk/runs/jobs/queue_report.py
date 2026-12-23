@@ -109,14 +109,20 @@ def _retries(item: _QueuedJob) -> list[JobRetry]:
     attempts = {attempt.attempt_id: attempt for attempt in item.status.attempts}
     claims = [claim for a in item.job.attempts() if (claim := a.claim()) is not None]
     by_reservation = {c.queue_reservation: c for c in claims if c.queue_reservation is not None}
-    starts = [(c.claimed_at, attempts.get(c.attempt_id)) for c in claims]
+    # In the order of the numbers, which a clock set back does not change. Attempts from
+    # before the job joined the queue have no reservation and come first.
+    numbered = [
+        (c.queue_reservation or 0, c.attempt_id, c.claimed_at, attempts.get(c.attempt_id))
+        for c in claims
+    ]
     folder = _reservation_path(item.job, 1).parent
-    starts += [
-        (r.reserved_at, None)
+    numbered += [
+        (r.number, "", r.reserved_at, None)
         for r in _records(folder, _Reservation)
         if r.number not in by_reservation
     ]
-    starts.sort(key=lambda start: start[0])
+    numbered.sort(key=lambda start: start[:2])
+    starts = [(at, attempt) for _, _, at, attempt in numbered]
     return [
         JobRetry(
             item.entry.job_id,
@@ -128,6 +134,22 @@ def _retries(item: _QueuedJob) -> list[JobRetry]:
             zip(starts, starts[1:], strict=False), start=2
         )
     ]
+
+
+def _state(item: _QueuedJob, until: datetime) -> str:
+    """The job's state at the end of the period."""
+    status = item.status
+    if status.finished_at is not None and status.finished_at < until:
+        expired = item.expired_at is not None and status.state == "cancelled"
+        return "expired" if expired else status.state
+    begun = [a for a in status.attempts if a.claimed_at is not None and a.claimed_at < until]
+    if not begun:
+        return "queued"
+    last = begun[-1]
+    if last.finished_at is not None:
+        return "running" if last.finished_at >= until else "interrupted"
+    # Without a recorded end, the attempt is known only as it stands now.
+    return "running" if last.state == "running" else "interrupted"
 
 
 def _slot_use(
@@ -179,13 +201,14 @@ def _group(
             missed += _past_deadline(item.entry, until)
         else:
             missed += item.expired_at is not None
-        expired = item.expired_at is not None and item.status.state == "cancelled"
-        states["expired" if expired else item.status.state] += 1
+        states[_state(item, until)] += 1
     finished = [
         (attempt.finished_at - attempt.claimed_at).total_seconds()
         for item in own
         for attempt in item.status.attempts
-        if attempt.claimed_at is not None and attempt.finished_at is not None
+        if attempt.claimed_at is not None
+        and attempt.finished_at is not None
+        and attempt.finished_at < until
     ]
     target = group.target_wait_minutes if group is not None else None
     ids = {item.entry.job_id for item in own}
@@ -245,7 +268,10 @@ def queue_report(
             tuple(report for report in reports if report is not None),
             tuple(sorted(retries, key=lambda retry: (retry.at, retry.job_id))),
             sum(
-                attempt.finished_at is None and attempt.state != "running"
+                attempt.finished_at is None
+                and attempt.state != "running"
+                and attempt.claimed_at is not None
+                and attempt.claimed_at < end
                 for item in chosen
                 for attempt in item.status.attempts
             ),
