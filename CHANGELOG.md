@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- On Windows, a job that runs in the background no longer opens terminal windows, which also
+  stayed open after it ended.
+
 - The check stops a run that would add or subtract amounts in two known currencies: stress
   capital and the IFRS 17 risk adjustment over several products, a stress that values
   policies of its own, and an IFRS 17 roll-forward. Before, the amounts were combined as if
