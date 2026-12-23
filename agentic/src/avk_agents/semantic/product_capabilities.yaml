@@ -12,9 +12,8 @@
 #   general-measurement products TERM, CREDIT_LIFE and the three riders only.
 # native_cases: whether Valuation runs may carry Cases and Sensitivities runs are accepted.
 #   UNIT_LINKED cannot (gap G2): the engine rejects Sensitivities ("UNIT_LINKED supports the
-#   Valuation run type only"), and `avk check` passes a Valuation run with Cases that `avk run`
-#   then fails after writing the Base outputs, because UNIT_LINKED inherits case-impact
-#   metrics its output lacks. Shocks and AoC steps for UNIT_LINKED are separate Valuation runs
+#   Valuation run type only"), and `avk check` refuses a Valuation run with Cases, because
+#   UNIT_LINKED inherits case-impact metrics its output lacks. Shocks and AoC steps for UNIT_LINKED are separate Valuation runs
 #   with replaced inputs.
 # supported_shocks: risks a case may shock; the engine refuses the others ("equity shock is not
 #   supported by TERM", "shock morbidity is not used by this run"). For UNIT_LINKED they are

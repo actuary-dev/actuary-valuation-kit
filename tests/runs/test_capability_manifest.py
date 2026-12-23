@@ -74,7 +74,7 @@ def test_mode(books, matrix, code, mode):
     if code == "UNIT_LINKED" and mode == "Cases":
         assert not answer.supported
         with pytest.raises(
-            api.ConfigError, match="impact measure cashflows_gross_reserve_pp_reserving is absent"
+            api.ConfigError, match="UNIT_LINKED does not support Cases: .*run a separate Valuation"
         ):
             api.check(cfg)
     elif path.exists() or mode == "Cases" or (mode == "TechnicalProvisions" and code in GENERAL):
