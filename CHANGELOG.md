@@ -7,10 +7,11 @@
   paid a surrender value and held a reserve before its premium was paid. This changes the
   saved results of the three riders and credit life; policies already in force do not change.
 
-- Riders hold an unearned premium only for the instalment that was last paid, and none after
-  the last instalment. Before, the reserve floor went on every year after the payment term,
-  and for instalments more often than yearly it used the annual premium in some months and
-  nothing in the others. This changes the saved rider results.
+- Riders hold an unearned premium only for the months that the last instalment still pays for,
+  and none after the last paid period. Before, the reserve floor went on every year after the
+  payment term, and for instalments more often than yearly it used the annual premium in some
+  months and nothing in the others. Critical illness and disability hold none for somebody who
+  has claimed, because they pay no more rider premium. This changes the saved rider results.
 
 - On Windows, a job that runs in the background no longer opens terminal windows, which also
   stayed open after it ended.

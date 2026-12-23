@@ -96,6 +96,11 @@ class ClaimantReserves(RiderReserves):
         """Active, maturing and claimant lives, floored for prospective reserves."""
         return max(self.lives_end(t) + self.maturities(t) + self.claim_stock(t), 1e-6)
 
+    @override
+    def upr_floor(self, t):
+        """Only active lives pay the rider premium, so claimants bring no unearned premium."""
+        return self.upr(t) * self.lives_end(t) / self.reserve_lives(t)
+
 
 class ClaimantProfit(ProfitSignature):
     """Scale the reserving net reserve to active and claimant BE lives."""

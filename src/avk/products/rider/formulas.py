@@ -279,33 +279,41 @@ class RiderReserves(PolicyReserves, UnearnedPremiumReserve):
 
     REQUIRES = (*PolicyReserves.REQUIRES, "upr")
 
+    def upr_floor(self, t):
+        """The unearned premium held for each life that has a reserve."""
+        return self.upr(t)
+
     @override
     def gross_reserve_amount(self, t):
         """Gross held amount including the UPR floor for eligible lives."""
-        return max(self.discounted_net_cf(t), 0.0, self.upr(t) * self.eligible_reserve_lives(t))
+        return max(
+            self.discounted_net_cf(t), 0.0, self.upr_floor(t) * self.eligible_reserve_lives(t)
+        )
 
     @override
     def net_reserve_amount(self, t):
         """Net held amount including the UPR floor for eligible lives."""
         return max(
-            self.discounted_cf_with_reins(t), 0.0, self.upr(t) * self.eligible_reserve_lives(t)
+            self.discounted_cf_with_reins(t),
+            0.0,
+            self.upr_floor(t) * self.eligible_reserve_lives(t),
         )
 
     @override
     def gross_reserve_pp(self, t):
         """The gross prospective reserve, floored at UPR."""
-        return max(self.discounted_net_cf(t) / self.reserve_lives(t), 0.0, self.upr(t))
+        return max(self.discounted_net_cf(t) / self.reserve_lives(t), 0.0, self.upr_floor(t))
 
     @override
     def ceding_reserve_pp(self, t):
         """The reserve the cession nets off, floored at UPR; at month 0 the reserve held at
         the valuation date."""
-        return max(nxt(self.pv_net_cashflows, 0.0) / self.reserve_lives(t), 0.0, self.upr(t))
+        return max(nxt(self.pv_net_cashflows, 0.0) / self.reserve_lives(t), 0.0, self.upr_floor(t))
 
     @override
     def net_reserve_pp(self, t):
         """The net prospective reserve, floored at UPR."""
-        return max(self.discounted_cf_with_reins(t) / self.reserve_lives(t), 0.0, self.upr(t))
+        return max(self.discounted_cf_with_reins(t) / self.reserve_lives(t), 0.0, self.upr_floor(t))
 
 
 class RiderSolvency(SolvencyCapital):

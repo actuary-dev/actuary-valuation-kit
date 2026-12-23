@@ -101,6 +101,7 @@ The three riders follow the same rules, with these additions:
   unearned premium. The present value of the future amounts is still held.
 - The unearned premium is the part of the last instalment that pays for cover still to come,
   with half of the current month. Nothing is held once the premium payment term is over.
+  Critical illness and disability hold none for a life that has claimed.
 - A rate above 1 has no monthly equivalent, and the undefined value spreads to every reserve
   of the policy, even from a month in which nobody is alive. The morbidity rate is therefore
   checked at the attained age of every projected month, including the valuation instant,

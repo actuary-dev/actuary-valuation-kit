@@ -171,6 +171,11 @@ def project(policy: Policy, basis: Basis, months: int) -> dict[str, Columns]:
     lives = [max(x, 1e-6) for x in reserving["covered"]]
     gross = _present_values(reserving["net_cashflows"], reserving["i"])
     upr = reserving["upr"]
+    if claimants:  # they pay no more rider premium: the unearned part is that of the active
+        upr = [
+            amount * active / covered
+            for amount, active, covered in zip(upr, reserving["lives_end"], lives, strict=True)
+        ]
     reserving["ceding"] = [max(gross[t] / lives[t], 0.0, upr[t]) for t in range(months)]
     reserving["discounted_cf_reserving"] = [0.0, *gross[1:]]
     reserving["gross_reserve_pp"] = [0.0, *reserving["ceding"][1:]]
