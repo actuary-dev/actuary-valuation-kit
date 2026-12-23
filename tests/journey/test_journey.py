@@ -1,6 +1,7 @@
 """The journey record: what it holds, what it never holds and what it does not conclude."""
 
 import json
+import os
 import re
 import shlex
 import subprocess
@@ -281,6 +282,24 @@ def test_a_report_never_replaces_a_file(record, baseline, tmp_path, capsys):
     assert out.read_text("utf-8") == capsys.readouterr().out
     assert main(words) == 1
     assert "already exists" in capsys.readouterr().err
+
+
+def test_a_console_that_cannot_show_a_character_still_shows_the_report(record, baseline):
+    words = [
+        "-m",
+        "avk.journey",
+        "compare",
+        str(record),
+        str(baseline(name="\u0928\u092e\u0942\u0928\u093e")),
+    ]
+    done = subprocess.run(
+        [sys.executable, *words],
+        capture_output=True,
+        check=False,
+        env=os.environ | {"PYTHONIOENCODING": "cp1252"},
+    )
+    assert (done.returncode, done.stderr) == (0, b"")
+    assert b"\\u0928" in done.stdout
 
 
 def test_no_other_command_knows_about_the_record():

@@ -68,7 +68,8 @@ def _compare(args: argparse.Namespace) -> int:
                 stream.write(text)
         except FileExistsError:
             raise InputError(f"{args.out.name} already exists. Choose a new name.") from None
-    print(text, end="")
+    encoding = sys.stdout.encoding or "utf-8"  # a console may not know every character
+    print(text.encode(encoding, "backslashreplace").decode(encoding), end="")
     return 0
 
 
