@@ -15,7 +15,7 @@ products:
     ifrs_bel: ifrs.bel_current
     ifrs_ra: ifrs.ra_current
     ifrs_csm: ifrs.csm_bridge
-    sii_tp: "technical_provisions.Amount[Item=technical_provisions]"
+    sii_tp: "technical_provisions.AMOUNT[Item=technical_provisions]"
     sii_scr: capital.total
   CREDIT_LIFE: *protection
   ACCIDENTAL_DEATH_RIDER: *protection

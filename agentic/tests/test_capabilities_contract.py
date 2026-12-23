@@ -386,7 +386,7 @@ def _check_provisions_measures(output: Path, config: Path, product: str, tmp_pat
     ref = ingest_run(service.store, output, build, purpose="Demo TP", catalog=service.catalog)
     product_rows = table.filter(pl.col("Product") == product)
     for item in sorted(items):
-        amounts = product_rows.filter(pl.col("Item") == item)["Amount"]
+        amounts = product_rows.filter(pl.col("Item") == item)["AMOUNT"]
         expected = float(amounts.sum())
         assert amounts.len() > 0
         result = service.get_measure(ref.run_id, f"sii.{item}")
