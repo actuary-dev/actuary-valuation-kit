@@ -496,5 +496,6 @@ def test_runoff_finding():
         TERM,
     )
     assert (finding.count, finding.total) == (1, 2)
-    assert finding.sample == (Occurrence(1, "0001", "10"),)
+    # The run adds the month the policy ends, once it knows the valuation date.
+    assert finding.sample == (Occurrence(1, "0001", None),)
     assert "1 of 2 policies (first at data row 1)" in finding.message
