@@ -554,12 +554,16 @@ def split_job(
     blocks_per_shard: int = 8,
     paths_per_shard: int | None = None,
     stale_after: float | None = None,
+    reuse: Sequence[str] = (),
 ) -> JobShards:
     """Validate a Valuation run file and create a job split into shards, projecting nothing.
 
     Each product's book is cut into ranges of `blocks_per_shard` logical blocks of 1,024
     policies, and its paths into ranges of `paths_per_shard` (default: every path at once).
-    Run `work_job` in one or more processes, then `combine_job`."""
+    Run `work_job` in one or more processes, then `combine_job`.
+
+    `reuse` names earlier split jobs of the store. A shard whose kernel would read exactly
+    what one of their shards read takes that verified result instead of projecting."""
     return _jobs.split(
         config,
         store=store,
@@ -567,6 +571,7 @@ def split_job(
         blocks_per_shard=blocks_per_shard,
         paths_per_shard=paths_per_shard,
         stale_after=stale_after,
+        reuse=reuse,
     )
 
 
@@ -622,22 +627,32 @@ schedule_status = _jobs.schedule_status
 advance_schedule = _jobs.advance_schedule
 restate_period = _jobs.restate_period
 retry_period = _jobs.retry_period
+schedule_drift = _jobs.schedule_drift
+Drift = _jobs.Drift
+DriftMovement = _jobs.DriftMovement
 
 
 Admission = _jobs.Admission
+CapacityPlan = _jobs.CapacityPlan
+GroupPlan = _jobs.GroupPlan
 LaneLimits = _jobs.LaneLimits
 QueueEntry = _jobs.QueueEntry
 QueueEntryStatus = _jobs.QueueEntryStatus
+QueueGroupStatus = _jobs.QueueGroupStatus
 QueueLaneStatus = _jobs.QueueLaneStatus
 QueueLanes = _jobs.QueueLanes
 QueueLimits = _jobs.QueueLimits
+QueueReport = _jobs.QueueReport
 QueueStatus = _jobs.QueueStatus
 admit = _jobs.admit
+capacity_plan = _jobs.capacity_plan
 enqueue = _jobs.enqueue
 enqueue_job = _jobs.enqueue_job
 queue_limits = _jobs.queue_limits
+queue_report = _jobs.queue_report
 queue_status = _jobs.queue_status
 requeue = _jobs.requeue
+set_capacity_plan = _jobs.set_capacity_plan
 set_queue_limits = _jobs.set_queue_limits
 work_queue = _jobs.work_queue
 

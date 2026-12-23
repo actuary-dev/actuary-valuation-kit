@@ -9,7 +9,7 @@ from typing import Literal
 import polars as pl
 
 from avk.demo.generate import generate
-from avk.onboarding.contracts import _registry, policy_contract
+from avk.onboarding.contracts import _registry
 from avk.onboarding.importing import _digest, _read_manifest
 from avk.onboarding.mapping import load_mapping
 from avk.runs.workbench import describe_product, describe_run, read_input
@@ -101,12 +101,11 @@ def channel_problem(run_file: str | Path, product: str, policies: pl.DataFrame) 
 
 def basis_checklist(run_file: str | Path, product: str) -> list[BasisItem]:
     """List the basis files, their demo provenance and the confirmations an actuary makes."""
-    contract = policy_contract(product)
     description = describe_run(run_file)
     factory = _registry().for_code(product)
     info = describe_product(factory)
     declared = {item.name: item for item in description.inputs}
-    policy = declared.get(contract.policy_table)
+    policy = declared.get(factory.policy_table)
     mapping_file = None
     if policy and policy.path:
         folder = Path(policy.path).parent
@@ -129,8 +128,8 @@ def basis_checklist(run_file: str | Path, product: str) -> list[BasisItem]:
             item.name: Path(item.path) for item in demo.inputs if item.exists and item.path
         }
         policy_names = {
-            contract.policy_table,
-            *contract.companions,
+            factory.policy_table,
+            *factory.companion_tables,
             *factory.optional_companion_tables,
         }
         for table in info.tables:

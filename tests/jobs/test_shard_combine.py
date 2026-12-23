@@ -110,12 +110,12 @@ def test_worker_and_combine_bytes(reference, whole_files, monkeypatch, tile, lim
     calls = []
     product = shards._Worker.product
 
-    def tiled(self, layout, projector):
+    def tiled(self, layout, projector, digester):
         def project(paths, *args):
             calls.append((paths.start, paths.stop))
             return projector(paths, *args)
 
-        return product(self, replace(layout, path_tile=tile), project)
+        return product(self, replace(layout, path_tile=tile), project, digester)
 
     monkeypatch.setattr(shards._Worker, "product", tiled)
     job = _finished(file, store)
@@ -169,7 +169,7 @@ def test_each_path_adds_individual_blocks(synthetic_book, tmp_path, monkeypatch,
     product = shards._Worker.product
     layouts = []
 
-    def synthetic(self, layout, projector):
+    def synthetic(self, layout, projector, digester):
         layouts.append(layout)
 
         def project(tile, first, stop, on_block):
@@ -180,7 +180,7 @@ def test_each_path_adds_individual_blocks(synthetic_book, tmp_path, monkeypatch,
             policies = min(layout.policies, stop * BLOCK) - first * BLOCK
             return np.zeros((tile.size, len(layout.slices), policies))
 
-        return product(self, layout, project)
+        return product(self, layout, project, digester)
 
     monkeypatch.setattr(shards._Worker, "product", synthetic)
     job = _finished(synthetic_book, tmp_path, blocks, paths)

@@ -947,9 +947,10 @@
   "dimension": "case setting",
   "value": "mass_lapse",
   "what": "This share of the survivors leaves in the first month.",
-  "evidence": "open",
-  "tests": [],
-  "note": "The run accepts it and it changes nothing. Should it be refused, as an unsupported shock is?"
+  "evidence": "refused",
+  "tests": [
+   "tests/runs/test_mass_lapse_support.py::test_mass_lapse_is_refused_where_nothing_reads_it"
+  ]
  },
  {
   "product": "DEFERRED_ANNUITY",
@@ -1675,18 +1676,20 @@
   "dimension": "case setting",
   "value": "mass_lapse",
   "what": "This share of the survivors leaves in the first month.",
-  "evidence": "open",
-  "tests": [],
-  "note": "The run accepts it and it changes nothing. Should it be refused, as an unsupported shock is?"
+  "evidence": "refused",
+  "tests": [
+   "tests/runs/test_mass_lapse_support.py::test_mass_lapse_is_refused_where_nothing_reads_it"
+  ]
  },
  {
   "product": "IMMEDIATE_ANNUITY",
   "dimension": "case setting",
   "value": "maximum_decrease",
   "what": "The largest fall of a surrender rate.",
-  "evidence": "open",
-  "tests": [],
-  "note": "This product has no surrenders and refuses a surrender shock. Nothing to prove unless surrenders are added. Will they be?"
+  "evidence": "refused",
+  "tests": [
+   "tests/immediate_annuity/test_validation.py::test_unsupported_shock_is_rejected"
+  ]
  },
  {
   "product": "IMMEDIATE_ANNUITY",
@@ -4284,6 +4287,3622 @@
   "evidence": "independent calculator",
   "tests": [
    "tests/credit_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "Gender",
+  "value": "F",
+  "what": "Female.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "Gender",
+  "value": "Female",
+  "what": "Female, written in full.",
+  "evidence": "same as a proven value",
+  "tests": [
+   "tests/reference_cases/test_labels.py::test_other_spellings_and_labels_change_nothing"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "Gender",
+  "value": "M",
+  "what": "Male.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "Gender",
+  "value": "Male",
+  "what": "Male, written in full.",
+  "evidence": "same as a proven value",
+  "tests": [
+   "tests/reference_cases/test_labels.py::test_other_spellings_and_labels_change_nothing"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "Policy Status",
+  "value": "1",
+  "what": "A label. It does not enter the projection.",
+  "evidence": "same as a proven value",
+  "tests": [
+   "tests/reference_cases/test_labels.py::test_other_spellings_and_labels_change_nothing"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "Premium Frequency",
+  "value": "1",
+  "what": "One premium a year.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "Premium Frequency",
+  "value": "12",
+  "what": "Premiums 12 times a year.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "Premium Frequency",
+  "value": "2",
+  "what": "Premiums 2 times a year.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "Premium Frequency",
+  "value": "3",
+  "what": "Premiums 3 times a year.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "Premium Frequency",
+  "value": "4",
+  "what": "Premiums 4 times a year.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "Premium Frequency",
+  "value": "6",
+  "what": "Premiums 6 times a year.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "Product Code",
+  "value": "ACCIDENTAL_DEATH_RIDER",
+  "what": "A label. It does not enter the projection.",
+  "evidence": "same as a proven value",
+  "tests": [
+   "tests/reference_cases/test_labels.py::test_other_spellings_and_labels_change_nothing"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "Product Code",
+  "value": "Accidental Death",
+  "what": "A label. It does not enter the projection.",
+  "evidence": "same as a proven value",
+  "tests": [
+   "tests/reference_cases/test_labels.py::test_other_spellings_and_labels_change_nothing"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "Rider Option",
+  "value": "1",
+  "what": "Accidental death.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "Smoking Status",
+  "value": "NS",
+  "what": "Non-smoker. No rider rate depends on it.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "Smoking Status",
+  "value": "Non-Smoker",
+  "what": "Non-smoker, written in full. No rider rate depends on it.",
+  "evidence": "same as a proven value",
+  "tests": [
+   "tests/reference_cases/test_labels.py::test_other_spellings_and_labels_change_nothing"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "Smoking Status",
+  "value": "S",
+  "what": "Smoker. No rider rate depends on it.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "Smoking Status",
+  "value": "Smoker",
+  "what": "Smoker, written in full. No rider rate depends on it.",
+  "evidence": "same as a proven value",
+  "tests": [
+   "tests/reference_cases/test_labels.py::test_other_spellings_and_labels_change_nothing"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "case setting",
+  "value": "additive",
+  "what": "An amount added to the rate.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "case setting",
+  "value": "end",
+  "what": "Last projection month of a shock.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_shocks_limited_to_some_months_and_mass_lapse"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "case setting",
+  "value": "mass_lapse",
+  "what": "This share of the survivors leaves in the first month.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_shocks_limited_to_some_months_and_mass_lapse"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "case setting",
+  "value": "maximum_decrease",
+  "what": "The largest fall of a surrender rate.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "case setting",
+  "value": "multiplicative",
+  "what": "A factor on the rate.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "case setting",
+  "value": "overrides",
+  "what": "Another input table for one case.",
+  "evidence": "open",
+  "tests": [],
+  "note": "Not proven yet. Which tables do users replace?"
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "case setting",
+  "value": "start",
+  "what": "First projection month of a shock.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_shocks_limited_to_some_months_and_mass_lapse"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "case setting",
+  "value": "windows",
+  "what": "Several periods for one shock.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_shocks_limited_to_some_months_and_mass_lapse"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "parameter",
+  "value": "Capital Expense Inflation Addition",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "parameter",
+  "value": "Capital Expense Multiplier",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "parameter",
+  "value": "Catastrophe Risk Factor",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "parameter",
+  "value": "Cost of Capital Charge",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "parameter",
+  "value": "Diversification Floor Factor",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "parameter",
+  "value": "IFRS 17 RA Ratio",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "parameter",
+  "value": "IFRS 17 RI RA Ratio",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "parameter",
+  "value": "IFRS 17 stress expense",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "parameter",
+  "value": "IFRS 17 stress inflation",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "parameter",
+  "value": "IFRS17 Addition Renewal Expenses",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "parameter",
+  "value": "IFRS17 Multiplier Initial Commission",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "parameter",
+  "value": "IFRS17 Multiplier Renewal Expenses",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "parameter",
+  "value": "Inflation",
+  "what": "Yearly growth of expenses.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "parameter",
+  "value": "Int rate to calculate PV of WOP",
+  "what": "No effect here: this rider waives no premium.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "parameter",
+  "value": "Mass Lapse Stress Factor",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "parameter",
+  "value": "Max term for which UPR to be held (months)",
+  "what": "Longest term for which the unearned premium is a floor under the reserve.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "parameter",
+  "value": "Minimum SA Multiplier",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "parameter",
+  "value": "Operational Risk Charge - Earned Premium",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "parameter",
+  "value": "Operational risk charge - Technical provisions",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "parameter",
+  "value": "Qx Mortality Proportion",
+  "what": "Share of the table death rate that applies.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "parameter",
+  "value": "Reinsurance Retention Limit abs",
+  "what": "Cover kept before anything is ceded.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "parameter",
+  "value": "Reinsurance Retention Limit proportion",
+  "what": "Share of the cover above the limit that is ceded.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "parameter",
+  "value": "Reserving Method",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "parameter",
+  "value": "Setback in years",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "parameter",
+  "value": "Tax Rate",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "parameter",
+  "value": "Use Male Mortality for Female",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "parameter",
+  "value": "flat_mortality_be",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "parameter",
+  "value": "flat_mortality_reserving",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "parameter",
+  "value": "ifrs_initial_expense_multiplier",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "parameter",
+  "value": "lapses_after_payment_term",
+  "what": "Switch: surrenders continue after the last premium. Both settings are proven.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases",
+   "tests/riders/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "parameter",
+  "value": "profit_transfer_rate",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "parameter",
+  "value": "prudent_margin_expense",
+  "what": "Margin on expenses, reserving basis only.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "parameter",
+  "value": "prudent_margin_lapse",
+  "what": "Margin on surrender rates, reserving basis only.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "parameter",
+  "value": "prudent_margin_morbidity",
+  "what": "Margin on the rate of the rider event, reserving basis only.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "parameter",
+  "value": "prudent_margin_mortality",
+  "what": "Margin on death rates, reserving basis only.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "parameter",
+  "value": "renewal_premium_expense_after_payment_term",
+  "what": "Switch: the premium share of renewal expense continues after the last premium. Both settings are proven.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases",
+   "tests/riders/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "parameter",
+  "value": "reserve_capital_factor",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "parameter",
+  "value": "reserve_reinsurance_credit_floor",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "parameter",
+  "value": "sum_at_risk_capital_factor",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "parameter",
+  "value": "sum_at_risk_reinsurance_credit_floor",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "parameter",
+  "value": "target_capital_ratio",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "policy column",
+  "value": "Age at Policy Start",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "policy column",
+  "value": "Base Premium",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "policy column",
+  "value": "Currency",
+  "what": "A label. It does not enter the projection.",
+  "evidence": "same as a proven value",
+  "tests": [
+   "tests/reference_cases/test_labels.py::test_other_spellings_and_labels_change_nothing"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "policy column",
+  "value": "Distribution Channel",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "policy column",
+  "value": "Gender",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "policy column",
+  "value": "Policy Number",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "policy column",
+  "value": "Policy Start Date",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "policy column",
+  "value": "Policy Status",
+  "what": "A label. It does not enter the projection.",
+  "evidence": "same as a proven value",
+  "tests": [
+   "tests/reference_cases/test_labels.py::test_other_spellings_and_labels_change_nothing"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "policy column",
+  "value": "Policy Term (Years)",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "policy column",
+  "value": "Premium Frequency",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "policy column",
+  "value": "Premium Payment Term",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "policy column",
+  "value": "Product Code",
+  "what": "A label. It does not enter the projection.",
+  "evidence": "same as a proven value",
+  "tests": [
+   "tests/reference_cases/test_labels.py::test_other_spellings_and_labels_change_nothing"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "policy column",
+  "value": "Rider Option",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "policy column",
+  "value": "Rider Premium",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "policy column",
+  "value": "Smoking Status",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "policy column",
+  "value": "Sum Assured",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "run mode",
+  "value": "Cases, be",
+  "what": "The figures are reported on this basis.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "run mode",
+  "value": "Cases, reserving",
+  "what": "The figures are reported on this basis.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "run mode",
+  "value": "IFRS17 roll-forward, be",
+  "what": "The figures of this run type.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which method should an independent case follow for these figures?"
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "run mode",
+  "value": "IFRS17 roll-forward, reserving",
+  "what": "The figures of this run type.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which method should an independent case follow for these figures?"
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "run mode",
+  "value": "IFRS17, be",
+  "what": "The figures of this run type.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which method should an independent case follow for these figures?"
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "run mode",
+  "value": "IFRS17, reserving",
+  "what": "The figures of this run type.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which method should an independent case follow for these figures?"
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "run mode",
+  "value": "StressCapital, be",
+  "what": "The figures of this run type.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which method should an independent case follow for these figures?"
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "run mode",
+  "value": "StressCapital, reserving",
+  "what": "The figures of this run type.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which method should an independent case follow for these figures?"
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "run mode",
+  "value": "Valuation, be",
+  "what": "The figures are reported on this basis.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "run mode",
+  "value": "Valuation, reserving",
+  "what": "The figures are reported on this basis.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "shock",
+  "value": "expense, be",
+  "what": "Up and down by a fifth, and an added fixed amount.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "shock",
+  "value": "expense, reserving",
+  "what": "Up and down by a fifth, and an added fixed amount.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "shock",
+  "value": "inflation, be",
+  "what": "Up and down by a fifth.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "shock",
+  "value": "inflation, reserving",
+  "what": "Up and down by a fifth.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "shock",
+  "value": "interest, be",
+  "what": "Up and down by a fifth, and an added amount.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "shock",
+  "value": "interest, reserving",
+  "what": "Up and down by a fifth, and an added amount.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "shock",
+  "value": "lapse, be",
+  "what": "Up and down by a fifth.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "shock",
+  "value": "lapse, reserving",
+  "what": "Up and down by a fifth.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "shock",
+  "value": "morbidity, be",
+  "what": "Up and down by a fifth, and an added amount.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "shock",
+  "value": "morbidity, reserving",
+  "what": "Up and down by a fifth, and an added amount.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "shock",
+  "value": "mortality, be",
+  "what": "Up and down by a fifth, an added amount, and a rate held at 1.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "shock",
+  "value": "mortality, reserving",
+  "what": "Up and down by a fifth, an added amount, and a rate held at 1.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "state",
+  "value": "added morbidity shock that takes the rate to 1",
+  "what": "The rate after the prudence margin passes 1. The run stops before it projects anything and names the rate. With the usual margin of 15%, keep the shocked yearly rate at 0.86 or below.",
+  "evidence": "refused",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_an_event_rate_above_one_after_the_margin_is_refused"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "state",
+  "value": "cover below the retention limit",
+  "what": "Nothing is ceded.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "state",
+  "value": "cover far above the retention limit",
+  "what": "Most of the cover is ceded.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "state",
+  "value": "entry age 0",
+  "what": "A life insured from birth.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "state",
+  "value": "entry age 90",
+  "what": "The oldest life in the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "state",
+  "value": "initial expense between two bands",
+  "what": "The rate is read on a straight line between bands.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_initial_expense_between_two_bands_of_the_table"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "state",
+  "value": "issue after the valuation date",
+  "what": "No cash flow before the issue month.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "state",
+  "value": "issue in the month after the valuation date",
+  "what": "The first premium falls in the first projection month.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "state",
+  "value": "last month of cover",
+  "what": "One month left.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "state",
+  "value": "last premium year",
+  "what": "Premiums end inside the projection.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "state",
+  "value": "month of issue",
+  "what": "The valuation month is the first policy month.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "state",
+  "value": "premiums finished",
+  "what": "Cover continues without premium.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "state",
+  "value": "premiums for the whole term",
+  "what": "Cover and premiums end together.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "state",
+  "value": "shock in months 13 to 24 only",
+  "what": "Deaths, surrenders, expenses, inflation and interest change in those months. Prices reached stay.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_shocks_limited_to_some_months_and_mass_lapse"
+  ]
+ },
+ {
+  "product": "ACCIDENTAL_DEATH_RIDER",
+  "dimension": "state",
+  "value": "single premium",
+  "what": "One payment, then cover without premium.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "Gender",
+  "value": "F",
+  "what": "Female.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "Gender",
+  "value": "Female",
+  "what": "Female, written in full.",
+  "evidence": "same as a proven value",
+  "tests": [
+   "tests/reference_cases/test_labels.py::test_other_spellings_and_labels_change_nothing"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "Gender",
+  "value": "M",
+  "what": "Male.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "Gender",
+  "value": "Male",
+  "what": "Male, written in full.",
+  "evidence": "same as a proven value",
+  "tests": [
+   "tests/reference_cases/test_labels.py::test_other_spellings_and_labels_change_nothing"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "Policy Status",
+  "value": "1",
+  "what": "A label. It does not enter the projection.",
+  "evidence": "same as a proven value",
+  "tests": [
+   "tests/reference_cases/test_labels.py::test_other_spellings_and_labels_change_nothing"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "Premium Frequency",
+  "value": "1",
+  "what": "One premium a year.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "Premium Frequency",
+  "value": "12",
+  "what": "Premiums 12 times a year.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "Premium Frequency",
+  "value": "2",
+  "what": "Premiums 2 times a year.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "Premium Frequency",
+  "value": "3",
+  "what": "Premiums 3 times a year.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "Premium Frequency",
+  "value": "4",
+  "what": "Premiums 4 times a year.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "Premium Frequency",
+  "value": "6",
+  "what": "Premiums 6 times a year.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "Product Code",
+  "value": "CRITICAL_ILLNESS_RIDER",
+  "what": "A label. It does not enter the projection.",
+  "evidence": "same as a proven value",
+  "tests": [
+   "tests/reference_cases/test_labels.py::test_other_spellings_and_labels_change_nothing"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "Product Code",
+  "value": "Critical Illness",
+  "what": "A label. It does not enter the projection.",
+  "evidence": "same as a proven value",
+  "tests": [
+   "tests/reference_cases/test_labels.py::test_other_spellings_and_labels_change_nothing"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "Rider Option",
+  "value": "2",
+  "what": "Critical illness.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "Smoking Status",
+  "value": "NS",
+  "what": "Non-smoker. No rider rate depends on it.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "Smoking Status",
+  "value": "Non-Smoker",
+  "what": "Non-smoker, written in full. No rider rate depends on it.",
+  "evidence": "same as a proven value",
+  "tests": [
+   "tests/reference_cases/test_labels.py::test_other_spellings_and_labels_change_nothing"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "Smoking Status",
+  "value": "S",
+  "what": "Smoker. No rider rate depends on it.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "Smoking Status",
+  "value": "Smoker",
+  "what": "Smoker, written in full. No rider rate depends on it.",
+  "evidence": "same as a proven value",
+  "tests": [
+   "tests/reference_cases/test_labels.py::test_other_spellings_and_labels_change_nothing"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "case setting",
+  "value": "additive",
+  "what": "An amount added to the rate.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "case setting",
+  "value": "end",
+  "what": "Last projection month of a shock.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_shocks_limited_to_some_months_and_mass_lapse"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "case setting",
+  "value": "mass_lapse",
+  "what": "This share of the survivors leaves in the first month.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_shocks_limited_to_some_months_and_mass_lapse"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "case setting",
+  "value": "maximum_decrease",
+  "what": "The largest fall of a surrender rate.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "case setting",
+  "value": "multiplicative",
+  "what": "A factor on the rate.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "case setting",
+  "value": "overrides",
+  "what": "Another input table for one case.",
+  "evidence": "open",
+  "tests": [],
+  "note": "Not proven yet. Which tables do users replace?"
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "case setting",
+  "value": "start",
+  "what": "First projection month of a shock.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_shocks_limited_to_some_months_and_mass_lapse"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "case setting",
+  "value": "windows",
+  "what": "Several periods for one shock.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_shocks_limited_to_some_months_and_mass_lapse"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "parameter",
+  "value": "Capital Expense Inflation Addition",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "parameter",
+  "value": "Capital Expense Multiplier",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "parameter",
+  "value": "Catastrophe Risk Factor",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "parameter",
+  "value": "Cost of Capital Charge",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "parameter",
+  "value": "Diversification Floor Factor",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "parameter",
+  "value": "IFRS 17 RA Ratio",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "parameter",
+  "value": "IFRS 17 RI RA Ratio",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "parameter",
+  "value": "IFRS 17 stress expense",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "parameter",
+  "value": "IFRS 17 stress inflation",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "parameter",
+  "value": "IFRS17 Addition Renewal Expenses",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "parameter",
+  "value": "IFRS17 Multiplier Initial Commission",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "parameter",
+  "value": "IFRS17 Multiplier Renewal Expenses",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "parameter",
+  "value": "Inflation",
+  "what": "Yearly growth of expenses.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "parameter",
+  "value": "Int rate to calculate PV of WOP",
+  "what": "Interest rate that values the waived premiums for the reinsurance cover.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "parameter",
+  "value": "Mass Lapse Stress Factor",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "parameter",
+  "value": "Max term for which UPR to be held (months)",
+  "what": "Longest term for which the unearned premium is a floor under the reserve.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "parameter",
+  "value": "Minimum SA Multiplier",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "parameter",
+  "value": "Operational Risk Charge - Earned Premium",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "parameter",
+  "value": "Operational risk charge - Technical provisions",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "parameter",
+  "value": "Qx Mortality Proportion",
+  "what": "Share of the table death rate that applies.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "parameter",
+  "value": "Reinsurance Retention Limit abs",
+  "what": "Cover kept before anything is ceded.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "parameter",
+  "value": "Reinsurance Retention Limit proportion",
+  "what": "Share of the cover above the limit that is ceded.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "parameter",
+  "value": "Reserving Method",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "parameter",
+  "value": "Setback in years",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "parameter",
+  "value": "Tax Rate",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "parameter",
+  "value": "Use Male Mortality for Female",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "parameter",
+  "value": "flat_mortality_be",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "parameter",
+  "value": "flat_mortality_reserving",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "parameter",
+  "value": "ifrs_initial_expense_multiplier",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "parameter",
+  "value": "lapses_after_payment_term",
+  "what": "Switch: surrenders continue after the last premium. Both settings are proven.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases",
+   "tests/riders/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "parameter",
+  "value": "profit_transfer_rate",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "parameter",
+  "value": "prudent_margin_expense",
+  "what": "Margin on expenses, reserving basis only.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "parameter",
+  "value": "prudent_margin_lapse",
+  "what": "Margin on surrender rates, reserving basis only.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "parameter",
+  "value": "prudent_margin_morbidity",
+  "what": "Margin on the rate of the rider event, reserving basis only.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "parameter",
+  "value": "prudent_margin_mortality",
+  "what": "Margin on death rates, reserving basis only.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "parameter",
+  "value": "renewal_premium_expense_after_payment_term",
+  "what": "Switch: the premium share of renewal expense continues after the last premium. Both settings are proven.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases",
+   "tests/riders/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "parameter",
+  "value": "reserve_capital_factor",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "parameter",
+  "value": "reserve_reinsurance_credit_floor",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "parameter",
+  "value": "sum_at_risk_capital_factor",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "parameter",
+  "value": "sum_at_risk_reinsurance_credit_floor",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "parameter",
+  "value": "target_capital_ratio",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "policy column",
+  "value": "Age at Policy Start",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "policy column",
+  "value": "Base Premium",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "policy column",
+  "value": "Currency",
+  "what": "A label. It does not enter the projection.",
+  "evidence": "same as a proven value",
+  "tests": [
+   "tests/reference_cases/test_labels.py::test_other_spellings_and_labels_change_nothing"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "policy column",
+  "value": "Distribution Channel",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "policy column",
+  "value": "Gender",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "policy column",
+  "value": "Policy Number",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "policy column",
+  "value": "Policy Start Date",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "policy column",
+  "value": "Policy Status",
+  "what": "A label. It does not enter the projection.",
+  "evidence": "same as a proven value",
+  "tests": [
+   "tests/reference_cases/test_labels.py::test_other_spellings_and_labels_change_nothing"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "policy column",
+  "value": "Policy Term (Years)",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "policy column",
+  "value": "Premium Frequency",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "policy column",
+  "value": "Premium Payment Term",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "policy column",
+  "value": "Product Code",
+  "what": "A label. It does not enter the projection.",
+  "evidence": "same as a proven value",
+  "tests": [
+   "tests/reference_cases/test_labels.py::test_other_spellings_and_labels_change_nothing"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "policy column",
+  "value": "Rider Option",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "policy column",
+  "value": "Rider Premium",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "policy column",
+  "value": "Smoking Status",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "policy column",
+  "value": "Sum Assured",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "run mode",
+  "value": "Cases, be",
+  "what": "The figures are reported on this basis.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "run mode",
+  "value": "Cases, reserving",
+  "what": "The figures are reported on this basis.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "run mode",
+  "value": "IFRS17 roll-forward, be",
+  "what": "The figures of this run type.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which method should an independent case follow for these figures?"
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "run mode",
+  "value": "IFRS17 roll-forward, reserving",
+  "what": "The figures of this run type.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which method should an independent case follow for these figures?"
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "run mode",
+  "value": "IFRS17, be",
+  "what": "The figures of this run type.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which method should an independent case follow for these figures?"
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "run mode",
+  "value": "IFRS17, reserving",
+  "what": "The figures of this run type.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which method should an independent case follow for these figures?"
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "run mode",
+  "value": "StressCapital, be",
+  "what": "The figures of this run type.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which method should an independent case follow for these figures?"
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "run mode",
+  "value": "StressCapital, reserving",
+  "what": "The figures of this run type.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which method should an independent case follow for these figures?"
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "run mode",
+  "value": "Valuation, be",
+  "what": "The figures are reported on this basis.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "run mode",
+  "value": "Valuation, reserving",
+  "what": "The figures are reported on this basis.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "shock",
+  "value": "expense, be",
+  "what": "Up and down by a fifth, and an added fixed amount.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "shock",
+  "value": "expense, reserving",
+  "what": "Up and down by a fifth, and an added fixed amount.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "shock",
+  "value": "inflation, be",
+  "what": "Up and down by a fifth.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "shock",
+  "value": "inflation, reserving",
+  "what": "Up and down by a fifth.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "shock",
+  "value": "interest, be",
+  "what": "Up and down by a fifth, and an added amount.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "shock",
+  "value": "interest, reserving",
+  "what": "Up and down by a fifth, and an added amount.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "shock",
+  "value": "lapse, be",
+  "what": "Up and down by a fifth.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "shock",
+  "value": "lapse, reserving",
+  "what": "Up and down by a fifth.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "shock",
+  "value": "morbidity, be",
+  "what": "Up and down by a fifth, and an added amount.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "shock",
+  "value": "morbidity, reserving",
+  "what": "Up and down by a fifth, and an added amount.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "shock",
+  "value": "mortality, be",
+  "what": "Up and down by a fifth, an added amount, and a rate held at 1.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "shock",
+  "value": "mortality, reserving",
+  "what": "Up and down by a fifth, an added amount, and a rate held at 1.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "state",
+  "value": "added morbidity shock that takes the rate to 1",
+  "what": "The rate after the prudence margin passes 1. The run stops before it projects anything and names the rate. With the usual margin of 15%, keep the shocked yearly rate at 0.86 or below.",
+  "evidence": "refused",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_an_event_rate_above_one_after_the_margin_is_refused"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "state",
+  "value": "base premium above the cover",
+  "what": "The waived premiums are worth more than the lump sum.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "state",
+  "value": "cover below the retention limit",
+  "what": "Nothing is ceded.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "state",
+  "value": "cover far above the retention limit",
+  "what": "Most of the cover is ceded.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "state",
+  "value": "death after a claim",
+  "what": "Claimants die at the same rate as active lives, which ends the waiver.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "state",
+  "value": "entry age 0",
+  "what": "A life insured from birth.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "state",
+  "value": "entry age 90",
+  "what": "The oldest life in the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "state",
+  "value": "first month of the waiver",
+  "what": "The base premium is waived from the month after the claim. Checked by hand.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_the_waiver_starts_a_month_after_the_event_and_stops_with_the_premiums"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "state",
+  "value": "initial expense between two bands",
+  "what": "The rate is read on a straight line between bands.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_initial_expense_between_two_bands_of_the_table"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "state",
+  "value": "issue after the valuation date",
+  "what": "No cash flow before the issue month.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "state",
+  "value": "issue in the month after the valuation date",
+  "what": "The first premium falls in the first projection month.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "state",
+  "value": "last month of cover",
+  "what": "One month left.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "state",
+  "value": "last month of the waiver",
+  "what": "The waiver ends with the premium term. Checked by hand.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_the_waiver_starts_a_month_after_the_event_and_stops_with_the_premiums"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "state",
+  "value": "last premium year",
+  "what": "Premiums end inside the projection.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "state",
+  "value": "month of issue",
+  "what": "The valuation month is the first policy month.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "state",
+  "value": "no base premium",
+  "what": "A claim waives nothing.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "state",
+  "value": "premiums finished",
+  "what": "Cover continues without premium.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "state",
+  "value": "premiums for the whole term",
+  "what": "Cover and premiums end together.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "state",
+  "value": "recovery and return to work",
+  "what": "The model has neither, so a claimant stays a claimant until death or the end of the cover.",
+  "evidence": "open",
+  "tests": [],
+  "note": "Does your product let a claimant recover, or restore the cover?"
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "state",
+  "value": "shock in months 13 to 24 only",
+  "what": "Deaths, surrenders, expenses, inflation and interest change in those months. Prices reached stay.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_shocks_limited_to_some_months_and_mass_lapse"
+  ]
+ },
+ {
+  "product": "CRITICAL_ILLNESS_RIDER",
+  "dimension": "state",
+  "value": "single premium",
+  "what": "One payment, then cover without premium.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "Gender",
+  "value": "F",
+  "what": "Female.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "Gender",
+  "value": "Female",
+  "what": "Female, written in full.",
+  "evidence": "same as a proven value",
+  "tests": [
+   "tests/reference_cases/test_labels.py::test_other_spellings_and_labels_change_nothing"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "Gender",
+  "value": "M",
+  "what": "Male.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "Gender",
+  "value": "Male",
+  "what": "Male, written in full.",
+  "evidence": "same as a proven value",
+  "tests": [
+   "tests/reference_cases/test_labels.py::test_other_spellings_and_labels_change_nothing"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "Policy Status",
+  "value": "1",
+  "what": "A label. It does not enter the projection.",
+  "evidence": "same as a proven value",
+  "tests": [
+   "tests/reference_cases/test_labels.py::test_other_spellings_and_labels_change_nothing"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "Premium Frequency",
+  "value": "1",
+  "what": "One premium a year.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "Premium Frequency",
+  "value": "12",
+  "what": "Premiums 12 times a year.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "Premium Frequency",
+  "value": "2",
+  "what": "Premiums 2 times a year.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "Premium Frequency",
+  "value": "3",
+  "what": "Premiums 3 times a year.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "Premium Frequency",
+  "value": "4",
+  "what": "Premiums 4 times a year.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "Premium Frequency",
+  "value": "6",
+  "what": "Premiums 6 times a year.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "Product Code",
+  "value": "DISABILITY_RIDER",
+  "what": "A label. It does not enter the projection.",
+  "evidence": "same as a proven value",
+  "tests": [
+   "tests/reference_cases/test_labels.py::test_other_spellings_and_labels_change_nothing"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "Product Code",
+  "value": "Disability Rider",
+  "what": "A label. It does not enter the projection.",
+  "evidence": "same as a proven value",
+  "tests": [
+   "tests/reference_cases/test_labels.py::test_other_spellings_and_labels_change_nothing"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "Rider Option",
+  "value": "3",
+  "what": "Disability.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "Smoking Status",
+  "value": "NS",
+  "what": "Non-smoker. No rider rate depends on it.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "Smoking Status",
+  "value": "Non-Smoker",
+  "what": "Non-smoker, written in full. No rider rate depends on it.",
+  "evidence": "same as a proven value",
+  "tests": [
+   "tests/reference_cases/test_labels.py::test_other_spellings_and_labels_change_nothing"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "Smoking Status",
+  "value": "S",
+  "what": "Smoker. No rider rate depends on it.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "Smoking Status",
+  "value": "Smoker",
+  "what": "Smoker, written in full. No rider rate depends on it.",
+  "evidence": "same as a proven value",
+  "tests": [
+   "tests/reference_cases/test_labels.py::test_other_spellings_and_labels_change_nothing"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "case setting",
+  "value": "additive",
+  "what": "An amount added to the rate.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "case setting",
+  "value": "end",
+  "what": "Last projection month of a shock.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_shocks_limited_to_some_months_and_mass_lapse"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "case setting",
+  "value": "mass_lapse",
+  "what": "This share of the survivors leaves in the first month.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_shocks_limited_to_some_months_and_mass_lapse"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "case setting",
+  "value": "maximum_decrease",
+  "what": "The largest fall of a surrender rate.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "case setting",
+  "value": "multiplicative",
+  "what": "A factor on the rate.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "case setting",
+  "value": "overrides",
+  "what": "Another input table for one case.",
+  "evidence": "open",
+  "tests": [],
+  "note": "Not proven yet. Which tables do users replace?"
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "case setting",
+  "value": "start",
+  "what": "First projection month of a shock.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_shocks_limited_to_some_months_and_mass_lapse"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "case setting",
+  "value": "windows",
+  "what": "Several periods for one shock.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_shocks_limited_to_some_months_and_mass_lapse"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "parameter",
+  "value": "Capital Expense Inflation Addition",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "parameter",
+  "value": "Capital Expense Multiplier",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "parameter",
+  "value": "Catastrophe Risk Factor",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "parameter",
+  "value": "Cost of Capital Charge",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "parameter",
+  "value": "Diversification Floor Factor",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "parameter",
+  "value": "IFRS 17 RA Ratio",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "parameter",
+  "value": "IFRS 17 RI RA Ratio",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "parameter",
+  "value": "IFRS 17 stress expense",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "parameter",
+  "value": "IFRS 17 stress inflation",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "parameter",
+  "value": "IFRS17 Addition Renewal Expenses",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "parameter",
+  "value": "IFRS17 Multiplier Initial Commission",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "parameter",
+  "value": "IFRS17 Multiplier Renewal Expenses",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "parameter",
+  "value": "Inflation",
+  "what": "Yearly growth of expenses.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "parameter",
+  "value": "Int rate to calculate PV of WOP",
+  "what": "Interest rate that values the waived premiums for the reinsurance cover.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "parameter",
+  "value": "Mass Lapse Stress Factor",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "parameter",
+  "value": "Max term for which UPR to be held (months)",
+  "what": "Longest term for which the unearned premium is a floor under the reserve.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "parameter",
+  "value": "Minimum SA Multiplier",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "parameter",
+  "value": "Operational Risk Charge - Earned Premium",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "parameter",
+  "value": "Operational risk charge - Technical provisions",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "parameter",
+  "value": "Qx Mortality Proportion",
+  "what": "Share of the table death rate that applies.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "parameter",
+  "value": "Reinsurance Retention Limit abs",
+  "what": "Cover kept before anything is ceded.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "parameter",
+  "value": "Reinsurance Retention Limit proportion",
+  "what": "Share of the cover above the limit that is ceded.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "parameter",
+  "value": "Reserving Method",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "parameter",
+  "value": "Setback in years",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "parameter",
+  "value": "Tax Rate",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "parameter",
+  "value": "Use Male Mortality for Female",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "parameter",
+  "value": "flat_mortality_be",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "parameter",
+  "value": "flat_mortality_reserving",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "parameter",
+  "value": "ifrs_initial_expense_multiplier",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "parameter",
+  "value": "lapses_after_payment_term",
+  "what": "Switch: surrenders continue after the last premium. Both settings are proven.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases",
+   "tests/riders/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "parameter",
+  "value": "profit_transfer_rate",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "parameter",
+  "value": "prudent_margin_expense",
+  "what": "Margin on expenses, reserving basis only.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "parameter",
+  "value": "prudent_margin_lapse",
+  "what": "Margin on surrender rates, reserving basis only.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "parameter",
+  "value": "prudent_margin_morbidity",
+  "what": "Margin on the rate of the rider event, reserving basis only.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "parameter",
+  "value": "prudent_margin_mortality",
+  "what": "Margin on death rates, reserving basis only.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "parameter",
+  "value": "renewal_premium_expense_after_payment_term",
+  "what": "Switch: the premium share of renewal expense continues after the last premium. Both settings are proven.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases",
+   "tests/riders/test_reference_cases.py::test_other_parameter_values"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "parameter",
+  "value": "reserve_capital_factor",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "parameter",
+  "value": "reserve_reinsurance_credit_floor",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "parameter",
+  "value": "sum_at_risk_capital_factor",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "parameter",
+  "value": "sum_at_risk_reinsurance_credit_floor",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "parameter",
+  "value": "target_capital_ratio",
+  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "policy column",
+  "value": "Age at Policy Start",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "policy column",
+  "value": "Base Premium",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "policy column",
+  "value": "Currency",
+  "what": "A label. It does not enter the projection.",
+  "evidence": "same as a proven value",
+  "tests": [
+   "tests/reference_cases/test_labels.py::test_other_spellings_and_labels_change_nothing"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "policy column",
+  "value": "Distribution Channel",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "policy column",
+  "value": "Gender",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "policy column",
+  "value": "Policy Number",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "policy column",
+  "value": "Policy Start Date",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "policy column",
+  "value": "Policy Status",
+  "what": "A label. It does not enter the projection.",
+  "evidence": "same as a proven value",
+  "tests": [
+   "tests/reference_cases/test_labels.py::test_other_spellings_and_labels_change_nothing"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "policy column",
+  "value": "Policy Term (Years)",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "policy column",
+  "value": "Premium Frequency",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "policy column",
+  "value": "Premium Payment Term",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "policy column",
+  "value": "Product Code",
+  "what": "A label. It does not enter the projection.",
+  "evidence": "same as a proven value",
+  "tests": [
+   "tests/reference_cases/test_labels.py::test_other_spellings_and_labels_change_nothing"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "policy column",
+  "value": "Rider Option",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "policy column",
+  "value": "Rider Premium",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "policy column",
+  "value": "Smoking Status",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "policy column",
+  "value": "Sum Assured",
+  "what": "Read from each policy of the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "run mode",
+  "value": "Cases, be",
+  "what": "The figures are reported on this basis.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "run mode",
+  "value": "Cases, reserving",
+  "what": "The figures are reported on this basis.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "run mode",
+  "value": "IFRS17 roll-forward, be",
+  "what": "The figures of this run type.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which method should an independent case follow for these figures?"
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "run mode",
+  "value": "IFRS17 roll-forward, reserving",
+  "what": "The figures of this run type.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which method should an independent case follow for these figures?"
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "run mode",
+  "value": "IFRS17, be",
+  "what": "The figures of this run type.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which method should an independent case follow for these figures?"
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "run mode",
+  "value": "IFRS17, reserving",
+  "what": "The figures of this run type.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which method should an independent case follow for these figures?"
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "run mode",
+  "value": "StressCapital, be",
+  "what": "The figures of this run type.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which method should an independent case follow for these figures?"
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "run mode",
+  "value": "StressCapital, reserving",
+  "what": "The figures of this run type.",
+  "evidence": "open",
+  "tests": [],
+  "note": "The calculator stops at the net reserve. Which method should an independent case follow for these figures?"
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "run mode",
+  "value": "Valuation, be",
+  "what": "The figures are reported on this basis.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "run mode",
+  "value": "Valuation, reserving",
+  "what": "The figures are reported on this basis.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "shock",
+  "value": "expense, be",
+  "what": "Up and down by a fifth, and an added fixed amount.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "shock",
+  "value": "expense, reserving",
+  "what": "Up and down by a fifth, and an added fixed amount.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "shock",
+  "value": "inflation, be",
+  "what": "Up and down by a fifth.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "shock",
+  "value": "inflation, reserving",
+  "what": "Up and down by a fifth.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "shock",
+  "value": "interest, be",
+  "what": "Up and down by a fifth, and an added amount.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "shock",
+  "value": "interest, reserving",
+  "what": "Up and down by a fifth, and an added amount.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "shock",
+  "value": "lapse, be",
+  "what": "Up and down by a fifth.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "shock",
+  "value": "lapse, reserving",
+  "what": "Up and down by a fifth.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "shock",
+  "value": "morbidity, be",
+  "what": "Up and down by a fifth, and an added amount.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "shock",
+  "value": "morbidity, reserving",
+  "what": "Up and down by a fifth, and an added amount.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "shock",
+  "value": "mortality, be",
+  "what": "Up and down by a fifth, an added amount, and a rate held at 1.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "shock",
+  "value": "mortality, reserving",
+  "what": "Up and down by a fifth, an added amount, and a rate held at 1.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "state",
+  "value": "added morbidity shock that takes the rate to 1",
+  "what": "The rate after the prudence margin passes 1. The run stops before it projects anything and names the rate. With the usual margin of 15%, keep the shocked yearly rate at 0.86 or below.",
+  "evidence": "refused",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_an_event_rate_above_one_after_the_margin_is_refused"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "state",
+  "value": "base premium above the cover",
+  "what": "The waived premiums are worth more than the lump sum.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "state",
+  "value": "cover below the retention limit",
+  "what": "Nothing is ceded.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "state",
+  "value": "cover far above the retention limit",
+  "what": "Most of the cover is ceded.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "state",
+  "value": "death after a claim",
+  "what": "Claimants die at the same rate as active lives, which ends the waiver.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "state",
+  "value": "entry age 0",
+  "what": "A life insured from birth.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "state",
+  "value": "entry age 90",
+  "what": "The oldest life in the test book.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "state",
+  "value": "first month of the waiver",
+  "what": "The base premium is waived from the month after the claim. Checked by hand.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_the_waiver_starts_a_month_after_the_event_and_stops_with_the_premiums"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "state",
+  "value": "initial expense between two bands",
+  "what": "The rate is read on a straight line between bands.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_initial_expense_between_two_bands_of_the_table"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "state",
+  "value": "issue after the valuation date",
+  "what": "No cash flow before the issue month.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "state",
+  "value": "issue in the month after the valuation date",
+  "what": "The first premium falls in the first projection month.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "state",
+  "value": "last month of cover",
+  "what": "One month left.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "state",
+  "value": "last month of the waiver",
+  "what": "The waiver ends with the premium term. Checked by hand.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_the_waiver_starts_a_month_after_the_event_and_stops_with_the_premiums"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "state",
+  "value": "last premium year",
+  "what": "Premiums end inside the projection.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "state",
+  "value": "month of issue",
+  "what": "The valuation month is the first policy month.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "state",
+  "value": "no base premium",
+  "what": "A claim waives nothing.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "state",
+  "value": "premiums finished",
+  "what": "Cover continues without premium.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "state",
+  "value": "premiums for the whole term",
+  "what": "Cover and premiums end together.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "state",
+  "value": "recovery and return to work",
+  "what": "The model has neither, so a claimant stays a claimant until death or the end of the cover.",
+  "evidence": "open",
+  "tests": [],
+  "note": "Does your product let a claimant recover, or restore the cover?"
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "state",
+  "value": "shock in months 13 to 24 only",
+  "what": "Deaths, surrenders, expenses, inflation and interest change in those months. Prices reached stay.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_shocks_limited_to_some_months_and_mass_lapse"
+  ]
+ },
+ {
+  "product": "DISABILITY_RIDER",
+  "dimension": "state",
+  "value": "single premium",
+  "what": "One payment, then cover without premium.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_every_state_and_shock_on_both_bases"
   ]
  }
 ]

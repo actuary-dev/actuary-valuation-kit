@@ -81,6 +81,9 @@ def checked(report: Any) -> None:
         audit.record["cases"] = ["Base", *[c.name for c in report.cases]]
         audit.record["product_summaries"] = list(report.product_summaries)
         audit.record["stresses"] = [s.risk for s in report.stresses]
+        # Warnings and notes of the check, without policy numbers or observed values. They
+        # are kept here so that a run that fails later still says what it was warned of.
+        audit.record["findings"] = [finding.to_dict() for finding in report.all_findings]
         # Economic paths are distinct from named cases. Keep the full set's probabilities
         # without materialising deferred paths or using a tile's local weights.
         products = report.products or {report.config.products_to_run[0]: report}
@@ -185,9 +188,13 @@ class Audit(logging.Handler):
         if result is not None:
             self.record.update(result.manifest)
             self.record["timings"] = dict(result.timings)
+            self.record["notes"] = list(result.notes)
         if error is not None:
             message = error_text(error)
             self.record["error"] = message
+            found = [finding.to_dict() for finding in getattr(error, "findings", ())]
+            kept = self.record.setdefault("findings", [])
+            kept.extend(item for item in found if item not in kept)
             (self.output / "error.log").write_text(message + "\n", encoding="utf-8")
         self.record["timings"]["wall"] = time.perf_counter() - self.begun
         self.record["finished_at"] = datetime.now(UTC).isoformat()

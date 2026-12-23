@@ -13,7 +13,6 @@ from avk.onboarding.contracts import (
     PolicyField,
     Value,
     normalise,
-    policy_contract,
 )
 from avk.onboarding.mapping import FieldMapping, Mapping, Match, _unused
 from avk.onboarding.profiling import (
@@ -26,6 +25,7 @@ from avk.onboarding.profiling import (
     text_values,
 )
 from avk.onboarding.source import SourceTable
+from avk.onboarding.tables import contract_for
 
 type QuestionKind = Literal[
     "column",
@@ -129,21 +129,23 @@ def _draft(
         reason=reason,
         codes=codes,
         date_formats=dates,
-        number_format="plain" if _numeric(f) and p.number_formats == ("plain",) else None,
+        number_format="plain" if is_number(f) and p.number_formats == ("plain",) else None,
     )
 
 
 def propose(
-    source: SourceTable, product: str, name: str = ""
+    source: SourceTable, product: str, name: str = "", table: str | None = None
 ) -> tuple[Mapping, tuple[Question, ...]]:
-    """Only the names and aliases in the chosen contract can select a column."""
-    contract = policy_contract(product)
+    """Only the names and aliases in the chosen contract can select a column. Name the table
+    when the product's book has several."""
+    contract = contract_for(product, table)
     profiles = profile(source)
     candidates = {f.name: _candidates(source, f) for f in contract.fields}
     uses = Counter(c for matches in candidates.values() for c in matches)
     fields = {f.name: _draft(f, candidates[f.name], uses, profiles) for f in contract.fields}
     mapping = Mapping(
         product=product,
+        table=table,
         name=name or source.path.stem,
         fields=fields,
         source_columns=source.columns,
@@ -170,20 +172,20 @@ def with_source_columns(source: SourceTable, mapping: Mapping) -> Mapping:
     )
 
 
-def _numeric(f: PolicyField) -> bool:
-    return f.kind in ("years", "months", "amount", "rate", "count")
+def is_number(f: PolicyField) -> bool:
+    return f.kind in ("years", "months", "amount", "quantity", "rate", "count")
 
 
 def _compatible(f: PolicyField, p: ColumnProfile) -> bool:
     if not p.non_blank:
         return False
-    if _numeric(f):
+    if is_number(f):
         return bool(p.number_formats)
     if f.kind == "date":
         return p.temporal or bool(p.date_formats or p.mixed_formats)
     if f.kind == "identifier":
-        return p.all_distinct
-    return p.distinct <= 50
+        return p.all_distinct or f.repeats
+    return p.distinct <= 50 or f.kind == "text"
 
 
 def _evidence(p: ColumnProfile) -> str:
@@ -226,6 +228,14 @@ def _column(
                 "Which column gives policy status, or what status applies to the entire book?",
                 options,
                 reason=f.meaning + " " + f.note,
+            )
+        if f.ask:
+            return Question(
+                f.name,
+                "column",
+                f"Which column supplies {f.name}, or does the extract have none?",
+                options,
+                reason=f"{f.meaning} {f.note}",
             )
         if not f.required:
             return None
@@ -282,7 +292,9 @@ def _codes(
     return qs
 
 
-def _identifier(source: SourceTable, field: str, column: str, p: ColumnProfile) -> list[Question]:
+def _identifier(
+    source: SourceTable, f: PolicyField, column: str, p: ColumnProfile
+) -> list[Question]:
     issues = []
     if p.numeric or (source.format == "xlsx" and column in source.number_formats):
         issues.append(
@@ -291,7 +303,7 @@ def _identifier(source: SourceTable, field: str, column: str, p: ColumnProfile) 
         )
     if p.zero_collisions:
         issues.append(f"{p.zero_collisions} distinct identifiers differ only in leading zeroes.")
-    if p.duplicate_rows:
+    if p.duplicate_rows and f.kind == "identifier" and not f.repeats:
         issues.append(f"{p.duplicate_rows} rows have duplicate identifiers.")
     if p.blank:
         issues.append(f"{p.blank} rows have blank identifiers.")
@@ -299,7 +311,7 @@ def _identifier(source: SourceTable, field: str, column: str, p: ColumnProfile) 
         return []
     return [
         Question(
-            field,
+            f.name,
             "identifier",
             f"Should {column} be used unchanged?",
             reason=" ".join(issues),
@@ -447,9 +459,9 @@ def _field_questions(
                 qs.extend(_dates(source, f, m, p))
         elif f.kind in ("code", "label"):
             qs.extend(_codes(source, f, m, p))
-        elif f.kind == "identifier" and not m.confirmed:
-            qs.extend(_identifier(source, f.name, column, p))
-        elif _numeric(f):
+        elif f.kind in ("identifier", "text") and not m.confirmed:
+            qs.extend(_identifier(source, f, column, p))
+        elif is_number(f):
             if (p.bad_numbers or not p.non_blank) and not (m.confirmed and m.number_format):
                 why = (
                     f"{p.bad_numbers} values are not numbers, first at data row "
@@ -518,7 +530,7 @@ def _questions(
 ) -> tuple[Question, ...]:
     result = [
         q
-        for f in policy_contract(mapping.product).fields
+        for f in contract_for(mapping.product, mapping.table).fields
         for q in _field_questions(source, mapping, f, profiles)
     ]
     extra = tuple(

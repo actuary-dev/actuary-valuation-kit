@@ -11,6 +11,7 @@ GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
         (
             "demo",
             "import",
+            "snapshot",
             "config",
             "scenarios",
             "compile",
@@ -18,7 +19,7 @@ GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "capability-manifest",
         ),
     ),
-    ("Run", ("check", "estimate", "run", "job", "schedule")),
+    ("Run", ("check", "estimate", "run", "job", "schedule", "journey")),
     (
         "Understand results",
         (
@@ -32,7 +33,7 @@ GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
         ),
     ),
     ("Review and approve", ("replicate", "pack", "report", "approvals")),
-    ("Product tools", ("ul", "par", "guarantee-cost")),
+    ("Product tools", ("check-product", "compare-models", "ul", "par", "guarantee-cost")),
 )
 EXAMPLES = (
     ("avk demo generate demo --product TERM", "write an invented book and its run files"),

@@ -6,7 +6,6 @@ Every comparison is of the whole diagnosis: rule, place, count, sample and messa
 import json
 from dataclasses import replace
 from pathlib import Path
-from types import SimpleNamespace
 
 import polars as pl
 import pytest
@@ -173,13 +172,12 @@ def test_a_failed_spool_closes_its_file(tmp_path, monkeypatch, policy_book):
         raise OSError("no space")
 
     points = check(policy_book(tmp_path, "TERM", 4).write("csv")).points
-    spool = _Spool(SimpleNamespace(temporary=lambda: tmp_path / "spool"))
+    spool = _Spool()
     monkeypatch.setattr("pyarrow.ipc.new_file", refuse)
     with pytest.raises(OSError, match="no space"):
         spool.write(points)
-    handle = spool._handle
     spool.close()
-    assert handle.closed
+    assert spool._file.closed
 
 
 def test_warnings_of_several_batches_are_one_warning(tmp_path, policy_book):

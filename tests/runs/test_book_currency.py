@@ -1,4 +1,4 @@
-"""S03 · F04: one Currency per run is a book-wide rule, whatever the batch size or format.
+"""One Currency per run is a book-wide rule, whatever the batch size or format.
 
 PARTICIPATING and UNIT_LINKED checked Currency inside each validated frame. A Parquet book
 is validated batch by batch, so INR, INR, USD, USD passed with Batch_Size 1 or 2 and failed

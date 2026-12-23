@@ -12,9 +12,9 @@ by policy, on the reserving and the best-estimate basis, within the tolerances u
 saved results. For the immediate annuity the comparison is the reserve at the valuation date. For
 the other products it is every monthly decrement, cash flow and account figure as well.
 
-Credit life has no product page yet. Its calculator follows the input reference and the written
-description of each figure in the model, so it proves the arithmetic but not that the description
-is what your company needs.
+Credit life and the three riders have no product page yet. Their calculators follow the input
+reference and the written description of each figure in the model, so they prove the arithmetic but
+not that the description is what your company needs.
 
 For a shock, the calculator knows nothing about shocks. The test changes the rate in the input
 table, the calculator reads the changed table, and AVK applies the shock while it projects.
@@ -25,7 +25,7 @@ table, the calculator reads the changed table, and AVK applies the shock while i
 - That a method meets a regulation or a company's own rules. Nobody has signed these cases.
 - Anything marked **open**. Do not rely on an open figure before it has a case.
 - Products that are not on this page. See the [Term validation scope](term-validation-scope.md) for
-  Term. The riders have regression tests but no complete list yet.
+  Term.
 
 ## Points to know
 
@@ -35,7 +35,11 @@ table, the calculator reads the changed table, and AVK applies the shock while i
   share of premium. An added amount moves the fixed amounts only. Commission does not move.
 - An inflation shock that ends leaves prices at the level they reached.
 - A mortality shock does not move the cost of insurance charged by a universal life contract.
-
+- A mass lapse is refused for the annuities and participating contracts, which have no such exit.
+- For a rider, a mortality shock moves deaths and not the rate of the rider's own event. A morbidity
+  shock moves that event and the reinsurer's rate. Smoking status moves no rider rate.
+- After a critical illness or disability claim, the base premium is waived from the next month until
+  the premium term ends. Payment stops earlier if the claimant dies.
 - The flat death rate of credit life is prescribed for each basis. A mortality shock does not move it.
   The same shock does move the reinsurer's rate, so the ceded premium changes.
 
@@ -136,7 +140,7 @@ The evidence is one of four kinds:
 
 ### DEFERRED_ANNUITY
 
-77 of 79 proven, 2 open.
+78 of 79 proven, 1 open.
 
 | Option | Value or state | What it means | Evidence |
 | --- | --- | --- | --- |
@@ -158,7 +162,7 @@ The evidence is one of four kinds:
 | Product Code | DEFERRED_ANNUITY | A label. It does not enter the projection. | same as a proven value |
 | case setting | additive | An amount added to the rate. | independent calculator |
 | case setting | end | Last projection month of a shock. | independent calculator |
-| case setting | mass_lapse | This share of the survivors leaves in the first month. The run accepts it and it changes nothing. Should it be refused, as an unsupported shock is? | open |
+| case setting | mass_lapse | This share of the survivors leaves in the first month. | refused |
 | case setting | maximum_decrease | The largest fall of a surrender rate. | independent calculator |
 | case setting | multiplicative | A factor on the rate. | independent calculator |
 | case setting | overrides | Another input table for one case. Not proven yet. Which tables do users replace? | open |
@@ -222,7 +226,7 @@ The evidence is one of four kinds:
 
 ### IMMEDIATE_ANNUITY
 
-54 of 58 proven, 4 open.
+56 of 58 proven, 2 open.
 
 | Option | Value or state | What it means | Evidence |
 | --- | --- | --- | --- |
@@ -238,8 +242,8 @@ The evidence is one of four kinds:
 | Product Code | IMMEDIATE_ANNUITY | A label. It does not enter the projection. | same as a proven value |
 | case setting | additive | An amount added to the rate. | independent calculator |
 | case setting | end | Last projection month of a shock. | independent calculator |
-| case setting | mass_lapse | This share of the survivors leaves in the first month. The run accepts it and it changes nothing. Should it be refused, as an unsupported shock is? | open |
-| case setting | maximum_decrease | The largest fall of a surrender rate. This product has no surrenders and refuses a surrender shock. Nothing to prove unless surrenders are added. Will they be? | open |
+| case setting | mass_lapse | This share of the survivors leaves in the first month. | refused |
+| case setting | maximum_decrease | The largest fall of a surrender rate. | refused |
 | case setting | multiplicative | A factor on the rate. | independent calculator |
 | case setting | overrides | Another input table for one case. Not proven yet. Which tables do users replace? | open |
 | case setting | start | First projection month of a shock. | independent calculator |
@@ -519,13 +523,406 @@ The evidence is one of four kinds:
 | state | term of five and a half years | A part year counts in whole months. | independent calculator |
 | state | term of one year, reducing and level | The unearned premium is a floor under the reserve. | independent calculator |
 
+### ACCIDENTAL_DEATH_RIDER
+
+84 of 120 proven, 36 open.
+
+| Option | Value or state | What it means | Evidence |
+| --- | --- | --- | --- |
+| Gender | F | Female. | independent calculator |
+| Gender | Female | Female, written in full. | same as a proven value |
+| Gender | M | Male. | independent calculator |
+| Gender | Male | Male, written in full. | same as a proven value |
+| Policy Status | 1 | A label. It does not enter the projection. | same as a proven value |
+| Premium Frequency | 1 | One premium a year. | independent calculator |
+| Premium Frequency | 12 | Premiums 12 times a year. | independent calculator |
+| Premium Frequency | 2 | Premiums 2 times a year. | independent calculator |
+| Premium Frequency | 3 | Premiums 3 times a year. | independent calculator |
+| Premium Frequency | 4 | Premiums 4 times a year. | independent calculator |
+| Premium Frequency | 6 | Premiums 6 times a year. | independent calculator |
+| Product Code | ACCIDENTAL_DEATH_RIDER | A label. It does not enter the projection. | same as a proven value |
+| Product Code | Accidental Death | A label. It does not enter the projection. | same as a proven value |
+| Rider Option | 1 | Accidental death. | independent calculator |
+| Smoking Status | NS | Non-smoker. No rider rate depends on it. | independent calculator |
+| Smoking Status | Non-Smoker | Non-smoker, written in full. No rider rate depends on it. | same as a proven value |
+| Smoking Status | S | Smoker. No rider rate depends on it. | independent calculator |
+| Smoking Status | Smoker | Smoker, written in full. No rider rate depends on it. | same as a proven value |
+| case setting | additive | An amount added to the rate. | independent calculator |
+| case setting | end | Last projection month of a shock. | independent calculator |
+| case setting | mass_lapse | This share of the survivors leaves in the first month. | independent calculator |
+| case setting | maximum_decrease | The largest fall of a surrender rate. | independent calculator |
+| case setting | multiplicative | A factor on the rate. | independent calculator |
+| case setting | overrides | Another input table for one case. Not proven yet. Which tables do users replace? | open |
+| case setting | start | First projection month of a shock. | independent calculator |
+| case setting | windows | Several periods for one shock. | independent calculator |
+| parameter | Capital Expense Inflation Addition | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | Capital Expense Multiplier | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | Catastrophe Risk Factor | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | Cost of Capital Charge | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | Diversification Floor Factor | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | IFRS 17 RA Ratio | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | IFRS 17 RI RA Ratio | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | IFRS 17 stress expense | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | IFRS 17 stress inflation | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | IFRS17 Addition Renewal Expenses | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | IFRS17 Multiplier Initial Commission | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | IFRS17 Multiplier Renewal Expenses | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | Inflation | Yearly growth of expenses. | independent calculator |
+| parameter | Int rate to calculate PV of WOP | No effect here: this rider waives no premium. | independent calculator |
+| parameter | Mass Lapse Stress Factor | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | Max term for which UPR to be held (months) | Longest term for which the unearned premium is a floor under the reserve. | independent calculator |
+| parameter | Minimum SA Multiplier | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | Operational Risk Charge - Earned Premium | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | Operational risk charge - Technical provisions | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | Qx Mortality Proportion | Share of the table death rate that applies. | independent calculator |
+| parameter | Reinsurance Retention Limit abs | Cover kept before anything is ceded. | independent calculator |
+| parameter | Reinsurance Retention Limit proportion | Share of the cover above the limit that is ceded. | independent calculator |
+| parameter | Reserving Method | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | Setback in years | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | Tax Rate | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | Use Male Mortality for Female | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | flat_mortality_be | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | flat_mortality_reserving | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | ifrs_initial_expense_multiplier | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | lapses_after_payment_term | Switch: surrenders continue after the last premium. Both settings are proven. | independent calculator |
+| parameter | profit_transfer_rate | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | prudent_margin_expense | Margin on expenses, reserving basis only. | independent calculator |
+| parameter | prudent_margin_lapse | Margin on surrender rates, reserving basis only. | independent calculator |
+| parameter | prudent_margin_morbidity | Margin on the rate of the rider event, reserving basis only. | independent calculator |
+| parameter | prudent_margin_mortality | Margin on death rates, reserving basis only. | independent calculator |
+| parameter | renewal_premium_expense_after_payment_term | Switch: the premium share of renewal expense continues after the last premium. Both settings are proven. | independent calculator |
+| parameter | reserve_capital_factor | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | reserve_reinsurance_credit_floor | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | sum_at_risk_capital_factor | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | sum_at_risk_reinsurance_credit_floor | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | target_capital_ratio | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| policy column | Age at Policy Start | Read from each policy of the test book. | independent calculator |
+| policy column | Base Premium | Read from each policy of the test book. | independent calculator |
+| policy column | Currency | A label. It does not enter the projection. | same as a proven value |
+| policy column | Distribution Channel | Read from each policy of the test book. | independent calculator |
+| policy column | Gender | Read from each policy of the test book. | independent calculator |
+| policy column | Policy Number | Read from each policy of the test book. | independent calculator |
+| policy column | Policy Start Date | Read from each policy of the test book. | independent calculator |
+| policy column | Policy Status | A label. It does not enter the projection. | same as a proven value |
+| policy column | Policy Term (Years) | Read from each policy of the test book. | independent calculator |
+| policy column | Premium Frequency | Read from each policy of the test book. | independent calculator |
+| policy column | Premium Payment Term | Read from each policy of the test book. | independent calculator |
+| policy column | Product Code | A label. It does not enter the projection. | same as a proven value |
+| policy column | Rider Option | Read from each policy of the test book. | independent calculator |
+| policy column | Rider Premium | Read from each policy of the test book. | independent calculator |
+| policy column | Smoking Status | Read from each policy of the test book. | independent calculator |
+| policy column | Sum Assured | Read from each policy of the test book. | independent calculator |
+| run mode | Cases, be | The figures are reported on this basis. | independent calculator |
+| run mode | Cases, reserving | The figures are reported on this basis. | independent calculator |
+| run mode | IFRS17 roll-forward, be | The figures of this run type. The calculator stops at the net reserve. Which method should an independent case follow for these figures? | open |
+| run mode | IFRS17 roll-forward, reserving | The figures of this run type. The calculator stops at the net reserve. Which method should an independent case follow for these figures? | open |
+| run mode | IFRS17, be | The figures of this run type. The calculator stops at the net reserve. Which method should an independent case follow for these figures? | open |
+| run mode | IFRS17, reserving | The figures of this run type. The calculator stops at the net reserve. Which method should an independent case follow for these figures? | open |
+| run mode | StressCapital, be | The figures of this run type. The calculator stops at the net reserve. Which method should an independent case follow for these figures? | open |
+| run mode | StressCapital, reserving | The figures of this run type. The calculator stops at the net reserve. Which method should an independent case follow for these figures? | open |
+| run mode | Valuation, be | The figures are reported on this basis. | independent calculator |
+| run mode | Valuation, reserving | The figures are reported on this basis. | independent calculator |
+| shock | expense, be | Up and down by a fifth, and an added fixed amount. | independent calculator |
+| shock | expense, reserving | Up and down by a fifth, and an added fixed amount. | independent calculator |
+| shock | inflation, be | Up and down by a fifth. | independent calculator |
+| shock | inflation, reserving | Up and down by a fifth. | independent calculator |
+| shock | interest, be | Up and down by a fifth, and an added amount. | independent calculator |
+| shock | interest, reserving | Up and down by a fifth, and an added amount. | independent calculator |
+| shock | lapse, be | Up and down by a fifth. | independent calculator |
+| shock | lapse, reserving | Up and down by a fifth. | independent calculator |
+| shock | morbidity, be | Up and down by a fifth, and an added amount. | independent calculator |
+| shock | morbidity, reserving | Up and down by a fifth, and an added amount. | independent calculator |
+| shock | mortality, be | Up and down by a fifth, an added amount, and a rate held at 1. | independent calculator |
+| shock | mortality, reserving | Up and down by a fifth, an added amount, and a rate held at 1. | independent calculator |
+| state | added morbidity shock that takes the rate to 1 | The rate after the prudence margin passes 1. The run stops before it projects anything and names the rate. With the usual margin of 15%, keep the shocked yearly rate at 0.86 or below. | refused |
+| state | cover below the retention limit | Nothing is ceded. | independent calculator |
+| state | cover far above the retention limit | Most of the cover is ceded. | independent calculator |
+| state | entry age 0 | A life insured from birth. | independent calculator |
+| state | entry age 90 | The oldest life in the test book. | independent calculator |
+| state | initial expense between two bands | The rate is read on a straight line between bands. | independent calculator |
+| state | issue after the valuation date | No cash flow before the issue month. | independent calculator |
+| state | issue in the month after the valuation date | The first premium falls in the first projection month. | independent calculator |
+| state | last month of cover | One month left. | independent calculator |
+| state | last premium year | Premiums end inside the projection. | independent calculator |
+| state | month of issue | The valuation month is the first policy month. | independent calculator |
+| state | premiums finished | Cover continues without premium. | independent calculator |
+| state | premiums for the whole term | Cover and premiums end together. | independent calculator |
+| state | shock in months 13 to 24 only | Deaths, surrenders, expenses, inflation and interest change in those months. Prices reached stay. | independent calculator |
+| state | single premium | One payment, then cover without premium. | independent calculator |
+
+### CRITICAL_ILLNESS_RIDER
+
+89 of 126 proven, 37 open.
+
+| Option | Value or state | What it means | Evidence |
+| --- | --- | --- | --- |
+| Gender | F | Female. | independent calculator |
+| Gender | Female | Female, written in full. | same as a proven value |
+| Gender | M | Male. | independent calculator |
+| Gender | Male | Male, written in full. | same as a proven value |
+| Policy Status | 1 | A label. It does not enter the projection. | same as a proven value |
+| Premium Frequency | 1 | One premium a year. | independent calculator |
+| Premium Frequency | 12 | Premiums 12 times a year. | independent calculator |
+| Premium Frequency | 2 | Premiums 2 times a year. | independent calculator |
+| Premium Frequency | 3 | Premiums 3 times a year. | independent calculator |
+| Premium Frequency | 4 | Premiums 4 times a year. | independent calculator |
+| Premium Frequency | 6 | Premiums 6 times a year. | independent calculator |
+| Product Code | CRITICAL_ILLNESS_RIDER | A label. It does not enter the projection. | same as a proven value |
+| Product Code | Critical Illness | A label. It does not enter the projection. | same as a proven value |
+| Rider Option | 2 | Critical illness. | independent calculator |
+| Smoking Status | NS | Non-smoker. No rider rate depends on it. | independent calculator |
+| Smoking Status | Non-Smoker | Non-smoker, written in full. No rider rate depends on it. | same as a proven value |
+| Smoking Status | S | Smoker. No rider rate depends on it. | independent calculator |
+| Smoking Status | Smoker | Smoker, written in full. No rider rate depends on it. | same as a proven value |
+| case setting | additive | An amount added to the rate. | independent calculator |
+| case setting | end | Last projection month of a shock. | independent calculator |
+| case setting | mass_lapse | This share of the survivors leaves in the first month. | independent calculator |
+| case setting | maximum_decrease | The largest fall of a surrender rate. | independent calculator |
+| case setting | multiplicative | A factor on the rate. | independent calculator |
+| case setting | overrides | Another input table for one case. Not proven yet. Which tables do users replace? | open |
+| case setting | start | First projection month of a shock. | independent calculator |
+| case setting | windows | Several periods for one shock. | independent calculator |
+| parameter | Capital Expense Inflation Addition | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | Capital Expense Multiplier | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | Catastrophe Risk Factor | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | Cost of Capital Charge | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | Diversification Floor Factor | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | IFRS 17 RA Ratio | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | IFRS 17 RI RA Ratio | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | IFRS 17 stress expense | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | IFRS 17 stress inflation | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | IFRS17 Addition Renewal Expenses | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | IFRS17 Multiplier Initial Commission | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | IFRS17 Multiplier Renewal Expenses | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | Inflation | Yearly growth of expenses. | independent calculator |
+| parameter | Int rate to calculate PV of WOP | Interest rate that values the waived premiums for the reinsurance cover. | independent calculator |
+| parameter | Mass Lapse Stress Factor | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | Max term for which UPR to be held (months) | Longest term for which the unearned premium is a floor under the reserve. | independent calculator |
+| parameter | Minimum SA Multiplier | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | Operational Risk Charge - Earned Premium | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | Operational risk charge - Technical provisions | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | Qx Mortality Proportion | Share of the table death rate that applies. | independent calculator |
+| parameter | Reinsurance Retention Limit abs | Cover kept before anything is ceded. | independent calculator |
+| parameter | Reinsurance Retention Limit proportion | Share of the cover above the limit that is ceded. | independent calculator |
+| parameter | Reserving Method | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | Setback in years | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | Tax Rate | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | Use Male Mortality for Female | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | flat_mortality_be | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | flat_mortality_reserving | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | ifrs_initial_expense_multiplier | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | lapses_after_payment_term | Switch: surrenders continue after the last premium. Both settings are proven. | independent calculator |
+| parameter | profit_transfer_rate | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | prudent_margin_expense | Margin on expenses, reserving basis only. | independent calculator |
+| parameter | prudent_margin_lapse | Margin on surrender rates, reserving basis only. | independent calculator |
+| parameter | prudent_margin_morbidity | Margin on the rate of the rider event, reserving basis only. | independent calculator |
+| parameter | prudent_margin_mortality | Margin on death rates, reserving basis only. | independent calculator |
+| parameter | renewal_premium_expense_after_payment_term | Switch: the premium share of renewal expense continues after the last premium. Both settings are proven. | independent calculator |
+| parameter | reserve_capital_factor | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | reserve_reinsurance_credit_floor | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | sum_at_risk_capital_factor | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | sum_at_risk_reinsurance_credit_floor | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | target_capital_ratio | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| policy column | Age at Policy Start | Read from each policy of the test book. | independent calculator |
+| policy column | Base Premium | Read from each policy of the test book. | independent calculator |
+| policy column | Currency | A label. It does not enter the projection. | same as a proven value |
+| policy column | Distribution Channel | Read from each policy of the test book. | independent calculator |
+| policy column | Gender | Read from each policy of the test book. | independent calculator |
+| policy column | Policy Number | Read from each policy of the test book. | independent calculator |
+| policy column | Policy Start Date | Read from each policy of the test book. | independent calculator |
+| policy column | Policy Status | A label. It does not enter the projection. | same as a proven value |
+| policy column | Policy Term (Years) | Read from each policy of the test book. | independent calculator |
+| policy column | Premium Frequency | Read from each policy of the test book. | independent calculator |
+| policy column | Premium Payment Term | Read from each policy of the test book. | independent calculator |
+| policy column | Product Code | A label. It does not enter the projection. | same as a proven value |
+| policy column | Rider Option | Read from each policy of the test book. | independent calculator |
+| policy column | Rider Premium | Read from each policy of the test book. | independent calculator |
+| policy column | Smoking Status | Read from each policy of the test book. | independent calculator |
+| policy column | Sum Assured | Read from each policy of the test book. | independent calculator |
+| run mode | Cases, be | The figures are reported on this basis. | independent calculator |
+| run mode | Cases, reserving | The figures are reported on this basis. | independent calculator |
+| run mode | IFRS17 roll-forward, be | The figures of this run type. The calculator stops at the net reserve. Which method should an independent case follow for these figures? | open |
+| run mode | IFRS17 roll-forward, reserving | The figures of this run type. The calculator stops at the net reserve. Which method should an independent case follow for these figures? | open |
+| run mode | IFRS17, be | The figures of this run type. The calculator stops at the net reserve. Which method should an independent case follow for these figures? | open |
+| run mode | IFRS17, reserving | The figures of this run type. The calculator stops at the net reserve. Which method should an independent case follow for these figures? | open |
+| run mode | StressCapital, be | The figures of this run type. The calculator stops at the net reserve. Which method should an independent case follow for these figures? | open |
+| run mode | StressCapital, reserving | The figures of this run type. The calculator stops at the net reserve. Which method should an independent case follow for these figures? | open |
+| run mode | Valuation, be | The figures are reported on this basis. | independent calculator |
+| run mode | Valuation, reserving | The figures are reported on this basis. | independent calculator |
+| shock | expense, be | Up and down by a fifth, and an added fixed amount. | independent calculator |
+| shock | expense, reserving | Up and down by a fifth, and an added fixed amount. | independent calculator |
+| shock | inflation, be | Up and down by a fifth. | independent calculator |
+| shock | inflation, reserving | Up and down by a fifth. | independent calculator |
+| shock | interest, be | Up and down by a fifth, and an added amount. | independent calculator |
+| shock | interest, reserving | Up and down by a fifth, and an added amount. | independent calculator |
+| shock | lapse, be | Up and down by a fifth. | independent calculator |
+| shock | lapse, reserving | Up and down by a fifth. | independent calculator |
+| shock | morbidity, be | Up and down by a fifth, and an added amount. | independent calculator |
+| shock | morbidity, reserving | Up and down by a fifth, and an added amount. | independent calculator |
+| shock | mortality, be | Up and down by a fifth, an added amount, and a rate held at 1. | independent calculator |
+| shock | mortality, reserving | Up and down by a fifth, an added amount, and a rate held at 1. | independent calculator |
+| state | added morbidity shock that takes the rate to 1 | The rate after the prudence margin passes 1. The run stops before it projects anything and names the rate. With the usual margin of 15%, keep the shocked yearly rate at 0.86 or below. | refused |
+| state | base premium above the cover | The waived premiums are worth more than the lump sum. | independent calculator |
+| state | cover below the retention limit | Nothing is ceded. | independent calculator |
+| state | cover far above the retention limit | Most of the cover is ceded. | independent calculator |
+| state | death after a claim | Claimants die at the same rate as active lives, which ends the waiver. | independent calculator |
+| state | entry age 0 | A life insured from birth. | independent calculator |
+| state | entry age 90 | The oldest life in the test book. | independent calculator |
+| state | first month of the waiver | The base premium is waived from the month after the claim. Checked by hand. | independent calculator |
+| state | initial expense between two bands | The rate is read on a straight line between bands. | independent calculator |
+| state | issue after the valuation date | No cash flow before the issue month. | independent calculator |
+| state | issue in the month after the valuation date | The first premium falls in the first projection month. | independent calculator |
+| state | last month of cover | One month left. | independent calculator |
+| state | last month of the waiver | The waiver ends with the premium term. Checked by hand. | independent calculator |
+| state | last premium year | Premiums end inside the projection. | independent calculator |
+| state | month of issue | The valuation month is the first policy month. | independent calculator |
+| state | no base premium | A claim waives nothing. | independent calculator |
+| state | premiums finished | Cover continues without premium. | independent calculator |
+| state | premiums for the whole term | Cover and premiums end together. | independent calculator |
+| state | recovery and return to work | The model has neither, so a claimant stays a claimant until death or the end of the cover. Does your product let a claimant recover, or restore the cover? | open |
+| state | shock in months 13 to 24 only | Deaths, surrenders, expenses, inflation and interest change in those months. Prices reached stay. | independent calculator |
+| state | single premium | One payment, then cover without premium. | independent calculator |
+
+### DISABILITY_RIDER
+
+89 of 126 proven, 37 open.
+
+| Option | Value or state | What it means | Evidence |
+| --- | --- | --- | --- |
+| Gender | F | Female. | independent calculator |
+| Gender | Female | Female, written in full. | same as a proven value |
+| Gender | M | Male. | independent calculator |
+| Gender | Male | Male, written in full. | same as a proven value |
+| Policy Status | 1 | A label. It does not enter the projection. | same as a proven value |
+| Premium Frequency | 1 | One premium a year. | independent calculator |
+| Premium Frequency | 12 | Premiums 12 times a year. | independent calculator |
+| Premium Frequency | 2 | Premiums 2 times a year. | independent calculator |
+| Premium Frequency | 3 | Premiums 3 times a year. | independent calculator |
+| Premium Frequency | 4 | Premiums 4 times a year. | independent calculator |
+| Premium Frequency | 6 | Premiums 6 times a year. | independent calculator |
+| Product Code | DISABILITY_RIDER | A label. It does not enter the projection. | same as a proven value |
+| Product Code | Disability Rider | A label. It does not enter the projection. | same as a proven value |
+| Rider Option | 3 | Disability. | independent calculator |
+| Smoking Status | NS | Non-smoker. No rider rate depends on it. | independent calculator |
+| Smoking Status | Non-Smoker | Non-smoker, written in full. No rider rate depends on it. | same as a proven value |
+| Smoking Status | S | Smoker. No rider rate depends on it. | independent calculator |
+| Smoking Status | Smoker | Smoker, written in full. No rider rate depends on it. | same as a proven value |
+| case setting | additive | An amount added to the rate. | independent calculator |
+| case setting | end | Last projection month of a shock. | independent calculator |
+| case setting | mass_lapse | This share of the survivors leaves in the first month. | independent calculator |
+| case setting | maximum_decrease | The largest fall of a surrender rate. | independent calculator |
+| case setting | multiplicative | A factor on the rate. | independent calculator |
+| case setting | overrides | Another input table for one case. Not proven yet. Which tables do users replace? | open |
+| case setting | start | First projection month of a shock. | independent calculator |
+| case setting | windows | Several periods for one shock. | independent calculator |
+| parameter | Capital Expense Inflation Addition | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | Capital Expense Multiplier | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | Catastrophe Risk Factor | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | Cost of Capital Charge | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | Diversification Floor Factor | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | IFRS 17 RA Ratio | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | IFRS 17 RI RA Ratio | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | IFRS 17 stress expense | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | IFRS 17 stress inflation | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | IFRS17 Addition Renewal Expenses | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | IFRS17 Multiplier Initial Commission | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | IFRS17 Multiplier Renewal Expenses | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | Inflation | Yearly growth of expenses. | independent calculator |
+| parameter | Int rate to calculate PV of WOP | Interest rate that values the waived premiums for the reinsurance cover. | independent calculator |
+| parameter | Mass Lapse Stress Factor | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | Max term for which UPR to be held (months) | Longest term for which the unearned premium is a floor under the reserve. | independent calculator |
+| parameter | Minimum SA Multiplier | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | Operational Risk Charge - Earned Premium | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | Operational risk charge - Technical provisions | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | Qx Mortality Proportion | Share of the table death rate that applies. | independent calculator |
+| parameter | Reinsurance Retention Limit abs | Cover kept before anything is ceded. | independent calculator |
+| parameter | Reinsurance Retention Limit proportion | Share of the cover above the limit that is ceded. | independent calculator |
+| parameter | Reserving Method | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | Setback in years | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | Tax Rate | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | Use Male Mortality for Female | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | flat_mortality_be | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | flat_mortality_reserving | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | ifrs_initial_expense_multiplier | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | lapses_after_payment_term | Switch: surrenders continue after the last premium. Both settings are proven. | independent calculator |
+| parameter | profit_transfer_rate | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | prudent_margin_expense | Margin on expenses, reserving basis only. | independent calculator |
+| parameter | prudent_margin_lapse | Margin on surrender rates, reserving basis only. | independent calculator |
+| parameter | prudent_margin_morbidity | Margin on the rate of the rider event, reserving basis only. | independent calculator |
+| parameter | prudent_margin_mortality | Margin on death rates, reserving basis only. | independent calculator |
+| parameter | renewal_premium_expense_after_payment_term | Switch: the premium share of renewal expense continues after the last premium. Both settings are proven. | independent calculator |
+| parameter | reserve_capital_factor | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | reserve_reinsurance_credit_floor | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | sum_at_risk_capital_factor | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | sum_at_risk_reinsurance_credit_floor | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | target_capital_ratio | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| policy column | Age at Policy Start | Read from each policy of the test book. | independent calculator |
+| policy column | Base Premium | Read from each policy of the test book. | independent calculator |
+| policy column | Currency | A label. It does not enter the projection. | same as a proven value |
+| policy column | Distribution Channel | Read from each policy of the test book. | independent calculator |
+| policy column | Gender | Read from each policy of the test book. | independent calculator |
+| policy column | Policy Number | Read from each policy of the test book. | independent calculator |
+| policy column | Policy Start Date | Read from each policy of the test book. | independent calculator |
+| policy column | Policy Status | A label. It does not enter the projection. | same as a proven value |
+| policy column | Policy Term (Years) | Read from each policy of the test book. | independent calculator |
+| policy column | Premium Frequency | Read from each policy of the test book. | independent calculator |
+| policy column | Premium Payment Term | Read from each policy of the test book. | independent calculator |
+| policy column | Product Code | A label. It does not enter the projection. | same as a proven value |
+| policy column | Rider Option | Read from each policy of the test book. | independent calculator |
+| policy column | Rider Premium | Read from each policy of the test book. | independent calculator |
+| policy column | Smoking Status | Read from each policy of the test book. | independent calculator |
+| policy column | Sum Assured | Read from each policy of the test book. | independent calculator |
+| run mode | Cases, be | The figures are reported on this basis. | independent calculator |
+| run mode | Cases, reserving | The figures are reported on this basis. | independent calculator |
+| run mode | IFRS17 roll-forward, be | The figures of this run type. The calculator stops at the net reserve. Which method should an independent case follow for these figures? | open |
+| run mode | IFRS17 roll-forward, reserving | The figures of this run type. The calculator stops at the net reserve. Which method should an independent case follow for these figures? | open |
+| run mode | IFRS17, be | The figures of this run type. The calculator stops at the net reserve. Which method should an independent case follow for these figures? | open |
+| run mode | IFRS17, reserving | The figures of this run type. The calculator stops at the net reserve. Which method should an independent case follow for these figures? | open |
+| run mode | StressCapital, be | The figures of this run type. The calculator stops at the net reserve. Which method should an independent case follow for these figures? | open |
+| run mode | StressCapital, reserving | The figures of this run type. The calculator stops at the net reserve. Which method should an independent case follow for these figures? | open |
+| run mode | Valuation, be | The figures are reported on this basis. | independent calculator |
+| run mode | Valuation, reserving | The figures are reported on this basis. | independent calculator |
+| shock | expense, be | Up and down by a fifth, and an added fixed amount. | independent calculator |
+| shock | expense, reserving | Up and down by a fifth, and an added fixed amount. | independent calculator |
+| shock | inflation, be | Up and down by a fifth. | independent calculator |
+| shock | inflation, reserving | Up and down by a fifth. | independent calculator |
+| shock | interest, be | Up and down by a fifth, and an added amount. | independent calculator |
+| shock | interest, reserving | Up and down by a fifth, and an added amount. | independent calculator |
+| shock | lapse, be | Up and down by a fifth. | independent calculator |
+| shock | lapse, reserving | Up and down by a fifth. | independent calculator |
+| shock | morbidity, be | Up and down by a fifth, and an added amount. | independent calculator |
+| shock | morbidity, reserving | Up and down by a fifth, and an added amount. | independent calculator |
+| shock | mortality, be | Up and down by a fifth, an added amount, and a rate held at 1. | independent calculator |
+| shock | mortality, reserving | Up and down by a fifth, an added amount, and a rate held at 1. | independent calculator |
+| state | added morbidity shock that takes the rate to 1 | The rate after the prudence margin passes 1. The run stops before it projects anything and names the rate. With the usual margin of 15%, keep the shocked yearly rate at 0.86 or below. | refused |
+| state | base premium above the cover | The waived premiums are worth more than the lump sum. | independent calculator |
+| state | cover below the retention limit | Nothing is ceded. | independent calculator |
+| state | cover far above the retention limit | Most of the cover is ceded. | independent calculator |
+| state | death after a claim | Claimants die at the same rate as active lives, which ends the waiver. | independent calculator |
+| state | entry age 0 | A life insured from birth. | independent calculator |
+| state | entry age 90 | The oldest life in the test book. | independent calculator |
+| state | first month of the waiver | The base premium is waived from the month after the claim. Checked by hand. | independent calculator |
+| state | initial expense between two bands | The rate is read on a straight line between bands. | independent calculator |
+| state | issue after the valuation date | No cash flow before the issue month. | independent calculator |
+| state | issue in the month after the valuation date | The first premium falls in the first projection month. | independent calculator |
+| state | last month of cover | One month left. | independent calculator |
+| state | last month of the waiver | The waiver ends with the premium term. Checked by hand. | independent calculator |
+| state | last premium year | Premiums end inside the projection. | independent calculator |
+| state | month of issue | The valuation month is the first policy month. | independent calculator |
+| state | no base premium | A claim waives nothing. | independent calculator |
+| state | premiums finished | Cover continues without premium. | independent calculator |
+| state | premiums for the whole term | Cover and premiums end together. | independent calculator |
+| state | recovery and return to work | The model has neither, so a claimant stays a claimant until death or the end of the cover. Does your product let a claimant recover, or restore the cover? | open |
+| state | shock in months 13 to 24 only | Deaths, surrenders, expenses, inflation and interest change in those months. Prices reached stay. | independent calculator |
+| state | single premium | One payment, then cover without premium. | independent calculator |
+
 <!-- cases: end -->
 
 ## Run the checks
 
 ```sh
 uv run pytest tests/reference_cases tests/savings tests/immediate_annuity \
-  tests/universal_life tests/credit_life
+  tests/universal_life tests/credit_life tests/riders
 ```
 
 ## Add a case

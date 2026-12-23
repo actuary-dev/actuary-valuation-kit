@@ -37,6 +37,7 @@ from avk.model.executor import (
     path_tiles,
     project,
 )
+from avk.model.fingerprint import DIGEST_POLICIES, InputDigests
 from avk.model.kernel import Kernel
 from avk.outputs.names import file_name
 from avk.outputs.schema import CALENDAR, POLICY, STEP, OutputSchema
@@ -51,7 +52,7 @@ from avk.outputs.writers import (
 from avk.products.registry import ProductFactory
 from avk.runs import machine
 from avk.runs.batching import batch_size, compute_chunk
-from avk.runs.cases import Case, case_parameters, impact_rows
+from avk.runs.cases import Case, case_parameters, impact_rows, undefined_headlines
 from avk.runs.check import CheckReport, check, run_factory
 from avk.runs.compile import product_kernel
 from avk.runs.config import RunConfig
@@ -201,7 +202,8 @@ class Valuation(RunType):
         files: list[Path] = []
         rows: list[dict[str, object]] = []
         results: list[RunResult] = []
-        baselines: dict[str, dict[str, float]] = {}
+        baselines: dict[str, dict[str, float | None]] = {}
+        undefined: list[str] = []
         prepared = []
         for case in (None, *cases):
             name = case.name if case is not None else BASE
@@ -231,17 +233,18 @@ class Valuation(RunType):
             )
             added, values = impact_rows(aggregate, factories[code], name, baselines.get(code))
             rows.extend(added)
+            undefined += undefined_headlines(factories[code], name, values)
             if case is None:
                 baselines[code] = values
         impact = ctx.output / "cases_impact.csv"
-        pl.DataFrame(rows).write_csv(impact)
+        pl.DataFrame(rows, infer_schema_length=None).write_csv(impact)
         files.append(impact)
         return RunResult(
             self.name,
             tuple(files),
             {code: kernel.identity for code, kernel in kernels.items()},
             {"total": time.perf_counter() - begun},
-            tuple(dict.fromkeys(note for result in results for note in result.notes)),
+            tuple(dict.fromkeys((*undefined, *(n for result in results for n in result.notes)))),
             ctx.diagnostics,
             cache_hits={code: kernel.cache_hit for code, kernel in kernels.items()},
         )
@@ -616,7 +619,30 @@ class Valuation(RunType):
                         report.release_prepared_pages()
                 return values
 
-            if partition.product(layout, project_blocks):
+            def digest_inputs(paths: PathTile, first: int, stop: int) -> dict[str, str]:
+                """Fixed chunks, so that no memory setting changes a digest."""
+                assert book is not None and scenario_set is not None
+                digests = InputDigests(kernel, request)
+                one_path = scenario_set if deferred is None else deferred.tile(0, 1)
+                hi = min(policies, stop * BLOCK)
+                for start in range(first * BLOCK, hi, DIGEST_POLICIES):
+                    size = min(hi - start, DIGEST_POLICIES)
+                    points = ModelPoints(book.frame.slice(start, size), book.fields)
+                    digests.add_policies(
+                        lower(report.contexts, points, one_path, kernel, run_parameters)
+                    )
+                    if report.streamed_policies:
+                        report.release_prepared_pages()
+                if deferred is None:
+                    digests.add_paths(scenario_set.variables, range(paths.start, paths.stop))
+                else:
+                    step = plan.path_tile or paths.size
+                    for start in range(paths.start, paths.stop, step):
+                        tile = deferred.tile(start, min(paths.stop, start + step))
+                        digests.add_paths(tile.variables, range(len(tile.ids)))
+                return digests.result()
+
+            if partition.product(layout, project_blocks, digest_inputs):
                 return RunResult(
                     self.name,
                     (),

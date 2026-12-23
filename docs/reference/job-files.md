@@ -142,6 +142,7 @@ The shareable manifest: `jobs/<job_id>/result/manifest.json` and `avk job manife
 | `inputs` | yes | `{"additionalProperties": {"$ref": "#/$defs/InputEntry"}, "description": "Logical input name to digest, as read when the job was split.", "type": "object"}` |
 | `products` | yes | `{"additionalProperties": {"$ref": "#/$defs/ShardProduct"}, "type": "object"}` |
 | `shards` | yes | `{"items": {"$ref": "#/$defs/ShardRange"}, "type": "array"}` |
+| `reuse` | no | `{"default": [], "description": "Earlier jobs whose unchanged shard results may be reused.", "items": {"type": "string"}, "type": "array"}` |
 
 ## `jobs/<job_id>/shards/<shard_id>/outcome.json`
 
@@ -176,6 +177,9 @@ The shareable manifest: `jobs/<job_id>/result/manifest.json` and `avk job manife
 | `environment_sha256` | yes | `{"type": "string"}` |
 | `files` | yes | `{"items": {"$ref": "#/$defs/FileDigest"}, "type": "array"}` |
 | `seconds` | yes | `{"description": "Seconds the shard took to project and store.", "type": "number"}` |
+| `work` | no | `{"anyOf": [{"$ref": "#/$defs/Work"}, {"type": "null"}], "default": null, "description": "What the shard read; null in records of older engines."}` |
+| `reused` | no | `{"anyOf": [{"$ref": "#/$defs/ReusedShard"}, {"type": "null"}], "default": null, "description": "The earlier result this one was copied from, if it was."}` |
+| `changed` | no | `{"anyOf": [{"items": {"type": "string"}, "type": "array"}, {"type": "null"}], "default": null, "description": "With reuse asked for, what kept this shard from taking an earlier result."}` |
 
 ## `jobs/<job_id>/shards/<shard_id>/conflict.json`
 
@@ -539,6 +543,38 @@ Including the nested definitions shared by the outcome and the snapshot index:
       "title": "ResultEntry",
       "type": "object"
     },
+    "ReusedShard": {
+      "additionalProperties": false,
+      "description": "The earlier result a shard took instead of projecting.",
+      "properties": {
+        "attempt_id": {
+          "title": "Attempt Id",
+          "type": "string"
+        },
+        "job_id": {
+          "description": "The job whose result was copied.",
+          "title": "Job Id",
+          "type": "string"
+        },
+        "projected_in": {
+          "description": "The job that projected it; an earlier one when job_id reused it too.",
+          "title": "Projected In",
+          "type": "string"
+        },
+        "shard_id": {
+          "title": "Shard Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "job_id",
+        "shard_id",
+        "attempt_id",
+        "projected_in"
+      ],
+      "title": "ReusedShard",
+      "type": "object"
+    },
     "RunSummary": {
       "additionalProperties": false,
       "properties": {
@@ -632,6 +668,41 @@ Including the nested definitions shared by the outcome and the snapshot index:
           "description": "True when mixed environments were accepted by a qualification record.",
           "title": "Qualified",
           "type": "boolean"
+        },
+        "recomputed": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Shard to what had changed, for the shards that could not reuse a result.",
+          "title": "Recomputed"
+        },
+        "reused": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/ReusedShard"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Shard to the earlier result it took; null when no reuse was asked for.",
+          "title": "Reused"
         },
         "shard_seconds": {
           "description": "Seconds the shards took to compute, summed.",

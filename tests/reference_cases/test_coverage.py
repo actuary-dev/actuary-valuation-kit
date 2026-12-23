@@ -74,9 +74,10 @@ def test_the_calculators_share_no_code_with_the_engine():
         "savings/deferred_oracle",
         "immediate_annuity/oracle",
         "credit_life/oracle",
+        "riders/oracle",
+        "universal_life/oracle",
     ):
         assert "avk" not in imports(Path("tests") / f"{name}.py")
-    assert "avk" not in imports(Path("tests/universal_life/oracle.py"))
 
 
 def imports(path: Path) -> set[str]:

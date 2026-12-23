@@ -29,12 +29,16 @@ from avk.cli_analysis import add_analysis_arguments, analysis_command
 from avk.cli_job import add_job_arguments, job_command
 from avk.cli_operator import add_operator_arguments, operator_command
 from avk.cli_text import AvkParser, counted, describe, shown_path
+from avk.conformance.commands import add_product_check_arguments, product_check_command
 from avk.demo.generate import add_generate_arguments, generate
+from avk.journey.commands import add_journey_arguments, journey_command
+from avk.modeldiff.__main__ import add_comparison_arguments, comparison_command
 from avk.onboarding.commands import add_import_arguments, import_command
 from avk.review.commands import add_pack_arguments, pack_command
 from avk.runs.par_scenarios import generate_par_scenarios
 from avk.runs.scenarios import generate_scenarios, scenario_library
 from avk.runtime.errors import AvkError
+from avk.snapshots.commands import add_snapshot_arguments, snapshot_command
 
 
 def _numbers(kind: type[int] | type[float]) -> Callable[[str], list[Any]]:
@@ -266,6 +270,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         add_analysis_arguments(commands)
         add_import_arguments(commands)
         add_pack_arguments(commands)
+        add_snapshot_arguments(commands)
+        add_journey_arguments(commands)
+        add_product_check_arguments(
+            commands.add_parser(
+                "check-product",
+                help="Check how a product behaves on a run file, and compare independent figures",
+            )
+        )
+        add_comparison_arguments(
+            commands.add_parser(
+                "compare-models", help="Show what an extension model changed against its template"
+            )
+        )
         par = commands.add_parser("par", help="Investigate participating bonus supportability")
         par_actions = par.add_subparsers(dest="action", required=True)
         calibrate = par_actions.add_parser("calibrate", help="Solve the three bonus rates")
@@ -382,6 +399,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             return import_command(args)
         if args.command == "pack":
             return pack_command(args)
+        if args.command == "snapshot":
+            return snapshot_command(args)
+        if args.command == "journey":
+            return journey_command(args)
+        if args.command == "check-product":
+            return product_check_command(args)
+        if args.command == "compare-models":
+            return comparison_command(args)
         if args.command in ("outputs", "compare", "trace", "report", "approvals"):
             return operator_command(args)
         if args.command in ("contributions", "movement", "shock-scope", "convergence"):
@@ -609,11 +634,23 @@ def _add_schedule_arguments(commands: Any) -> None:
         parser.add_argument("--json", action="store_true")
         if action == "restate":
             parser.add_argument("--reason", required=True)
+    drift = actions.add_parser("drift", help="Compare published months with limits you state")
+    drift.add_argument("file")
+    drift.add_argument("--store", required=True)
+    drift.add_argument("--limits", required=True, help="Figures to watch and their limits")
+    drift.add_argument("--from", dest="first", metavar="YYYY-MM", help="First month")
+    drift.add_argument("--to", dest="last", metavar="YYYY-MM", help="Last month")
+    drift.add_argument("--json", action="store_true")
 
 
 def _schedule_command(args: argparse.Namespace) -> int:
     import json
     from datetime import datetime
+
+    if args.action == "drift":
+        from avk.cli_job import drift_command
+
+        return drift_command(args)
 
     from avk.runs.jobs import (
         ScheduleStatus,

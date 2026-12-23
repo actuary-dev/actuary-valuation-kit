@@ -11,12 +11,19 @@ from typing import Any
 
 from avk.inputs.validation import Issue
 from avk.onboarding.basis import basis_checklist
-from avk.onboarding.contracts import policy_contract
-from avk.onboarding.importing import preview_import, use_import, verify_import, write_import
+from avk.onboarding.book import BookPreview, load_book, preview_book, write_book
+from avk.onboarding.importing import (
+    ImportPreview,
+    preview_import,
+    use_import,
+    verify_import,
+    write_import,
+)
 from avk.onboarding.mapping import Mapping, answer, confirm, load_mapping, save_mapping
-from avk.onboarding.proposal import Question, open_questions, propose
+from avk.onboarding.proposal import Question, is_number, open_questions, propose
 from avk.onboarding.reading import read_source
 from avk.onboarding.source import Finding, SourceOptions
+from avk.onboarding.tables import book_products, book_tables, contract_for
 from avk.onboarding.totals import Control
 from avk.runtime.errors import InputError
 
@@ -28,10 +35,12 @@ def add_import_arguments(commands: argparse._SubParsersAction[argparse.ArgumentP
     ).add_subparsers(dest="action", required=True)
     fields = actions.add_parser("fields", help="List the fields a product's policies need")
     fields.add_argument("--product", required=True)
+    fields.add_argument("--table", help="One table of a book that has several")
     proposal = actions.add_parser("propose", help="Draft a mapping from an extract")
     proposal.add_argument("file", type=Path)
     proposal.add_argument("--product", required=True)
     proposal.add_argument("--out", type=Path, required=True)
+    proposal.add_argument("--table", help="The table this file supplies, for a book of several")
     proposal.add_argument("--name", default="")
     proposal.add_argument("--sheet")
     proposal.add_argument("--header-row", type=int, default=1)
@@ -40,7 +49,10 @@ def add_import_arguments(commands: argparse._SubParsersAction[argparse.ArgumentP
     proposal.add_argument("--json", action="store_true")
     edit = actions.add_parser("set", help="Change one field of a draft mapping")
     edit.add_argument("mapping", type=Path)
-    edit.add_argument("field")
+    edit.add_argument(
+        "field",
+        help='A field, or "all" to give one open unit, scale, date or absence answer everywhere',
+    )
     choice = edit.add_mutually_exclusive_group()
     choice.add_argument("--source")
     choice.add_argument("--constant")
@@ -58,8 +70,11 @@ def add_import_arguments(commands: argparse._SubParsersAction[argparse.ArgumentP
         ("write", "Write the imported policies and their record"),
     ):
         parser = actions.add_parser(action, help=about)
-        parser.add_argument("file", type=Path)
-        parser.add_argument("--mapping", type=Path, required=True)
+        book = action in ("preview", "write")
+        parser.add_argument(
+            "file", type=Path, help="The extract" + (", or a book file" if book else "")
+        )
+        parser.add_argument("--mapping", type=Path, required=not book)
         if action in ("questions", "preview"):
             parser.add_argument("--json", action="store_true")
         if action == "confirm":
@@ -146,10 +161,43 @@ def _controls(values: list[str]) -> tuple[Control, ...]:
         raise InputError("Enter a number for each control value.") from None
 
 
+def _edit_all(args: argparse.Namespace, mapping: Mapping) -> Mapping:
+    """Give one answer to every field that can take it and still lacks it."""
+    given = {
+        "unit": args.unit,
+        "scale": args.scale,
+        "date_formats": tuple(args.dates or ()),
+        "number_format": args.numbers,
+        "absent": args.absent,
+    }
+    chosen = {name: value for name, value in given.items() if value}
+    if len(chosen) != 1 or args.source or args.constant or args.code or args.exclude:
+        raise InputError(
+            'With "all", give exactly one of --unit, --scale, --dates, --numbers or --absent.'
+        )
+    [(name, value)] = chosen.items()
+    for f in contract_for(mapping.product, mapping.table).fields:
+        old = mapping.fields[f.name]
+        mapped = old.source is not None or old.constant is not None
+        takes = {
+            "unit": mapped and value in {u.value for u in f.units},
+            "scale": mapped and f.kind == "amount",
+            "date_formats": mapped and f.kind == "date",
+            "number_format": mapped and is_number(f),
+            "absent": f.ask and not mapped,
+        }[name]
+        if takes and (name == "date_formats" or not getattr(old, name)):
+            mapping = answer(mapping, f.name, confirmed=True, **chosen)
+    return mapping
+
+
 def _edit(args: argparse.Namespace) -> None:
     mapping = load_mapping(args.mapping)
     if mapping.confirmed_by:
         raise InputError("Copy the confirmed decisions to a draft before editing.")
+    if args.field == "all":
+        _write_draft(args.mapping, _edit_all(args, mapping), replace=True)
+        return
     if args.field not in mapping.fields:
         raise InputError("Choose a field from the import contract.")
     old = mapping.fields[args.field]
@@ -183,7 +231,88 @@ def _edit(args: argparse.Namespace) -> None:
     _write_draft(args.mapping, answer(mapping, args.field, confirmed=True, **changes), replace=True)
 
 
+def _book_command(args: argparse.Namespace) -> int:
+    """Preview or write every table that a book file lists."""
+    if args.file.suffix.lower() != ".json":
+        raise InputError("Give --mapping for one extract, or a .json book file for several.")
+    if args.control:
+        raise InputError("State the control totals of each table in the book file.")
+    tables = load_book(args.file)
+    if args.action == "write":
+        done = write_book(tables, args.out, _date(args.date), args.accept_rejected)
+        print("\n".join(map(str, done.files.values())))
+        return 0
+    preview = preview_book(tables, _date(args.date))
+    if args.json:
+        _json(asdict(preview))
+        return 0
+    _print_book(preview)
+    return 0
+
+
+def _print_book(preview: BookPreview) -> None:
+    for name, table in preview.tables.items():
+        print(f"== {name}")
+        _print_preview(table)
+    print("== Across the tables")
+    if any(table.questions for table in preview.tables.values()):
+        print("Not checked yet. Answer the open questions of each table first.")
+        return
+    for issue in preview.validation:
+        print(f"{issue.severity}: {issue.message}")
+    if not preview.validation:
+        print("Every policy and its rows in the other tables agree.")
+    for text in preview.to_check:
+        print(text)
+
+
+def _print_preview(preview: ImportPreview) -> None:
+    print(
+        f"{preview.rows.source} source rows, {preview.rows.blank} blank, "
+        f"{preview.rows.excluded} excluded, {preview.rows.rejected} rejected, "
+        f"{preview.rows.written} ready to write."
+    )
+    for t in preview.totals:
+        print(
+            f"{t.field} ({t.unit}): {_figure(t.source)} = {_figure(t.excluded)} excluded + "
+            f"{_figure(t.rejected)} rejected + {_figure(t.accepted)} accepted; "
+            f"{t.unreadable_rows} unreadable; {_figure(t.written)} {t.written_unit} to write."
+        )
+        for g in t.groups:
+            frequency = f"frequency {g.frequency}, " if g.frequency is not None else ""
+            print(
+                f"  {frequency}{g.rows} row(s), source {_figure(g.source)}, "
+                f"fill {_figure(g.filled)}, factor {_figure(g.factor)}, "
+                f"written {_figure(g.written)}"
+            )
+    for c in preview.controls:
+        print(
+            f"{c.name}: expected {_figure(c.expected)}, found {_figure(c.found)}, "
+            f"difference {_figure(c.difference)}, {'ties' if c.ties else 'does not tie'}"
+        )
+    for r in preview.rejections:
+        print(f"{r.field}: {r.rule}, {r.rows} row(s), first at data row {r.first_row}.")
+    for exclusion in preview.exclusions:
+        print(f"{exclusion.field}: {exclusion.rows} excluded. {exclusion.reason}")
+    messages: tuple[Finding | Issue, ...] = (*preview.findings, *preview.validation)
+    for f in messages:
+        print(f"{f.severity}: {f.message}")
+    for label, counts in (
+        ("Premium frequency", preview.frequencies),
+        ("Start year", preview.start_years),
+    ):
+        if counts:
+            print(f"{label}: " + ", ".join(f"{key} ({count})" for key, count in counts.items()))
+    for example in preview.examples:
+        print(f"{example.reason}, data row {example.row}")
+        for field, value in example.avk.items():
+            print(f"  {field}: {example.source[field]} -> {value}")
+    _questions(preview.questions)
+
+
 def _file_command(args: argparse.Namespace) -> int:
+    if args.mapping is None:
+        return _book_command(args)
     mapping = load_mapping(args.mapping)
     if args.action == "write":
         done = write_import(
@@ -202,47 +331,7 @@ def _file_command(args: argparse.Namespace) -> int:
         if args.json:
             _json(asdict(preview))
             return 0
-        print(
-            f"{preview.rows.source} source rows, {preview.rows.blank} blank, "
-            f"{preview.rows.excluded} excluded, {preview.rows.rejected} rejected, "
-            f"{preview.rows.written} ready to write."
-        )
-        for t in preview.totals:
-            print(
-                f"{t.field} ({t.unit}): {_figure(t.source)} = {_figure(t.excluded)} excluded + "
-                f"{_figure(t.rejected)} rejected + {_figure(t.accepted)} accepted; "
-                f"{t.unreadable_rows} unreadable; {_figure(t.written)} {t.written_unit} to write."
-            )
-            for g in t.groups:
-                frequency = f"frequency {g.frequency}, " if g.frequency is not None else ""
-                print(
-                    f"  {frequency}{g.rows} row(s), source {_figure(g.source)}, "
-                    f"fill {_figure(g.filled)}, factor {_figure(g.factor)}, "
-                    f"written {_figure(g.written)}"
-                )
-        for c in preview.controls:
-            print(
-                f"{c.name}: expected {_figure(c.expected)}, found {_figure(c.found)}, "
-                f"difference {_figure(c.difference)}, {'ties' if c.ties else 'does not tie'}"
-            )
-        for r in preview.rejections:
-            print(f"{r.field}: {r.rule}, {r.rows} row(s), first at data row {r.first_row}.")
-        for exclusion in preview.exclusions:
-            print(f"{exclusion.field}: {exclusion.rows} excluded. {exclusion.reason}")
-        messages: tuple[Finding | Issue, ...] = (*preview.findings, *preview.validation)
-        for f in messages:
-            print(f"{f.severity}: {f.message}")
-        for label, counts in (
-            ("Premium frequency", preview.frequencies),
-            ("Start year", preview.start_years),
-        ):
-            if counts:
-                print(f"{label}: " + ", ".join(f"{key} ({count})" for key, count in counts.items()))
-        for example in preview.examples:
-            print(f"{example.reason}, data row {example.row}")
-            for field, value in example.avk.items():
-                print(f"  {field}: {example.source[field]} -> {value}")
-        _questions(preview.questions)
+        _print_preview(preview)
         return 0
     questions = open_questions(source, mapping)
     if args.action == "confirm":
@@ -264,11 +353,16 @@ def _date(raw: str) -> date:
 def import_command(args: argparse.Namespace) -> int:
     """Run the chosen import step and print its review evidence or location."""
     if args.action == "fields":
+        if args.table is None and args.product in book_products():
+            print("Choose a table with --table:")
+            for name, required in book_tables(args.product).items():
+                print(f"{name} | {'Required' if required else 'Optional'}")
+            return 0
         print("Field | Required | Meaning | Units | Accepted values")
-        for f in policy_contract(args.product).fields:
-            required = f.required or f.name in ("Policy Status", "Currency")
+        for f in contract_for(args.product, args.table).fields:
+            stated = f.required or f.name in ("Policy Status", "Currency")
             print(
-                f"{f.name} | {'Yes' if required else 'No'} | {f.meaning} | "
+                f"{f.name} | {'Yes' if stated else 'No'} | {f.meaning} | "
                 + ", ".join(u.value for u in f.units)
                 + " | "
                 + ", ".join(map(str, f.values))
@@ -276,7 +370,7 @@ def import_command(args: argparse.Namespace) -> int:
     elif args.action == "propose":
         options = SourceOptions(args.sheet, args.header_row, args.delimiter, args.encoding)
         source = read_source(args.file, options)
-        mapping, questions = propose(source, args.product, args.name)
+        mapping, questions = propose(source, args.product, args.name, args.table)
         _write_draft(args.out, mapping)
         if args.json:
             _json(

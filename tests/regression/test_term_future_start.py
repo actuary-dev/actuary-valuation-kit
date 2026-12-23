@@ -1,4 +1,4 @@
-"""S02 · F01: a TERM policy that starts after the valuation date pays nothing before issue.
+"""A TERM policy that starts after the valuation date pays nothing before issue.
 
 Valuation 31 Dec 2025. Policy month 1 is the start month and step k is the k-th calendar
 month after the valuation date, so a policy starting 1 Apr 2026 reaches policy month 1 at

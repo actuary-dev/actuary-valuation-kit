@@ -27,6 +27,59 @@
   reopened while the question is on its way. The reopened page shows it as being
   submitted, then clears it or offers it again if it was refused.
 
+- `avk check-product` tests how a product behaves on a run file, for the base and each
+  case, and compares it with figures calculated independently. It finds an undefined
+  value that a formula uses, also when no total shows it.
+
+- Credit life refuses a lapse probability above 1 after margins and shocks, as Term
+  and the riders do. Such a run used to finish with no lapses in the months concerned
+  and a reserve that looked plausible.
+
+- `avk compare-models` shows what an extension model changed against its template,
+  formula by formula, with the formulas that read something changed.
+
+- `avk schedule drift` compares the published months of a schedule with limits you
+  state, from month to month and over the whole range, and names the inputs, formulas
+  and engine versions that changed.
+
+- A split job can take the unchanged shard results of an earlier job
+  (`avk job split --reuse`). A result is taken only when the kernel would read exactly
+  the same arrays in the same environment, and its files still match their digests. The
+  manifest names every reused result and says what changed for the others.
+
+- `avk snapshot` takes a read-only snapshot of database tables with a receipt that the
+  destination acknowledges once. `avk journey` records how long each step of a
+  valuation takes, on request, and compares it with figures you enter.
+
+- Review packs of an IFRS 17 run have a section that ties the measurement and the
+  roll-forward, with the file and column of every figure. `avk pack verify` works it
+  out again. Packs name the opening and prior-assumption tables of a roll-forward by
+  their case; they used to call them all Base.
+
+- Runs that read Parquet policies no longer leave policy data in the temporary folder
+  when a script still holds the check report at exit, or when the process is stopped.
+  Folders named `avk-policies-*` from earlier versions can be deleted.
+
+- The riders refuse a mortality, lapse or morbidity probability outside 0 to 1 after
+  margins and shocks. Such a policy's amounts used to become undefined and were left
+  out of the aggregate without a message.
+
+- The run record keeps the findings of the check and the notes of the run, without
+  policy numbers. A case that ends every life no longer stops the run: its undefined
+  headlines stay blank in `cases_impact.csv`.
+
+- A mass lapse is refused for the products whose formulas never read it (participating
+  and both annuities). It used to change nothing.
+
+- Policy import covers unit-linked and participating books with their companion
+  tables. See `docs/inputs/importing-policies.md`.
+
+- A capacity plan for the job queue: named groups with reserved slots and memory,
+  limits per group, priorities that rise with waiting, and workers for one group.
+  `avk job queue report` shows waiting and running times, missed deadlines, retries
+  and slot use per group from recorded facts. Without a plan nothing changes. See
+  `docs/job-queue.md`.
+
 - Independent reference cases for the selectable options of the endowment, both
   annuities, universal life and credit life. A check fails when a new option has
   none. See `docs/reference-cases.md`.
