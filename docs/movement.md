@@ -147,6 +147,9 @@ lines of its own, `Opening not reproduced` and `Closing not reproduced`.
 
 ## The files
 
+AVK checks all report destinations before writing or removing any report file. If a
+destination resolves to an input of either run, choose another output folder.
+
 - `movement.csv`: the walk of every measure, with the inputs each step switched.
 - `movement_policies.parquet`: per policy its status, whether its data changed, the lives the
   opening run still expected on the basis of the measures and, per measure `M`, `M__expected`, `M__actual`, `M__effect` and
@@ -164,7 +167,9 @@ lines of its own, `Opening not reproduced` and `Closing not reproduced`.
   premiums, claims and expenses of the period, so they are not an experience account.
 - A policy that left is one line. AVK is not told whether it lapsed, matured or was a claim.
 - A book ratio, such as the reserve per life, does not add up over policies. Its policy changes
-  are one line.
+  are one line. A zero book denominator leaves the ratio and effects that depend on it
+  unavailable. If the walk reaches such a point, the residual is unavailable and the report
+  gives the reason. Other residuals are still checked against their rounding bounds.
 - Months are whole calendar months. A policy counts as new business when its issue month is after
   the opening month.
 - The run files' cases play no part, only their base valuations.

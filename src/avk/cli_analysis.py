@@ -111,10 +111,17 @@ def _contributions(args: argparse.Namespace) -> int:
     )
     for row in result.reconciliation.iter_rows(named=True):
         proof = "equal bit for bit" if row["Exact"] else "DO NOT REPRODUCE IT"
+        amount = "not available" if row["Headline"] is None else _amount(row["Headline"])
         line = (
             f"{row['Product']} {row['Scenario']} {row['Measure']} at step {row['Step']}: "
-            f"{_amount(row['Headline'])}; {row['Policies']:,} policies {proof}"
+            f"{amount}; {row['Policies']:,} policies {proof}"
         )
+        if row["Reason"]:
+            line += f"; {row['Reason']}"
+        if row["Undefined_Policies"]:
+            line += (
+                f"; {row['Undefined_Policies']:,} policies with undefined values counted as zero"
+            )
         if row["Matches_Published"] is not None:
             line += (
                 "; equals the published figure"
@@ -129,6 +136,9 @@ def _contributions(args: argparse.Namespace) -> int:
         for measure in rows["Measure"].unique(maintain_order=True):
             print(f"  {product} {measure}: largest policies by {what}")
             for row in largest_contributions(path, measure, args.top).iter_rows(named=True):
+                if row.get("Reason"):
+                    print(f"    Not available. {row['Reason']}")
+                    continue
                 who = row["Policy_Number"] or f"{row['Policies']:,} other policies"
                 share = "" if row["Share"] is None else f" ({row['Share']:.1%})"
                 print(f"    {who}: {_amount(row['Contribution'])}{share}")
@@ -155,11 +165,14 @@ def _movement(args: argparse.Namespace) -> int:
         print(f"{result.product} {rows['Measure'][0]} over {result.months} months")
         for row in rows.iter_rows(named=True):
             effect = "" if row["Effect"] is None else _amount(row["Effect"])
-            line = f"  {row['Step']:<54}{effect:>18}{_amount(row['Value_After']):>18}"
+            value = "not available" if row["Value_After"] is None else _amount(row["Value_After"])
+            line = f"  {row['Step']:<54}{effect:>18}{value:>18}"
             if row["Interaction"] is not None:
                 line += f"  (alone {_amount(row['Alone'])})"
             if row["Policies"] is not None:
                 line += f"  {row['Policies']:,} policies"
+            if row["Note"]:
+                line += f"  {row['Note']}"
             print(line)
     for column, count in result.data_changes.items():
         print(f"  {column} differs for {count:,} continuing policies")

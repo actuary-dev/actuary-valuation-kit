@@ -105,10 +105,24 @@ def product_cases(
     """Each product of a single-path Valuation run file: the base and, when `case` names one,
     that case, sharing one kernel. `purpose` leads the error messages."""
     report = _checked(config, root, purpose)
-    names = [item.name for item in report.cases]
-    if case is not None and case not in names:
-        raise ConfigError(f"{purpose}: no case {case!r} in the run file; it has {names}")
-    return _sides(report, [] if case is None else [case], purpose)
+    if case is None:
+        return _sides(report, (), purpose)
+    named = {item.name: item for item in report.cases}
+    if case not in named:
+        raise ConfigError(f"{purpose}: no case {case!r} in the run file; it has {list(named)}")
+    overrides = named[case].overrides
+    for child in report.products.values() if report.products else (report,):
+        factory = run_factory(child.config)
+        policy_tables = {
+            factory.policy_table,
+            *factory.companion_tables,
+            *factory.optional_companion_tables,
+        }
+        if overrides.get("Policy_Data") or policy_tables.intersection(overrides.get("Tables", {})):
+            raise ConfigError(
+                f"{purpose}: case {case!r} replaces policy data; compare two runs instead"
+            )
+    return _sides(report, (case,), purpose)
 
 
 def every_case(

@@ -4,6 +4,7 @@ Run `avk shock-scope RUN_FILE` on a single-path Valuation or Sensitivities run f
 named cases. Use `--case NAME` to select one case and `--root DIR` to resolve relative inputs.
 Use `--output DIR` to write `shock_scope.csv` and `shock_scope.json`. The JSON also includes
 the warnings and definitions. Python callers can use `avk.api.shock_scope`.
+AVK refuses destinations that resolve to an input file.
 
 The report projects each shock on its own against the base. A case with both mortality and
 interest shocks produces separate comparisons. A mass lapse is reported separately as
@@ -42,6 +43,9 @@ For shocks without a declared rate channel, the row shows `all` for both side an
 The denominator is all policies and the affected count is the number with any change in the
 product's step-1 headline measures. Exposure and effect amounts are blank. This comparison
 looks only at step 1.
+
+A shock with a multiplier of 1 and an addition of 0 in every window has zero affected
+policies. The reported exposure still reflects the months the shock covers.
 
 ## Credit life example
 

@@ -71,6 +71,28 @@ def _bytes(folder):
     return {p: p.read_bytes() for p in folder.rglob("*") if p.is_file()}
 
 
+@pytest.mark.parametrize("identifier", ["Policy Number", "Claim ID"])
+def test_csv_identifiers_keep_their_leading_zeros(book, identifier):
+    source = book / "observations.csv"
+    source.write_text(
+        f"age,field,Exposure_Years,Events,Loading,{identifier}\n"
+        "130,male,100,6,2,001\n130,male,100,6,2,1\n130,male,100,6,2,001\n",
+        encoding="utf-8",
+    )
+    study = experience_study(book / "cases.json", source, table="mortality")
+    assert study.total["Events"] == 18
+    assert [warning.split()[0] for warning in study.warnings if "repeat" in warning] == ["1"]
+
+
+def test_experience_checks_all_output_paths_before_writing(book):
+    data = _data(book, name="experience_by_group.csv")
+    original = data.read_bytes()
+    with pytest.raises(OutputError, match="experience_by_group.csv.*input"):
+        experience_study(book / "cases.json", data, table="lapse_rates_term", output=book)
+    assert data.read_bytes() == original
+    assert not (book / "experience_by_cell.csv").exists()
+
+
 def test_a_cell_compares_with_the_table_as_a_hand_calculation_does(book):
     study = _lapses(book, group_by=["year", "channel"])
     first, second, none_expected, no_events = study.by_cell.to_dicts()

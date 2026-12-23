@@ -13,6 +13,7 @@ from typing import Any
 import numpy as np
 import polars as pl
 
+from avk.analysis.output_paths import protect_inputs, run_input_paths
 from avk.model.data import ScenarioSet
 from avk.outputs.names import file_name
 from avk.outputs.scenario_statistics import (
@@ -280,7 +281,7 @@ def _tail_efficiency(
         if level:
             # At a tail boundary, 1 - level can round just above the accumulated mass.
             boundary = np.isclose(previous, mass, rtol=TOLERANCE, atol=0)
-            taken[boundary & (1 - previous <= level)] = 0
+            taken[boundary] = 0
         result[f"Tail_Units_{level}"] = (
             len({units[i] for i in order[taken > 0]}) if units and finite else None
         )
@@ -360,6 +361,13 @@ def convergence(
     if SCENARIO in measures or step_column in measures:
         raise ConfigError("Convergence measures must be aggregate values")
     source = Path(results) / f"{file_name(factory.code, BASE, 'aggregate_output')}.csv"
+    folder = Path(output) if output is not None else Path(results) / "convergence"
+    sink = CsvSink(folder.resolve())
+    identity_path = sink.folder / "scenario_identity.json"
+    inputs = run_input_paths(report, root) | {source}
+    if not isinstance(config, RunConfig):
+        inputs.add(Path(config))
+    protect_inputs((sink.path("convergence"), sink.path("efficiency"), identity_path), inputs)
     frame = _read_values(source, step_column, selected_step, measures, scenarios.ids)
     try:
         path_weights(scenarios.weights, len(scenarios.ids))
@@ -424,9 +432,6 @@ def convergence(
     if unequal:
         efficiency_schema["Weight_Effective_Paths"] = pl.Float64
     efficiency = pl.DataFrame(efficiency_rows, schema=efficiency_schema)
-    folder = Path(output) if output is not None else Path(results) / "convergence"
-    sink = CsvSink(folder.resolve())
-    identity_path = sink.folder / "scenario_identity.json"
     files = (sink.write_table("convergence", panel), sink.write_table("efficiency", efficiency))
     try:
         identity_path.write_text(

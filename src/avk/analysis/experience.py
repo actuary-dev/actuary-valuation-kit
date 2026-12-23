@@ -12,7 +12,7 @@ import hashlib
 import io
 import json
 import math
-from collections.abc import Collection, Iterator, Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal
@@ -21,8 +21,9 @@ import numpy as np
 import numpy.typing as npt
 import polars as pl
 
+from avk.analysis.output_paths import protect_inputs, run_input_paths
 from avk.inputs.public_formats import field_name
-from avk.inputs.sources import CsvSource, ParquetSource
+from avk.inputs.sources import CsvSource, ParquetSource, Sources
 from avk.model.data import Axis, Table
 from avk.products.registry import ProductRegistry
 from avk.runs.check import check
@@ -109,7 +110,7 @@ def _digest(content: bytes) -> str:
     return hashlib.sha256(content).hexdigest()
 
 
-def _read(path: Path) -> tuple[pl.DataFrame, str]:
+def _read(path: Path, keys: tuple[str, ...]) -> tuple[pl.DataFrame, str]:
     """The experience file and the digest of the bytes it was read from."""
     try:
         content = path.read_bytes()
@@ -119,7 +120,9 @@ def _read(path: Path) -> tuple[pl.DataFrame, str]:
         repeated = sorted({name for name in header if header.count(name) > 1})
         if repeated:
             raise InputError(f"Experience file: column(s) {repeated} appear twice")
-        return CsvSource.read(io.BytesIO(content)), _digest(content)
+        numeric = {*keys, "Exposure_Years", "Events", *AMOUNTS, "Loading"} - {"field"}
+        text = {name.strip() for name in header if name.strip() not in numeric}
+        return CsvSource.read(io.BytesIO(content), text=text), _digest(content)
     except (OSError, UnicodeError, csv.Error, pl.exceptions.PolarsError) as exc:
         kind = type(exc).__name__
         raise InputError(f"Experience file {path.name} cannot be read ({kind})") from exc
@@ -286,11 +289,8 @@ def _method(weight: Weight, full_credibility: float, minimum_events: float) -> _
     return _Method(weight, full_credibility, minimum_events)
 
 
-def _write(path: Path, content: bytes, inputs: Collection[Path]) -> Path:
-    """Write a file of a study. An input is never written to, and the files of another study
-    are never replaced: a proposal somebody is reviewing keeps its evidence."""
-    if path.resolve() in inputs:
-        raise OutputError(f"{path.name} is an input of this study: choose another output folder")
+def _write(path: Path, content: bytes) -> Path:
+    """Write a file of a study, preserving the files of another study."""
     try:
         if path.exists() and path.read_bytes() != content:
             raise OutputError(f"{path.name} is of another study: choose another output folder")
@@ -381,11 +381,8 @@ def experience_study(
 
     location = report.inputs.location(table)
     source = Path(experience)
-    paths = {source, *(Path(item.path) for item in report.inputs.locations.values() if item.path)}
-    if report.config._path:
-        paths.add(report.config._path)
-    inputs = frozenset(path.resolve() for path in paths)
-    frame, digest = _read(source)
+    inputs = frozenset(run_input_paths(report, root) | {source})
+    frame, digest = _read(source, keys)
     values, warnings = _checked(frame, keys, table == "mortality")
     if weight == "amounts" and "Event_Amount" not in values:
         raise InputError(f"Experience file: weight by amount needs {AMOUNTS[0]} and {AMOUNTS[1]}")
@@ -463,7 +460,8 @@ def _written(study: ExperienceStudy, folder: Path) -> ExperienceStudy:
         ("experience_by_group.csv", study.by_group.write_csv().encode()),
         ("experience.json", _json(content)),
     )
-    written = tuple(_write(folder / name, data, study.inputs) for name, data in files)
+    protect_inputs((folder / name for name, _ in files), study.inputs)
+    written = tuple(_write(folder / name, data) for name, data in files)
     return replace(study, files=written)
 
 
@@ -555,8 +553,10 @@ def propose_table(study: ExperienceStudy, output: str | Path) -> Proposal:
         "warnings": list(study.warnings),
         "notes": list(study.notes),
     }
-    _write(path, new, study.inputs)
-    saved = _write(folder / "proposal.json", _json(record), study.inputs)
+    saved = folder / "proposal.json"
+    protect_inputs((path, saved), study.inputs | {study.source})
+    _write(path, new)
+    _write(saved, _json(record))
     return Proposal(study.table, path, saved, _digest(new), study.table_sha256, tuple(capped))
 
 
@@ -579,6 +579,16 @@ def shadow_run(
     form, _ = TABLES[proposal.table]
     if _digest(proposal.path.read_bytes()) != proposal.sha256:
         raise ConfigError(f"{proposal.path.name} has changed since it was proposed")
+    path = folder / "shadow_run.json"
+    inputs = {base, proposal.path, proposal.record}
+    inputs.update(
+        base.parent / value for _, value, kind in path_sites(settings) if kind != "opaque"
+    )
+    original = RunConfig.model_validate(settings)
+    if original.inputs is not None:
+        locations = Sources.resolve(original.inputs, base=base.resolve().parent).locations
+        inputs.update(Path(item.path) for item in locations.values() if item.path)
+    protect_inputs((path,), inputs)
     settings.pop("Cases", None)
     settings.pop("Scope_Digest", None)  # the pin covers the base run file, not this one
     for where, value, kind in list(path_sites(settings)):
@@ -589,9 +599,8 @@ def shadow_run(
         source["Source"] = "parquet"
     settings["Cases"] = [{"Name": SHADOW_CASE, "Overrides": {"Tables": {proposal.table: source}}}]
     settings["Output_path"] = str((folder / "shadow_output").resolve())
-    path = folder / "shadow_run.json"
     created = not path.exists()
-    _write(path, _json(settings), {base.resolve(), proposal.path.resolve()})
+    _write(path, _json(settings))
     try:
         report = check(path, root=root)
         if report.inputs.fingerprints[proposal.table] != proposal.current_sha256:

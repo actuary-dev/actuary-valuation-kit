@@ -17,6 +17,8 @@ from avk.cli import main
 from avk.demo.generate import generate
 from avk.esg.base import DeferredScenarios
 from avk.model.data import ScenarioSet
+from avk.runs.config import RunConfig
+from avk.runtime.errors import OutputError
 
 CODE = "UNIVERSAL_LIFE"
 STEP = "Projection_Step"
@@ -37,12 +39,17 @@ def finished(tmp_path, monkeypatch):
             {"source": "parquet", "path": r"C:\Users\invented\rates.parquet", "sha256": "abc"},
             units=units,
         )
-        config = SimpleNamespace(run_type="Valuation", products_to_run=[CODE])
+        config = RunConfig.model_construct(run_type="Valuation", products_to_run=(CODE,))
         monkeypatch.setattr(
             analysis,
             "check",
             lambda *args, **kwargs: SimpleNamespace(
-                config=config, scenarios=scenarios, points=None
+                config=config,
+                scenarios=scenarios,
+                points=None,
+                inputs=SimpleNamespace(locations={}),
+                products={},
+                case_reports={},
             ),
         )
         monkeypatch.setattr(
@@ -70,6 +77,23 @@ def _statistic(result, statistic, paths=8):
     return result.panel.filter((pl.col("Statistic") == statistic) & (pl.col("Paths") == paths)).row(
         0, named=True
     )
+
+
+@pytest.mark.parametrize(("paths", "level", "tail_units"), [(35, 0.60, 14), (50, 0.82, 9)])
+def test_exact_tail_boundary_excludes_the_next_path(finished, paths, level, tail_units):
+    file, _ = finished(list(range(1, paths + 1)), tuple(range(paths)))
+    result = _analyze(file, cte_levels=(level,))
+    assert result.efficiency[f"Tail_Units_{level}"].item() == tail_units
+
+
+def test_convergence_refuses_to_overwrite_its_run_file(finished):
+    file, _ = finished(PAIR_VALUES, PAIR_UNITS)
+    config = file.parent / "scenario_identity.json"
+    config.write_text("{}", encoding="utf-8")
+    with pytest.raises(OutputError, match="scenario_identity.json.*input"):
+        convergence(config, file.parent, measures=["value"], output=file.parent)
+    assert config.read_text(encoding="utf-8") == "{}"
+    assert not (file.parent / "convergence.csv").exists()
 
 
 def test_antithetic_pair_prefixes_and_intervals(finished):
