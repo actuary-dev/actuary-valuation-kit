@@ -2,8 +2,8 @@
 
 Preparation proves, before projection, that every keyed lookup lands on a table row, that
 every age lies in the mortality and cost-of-insurance tables, that the premium patterns are
-nonnegative, that the floor switch and grace period are valid, that no policy is already
-beyond its grace period, and that the projection horizon reaches every policy's maturity.
+nonnegative, that the floor switch and grace period are valid, and that no policy is already
+beyond its grace period.
 """
 
 import math
@@ -170,7 +170,6 @@ class UniversalLifeModelPointAdapter(ModelPointAdapter):
             )
         faults.extend(self.age_faults(frame, prepared))
         self.refuse(faults)
-        self.check_horizon(frame, prepared, config)
         additions: list[pl.Series | pl.Expr] = []
         face = prepared["Face_Amount"].to_numpy()
         knots = self.tables[EXPENSES].values
@@ -201,28 +200,3 @@ class UniversalLifeModelPointAdapter(ModelPointAdapter):
         # Before the policy starts nothing is charged, so the entry age is the youngest read.
         attained = entry + (prepared["Duration_in_Months"] - 1).clip(lower_bound=0) // 12
         return age_faults(frame, self.tables, ("mortality", COI_RATES), entry, attained)
-
-    def check_horizon(
-        self, frame: pl.DataFrame, prepared: pl.DataFrame, config: PreparationConfig
-    ) -> None:
-        """The projection reaches every policy's maturity month, so no account is cut off."""
-        steps = prepared["Policy_Term"] * 12 - prepared["Duration_in_Months"]
-        short = steps + 1 > config.projection_term * 12
-        if short.any():
-            latest = steps.max()
-            assert isinstance(latest, (int, float))
-            years = math.ceil((int(latest) + 1) / 12)
-            finding = row_finding(
-                "error",
-                "horizon.short",
-                f"Projection_Term {config.projection_term} years ends before the maturity of "
-                f"{{count}} {self.code} policies; set it to at least {{needed}} years",
-                frame,
-                short,
-                column="Policy Term (Years)",
-                accepted="a projection that reaches the policy maturity",
-                action="Increase Projection_Term to reach the last policy maturity",
-                stage=Stage.HORIZON,
-                needed=years,
-            )
-            raise InputError(finding.message, findings=(finding,))

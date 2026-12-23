@@ -73,6 +73,12 @@ No timing measurement is required for installation.
   assumption sets and run the operator app; the [output dictionary](docs/reference/output-dictionary.md).
 - [Policy contributions](docs/contributions.md): tie a headline figure, and its change
   under a case, to the policies that make it up.
+- [Projection horizon](docs/projection-horizon.md): when a projection stops before its
+  policies end, per product, and what research and governed runs do about it.
+- [Capability manifest](docs/capability-manifest.md): which runs, bases and outputs each
+  product supports in this build, with conditions and known limits.
+- [Reference cases](docs/reference-cases.md): which selectable options an independent
+  calculation proves, per product, and which are still open.
 - [Shock scope](docs/shock-scope.md): how much of the book each case shock reaches, on the
   direct and the ceded side.
 - [Movement between valuations](docs/movement.md): walk from one valuation to the next through

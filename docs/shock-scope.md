@@ -51,4 +51,7 @@ The step-1 reinsurance premium increases from 23,711.28 to 27,269.81 because ced
 is based on a separate table. Shock scope calls out the exposed flat policies on the direct
 side and the difference in reach on the ceded side.
 
-Whether future mortality shocks should apply to flat direct rates remains an owner decision.
+This is intended. The flat direct rate is a prescribed rate, not an estimate of deaths, so a
+mortality shock does not move it. For a flat-rate policy, the mortality and life catastrophe
+stresses therefore change only the ceded premiums, not deaths, death benefits or recoveries.
+Policies whose direct mortality comes from the table do follow the shock.

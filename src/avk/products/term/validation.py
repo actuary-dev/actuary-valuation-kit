@@ -9,11 +9,13 @@ import polars as pl
 
 from avk.assumptions.context import AssumptionContext
 from avk.inputs.policies import numeric
-from avk.inputs.validation import Issue, MaturityRule, PolicyValidator, Stage, row_finding
+from avk.inputs.validation import Issue, MaturityRule, PolicyValidator, Stage
+from avk.model.data import Table
 from avk.model.lang import Binding, Product
 from avk.products.authoring import DUPLICATE_ID, ROW_COUNT, PolicyChecks, blank_text
 from avk.products.authoring import GROUPED as GROUPED
 from avk.products.authoring import ambiguous as ambiguous
+from avk.products.horizon import horizon_findings, maturity
 from avk.products.term.bindings import SEX
 from avk.runtime.errors import Occurrence
 
@@ -54,6 +56,10 @@ AGE = "Age at Policy Start"
 
 
 class TermPolicyValidator(PolicyValidator):
+    def final_steps(self, points: pl.DataFrame, tables: Mapping[str, Table]) -> pl.Series:
+        # Rider duration already adjusts for the day. Claim stock and waiver end at term.
+        return maturity(points)
+
     maturity_rule = MaturityRule("Policy Start Date", "Policy Term (Years)")
 
     def __init__(self, code: str, *, premium_column: str = "Premium Amount") -> None:
@@ -373,35 +379,4 @@ def decrement_domain(
 
 
 def runoff(code: str, points: pl.DataFrame, months: int) -> list[Issue]:
-    """Policies maturing after the projection's last step. Term pays every death in the
-    month of death and holds no claim stock, so its runoff ends at the maturity month
-    (step Policy_Term x 12 - Duration_in_Months). A shorter projection omits later
-    cashflows from every reserve and present value (zero continuation)."""
-    maturity = ((points["Policy_Term"] * 12).cast(pl.Int64) - points["Duration_in_Months"]).rename(
-        "maturity"
-    )
-    short = maturity > months - 1
-    if not short.any():
-        return []
-    latest = maturity.max()
-    assert isinstance(latest, int)
-    years = math.ceil((latest + 1) / 12)
-    action = f"Set Projection_Term to at least {years} years for the full runoff"
-    return [
-        row_finding(
-            "warning",
-            "horizon.truncated",
-            f"{code}: truncated projection: Projection_Term {months // 12} years ends before "
-            f"the maturity of {{count}} of {{total}} policies (first at data row {{row}}). "
-            f"Cashflows after projection step {months - 1} "
-            "are excluded, so reserves and present values are a research projection, not a "
-            f"complete reserve. {action}",
-            points.with_columns(pl.col("Policy_Term").alias(TERMS[0])),
-            short,
-            column=TERMS[0],
-            accepted="a policy term that ends within the projection",
-            action=action,
-            stage=Stage.HORIZON,
-            identifier="Policy_Number",
-        )
-    ]
+    return horizon_findings(code, points, maturity(points), months, required=False)

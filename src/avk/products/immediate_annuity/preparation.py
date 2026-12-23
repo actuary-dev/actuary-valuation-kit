@@ -1,14 +1,12 @@
 """IMMEDIATE_ANNUITY model points: vectorized preparation from the run's validated tables.
 
 Preparation also proves, before projection, that every annuitant's age lies in the mortality
-table, that no living annuitant has reached the terminal age, and that the projection
-horizon reaches every policy's last possible payment (the present value is never truncated).
+table and that no living annuitant has reached the terminal age.
 """
 
 import math
 from collections.abc import Mapping
 
-import numpy as np
 import polars as pl
 
 from avk.inputs.policies import ModelPointAdapter, PreparationConfig, dates, numeric
@@ -28,7 +26,6 @@ from avk.products.immediate_annuity.bindings import (
     TERMINAL_AGE,
     TIMING_CODES,
 )
-from avk.runtime.errors import InputError
 
 
 class ImmediateAnnuityModelPointAdapter(ModelPointAdapter):
@@ -66,13 +63,11 @@ class ImmediateAnnuityModelPointAdapter(ModelPointAdapter):
             pl.col("Policy Number").cast(pl.String).alias("Policy_Number"),
             codes,
         )
-        self.check_ages(frame, prepared, config)
+        self.check_ages(frame, prepared)
         return ModelPoints(prepared, self.fields)
 
-    def check_ages(
-        self, frame: pl.DataFrame, prepared: pl.DataFrame, config: PreparationConfig
-    ) -> None:
-        """Prove the mortality age and the horizon reaching the last possible payment."""
+    def check_ages(self, frame: pl.DataFrame, prepared: pl.DataFrame) -> None:
+        """Check mortality ages before projecting payments."""
         mortality = self.tables[MORTALITY_TABLE]
         first = mortality.axes[0].start
         assert first is not None
@@ -86,7 +81,6 @@ class ImmediateAnnuityModelPointAdapter(ModelPointAdapter):
         entry = prepared["Age_at_Entry"]
         months = prepared["Duration_in_Months"]
         alive = prepared["Annuitant_Alive"] == 1
-        guarantee = prepared["Guarantee_Months"]
         terminal_month = (terminal_age - entry) * 12
         below = entry < first
         reached = alive & (months >= terminal_month) & ~below
@@ -114,39 +108,3 @@ class ImmediateAnnuityModelPointAdapter(ModelPointAdapter):
                 )
             )
         self.refuse(faults)
-        # Steps to the last possible payment: the terminal month or the guarantee's end.
-        steps = (
-            np.where(
-                alive.to_numpy(),
-                np.maximum(terminal_month.to_numpy(), guarantee.to_numpy()),
-                guarantee.to_numpy(),
-            )
-            - months.to_numpy()
-        )
-        check_last_payment(self.code, frame, steps, config)
-
-
-def check_last_payment(
-    code: str, frame: pl.DataFrame, steps: np.ndarray, config: PreparationConfig
-) -> None:
-    short = pl.Series(steps + 1 > config.projection_term * 12)
-    if not short.any():
-        return
-    years = math.ceil((int(steps.max()) + 1) / 12)
-    message = (
-        f"Projection_Term {config.projection_term} years ends before the last possible "
-        f"payment of {{count}} {code} policies; set it to at least {{needed}} years"
-    )
-    finding = row_finding(
-        "error",
-        "horizon.short",
-        message,
-        frame,
-        short,
-        column="Guarantee Period (Months)",
-        accepted="a projection that reaches the last possible payment",
-        action="Increase Projection_Term to reach the last possible payment",
-        stage=Stage.HORIZON,
-        needed=years,
-    )
-    raise InputError(finding.message, findings=(finding,))

@@ -6,7 +6,18 @@ from pathlib import Path
 
 # Every command, in the order the work is done. A test keeps this list complete.
 GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("Set up", ("demo", "import", "config", "scenarios", "compile", "capabilities")),
+    (
+        "Set up",
+        (
+            "demo",
+            "import",
+            "config",
+            "scenarios",
+            "compile",
+            "capabilities",
+            "capability-manifest",
+        ),
+    ),
     ("Run", ("check", "estimate", "run", "job", "schedule")),
     (
         "Understand results",

@@ -134,6 +134,10 @@ def completed_years(birth: pl.Expr, start: pl.Expr) -> pl.Expr:
 
 
 class ParticipatingPolicyValidator(PolicyValidator):
+    def final_steps(self, points: pl.DataFrame, tables: Mapping[str, Table]) -> pl.Series:
+        # maturity closes both active and paid-up lives, including revived policies.
+        return (points["Policy_Term_Months"] - points["Duration_in_Months"]).cast(pl.Int64)
+
     # Whole months elapsed reach the term on the maturity date: matured before valuation.
     maturity_stage = Stage.AFTER_DATES
     maturity_rule = MaturityRule("Policy Start Date", "Policy Term (Years)", adjust_day=True)

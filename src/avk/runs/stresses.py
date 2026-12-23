@@ -1,5 +1,6 @@
 """Strict stress metadata; ordinary cases still own input resolution and shocks."""
 
+import hashlib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -33,8 +34,9 @@ def _read(cfg: RunConfig, root: Path) -> dict[str, Any]:
     if isinstance(raw, str):
         path = (cfg._path.parent if cfg._path else root) / raw
         try:
-            fingerprint(path)
-            raw = yaml.safe_load(path.read_text(encoding="utf-8-sig"))
+            content = path.read_bytes()
+            fingerprint(path, hashlib.sha256(content).hexdigest())
+            raw = yaml.safe_load(content.decode("utf-8-sig"))
         except (OSError, yaml.YAMLError) as exc:
             raise ConfigError(reader_failure("Stress_Set", path, exc)) from exc
     if (

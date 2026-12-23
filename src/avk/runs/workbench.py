@@ -253,7 +253,7 @@ def describe_product(factory: ProductFactory) -> ProductInfo:
         parameter_column=spec.parameter_column or spec.product,
         parameters=params,
         parameter_defaults=dict(spec.parameter_defaults),
-        supported_shocks=tuple(sorted(factory.supported_shocks)),
+        supported_shocks=tuple(sorted(factory.usable_shocks)),
         tables=tables,
         outputs=tuple(outputs),
         seriatim=tuple(entry[0] for entry in schema.seriatim),

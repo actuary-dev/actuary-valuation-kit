@@ -1,19 +1,21 @@
 """IMMEDIATE_ANNUITY policy validation: every rule that needs only the policy rows and the
-valuation date. Rules that need the loaded tables (terminal age, mortality ages and the
-projection horizon) run in preparation."""
+valuation date. Preparation checks mortality ages against the loaded tables."""
 
+from collections.abc import Mapping
 from datetime import date
 
 import polars as pl
 
 from avk.inputs.policies import numeric
 from avk.inputs.validation import Issue, MaturityRule, PolicyValidator, Stage
+from avk.model.data import Table
 from avk.products.authoring import (
     DUPLICATE_ID,
     ROW_COUNT,
     Number,
     PolicyChecks,
     months_in_force,
+    parameter,
     product_labels,
 )
 from avk.products.immediate_annuity.bindings import (
@@ -43,6 +45,16 @@ NUMBERS = {
 
 
 class ImmediateAnnuityPolicyValidator(PolicyValidator):
+    def final_steps(self, points: pl.DataFrame, tables: Mapping[str, Table]) -> pl.Series:
+        # Payout releases living annuitants at terminal age and certain lives at guarantee end.
+        terminal = (parameter(tables, "annuity_terminal_age") - points["Age_at_Entry"]) * 12
+        last = points.select(
+            pl.when(pl.col("Annuitant_Alive") == 1)
+            .then(pl.max_horizontal(terminal, "Guarantee_Months"))
+            .otherwise("Guarantee_Months")
+        ).to_series()
+        return (last - points["Duration_in_Months"]).cast(pl.Int64)
+
     def __init__(self, code: str = CODE) -> None:
         self.code = code
         self.prefix = f"[{code}] policy data"

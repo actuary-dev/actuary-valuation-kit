@@ -11,9 +11,10 @@ Layout under the store folder::
                                      sources.json, staging/ (the attempt's run output)
 
 Every decision that must happen once is the exclusive creation of a complete file: the
-content is written to a private temporary file and hard-linked into place, which fails if
-the name exists. A claim, an abandonment mark and both outcomes are created that way, so of
-two racing parties exactly one wins and the other reads the winner's record.
+content is written to a private temporary file and hard-linked into place, or renamed under
+a lock where the volume has no hard links. A claim, an abandonment mark and both outcomes are
+created that way, so of two racing parties exactly one wins and the other reads the winner's
+record.
 """
 
 import json
@@ -24,7 +25,7 @@ import sys
 import threading
 import time
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -87,15 +88,15 @@ def create_exclusive(path: Path, record: BaseModel) -> bool:
         except FileExistsError:
             return False
         except OSError:
-            # No hard links on this volume: an exclusive create, then the content.
-            try:
-                descriptor = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-            except FileExistsError:
-                return False
-            with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
-                stream.write(temporary.read_text(encoding="utf-8"))
-                stream.flush()
-                os.fsync(stream.fileno())
+            # No hard links on this volume: rename the complete file into place instead. A
+            # POSIX rename replaces an existing file, so writers take turns.
+            with locked(path.parent / ".create.lock"):
+                try:
+                    path.lstat()
+                except FileNotFoundError:
+                    temporary.replace(path)
+                else:
+                    return False
         return True
     finally:
         temporary.unlink(missing_ok=True)
@@ -167,6 +168,16 @@ def locked(path: Path, *, blocking: bool = True) -> Iterator[None]:
             mode = fcntl.LOCK_EX if blocking else fcntl.LOCK_EX | fcntl.LOCK_NB
             fcntl.flock(stream, mode)
         yield
+
+
+def lease_held(path: Path) -> bool:
+    if path.is_file():
+        try:
+            with locked(path, blocking=False):
+                pass
+        except BlockingIOError:
+            return True
+    return False
 
 
 def pid_alive(pid: int) -> bool:
@@ -283,6 +294,7 @@ class Attempt:
         self.folder = job.folder / "attempts" / attempt_id
         self.claim_path = self.folder / "claim.json"
         self.heartbeat_path = self.folder / "heartbeat"
+        self.lease_path = self.folder / ".queue-live"
         self.abandoned_path = self.folder / "abandoned.json"
         self.outcome_path = self.folder / "outcome.json"
         self.sources_path = self.folder / "sources.json"
@@ -306,8 +318,11 @@ class Attempt:
 
     def dead_reason(self, claim: Claim, stale_after: float) -> str | None:
         """Why the claim holder is gone, or None while it may be running."""
-        if claim.host == host() and not pid_alive(claim.pid):
-            return f"process {claim.pid} has ended"
+        if claim.host == host():
+            if lease_held(self.lease_path):
+                return None
+            if not pid_alive(claim.pid):
+                return f"process {claim.pid} has ended"
         age = self.heartbeat_age()
         if age is None:
             age = (now() - claim.claimed_at).total_seconds()
@@ -365,7 +380,12 @@ class Claimable:
         return Attempt(self, attempt_id)
 
     def claim_next(
-        self, pid: int, *, after: int | None = None, queue_reservation: int | None = None
+        self,
+        pid: int,
+        *,
+        after: int | None = None,
+        queue_reservation: int | None = None,
+        lease: ExitStack | None = None,
     ) -> Attempt | None:
         """Claim the next attempt number, or None if another worker claimed it first.
 
@@ -385,8 +405,17 @@ class Claimable:
             token=secrets.token_hex(8),
             queue_reservation=queue_reservation,
         )
-        if not create_exclusive(attempt.claim_path, claim):
-            return None
+        with ExitStack() as pending:
+            if lease is not None:
+                # A visible claim must already be protected if the worker sleeps.
+                try:
+                    pending.enter_context(locked(attempt.lease_path, blocking=False))
+                except BlockingIOError:
+                    return None
+            if not create_exclusive(attempt.claim_path, claim):
+                return None
+            if lease is not None:
+                lease.enter_context(pending.pop_all())
         attempt.heartbeat_path.touch()
         return attempt
 
