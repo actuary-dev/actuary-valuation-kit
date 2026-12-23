@@ -24,14 +24,12 @@ PRODUCTS = (
     "IMMEDIATE_ANNUITY",
     "UNIVERSAL_LIFE",
     "CREDIT_LIFE",
+    "ACCIDENTAL_DEATH_RIDER",
+    "CRITICAL_ILLNESS_RIDER",
+    "DISABILITY_RIDER",
 )
 # Products a user can import that have no entry in the list yet, and where their tests are.
-ELSEWHERE = {
-    "TERM": "tests/regression and docs/term-validation-scope.md",
-    "ACCIDENTAL_DEATH_RIDER": "tests/regression",
-    "CRITICAL_ILLNESS_RIDER": "tests/regression",
-    "DISABILITY_RIDER": "tests/regression",
-}
+ELSEWHERE = {"TERM": "tests/regression and docs/term-validation-scope.md"}
 Item = tuple[str, str, str]  # product, dimension, value
 
 
