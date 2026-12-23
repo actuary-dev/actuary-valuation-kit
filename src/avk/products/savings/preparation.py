@@ -13,7 +13,6 @@ from avk.products.authoring import age_faults, key_faults, parameter
 from avk.products.immediate_annuity.bindings import GENDER_CODES as ANNUITY_GENDERS
 from avk.products.immediate_annuity.bindings import MORTALITY_TABLE as ANNUITANT_MORTALITY
 from avk.products.immediate_annuity.bindings import TIMING_CODES
-from avk.products.immediate_annuity.preparation import check_last_payment
 from avk.products.savings.bindings import (
     ANNUITY_FACTORS,
     COMMISSIONS,
@@ -278,8 +277,7 @@ DEFERRED_INTEGERS = frozenset(
 
 class DeferredAnnuityModelPointAdapter(EndowmentModelPointAdapter):
     """Deferred annuity preparation: the state fields from the policy status, the opening
-    account (policies in deferral) or income (policies in payment), and the table, age and
-    horizon checks."""
+    account (policies in deferral) or income (policies in payment), and the table and age checks."""
 
     lookups = DEFERRED_LOOKUPS
 
@@ -320,7 +318,7 @@ class DeferredAnnuityModelPointAdapter(EndowmentModelPointAdapter):
             pl.col("Policy Number").cast(pl.String).alias("Policy_Number"),
             codes,
         )
-        self.check_deferred(frame, prepared, config, faults)
+        self.check_deferred(frame, prepared, faults)
         prepared = prepared.with_columns(
             pl.col(name).cast(pl.Int64 if name in DEFERRED_INTEGERS else pl.Float64)
             for name in self.fields
@@ -331,10 +329,9 @@ class DeferredAnnuityModelPointAdapter(EndowmentModelPointAdapter):
         self,
         frame: pl.DataFrame,
         prepared: pl.DataFrame,
-        config: PreparationConfig,
         faults: list[Issue],
     ) -> None:
-        """The age and schedule domains, followed by the horizon to the last payment."""
+        """Check age and schedule domains."""
         mortality = self.tables[ANNUITANT_MORTALITY]
         first = mortality.axes[0].start
         assert first is not None
@@ -396,11 +393,3 @@ class DeferredAnnuityModelPointAdapter(EndowmentModelPointAdapter):
             )
         faults.extend(self.premium_faults(frame, prepared, eligible=prepared["Deferred"] == 1))
         self.refuse(faults)
-        guarantee_end = (vesting + prepared["Guarantee_Months"]).to_numpy()
-        last = np.where(
-            prepared["Payout_Certain"].to_numpy() == 1,
-            guarantee_end,
-            np.maximum(terminal_month.to_numpy(), guarantee_end),
-        )
-        steps = last - months.to_numpy()
-        check_last_payment(self.code, frame, steps, config)

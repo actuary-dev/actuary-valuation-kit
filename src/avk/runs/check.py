@@ -85,6 +85,7 @@ class CheckReport:
     notes: list[str] = field(default_factory=list)
     contexts: dict[str, AssumptionContext] = field(default_factory=dict)
     points: ModelPoints[pl.DataFrame] | None = None
+    horizon: dict[str, Any] | None = None
     scenarios: ScenarioSet | None = None
     products: dict[str, "CheckReport"] = field(default_factory=dict)
     cases: tuple["Case", ...] = ()  # the run's named cases, parsed and validated once
@@ -303,11 +304,43 @@ def complete_runoff(required: bool = True) -> Iterator[None]:
 
 
 def _check_runoff(factory: ProductFactory, report: CheckReport) -> None:
+    from avk.products import horizon
+
     assert report.points is not None
-    issues = [
-        replace(issue, code="horizon.truncated") if issue.code == "unclassified" else issue
-        for issue in factory.runoff_issues(report.points.frame, report.config.projection_term * 12)
-    ]
+    points = report.points.frame
+    years = report.config.projection_term
+    months = years * 12
+    valuation = report.config.valuation_date
+    steps = factory.validator().final_steps(points, report.tables)
+    if steps is not None and len(steps):
+        latest = steps.max()
+        assert isinstance(latest, int)
+        truncated = (steps >= months).sum()
+        report.horizon = {
+            "projection_years": years,
+            "required_years": horizon.required_years(latest),
+            "policies": points.height,
+            "truncated": truncated,
+            "complete": truncated == 0,
+            "last_month": horizon.calendar_month(valuation, latest),
+        }
+    issues = []
+    if type(factory).runoff_issues is not ProductFactory.runoff_issues:
+        for issue in factory.runoff_issues(points, months):
+            if issue.code == "unclassified":
+                issue = replace(issue, code="horizon.truncated")
+            if steps is not None and issue.code == "horizon.truncated":
+                issue = horizon.dated(issue, steps, valuation)
+            issues.append(issue)
+    elif steps is not None:
+        issues = horizon.horizon_findings(
+            factory.code,
+            points,
+            steps,
+            months,
+            required=factory.code in horizon.REQUIRED,
+            valuation_date=valuation,
+        )
     if _COMPLETE_RUNOFF.get():
         issues = [
             replace(
@@ -316,6 +349,8 @@ def _check_runoff(factory: ProductFactory, report: CheckReport) -> None:
                 message=issue.message + GOVERNED_RUNOFF,
                 template=issue.template + GOVERNED_RUNOFF if issue.template is not None else None,
             )
+            if issue.severity == "warning"
+            else issue
             for issue in issues
         ]
     _raise_errors(issues, report, factory)

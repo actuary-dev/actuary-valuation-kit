@@ -1,11 +1,13 @@
 """Savings policy validation: raw rows are checked before any field is prepared."""
 
+from collections.abc import Mapping
 from datetime import date
 
 import polars as pl
 
 from avk.inputs.policies import numeric
 from avk.inputs.validation import Issue, MaturityRule, PolicyValidator, Stage
+from avk.model.data import Table
 from avk.products.authoring import (
     DUPLICATE_ID,
     ROW_COUNT,
@@ -14,8 +16,10 @@ from avk.products.authoring import (
     ambiguous,
     ignored_policy_status,
     months_in_force,
+    parameter,
     product_labels,
 )
+from avk.products.horizon import maturity
 from avk.products.immediate_annuity.bindings import TIMING_CODES
 from avk.products.savings.bindings import DEFERRED_STATUS
 from avk.products.term.validation import GENDERS
@@ -45,6 +49,10 @@ NONNEGATIVE = (
 
 
 class EndowmentPolicyValidator(PolicyValidator):
+    def final_steps(self, points: pl.DataFrame, tables: Mapping[str, Table]) -> pl.Series:
+        # maturity_benefits pays the remaining account on the term month.
+        return maturity(points)
+
     maturity_rule = MaturityRule("Policy Start Date", "Policy Term (Years)")
 
     def __init__(self, code: str) -> None:
@@ -189,8 +197,19 @@ DEFERRED_NUMBERS = {
 
 class DeferredAnnuityPolicyValidator(PolicyValidator):
     """The deferred annuity's raw policy rules. Rules that need the basis tables (ages,
-    the terminal age, factor and channel keys, the horizon, premiums paid within the
+    the terminal age, factor and channel keys, premiums paid within the
     schedule) are checked when the policies are prepared."""
+
+    def final_steps(self, points: pl.DataFrame, tables: Mapping[str, Table]) -> pl.Series:
+        # guarantee_end_month counts from vesting. Certain-only payouts stop there.
+        guarantee = points["Deferral_Months"] + points["Guarantee_Months"]
+        terminal = (parameter(tables, "annuity_terminal_age") - points["Age_at_Entry"]) * 12
+        last = points.select(
+            pl.when(pl.col("Payout_Certain") == 1)
+            .then(guarantee)
+            .otherwise(pl.max_horizontal(terminal, guarantee))
+        ).to_series()
+        return (last - points["Duration_in_Months"]).cast(pl.Int64)
 
     def __init__(self, code: str) -> None:
         self.code = code

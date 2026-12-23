@@ -40,7 +40,6 @@ from avk.products.unit_linked.validation import (
     keyed_frames,
     months_elapsed,
     policies_against_tables_findings,
-    settlement_horizon_findings,
     table_findings,
 )
 from avk.runtime.errors import ConfigError, keep_first_stage
@@ -204,7 +203,6 @@ class UnitLinkedModelPointAdapter(ModelPointAdapter):
             topup_findings(prepared, frame, holdings)
             + strategy_policy_findings(prepared)
             + highest_nav_findings(prepared, holdings, funds)
-            + settlement_horizon_findings(prepared, config.projection_term)
         )
         self.refuse(keep_first_stage(faults))
         if config.run_type == "IFRS17":

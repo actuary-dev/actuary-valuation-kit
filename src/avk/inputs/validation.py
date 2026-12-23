@@ -15,6 +15,7 @@ from typing import ClassVar
 import polars as pl
 
 from avk.inputs.policies import dates, numeric
+from avk.model.data import Table
 from avk.runtime.errors import SAMPLE_LIMIT, Finding, Occurrence, Severity
 
 # A rule's result. `Issue("error", message)` remains valid; rules supply the other fields.
@@ -226,6 +227,10 @@ class PolicyValidator(ABC):
 
     @abstractmethod
     def validate(self, frame: pl.DataFrame) -> list[Issue]: ...
+
+    def final_steps(self, points: pl.DataFrame, tables: Mapping[str, Table]) -> pl.Series | None:
+        """Last possible step per prepared row, when the product declares one."""
+        return None
 
     def duplicate_template(self) -> str | None:
         """The message for a repeated policy number, which the run gate finds over the whole

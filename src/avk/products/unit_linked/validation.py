@@ -24,6 +24,7 @@ from avk.inputs.validation import (
 )
 from avk.model.data import Table
 from avk.products.authoring import age_faults, ambiguous, blank_text, key_faults
+from avk.products.horizon import maturity
 from avk.products.unit_linked import features
 from avk.products.unit_linked.bindings import (
     ASSET_CLASSES,
@@ -483,6 +484,19 @@ def months_elapsed(start: pl.Expr, valuation: date) -> pl.Expr:
 
 
 class UnitLinkedPolicyValidator(PolicyValidator):
+    def final_steps(self, points: pl.DataFrame, tables: Mapping[str, Table]) -> pl.Series:
+        # lockin_due releases DPF by maturity. Revival exits run only while live.
+        term = maturity(points).clip(lower_bound=1)
+        release = (points["V_lock_in_months"] - points["Duration_in_Months"]).clip(lower_bound=1)
+        return points.select(
+            pl.when(pl.col("Policy_Status") == 1)
+            .then(pl.min_horizontal(term.alias("term"), release.alias("release")))
+            .when(pl.col("V_settlement_on") == 1)
+            .then(_settlement_end())
+            .otherwise(term)
+            .cast(pl.Int64)
+        ).to_series()
+
     maturity_stage = Stage.AFTER_DATES
     maturity_rule = MaturityRule("Policy Start Date", "Policy Term (Years)")
 
@@ -928,15 +942,20 @@ def _feature_findings(variants: pl.DataFrame) -> list[Issue]:
     return messages
 
 
+def _settlement_end() -> pl.Expr:
+    # settle_elapsed starts at maturity, when the first instalment is paid.
+    term = pl.max_horizontal(1, pl.col("Policy_Term") * 12 - pl.col("Duration_in_Months"))
+    interval = 12 / pl.col("V_settlement_frequency").clip(lower_bound=1)
+    return term + (pl.col("V_settlement_instalments") - 1) * interval
+
+
 def settlement_horizon_messages(prepared: pl.DataFrame, projection_years: int) -> list[str]:
     return [f.message for f in settlement_horizon_findings(prepared, projection_years)]
 
 
 def settlement_horizon_findings(prepared: pl.DataFrame, projection_years: int) -> list[Issue]:
     """Ensure the horizon includes the last instalment, including a delayed maturity."""
-    last = pl.max_horizontal(1, pl.col("Policy_Term") * 12 - pl.col("Duration_in_Months")) + (
-        (pl.col("V_settlement_instalments") - 1) * (12 / pl.col("V_settlement_frequency"))
-    )
+    last = _settlement_end()
     r = RowRules(prepared, POLICY_TABLE, Stage.BASIS + 3)
     r.add(
         (pl.col("V_settlement_on") == 1) & (last >= projection_years * 12),
