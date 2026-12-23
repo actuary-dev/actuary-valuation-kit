@@ -11,7 +11,8 @@ license = "Apache-2.0"
 requires-python = ">=3.13,<3.15"  # the engine's own range
 dependencies = [
     # Path source in development (below); a pinned wheel in production.
-    "actuary-valuation-kit",
+    # The `ui` extra is the Studio, which the assistant works through.
+    "actuary-valuation-kit[ui]",
     # Identical to the engine's pins; tests/test_project.py checks this.
     "pydantic==2.13.5",
     "polars==1.44.2",
@@ -30,6 +31,10 @@ dependencies = [
     "uvicorn>=0.56.0",
     "opentelemetry-api>=1.46.1",
     "opentelemetry-sdk>=1.46.1",
+    # The assistant's model adapter and the operating system's key store. Both were already in the
+    # lock, through fastmcp.
+    "httpx>=0.29.0",
+    "keyring>=25.7,<26",
 ]
 
 [project.optional-dependencies]
@@ -63,7 +68,6 @@ dev = [
     "mypy>=2.3,<2.4",
     "import-linter==2.15",
     "types-pyyaml>=6,<7",
-    "httpx>=0.29.0",
     # The `postgres` extra, so mypy and the opt-in Postgres tests see it in development.
     "langgraph-checkpoint-postgres>=3.2,<3.3",
     "psycopg[binary,pool]>=3.2,<4",
