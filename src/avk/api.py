@@ -14,6 +14,11 @@ from avk.analysis.contributions import largest_contributions as largest_contribu
 from avk.analysis.contributions import policy_contributions as policy_contributions
 from avk.analysis.convergence import Convergence as Convergence
 from avk.analysis.convergence import convergence as convergence
+from avk.analysis.experience import ExperienceStudy as ExperienceStudy
+from avk.analysis.experience import Proposal as Proposal
+from avk.analysis.experience import experience_study as experience_study
+from avk.analysis.experience import propose_table as propose_table
+from avk.analysis.experience import shadow_run as shadow_run
 from avk.analysis.movement import MovementExplanation as MovementExplanation
 from avk.analysis.movement import MovementStep as MovementStep
 from avk.analysis.movement import explain_movement as explain_movement
