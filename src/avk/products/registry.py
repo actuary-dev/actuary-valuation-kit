@@ -3,7 +3,6 @@
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from datetime import date
-from importlib.metadata import entry_points
 from types import MappingProxyType
 from typing import Any
 
@@ -22,6 +21,7 @@ from avk.products.capabilities import Capabilities, matrix_rows
 from avk.products.diagnostics import ProductDiagnostics
 from avk.products.shock_scope import ShockChannel
 from avk.runtime.errors import ConfigError
+from avk.runtime.plugins import entry_points
 
 STANDARD_SHOCKS = frozenset({"mortality", "morbidity", "lapse", "expense", "inflation", "interest"})
 

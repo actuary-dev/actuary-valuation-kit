@@ -4,7 +4,6 @@ import logging
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from dataclasses import replace
-from importlib.metadata import entry_points
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
@@ -16,6 +15,7 @@ from avk.runs.context import RunContext, RunResult
 from avk.runs.run_file import lenient_setting
 from avk.runs.scope import record_scope
 from avk.runtime.errors import ConfigError
+from avk.runtime.plugins import entry_points
 from avk.runtime.progress import ACTIVE, Audit, fingerprint
 
 

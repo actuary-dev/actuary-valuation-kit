@@ -1,10 +1,12 @@
 """The compiler front end: product classes in, a checked and scheduled `ProductIR` out.
 
-Stateless: `build_ir` reads the definition's source and returns new objects; nothing is
-cached between calls. Code generation is the emitter's job.
+`build_ir` reads the definition's source once per process: a class does not change after it is
+imported, and neither does the immutable plan built from it. Code generation is the emitter's
+job.
 """
 
 from dataclasses import replace
+from functools import lru_cache
 
 from avk.model import lang
 from avk.model.compiler import bases as basis_sets
@@ -18,6 +20,7 @@ from avk.model.ir import DefinitionError, ProductIR
 __all__ = ["DefinitionError", "bound", "build_ir", "explain", "restrict"]
 
 
+@lru_cache(maxsize=64)
 def build_ir(definition: type[lang.Product], *, bases: tuple[str, ...]) -> ProductIR:
     """Check, flatten, instantiate on `bases` and schedule one product definition.
 

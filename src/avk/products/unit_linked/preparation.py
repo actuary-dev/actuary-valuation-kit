@@ -26,9 +26,9 @@ from avk.products.unit_linked.bindings import (
     TOPUP_UNITS,
     VARIANTS_TABLE,
 )
-from avk.products.unit_linked.compliance_inputs import case_from_row
 from avk.products.unit_linked.formulas import FIELDS, REGIME_FIELDS, SLOT_FIELDS, VARIANT_FEATURES
-from avk.products.unit_linked.illustration import FIRST_ADDITION_YEAR, Gross, project
+from avk.products.unit_linked.illustration import FIRST_ADDITION_YEAR, Gross
+from avk.products.unit_linked.residual_additions import residual_additions
 from avk.products.unit_linked.strategies import prepare_strategies, strategy_policy_findings
 from avk.products.unit_linked.validation import (
     ALLOCATION_TOLERANCE,
@@ -222,13 +222,14 @@ class UnitLinkedModelPointAdapter(ModelPointAdapter):
             & (pl.col("Duration_in_Months") < pl.col("Policy_Term") * 12)
             & (pl.sum_horizontal(f"Fund_{k}_Allocation" for k in range(1, MAX_FUND_SLOTS + 1)) > 0)
         )
-        gross = Gross.of(0.04)
-        for row in candidates.iter_rows(named=True):
-            case = case_from_row(row, self.tables, risk_charges=False)
-            rolled = project(case, gross, risk_charges=False, residual=True)
-            first = row["Duration_in_Months"] // 12
-            future = rolled.year_end(rolled.residual)[first : first + years]
-            amounts[row["_residual_row"], : len(future)] = future
+        if candidates.height:
+            additions = residual_additions(candidates, self.tables, Gross.of(0.04))
+            # Column `n` of a policy's row holds the addition of its nth year from now.
+            ahead = (candidates["Duration_in_Months"].to_numpy() // 12)[:, None] + np.arange(years)
+            future = np.take_along_axis(additions, np.minimum(ahead, additions.shape[1] - 1), 1)
+            amounts[candidates["_residual_row"].to_numpy()] = np.where(
+                ahead < additions.shape[1], future, 0.0
+            )
         return prepared.with_columns(
             pl.Series("RIY_Residual_Schedule", amounts, dtype=pl.Array(pl.Float64, years))
         )

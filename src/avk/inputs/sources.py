@@ -5,6 +5,7 @@ import hashlib
 import io
 import logging
 import mmap
+import os
 import tempfile
 import warnings
 from collections import deque
@@ -87,26 +88,27 @@ class SqlSource:
         raise InputError("SQL input is not yet supported")
 
 
-def _path(base: Path, name: str) -> Path:
+def _path(base: Path, name: str, listed: dict[Path, list[str]]) -> Path:
+    """The absolute path of `name`. `listed` keeps the folder listings read for one table list."""
     requested = Path(name)
     path = (base / requested).absolute()
     # Warn only when the filesystem actually resolves the mismatched spelling.
     if path.exists():
         for part in (path, *path.parents):
-            if part.parent == part:
+            folder = part.parent
+            if folder == part:
                 break
-            try:
-                matches = [
-                    p.name
-                    for p in part.parent.iterdir()
-                    if p.name.casefold() == part.name.casefold()
-                ]
-            except OSError:
+            if folder not in listed:
+                try:
+                    listed[folder] = os.listdir(folder)
+                except OSError:
+                    listed[folder] = []
+            if part.name in listed[folder]:
                 continue
-            if matches and part.name not in matches:
-                warnings.warn(
-                    f"Input path case mismatch: {part} (on disk: {matches[0]})", stacklevel=2
-                )
+            written = part.name.casefold()
+            match = next((name for name in listed[folder] if name.casefold() == written), None)
+            if match is not None:
+                warnings.warn(f"Input path case mismatch: {part} (on disk: {match})", stacklevel=2)
     return path.resolve()
 
 
@@ -275,8 +277,9 @@ class Sources:
     @staticmethod
     def resolve(spec: InputSpec, *, base: Path) -> ResolvedInputs:
         locations: dict[str, Location] = {}
+        listed: dict[Path, list[str]] = {}
         if spec.tables is not None:
-            index = _path(base, spec.tables)
+            index = _path(base, spec.tables, listed)
             try:
                 content = index.read_bytes()
                 fingerprint(index, hashlib.sha256(content).hexdigest())
@@ -299,7 +302,7 @@ class Sources:
                         if not row["FileName"]:
                             raise InputError(f"{name}: FileName is required")
                         args["Path"] = str(
-                            _path(index.parent / (row["FolderName"] or ""), row["FileName"])
+                            _path(index.parent / (row["FolderName"] or ""), row["FileName"], listed)
                         )
                     locations[name] = Location.model_validate(args)
             except (OSError, pl.exceptions.PolarsError, ValueError) as exc:
@@ -312,7 +315,7 @@ class Sources:
             )
             updates: dict[str, object] = {}
             if location.path:
-                updates["path"] = str(_path(base, location.path))
+                updates["path"] = str(_path(base, location.path, listed))
             if location.format is None and name in locations:
                 updates["format"] = locations[name].format
             locations[name] = location.model_copy(update=updates)
