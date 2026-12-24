@@ -154,7 +154,7 @@ class HttpModel:
                 raise ModelError(f"{where} is not answering.", action) from error
             except (httpx.HTTPError, ValueError) as error:
                 raise ModelError(
-                    f"The answer from {held.provider.label} broke off.", "Ask again."
+                    f"The answer from {held.provider.label} broke off.", "retry"
                 ) from error
 
     def _stopped(self, event: Mapping[str, Any]) -> None:
@@ -163,7 +163,7 @@ class HttpModel:
         if found:
             text = found.get("message", "") if isinstance(found, dict) else str(found)
             raise ModelError(
-                f"{self.connection.provider.label} stopped: {self._clean(text)}", "Ask again."
+                f"{self.connection.provider.label} stopped: {self._clean(text)}", "retry"
             )
 
     def _clean(self, text: object) -> str:
@@ -197,7 +197,7 @@ class HttpModel:
                 f"{label} has had too many requests.", "Wait a minute, or choose another model."
             )
         tail = f": {said}" if said else ""
-        return ModelError(f"{label} answered with error {status}{tail}.", "Ask again.")
+        return ModelError(f"{label} answered with error {status}{tail}.", "retry")
 
 
 def _seconds(text: str | None, default: float) -> float:
@@ -303,7 +303,7 @@ async def _read_anthropic(
     if stop == "refusal":
         raise ModelError("The model declined to answer this.", "Word it differently.")
     if stop is None:
-        raise ModelError("The answer broke off.", "Ask again.")
+        raise ModelError("The answer broke off.", "retry")
     reply = Reply()
     for index, block in sorted(blocks.items()):
         if block["type"] == "tool_use":

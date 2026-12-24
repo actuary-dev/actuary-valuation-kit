@@ -125,14 +125,15 @@ class Assistant:
             except (NotFound, StudioError) as error:
                 await emit("text", {"delta": str(error)})
             except ModelError as error:
-                await emit("error", {"message": error.message, "action": error.action})
+                action = "settings" if "AI settings" in error.action else error.action
+                await emit("error", {"message": error.message, "action": action})
             except Exception:
                 log.exception("The assistant could not finish a turn")
                 await emit(
                     "error",
                     {
                         "message": "Something went wrong here and the answer was not finished.",
-                        "action": "Try again. The details are in the program's window.",
+                        "action": "retry",
                     },
                 )
             finally:

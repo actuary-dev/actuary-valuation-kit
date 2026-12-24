@@ -100,11 +100,15 @@ def router(assistant: Assistant) -> APIRouter:
             connection = providers.connection(provider_id)
             if connection is None:
                 raise ProviderError("Choose a model for this provider first.")
-            message = await test_connection(HttpModel(connection, providers.transport))
+            await test_connection(HttpModel(connection, providers.transport))
         except (ProviderError, ModelError) as error:
-            action = f" {error.action}" if isinstance(error, ModelError) else ""
+            action = getattr(error, "action", "")
+            action = "" if action == "retry" else f" {action}".rstrip()
             return {"ok": False, "message": f"{error}{action}", "latency_ms": None}
         took = round((time.perf_counter() - started) * 1000)
+        message = "It answered."
+        if not connection.tools:
+            message += " This model has no tool calls, so the assistant asks it in plain text."
         return {"ok": True, "message": message, "latency_ms": took}
 
     @routes.delete("/providers/{provider_id}")

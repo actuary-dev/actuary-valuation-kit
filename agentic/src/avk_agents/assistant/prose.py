@@ -61,6 +61,14 @@ def _spoken(text: str) -> float | None:
     return total
 
 
+def _rounded(value: float) -> float:
+    """The size of the last digit that is not a zero: 100 for 900."""
+    step = 1.0
+    while value and value % (step * 10) == 0:
+        step *= 10
+    return step
+
+
 def numbers(text: str) -> list[float]:
     """The figures in a sentence, unscaled, for what the person or the code wrote."""
     found = []
@@ -111,7 +119,10 @@ class Shown:
             said = _spoken(match["words"])
             unit = match["unit"].lower()
             scale = SCALES.get(unit, 1.0)
-            if said is None or not self.holds(said * scale, scale, percent="cent" in unit):
+            step = 1.0
+            if said is not None and LOOSE.search(rest[: match.start()]):
+                step = _rounded(said)
+            if said is None or not self.holds(said * scale, step * scale, percent="cent" in unit):
                 return False
         for match in FIGURE.finditer(rest):
             digits = match["n"].replace(",", "")
@@ -120,7 +131,7 @@ class Shown:
             step = 10.0 ** -len(digits.partition(".")[2])
             value = float(digits)
             if LOOSE.search(rest[: match.start()]) and "." not in digits:
-                step = 10.0 ** (len(digits) - len(digits.rstrip("0"))) if value else 1.0
+                step = _rounded(value)
             percent = unit.startswith(("%", "per", "pct", "point"))
             if not self.holds(value * scale, step * scale, percent=percent):
                 return False

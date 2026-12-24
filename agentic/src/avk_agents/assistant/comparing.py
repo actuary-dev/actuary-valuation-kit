@@ -381,11 +381,14 @@ class Comparer(Reader):
                 target = Path(folder) / f"{side}{Path(path).suffix}"
                 found.append(await self.studio.download(point.run, path, target))
                 sources.append(cards.source(point.run, path, measure.name, None, point.case))
-            seen: Json = await anyio.to_thread.run_sync(
-                lambda: movers.compare(
-                    found[0], found[1], measure.name, None, additive=measure.summable
+            try:
+                seen: Json = await anyio.to_thread.run_sync(
+                    lambda: movers.compare(
+                        found[0], found[1], measure.name, None, additive=measure.summable
+                    )
                 )
-            )
+            except ValueError as error:
+                raise NotFound(f"The policies cannot be compared. {error}") from error
         return seen, sources
 
     async def largest_policies(self, args: PoliciesArgs, context: Context) -> Result:

@@ -1,0 +1,144 @@
+"""Requests in plain English, answered without a model."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from avk_agents.assistant.language import EXAMPLES, understand
+
+from .conftest import TERM, UNIT_LINKED, Talk, of, said
+
+PRODUCTS = {"TERM": TERM, "UNIT_LINKED": UNIT_LINKED}
+
+
+def deaths(**given: Any) -> dict[str, Any]:
+    return {"assumption": "mortality", **given}
+
+
+def lapses(**given: Any) -> dict[str, Any]:
+    return {"assumption": "lapse", **given}
+
+
+# What a person types, the tool it means, and the arguments the tool gets.
+ASKED: list[tuple[str, str, dict[str, Any]]] = [
+    ("Run my term book", "propose_run", {"product": "TERM"}),
+    (
+        "run term with 15% more deaths",
+        "propose_run",
+        {"product": "TERM", "changes": [deaths(multiply_by=1.15)]},
+    ),
+    (
+        "Raise lapses by 10% and expenses by 5%",
+        "propose_run",
+        {"changes": [lapses(multiply_by=1.1), {"assumption": "expense", "multiply_by": 1.05}]},
+    ),
+    (
+        "lapses and deaths down 10%",
+        "propose_run",
+        {"changes": [lapses(multiply_by=0.9), deaths(multiply_by=0.9)]},
+    ),
+    (
+        "What if interest rates fall by 50 bps?",
+        "propose_run",
+        {"changes": [{"assumption": "interest", "add": -0.005}]},
+    ),
+    (
+        "What happens to profit if interest rates go up 1%?",
+        "propose_run",
+        {"changes": [{"assumption": "interest", "add": 0.01}], "measure": "profit"},
+    ),
+    (
+        "increase mortality by 10% for ages 40 to 60",
+        "propose_run",
+        {"changes": [deaths(multiply_by=1.1, from_age=40, to_age=60)]},
+    ),
+    (
+        "20% fewer lapses in the first 3 years",
+        "propose_run",
+        {"changes": [lapses(multiply_by=0.8, from_year=1, to_year=3)]},
+    ),
+    (
+        "double the deaths for women over 60",
+        "propose_run",
+        {"changes": [deaths(multiply_by=2.0, from_age=61, column="female")]},
+    ),
+    ("Try the standard sensitivities", "propose_sensitivities", {}),
+    (
+        "How sensitive is profit to lapses up and down 20%?",
+        "propose_sensitivities",
+        {"changes": [lapses(multiply_by=1.2), lapses(multiply_by=0.8)], "measure": "profit"},
+    ),
+    ("compare the last two runs", "compare_runs", {"run_a": "previous", "run_b": "latest"}),
+    ("Compare Base with More deaths", "compare_runs", {"run_a": "base", "run_b": "more deaths"}),
+    ("what moved?", "explain_movement", {}),
+    (
+        "Why did the reserve change between the last two runs?",
+        "explain_movement",
+        {"measure": "reserve", "run_a": "previous", "run_b": "latest"},
+    ),
+    ("Which policies changed most?", "largest_policies", {}),
+    (
+        "show me the top 5 policies behind the change in profit",
+        "largest_policies",
+        {"count": 5, "measure": "profit"},
+    ),
+    ("How is the liability calculated?", "trace_figure", {"measure": "liabilit"}),
+    ("Show profit over time", "show_series", {"measure": "profit"}),
+    ("Show the mortality rates", "show_table", {"table": "mortality"}),
+    ("List my runs", "list_runs", {}),
+    ("What books do I have?", "list_books", {}),
+    ("What were the results of the last run?", "describe_run", {}),
+    ("Tell me about unit linked", "describe_product", {"product": "UNIT_LINKED"}),
+    ("What is the best estimate liability?", "explain_term", {"term": "best estimate liability"}),
+    ("Make an Excel workbook for 3 policies", "propose_workbook", {"first": 3}),
+    (
+        "Make a demo book of 500 term policies",
+        "propose_demo",
+        {"product": "TERM", "policies": 500},
+    ),
+    ("Open the compare page", "open_screen", {"screen": "compare"}),
+    ("Build a new product", "open_screen", {"screen": "builds"}),
+]
+
+
+@pytest.mark.parametrize(("text", "tool", "arguments"), ASKED, ids=[item[0] for item in ASKED])
+def test_a_worded_request_means_one_tool(text: str, tool: str, arguments: dict[str, Any]) -> None:
+    assert understand(text, PRODUCTS) == (tool, arguments)
+
+
+@pytest.mark.parametrize("text", [item[0] for item in ASKED])
+def test_offline_mode_answers_each_request(text: str, talk: Talk) -> None:
+    events = talk.say(text)
+    assert not of(events, "error")
+    assert [step["status"] for step in of(events, "tool")] == ["running", "done"], said(events)
+    assert said(events)
+    assert of(events, "card") or of(events, "proposal") or of(events, "open") or "liab" in text
+    assert events[-1] == ("done", {})
+
+
+def test_the_examples_offered_are_understood() -> None:
+    assert all(understand(text, PRODUCTS) for text in EXAMPLES)
+
+
+@pytest.mark.parametrize("text", ["write me a poem", "15%", "hello there", "?"])
+def test_what_is_not_understood_is_said(text: str, talk: Talk) -> None:
+    events = talk.say(text)
+    assert "did not understand" in said(events)
+    assert of(events, "suggestions") == [{"items": list(EXAMPLES)}]
+
+
+@pytest.mark.parametrize(
+    ("text", "change"),
+    [
+        ("mortality -5%", deaths(multiply_by=0.95)),
+        ("halve the lapses", lapses(multiply_by=0.5)),
+        ("lapses times 1.3", lapses(multiply_by=1.3)),
+        ("add 0.5 points to interest", {"assumption": "interest", "add": 0.005}),
+        ("deaths up 10% between 40 and 60", deaths(multiply_by=1.1, from_age=40, to_age=60)),
+        ("deaths under 30 up 10%", deaths(multiply_by=1.1, to_age=29)),
+    ],
+)
+def test_amounts_and_ranges(text: str, change: dict[str, Any]) -> None:
+    assert understand(text, PRODUCTS) == ("propose_run", {"changes": [change]})
