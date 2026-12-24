@@ -8,9 +8,12 @@ import json
 from pathlib import Path
 
 import polars as pl
+import pytest
+from participating.conftest import frame, par_policy
 
 from avk.api import check, run
 from avk.demo.generate import generate
+from avk.demo.participating import IFRS17_SETTINGS
 
 from . import gmm
 from .book import agree
@@ -18,8 +21,8 @@ from .book import agree
 GROUP = ("portfolio", "cohort", "profitability")
 
 
-def rolling_book(folder: Path, code: str) -> Path:
-    path = generate(folder, code, 120, 41).with_name("rollforward.json")
+def unit_linked(folder: Path) -> Path:
+    path = generate(folder, "UNIT_LINKED", 120, 41).with_name("rollforward.json")
     config = json.loads(path.read_text())
     entry = config["Inputs"]["Replace"]["policies_ul"]["Path"]
     policies = pl.read_csv(entry)
@@ -39,10 +42,64 @@ def rolling_book(folder: Path, code: str) -> Path:
     return path
 
 
-def test_unit_linked_groups_move_as_the_policies_say(tmp_path):
-    path = rolling_book(tmp_path, "UNIT_LINKED")
+def participating(folder: Path) -> Path:
+    path = generate(folder, "PARTICIPATING", 20, 41)
+    held = [
+        par_policy("HELD1", start="2015-12-31"),
+        par_policy("HELD2", start="2012-12-31", **{"Sum Assured": 600_000.0}),
+        par_policy("HELD3", start="2012-12-31", **{"Annualised Premium": 60_000.0}),
+        par_policy("LEFT", start="2015-12-31", **{"Sum Assured": 400_000.0}),
+    ]
+    issued = [
+        par_policy("NEW1", **{"Annualised Premium": 500_000.0}),
+        par_policy("NEW2", **{"Annualised Premium": 20_000.0}),
+    ]
+    frame([{**row, "Valuation Date": "2025-11-30"} for row in held]).write_csv(
+        folder / "opening.csv"
+    )
+    # Their funds grew by more than expected before the closing date.
+    now = [{**r, "Opening Asset Share": r["Opening Asset Share"] * 1.02} for r in held[:3]]
+    frame([*now, *issued]).write_csv(folder / "closing.csv")
+    balances = [("2015", 100_000.0, 0.0), ("2012", 0.0, 2500.0)]
+    pl.DataFrame(
+        [
+            ("PARTICIPATING", "PAR", c, "no_significant_possibility", a, b, 0.0, 0.0)
+            for c, a, b in balances
+        ],
+        schema=["Product", *GROUP, *gmm.NAMES],
+        orient="row",
+    ).write_csv(folder / "balances.csv")
+    config = json.loads(path.read_text()) | {"Run_Type": "IFRS17"}
+    config["Inputs"]["Replace"] |= {
+        "policies_par": {"Path": str(folder / "closing.csv")},
+        "opening_balances": {"Path": str(folder / "balances.csv")},
+    }
+    config["IFRS17"] = IFRS17_SETTINGS | {
+        "Roll_Forward": {
+            "Opening": {
+                "Valuation_Date": "2025-11-30",
+                "Policy_Data": {"policies_par": {"Path": str(folder / "opening.csv")}},
+            },
+            "Opening_Balances": "opening_balances",
+        }
+    }
+    config["Output_path"] = str(folder / "output" / "rollforward")
+    path = folder / "rollforward.json"
+    path.write_text(json.dumps(config))
+    return path
+
+
+@pytest.mark.parametrize(
+    "code, book, growth",
+    [
+        ("UNIT_LINKED", unit_linked, "reference_forward"),
+        ("PARTICIPATING", participating, "par_fund_return"),
+    ],
+)
+def test_groups_move_as_the_policies_say(tmp_path, code, book, growth):
+    path = book(tmp_path)
     report = check(path)
-    rates = report.case_reports["Opening"].scenarios.variables["reference_forward"][0]
+    rates = report.case_reports["Opening"].scenarios.variables[growth][0]
     months = report.measurement.reporting_months
     files = run(path).files
 
@@ -50,7 +107,7 @@ def test_unit_linked_groups_move_as_the_policies_say(tmp_path):
         file = next(
             f
             for f in files
-            if f.name == "UNIT_LINKED_IFRS17_policy_output.csv" and f.parent.name == case
+            if f.name == f"{code}_IFRS17_policy_output.csv" and f.parent.name == case
         )
         return pl.read_csv(file).filter("RECOGNISED").rows(named=True)
 
