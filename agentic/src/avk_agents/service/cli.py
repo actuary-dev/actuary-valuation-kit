@@ -31,12 +31,15 @@ import os
 import sys
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from avk_agents.config import Settings
 from avk_agents.schemas.selection import RunSelection
 from avk_agents.schemas.service import AskRequest, PendingInterrupt, ResumeRequest, ThreadView
 from avk_agents.schemas.tools import Principal
+
+if TYPE_CHECKING:
+    from fastapi import FastAPI
 
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8770
@@ -47,7 +50,7 @@ CLI_REVIEWER = Principal(user_id="cli-reviewer", role="reviewer")
 def ensure_docs_index(settings: Settings) -> str | None:
     """Index the checkout's commit when it is not indexed yet (citations resolve against it).
     A remote docs server (`AVK_AGENTS_MCP_DOCS_URL`) indexes its own checkout (WP19)."""
-    if "docs" in settings.remote_mcp.urls:
+    if "docs" in settings.remote_mcp.urls or not settings.in_checkout:
         return None
     from avk_agents.mcp_servers.methodology_docs.indexer import (
         DocsIndexError,
@@ -90,13 +93,12 @@ def serve(
     on their own computer, so another host, or `--world`, serves the Console alone at /."""
     import uvicorn
 
-    from .app import create_app
-
     if world:
         # The invented demo world of the agent tests instead of the MCP servers: no engine, no
         # network (a review sample built with `scripts/build_review_sample.py`; WP14).
         from avk_agents.agents.fixtures.world import DemoWorld, WorldGateway
 
+        from .app import create_app
         from .wiring import StaticGateway
 
         offline = dataclasses.replace(settings, model_provider="offline", engine_lock=None)
@@ -104,14 +106,29 @@ def serve(
         app = create_app(offline, worker=False, tools=tools)
         uvicorn.run(app, host=host, port=port, log_level="info")
         return 0
-    ensure_docs_index(settings)
-    app = create_app(settings, transport="stdio" if transport == "stdio" else "in_process")
+
+    def load() -> None:
+        from . import app  # noqa: F401  (loading it is the slow part)
+
+        ensure_docs_index(settings)
+
+    def make() -> FastAPI:
+        from .app import create_app
+
+        return create_app(settings, transport="stdio" if transport == "stdio" else "in_process")
+
     if host in LOOPBACK and not console_only:
         from avk_agents.assistant.site import opened_site
 
-        app, link = opened_site(studio_home or _studio_home(), app, host, port)
+        from .later import later
+
+        home = studio_home or _studio_home()
+        app, link = opened_site(home, later(load, make), host, port)
         print(f"AVK Studio with the assistant: {link}")
         print("The Agent Console is at /console once that page is open.")
+    else:
+        load()
+        app = make()
     uvicorn.run(app, host=host, port=port, log_level="info", loop=_uvicorn_loop(settings))
     return 0
 

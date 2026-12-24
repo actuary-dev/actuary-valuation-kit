@@ -16,9 +16,8 @@ import json
 import re
 import time
 from collections.abc import Mapping, Sequence
-from typing import Any, Literal, TypeVar
+from typing import TYPE_CHECKING, Any, Literal, TypeVar
 
-from langchain.agents.structured_output import ProviderStrategy
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 from langchain_core.output_parsers import PydanticToolsParser
@@ -27,6 +26,9 @@ from pydantic import BaseModel, ValidationError
 
 from avk_agents.agents.runtime import Budget
 from avk_agents.config import ModelProvider, Settings
+
+if TYPE_CHECKING:
+    from langchain.agents.structured_output import ProviderStrategy
 
 Tier = Literal["strong", "mid", "small"]
 TIERS: tuple[Tier, ...] = ("strong", "mid", "small")
@@ -139,6 +141,8 @@ class ModelFactory:
         """How an agent is asked for its last answer. Left to choose, the library forces a tool
         call on a model it does not know, and current models refuse that."""
         if self.provider_for_role(role) == "anthropic":
+            from langchain.agents.structured_output import ProviderStrategy
+
             return ProviderStrategy(schema)
         return schema
 

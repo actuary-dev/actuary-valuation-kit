@@ -10,8 +10,9 @@ built and verified again.
 from __future__ import annotations
 
 import json
+from importlib.metadata import distribution
 
-from avk_agents.catalog.engine_build import EngineBuild, installed_record
+from avk_agents.catalog.engine_build import DISTRIBUTION, EngineBuild, installed_record
 from avk_agents.config import Settings
 from avk_agents.schemas.provenance import canonical_json, sha256_hex
 
@@ -22,8 +23,24 @@ def installed_key() -> str:
     return sha256_hex(canonical_json(dict(sorted(installed_record().items()))))
 
 
+def installed_build() -> EngineBuild:
+    """The build of an installed AVK. Its digest is that of the installed files, so that it
+    changes with any of them, as a wheel's digest does."""
+    installed = distribution(DISTRIBUTION)
+    origin = json.loads(installed.read_text("direct_url.json") or "{}")
+    return EngineBuild(
+        version=installed.version,
+        wheel=f"{DISTRIBUTION.replace('-', '_')}-{installed.version} (installed)",
+        wheel_sha256=installed_key(),
+        commit=origin.get("vcs_info", {}).get("commit_id"),
+    )
+
+
 def current_engine_build(settings: Settings) -> EngineBuild:
-    """The installed engine's build, from the workspace cache or a verified wheel build."""
+    """The installed engine's build, from the workspace cache or a verified wheel build. An
+    installed copy has no source to build from: its files name it."""
+    if not settings.in_checkout:
+        return installed_build()
     key = installed_key()
     path = settings.home / CACHE_FILE
     if path.is_file():

@@ -225,6 +225,12 @@ class Settings:
         return self.home / "checkpoints.sqlite"
 
     @property
+    def in_checkout(self) -> bool:
+        """Whether `repo_root` is AVK's own source. An installed copy has none, and the folder it
+        is started in may be another repository."""
+        return (self.repo_root / "src" / "avk").is_dir()
+
+    @property
     def docs_index(self) -> Path:
         return self.home / "docs-index.duckdb"
 
