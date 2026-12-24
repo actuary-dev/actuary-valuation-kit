@@ -62,3 +62,7 @@ export function projection(a: Columns, names: string[], b?: Columns) {
   }
   return { x, series };
 }
+
+/** Which way the headline liability reads. Every product that writes it counts income as positive. */
+export const signText = (measure: string, value: number | null) =>
+  measure !== "MCEV_BEL_BE" || !value ? "" : value > 0 ? "Above zero: the policies are expected to bring in more than they pay out." : "Below zero: the policies are expected to pay out more than they bring in.";

@@ -57,7 +57,10 @@ export const useQuickRun = create<QuickRun>()((set, get) => ({
       if (draftChanges(draft)) return { is: "review" };
       await saveAll();
       const setup = toSetup(workspace, file, { ...draft, ...change });
-      const scope = await checked(workspace, file, await freezeScope(setup));
+      const seen = await checked(workspace, file, await freezeScope(setup));
+      // This view compares with the stored edits, which a question's own change is never among.
+      // Approving and starting send the setup itself, and the server compares with that.
+      const scope = change ? { ...seen, stale: [] } : seen;
       if (!clean(scope, change ? Object.keys(change.settings).length : 0)) {
         if (change) useStudio.getState().loadDraft(workspace, file, { ...draft, ...change });
         return { is: "review" };

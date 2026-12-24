@@ -115,6 +115,10 @@ describe("the questions on the home page", () => {
     ["send my colleague something they can open", "pack"],
     ["what is my solvency margin", "run-s.json"],
   ])("understand “%s”", (typed, id) => expect(answer(typed).id).toBe(id));
+  it("open the policy that is named", () => {
+    expect(answer("show the reserve of policy KL-100007 and why")).toMatchObject({ id: "policy", deed: { policy: "KL-100007" } });
+    expect(answer("policy number 12")).toMatchObject({ deed: { policy: "12" } });
+  });
   it("say so when nothing fits", () => expect(answer("football")).toBeUndefined());
   it("compare with an earlier month wherever it was valued", () => {
     const november = run("n", "2026-01-03", { workspace: "other", valuation_date: "2025-11-30" });

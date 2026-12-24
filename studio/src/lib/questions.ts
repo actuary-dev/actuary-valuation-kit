@@ -6,7 +6,7 @@ import type { ScreenId } from "@/shell/router";
 /** What choosing a question does. */
 export interface Case { Name: string; Shocks: Record<string, Record<string, number>> }
 export type Part = "policies" | "policy";
-export type Deed = { is: "run"; file: string; label?: string; cases?: Case[] } | { is: "read"; run: string; part?: Part } | { is: "page"; screen: ScreenId; run?: string } | { is: "compare"; a: string; b: string };
+export type Deed = { is: "run"; file: string; label?: string; cases?: Case[] } | { is: "read"; run: string; part?: Part; policy?: string } | { is: "page"; screen: ScreenId; run?: string } | { is: "compare"; a: string; b: string };
 
 export interface Question {
   id: string;
@@ -110,7 +110,8 @@ export function questionsFor(files: RunFileInfo[], every: RunMeta[], workspace: 
     else more("months", "Compare this month with last month", "Needs a run at an earlier date: import last month's list and value it", months, { is: "page", screen: "import" });
     const cased = done.find((r) => r.id === last.id || r.run_type === last.run_type)!;
     more("policies", "Which policies drive the change?", cased.label, /(which|what) polic|polic\w* .*(change|drive|move)/i, { is: "read", run: cased.id, part: "policies" });
-    more("policy", "Show one policy and how it is calculated", last.label, /(one|single|a) policy|policy (number|no)\b/i, { is: "read", run: last.id, part: "policy" });
+    const policy = /polic(?:y|ies)\s+(?:(?:number|no)\b\.?\s*)?([\w./-]*\d[\w/-]*)/i.exec(typed)?.[1];
+    more("policy", policy ? `Show policy ${policy} and how it is calculated` : "Show one policy and how it is calculated", last.label, policy ? /./ : /(one|single|a) policy|policy (number|no)\b/i, { is: "read", run: last.id, part: "policy", policy });
     more("workbook", "Make an Excel workbook I can check by hand", `Live formulas, from ${last.label}`, /excel|workbook|spreadsheet|by hand|xlsx/i, { is: "page", screen: "audit", run: last.id });
     more("pack", "Make a file a colleague can open", `A review pack of ${last.label}`, /send|share|colleague|hand over|\bpack\b|e-?mail|print/i, { is: "page", screen: "packs", run: last.id });
   }

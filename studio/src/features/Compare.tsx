@@ -362,9 +362,8 @@ function MovementSummary({ report: m, sides }: { report: PolicyComparison; sides
   const net = m.total_a === null || m.total_b === null ? null : m.total_b - m.total_a;
   const amounts: [string, number | null, boolean][] = [
     [`Total ${sides[0]}`, m.total_a, false],
-    ["Continuing", m.bridge?.matched ?? null, true],
-    ["Entered", m.bridge?.entered ?? null, true],
-    ["Exited", m.bridge?.exited ?? null, true],
+    // The same policies on both sides: the net change says it all.
+    ...(m.only_a || m.only_b ? [["Continuing", m.bridge?.matched ?? null, true], ["Entered", m.bridge?.entered ?? null, true], ["Exited", m.bridge?.exited ?? null, true]] as [string, number | null, boolean][] : []),
     [`Total ${sides[1]}`, m.total_b, false],
     ["Net change", net, true],
   ];
@@ -392,9 +391,8 @@ function MovementSummary({ report: m, sides }: { report: PolicyComparison; sides
         </p>
       )}
       <div className="type-small flex flex-wrap gap-4 px-4 py-2 text-text-2">
-        <span>{fmtNumber(m.matched)} in both</span>
-        <span>{fmtNumber(m.only_b)} entered</span>
-        <span>{fmtNumber(m.only_a)} exited</span>
+        <span>{fmtNumber(m.matched)} {m.matched === 1 ? "policy" : "policies"} in both</span>
+        {!!(m.only_a || m.only_b) && <><span>{fmtNumber(m.only_b)} entered</span><span>{fmtNumber(m.only_a)} exited</span></>}
       </div>
     </div>
   );

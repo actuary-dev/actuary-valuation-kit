@@ -78,6 +78,7 @@ function Asking({ book, runs }: { book?: string; runs: RunMeta[] }) {
     if (q.deed.is === "read") {
       setOpenRun(q.deed.run);
       setPart(q.deed.part ?? null);
+      setAuditPolicy(q.deed.policy ?? null);
       navigate("results");
     } else if (q.deed.is === "page") {
       if (q.deed.run) setOpenRun(q.deed.run);

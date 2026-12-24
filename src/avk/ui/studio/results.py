@@ -95,15 +95,18 @@ _TEXT_KEYS = {
 }
 
 # Order also controls the overview. Fractions, rates and grouping keys are never summed.
+_STEPS = (
+    "OPENING",
+    "NEW_BUSINESS",
+    "INTEREST",
+    "EXPERIENCE",
+    "ASSUMPTIONS",
+    "RELEASE",
+    "CLOSING",
+)
+_BALANCES = ("CSM", "LOSS_COMPONENT", "RI_CSM", "LOSS_RECOVERY_COMPONENT")
 _ROLLFORWARD = (
-    "CSM_OPENING",
-    "CSM_NEW_BUSINESS",
-    "CSM_INTEREST",
-    "CSM_EXPERIENCE",
-    "CSM_ASSUMPTIONS",
-    "CSM_RELEASE",
-    "CSM_CLOSING",
-    "LOSS_COMPONENT_CLOSING",
+    *(f"{balance}_{step}" for balance in _BALANCES for step in _STEPS),
     "BEL_CURRENT",
     "RA_CURRENT",
 )
@@ -387,7 +390,11 @@ def headline(
             names = lazy.collect_schema().names()
             step = info.get("headline_step", 1)
             metrics = [m for m in info.get("headline_metrics", ()) if m in names]
-            metrics = metrics or [m for m in CAPITAL_METRICS if m in names]
+            if not metrics:
+                # The capital of each stress comes with the total it is combined into.
+                risks = [m for m in names if m.startswith("CAPITAL_")]
+                metrics = [m for m in CAPITAL_METRICS if m in names]
+                metrics += risks if metrics else []
             if not metrics or "Projection_Step" not in names:
                 continue
             keys = [name for name in ("Scenario",) if name in names]
