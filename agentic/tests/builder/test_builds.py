@@ -1,0 +1,295 @@
+"""The route of a build, its limits and its interface, with the engine's checks replaced."""
+
+import json
+import threading
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from avk_agents.builder import engine, loop
+from avk_agents.builder.api import router
+from avk_agents.builder.builds import BuildError, Builds
+from avk_agents.builder.loop import Limits
+from avk_agents.builder.models import ModelError
+from avk_agents.builder.shapes import Hand
+
+from .scripted import Scripted, code, second, spec
+
+SOURCE = "src/avk_ext_decreasing_term/formulas.py"
+POLICIES = "Policy Number,Sum Assured\nHAND,120000\n"
+HAND = Hand.model_validate(
+    {
+        "inputs": [
+            {
+                "name": "cover",
+                "meaning": "Sum assured",
+                "table": "policies",
+                "where": [{"column": "Policy Number", "value": "HAND"}],
+                "column": "Sum Assured",
+            }
+        ],
+        "steps": [{"name": "left", "meaning": "Three fifths are left", "formula": "cover * 3 / 5"}],
+        "figures": [
+            {
+                "name": "left",
+                "column": "CASHFLOWS_COVER_IN_FORCE_BE",
+                "policy": "HAND",
+                "step": 1,
+            }
+        ],
+    }
+)
+
+
+class Checks:
+    """What the engine answers, in order: the faults of each check, or none."""
+
+    def __init__(self, *faults: str) -> None:
+        self.faults = list(faults)
+        self.compared: list[bool] = []
+
+    def __call__(self, folder: Path, *, compare: bool, told: Any, **_: Any) -> engine.Report:
+        self.compared.append(compare)
+        fault = self.faults.pop(0) if self.faults else ""
+        item = {"name": "Figures", "status": "failed" if fault else "passed", "detail": fault}
+        told(item)
+        report = engine.Report("DECREASING_TERM", "digest", compare)
+        report.checks = [item]
+        report.added = ["CASHFLOWS_COVER_IN_FORCE_BE"]
+        return report
+
+
+@pytest.fixture(autouse=True)
+def own_list(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AVK_EXTENSIONS_FILE", str(tmp_path / "enabled.json"))
+
+
+def build(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    model: Scripted,
+    checks: Checks | None = None,
+    limits: Limits | None = None,
+) -> tuple[Builds, str]:
+    monkeypatch.setattr(engine, "check_package", checks or Checks())
+    builds = Builds(tmp_path / "work", model=lambda: model, limits=limits)
+    made = builds.start("A term policy whose cover falls each year.")
+    builds.wait(60)
+    return builds, made
+
+
+def answers() -> list[Any]:
+    files = {SOURCE: "# product\n", "example/policies.csv": POLICIES}
+    return [spec(), code(files), second("# second\n", HAND)]
+
+
+def test_a_brief_becomes_a_package_with_a_report(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    model = Scripted(*answers())
+    builds, made = build(tmp_path, monkeypatch, model)
+    shown = builds.shown(made)
+    assert (shown["status"], shown["stage"], shown["enabled"]) == ("ready", "ready", False)
+    package = tmp_path / "work" / "extensions" / "decreasing-term"
+    assert (package / SOURCE).read_text() == "# product\n"
+    assert "CASHFLOWS_COVER_IN_FORCE_BE,1," in (package / "checks" / "hand.csv").read_text()
+    assert "1.50 US dollars" in shown["report_md"]
+    assert "The premium stays level." in shown["report_md"]
+    assert {SOURCE, "checks/independent.py"} <= {item["path"] for item in shown["files"]}
+    assert "+# product" in builds.diff(made)
+
+
+def test_the_second_author_never_sees_the_code(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    model = Scripted(*answers())
+    build(tmp_path, monkeypatch, model)
+    assert "HAND,120000" in str(model.asked[-1])
+    assert "# product" not in str(model.asked[-1])
+
+
+def test_a_question_waits_for_the_person_and_is_asked_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    question = {"question": "Level premium?", "why": "The reserve", "usual": "Yes"}
+    asking = spec(questions=[question])
+    model = Scripted(asking, *answers())
+    builds, made = build(tmp_path, monkeypatch, model)
+    assert builds.shown(made)["status"] == "waiting"
+    assert builds.shown(made)["questions"] == [question]
+    builds.revise(made, "Yes, level.")
+    builds.wait(60)
+    assert builds.shown(made)["status"] == "ready"
+    assert "Yes, level." in str(model.asked[1])
+
+
+def test_faults_go_back_to_their_authors_in_turn(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checks = Checks("It does not compile", "", "A differs", "A still differs", "")
+    model = Scripted(*answers()[:2], code({SOURCE: "# 2\n"}), answers()[2])
+    model.answers += [code({SOURCE: "# 3\n"}), second("# 2\n")]
+    builds, made = build(tmp_path, monkeypatch, model, checks)
+    assert builds.shown(made)["status"] == "ready"
+    assert checks.compared == [False, False, True, True, True]
+    assert "It does not compile" in str(model.asked[2][1][-1])
+    assert "A differs" in str(model.asked[4][1][-1])
+    assert "A still differs" in str(model.asked[5][1][-1])
+    assert "Corrections: 3" in builds.shown(made)["report_md"]
+
+
+def test_nothing_is_proven_when_both_authors_stand_by_their_figures(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    model = Scripted(*answers(), code(stands=True, note="Year end."), second(stands=True, note="X"))
+    checks = Checks("", "A differs", "A differs")
+    builds, made = build(tmp_path, monkeypatch, model, checks)
+    shown = builds.shown(made)
+    assert shown["status"] == "stopped"
+    assert "nothing is proven" in shown["detail"] and "Year end." in shown["detail"]
+    with pytest.raises(BuildError, match="Only a finished build"):
+        builds.enable(made)
+
+
+@pytest.mark.parametrize(
+    ("limits", "told"),
+    [
+        (Limits(repairs=1), "limit of 1 corrections"),
+        (Limits(dollars=1.2), "money limit"),
+        (Limits(minutes=0), "time limit"),
+    ],
+)
+def test_a_build_keeps_to_its_limits(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, limits: Limits, told: str
+) -> None:
+    model = Scripted(spec(), *[code({SOURCE: "# x\n"}) for _ in range(9)])
+    builds, made = build(tmp_path, monkeypatch, model, Checks(*["Wrong"] * 9), limits)
+    shown = builds.shown(made)
+    assert shown["status"] == "stopped" and told in shown["detail"]
+    assert shown["cost_usd"] <= limits.dollars
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "pyproject.toml",
+        "../other/src/a.py",
+        "src/avk_ext_decreasing_term/../../../x.py",
+        "src/other/formulas.py",
+        "checks/hand.csv",
+        "example/basis/new.csv",
+        "C:/x.py",
+    ],
+)
+def test_the_model_writes_only_its_own_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, path: str
+) -> None:
+    model = Scripted(spec(), code({SOURCE: "# partly\n", path: "x"}))
+    builds, made = build(tmp_path, monkeypatch, model, limits=Limits(repairs=0))
+    assert "may not be written" in builds.shown(made)["detail"]
+    package = tmp_path / "work" / "extensions" / "decreasing-term"
+    assert (package / SOURCE).read_text() != "# partly\n"
+
+
+def test_a_failed_answer_is_asked_again_once_and_its_cost_counts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    broken = ModelError("Cut off", cost=1.0, again=True)
+    builds, made = build(tmp_path, monkeypatch, Scripted(broken, *answers()))
+    assert builds.shown(made)["status"] == "ready"
+    assert builds.shown(made)["cost_usd"] == 2.5
+
+
+def test_an_impossible_product_says_why(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    builds, made = build(tmp_path, monkeypatch, Scripted(spec(cannot="It needs unit funds.")))
+    assert builds.shown(made)["detail"] == "This cannot be built yet: It needs unit funds."
+
+
+def test_an_unproven_package_cannot_be_enabled(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    builds, made = build(tmp_path, monkeypatch, Scripted(*answers()))
+    with pytest.raises(BuildError, match="has not been tested as it is now"):
+        builds.enable(made)
+    assert not builds.shown(made)["enabled"]
+
+
+def test_discard_keeps_the_files_and_frees_the_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    builds, made = build(tmp_path, monkeypatch, Scripted(*answers()))
+    builds.discard(made)
+    shown = builds.shown(made)
+    assert shown["stage"] == "discarded"
+    assert not (tmp_path / "work" / "extensions" / "decreasing-term").exists()
+    assert (tmp_path / "work" / "builds" / made / "discarded" / SOURCE).is_file()
+    with pytest.raises(BuildError, match="discarded"):
+        builds.revise(made, "again")
+
+
+def test_a_running_build_stops_after_its_step(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    going, release = threading.Event(), threading.Event()
+
+    class Slow(Checks):
+        def __call__(self, *given: Any, **named: Any) -> engine.Report:
+            going.set()
+            release.wait(30)
+            return super().__call__(*given, **named)
+
+    monkeypatch.setattr(engine, "check_package", Slow())
+    monkeypatch.setattr("avk_agents.builder.builds.PATIENCE", 0.1)
+    builds = Builds(tmp_path / "work", model=lambda: Scripted(*answers()))
+    made = builds.start("A plan")
+    assert going.wait(30)
+    with pytest.raises(BuildError, match="Another build is running"):
+        builds.start("Another plan")
+    with pytest.raises(BuildError, match="after its current step"):
+        builds.discard(made)
+    release.set()
+    builds.wait(30)
+    assert builds.shown(made)["detail"] == "You stopped this build."
+    builds.discard(made)
+    assert builds.shown(made)["stage"] == "discarded"
+
+
+def test_a_build_survives_a_restart(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    builds, made = build(tmp_path, monkeypatch, Scripted(*answers()))
+    again = Builds(tmp_path / "work", model=lambda: Scripted())
+    assert again.shown(made) == builds.shown(made)
+    assert again.events(made) == builds.events(made)
+    path = tmp_path / "work" / "builds" / made / "state.json"
+    path.write_text(json.dumps(json.loads(path.read_text()) | {"status": "running"}))
+    assert Builds(tmp_path / "work").shown(made)["status"] == "stopped"
+
+
+def test_an_error_inside_the_builder_ends_the_build(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(loop, "work_out", lambda *_: 1 / 0)
+    builds, made = build(tmp_path, monkeypatch, Scripted(*answers()))
+    assert "ZeroDivisionError" in builds.shown(made)["detail"]
+
+
+def test_the_interface(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    builds, made = build(tmp_path, monkeypatch, Scripted(*answers()))
+    app = FastAPI()
+    app.include_router(router(builds))
+    with TestClient(app) as client:
+        at = "/api/assistant/builds"
+        assert client.get(at).json()["builds"][0]["build_id"] == made
+        assert client.get(f"{at}/{made}").json()["stage"] == "ready"
+        assert "+# product" in client.get(f"{at}/{made}/diff").json()["diff"]
+        stream = client.get(f"{at}/{made}/events").text
+        names = {line[7:] for line in stream.splitlines() if line.startswith("event: ")}
+        assert names == {"stage", "file", "check", "ready"}
+        last = client.get(f"{at}/{made}/events", headers={"Last-Event-ID": "3"}).text
+        assert last.startswith("id: 4\n")
+        assert client.post(f"{at}/{made}/enable").status_code == 409
+        assert client.get(f"{at}/none").status_code == 404
+        assert client.post(at, json={"brief": "  "}).status_code == 422
+        assert client.post(f"{at}/{made}/discard").json()["stage"] == "discarded"

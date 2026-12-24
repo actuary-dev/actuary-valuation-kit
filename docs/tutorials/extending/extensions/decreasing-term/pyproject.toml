@@ -1,0 +1,18 @@
+[build-system]
+requires = ["uv_build>=0.12,<0.13"]
+build-backend = "uv_build"
+
+[project]
+name = "avk-ext-decreasing-term"
+version = "0.1.0"
+description = "Decreasing term"
+requires-python = ">=3.13"
+dependencies = []
+
+[project.entry-points."avk.products"]
+decreasing_term = "avk_ext_decreasing_term.factory:DecreasingTermFactory"
+
+[tool.avk]
+name = "Decreasing term"
+code = "DECREASING_TERM"
+base = "TERM"

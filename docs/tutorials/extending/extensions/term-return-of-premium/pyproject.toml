@@ -1,0 +1,18 @@
+[build-system]
+requires = ["uv_build>=0.12,<0.13"]
+build-backend = "uv_build"
+
+[project]
+name = "avk-ext-term-return-of-premium"
+version = "0.1.0"
+description = "Term with return of premium"
+requires-python = ">=3.13"
+dependencies = []
+
+[project.entry-points."avk.products"]
+term_return_of_premium = "avk_ext_term_return_of_premium.factory:TermReturnOfPremiumFactory"
+
+[tool.avk]
+name = "Term with return of premium"
+code = "TERM_ROP"
+base = "TERM"

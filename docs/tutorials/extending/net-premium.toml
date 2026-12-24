@@ -1,0 +1,14 @@
+# The reserving basis of the term plan with return of premium.
+name = "Net premium reserve"
+key = "npr"
+method = "net premium"
+
+[interest]
+rate = 0.03
+
+[mortality]
+margin = 0.10
+
+[benefits]
+# Every annual premium is paid back to a policy that reaches the end of its term.
+maturity = "self.policy.Premium_Amount * self.policy.Premium_Payment_Term"

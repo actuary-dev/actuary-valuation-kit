@@ -31,6 +31,7 @@ from avk.cli_operator import add_operator_arguments, operator_command
 from avk.cli_text import AvkParser, counted, describe, shown_path
 from avk.conformance.commands import add_product_check_arguments, product_check_command
 from avk.demo.generate import add_generate_arguments, generate
+from avk.extend.commands import add_extend_arguments, extend_command
 from avk.journey.commands import add_journey_arguments, journey_command
 from avk.modeldiff.__main__ import add_comparison_arguments, comparison_command
 from avk.onboarding.commands import add_import_arguments, import_command
@@ -272,6 +273,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         add_pack_arguments(commands)
         add_snapshot_arguments(commands)
         add_journey_arguments(commands)
+        add_extend_arguments(
+            commands.add_parser("extend", help="Add your own products beside a book, and test them")
+        )
         add_product_check_arguments(
             commands.add_parser(
                 "check-product",
@@ -403,6 +407,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return snapshot_command(args)
         if args.command == "journey":
             return journey_command(args)
+        if args.command == "extend":
+            return extend_command(args)
         if args.command == "check-product":
             return product_check_command(args)
         if args.command == "compare-models":

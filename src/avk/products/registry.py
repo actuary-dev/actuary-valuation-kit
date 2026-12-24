@@ -209,6 +209,7 @@ class ProductFactory(ABC):
 class ProductRegistry:
     def __init__(self) -> None:
         self._factories: dict[str, ProductFactory] = {}
+        self._left_out: dict[str, str] = {}  # enabled packages that cannot be used, and why
 
     def register(self, factory: ProductFactory) -> None:
         if not isinstance(factory, ProductFactory) or not factory.code:
@@ -223,7 +224,8 @@ class ProductRegistry:
         try:
             return self._factories[code]
         except KeyError as exc:
-            raise ConfigError(f"Unknown product code: {code}") from exc
+            why = f" ({self._left_out[code]})" if code in self._left_out else ""
+            raise ConfigError(f"Unknown product code: {code}{why}") from exc
 
     def codes(self) -> tuple[str, ...]:
         return tuple(sorted(self._factories))
@@ -243,7 +245,8 @@ class ProductRegistry:
         )
 
     @classmethod
-    def default(cls) -> "ProductRegistry":
+    def default(cls, *, extensions: bool = True) -> "ProductRegistry":
+        """The built-in and installed products, and the product packages this user enabled."""
         from avk.products.credit_life.factory import CreditLifeFactory
         from avk.products.immediate_annuity.factory import ImmediateAnnuityFactory
         from avk.products.participating.factory import ParticipatingFactory
@@ -275,4 +278,12 @@ class ProductRegistry:
                 registry.register(loaded() if isinstance(loaded, type) else loaded)
             except Exception as exc:
                 raise ConfigError(f"Cannot load product entry point {entry.name}: {exc}") from exc
+        if extensions:
+            from avk.extend.packages import usable_factories
+
+            for code, product in usable_factories():
+                if isinstance(product, str):
+                    registry._left_out[code] = product
+                elif code not in registry._factories:
+                    registry.register(product)
         return registry

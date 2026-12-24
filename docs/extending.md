@@ -1,0 +1,131 @@
+# Add a product, a feature or a reserving basis
+
+A new product is a small package in your own workspace. It starts from an existing product and
+holds only the formulas that differ. AVK's own source is never edited.
+
+Two ways lead to the same package and the same checks:
+
+- **By hand**, with `avk extend`. See the [worked examples](tutorials/extending.md).
+- **From a description**, with the [builder](#describe-it-and-let-a-model-build-it).
+
+## By hand
+
+Run these from your workspace folder:
+
+```sh
+uv run avk extend new my-term --from TERM --label "My term plan"
+uv run avk extend check my-term
+uv run avk extend test my-term
+uv run avk extend enable my-term
+```
+
+1. `new` writes `extensions/my-term/` with the formulas to change and an invented example.
+2. `check` reads the code, compiles the product and runs the example.
+3. `test` also compares the results with your hand figures and with a second calculation.
+4. `enable` lets your runs use the product. It works only for the exact code that passed `test`.
+
+`avk extend list` shows what is enabled. `avk extend disable my-term` stops the use of a product
+and keeps its files.
+
+### What is in the package
+
+| Place | Holds |
+|---|---|
+| `src/avk_ext_my_term/formulas.py` | The formulas that replace or add to the starting product's |
+| `src/avk_ext_my_term/factory.py` | The product's parameters, input checks and results |
+| `example/` | An invented book and run that every check uses |
+| `checks/hand.csv`, `checks/hand.md` | Figures worked out by hand, with the steps |
+| `checks/independent.py` | The same results calculated again in plain Python, without AVK |
+
+`hand.csv` has the columns `Column`, `Step`, `Value`, `Tolerance` and `Policy`. `independent.py`
+defines `calculate(policies, tables, run)` and returns rows with `Policy`, `Column`, `Step` and
+`Value`. Every new result needs both kinds of figure, or `test` does not pass. At least one
+result that moved against the starting product needs a second figure too.
+
+## A reserving basis without writing formulas
+
+Describe the basis in a small file and pass it to `new`:
+
+```toml
+name = "Net premium reserve"
+key = "npr"
+method = "net premium"      # or "gross premium"
+floor = "zero"              # or "surrender value", "none"
+held = false                # true: this basis is the reserve that is held
+
+[interest]
+rate = 0.03                 # or curve = "vroi" with margin and minimum
+
+[mortality]
+margin = 0.10
+
+[zillmer]
+rate = 0.02
+```
+
+```sh
+uv run avk extend new my-term --from TERM --basis net-premium.toml
+```
+
+`[lapse]`, `[expenses]` and `[benefits]` are optional. The product then has two more results per
+basis, the reserve per policy and in total, and for a net premium also the premium itself. Bases
+can be described for term assurance and for the non-participating savings endowment.
+
+## Describe it and let a model build it
+
+The builder is part of the agent package. Write what you want in a text file and run:
+
+```sh
+uv run --project agentic python -m avk_agents.builder path/to/workspace path/to/description.txt
+```
+
+What happens:
+
+1. It asks questions, only when an answer changes the model.
+2. One author writes a specification in plain English, and from it the formulas.
+3. A second author gets the specification and the example, never the code, and works out the same
+   figures. AVK does the arithmetic of the hand calculation.
+4. The two sets are compared. A difference goes back to each author in turn.
+5. You get a report: the checks, the specification, what was decided without asking, the
+   corrections and the estimated cost.
+
+**The product is not used until you enable it.** Read the specification in the report first. The
+checks show that two calculations of that specification agree. Only you can say that it describes
+the product you meant.
+
+A build ends after 8 corrections, 45 minutes or an estimated 10 US dollars, whichever comes
+first. It then says what is still wrong, and nothing can be enabled.
+
+### Choose the model
+
+| You have | Do this |
+|---|---|
+| An Anthropic account | Run `ant auth login`, or set `ANTHROPIC_API_KEY` |
+| Claude Code, signed in | Set `AVK_BUILDER=claude` |
+| opencode, signed in | Set `AVK_BUILDER=opencode` |
+
+The default model is `claude-opus-5-6`; `AVK_BUILDER_MODEL` names another one. Anthropic keeps
+requests to this model for 30 days. If your organisation has agreed zero data retention, use
+`claude-opus-5-5`. With `opencode` the cost is not known, so only the time and the number of
+corrections are limited.
+
+Your description, the example and the formulas are sent to the model. Do not put real policy data
+or confidential rates in the description or the example.
+
+### What a build may do
+
+- The model has no tools. It returns text, and AVK writes it to a fixed list of files in the
+  package.
+- Code that asks for files, the network or other processes is refused before it runs.
+- The rest runs in a separate process with a time limit, without your keys, without network access
+  and without writing outside the package's build folder.
+
+These limits lower the risk; they are not a sandbox against a determined attacker. Read code from
+other people before you enable it.
+
+## Limits
+
+- The builder starts from term assurance or the non-participating savings endowment. By hand
+  you can also start from the deferred annuity, the immediate annuity and universal life.
+- A new product runs in valuations and cases. IFRS 17 and other run types do not offer it yet.
+- A new kind of run cannot be added this way.
