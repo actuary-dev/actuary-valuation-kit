@@ -7,17 +7,24 @@ valuation date. The reserving basis loads every expense, but not commission, by
 """
 
 from avk.model.lang import Component, by_basis, override, param, prev, run_param
-from avk.products.common.case_shocks import ExpenseInflation
-from avk.products.common.sharing import shares
 from avk.products.unit_linked.decrements import channel_table
 
 
-@shares(ExpenseInflation)
 class ExpenseShocks(Component):
     """Expense shock schedules and the inflation level, prepared by the run per case."""
 
     expense_add = run_param("expense_add", monthly=True)
     expense_mult = run_param("expense_mult", monthly=True)
+    inflation_add = run_param("inflation_add")
+    inflation_mult = run_param("inflation_mult")
+    inflation_months = run_param("inflation_months", monthly=True)
+    inflation = param("Inflation")
+
+    def inflation_factor(self, t):
+        """Expense escalation from month 1 to t: shocked months grow at the case rate."""
+        return (1 + self.inflation) ** ((t - 1 - self.inflation_months[t]) / 12) * (
+            1 + (self.inflation + self.inflation_add) * self.inflation_mult
+        ) ** (self.inflation_months[t] / 12)
 
 
 class UnitLinkedExpenses(ExpenseShocks):
