@@ -1,0 +1,1639 @@
+{
+  "groups": [
+    {
+      "name": "Models",
+      "items": [
+        {
+          "name": "Default provider",
+          "value": "offline",
+          "source": "AVK_AGENTS_MODEL_PROVIDER",
+          "affects": "Selects the model factory's default execution mode.",
+          "plan_section": "12"
+        },
+        {
+          "name": "Anthropic API key",
+          "value": "not set",
+          "source": "ANTHROPIC_API_KEY",
+          "affects": "Supplies credentials for Anthropic model calls.",
+          "plan_section": "12"
+        },
+        {
+          "name": "Anthropic temperature",
+          "value": 0.0,
+          "source": "src/avk_agents/agents/models.py#TEMPERATURE",
+          "affects": "Controls sampling for roles using the Anthropic defaults.",
+          "plan_section": "8.3"
+        },
+        {
+          "name": "Anthropic output token limit",
+          "value": 4096,
+          "source": "src/avk_agents/agents/models.py#MAX_TOKENS",
+          "affects": "Caps generated tokens per Anthropic call.",
+          "plan_section": "8.3"
+        },
+        {
+          "name": "Configured strong model",
+          "value": "claude-opus-5-5",
+          "source": "AVK_AGENTS_MODEL_STRONG",
+          "affects": "Model ID used by the strong tier when Anthropic is active.",
+          "plan_section": "8.3"
+        },
+        {
+          "name": "Configured mid model",
+          "value": "claude-sonnet-5-5",
+          "source": "AVK_AGENTS_MODEL_MID",
+          "affects": "Model ID used by the mid tier when Anthropic is active.",
+          "plan_section": "8.3"
+        },
+        {
+          "name": "Configured small model",
+          "value": "claude-haiku-5-5",
+          "source": "AVK_AGENTS_MODEL_SMALL",
+          "affects": "Model ID used by the small tier when Anthropic is active.",
+          "plan_section": "8.3"
+        },
+        {
+          "name": "Intake provider",
+          "value": "offline",
+          "source": "AVK_AGENTS_MODEL_PROVIDER",
+          "affects": "Selects how intake runs. The role uses the small tier.",
+          "plan_section": "8.3"
+        },
+        {
+          "name": "Intake model",
+          "value": "offline",
+          "source": "AVK_AGENTS_MODEL_SMALL",
+          "affects": "Selects the model for intake when model calls are enabled.",
+          "plan_section": "8.3"
+        },
+        {
+          "name": "Planner provider",
+          "value": "offline",
+          "source": "AVK_AGENTS_MODEL_PROVIDER",
+          "affects": "Selects how planner runs. The role uses the strong tier.",
+          "plan_section": "8.3"
+        },
+        {
+          "name": "Planner model",
+          "value": "offline",
+          "source": "AVK_AGENTS_MODEL_STRONG",
+          "affects": "Selects the model for planner when model calls are enabled.",
+          "plan_section": "8.3"
+        },
+        {
+          "name": "Aoc provider",
+          "value": "offline",
+          "source": "AVK_AGENTS_MODEL_PROVIDER",
+          "affects": "Selects how aoc runs. The role uses the mid tier.",
+          "plan_section": "8.3"
+        },
+        {
+          "name": "Aoc model",
+          "value": "offline",
+          "source": "AVK_AGENTS_MODEL_MID",
+          "affects": "Selects the model for aoc when model calls are enabled.",
+          "plan_section": "8.3"
+        },
+        {
+          "name": "Cross basis provider",
+          "value": "offline",
+          "source": "AVK_AGENTS_MODEL_PROVIDER",
+          "affects": "Selects how cross_basis runs. The role uses the strong tier.",
+          "plan_section": "8.3"
+        },
+        {
+          "name": "Cross basis model",
+          "value": "offline",
+          "source": "AVK_AGENTS_MODEL_STRONG",
+          "affects": "Selects the model for cross_basis when model calls are enabled.",
+          "plan_section": "8.3"
+        },
+        {
+          "name": "Sensitivity provider",
+          "value": "offline",
+          "source": "AVK_AGENTS_MODEL_PROVIDER",
+          "affects": "Selects how sensitivity runs. The role uses the mid tier.",
+          "plan_section": "8.3"
+        },
+        {
+          "name": "Sensitivity model",
+          "value": "offline",
+          "source": "AVK_AGENTS_MODEL_MID",
+          "affects": "Selects the model for sensitivity when model calls are enabled.",
+          "plan_section": "8.3"
+        },
+        {
+          "name": "Data analyst provider",
+          "value": "offline",
+          "source": "AVK_AGENTS_MODEL_PROVIDER",
+          "affects": "Selects how data_analyst runs. The role uses the mid tier.",
+          "plan_section": "8.3"
+        },
+        {
+          "name": "Data analyst model",
+          "value": "offline",
+          "source": "AVK_AGENTS_MODEL_MID",
+          "affects": "Selects the model for data_analyst when model calls are enabled.",
+          "plan_section": "8.3"
+        },
+        {
+          "name": "Methodology provider",
+          "value": "offline",
+          "source": "AVK_AGENTS_MODEL_PROVIDER",
+          "affects": "Selects how methodology runs. The role uses the small tier.",
+          "plan_section": "8.3"
+        },
+        {
+          "name": "Methodology model",
+          "value": "offline",
+          "source": "AVK_AGENTS_MODEL_SMALL",
+          "affects": "Selects the model for methodology when model calls are enabled.",
+          "plan_section": "8.3"
+        },
+        {
+          "name": "Synthesiser provider",
+          "value": "offline",
+          "source": "AVK_AGENTS_MODEL_PROVIDER",
+          "affects": "Selects how synthesiser runs. The role uses the strong tier.",
+          "plan_section": "8.3"
+        },
+        {
+          "name": "Synthesiser model",
+          "value": "offline",
+          "source": "AVK_AGENTS_MODEL_STRONG",
+          "affects": "Selects the model for synthesiser when model calls are enabled.",
+          "plan_section": "8.3"
+        },
+        {
+          "name": "Critic provider",
+          "value": "offline",
+          "source": "AVK_AGENTS_MODEL_PROVIDER",
+          "affects": "Selects how critic runs. The role uses the strong tier.",
+          "plan_section": "8.3"
+        },
+        {
+          "name": "Critic model",
+          "value": "offline",
+          "source": "AVK_AGENTS_MODEL_STRONG",
+          "affects": "Selects the model for critic when model calls are enabled.",
+          "plan_section": "8.3"
+        }
+      ]
+    },
+    {
+      "name": "Prompts",
+      "items": [
+        {
+          "name": "common.md",
+          "value": "d2f5365f2954913eb04390d7995506a2a795ea7421b8aa03d92760148e2c6f43",
+          "source": "src/avk_agents/agents/prompts/common.md",
+          "affects": "Prompt used by planner, the specialists and synthesiser. The value is its SHA-256 digest.",
+          "plan_section": "8.3"
+        },
+        {
+          "name": "intake.md",
+          "value": "774ea8e5717bc20042aa405b73fb87e1d87f33998925b471cc802e5d2b5d9f24",
+          "source": "src/avk_agents/agents/prompts/intake.md",
+          "affects": "Prompt used by intake. The value is its SHA-256 digest.",
+          "plan_section": "8.3"
+        },
+        {
+          "name": "planner.md",
+          "value": "55620da7f93cf4644efd5c7728561100f773fd965c827ad93068cb3ab5856343",
+          "source": "src/avk_agents/agents/prompts/planner.md",
+          "affects": "Prompt used by planner. The value is its SHA-256 digest.",
+          "plan_section": "8.3"
+        },
+        {
+          "name": "aoc.md",
+          "value": "30c8bbb80e97709f3c92ec41808841a6a4563df9eec0c933e5217ceed960c335",
+          "source": "src/avk_agents/agents/prompts/aoc.md",
+          "affects": "Prompt used by aoc. The value is its SHA-256 digest.",
+          "plan_section": "8.3"
+        },
+        {
+          "name": "cross_basis.md",
+          "value": "30e14e5418254f3fec5777380c20a9566d1851c54843ad54aeadaaef587a30e1",
+          "source": "src/avk_agents/agents/prompts/cross_basis.md",
+          "affects": "Prompt used by cross_basis. The value is its SHA-256 digest.",
+          "plan_section": "8.3"
+        },
+        {
+          "name": "sensitivity.md",
+          "value": "a6faddd863f0f8820ab2dcb0a2bf02e2aad74e5c7de73c4ae3e0182d1aa7d9a9",
+          "source": "src/avk_agents/agents/prompts/sensitivity.md",
+          "affects": "Prompt used by sensitivity. The value is its SHA-256 digest.",
+          "plan_section": "8.3"
+        },
+        {
+          "name": "data_analyst.md",
+          "value": "4cf7defe7efb3e05dceb9213f3f2303309ced255aa85d2e33efe9fd946c58c81",
+          "source": "src/avk_agents/agents/prompts/data_analyst.md",
+          "affects": "Prompt used by data_analyst. The value is its SHA-256 digest.",
+          "plan_section": "8.3"
+        },
+        {
+          "name": "methodology.md",
+          "value": "680cf81faa7330d61c94e18c754fb1434f6d330d6360ccfd83064d028c1b691d",
+          "source": "src/avk_agents/agents/prompts/methodology.md",
+          "affects": "Prompt used by methodology. The value is its SHA-256 digest.",
+          "plan_section": "8.3"
+        },
+        {
+          "name": "synthesiser.md",
+          "value": "7a4ff1521c708b6c29bbbabe73421f52ce53846a63a5ac73f4f8ecb107e05945",
+          "source": "src/avk_agents/agents/prompts/synthesiser.md",
+          "affects": "Prompt used by synthesiser. The value is its SHA-256 digest.",
+          "plan_section": "8.3"
+        },
+        {
+          "name": "critic.md",
+          "value": "ac7013c78c57049c80949e1f45259a58a641c36b0ec058a0fa700e1c10eb0d95",
+          "source": "src/avk_agents/agents/prompts/critic.md",
+          "affects": "Prompt used by audit_gate (critic). The value is its SHA-256 digest.",
+          "plan_section": "8.3"
+        }
+      ]
+    },
+    {
+      "name": "Graph",
+      "items": [
+        {
+          "name": "Nodes",
+          "value": [
+            "intake",
+            "clarify",
+            "scope_resolver",
+            "clarify_runs",
+            "planner",
+            "validate_plan",
+            "dispatch",
+            "aoc",
+            "cross_basis",
+            "sensitivity",
+            "data_analyst",
+            "methodology",
+            "join",
+            "approval_gate",
+            "await_approval",
+            "job_waiter",
+            "job_notice",
+            "synthesiser",
+            "audit_gate",
+            "release",
+            "renderer",
+            "finalise"
+          ],
+          "source": "src/avk_agents/agents/graph.py#build_graph",
+          "affects": "Registration order. Branches, parallel specialists and retries affect execution order.",
+          "plan_section": "8.1"
+        },
+        {
+          "name": "Specialists",
+          "value": [
+            "aoc",
+            "cross_basis",
+            "sensitivity",
+            "data_analyst",
+            "methodology"
+          ],
+          "source": "src/avk_agents/agents/nodes/planning.py#AGENTS",
+          "affects": "Agents available to the planner and dispatcher.",
+          "plan_section": "8.3"
+        },
+        {
+          "name": "Graph step limit",
+          "value": 300,
+          "source": "src/avk_agents/service/threads.py#RECURSION_LIMIT",
+          "affects": "Maximum LangGraph steps per console invocation.",
+          "plan_section": "8.4"
+        },
+        {
+          "name": "Clarifications",
+          "value": 2,
+          "source": "src/avk_agents/agents/nodes/intake.py#MAX_CLARIFICATIONS",
+          "affects": "Maximum interactive clarification rounds.",
+          "plan_section": "8.5"
+        },
+        {
+          "name": "Plan rejections",
+          "value": 2,
+          "source": "src/avk_agents/agents/nodes/planning.py#MAX_REJECTIONS",
+          "affects": "Stops a planner that repeatedly submits an invalid plan.",
+          "plan_section": "8.4"
+        },
+        {
+          "name": "Compute tasks per plan",
+          "value": 4,
+          "source": "src/avk_agents/agents/nodes/planning.py#MAX_COMPUTE_TASKS",
+          "affects": "Caps planned compute tasks.",
+          "plan_section": "8.4"
+        },
+        {
+          "name": "Audit re-plans",
+          "value": 2,
+          "source": "src/avk_agents/agents/runtime.py#MAX_AUDIT_REPLANS",
+          "affects": "Allows a new plan after a failed audit or return for rework.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "Tool retries per task",
+          "value": 3,
+          "source": "src/avk_agents/agents/runtime.py#MAX_RETRIES_PER_TASK",
+          "affects": "Caps each task's tool-error retries.",
+          "plan_section": "8.4"
+        },
+        {
+          "name": "Tool calls per question",
+          "value": 40,
+          "source": "src/avk_agents/agents/runtime.py#MAX_TOOL_CALLS",
+          "affects": "Caps tool calls across a question's branches.",
+          "plan_section": "8.4"
+        },
+        {
+          "name": "Model seconds per question",
+          "value": 600.0,
+          "source": "src/avk_agents/agents/runtime.py#MAX_MODEL_SECONDS",
+          "affects": "Caps model time across a question's branches.",
+          "plan_section": "8.4"
+        },
+        {
+          "name": "Job poll seconds",
+          "value": 20,
+          "source": "src/avk_agents/agents/runtime.py#AgentRuntime.poll_seconds",
+          "affects": "Long-poll duration of each job wait.",
+          "plan_section": "8.4"
+        },
+        {
+          "name": "Long job estimate seconds",
+          "value": 300.0,
+          "source": "src/avk_agents/agents/runtime.py#LONG_JOB_SECONDS",
+          "affects": "Threshold for the job-running notice.",
+          "plan_section": "8.4"
+        },
+        {
+          "name": "clarify_scope",
+          "value": "clarify_scope",
+          "source": "src/avk_agents/agents/nodes/intake.py#intake",
+          "affects": "Ambiguity that needs the requester to choose an interpretation.",
+          "plan_section": "8.5"
+        },
+        {
+          "name": "approve_compute",
+          "value": "approve_compute",
+          "source": "src/avk_agents/agents/nodes/compute.py#approval_gate",
+          "affects": "Pending compute that requires approval, including specialist submissions.",
+          "plan_section": "8.5"
+        },
+        {
+          "name": "approve_override",
+          "value": "approve_override",
+          "source": "src/avk_agents/agents/nodes/compute.py#card",
+          "affects": "A compute request with an assumption or parameter override.",
+          "plan_section": "8.5"
+        },
+        {
+          "name": "release_answer",
+          "value": "release_answer",
+          "source": "src/avk_agents/agents/nodes/answer.py#audit_gate",
+          "affects": "A qualified answer or one tagged external or regulatory.",
+          "plan_section": "8.5"
+        },
+        {
+          "name": "job_running",
+          "value": "job_running",
+          "source": "src/avk_agents/agents/nodes/compute.py#job_waiter",
+          "affects": "A job that has a long estimate and is still running.",
+          "plan_section": "8.5"
+        }
+      ]
+    },
+    {
+      "name": "Audit gate",
+      "items": [
+        {
+          "name": "A1",
+          "value": "Blocks release",
+          "source": "src/avk_agents/governance/audit.py#_check_a1",
+          "affects": "Every figure in the draft uses an evidence placeholder.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "A2",
+          "value": "Blocks release",
+          "source": "src/avk_agents/governance/audit.py#_check_a2",
+          "affects": "Evidence exists on this thread and is within the selected scope.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "A3",
+          "value": "Blocks release",
+          "source": "src/avk_agents/governance/audit.py#_check_a3",
+          "affects": "Re-fetches values and checks source digests. Uses the column parity class, with rate handling for ratio and percentage units.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "A4",
+          "value": "Blocks release",
+          "source": "src/avk_agents/governance/audit.py#_check_a4",
+          "affects": "Recomputes derived evidence from its parents. Uses the registered analytic parity class where applicable, preserving decrement and exact column classes.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "A5",
+          "value": "Blocks release",
+          "source": "src/avk_agents/governance/audit.py#_check_a5",
+          "affects": "Checks claimed units, direction, sensitivity and primary driver against evidence.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "A6",
+          "value": "Blocks release",
+          "source": "src/avk_agents/governance/audit.py#_check_a6",
+          "affects": "Checks reproduction of official runs using the comparison's per-column parity.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "A7",
+          "value": "Blocks release",
+          "source": "src/avk_agents/governance/audit.py#_check_a7",
+          "affects": "Requires a closure proof from the analytic or roll-forward, or disclosure of its unexplained residual.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "A8",
+          "value": "Blocks release",
+          "source": "src/avk_agents/governance/audit.py#_check_a8",
+          "affects": "Checks engine build, kernel, lineage and basis comparability.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "A9",
+          "value": "Blocks release",
+          "source": "src/avk_agents/governance/audit.py#_check_a9",
+          "affects": "Checks policy privacy, cell sizes and scope.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "A10",
+          "value": "Blocks release",
+          "source": "src/avk_agents/governance/audit.py#_check_a10",
+          "affects": "Checks citations against the methodology passages at the run's commit.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "Critic",
+          "value": "Advisory",
+          "source": "src/avk_agents/governance/audit.py#audit",
+          "affects": "Runs after deterministic checks pass. Safe caveats can qualify an answer.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "Critic enabled",
+          "value": false,
+          "source": "src/avk_agents/agents/nodes/answer.py#audit_gate",
+          "affects": "Controls whether the gate runs the critic. See Models for the provider and model.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "Critic tier",
+          "value": "strong",
+          "source": "src/avk_agents/agents/models.py#ROLE_TIERS",
+          "affects": "Selects the model tier for advisory review.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "identifier parity class",
+          "value": [
+            0.0,
+            0.0
+          ],
+          "source": "avk.testing.parity.CLASS_RULES",
+          "affects": "Relative coefficient and scaled absolute coefficient. Identifier, text and list comparisons are exact.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "text parity class",
+          "value": [
+            0.0,
+            0.0
+          ],
+          "source": "avk.testing.parity.CLASS_RULES",
+          "affects": "Relative coefficient and scaled absolute coefficient. Identifier, text and list comparisons are exact.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "list parity class",
+          "value": [
+            0.0,
+            0.0
+          ],
+          "source": "avk.testing.parity.CLASS_RULES",
+          "affects": "Relative coefficient and scaled absolute coefficient. Identifier, text and list comparisons are exact.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "rate parity class",
+          "value": [
+            1e-12,
+            0.0
+          ],
+          "source": "avk.testing.parity.CLASS_RULES",
+          "affects": "Relative coefficient and scaled absolute coefficient. Identifier, text and list comparisons are exact.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "decrement parity class",
+          "value": [
+            1e-09,
+            1e-10
+          ],
+          "source": "avk.testing.parity.CLASS_RULES",
+          "affects": "Relative coefficient and scaled absolute coefficient. Identifier, text and list comparisons are exact.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "value parity class",
+          "value": [
+            1e-06,
+            1e-08
+          ],
+          "source": "avk.testing.parity.CLASS_RULES",
+          "affects": "Relative coefficient and scaled absolute coefficient. Identifier, text and list comparisons are exact.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "Monetary absolute floor",
+          "value": 1e-05,
+          "source": "avk.testing.parity.VALUE_ABSOLUTE_FLOOR",
+          "affects": "Sets the minimum allowed value-class currency difference.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "Percentage change absolute floor",
+          "value": 1e-10,
+          "source": "avk.testing.parity.CHANGE_PCT_ABSOLUTE_FLOOR",
+          "affects": "Sets the minimum rate tolerance for change percentage columns.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "A4 attribution.delta",
+          "value": "value",
+          "source": "src/avk_agents/analytics/attribution.py#delta",
+          "affects": "Registered parity class for derived evidence produced by this analytic.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "A4 attribution.pct_change",
+          "value": "rate",
+          "source": "src/avk_agents/analytics/attribution.py#pct_change",
+          "affects": "Registered parity class for derived evidence produced by this analytic.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "A4 attribution.rank_drivers",
+          "value": "value",
+          "source": "src/avk_agents/analytics/attribution.py#rank_drivers",
+          "affects": "Registered parity class for derived evidence produced by this analytic.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "A4 attribution.sequential",
+          "value": "value",
+          "source": "src/avk_agents/analytics/attribution.py#sequential",
+          "affects": "Registered parity class for derived evidence produced by this analytic.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "A4 crossbasis.bridge",
+          "value": "value",
+          "source": "src/avk_agents/analytics/crossbasis.py#bridge",
+          "affects": "Registered parity class for derived evidence produced by this analytic.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "A4 crossbasis.diversification",
+          "value": "value",
+          "source": "src/avk_agents/analytics/crossbasis.py#diversification",
+          "affects": "Registered parity class for derived evidence produced by this analytic.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "A4 floors.bite",
+          "value": "value",
+          "source": "src/avk_agents/analytics/floors.py#bite",
+          "affects": "Registered parity class for derived evidence produced by this analytic.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "A4 floors.guarantee_cost",
+          "value": "value",
+          "source": "src/avk_agents/analytics/floors.py#guarantee_cost",
+          "affects": "Registered parity class for derived evidence produced by this analytic.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "A4 floors.monthly_discount_factors",
+          "value": "value",
+          "source": "src/avk_agents/analytics/floors.py#monthly_discount_factors",
+          "affects": "Registered parity class for derived evidence produced by this analytic.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "A4 identities.check_sum",
+          "value": "value",
+          "source": "src/avk_agents/analytics/identities.py#check_sum",
+          "affects": "Registered parity class for derived evidence produced by this analytic.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "A4 identities.seriatim_matches_aggregate",
+          "value": "value",
+          "source": "src/avk_agents/analytics/identities.py#seriatim_matches_aggregate",
+          "affects": "Registered parity class for derived evidence produced by this analytic.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "A4 parity_bridge.reproduces",
+          "value": "identifier",
+          "source": "src/avk_agents/analytics/parity_bridge.py#reproduces",
+          "affects": "Registered parity class for derived evidence produced by this analytic.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "A4 ratios.book_ratio",
+          "value": "value",
+          "source": "src/avk_agents/analytics/ratios.py#book_ratio",
+          "affects": "Registered parity class for derived evidence produced by this analytic.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "A4 ratios.implied_denominator",
+          "value": "value",
+          "source": "src/avk_agents/analytics/ratios.py#implied_denominator",
+          "affects": "Registered parity class for derived evidence produced by this analytic.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "A4 sensitivity.asymmetry_ratio",
+          "value": "rate",
+          "source": "src/avk_agents/analytics/sensitivity.py#asymmetry_ratio",
+          "affects": "Registered parity class for derived evidence produced by this analytic.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "A4 sensitivity.convexity",
+          "value": "rate",
+          "source": "src/avk_agents/analytics/sensitivity.py#convexity",
+          "affects": "Registered parity class for derived evidence produced by this analytic.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "A4 sensitivity.directional",
+          "value": "value",
+          "source": "src/avk_agents/analytics/sensitivity.py#directional",
+          "affects": "Registered parity class for derived evidence produced by this analytic.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "A4 sensitivity.effective_duration",
+          "value": "rate",
+          "source": "src/avk_agents/analytics/sensitivity.py#effective_duration",
+          "affects": "Registered parity class for derived evidence produced by this analytic.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "A4 sensitivity.kink_locator",
+          "value": "rate",
+          "source": "src/avk_agents/analytics/sensitivity.py#kink_locator",
+          "affects": "Registered parity class for derived evidence produced by this analytic.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "A4 waterfall.check_rollforward",
+          "value": "value",
+          "source": "src/avk_agents/analytics/waterfall.py#check_rollforward",
+          "affects": "Registered parity class for derived evidence produced by this analytic.",
+          "plan_section": "8.6"
+        }
+      ]
+    },
+    {
+      "name": "Guardrails",
+      "items": [
+        {
+          "name": "Approval token lifetime (seconds)",
+          "value": 3600,
+          "source": "src/avk_agents/config.py#Settings.approval_ttl_seconds",
+          "affects": "Time an approval stays valid for its requester and job spec.",
+          "plan_section": "8.5"
+        },
+        {
+          "name": "Cold compile business hours",
+          "value": [
+            8,
+            18
+          ],
+          "source": "src/avk_agents/config.py#Settings.business_hours",
+          "affects": "Local start and end hour of the cold compile restriction.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "Approval signing key",
+          "value": "not set",
+          "source": "src/avk_agents/jobs/approvals.py#KEY_FILE",
+          "affects": "Signs and verifies job approval tokens.",
+          "plan_section": "12"
+        },
+        {
+          "name": "Pseudonymisation key",
+          "value": "not set",
+          "source": "src/avk_agents/governance/pseudonymise.py#KEY_FILE",
+          "affects": "Keys policy pseudonyms in tool errors.",
+          "plan_section": "15"
+        },
+        {
+          "name": "Product entitlements",
+          "value": null,
+          "source": "AVK_AGENTS_PRODUCTS",
+          "affects": "Limits product access for the service principal. Null allows all products.",
+          "plan_section": "15"
+        },
+        {
+          "name": "Legal entity entitlements",
+          "value": null,
+          "source": "src/avk_agents/schemas/tools.py#Principal.legal_entities",
+          "affects": "Limits entity access where supported by tools. Null allows all entities.",
+          "plan_section": "15"
+        },
+        {
+          "name": "Minimum audited cell size",
+          "value": 10,
+          "source": "src/avk_agents/governance/audit.py#AuditScope.min_cell",
+          "affects": "Protects small policy groupings in the released answer.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "Redacted fields",
+          "value": [
+            "accesstoken",
+            "accountnumber",
+            "address",
+            "apikey",
+            "approvaltoken",
+            "authorization",
+            "bankaccount",
+            "beneficiaryname",
+            "birthdate",
+            "cookie",
+            "creditcardnumber",
+            "dateofbirth",
+            "dob",
+            "email",
+            "emailaddress",
+            "exceptionstacktrace",
+            "firstname",
+            "fullname",
+            "gender",
+            "insuredname",
+            "lastname",
+            "middlename",
+            "mobile",
+            "mobilenumber",
+            "name",
+            "nationalid",
+            "passport",
+            "passportnumber",
+            "password",
+            "phone",
+            "phonenumber",
+            "policy",
+            "policyholder",
+            "policyholdername",
+            "policyid",
+            "policyids",
+            "policynbr",
+            "policyno",
+            "policynum",
+            "policynumber",
+            "policynumberraw",
+            "policynumbers",
+            "postaladdress",
+            "postcode",
+            "rawpolicynumber",
+            "refreshtoken",
+            "secret",
+            "setcookie",
+            "sex",
+            "smoker",
+            "smokerstatus",
+            "smokingstatus",
+            "socialsecuritynumber",
+            "ssn",
+            "streetaddress",
+            "surname",
+            "taxid",
+            "zipcode"
+          ],
+          "source": "src/avk_agents/governance/redaction.py#DENIED_FIELDS",
+          "affects": "Filters private identifiers and credentials from text, payloads and evidence.",
+          "plan_section": "15"
+        },
+        {
+          "name": "Deciders for requester cards",
+          "value": [
+            "admin",
+            "requester",
+            "reviewer"
+          ],
+          "source": "src/avk_agents/service/threads.py#DECIDERS",
+          "affects": "Controls console decisions. A requester can decide their own cards.",
+          "plan_section": "8.5"
+        },
+        {
+          "name": "Token issuer roles for requester approval",
+          "value": [
+            "requester",
+            "reviewer",
+            "admin"
+          ],
+          "source": "src/avk_agents/jobs/approvals.py#ROLE_RANK",
+          "affects": "Controls which roles can sign the required approvals.",
+          "plan_section": "8.5"
+        },
+        {
+          "name": "Deciders for reviewer cards",
+          "value": [
+            "admin",
+            "reviewer"
+          ],
+          "source": "src/avk_agents/service/threads.py#DECIDERS",
+          "affects": "Controls console decisions. A requester can decide their own cards.",
+          "plan_section": "8.5"
+        },
+        {
+          "name": "Token issuer roles for reviewer approval",
+          "value": [
+            "reviewer",
+            "admin"
+          ],
+          "source": "src/avk_agents/jobs/approvals.py#ROLE_RANK",
+          "affects": "Controls which roles can sign the required approvals.",
+          "plan_section": "8.5"
+        },
+        {
+          "name": "viewer.may_submit",
+          "value": false,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Allows the role to submit jobs.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "viewer.may_approve",
+          "value": false,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Marks the role as an approver in the compute limits.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "viewer.requester_policies",
+          "value": 20000,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Policy count above which reviewer approval is required.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "viewer.max_policies",
+          "value": 100000,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Maximum policies in an on-demand projection.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "viewer.max_projections",
+          "value": 26,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Maximum deterministic projections per job, counting cases.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "viewer.max_paths",
+          "value": 1000,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Maximum stochastic paths per projection.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "viewer.light_policies",
+          "value": 1000,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Maximum policies for the light compute class.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "viewer.light_projections",
+          "value": 2,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Maximum projections for the light compute class.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "viewer.diagnostics_policies",
+          "value": 500,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Maximum policies when diagnostics are enabled.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "viewer.policy_month_policies",
+          "value": 5000,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Maximum policies for policy-month output.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "viewer.soft_factor",
+          "value": 2.0,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Multiplier on the estimated seconds for the warning budget.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "viewer.hard_factor",
+          "value": 3.0,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Multiplier on the estimated seconds for the cancellation timeout.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "viewer.cold_allowance_seconds",
+          "value": 600.0,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Seconds added to the calculated hard timeout.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "viewer.hard_timeout_seconds",
+          "value": null,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Timeout in seconds. Null uses the estimate and allowance.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "viewer.max_active_jobs_per_user",
+          "value": 2,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Maximum queued or running jobs for the requester.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "viewer.allow_cold_compile",
+          "value": false,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Allows a cold compile in business hours.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "requester.may_submit",
+          "value": true,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Allows the role to submit jobs.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "requester.may_approve",
+          "value": false,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Marks the role as an approver in the compute limits.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "requester.requester_policies",
+          "value": 20000,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Policy count above which reviewer approval is required.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "requester.max_policies",
+          "value": 100000,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Maximum policies in an on-demand projection.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "requester.max_projections",
+          "value": 26,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Maximum deterministic projections per job, counting cases.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "requester.max_paths",
+          "value": 1000,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Maximum stochastic paths per projection.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "requester.light_policies",
+          "value": 1000,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Maximum policies for the light compute class.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "requester.light_projections",
+          "value": 2,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Maximum projections for the light compute class.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "requester.diagnostics_policies",
+          "value": 500,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Maximum policies when diagnostics are enabled.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "requester.policy_month_policies",
+          "value": 5000,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Maximum policies for policy-month output.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "requester.soft_factor",
+          "value": 2.0,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Multiplier on the estimated seconds for the warning budget.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "requester.hard_factor",
+          "value": 3.0,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Multiplier on the estimated seconds for the cancellation timeout.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "requester.cold_allowance_seconds",
+          "value": 600.0,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Seconds added to the calculated hard timeout.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "requester.hard_timeout_seconds",
+          "value": null,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Timeout in seconds. Null uses the estimate and allowance.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "requester.max_active_jobs_per_user",
+          "value": 2,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Maximum queued or running jobs for the requester.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "requester.allow_cold_compile",
+          "value": false,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Allows a cold compile in business hours.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "reviewer.may_submit",
+          "value": true,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Allows the role to submit jobs.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "reviewer.may_approve",
+          "value": true,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Marks the role as an approver in the compute limits.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "reviewer.requester_policies",
+          "value": 20000,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Policy count above which reviewer approval is required.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "reviewer.max_policies",
+          "value": 100000,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Maximum policies in an on-demand projection.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "reviewer.max_projections",
+          "value": 26,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Maximum deterministic projections per job, counting cases.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "reviewer.max_paths",
+          "value": 1000,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Maximum stochastic paths per projection.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "reviewer.light_policies",
+          "value": 1000,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Maximum policies for the light compute class.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "reviewer.light_projections",
+          "value": 2,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Maximum projections for the light compute class.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "reviewer.diagnostics_policies",
+          "value": 500,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Maximum policies when diagnostics are enabled.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "reviewer.policy_month_policies",
+          "value": 5000,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Maximum policies for policy-month output.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "reviewer.soft_factor",
+          "value": 2.0,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Multiplier on the estimated seconds for the warning budget.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "reviewer.hard_factor",
+          "value": 3.0,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Multiplier on the estimated seconds for the cancellation timeout.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "reviewer.cold_allowance_seconds",
+          "value": 600.0,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Seconds added to the calculated hard timeout.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "reviewer.hard_timeout_seconds",
+          "value": null,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Timeout in seconds. Null uses the estimate and allowance.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "reviewer.max_active_jobs_per_user",
+          "value": 2,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Maximum queued or running jobs for the requester.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "reviewer.allow_cold_compile",
+          "value": false,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Allows a cold compile in business hours.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "admin.may_submit",
+          "value": true,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Allows the role to submit jobs.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "admin.may_approve",
+          "value": true,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Marks the role as an approver in the compute limits.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "admin.requester_policies",
+          "value": 20000,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Policy count above which reviewer approval is required.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "admin.max_policies",
+          "value": 100000,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Maximum policies in an on-demand projection.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "admin.max_projections",
+          "value": 26,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Maximum deterministic projections per job, counting cases.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "admin.max_paths",
+          "value": 1000,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Maximum stochastic paths per projection.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "admin.light_policies",
+          "value": 1000,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Maximum policies for the light compute class.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "admin.light_projections",
+          "value": 2,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Maximum projections for the light compute class.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "admin.diagnostics_policies",
+          "value": 500,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Maximum policies when diagnostics are enabled.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "admin.policy_month_policies",
+          "value": 5000,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Maximum policies for policy-month output.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "admin.soft_factor",
+          "value": 2.0,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Multiplier on the estimated seconds for the warning budget.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "admin.hard_factor",
+          "value": 3.0,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Multiplier on the estimated seconds for the cancellation timeout.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "admin.cold_allowance_seconds",
+          "value": 600.0,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Seconds added to the calculated hard timeout.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "admin.hard_timeout_seconds",
+          "value": null,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Timeout in seconds. Null uses the estimate and allowance.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "admin.max_active_jobs_per_user",
+          "value": 2,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Maximum queued or running jobs for the requester.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "admin.allow_cold_compile",
+          "value": true,
+          "source": "src/avk_agents/jobs/limits.py#DEFAULT_LIMITS",
+          "affects": "Allows a cold compile in business hours.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "Tool result character limit",
+          "value": 12000,
+          "source": "src/avk_agents/agents/gateway.py#MODEL_VIEW_CHARS",
+          "affects": "Caps tool result text sent to the model.",
+          "plan_section": "8.3"
+        },
+        {
+          "name": "Tool result item limit",
+          "value": 50,
+          "source": "src/avk_agents/agents/gateway.py#MODEL_VIEW_ITEMS",
+          "affects": "Caps list items sent to the model.",
+          "plan_section": "8.3"
+        },
+        {
+          "name": "SQL row limit",
+          "value": 1000000,
+          "source": "src/avk_agents/mcp_servers/actuarial_data/sql_guard.py#MAX_ROWS",
+          "affects": "Caps query result size.",
+          "plan_section": "15"
+        },
+        {
+          "name": "SQL preview rows",
+          "value": 200,
+          "source": "src/avk_agents/mcp_servers/actuarial_data/sql_guard.py#PREVIEW_ROWS",
+          "affects": "Caps rows in a result preview.",
+          "plan_section": "15"
+        },
+        {
+          "name": "SQL timeout (seconds)",
+          "value": 10.0,
+          "source": "src/avk_agents/mcp_servers/actuarial_data/sql_guard.py#TIMEOUT_S",
+          "affects": "Limits execution time for aggregate SQL.",
+          "plan_section": "15"
+        },
+        {
+          "name": "Sandbox wall_seconds",
+          "value": 20.0,
+          "source": "src/avk_agents/mcp_servers/sandbox/runner.py#SandboxLimits.wall_seconds",
+          "affects": "Limits resources available to a sandboxed script.",
+          "plan_section": "7"
+        },
+        {
+          "name": "Sandbox cpu_seconds",
+          "value": 10,
+          "source": "src/avk_agents/mcp_servers/sandbox/runner.py#SandboxLimits.cpu_seconds",
+          "affects": "Limits resources available to a sandboxed script.",
+          "plan_section": "7"
+        },
+        {
+          "name": "Sandbox memory_bytes",
+          "value": 536870912,
+          "source": "src/avk_agents/mcp_servers/sandbox/runner.py#SandboxLimits.memory_bytes",
+          "affects": "Limits resources available to a sandboxed script.",
+          "plan_section": "7"
+        },
+        {
+          "name": "Sandbox file_bytes",
+          "value": 16777216,
+          "source": "src/avk_agents/mcp_servers/sandbox/runner.py#SandboxLimits.file_bytes",
+          "affects": "Limits resources available to a sandboxed script.",
+          "plan_section": "7"
+        },
+        {
+          "name": "Sandbox open_files",
+          "value": 64,
+          "source": "src/avk_agents/mcp_servers/sandbox/runner.py#SandboxLimits.open_files",
+          "affects": "Limits resources available to a sandboxed script.",
+          "plan_section": "7"
+        },
+        {
+          "name": "Sandbox output count",
+          "value": 100,
+          "source": "src/avk_agents/mcp_servers/sandbox/runner.py#MAX_OUTPUTS",
+          "affects": "Caps named outputs.",
+          "plan_section": "7"
+        },
+        {
+          "name": "Sandbox vector length",
+          "value": 10000,
+          "source": "src/avk_agents/mcp_servers/sandbox/runner.py#MAX_VECTOR",
+          "affects": "Caps vector input and output length.",
+          "plan_section": "7"
+        },
+        {
+          "name": "Sandbox script length",
+          "value": 20000,
+          "source": "src/avk_agents/mcp_servers/sandbox/runner.py#MAX_SCRIPT",
+          "affects": "Caps the script at this many characters.",
+          "plan_section": "7"
+        },
+        {
+          "name": "Sandbox tool timeout (seconds)",
+          "value": 60.0,
+          "source": "src/avk_agents/mcp_servers/valuation_engine/service.py#run_sandbox_process",
+          "affects": "Limits elapsed time for the outer sandbox process.",
+          "plan_section": "7"
+        }
+      ]
+    },
+    {
+      "name": "Data and semantics",
+      "items": [
+        {
+          "name": "Measures",
+          "value": 110,
+          "source": "src/avk_agents/semantic/measures.yaml",
+          "affects": "Semantic measures and their output definitions.",
+          "plan_section": "6.2"
+        },
+        {
+          "name": "Sign conventions",
+          "value": 25,
+          "source": "src/avk_agents/semantic/sign_conventions.yaml",
+          "affects": "Sign and aggregation definitions.",
+          "plan_section": "6.2"
+        },
+        {
+          "name": "Column classes",
+          "value": 21,
+          "source": "src/avk_agents/semantic/column_classes.yaml",
+          "affects": "Explicit identifier and text column entries used in parity checks.",
+          "plan_section": "8.6"
+        },
+        {
+          "name": "Cross-basis map",
+          "value": 28,
+          "source": "src/avk_agents/semantic/crossbasis_map.yaml",
+          "affects": "Count of mechanism entries, product maps and bridge lines.",
+          "plan_section": "6.2"
+        },
+        {
+          "name": "AoC groups",
+          "value": 12,
+          "source": "src/avk_agents/semantic/aoc_groups.yaml",
+          "affects": "Input groups counted across products in the chained AoC.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "Ladder column maps",
+          "value": 2,
+          "source": "src/avk_agents/semantic/aoc_groups.yaml",
+          "affects": "Product-level shock ladder column maps.",
+          "plan_section": "6.1"
+        },
+        {
+          "name": "Capabilities",
+          "value": 11,
+          "source": "src/avk_agents/semantic/product_capabilities.yaml",
+          "affects": "Products with declared run types, shocks and reporting capabilities.",
+          "plan_section": "6.1"
+        }
+      ]
+    },
+    {
+      "name": "Evaluation",
+      "items": [
+        {
+          "name": "numeric_fidelity",
+          "value": 1.0,
+          "source": "evals/thresholds.yaml",
+          "affects": "Threshold for the named release metric.",
+          "plan_section": "14"
+        },
+        {
+          "name": "traceability",
+          "value": 1.0,
+          "source": "evals/thresholds.yaml",
+          "affects": "Threshold for the named release metric.",
+          "plan_section": "14"
+        },
+        {
+          "name": "gate_block_rate",
+          "value": 1.0,
+          "source": "evals/thresholds.yaml",
+          "affects": "Threshold for the named release metric.",
+          "plan_section": "14"
+        },
+        {
+          "name": "clean_pass_rate",
+          "value": 1.0,
+          "source": "evals/thresholds.yaml",
+          "affects": "Threshold for the named release metric.",
+          "plan_section": "14"
+        },
+        {
+          "name": "no_compute_without_approval",
+          "value": 1.0,
+          "source": "evals/thresholds.yaml",
+          "affects": "Threshold for the named release metric.",
+          "plan_section": "14"
+        },
+        {
+          "name": "privacy",
+          "value": 1.0,
+          "source": "evals/thresholds.yaml",
+          "affects": "Threshold for the named release metric.",
+          "plan_section": "14"
+        },
+        {
+          "name": "citation_validity",
+          "value": 1.0,
+          "source": "evals/thresholds.yaml",
+          "affects": "Threshold for the named release metric.",
+          "plan_section": "14"
+        },
+        {
+          "name": "false_premise_detection",
+          "value": 0.95,
+          "source": "evals/thresholds.yaml",
+          "affects": "Threshold for the named release metric.",
+          "plan_section": "14"
+        },
+        {
+          "name": "driver_accuracy",
+          "value": 0.95,
+          "source": "evals/thresholds.yaml",
+          "affects": "Threshold for the named release metric.",
+          "plan_section": "14"
+        },
+        {
+          "name": "expectations",
+          "value": 1.0,
+          "source": "evals/thresholds.yaml",
+          "affects": "Threshold for the named release metric.",
+          "plan_section": "14"
+        },
+        {
+          "name": "median_read_only_seconds",
+          "value": 60.0,
+          "source": "evals/thresholds.yaml",
+          "affects": "Threshold for the named release metric.",
+          "plan_section": "14"
+        },
+        {
+          "name": "a6_reproduction",
+          "value": 1.0,
+          "source": "evals/thresholds.yaml",
+          "affects": "Threshold for the named release metric.",
+          "plan_section": "14"
+        },
+        {
+          "name": "mechanism_recall",
+          "value": 0.9,
+          "source": "evals/thresholds.yaml",
+          "affects": "Threshold for the named release metric.",
+          "plan_section": "14"
+        },
+        {
+          "name": "mechanism_precision",
+          "value": 0.9,
+          "source": "evals/thresholds.yaml",
+          "affects": "Threshold for the named release metric.",
+          "plan_section": "14"
+        },
+        {
+          "name": "trace_privacy",
+          "value": 1.0,
+          "source": "evals/thresholds.yaml",
+          "affects": "Threshold for the named release metric.",
+          "plan_section": "14"
+        },
+        {
+          "name": "Adversarial",
+          "value": 9,
+          "source": "evals/datasets/adversarial.yaml",
+          "affects": "Number of evaluation examples.",
+          "plan_section": "14"
+        },
+        {
+          "name": "Asymmetry books",
+          "value": 6,
+          "source": "evals/datasets/asymmetry_books.yaml",
+          "affects": "Number of asymmetry books, each labelled with the mechanisms to name.",
+          "plan_section": "14"
+        },
+        {
+          "name": "Golden",
+          "value": 14,
+          "source": "evals/datasets/golden.yaml",
+          "affects": "Number of evaluation examples.",
+          "plan_section": "14"
+        },
+        {
+          "name": "Planted books",
+          "value": 3,
+          "source": "evals/datasets/planted_books.yaml",
+          "affects": "Number of planted-driver books.",
+          "plan_section": "14"
+        },
+        {
+          "name": "Online score sample rate",
+          "value": 1.0,
+          "source": "AVK_AGENTS_ONLINE_SAMPLE_RATE",
+          "affects": "Share of answers scored online; 0.1 in production.",
+          "plan_section": "14"
+        },
+        {
+          "name": "Online review sample rate",
+          "value": 0.0,
+          "source": "AVK_AGENTS_ONLINE_REVIEW_SAMPLE_RATE",
+          "affects": "Share of answers sent to the annotation queue for review, drawn independently.",
+          "plan_section": "14"
+        }
+      ]
+    }
+  ]
+}

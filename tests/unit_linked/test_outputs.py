@@ -22,13 +22,13 @@ def test_schema_builds_without_duplicates(schema):
     names = [name for name, _, _ in (*schema.keys, *schema.entries)]
     assert len(names) == len(set(names))
     layers = {name.rsplit("_", 1)[-1] for name, _, _ in schema.entries}
-    assert layers == {"reserving", "BE", "MC"}
-    assert all(name.startswith(("decrements_", "cashflows_", "MCEV_")) for name in names[4:])
-    assert {name for name in names if name.startswith("cashflows_") and name.endswith("_MC")} == {
-        f"cashflows_{name}_MC" for name, _ in FEATURE_CASHFLOWS
+    assert layers == {"RESERVING", "BE", "MC"}
+    assert all(name.startswith(("DECREMENTS_", "CASHFLOWS_", "MCEV_")) for name in names[4:])
+    assert {name for name in names if name.startswith("CASHFLOWS_") and name.endswith("_MC")} == {
+        f"CASHFLOWS_{name}_MC".upper() for name, _ in FEATURE_CASHFLOWS
     }
     assert not any(
-        name.startswith("cashflows_") and "profit" in name and name.endswith("_reserving")
+        name.startswith("CASHFLOWS_") and "PROFIT" in name and name.endswith("_RESERVING")
         for name in names
     )
 
@@ -65,16 +65,16 @@ def test_seriatim_has_one_row_per_policy_with_step_zero_values(run_three, schema
     step0 = detail.filter(pl.col("Projection_Step") == 0).sort("Policy_Number")
     seriatim = seriatim.sort("Policy_Number")
     for name in (
-        "cashflows_unit_reserve_reserving",
-        "cashflows_gf_reserve_held_reserving",
-        "cashflows_total_reserve_reserving",
-        "MCEV_bel_MC",
-        "MCEV_pvfp_MC",
-        "MCEV_vif_MC",
-        "cashflows_sum_at_risk_BE",
+        "CASHFLOWS_UNIT_RESERVE_RESERVING",
+        "CASHFLOWS_GF_RESERVE_HELD_RESERVING",
+        "CASHFLOWS_TOTAL_RESERVE_RESERVING",
+        "MCEV_BEL_MC",
+        "MCEV_PVFP_MC",
+        "MCEV_VIF_MC",
+        "CASHFLOWS_SUM_AT_RISK_BE",
     ):
         np.testing.assert_allclose(seriatim[name], step0[name], rtol=1e-12)
-    assert (seriatim["Annualised_premium"] > 0).all()
+    assert (seriatim["ANNUALISED_PREMIUM"] > 0).all()
 
 
 def test_detailed_output_writes_every_policy_month(run_three, schema):
@@ -85,15 +85,15 @@ def test_detailed_output_writes_every_policy_month(run_three, schema):
     assert detail.columns == [name for name, _, _ in (*schema.keys, *schema.entries)]
     summed = (
         detail.group_by("Projection_Step")
-        .agg(pl.col("cashflows_total_reserve_reserving").sum())
+        .agg(pl.col("CASHFLOWS_TOTAL_RESERVE_RESERVING").sum())
         .sort("Projection_Step")
     )
     np.testing.assert_allclose(
-        summed["cashflows_total_reserve_reserving"],
-        aggregate.sort("Projection_Step")["cashflows_total_reserve_reserving"],
+        summed["CASHFLOWS_TOTAL_RESERVE_RESERVING"],
+        aggregate.sort("Projection_Step")["CASHFLOWS_TOTAL_RESERVE_RESERVING"],
         rtol=1e-10,
     )
-    ratio = aggregate["cashflows_total_reserve_pp_reserving"][0]
-    lives = aggregate["decrements_lives_total_end_reserving"][0]
-    total = aggregate["cashflows_total_reserve_reserving"][0]
+    ratio = aggregate["CASHFLOWS_TOTAL_RESERVE_PP_RESERVING"][0]
+    lives = aggregate["DECREMENTS_LIVES_TOTAL_END_RESERVING"][0]
+    total = aggregate["CASHFLOWS_TOTAL_RESERVE_RESERVING"][0]
     assert ratio == pytest.approx(total / lives, rel=1e-12)

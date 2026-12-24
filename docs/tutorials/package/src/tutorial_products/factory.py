@@ -17,7 +17,7 @@ class ReturnFactory(MyTermFactory):
     def output_schema(self, run_type: str) -> OutputSchema:
         original = super().output_schema(run_type)
         return OutputSchema(
-            entries=original.entries + (("returned_premiums_BE", "returned_premiums", "be"),),
+            entries=original.entries + (("RETURNED_PREMIUMS_BE", "returned_premiums", "be"),),
             keys=original.keys,
             integer_keys=original.integer_keys,
             seriatim=original.seriatim,

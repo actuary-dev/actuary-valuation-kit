@@ -67,6 +67,10 @@ Before projecting, a worker checks that the run still matches the plan: every in
 the kernel identity, the number of policies, paths and months, the path IDs and the output
 columns. Any difference stops it with the names of what changed; the job stays queued.
 
+A worker can project a shard in smaller path tiles. It writes each block's partials and
+each tile's slices at their final offsets. The tile size changes neither the plan nor the
+stored bytes. The worker flushes both files to disk before it records the contribution.
+
 Each shard stores:
 
 - `partials.npy`: float64 `(blocks, paths, aggregate columns, months)`, the partial sum of
@@ -91,6 +95,17 @@ thread count or path tile. It then runs the ordinary writers, so the aggregate, 
 scenario summary files, their typed Parquet copies and the result digests are the one-process
 job's. Shuffled completion, retries, the number of workers and the shard sizes change no bit.
 
+The combine hashes each published array once before claiming the job. It checks the size
+and modification time again when the attempt starts and repeats the digest check if either
+has changed. It reads each array header and closes the file. For each product it orders
+the contributions by first block once.
+
+For each path tile the combine opens one contribution file at a time and reads only the
+paths it needs. A fixed-size buffer holds several whole blocks when they fit, or part of
+one block at a time. The combine reads policy slices directly into their places in the
+tile. Small tiles stay in memory. Larger tiles use a temporary memory-mapped file that
+the combine reuses across tiles and closes when the attempt ends.
+
 `avk job combine` is the job's own attempt. It starts only when every shard can be combined;
 otherwise it lists every problem and the job stays queued:
 
@@ -109,6 +124,8 @@ the seconds spent computing and combining.
 
 ## Lost, retried and duplicate shards
 
+- If the disk fills while a worker writes a contribution, free space and run
+  `avk job work` again to retry the unfinished shard.
 - A worker killed during a shard leaves an attempt without an outcome. The next `avk job work`
   marks it abandoned and computes the shard in a new attempt.
 - A stalled worker that wakes after its shard was claimed again stops at its next block, or,
@@ -119,6 +136,49 @@ the seconds spent computing and combining.
   `shards/<shard_id>/conflict.json`, which blocks the combine. A conflict means the
   computation was not reproducible (a changed environment or input); investigate it and split
   a new job.
+
+## Reuse unchanged shards
+
+A correction to a few policies, or a new table for one product, leaves most shards as they were.
+Name the earlier job and its unchanged results are taken instead of projected:
+
+```sh
+avk job split valuation.json --store jobs --reuse <earlier_job_id>   # repeat --reuse for more jobs
+```
+
+In Python, pass `split_job(..., reuse=[earlier_job_id])`. Nothing is reused unless you ask.
+
+**When a shard counts as unchanged.** Each shard records a digest of every array its kernel read:
+the policies, each table, the parameters of each basis, the curves, the scenario paths and the
+requested outputs. It adds the formulas, the engine source and the environment. A result is taken
+only when all of them are equal, so it is the same computation. Input files, mappings and settings
+have already done their work by then: any of them that changes a number the kernel reads makes the
+shard new, and one that does not (a renamed policy, other percentiles) does not.
+
+**What is checked.** The earlier job must have been split and combined. The worker copies the
+result and checks the digest of the copy. A result that is missing or changed is not used, and the
+shard is projected.
+
+**What you see.** `avk job shards` shows for each shard the job it was reused from, or what had
+changed:
+
+```text
+s0001 TERM paths 0-0 blocks 0-7 succeeded; reused from j20261223-024702-378f9a
+s0002 TERM paths 0-0 blocks 8-15 succeeded; not reused: policies, table mortality
+```
+
+The manifest's `shards` entry holds the same: `reused` names the earlier job and shard and the job
+that projected the result; `recomputed` lists what changed.
+
+**What to expect:**
+
+- A new valuation date changes every policy, so nothing is reused from the month before. Reuse helps
+  when the same valuation is run again after a correction.
+- Shards are ranges of the book in file order. Put new policies at the end: one inserted at the top
+  moves every policy after it, and all those shards are projected again.
+- Keep `--blocks-per-shard` and `--paths-per-shard` the same. Smaller shards reuse more.
+- An update of the engine makes every earlier result unusable, even when no formula changed.
+- The inputs are still read and checked in full, and the combine still reads every shard.
 
 ## Environments
 

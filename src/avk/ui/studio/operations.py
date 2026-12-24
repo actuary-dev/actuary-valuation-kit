@@ -225,7 +225,11 @@ def router() -> APIRouter:
     def trace_route(body: TraceRequest) -> dict[str, Any]:
         found = trace(body)
         policies = records(found.policies) if found.policies is not None else None
-        return {"lines": list(logic.trace_lines(found)), "policies": policies}
+        return {
+            "lines": list(logic.trace_lines(found)),
+            "trace": found.as_dict(),
+            "policies": policies,
+        }
 
     @routes.post("/record")
     def record(body: RecordRequest) -> Response:

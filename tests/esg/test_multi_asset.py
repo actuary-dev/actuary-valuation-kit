@@ -73,6 +73,7 @@ def generate(tmp_path, settings, curves):
 def test_output_metadata_and_deterministic_variables(generate, curves, tmp_path, settings):
     simulated = generate()
     baseline = DeterministicCurveESG(VARIABLES).generate(curves, HORIZON)
+    assert baseline.units == ()
     assert simulated.ids == tuple(str(n) for n in range(1, 11))
     np.testing.assert_array_equal(simulated.weights, np.full(10, 0.1))
     assert len(set(simulated.seeds)) == 10
@@ -113,6 +114,10 @@ def test_seeding_is_reproducible_and_prefix_stable(generate, antithetic):
         np.testing.assert_array_equal(values, larger.variables[name][:10])
         np.testing.assert_array_equal(values, again.variables[name])
     assert first.seeds == larger.seeds[:10] == again.seeds
+    size = 2 if antithetic else 1
+    assert first.units == larger.units[:10] == again.units == tuple(i // size for i in range(10))
+    np.testing.assert_array_equal(first.weights, again.weights)
+    assert first.provenance == again.provenance
     assert not np.array_equal(first.variables["equity"], other.variables["equity"])
 
 

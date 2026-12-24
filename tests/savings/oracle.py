@@ -30,7 +30,7 @@ class Basis:
     expenses: dict[tuple[str, str], float]
     modal: dict[int, float]
     parameters: dict[str, float]
-    rates: dict[str, float]  # flat annual rates: roi, vroi
+    rates: dict[tuple[str, int], float]  # annual rate by curve (roi, vroi) and year
     years: int
 
     @classmethod
@@ -65,9 +65,8 @@ class Basis:
             if row["product"] == product
         }
         rates = {
-            row["field"]: float(row["value"])
+            (row["field"], int(row["year"])): float(row["value"])
             for row in _rows(folder / "interest_rates.csv")
-            if int(row["year"]) == 1
         }
         surrender = keyed("surrender_rates_nonpar_savings", "year", "channel")
         return cls(
@@ -129,8 +128,7 @@ def project(policy: Policy, basis: Basis, valuation: date, months: int, reservin
     mad_q = p["prudent_margin_mortality"] if reserving else 0.0
     mad_w = p["prudent_margin_lapse"] if reserving else 0.0
     mad_e = p["prudent_margin_expense"] if reserving else 0.0
-    annual = basis.rates["vroi" if reserving else "roi"]
-    monthly = (1 + annual) ** (1 / 12) - 1
+    curve = "vroi" if reserving else "roi"
     duration = policy.duration(valuation)
     sex = SEX[policy.sex]
     instalment = policy.premium * basis.modal[policy.frequency]
@@ -158,6 +156,8 @@ def project(policy: Policy, basis: Basis, valuation: date, months: int, reservin
         )
         s_annual = s * (1 + mad_w) if surrender_allowed else 0.0
         w = 1 - (1 - min(s_annual, 1.0)) ** (1 / 12) if t > 0 else 0.0
+        if t == 1 and month > 0:  # a share of those who would have stayed leaves at once
+            w += (1 - w) * p.get("mass_lapse", 0.0)
         begin = lives
         deaths = begin * q
         surrenders = (begin - deaths) * w if q + w > 0 else 0.0
@@ -210,7 +210,8 @@ def project(policy: Policy, basis: Basis, valuation: date, months: int, reservin
         surrender_benefits = surrender_value * surrenders if live else 0.0
         maturity_benefits = policy.maturity_sum_assured * maturities if live else 0.0
         claim = e[("renewal", "claim_expenses")] * (death_benefits + maturity_benefits)
-        i = monthly if t > 0 else 0.0
+        annual = basis.rates[(curve, (t - 1) // 12 + 1)] if t > 0 else 0.0
+        i = (1 + annual) ** (1 / 12) - 1
         interest = (premiums - commission - initial - renewal) * i
         net = (
             -(

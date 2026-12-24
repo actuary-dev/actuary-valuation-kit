@@ -6,6 +6,7 @@ with the README command. For the protection products the generated files are
 `rollforward.json`. Each writes to a separate subfolder under `output`.
 
 ## Command line
+See [input diagnostics](diagnostics.md) for check warnings and JSON output.
 On Linux replace `BOOK` below with your generated folder; on Windows use
 a quoted path such as `"$HOME/avk-work/demo-term/cases.json"`.
 

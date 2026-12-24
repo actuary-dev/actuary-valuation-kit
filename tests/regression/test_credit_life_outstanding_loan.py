@@ -46,7 +46,7 @@ def opening_cover(tmp_path, years, **loan):
     run(path)
     frame = pl.read_csv(tmp_path / "output/valuation/CREDIT_LIFE_Base_aggregate_output.csv")
     first = frame.row(by_predicate=pl.col("Projection_Step") == 1, named=True)
-    return first["cashflows_be_death_benefits_BE"] / first["decrements_deaths_BE"]
+    return first["CASHFLOWS_BE_DEATH_BENEFITS_BE"] / first["DECREMENTS_DEATHS_BE"]
 
 
 LOANS = {

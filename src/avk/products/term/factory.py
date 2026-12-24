@@ -2,7 +2,11 @@
 
 from collections.abc import Mapping
 
-from avk.assumptions.context import AssumptionSpec, ScenarioVariable, declare
+import numpy as np
+import numpy.typing as npt
+import polars as pl
+
+from avk.assumptions.context import AssumptionContext, AssumptionSpec, ScenarioVariable, declare
 from avk.assumptions.models import (
     CommissionAssumption,
     ExpenseAssumption,
@@ -13,10 +17,13 @@ from avk.assumptions.models import (
     ReinsuranceAssumption,
 )
 from avk.inputs.policies import ModelPointAdapter
+from avk.inputs.validation import Issue
 from avk.model.data import Table
 from avk.model.manifest import table_bindings
+from avk.outputs.names import output_name
 from avk.outputs.schema import CALENDAR, POLICY, STEP, OutputSchema
 from avk.products.registry import ProductFactory
+from avk.products.shock_scope import ShockChannel
 from avk.products.term.bindings import IFRS_SCHEDULES, INITIAL, RENEWAL, SEX
 from avk.products.term.formulas import IfrsTerm, Term
 from avk.products.term.output_columns import (
@@ -26,11 +33,11 @@ from avk.products.term.output_columns import (
     PRESENT_VALUES,
 )
 from avk.products.term.preparation import TermModelPointAdapter
-from avk.products.term.validation import TermPolicyValidator
+from avk.products.term.validation import TermPolicyValidator, decrement_domain, runoff
 from avk.runtime.errors import ConfigError
 
 # Output layer suffixes are shared across all product families.
-LAYERS = {"reserving": "reserving", "be": "BE"}
+LAYERS = {"reserving": "RESERVING", "be": "BE"}
 SCENARIOS = (
     ScenarioVariable("roi", "interest_rates", "ROI", "lag", months=1),
     ScenarioVariable("vroi", "interest_rates", "VROI", "lag", months=1),
@@ -60,6 +67,27 @@ SCENARIOS = (
 
 
 class TermFactory(ProductFactory):
+    shock_channels = {
+        "mortality": (
+            ShockChannel(
+                "direct",
+                "mortality_rate",
+                "sum_assured",
+                "lives_begin",
+                ("deaths", "death_benefits"),
+            ),
+            ShockChannel(
+                "ceded",
+                "reins_mortality_rate",
+                "reins_sum_assured",
+                "lives_begin",
+                ("reins_premiums",),
+            ),
+        ),
+        # Lapse exposure is sum assured per policy.
+        "lapse": (ShockChannel("direct", "lapse_rate", "sum_assured", "lives_begin", ("lapses",)),),
+    }
+
     code = "TERM"
     policy_table = "policies_term"
     definition_class = Term
@@ -168,30 +196,33 @@ class TermFactory(ProductFactory):
 
         The reserving layer (decrements, gross cashflows, reinsurance, net reserve), the BE
         decrements, the BE layer (cashflows, profit chain, solvency capital), the BE
-        reinsurance and the present values, the IFRS BEL group (`MCEV_ifrs_*`) last. The
+        reinsurance and the present values, the IFRS BEL group (`MCEV_IFRS_*`) last. The
         seriatim file holds four present
         values and both reserves at step 0 and the annualised premium at step 1.
         """
         res, be = LAYERS["reserving"], LAYERS["be"]
         reserving = tuple(
-            (f"decrements_{dumped}_{res}", column, "reserving") for dumped, column in EXITS
-        ) + tuple((f"cashflows_{name}_{res}", name, "reserving") for name in CASHFLOWS)
+            (output_name("DECREMENTS", dumped, res), column, "reserving")
+            for dumped, column in EXITS
+        ) + tuple((output_name("CASHFLOWS", name, res), name, "reserving") for name in CASHFLOWS)
         best_estimate = (
-            tuple((f"decrements_{dumped}_{be}", column, "be") for dumped, column in EXITS)
-            + tuple((f"cashflows_{name}_{be}", column, "be") for name, column in BE_LAYER)
-            + tuple((f"cashflows_{name}_{be}", name, "be") for name in CASHFLOWS[11:15])
-            + tuple((f"MCEV_{name}_{be}", column, "be") for name, column in PRESENT_VALUES)
+            tuple((output_name("DECREMENTS", dumped, be), column, "be") for dumped, column in EXITS)
+            + tuple((output_name("CASHFLOWS", name, be), column, "be") for name, column in BE_LAYER)
+            + tuple((output_name("CASHFLOWS", name, be), name, "be") for name in CASHFLOWS[11:15])
+            + tuple(
+                (output_name("MCEV", name, be), column, "be") for name, column in PRESENT_VALUES
+            )
         )
         seriatim = (
             *(
-                (f"MCEV_{name}_{be}", name, "be", 0)
+                (output_name("MCEV", name, be), name, "be", 0)
                 for name in ("pvfp", "pv_premium", "bel", "fcc")
             ),
             *(
-                (f"cashflows_{name}_{res}", name, "reserving", 0)
+                (output_name("CASHFLOWS", name, res), name, "reserving", 0)
                 for name in ("gross_reserve_pp", "net_reserve_pp")
             ),
-            ("Annualised_premium", "annualised_premium", None, 1),
+            ("ANNUALISED_PREMIUM", "annualised_premium", None, 1),
         )
         return OutputSchema(
             entries=reserving + best_estimate,
@@ -200,7 +231,7 @@ class TermFactory(ProductFactory):
                 ("Policy_Month", "policy_month", None),
                 ("Calendar_Month", CALENDAR, None),
                 ("Projection_Step", STEP, None),
-                ("Modal_Factor", "modal_factor", None),
+                ("MODAL_FACTOR", "modal_factor", None),
             ),
             integer_keys=frozenset({"Policy_Month"}),
             seriatim=seriatim,
@@ -208,6 +239,20 @@ class TermFactory(ProductFactory):
 
     def validator(self) -> TermPolicyValidator:
         return TermPolicyValidator(self.code)
+
+    def decrement_issues(
+        self,
+        contexts: Mapping[str, AssumptionContext],
+        points: pl.DataFrame,
+        parameters: Mapping[str, float | npt.NDArray[np.float64]],
+        months: int,
+    ) -> list[Issue]:
+        return decrement_domain(
+            self.code, self.definition_class, contexts, points, parameters, months
+        )
+
+    def runoff_issues(self, points: pl.DataFrame, months: int) -> list[Issue]:
+        return runoff(self.code, points, months)
 
 
 class IfrsTermFactory(TermFactory):

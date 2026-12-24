@@ -6,6 +6,7 @@ stage changes to `stage.json`. A separate process keeps the server responsive, l
 be stopped and returns its memory when it ends.
 """
 
+import hashlib
 import json
 import sys
 import traceback
@@ -14,6 +15,7 @@ from typing import Any
 
 from avk import api
 from avk.runtime.progress import replace_file
+from avk.ui.studio.store import stamps
 
 
 def _write(path: Path, data: Any) -> None:
@@ -28,6 +30,18 @@ def _check(args: dict[str, Any]) -> dict[str, Any]:
         "summaries": list(report.product_summaries),
         "cases": [case.name for case in getattr(report, "cases", ())],
         "stresses": [stress.risk for stress in getattr(report, "stresses", ())],
+        "notes": list(report.notes),
+    }
+
+
+def _freeze(args: dict[str, Any]) -> dict[str, Any]:
+    scope = api.resolve_scope(args["config"])
+    return {
+        "digest": scope.digest,
+        "scope": scope.as_dict(),
+        "summaries": list(scope.summaries),
+        "notes": list(scope.notes),
+        "stamps": stamps(scope.files),
     }
 
 
@@ -49,7 +63,26 @@ def _run(args: dict[str, Any], stage: Path) -> dict[str, Any]:
     }
 
 
+def _unchanged(inputs: dict[str, str | None]) -> None:
+    """A workbook of a run shows the files that the run read, not later versions of them."""
+    changed = []
+    for name, digest in inputs.items():
+        try:
+            with Path(name).open("rb") as stream:
+                same = digest is None or hashlib.file_digest(stream, "sha256").hexdigest() == digest
+        except OSError:
+            same = False
+        if not same:
+            changed.append(Path(name).name)
+    if changed:
+        raise api.InputError(
+            f"Input files changed or were removed since this run: {', '.join(sorted(changed))}. "
+            "Run it again, then make the workbook of the new run."
+        )
+
+
 def _replicate(args: dict[str, Any], stage: Path) -> dict[str, Any]:
+    _unchanged(args.get("inputs") or {})
     verify = args.get("verify", "offline")
     _write(
         stage,
@@ -144,6 +177,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if kind == "check":
             payload = _check(args)
+        elif kind == "freeze":
+            payload = _freeze(args)
         elif kind == "run":
             payload = _run(args, stage)
         elif kind == "replicate":

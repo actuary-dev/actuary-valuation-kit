@@ -25,32 +25,153 @@ uv sync --extra ui
 uv run avk-studio
 ```
 
-From a wheel, install `actuary-valuation-kit[ui]` and run `avk-studio`. The studio opens
-`http://127.0.0.1:8765/` in your browser. It listens on 127.0.0.1 only: it reads and writes
-local files and is meant for one person on their own machine.
+From a wheel, install `actuary-valuation-kit[ui]` and run `avk-studio`. The studio opens in your
+browser. It listens on 127.0.0.1 only: it reads and writes local files and is meant for one
+person on their own machine.
+
+Other accounts on a shared machine can reach 127.0.0.1 too. The link the studio opens and prints
+therefore carries a key, and the studio answers only a browser that has used that link. A
+bookmark of the plain address works until that browser is closed. The key is kept in
+`HOME/access.key`; delete the file and restart to issue a new one.
 
 | Option | Meaning |
 |---|---|
 | `--home FOLDER` | Where workspaces, runs, demo books and audit workbooks are kept (default `~/avk-studio`). Keep it outside synced folders. |
 | `--port N` | The port (default 8765). |
-| `--no-browser` | Do not open a browser. |
+| `--no-browser` | Do not open a browser. Open the printed link yourself. |
+| `--idle-minutes N` | Delete unsaved changes after this long without use (default 480). |
+
+## Run files
+
+Studio reads [both run-file versions](run-files.md), as JSON or YAML, in the linked folder and one
+level below it. A changed run keeps the version of the file it started from. A run file that
+cannot be used stays in the list with the reason, for example a setting given twice.
+
+Policies are selected by the identifier column of each table: `Policy ID` for credit life,
+`Policy Number` elsewhere. Identifiers are compared as written, so `0001` and `1` are two
+policies. **Select every match** covers the whole book, not the rows on screen. A shorter
+selection is labelled as a sample with the full count beside it.
+
+A selection cuts the book of the run file. A run in which a case, a stress or the opening of an
+IFRS 17 roll-forward values a policy file of its own is refused, because that part would keep
+all its policies.
+
+## Unsaved changes
+
+Changes you have not run yet are kept in `HOME/drafts`, not in the browser. Only your account can
+read that folder. They belong to the open browser session:
+
+- a page reload or a restart of the studio keeps them;
+- closing the browser, **End session**, or eight hours without use removes them;
+- another browser or account does not see them.
+
+A run keeps its own copy of its changes, so a finished run can always be reopened with **Edit and
+rerun**. If the studio stops answering, the page says so, shows when it last heard from it and
+keeps your changes on screen. They are saved when the studio answers again.
 
 ## Screens
 
 | Screen | What it does |
 |---|---|
 | **Workspaces** | Link a folder of policy data, tables and run files, or generate an invented demo book for any demo product (unit-linked books can include the funding, settlement and pension variants). Lists the folder's run files with their run type, products and valuation date. |
-| **Run setup** | The run file to start from and every change made to it: engine settings, valuation date, run type, products and riders, scenarios, sensitivity cases, stress sets, correlations, IFRS 17 options and dynamic lapse. **Validate** passes the composed run through AVK's input gate without projecting; **Run** projects it. |
+| **Import policies** | Turns a CSV, Excel or Parquet extract into a reconciled policy book in four steps: choose the file, match its columns and codes, check totals and rejected rows, then attach the book to a basis. Studio keeps an unfinished import, and reuses a confirmed column matching for the next extract. See [policy import](inputs/importing-policies.md). |
+| **Run setup** | The run file to start from and every change made to it: engine settings, valuation date, run type, products and riders, scenarios, sensitivity cases, stress sets, correlations, IFRS 17 options and dynamic lapse. **Check and run** checks the composed run without projecting, shows what it will value and starts it once you approve. |
 | **Product** | Each product's parameters and keyed feature tables, grouped by subject, with each field's rule; values outside a rule turn red. Also the output dictionary: every output column, the formula and basis it comes from, and its definition. |
 | **Assumptions** | Every table the run reads, grouped as mortality and morbidity, persistency, expenses and commission, interest and economic, factors and scales, reinsurance and analysis. Edit cells, paste or upload a CSV, or scale a selection with **Adjust values**. Keyed tables can be edited as a grid. |
 | **Model points** | Browse, filter and summarise the policy data. Select policies to value a subset, or to take into an audit workbook. |
 | **Results** | Each run's status, headline measures at the reporting step, case impacts, IFRS 17 groups or roll-forward, charts by projection step, every output table and the run record with the SHA-256 of every input. **Edit and rerun** reloads a run's changes into the setup. |
 | **Compare** | Two runs side by side: headline and column differences, and the policies that moved most. |
 | **Audit workbook** | Writes and lists the formula-driven Excel workbooks of a completed run. |
+| **Review pack** | Writes a self-contained pack of a finished run, or of a run read against an earlier one, to hand to a reviewer: what needs attention, control totals, results, differences and open decisions. It records no approval. See [review packs](review-packs.md). |
 | **Operations** | The [operator guide](operator.md) on screen: validate a book, run it as a governed, research or plain job in the job store, watch, resume or cancel it, compare base and shock, trace an amount to its formula and policies, download the redacted run record and keep the approval register. |
 
 The number of changes to the base run file shows in the top bar, with **Discard** to drop
 them. Every run stores the list in `changes.json`.
+
+## Reading results
+
+**Results** shows the product's reporting step. A single path gives its own value.
+For multiple economic paths, Studio matches the scenario IDs in the aggregate file
+to the IDs and probabilities stored for that product in `run_record.json` under
+`scenario_sets`. The overview names the measure and shows a probability-weighted
+mean. A missing amount on a positive-weight path leaves that metric blank.
+If paths are missing, duplicated or have no recorded probabilities, Studio withholds
+the mean. Rerun older multi-path valuations to capture the probabilities.
+
+**Charts** shows an individual path. Change **Path** to inspect a different one.
+In **Compare**, the chart aligns the selected scenario by projection step across
+both runs. A missing observation leaves a gap. The policy table has its own path
+selector. Confirm that the two runs use the same economics, currency, reporting
+basis and policy population before interpreting changes.
+
+The IFRS 17 overview shows ten groups at a time. The first row totals every group
+in the displayed file, including groups on later pages. A count of missing or
+non-finite values replaces any affected total. Releases keep their exported sign.
+See [output conventions](output-conventions.md) for the signed reconciliation.
+
+### Can B be read against A?
+
+**Compare** reads both run records. Check the currency before subtracting amounts.
+
+| Aspect | Compared by | When it differs |
+|---|---|---|
+| Run scope | Specification digest | Information, also when missing |
+| Run type, projection horizon | Recorded run settings | Review |
+| Valuation date | Recorded run settings | Information for a comparison across periods |
+| AVK version | Engine version | Review the change log |
+| Compiled formulas, per product | Kernel identity | Review the model change |
+| Input contents | SHA-256 of each input, matched by file name | Review the named files |
+| Economic paths, per product | Path IDs, probabilities and measure | Review all differences |
+| Currency | Shared currency of each run | Block subtraction. Review an unknown currency. |
+| Policies, per product | Count and table digest | Review at one date. Information across dates. |
+| Cases and settings | Changed keys except batch size and those covered above | Review |
+
+Expect entrants and exits across dates. Review missing policy evidence in
+older records. To record currency, rerun an older file and set `Currency` if the
+data lacks it. Only names, counts, digests and identifiers appear.
+Review each `review` row before attributing a movement.
+A `block` row means the amounts cannot be subtracted.
+
+Use `avk.api.pair_checks(record_a, record_b)` for the same checks in Python.
+`avk.api.pair_digest(record_a, record_b)` identifies that ordered pair. It returns
+`None` if either scope digest is missing.
+
+### Comparing policies
+
+Choose two completed runs with a common seriatim file. Check the policy and headline
+steps before reconciling them. The Term seriatim file takes its present values and
+per-survivor reserves at step 0 and annualised premiums at step 1. Its headline uses
+step 1. The screen gets the timing from the installed product catalogue.
+
+Studio compares the full
+selected path by exact policy number. `00001` and `1` remain distinct. Duplicate or
+blank identifiers stop the comparison. The browser receives up to 25 rows ranked
+by absolute movement, plus counts and eligible totals for the full comparison.
+
+Book totals follow the [output dictionary](operator.md#the-output-dictionary). A seriatim
+column receives totals only when its dictionary row is `Summable`, for example Term's
+`MCEV_PVFP_BE`, `MCEV_PV_PREMIUM_BE`, `MCEV_BEL_BE`, `MCEV_FCC_BE` and
+`Annualised_premium`. For such a measure the change from A to B includes the change on
+continuing policies, the amounts of entrants and the negative of amounts on exits. For
+example, continuing policies add 100, entrants add 50 and exits remove 30. The net
+increase is 120. A missing measurement on an existing policy suppresses that side's total
+and the breakdown. Per-survivor values, ratios, codes, time indices and columns missing
+from the dictionary show individual matched differences only. The response names the
+measure's kind, units, sign, aggregation rule and the evidence for its classification.
+Raw data remains available on **Tables**.
+
+### Where an amount comes from
+
+On a run's overview, select a headline amount to trace it. The window shows the source file,
+the formula, the columns it adds up from or reads, the largest policies, the tables it looks
+up with their recorded SHA-256, and a command that rebuilds the listed policies in Excel.
+Select a column to trace it in turn.
+
+"Other policies" are known and only not listed. "Unresolved" is a difference that nothing
+explains, and a sound run shows 0. Policies appear only when the run wrote them: turn on the
+policy-month output to see them for every step. `AVK_OPERATOR_VISIBILITY=aggregate`, set when
+the studio starts, keeps policies out of this window. A figure over several economic paths asks for
+one path first.
 
 ## Run folders
 

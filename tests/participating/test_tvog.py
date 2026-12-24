@@ -62,9 +62,9 @@ def test_eight_paths_match_single_runs_and_oracle(par_run, par_case, tmp_path):
     name = "PARTICIPATING_supportability.csv"
     assert (first / name).read_bytes() == (second / name).read_bytes()
     result = pl.read_csv(first / name)
-    by_policy = result.filter(~pl.col("is_total"))
+    by_policy = result.filter(~pl.col("IS_TOTAL"))
     one = by_policy.filter(pl.col("Policy_Number") == "CORE03")
-    assert one["p11_guarantee_bites"].any()
+    assert one["P11_GUARANTEE_BITES"].any()
 
     folder = par_run.parent / "basis"
     raw = (
@@ -104,8 +104,8 @@ def test_eight_paths_match_single_runs_and_oracle(par_run, par_case, tmp_path):
         for measure in ("guarantee", "smoothing"):
             label = f"cost_of_{measure}"
             column = f"{label}_path_{sid}"
-            np.testing.assert_array_equal(by_policy[column], single[label])
-            actual[column] = one[column]
+            np.testing.assert_array_equal(by_policy[column.upper()], single[label.upper()])
+            actual[column] = one[column.upper()]
             expected[column] = [float(scenario[f"{measure}_cost"])]
         path_result = project(policy, basis, oracle_options(report.scenarios, index, **switches))
         discounted.append(discounted_oracle_cost(path_result, maturity, scenario["guarantee_cost"]))
@@ -119,7 +119,7 @@ def test_eight_paths_match_single_runs_and_oracle(par_run, par_case, tmp_path):
     expected["mcev_after_tvog"] = [
         expected["vif_after_tvog"][0] + float(oracle.mcev["adjusted_net_worth"])
     ]
-    actual.update({name: one[name] for name in expected})
+    actual.update({name: one[name.upper()] for name in expected})
     tmp_path.joinpath("parity").mkdir()
     parity_check(
         tmp_path / "parity", actual, expected, dict.fromkeys(expected, "value")

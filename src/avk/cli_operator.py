@@ -9,11 +9,15 @@ from pathlib import Path
 from typing import Any
 
 from avk.api import (
+    CHANGE_METRICS,
+    CHANGE_OVER_ABSOLUTE_BASE,
     approval_history,
     approval_status,
     approve_assumption_set,
     assumption_set,
+    column_label,
     compare_jobs,
+    in_currency,
     job_governance,
     output_dictionary,
     revoke_approval,
@@ -57,6 +61,12 @@ def add_operator_arguments(commands: Any) -> None:
     compare.add_argument("--measure", action="append", help="a measure (repeatable)")
     compare.add_argument("--product", action="append", help="a product (repeatable)")
     compare.add_argument("--csv", type=Path, help="write every comparison row to this file")
+    compare.add_argument(
+        "--change-metric",
+        choices=tuple(CHANGE_METRICS),
+        default=CHANGE_OVER_ABSOLUTE_BASE,
+        help="what the relative change divides by (default %(default)s)",
+    )
     compare.add_argument("--store", help=STORE_HELP)
 
     trace = commands.add_parser("trace", help="Trace one amount to its formula and policies")
@@ -146,6 +156,7 @@ def _compare(args: argparse.Namespace) -> int:
         step=args.step,
         measures=args.measure,
         products=args.product,
+        change_metric=args.change_metric,
     )
     base, shock = comparison.base, comparison.shock
     print(f"base:  job {base.job_id} scenario {base.scenario} ({base.governance or 'ungoverned'})")
@@ -153,12 +164,15 @@ def _compare(args: argparse.Namespace) -> int:
         f"shock: job {shock.job_id} scenario {shock.scenario} ({shock.governance or 'ungoverned'})"
     )
     print(f"step {comparison.step}; stale: {'yes' if comparison.stale else 'no'}")
+    metric = CHANGE_METRICS[comparison.change_metric]
+    print(f"relative change: {metric.formula} ({metric.id})")
     for warning in comparison.warnings:
         print(f"  warning: {warning}")
     for row in comparison.rows.iter_rows(named=True):
         path = f"[{row['Path']}] " if row["Path"] is not None else ""
         print(
-            f"{row['Product']} {path}{row['Measure']} ({row['Kind'] or 'unknown'}): "
+            f"{row['Product']} {path}{column_label(row['Measure'])}, {row['Measure']} "
+            f"({row['Kind'] or 'unknown'}): "
             f"{_format(row['Base'])} -> {_format(row['Shock'])}, change {_format(row['Change'])} "
             f"({_relative(row['Relative_Change'])}) [{row['Status']}]"
         )
@@ -188,10 +202,11 @@ def _trace(args: argparse.Namespace) -> int:
         return 0
     info = trace.dictionary
     print(
-        f"{trace.product} {trace.measure} at step {trace.step} ({trace.side.scenario}, job "
-        f"{trace.side.job_id}): {_format(trace.value)}"
+        f"{trace.product} {column_label(trace.measure)}, {trace.measure}, at step {trace.step} "
+        f"({trace.side.scenario}, job {trace.side.job_id}): {_format(trace.value)}"
     )
-    print(f"  kind {info.get('Kind')}, units {info.get('Units')}, sign {info.get('Sign')}")
+    units = in_currency(str(info.get("Units")), trace.currency)
+    print(f"  kind {info.get('Kind')}, units {units}, sign {info.get('Sign')}")
     print(f"  aggregation: {info.get('Aggregation')}")
     print(f"  formula {info.get('Owner')}.{info.get('Source')}@{info.get('Basis')}:")
     print(f"    {trace.expression}")
@@ -338,7 +353,7 @@ def operator_command(args: argparse.Namespace) -> int:
             return 0
         for row in frame.iter_rows(named=True):
             print(
-                f"{row['Product']} {row['Output']}: {row['Kind']}, {row['Units']}, "
+                f"{row['Product']} {row['Name']}, {row['Output']}: {row['Kind']}, {row['Units']}, "
                 f"basis {row['Basis'] or '-'}, step {row['Step']}; {row['Aggregation']}"
             )
         return 0

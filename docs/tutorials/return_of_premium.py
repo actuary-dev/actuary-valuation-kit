@@ -10,10 +10,10 @@ cfg = inputs(folder, annual_mortality=0.0)
 baseline = project(folder, cfg, "TUTORIAL_TERM", "plain-term")
 frame = project(folder, cfg, "TUTORIAL_ROP", "return-term")
 verify(frame, annual_mortality=0.0)
-refund = frame.filter(pl.col("Projection_Step") == 23)["returned_premiums_BE"][0]
+refund = frame.filter(pl.col("Projection_Step") == 23)["RETURNED_PREMIUMS_BE"][0]
 assert refund == 200.0
-assert frame["returned_premiums_BE"].sum() == 200.0
-column = "cashflows_net_cashflows_reserving"
+assert frame["RETURNED_PREMIUMS_BE"].sum() == 200.0
+column = "CASHFLOWS_NET_CASHFLOWS_RESERVING"
 expected = baseline.with_columns(
     (pl.col(column) + 200.0 * (pl.col("Projection_Step") == 23)).alias(column)
 )

@@ -8,25 +8,37 @@ from typing import Any
 
 from avk.api import (
     capabilities,
+    capability_manifest,
     check,
     compile,
+    diagnose,
+    estimate_run,
     guarantee_cost,
     migrate_run_file,
     par_calibrate,
     par_sensitivities,
     replicate,
     run,
+    run_kernels,
     ul_compliance,
     ul_illustration,
     ul_residual_additions,
     version,
 )
+from avk.cli_analysis import add_analysis_arguments, analysis_command
 from avk.cli_job import add_job_arguments, job_command
 from avk.cli_operator import add_operator_arguments, operator_command
+from avk.cli_text import AvkParser, counted, describe, shown_path
+from avk.conformance.commands import add_product_check_arguments, product_check_command
 from avk.demo.generate import add_generate_arguments, generate
+from avk.journey.commands import add_journey_arguments, journey_command
+from avk.modeldiff.__main__ import add_comparison_arguments, comparison_command
+from avk.onboarding.commands import add_import_arguments, import_command
+from avk.review.commands import add_pack_arguments, pack_command
 from avk.runs.par_scenarios import generate_par_scenarios
 from avk.runs.scenarios import generate_scenarios, scenario_library
 from avk.runtime.errors import AvkError
+from avk.snapshots.commands import add_snapshot_arguments, snapshot_command
 
 
 def _numbers(kind: type[int] | type[float]) -> Callable[[str], list[Any]]:
@@ -184,9 +196,14 @@ def _config_command(args: argparse.Namespace) -> int:
 def main(argv: Sequence[str] | None = None) -> int:
     """Return 0 on success, 1 for AvkError; argparse exits 2 for usage errors."""
     try:
-        parser = argparse.ArgumentParser(prog="avk", description="Actuarial projection models")
+        parser = AvkParser(
+            prog="avk",
+            description="Actuary Valuation Kit: check, run, explain and audit a valuation.",
+        )
         parser.add_argument("--version", action="version", version=version())
-        commands = parser.add_subparsers(dest="command")
+        commands = parser.add_subparsers(
+            dest="command", prog="avk", parser_class=argparse.ArgumentParser
+        )
         runner = commands.add_parser("run", help="Validate, project and write one run")
         runner.add_argument("config")
         runner.add_argument("--root")
@@ -203,6 +220,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         checker.add_argument("config")
         checker.add_argument("--root")
         checker.add_argument("--dump-inputs")
+        checker.add_argument("--json", action="store_true", help="print the diagnosis as JSON")
+        checker.add_argument(
+            "--show-values",
+            action="store_true",
+            help="print policy numbers, values and full paths (requires --json)",
+        )
         compiler = commands.add_parser(
             "compile",
             help="Build product kernels into the cache (every product if none named)",
@@ -213,6 +236,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         compiler.add_argument(
             "--device", default="cpu", help="execution device (cpu only in this release)"
         )
+        compiler.add_argument(
+            "--run",
+            metavar="FILE",
+            help="the kernels this run file uses, instead of named products",
+        )
         depth = compiler.add_mutually_exclusive_group()
         depth.add_argument(
             "--explain", action="store_true", help="print passes, columns and manifests"
@@ -222,6 +250,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             action="store_true",
             help="print code, composition, bases and identity (compiles nothing)",
         )
+        manifest = commands.add_parser(
+            "capability-manifest", help="Print each product's run support as JSON"
+        )
+        manifest.add_argument("codes", nargs="*", metavar="CODE", help="products (default: all)")
         matrix = commands.add_parser(
             "capabilities", help="List the run modes and bases each product supports"
         )
@@ -232,7 +264,25 @@ def main(argv: Sequence[str] | None = None) -> int:
         _add_ul_arguments(commands)
         _add_config_arguments(commands)
         add_job_arguments(commands)
+        _add_schedule_arguments(commands)
+        _add_estimate_arguments(commands)
         add_operator_arguments(commands)
+        add_analysis_arguments(commands)
+        add_import_arguments(commands)
+        add_pack_arguments(commands)
+        add_snapshot_arguments(commands)
+        add_journey_arguments(commands)
+        add_product_check_arguments(
+            commands.add_parser(
+                "check-product",
+                help="Check how a product behaves on a run file, and compare independent figures",
+            )
+        )
+        add_comparison_arguments(
+            commands.add_parser(
+                "compare-models", help="Show what an extension model changed against its template"
+            )
+        )
         par = commands.add_parser("par", help="Investigate participating bonus supportability")
         par_actions = par.add_subparsers(dest="action", required=True)
         calibrate = par_actions.add_parser("calibrate", help="Solve the three bonus rates")
@@ -308,6 +358,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             default="none",
             help="recalculate the workbook for every testbed policy and compare with AVK",
         )
+        describe(parser)
         args = parser.parse_args(argv)
         if args.command == "replicate":
             done = replicate(
@@ -338,10 +389,34 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _ul_command(args)
         if args.command == "config":
             return _config_command(args)
+        if args.command == "estimate":
+            return _estimate_command(args)
+        if args.command == "schedule":
+            return _schedule_command(args)
         if args.command == "job":
             return job_command(args)
+        if args.command == "import":
+            return import_command(args)
+        if args.command == "pack":
+            return pack_command(args)
+        if args.command == "snapshot":
+            return snapshot_command(args)
+        if args.command == "journey":
+            return journey_command(args)
+        if args.command == "check-product":
+            return product_check_command(args)
+        if args.command == "compare-models":
+            return comparison_command(args)
         if args.command in ("outputs", "compare", "trace", "report", "approvals"):
             return operator_command(args)
+        if args.command in (
+            "contributions",
+            "movement",
+            "shock-scope",
+            "convergence",
+            "experience",
+        ):
+            return analysis_command(args)
         if args.command == "demo":
             print(
                 generate(args.folder, args.product, args.count, args.seed, features=args.features)
@@ -365,10 +440,23 @@ def main(argv: Sequence[str] | None = None) -> int:
                 )
         elif args.command == "guarantee-cost":
             cost = guarantee_cost(args.config, root=args.root, output=args.output, top=args.top)
-            error = "n/a" if cost.standard_error is None else f"{cost.standard_error:,.2f}"
+            if cost.standard_error is None:
+                precision = f"no standard error: {cost.standard_error_reason}"
+            else:
+                match cost.paths_per_unit:
+                    case 1:
+                        units = "paths"
+                    case 2:
+                        units = "pairs"
+                    case size:
+                        units = f"units of {size} paths"
+                precision = (
+                    f"standard error {cost.standard_error:,.2f} "
+                    f"from {cost.independent_units} independent {units}"
+                )
             print(
                 f"{cost.product} guarantee cost over {cost.scenarios} {cost.measure} paths: "
-                f"{cost.cost:,.2f} (standard error {error})"
+                f"{cost.cost:,.2f} ({precision})"
             )
             print(
                 f"  liability with the floor {cost.liability_with_floor:,.2f}, "
@@ -412,12 +500,17 @@ def main(argv: Sequence[str] | None = None) -> int:
                 for code, identity in result.kernels.items()
             )
             print(
-                f"{result.run_type} complete: {len(result.files)} files written (kernel {kernels})"
+                f"{result.run_type} complete: {counted(len(result.files), 'file')} written "
+                f"(kernel {kernels})"
             )
             for note in result.notes:
                 print(f"  {note}")
             for path in result.files:
-                print(f"  {path}")
+                print(f"  {shown_path(path)}")
+        elif args.command == "capability-manifest":
+            import json
+
+            print(json.dumps(capability_manifest(args.codes), indent=2))
         elif args.command == "capabilities":
             table = capabilities()
             if args.codes:
@@ -436,12 +529,30 @@ def main(argv: Sequence[str] | None = None) -> int:
                     )
                     print(f"  {mode:<20} {summary}")
         elif args.command == "check":
+            import json
+
+            if args.show_values and not args.json:
+                checker.error("--show-values requires --json")
+            if args.json:
+                diagnosis = diagnose(args.config, root=args.root, dump_inputs=args.dump_inputs)
+                print(json.dumps(diagnosis.to_dict(reveal=args.show_values), indent=2))
+                return 0 if diagnosis.ok else 1
             report = check(args.config, root=args.root, dump_inputs=args.dump_inputs)
             print("Input check passed")
             for text in report.product_summaries:
                 print(f"  {text}")
+            for finding in report.all_findings:
+                label = "warning" if finding.severity == "warning" else "note"
+                print(f"  {label}: {finding.message}")
         elif args.command == "compile":
-            infos = compile(args.codes, device=args.device, explain=args.explain, listing=args.list)
+            if args.run is not None:
+                if args.codes or args.explain:
+                    raise AvkError("--run takes no product codes and no --explain.")
+                infos = run_kernels(args.run, build=not args.list)
+            else:
+                infos = compile(
+                    args.codes, device=args.device, explain=args.explain, listing=args.list
+                )
             for number, info in enumerate(infos):
                 if info.explanation is not None:
                     print(("\n" if number else "") + info.explanation, end="")
@@ -471,3 +582,128 @@ def main(argv: Sequence[str] | None = None) -> int:
     except AvkError as error:
         print(f"avk: {type(error).__name__}: {error}", file=sys.stderr)
         return 1
+
+
+def _add_estimate_arguments(commands: Any) -> None:
+    parser = commands.add_parser("estimate", help="Estimate a run's time from recorded runs")
+    parser.add_argument("config")
+    parser.add_argument(
+        "--history", nargs="+", required=True, help="folders that hold earlier run outputs"
+    )
+    parser.add_argument("--root")
+    parser.add_argument("--json", action="store_true")
+
+
+def _duration(seconds: float) -> str:
+    if seconds < 90:
+        return f"{seconds:.0f} s" if seconds >= 10 else f"{seconds:.1f} s"
+    return f"{seconds / 60:.0f} min" if seconds < 5400 else f"{seconds / 3600:.1f} h"
+
+
+def _estimate_command(args: argparse.Namespace) -> int:
+    import json
+    from dataclasses import asdict
+
+    found = estimate_run(args.config, history=args.history, root=args.root)
+    if args.json:
+        print(json.dumps(asdict(found), indent=2))
+        return 0
+    if found.seconds is not None and found.low is not None and found.high is not None:
+        print(
+            f"Run: about {_duration(found.seconds)}, "
+            f"between {_duration(found.low)} and {_duration(found.high)}"
+        )
+    if found.compiled:
+        print("Formulas: already compiled")
+    elif found.compile_seconds is not None:
+        print(f"Formulas: about {_duration(found.compile_seconds)} to compile first")
+    else:
+        print("Formulas: not compiled yet")
+    print(found.note)
+    return 0
+
+
+def _add_schedule_arguments(commands: Any) -> None:
+    group = commands.add_parser("schedule", help="Inspect and advance monthly jobs")
+    actions = group.add_subparsers(dest="action", required=True)
+    for action, about in (
+        ("status", "Show where each month stands"),
+        ("advance", "Run the next step of every month that is ready"),
+        ("restate", "Run a finished month again, with a reason"),
+        ("retry", "Try a failed month again"),
+    ):
+        parser = actions.add_parser(action, help=about)
+        parser.add_argument("file")
+        parser.add_argument("--store", required=True)
+        parser.add_argument("--period", required=action in ("restate", "retry"))
+        parser.add_argument("--at", help="ISO observation time")
+        parser.add_argument("--json", action="store_true")
+        if action == "restate":
+            parser.add_argument("--reason", required=True)
+    drift = actions.add_parser("drift", help="Compare published months with limits you state")
+    drift.add_argument("file")
+    drift.add_argument("--store", required=True)
+    drift.add_argument("--limits", required=True, help="Figures to watch and their limits")
+    drift.add_argument("--from", dest="first", metavar="YYYY-MM", help="First month")
+    drift.add_argument("--to", dest="last", metavar="YYYY-MM", help="Last month")
+    drift.add_argument("--json", action="store_true")
+
+
+def _schedule_command(args: argparse.Namespace) -> int:
+    import json
+    from datetime import datetime
+
+    if args.action == "drift":
+        from avk.cli_job import drift_command
+
+        return drift_command(args)
+
+    from avk.runs.jobs import (
+        ScheduleStatus,
+        advance_schedule,
+        restate_period,
+        retry_period,
+        schedule_status,
+    )
+
+    try:
+        at = datetime.fromisoformat(args.at) if args.at else None
+    except ValueError:
+        raise AvkError("Expected an ISO time for --at.") from None
+    report: ScheduleStatus
+    if args.action in ("status", "advance"):
+        command = schedule_status if args.action == "status" else advance_schedule
+        report = command(args.file, store=args.store, period=args.period, at=at)
+    else:
+        if args.action == "restate":
+            item = restate_period(
+                args.file, args.period, store=args.store, reason=args.reason, at=at
+            )
+        else:
+            item = retry_period(args.file, args.period, store=args.store, at=at)
+        report = ScheduleStatus(
+            schedule_status(args.file, store=args.store, period=args.period, at=at).name, (item,)
+        )
+    if args.json:
+        print(json.dumps(report.as_dict(), indent=2))
+    else:
+        for row in report.periods:
+            print(
+                " ".join(
+                    x
+                    for x in (
+                        report.name,
+                        row.period,
+                        row.state,
+                        row.version,
+                        row.job_id,
+                        row.message,
+                    )
+                    if x
+                )
+            )
+            for feed in row.feeds:
+                print(f"  {feed.state}  {feed.message}")
+    return int(
+        any(p.state in {"late", "blocked", "invalid", "failed", "restated"} for p in report.periods)
+    )

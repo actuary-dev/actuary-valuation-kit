@@ -41,7 +41,7 @@ which may exceed 1, rather than probabilities.
 Expense initial fields: sa, of_prem, fixed, of_sa. The sa value equals index;
 the other values interpolate linearly across knots and clamp outside them.
 Renewal and schedule fields: fixed_expenses, claim_expenses, of_prem.
-Fixed amounts are annual currency units; other values are fractions.
+Fixed amounts are $ a year; other values are fractions.
 Schedules need every projection year. All expense values are nonnegative.
 
 Curve fields: roi, vroi, reference_forward_rates; the IFRS curve has

@@ -92,4 +92,4 @@ def test_legitimate_negative_rates_are_valued(book, rate):
     assert all(item.ok for item in preflight(config))
     run(config)
     frame = pl.read_csv(book[3] / "TERM_Base_aggregate_output.csv")
-    assert np.isfinite(frame["MCEV_bel_BE"].to_numpy()).all()
+    assert np.isfinite(frame["MCEV_BEL_BE"].to_numpy()).all()

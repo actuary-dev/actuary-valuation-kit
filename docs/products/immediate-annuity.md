@@ -32,13 +32,13 @@ columns (the demo book's `Single Premium`, for example) are carried but not read
 
 | Column | Type and rule |
 |---|---|
-| Policy Number | text, unique |
-| Product Code | optional; `IMMEDIATE_ANNUITY` when present |
+| Policy Number | Nonblank text, unique |
+| Product Code or Product_Code | Optional. Use `IMMEDIATE_ANNUITY` when present |
 | Policy Start Date | date, not after the valuation date |
-| Age at Policy Start | whole number of years, age last birthday at the start date |
+| Age at Policy Start | Whole years at the start date, at or above the first age of `annuitant_mortality` |
 | Gender | `M`, `F`, `Male` or `Female` |
 | Monthly Income | amount above 0, at most two decimal places |
-| Guarantee Period (Months) | whole number, 0 for no guarantee |
+| Guarantee Period (Months) | Nonnegative whole months, 0 for no guarantee |
 | Payment Timing | `Arrears` (end of each month) or `Advance` (start of each month) |
 | Annuitant Status | `Alive`, or `Deceased` when the annuitant has died within the guarantee |
 
@@ -96,8 +96,8 @@ monthly rates as `(1 + r) ** (1/12) - 1`; step `t` uses the curve's month `t - 1
 The reserve is the present value of the payments and expenses still to come. A
 start-of-month (advance) cashflow is carried to the month's end with a month's interest,
 shown as a negative `interest_on_cashflows`; then, as for every product,
-`pv(t) = (pv(t + 1) + net cashflow(t)) / (1 + i(t))`. `cashflows_reserve_*` at step 0 is
-the value at the valuation date and is not masked. `cashflows_reserve_pp_*` in the
+`pv(t) = (pv(t + 1) + net cashflow(t)) / (1 + i(t))`. `CASHFLOWS_RESERVE_*` at step 0 is
+the value at the valuation date and is not masked. `CASHFLOWS_RESERVE_PP_*` in the
 aggregate file is the book ratio `reserve / in_force_end`. The seriatim file holds each
 policy's reserve at the valuation date on both bases and its monthly income.
 

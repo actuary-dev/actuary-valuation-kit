@@ -1,0 +1,115 @@
+name: Cross-stack checks
+
+# The agent package installs the engine as a wheel and both packages ship a built front end, so
+# a change on one side can break the other without failing its own checks. This short Linux
+# run starts when either side changes:
+#
+# - contract: in the agent package's environment, the engine names and arguments the agents
+#   use, one small job from the engine's store into the agents' run store, and the kernel
+#   baseline;
+# - front ends: type checks, unit tests and a build of each application that changed, which
+#   must give the files the package ships. Both read the engine's plain names.
+on:
+  pull_request:
+    paths:
+      - "src/avk/**"
+      - "agentic/src/**"
+      - "agentic/pyproject.toml"
+      - "agentic/uv.lock"
+      - "agentic/web/**"
+      - "studio/**"
+      - "tests/contract/**"
+      - "pyproject.toml"
+      - ".github/workflows/contract.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cross-stack-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: agentic
+    env:
+      FASTMCP_CHECK_FOR_UPDATES: "off"
+      AVK_AGENTS_MODEL_PROVIDER: offline
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the baseline names the last commit that changed the engine
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.19"
+          python-version: "3.14"
+          enable-cache: true
+          cache-dependency-glob: |
+            agentic/uv.lock
+            pyproject.toml
+            src/avk/**
+      # The kernels the engine's own checks compiled; a changed engine starts from the newest.
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cache/avk
+            ~/AppData/Local/avk/Cache
+          key: avk-kernels-${{ runner.os }}-${{ hashFiles('src/avk/**', 'uv.lock') }}
+          restore-keys: avk-kernels-${{ runner.os }}-
+      - run: uv sync --locked
+      - name: Engine and agent contract
+        run: uv run pytest -q -c pyproject.toml --rootdir .. ../tests/contract
+      - name: Kernel baseline
+        run: uv run python scripts/rebaseline.py --check
+
+  front-ends:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: studio
+            static: src/avk/ui/studio/static
+          - app: agentic/web
+            static: agentic/src/avk_agents/service/static
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Look for changes
+        id: changed
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -z "$BASE" ] || ! git diff --quiet "$BASE"...HEAD -- \
+            "${{ matrix.app }}" "${{ matrix.static }}" .github/workflows/contract.yml \
+            src/avk/outputs/labels.json studio/src/lib/columns.ts tests/outputs/label_cases.json; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@v4
+        if: steps.changed.outputs.build
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: ${{ matrix.app }}/package-lock.json
+      - name: Check, test and build
+        if: steps.changed.outputs.build
+        working-directory: ${{ matrix.app }}
+        run: |
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npm test
+          npm run build
+      - name: The live agent console holds no recorded sample
+        if: steps.changed.outputs.build && matrix.app == 'agentic/web'
+        working-directory: agentic/web
+        run: npm run check:bundle -- ../src/avk_agents/service/static
+      - name: The package ships this build
+        if: steps.changed.outputs.build
+        run: python3 scripts/check_frontend.py "${{ matrix.static }}"

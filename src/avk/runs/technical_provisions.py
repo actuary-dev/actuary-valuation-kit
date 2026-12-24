@@ -15,8 +15,10 @@ from types import MappingProxyType
 from typing import Any
 
 import numpy as np
+import numpy.typing as npt
 import polars as pl
 
+from avk.inputs.validation import Stage, row_finding
 from avk.model.emit.common import BLOCK
 from avk.model.kernel import Kernel
 from avk.model.measures.stress import Array
@@ -26,6 +28,7 @@ from avk.model.measures.technical_provisions import (
     projected_capital,
     risk_margin,
 )
+from avk.outputs.names import with_column_names
 from avk.outputs.sinks import CsvSink
 from avk.products.registry import ProductFactory
 from avk.runs.capital_settings import CapitalSettings, discount_curve
@@ -33,13 +36,14 @@ from avk.runs.cases import case_parameters
 from avk.runs.check import CheckReport, check, run_factory
 from avk.runs.compile import product_ir, product_kernel
 from avk.runs.context import RunContext, RunResult
+from avk.runs.estimates import record_workload
 from avk.runs.ifrs17 import _measurement_sources
 from avk.runs.measurement import Declaration, declare, risk_capital
 from avk.runs.registry import RunType
 from avk.runs.stages import clocked, stage
 from avk.runs.stress_capital import _blocks_per_call, _columns, _grids, _lower_batch
 from avk.runs.valuation import kernel_label as _label
-from avk.runtime.errors import ConfigError, OutputError
+from avk.runtime.errors import ConfigError, Finding, OutputError
 
 FRAMEWORK = "Technical provisions (illustrative)"
 # General-measurement products whose IFRS 17 measurement cashflows the run values.
@@ -81,25 +85,179 @@ class ProvisionSettings:
     pooling: str
 
 
+def _refuse(findings: list[Finding]) -> ConfigError:
+    return ConfigError("\n".join(item.message for item in findings), findings=findings)
+
+
+def _setting(message: str, name: str, accepted: str, action: str) -> Finding:
+    return Finding(
+        "error",
+        message,
+        "provisions.settings",
+        table="run file",
+        column=name,
+        accepted=accepted,
+        action=action,
+    )
+
+
 def provision_settings(raw: Any) -> ProvisionSettings:
-    if not isinstance(raw, dict) or REQUIRED - raw.keys() or raw.keys() - REQUIRED - OPTIONAL:
-        raise ConfigError(
-            f"Technical_Provisions requires {sorted(REQUIRED)} and optionally {sorted(OPTIONAL)}"
+    """The run file's `Technical_Provisions` block; every wrong setting is reported at once."""
+    keys = raw.keys() if isinstance(raw, dict) else set()
+    missing, unknown = sorted(REQUIRED - keys), sorted(map(str, keys - REQUIRED - OPTIONAL))
+    if missing or unknown:
+        steps = [f"Add {', '.join(missing)}"] if missing else []
+        steps += [f"Remove {', '.join(unknown)}"] if unknown else []
+        raise _refuse(
+            [
+                _setting(
+                    f"Technical_Provisions requires {sorted(REQUIRED)} and optionally "
+                    f"{sorted(OPTIONAL)}",
+                    "Technical_Provisions",
+                    f"{', '.join(sorted(REQUIRED))}, optionally {', '.join(sorted(OPTIONAL))}",
+                    ". ".join(steps),
+                )
+            ]
         )
-    text = {key: raw[key] for key in (*REQUIRED, *(OPTIONAL & raw.keys()))}
-    for key, value in text.items():
-        if not isinstance(value, str) or not value.strip():
-            raise ConfigError(f"Technical_Provisions.{key} must be nonempty text")
-    pooling = raw.get("Capital_Pooling", "group")
-    if pooling not in POOLING:
-        raise ConfigError("Technical_Provisions.Capital_Pooling must be group or pooled")
+    wrong = []
+    for key in (*sorted(REQUIRED), *sorted(OPTIONAL & keys)):
+        if not isinstance(raw[key], str) or not raw[key].strip():
+            wrong.append(
+                _setting(
+                    f"Technical_Provisions.{key} must be nonempty text",
+                    f"Technical_Provisions.{key}",
+                    "nonempty text",
+                    f"Give {key} a value, or remove it if it is optional",
+                )
+            )
+        elif key == "Capital_Pooling" and raw[key] not in POOLING:
+            wrong.append(
+                _setting(
+                    "Technical_Provisions.Capital_Pooling must be group or pooled",
+                    "Technical_Provisions.Capital_Pooling",
+                    "group or pooled",
+                    "Use group for a margin per group, or pooled to diversify across groups",
+                )
+            )
+    if wrong:
+        raise _refuse(wrong)
     return ProvisionSettings(
         raw["Basis_Version"],
         raw["Currency"],
         raw["Current_Curve"],
         raw.get("Group_Field"),
-        pooling,
+        raw.get("Capital_Pooling", "group"),
     )
+
+
+def check_provisions(report: CheckReport) -> ProvisionSettings:
+    """Everything the run file or the policies can get wrong, before any projection."""
+    settings = provision_settings(report.config.technical_provisions)
+    products = report.products or {report.config.products_to_run[0]: report}
+    refused = [
+        Finding(
+            "error",
+            f"{FRAMEWORK} does not measure {code}; eligible products: {', '.join(ELIGIBLE)}",
+            "capability.unsupported",
+            product=code,
+            accepted=", ".join(ELIGIBLE),
+            action=f"Remove {code} from the run",
+        )
+        for code in products
+        if code not in ELIGIBLE
+    ]
+    if refused:
+        codes = ", ".join(str(item.product) for item in refused)
+        raise ConfigError(
+            f"{FRAMEWORK} does not measure {codes}; eligible products: {', '.join(ELIGIBLE)}",
+            findings=refused,
+        )
+    capital = report.capital_settings
+    problem = None
+    if capital is None:
+        problem = (
+            "TechnicalProvisions requires Stress_Set Correlation and Settings",
+            "Stress_Set",
+            "a stress set with Correlation and Settings",
+            "Add both blocks to the stress set",
+        )
+    elif capital.modules:
+        problem = (
+            "TechnicalProvisions does not support stress modules",
+            "Stress_Set",
+            "risks without Module and Module_Rule",
+            "Remove the modules from the stress set",
+        )
+    elif capital.curve != settings.curve:
+        problem = (
+            "Stress_Set Settings.Discount_Curve must equal Technical_Provisions.Current_Curve",
+            "Technical_Provisions.Current_Curve",
+            capital.curve,
+            "Name the same curve in both places",
+        )
+    if problem is not None:
+        raise _refuse([_setting(*problem)])
+    for code, child in products.items():
+        factory = run_factory(child.config)
+        if factory.measurement_model != "GMM" or factory.measurement_keys():
+            raise ConfigError(f"{FRAMEWORK} does not measure {code}")
+    groups = [item for child in products.values() for item in _group_findings(child, settings)]
+    if groups:
+        raise _refuse(groups)
+    return settings
+
+
+def _group_findings(child: CheckReport, settings: ProvisionSettings) -> list[Finding]:
+    """Why `Group_Field` cannot split this product's policies; none when it can."""
+    name = settings.group_field
+    if name is None:
+        return []
+    assert child.points is not None
+    frame, code = child.points.frame, child.config.products_to_run[0]
+    if name not in frame.columns:
+        text = [
+            column
+            for column, dtype in frame.schema.items()
+            if dtype == pl.String
+            and column not in ("Policy_Number", "Policy Number", "Policy ID", "Product_Code")
+        ]
+        available = ", ".join(text[:10]) or "none"
+        message = f"Technical_Provisions.Group_Field: no policy column {name}"
+        found = _setting(
+            message,
+            "Technical_Provisions.Group_Field",
+            "a column of the policy table",
+            f"Name a policy column (text columns of {code}: {available}) or remove Group_Field",
+        )
+        return [replace(found, code="provisions.group", product=code)]
+    column = frame[name].cast(pl.String)
+    blank = column.is_null() | (column.str.strip_chars() == "").fill_null(True)
+    if not blank.any():
+        return []
+    return [
+        row_finding(
+            "error",
+            "provisions.group",
+            "Technical_Provisions: every policy needs a group",
+            frame,
+            blank,
+            table=run_factory(child.config).policy_table,
+            column=name,
+            accepted="a nonblank group name",
+            action=f"Fill {name} for every policy, or group by another column",
+            stage=Stage.BASIS,
+            identifier="Policy_Number",
+            product=code,
+        )
+    ]
+
+
+def _group_labels(child: CheckReport, code: str, name: str | None) -> npt.NDArray[Any]:
+    """Each policy's group, checked by `check_provisions`; the product without a field."""
+    assert child.points is not None
+    if name is None:
+        return np.full(child.points.frame.height, code, dtype=object)
+    return child.points.frame[name].cast(pl.String).to_numpy()
 
 
 @dataclass
@@ -148,9 +306,11 @@ class TechnicalProvisions(RunType):
 
     def _execute(self, ctx: RunContext) -> RunResult:
         begun = time.perf_counter()
-        settings = provision_settings(ctx.config.technical_provisions)
+        provision_settings(ctx.config.technical_provisions)  # before any input is read
         with stage("validation"):
             report = check(ctx.config, root=ctx.root, dump_inputs=ctx.diagnostics)
+            settings = check_provisions(report)
+        record_workload(report)
         products = report.products or {ctx.config.products_to_run[0]: report}
         first = next(iter(products.values()))
         assert first.scenarios is not None
@@ -167,22 +327,12 @@ class TechnicalProvisions(RunType):
             products,
         )
         capital = report.capital_settings
-        if capital is None:
-            raise ConfigError("TechnicalProvisions requires Stress_Set Correlation and Settings")
-        if capital.modules:
-            raise ConfigError("TechnicalProvisions does not support stress modules")
-        if capital.curve != settings.curve:
-            raise ConfigError(
-                "Stress_Set Settings.Discount_Curve must equal Technical_Provisions.Current_Curve"
-            )
+        assert capital is not None  # `check_provisions`
         rates = discount_curve(first, settings.curve)
         groups: dict[tuple[str, str], _Group] = {}
         kernels = {}
         for code, child in products.items():
-            factory = run_factory(child.config)
-            if factory.measurement_model != "GMM" or factory.measurement_keys():
-                raise ConfigError(f"{FRAMEWORK} does not measure {code}")
-            kernels[code] = _kernel(factory, child.config.device)
+            kernels[code] = _kernel(run_factory(child.config), child.config.device)
             self._product(report, child, code, kernels[code], settings, capital, rates, groups)
         with stage("measurement"):
             tables = self._tables(ctx, settings, capital, rates, groups)
@@ -218,17 +368,7 @@ class TechnicalProvisions(RunType):
             **_columns(kernel, factory, True),
             **{f"be:{port}": _label(kernel, *sources[port]) for port in BE_PORTS},
         }
-        if settings.group_field is None:
-            labels = np.full(policies, code, dtype=object)
-        else:
-            if settings.group_field not in child.points.frame.columns:
-                raise ConfigError(
-                    f"Technical_Provisions.Group_Field: no policy column {settings.group_field}"
-                )
-            column = child.points.frame[settings.group_field].cast(pl.String)
-            if column.null_count() or (column.str.strip_chars() == "").any():
-                raise ConfigError("Technical_Provisions: every policy needs a group")
-            labels = column.to_numpy()
+        labels = _group_labels(child, code, settings.group_field)
         base_parameters = {**self.parameters, **case_parameters(None, months)}
         revaluations = {}
         for stress, case in zip(report.stresses, report.cases, strict=True):
@@ -405,7 +545,10 @@ class TechnicalProvisions(RunType):
             )
         )
         return {
-            "technical_provisions": pl.DataFrame(rows),
-            "technical_provisions_capital": pl.concat(capital_frames),
-            "technical_provisions_diversification": diversification,
+            name: with_column_names(frame)
+            for name, frame in (
+                ("technical_provisions", pl.DataFrame(rows)),
+                ("technical_provisions_capital", pl.concat(capital_frames)),
+                ("technical_provisions_diversification", diversification),
+            )
         }

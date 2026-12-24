@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState } from "react";
-import { fmtCompact, fmtNumber } from "@/lib/format";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { cn, fmtCell, fmtNumber } from "@/lib/format";
 
 export interface Series {
   name: string;
@@ -22,12 +22,34 @@ function ticks(low: number, high: number, count = 5): number[] {
   return out;
 }
 
+/** Axis labels share one unit and one number of decimals, so that they compare at a glance. */
+export function axisLabels(values: number[]): string[] {
+  const most = Math.max(0, ...values.map(Math.abs));
+  const [unit, suffix] = most >= 1e9 ? [1e9, "bn"] : most >= 1e6 ? [1e6, "m"] : most >= 1e4 ? [1e3, "k"] : [1, ""];
+  const digits = [0, 1, 2, 3, 4, 5, 6].find((d) => values.every((v) => Math.abs(v / unit - Number((v / unit).toFixed(d))) < (most / unit) * 1e-6)) ?? 6;
+  const format = new Intl.NumberFormat("en-GB", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return values.map((v) => (v === 0 ? "0" : v < 0 ? `(${format.format(-v / unit)}${suffix})` : `${format.format(v / unit)}${suffix}`));
+}
+
+/** The drawn width follows the page, so that labels keep their size on a narrow screen. */
+function useWidth(fallback: number) {
+  const box = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(fallback);
+  useEffect(() => {
+    if (!box.current || typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(([entry]) => entry.contentRect.width && setWidth(Math.round(entry.contentRect.width)));
+    watch.observe(box.current);
+    return () => watch.disconnect();
+  }, []);
+  return [box, width] as const;
+}
+
 /** Lines over a shared x axis (projection step, year…), with a hover read-out. */
 export function LineChart({ x, series, height = 260, xLabel = "Projection step", colors }: { x: (number | string)[]; series: Series[]; height?: number; xLabel?: string; colors?: string[] }) {
   const box = useRef<SVGSVGElement>(null);
   const [hover, setHover] = useState<number | null>(null);
-  const width = 900;
-  const pad = { left: 64, right: 16, top: 12, bottom: 34 };
+  const [frame, width] = useWidth(900);
+  const pad = { left: 72, right: 16, top: 12, bottom: 40 };
   const xs = x.map((value, index) => (typeof value === "number" ? value : index));
   const { low, high } = useMemo(() => {
     let lo = Infinity;
@@ -48,7 +70,8 @@ export function LineChart({ x, series, height = 260, xLabel = "Projection step",
   const sx = (v: number) => pad.left + ((v - xMin) / (xMax - xMin || 1)) * (width - pad.left - pad.right);
   const sy = (v: number) => pad.top + (1 - (v - low) / (high - low)) * (height - pad.top - pad.bottom);
   const yTicks = ticks(low, high);
-  const xTicks = ticks(xMin, xMax, 8).filter((v) => Number.isInteger(v));
+  const yLabels = axisLabels(yTicks);
+  const xTicks = ticks(xMin, xMax, width < 560 ? 5 : 8).filter((v) => Number.isInteger(v));
 
   const paths = series.map((s) => {
     let d = "";
@@ -77,31 +100,46 @@ export function LineChart({ x, series, height = 260, xLabel = "Projection step",
   };
 
   return (
-    <div className="relative">
-      <svg ref={box} viewBox={`0 0 ${width} ${height}`} className="h-auto w-full" onMouseMove={onMove} onMouseLeave={() => setHover(null)} role="img">
-        {yTicks.map((t) => (
+    <div ref={frame} className="relative">
+      <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1">
+        {series.map((s, i) => (
+          <span key={s.name} className="type-small inline-flex items-center gap-1.5 text-text-2">
+            <svg width="18" height="4" aria-hidden="true">
+              <line x1="0" x2="18" y1="2" y2="2" stroke={colors?.[i] ?? slot(i)} strokeWidth="2.5" strokeDasharray={s.dashed ? "5 3" : undefined} />
+            </svg>
+            {s.name}
+          </span>
+        ))}
+      </div>
+      <svg ref={box} viewBox={`0 0 ${width} ${height}`} className="h-auto w-full" onMouseMove={onMove} onMouseLeave={() => setHover(null)} role="img" aria-label={`${series.map((s) => s.name).join(", ")} by ${xLabel.toLowerCase()}`}>
+        {yTicks.map((t, i) => (
           <g key={t}>
             <line x1={pad.left} x2={width - pad.right} y1={sy(t)} y2={sy(t)} stroke={t === 0 ? "var(--border-strong)" : "var(--grid)"} />
-            <text x={pad.left - 8} y={sy(t) + 4} textAnchor="end" fontSize="11" fill="var(--text-3)">
-              {fmtCompact(t)}
+            <text x={pad.left - 8} y={sy(t) + 4} textAnchor="end" fontSize="11.5" fill="var(--text-2)">
+              {yLabels[i]}
             </text>
           </g>
         ))}
         {xTicks.map((t) => (
-          <text key={t} x={sx(t)} y={height - pad.bottom + 16} textAnchor="middle" fontSize="11" fill="var(--text-3)">
+          <text key={t} x={sx(t)} y={height - pad.bottom + 18} textAnchor="middle" fontSize="11.5" fill="var(--text-2)">
             {t}
           </text>
         ))}
-        <text x={(pad.left + width - pad.right) / 2} y={height - 4} textAnchor="middle" fontSize="11" fill="var(--text-3)">
+        <text x={(pad.left + width - pad.right) / 2} y={height - 4} textAnchor="middle" fontSize="11.5" fill="var(--text-2)">
           {xLabel}
         </text>
         {paths.map((d, i) => (
-          <path key={series[i].name} d={d} fill="none" stroke={colors?.[i] ?? slot(i)} strokeWidth={1.8} strokeDasharray={series[i].dashed ? "5 4" : undefined} />
+          <path key={series[i].name} d={d} fill="none" stroke={colors?.[i] ?? slot(i)} strokeWidth={2} strokeLinejoin="round" strokeDasharray={series[i].dashed ? "5 4" : undefined} />
         ))}
         {hover !== null && <line x1={sx(xs[hover])} x2={sx(xs[hover])} y1={pad.top} y2={height - pad.bottom} stroke="var(--border-strong)" strokeDasharray="3 3" />}
+        {hover !== null &&
+          series.map((s, i) => {
+            const v = s.values[hover];
+            return v === null || v === undefined || !Number.isFinite(v) ? null : <circle key={s.name} cx={sx(xs[hover])} cy={sy(v)} r="3.5" fill={colors?.[i] ?? slot(i)} stroke="var(--surface)" strokeWidth="1.5" />;
+          })}
       </svg>
       {hover !== null && (
-        <div className="type-small pointer-events-none absolute top-2 right-2 max-w-[60%] rounded-md border border-border bg-surface/95 px-3 py-2 shadow-[var(--shadow-2)]">
+        <div className={cn("type-small pointer-events-none absolute top-9 max-w-[60%] rounded-md border border-border bg-surface/95 px-3 py-2 shadow-[var(--shadow-2)]", sx(xs[hover]) > width / 2 ? "left-20" : "right-4")}>
           <div className="type-caption mb-1 text-text-2">
             {xLabel} {x[hover]}
           </div>
@@ -109,19 +147,11 @@ export function LineChart({ x, series, height = 260, xLabel = "Projection step",
             <div key={s.name} className="flex items-center gap-2">
               <span className="size-2 shrink-0 rounded-full" style={{ background: colors?.[i] ?? slot(i) }} />
               <span className="min-w-0 flex-1 truncate text-text-2">{s.name}</span>
-              <span className="font-medium">{fmtNumber(s.values[hover])}</span>
+              <span className="font-medium tabular-nums">{fmtCell(s.values[hover])}</span>
             </div>
           ))}
         </div>
       )}
-      <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
-        {series.map((s, i) => (
-          <span key={s.name} className="type-caption inline-flex items-center gap-1.5 font-normal text-text-2">
-            <span className="h-0.5 w-4 rounded" style={{ background: colors?.[i] ?? slot(i) }} />
-            {s.name}
-          </span>
-        ))}
-      </div>
     </div>
   );
 }
@@ -135,7 +165,7 @@ export function Bars({ items, format = fmtNumber }: { items: { label: string; va
         const value = item.value ?? 0;
         const share = (Math.abs(value) / max) * 50;
         return (
-          <div key={item.label} className="type-small grid grid-cols-[minmax(0,14rem)_1fr_7rem] items-center gap-3">
+          <div key={item.label} className="type-small grid grid-cols-[minmax(0,11rem)_1fr_6rem] items-center gap-3">
             <span className="truncate text-text-2" title={item.label}>
               {item.label}
             </span>
@@ -143,7 +173,7 @@ export function Bars({ items, format = fmtNumber }: { items: { label: string; va
               <div className="absolute inset-y-0 left-1/2 w-px bg-border-strong" />
               <div className={value >= 0 ? "absolute inset-y-0.5 rounded bg-[var(--chart-1)]" : "absolute inset-y-0.5 rounded bg-[var(--chart-8)]"} style={value >= 0 ? { left: "50%", width: `${share}%` } : { right: "50%", width: `${share}%` }} />
             </div>
-            <span className="text-right font-medium">{item.value === null ? "–" : format(value)}</span>
+            <span className="text-right font-medium tabular-nums">{fmtCell(item.value, format)}</span>
           </div>
         );
       })}

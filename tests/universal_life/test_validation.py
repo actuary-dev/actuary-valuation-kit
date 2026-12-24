@@ -117,10 +117,10 @@ def test_cases_report_both_bases(book, demo_folder, run_type):
     result = run(book.run_file(Run_Type=run_type, Cases=cases, Output_seriatim_cf_flag=0))
     impact = pl.read_csv(next(p for p in result.files if p.name == "cases_impact.csv"))
     assert impact["Case"].to_list() == ["Base", "mortality increase", "surrender increase"]
-    for metric in ("cashflows_gross_reserve_pp_reserving", "MCEV_bel_BE"):
+    for metric in ("CASHFLOWS_GROSS_RESERVE_PP_RESERVING", "MCEV_BEL_BE"):
         assert impact[metric].is_finite().all()
     # Heavier mortality costs more death benefit: the best-estimate liability value falls.
-    assert impact["MCEV_bel_BE_change"][1] < 0
+    assert impact["MCEV_BEL_BE_CHANGE"][1] < 0
 
 
 @pytest.mark.parametrize(("mode", "basis"), [c for c in CELLS if c[0] not in SUPPORTED])

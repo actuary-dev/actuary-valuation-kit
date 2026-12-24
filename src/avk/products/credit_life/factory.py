@@ -2,7 +2,11 @@
 
 from collections.abc import Mapping
 
-from avk.assumptions.context import AssumptionSpec, declare
+import numpy as np
+import numpy.typing as npt
+import polars as pl
+
+from avk.assumptions.context import AssumptionContext, AssumptionSpec, declare
 from avk.assumptions.models import (
     CommissionAssumption,
     ExpenseAssumption,
@@ -11,8 +15,10 @@ from avk.assumptions.models import (
     MortalityAssumption,
 )
 from avk.inputs.policies import ModelPointAdapter
+from avk.inputs.validation import Issue
 from avk.model.data import Table
 from avk.model.manifest import table_bindings
+from avk.outputs.names import output_name
 from avk.outputs.schema import CALENDAR, POLICY, STEP, OutputSchema
 from avk.products.credit_life.formulas import CreditLife, IfrsCreditLife
 from avk.products.credit_life.output_columns import CASHFLOWS, EXITS
@@ -21,13 +27,41 @@ from avk.products.credit_life.preparation import (
     CreditLifePolicyValidator,
 )
 from avk.products.registry import ProductFactory
+from avk.products.shock_scope import ShockChannel
 from avk.products.term.bindings import IFRS_SCHEDULES, INITIAL, RENEWAL, SEX
 from avk.products.term.factory import SCENARIOS
 from avk.products.term.output_columns import BE_LAYER, PRESENT_VALUES
+from avk.products.term.validation import (
+    CEDED_SHARE,
+    ceded_share,
+    lapse_issues,
+    lapse_shocks,
+    parameter_issues,
+)
 from avk.runtime.errors import ConfigError
 
 
 class CreditLifeFactory(ProductFactory):
+    shock_channels = {
+        "mortality": (
+            ShockChannel(
+                "direct",
+                "mortality_rate",
+                "sum_assured",
+                "lives_begin",
+                ("deaths", "death_benefits"),
+                ("Mortality_Flag", 0.0),
+            ),
+            ShockChannel(
+                "ceded", "reins_rate", "reins_sum_assured", "lives_begin", ("reins_premiums",)
+            ),
+        ),
+        # Lapse exposure is sum assured per policy.
+        "lapse": (
+            ShockChannel("direct", "monthly_lapse", "sum_assured", "lives_begin", ("lapses",)),
+        ),
+    }
+
     code, policy_table = "CREDIT_LIFE", "policies_credit_life"
     definition_class = CreditLife
     measurement = False
@@ -129,45 +163,87 @@ class CreditLifeFactory(ProductFactory):
     def validator(self) -> CreditLifePolicyValidator:
         return CreditLifePolicyValidator()
 
+    def decrement_issues(
+        self,
+        contexts: Mapping[str, AssumptionContext],
+        points: pl.DataFrame,
+        parameters: Mapping[str, float | npt.NDArray[np.float64]],
+        months: int,
+    ) -> list[Issue]:
+        """Lapse: clip((rate + add) x mult, max(0, rate - maximum decrease), 1) x (1 + MAD)
+        has no cap after the margin and is read in every projected month, before issue and
+        after the loan ends included. A rate above 1 has no monthly equivalent, and an
+        undefined rate would count as no lapse at all. The formula caps mortality, and the
+        flat rates are checked with the parameters."""
+        shocks = lapse_shocks(parameters, months)
+        issues = parameter_issues(
+            self.code, contexts, {CEDED_SHARE: (ceded_share, "a share between 0 and 1")}
+        )
+        return issues + [
+            issue
+            for basis, context in contexts.items()
+            for issue in lapse_issues(
+                self.code,
+                self.definition_class,
+                basis,
+                context,
+                points,
+                shocks,
+                months,
+                first_lapse=None,
+                every_step=True,
+                lapse_table="lapse_rates_credit_life",
+            )
+        ]
+
     def output_schema(self, run_type: str) -> OutputSchema:
         return OutputSchema(
             entries=(
                 *(
-                    (f"decrements_{alias}_reserving", column, "reserving")
+                    (output_name("DECREMENTS", alias, "RESERVING"), column, "reserving")
                     for alias, column in EXITS
                 ),
-                *((f"decrements_{alias}_BE", column, "be") for alias, column in EXITS),
                 *(
-                    (f"cashflows_{alias}_reserving", column, "reserving")
+                    (output_name("DECREMENTS", alias, "BE"), column, "be")
+                    for alias, column in EXITS
+                ),
+                *(
+                    (output_name("CASHFLOWS", alias, "RESERVING"), column, "reserving")
                     for alias, column in CASHFLOWS
                 ),
                 *(
-                    (f"cashflows_{name}_BE", name, "be")
+                    (output_name("CASHFLOWS", name, "BE"), name, "be")
                     for name in (
                         "reins_sum_assured",
                         "reins_premiums",
                         "reins_recoveries",
                     )
                 ),
-                *((f"cashflows_{name}_BE", column, "be") for name, column in BE_LAYER),
-                *((f"MCEV_{name}_BE", column, "be") for name, column in PRESENT_VALUES),
+                *(
+                    (output_name("CASHFLOWS", name, "BE"), column, "be")
+                    for name, column in BE_LAYER
+                ),
+                *(
+                    (output_name("MCEV", name, "BE"), column, "be")
+                    for name, column in PRESENT_VALUES
+                ),
             ),
             keys=(
                 ("Policy_Number", POLICY, None),
                 ("Policy_Month", "policy_month", None),
                 ("Calendar_Month", CALENDAR, None),
                 ("Projection_Step", STEP, None),
-                ("Modal_Factor", "modal_factor", None),
+                ("MODAL_FACTOR", "modal_factor", None),
             ),
             integer_keys=frozenset({"Policy_Month"}),
             seriatim=(
                 *(
-                    (f"MCEV_{name}_BE", name, "be", 0)
+                    (output_name("MCEV", name, "BE"), name, "be", 0)
                     for name in ("pvfp", "pv_premium", "bel", "fcc")
                 ),
-                ("cashflows_gross_reserve_pp_reserving", "gross_reserve_pp", "reserving", 0),
-                ("cashflows_net_reserve_pp_reserving", "net_reserve_pp", "reserving", 0),
-                ("Annualised_premium", "premiums", "be", 1),
+                ("CASHFLOWS_GROSS_RESERVE_PP_RESERVING", "gross_reserve_pp", "reserving", 0),
+                ("CASHFLOWS_NET_RESERVE_PP_RESERVING", "net_reserve_pp", "reserving", 0),
+                ("ANNUALISED_PREMIUM", "premiums", "be", 1),
             ),
         )
 

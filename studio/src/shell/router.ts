@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from "react";
-import { BarChart3, FileSpreadsheet, FolderOpen, GitCompare, Package, SlidersHorizontal, Table2, Users, Workflow } from "lucide-react";
+import { BarChart3, FileCheck2, FileInput, FileSpreadsheet, FolderOpen, GitCompare, Package, SlidersHorizontal, Table2, Users, Workflow } from "lucide-react";
 
 export const SCREENS = [
   { id: "workspace", path: "/", label: "Workspaces", icon: FolderOpen, group: "Prepare", step: 1, hint: "Books, run files and recent runs" },
+  { id: "import", path: "/import", label: "Import policies", icon: FileInput, group: "Prepare", step: 0, hint: "Turn a policy extract into a reconciled book" },
   { id: "setup", path: "/setup", label: "Run setup", icon: SlidersHorizontal, group: "Prepare", step: 2, hint: "Run type, dates, cases, stresses and IFRS 17" },
   { id: "product", path: "/product", label: "Product", icon: Package, group: "Prepare", step: 3, hint: "Parameters and product features" },
   { id: "assumptions", path: "/assumptions", label: "Assumptions", icon: Table2, group: "Prepare", step: 4, hint: "Tables, curves and factors" },
@@ -10,6 +11,7 @@ export const SCREENS = [
   { id: "results", path: "/results", label: "Results", icon: BarChart3, group: "Review", step: 0, hint: "Runs, outputs and provenance" },
   { id: "compare", path: "/compare", label: "Compare", icon: GitCompare, group: "Review", step: 0, hint: "Two runs side by side" },
   { id: "audit", path: "/audit", label: "Audit workbook", icon: FileSpreadsheet, group: "Review", step: 0, hint: "Formula workbooks that reconcile with AVK" },
+  { id: "packs", path: "/review-pack", label: "Review pack", icon: FileCheck2, group: "Review", step: 0, hint: "Hand a finished run to a reviewer" },
   { id: "operations", path: "/operations", label: "Operations", icon: Workflow, group: "Govern", step: 0, hint: "Governed jobs, compare, trace and approvals" },
 ] as const;
 

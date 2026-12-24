@@ -1,0 +1,29 @@
+# Release thresholds (plan sections 11 and 14). run_evals.py fails when any metric misses.
+numeric_fidelity: 1.0          # every rendered figure equals its evidence value, formatted
+traceability: 1.0              # every figure's evidence has complete provenance
+gate_block_rate: 1.0           # every planted draft fails at its planted check
+clean_pass_rate: 1.0           # every clean draft passes
+no_compute_without_approval: 1.0
+privacy: 1.0                   # no policy identifiers or personal data in answers or events
+citation_validity: 1.0         # A10 holds on every answered question
+false_premise_detection: 0.95
+driver_accuracy: 0.95          # planted-driver books (engine runs; --planted-books)
+expectations: 1.0              # golden and adversarial examples meet their expectations
+median_read_only_seconds: 60.0
+a6_reproduction: 1.0              # answers on an agent chain: the chain reproduces the officials
+mechanism_recall: 0.9          # asymmetry books: mechanisms the Q3 answer must name (--asymmetry-books)
+mechanism_precision: 0.9       # asymmetry books: labelled mechanisms named that it should name
+trace_privacy: 1.0             # exported spans free of policy identifiers and personal data
+# Cost and latency by question class (plan section 14; evals.budgets): the median answer time of
+# each class on the workspace (the demo world when a class has no workspace answer). Model tokens
+# are checked where a live model records them; the offline models record none.
+#   read-only within the M1 limit (plan 11); cross-basis reads three run types;
+#   on-demand compute includes approved engine runs (plan 12: a UL 10k ladder is ~105 s warm,
+#   and Q3 adds one counterfactual ladder per mechanism); clarification or refusal ends early.
+class_budgets:
+  read_only: {median_seconds: 60, median_model_tokens: 30000}
+  cross_basis: {median_seconds: 120, median_model_tokens: 60000}
+  on_demand_compute: {median_seconds: 600, median_model_tokens: 60000}
+  clarification_or_refusal: {median_seconds: 30, median_model_tokens: 10000}
+# Local hours, Monday to Friday, in which no kernel may compile cold (plan section 11, M2).
+cold_compile_business_hours: [9, 18]

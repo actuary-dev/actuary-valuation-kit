@@ -75,36 +75,36 @@ def test_floor_credit_dominates_the_unfloored_credit(book):
     first = pl.col("Projection_Step") == 1
     pre = on.filter(first).select(
         (
-            pl.col("ledger_account_begin_pp")
-            + pl.col("ledger_account_deposit_pp")
-            - pl.col("ledger_account_charge_pp")
+            pl.col("LEDGER_ACCOUNT_BEGIN_PP")
+            + pl.col("LEDGER_ACCOUNT_DEPOSIT_PP")
+            - pl.col("LEDGER_ACCOUNT_CHARGE_PP")
         ).alias("balance")
     )["balance"]
     same = off.filter(first).select(
-        pl.col("ledger_account_begin_pp")
-        + pl.col("ledger_account_deposit_pp")
-        - pl.col("ledger_account_charge_pp")
+        pl.col("LEDGER_ACCOUNT_BEGIN_PP")
+        + pl.col("LEDGER_ACCOUNT_DEPOSIT_PP")
+        - pl.col("LEDGER_ACCOUNT_CHARGE_PP")
     )
     assert (pre.to_numpy() == same.to_series().to_numpy()).all()
-    credit_on = on.filter(first)["ledger_account_credit_pp"].to_numpy()
-    credit_off = off.filter(first)["ledger_account_credit_pp"].to_numpy()
+    credit_on = on.filter(first)["LEDGER_ACCOUNT_CREDIT_PP"].to_numpy()
+    credit_off = off.filter(first)["LEDGER_ACCOUNT_CREDIT_PP"].to_numpy()
     positive = pre.to_numpy() > 0
     assert (credit_on[positive] >= credit_off[positive]).all()
-    binds = on.filter(first)["contract_floor_binds"].to_numpy() == 1
+    binds = on.filter(first)["CONTRACT_FLOOR_BINDS"].to_numpy() == 1
     assert (binds & positive).sum() > 10  # the property is exercised, not vacuous
     assert (credit_on[binds & positive] > credit_off[binds & positive]).all()
     assert (credit_on[~binds] == credit_off[~binds]).all()
     # Every month: the floor's credit is never negative, the credited rate never below the
     # declared rate, and (by induction) the floored account never below the unfloored one.
-    assert on["contract_floor_credit"].min() >= 0
-    assert off["contract_floor_credit"].abs().max() == 0
-    in_term = on.filter(pl.col("contract_declared_rate") != 0)
-    assert (in_term["contract_credited_rate"] >= in_term["contract_declared_rate"]).all()
+    assert on["CONTRACT_FLOOR_CREDIT"].min() >= 0
+    assert off["CONTRACT_FLOOR_CREDIT"].abs().max() == 0
+    in_term = on.filter(pl.col("CONTRACT_DECLARED_RATE") != 0)
+    assert (in_term["CONTRACT_CREDITED_RATE"] >= in_term["CONTRACT_DECLARED_RATE"]).all()
     assert (
-        on["ledger_account_end_pp"].to_numpy() >= off["ledger_account_end_pp"].to_numpy() - 1e-9
+        on["LEDGER_ACCOUNT_END_PP"].to_numpy() >= off["LEDGER_ACCOUNT_END_PP"].to_numpy() - 1e-9
     ).all()
-    assert (off["contract_floor_binds"] == 0).all()
-    assert on["contract_declared_rate"].min() < -0.005  # negative declared rates occur
+    assert (off["CONTRACT_FLOOR_BINDS"] == 0).all()
+    assert on["CONTRACT_DECLARED_RATE"].min() < -0.005  # negative declared rates occur
 
 
 @pytest.fixture
@@ -127,7 +127,7 @@ def test_paired_cost_is_the_mean_path_difference_with_its_standard_error(stochas
     assert legs["floor_on"]["Scenario"].to_list() == list(range(1, 17))
     assert legs["floor_off"]["Scenario"].to_list() == list(range(1, 17))
     paths = (
-        -legs["floor_on"]["MCEV_bel_BE"].to_numpy() + legs["floor_off"]["MCEV_bel_BE"].to_numpy()
+        -legs["floor_on"]["MCEV_BEL_BE"].to_numpy() + legs["floor_off"]["MCEV_BEL_BE"].to_numpy()
     )
     assert cost.scenarios == 16 and cost.measure == "risk_neutral"
     assert cost.cost == pytest.approx(paths.mean(), rel=1e-12)
@@ -153,7 +153,7 @@ def test_paired_cost_is_the_mean_path_difference_with_its_standard_error(stochas
     correlation = np.corrcoef(cost.paths["roi_average_10y"], cost.paths["Guarantee_Cost"])[0, 1]
     assert correlation < 0
     summary = json.loads((folder / "guarantee_cost_summary.json").read_text())
-    assert summary["cost"] == cost.cost and summary["liability"] == "MCEV_bel_BE"
+    assert summary["cost"] == cost.cost and summary["liability"] == "MCEV_BEL_BE"
     assert any("dynamic lapse" in note for note in cost.notes)
     assert pl.read_csv(folder / "guarantee_cost_drivers.csv").height == 4
 
@@ -225,6 +225,7 @@ def test_cli_prints_the_cost(stochastic_run, tmp_path, capsys):
     printed = capsys.readouterr().out
     assert "guarantee cost over 16 risk_neutral paths" in printed
     assert "standard error" in printed and "driving scenarios" in printed
+    assert "from 16 independent paths" in printed
     run(stochastic_run)  # the run file itself still runs with the floor as configured
 
 
@@ -247,3 +248,101 @@ def test_path_features_read_tile_by_tile(stochastic_run, monkeypatch):
     for name in ("roi_average_10y", "roi_lowest_12m"):
         assert np.array_equal(tiled[name], whole[name])
         assert len(tiled[name]) == 16
+
+
+@pytest.fixture
+def antithetic_run(book):
+    book.policies([policy_row("P", **{"Minimum Credited Rate": 0.03})])
+    (book.folder / "assets.csv").write_text("variable,volatility\nroi,0.16\n")
+    (book.folder / "correlations.csv").write_text("risk,other,value\nroi,roi,1\n")
+    scenarios = {
+        "Source": "generator",
+        "Generator": "MultiAssetLognormalESG",
+        "Settings": {
+            "Scenarios": 4,
+            "Seed": 7,
+            "Measure": "risk_neutral",
+            "Risk_Free": "reference_forward",
+            "Assets": "assets.csv",
+            "Correlations": "correlations.csv",
+            "Antithetic": True,
+        },
+    }
+    return book.run_file(Inputs={**book.cfg["Inputs"], "Scenarios": scenarios})
+
+
+def _two_pair_error(values):
+    first = (values[0] + values[1]) / 2
+    second = (values[2] + values[3]) / 2
+    return abs(second - first) / 2
+
+
+def test_antithetic_guarantee_cost_uses_pair_means(antithetic_run, tmp_path, capsys):
+    from avk.cli import main
+
+    folder = tmp_path / "paired"
+    assert main(["guarantee-cost", str(antithetic_run), "--output", str(folder)]) == 0
+    printed = capsys.readouterr().out
+    liabilities = []
+    for leg in ("floor_on", "floor_off"):
+        frame = pl.read_csv(folder / leg / f"{CODE}_Base_aggregate_output.csv")
+        at_valuation = frame.filter(pl.col("Projection_Step") == 0).sort("Scenario")
+        assert at_valuation["Scenario"].to_list() == [1, 2, 3, 4]
+        liabilities.append(-at_valuation["MCEV_BEL_BE"].to_numpy())
+    on, off = liabilities
+    expected = _two_pair_error(on - off)
+    assert expected > 0
+    summary = json.loads((folder / "guarantee_cost_summary.json").read_text())
+    assert summary["standard_error"] == pytest.approx(expected, rel=1e-12)
+    assert summary["standard_error_with_floor"] == pytest.approx(_two_pair_error(on), rel=1e-12)
+    assert summary["standard_error_without_floor"] == pytest.approx(_two_pair_error(off), rel=1e-12)
+    assert summary["independent_units"] == 2 and summary["paths_per_unit"] == 2
+    assert summary["standard_error_reason"] is None
+    paths = pl.read_csv(folder / "guarantee_cost_paths.csv")
+    assert paths.columns[-1] == "Simulation_Unit"
+    assert paths["Simulation_Unit"].to_list() == [0, 0, 1, 1]
+    assert "guarantee cost over 4 risk_neutral paths" in printed
+    assert f"standard error {expected:,.2f} from 2 independent pairs" in printed
+
+
+def test_supplied_guarantee_cost_uses_only_stated_design(antithetic_run, tmp_path):
+    from avk.api import check
+    from avk.esg.library import write_parquet
+    from avk.model.data import ScenarioSet
+
+    generated = check(antithetic_run).scenarios
+    assert generated is not None
+    legacy = ScenarioSet(
+        generated.variables,
+        generated.ids,
+        generated.weights,
+        generated.measure,
+        generated.provenance,
+        generated.seeds,
+    )
+    parquet = write_parquet(legacy, tmp_path / "legacy.parquet")
+    config = json.loads(antithetic_run.read_text())
+    settings = {"Measure": "risk_neutral"}
+    config["Inputs"]["Scenarios"] = {
+        "Source": "parquet",
+        "Path": str(parquet),
+        "Settings": settings,
+    }
+    path = tmp_path / "supplied.json"
+    path.write_text(json.dumps(config))
+    unstated = guarantee_cost(path, output=tmp_path / "unstated")
+    assert unstated.standard_error is None
+    assert unstated.standard_error_reason in unstated.notes
+    assert "Paths_Per_Unit" in unstated.standard_error_reason
+    assert "avk.paths_per_unit" in unstated.standard_error_reason
+    assert unstated.paths.schema["Simulation_Unit"] == pl.Int64
+    assert unstated.paths["Simulation_Unit"].null_count() == 4
+
+    settings["Paths_Per_Unit"] = 2
+    path.write_text(json.dumps(config))
+    stated = guarantee_cost(path, output=tmp_path / "stated")
+    assert stated.cost == unstated.cost
+    assert stated.standard_error == pytest.approx(
+        _two_pair_error(unstated.paths["Guarantee_Cost"].to_numpy()), rel=1e-12
+    )
+    assert stated.paths["Simulation_Unit"].to_list() == [0, 0, 1, 1]

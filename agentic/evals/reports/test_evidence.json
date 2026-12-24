@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "commit": "a6f23475f108866da221c4bd8db571f0e9e92b1b",
+  "recorded_at": "2026-12-23T21:07:03+00:00",
+  "criteria": {
+    "derived_curve": {
+      "label": "Derived-curve equivalence",
+      "selected": [
+        "tests/valuation_engine/test_engine.py::test_native_interest_ladder_matches_the_derived_curve",
+        "tests/valuation_engine/test_engine.py::test_derived_curve_ladder_on_unit_linked"
+      ],
+      "files": [
+        "src/avk_agents/analytics/parity_bridge.py",
+        "src/avk_agents/catalog/artefacts.py",
+        "src/avk_agents/catalog/templates.py",
+        "src/avk_agents/jobs",
+        "src/avk_agents/mcp_servers/valuation_engine",
+        "src/avk_agents/transforms/derive_shocked_curve.py",
+        "tests/valuation_engine/conftest.py",
+        "tests/valuation_engine/test_engine.py"
+      ],
+      "tests": [
+        {
+          "node": "tests/valuation_engine/test_engine.py::test_native_interest_ladder_matches_the_derived_curve",
+          "outcome": "passed"
+        },
+        {
+          "node": "tests/valuation_engine/test_engine.py::test_derived_curve_ladder_on_unit_linked",
+          "outcome": "passed"
+        }
+      ]
+    },
+    "cancellation_timeout": {
+      "label": "Cancellation and timeout",
+      "selected": [
+        "tests/valuation_engine/test_engine.py::test_cancel_stops_the_run_and_quarantines_it",
+        "tests/valuation_engine/test_engine.py::test_hard_timeout_cancels_the_run",
+        "tests/valuation_engine/test_jobs.py::test_timeouts",
+        "tests/valuation_engine/test_jobs.py::test_cancel_before_and_after_claim"
+      ],
+      "files": [
+        "src/avk_agents/jobs",
+        "src/avk_agents/mcp_servers/valuation_engine",
+        "tests/valuation_engine/conftest.py",
+        "tests/valuation_engine/test_engine.py",
+        "tests/valuation_engine/test_jobs.py"
+      ],
+      "tests": [
+        {
+          "node": "tests/valuation_engine/test_engine.py::test_cancel_stops_the_run_and_quarantines_it",
+          "outcome": "passed"
+        },
+        {
+          "node": "tests/valuation_engine/test_engine.py::test_hard_timeout_cancels_the_run",
+          "outcome": "passed"
+        },
+        {
+          "node": "tests/valuation_engine/test_jobs.py::test_timeouts",
+          "outcome": "passed"
+        },
+        {
+          "node": "tests/valuation_engine/test_jobs.py::test_cancel_before_and_after_claim",
+          "outcome": "passed"
+        }
+      ]
+    },
+    "trace_redaction": {
+      "label": "Trace redaction",
+      "selected": [
+        "tests/observability/test_tracing.py",
+        "tests/governance/test_redaction.py"
+      ],
+      "files": [
+        "src/avk_agents/governance/redaction.py",
+        "src/avk_agents/observability",
+        "tests/governance/test_redaction.py",
+        "tests/observability/test_tracing.py"
+      ],
+      "tests": [
+        {
+          "node": "tests/observability/test_tracing.py::test_off_by_default",
+          "outcome": "passed"
+        },
+        {
+          "node": "tests/observability/test_tracing.py::test_exported_spans_are_redacted",
+          "outcome": "passed"
+        },
+        {
+          "node": "tests/observability/test_tracing.py::test_otlp_http_envelope_is_redacted",
+          "outcome": "passed"
+        },
+        {
+          "node": "tests/governance/test_redaction.py::test_tool_ids_with_versions_are_not_email_addresses",
+          "outcome": "passed"
+        },
+        {
+          "node": "tests/governance/test_redaction.py::test_approval_tokens_are_masked_in_logged_arguments",
+          "outcome": "passed"
+        }
+      ]
+    }
+  }
+}

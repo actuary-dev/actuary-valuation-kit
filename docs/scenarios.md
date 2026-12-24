@@ -40,7 +40,7 @@ to the run file unless absolute.
 | `Assets` | CSV with exactly `variable,volatility`. Each asset must be a distinct declared variable. Volatility is an annual fraction, finite and nonnegative. |
 | `Correlations` | CSV with `risk,other,value` and every ordered pair of asset variables, including the diagonal. The matrix must be symmetric, have a unit diagonal and be positive semidefinite. Singular matrices are supported. |
 | `Risk_Free` | Required for `risk_neutral`. Names a declared variable outside `Assets`. Omit this setting for `real_world`. |
-| `Antithetic` | Optional Boolean, defaults to `false`. With `true`, the count must be even. Consecutive scenarios share a random stream and use opposite shocks. |
+| `Antithetic` | Optional Boolean, defaults to `false`. With `true`, the count must be even. Consecutive scenarios share a random stream and use opposite shocks. Each pair counts as one independent simulation unit for standard errors. |
 
 The generator uses PCG64 with NumPy child seed sequences. Increasing the path
 count preserves the existing paths when the seed and other settings are held
@@ -277,8 +277,8 @@ market-consistent values.
 
 | Output_Column | Mean | P_0.5 | P_0.995 | CTE_0.9 |
 |---|---:|---:|---:|---:|
-| `MCEV_bel_BE` | 209,061.85 | 209,187.85 | 227,391.15 | 221,024.81 |
-| `MCEV_pvfp_BE` | 164,740.74 | 164,840.02 | 179,184.22 | 174,167.55 |
+| `MCEV_BEL_BE` | 209,061.85 | 209,187.85 | 227,391.15 | 221,024.81 |
+| `MCEV_PVFP_BE` | 164,740.74 | 164,840.02 | 179,184.22 | 174,167.55 |
 
 Without `Scenarios`, the deterministic run gives a PVFP of 164,954.10 and a
 BEL of 209,332.62. TERM cashflows do not depend on interest rates, so each
@@ -299,6 +299,16 @@ it for every month in the path, use finite values between zero and one, and
 make the per-scenario weights sum to one. AVK assumes equal weights if the
 column is omitted. It reads rows in scenario-number and month order. Set
 `Measure` in the receiving run file to match the measure used to build the paths.
+Optional Parquet metadata `avk.paths_per_unit` gives the number of consecutive paths
+in each independent simulation unit, in scenario-number order. Use `"1"` for
+independent paths or `"2"` for antithetic pairs. The Parquet writer adds this
+metadata when the units are known and form consecutive blocks of equal size.
+For a file whose writer cannot add metadata, set `Paths_Per_Unit` next to
+`Measure` in `Settings`. It must be a positive integer that divides the path count.
+If both declarations appear, they must agree. If neither appears, the sampling design
+is unstated, and a guarantee cost is reported without a standard error. Leave it
+unstated for a file that mixes a central or chosen path with sampled ones.
+
 Optional Parquet metadata `avk.central_id` names a central scenario by its ID
 as text. Set it to an ID present in the file. Optional metadata `avk.measure`
 records the measure the paths were built under. `avk scenarios` writes it for
@@ -397,14 +407,14 @@ uv run avk run rates-term/valuation.json
 The run notes `Projected 1000 paths in 3 path tiles of up to 418 paths` and
 writes `TERM_Base_aggregate_output.csv` and `TERM_Base_scenario_summary.csv`.
 The loss measure is the best-estimate liability at the valuation date,
-`MCEV_bel_BE` at step 0: liability positive, so a larger value is a loss. Read
+`MCEV_BEL_BE` at step 0: liability positive, so a larger value is a loss. Read
 its row from the summary.
 
 ```python
 import polars as pl
 
 summary = pl.read_csv("rates-term/output/valuation/TERM_Base_scenario_summary.csv")
-print(summary.filter((pl.col("Projection_Step") == 0) & (pl.col("Output_Column") == "MCEV_bel_BE")))
+print(summary.filter((pl.col("Projection_Step") == 0) & (pl.col("Output_Column") == "MCEV_BEL_BE")))
 ```
 
 | Statistic | Column | Value |

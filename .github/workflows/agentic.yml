@@ -1,0 +1,62 @@
+name: Agent layer checks
+
+# The console's checks and build, and the contract with the engine, are in contract.yml.
+on:
+  pull_request:
+    paths:
+      - "agentic/**"
+      - ".github/workflows/agentic.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "agentic/**"
+      - ".github/workflows/agentic.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agentic-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: agentic
+    env:
+      FASTMCP_CHECK_FOR_UPDATES: "off"
+      AVK_AGENTS_MODEL_PROVIDER: offline
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Rebaseline uses the last commit that changed src/, even on an agent-only PR.
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.19"
+          python-version: "3.14"
+          enable-cache: true
+          cache-dependency-glob: |
+            agentic/uv.lock
+            pyproject.toml
+            src/avk/**
+      - run: uv sync --locked
+      - run: |
+          uv run ruff check .
+          uv run ruff format --check .
+          uv run mypy
+          uv run lint-imports
+      - run: uv run pytest -q -m "not engine and not live_model"
+      - name: Check the engine baseline
+        run: uv run python scripts/rebaseline.py --check
+      - name: Check milestone and release evidence
+        run: |
+          uv run python scripts/evidence_report.py --check
+          uv run python scripts/model_card.py --check
+          uv run python scripts/cut_release.py --check

@@ -79,7 +79,7 @@ def check_tables(tmp_path, actual, expected):
     actual.write_parquet(candidate)
     expected.write_parquet(golden)
     classes = {
-        name: "decrement" if name.startswith("decrements_") else "value"
+        name: "decrement" if name.startswith("DECREMENTS_") else "value"
         for name in expected.columns[2:]
     }
     compare(

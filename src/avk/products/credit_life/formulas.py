@@ -298,13 +298,15 @@ class CreditLifeCashflows(CaseShocks):
         )
 
     def sv(self, t):
-        """Half premium times remaining-term and reducing-cover proportions."""
+        """Half premium times remaining-term and reducing-cover proportions; none before the
+        premium is paid."""
         return (
             0.5
             * self.policy.Premium
             * max(0.0, self.term_months(t) - self.policy_month(t))
             / self.term_months(t)
             * min(self.sum_assured(t) / self.policy.Loan_Amount, 1.0)
+            * (self.policy_month(t) > 0)
         )
 
     def surrender_benefits(self, t):
@@ -367,6 +369,7 @@ class CreditLifeReserves(PolicyReserves, CaseShocks):
                 / self.term_months(t),
             )
             * (t > 0)
+            * (self.policy_month(t) > 0)
             * (self.term_months(t) <= self.max_upr_term)
         )
 

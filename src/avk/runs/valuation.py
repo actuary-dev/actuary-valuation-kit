@@ -11,18 +11,18 @@ from the factory. A Valuation keeps the net reserve at the valuation instant
 (`mask_step0_reserve` is 0).
 """
 
-import mmap
-import tempfile
 import time
 from collections.abc import Mapping
 from contextlib import ExitStack
-from dataclasses import replace
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
+from tempfile import gettempdir
 from types import MappingProxyType
 
 import numpy as np
 import numpy.typing as npt
 import polars as pl
+from numba import get_num_threads
 
 from avk.assumptions.lowering import lower
 from avk.esg.base import DeferredScenarios
@@ -37,10 +37,12 @@ from avk.model.executor import (
     path_tiles,
     project,
 )
+from avk.model.fingerprint import DIGEST_POLICIES, InputDigests
 from avk.model.kernel import Kernel
-from avk.outputs.names import file_name
+from avk.outputs.names import file_name, with_column_names
 from avk.outputs.schema import CALENDAR, POLICY, STEP, OutputSchema
 from avk.outputs.sinks import CsvSink, CsvStream, PathFragments
+from avk.outputs.typed import typed_for
 from avk.outputs.writers import (
     append_aggregate,
     append_seriatim,
@@ -48,20 +50,31 @@ from avk.outputs.writers import (
     write_scenario_summary,
 )
 from avk.products.registry import ProductFactory
-from avk.runs.batching import batch_size
-from avk.runs.cases import case_parameters, impact_rows
+from avk.runs import machine
+from avk.runs.batching import batch_size, compute_chunk
+from avk.runs.cases import (
+    Case,
+    case_parameters,
+    currency_note,
+    impact_rows,
+    undefined_headlines,
+)
 from avk.runs.check import CheckReport, check, run_factory
 from avk.runs.compile import product_kernel
 from avk.runs.config import RunConfig
 from avk.runs.context import RunContext, RunResult
+from avk.runs.estimates import record_workload
 from avk.runs.partition import ACTIVE as PARTITION
 from avk.runs.partition import OnBlock, ProductLayout
 from avk.runs.registry import RunType
-from avk.runs.resources import MIB, ValuationShape, plan_resources
+from avk.runs.resources import MIB, SHARDING, Machine, ResourcePlan, ValuationShape, plan_run
 from avk.runs.scenario_statistics import summarize
+from avk.runs.scope import book_currency
+from avk.runs.scratch import ScratchArray
 from avk.runs.stages import clocked, stage
 from avk.runs.stages import projected as count_projection
 from avk.runtime.errors import ConfigError, OutputError
+from avk.runtime.progress import ACTIVE
 
 BASE = "Base"
 Array = npt.NDArray[np.float64]
@@ -82,16 +95,6 @@ def kernel_label(kernel: Kernel, column: str, basis: str | None) -> str:
         if key in kernel.layout.keys:
             return kernel.columns[kernel.layout.keys.index(key)]
     raise ConfigError(f"Output column {column} on basis {basis} is not computed by the kernel")
-
-
-def _policy_range(inputs: KernelInputs, start: int, stop: int) -> KernelInputs:
-    """The lowered inputs of policies `[start, stop)` of an in-memory book."""
-    return replace(
-        inputs,
-        fields={name: values[start:stop] for name, values in inputs.fields.items()},
-        keys={name: values[start:stop] for name, values in inputs.keys.items()},
-        policies=stop - start,
-    )
 
 
 def valuation_run_parameters(
@@ -116,6 +119,24 @@ def _write_dumps(folder: Path, dumps: Mapping[str, pl.DataFrame]) -> None:
         raise OutputError(f"Cannot write diagnostics to {folder}: {exc}") from exc
 
 
+@dataclass(frozen=True)
+class _Prepared:
+    ctx: RunContext
+    report: CheckReport
+    case: Case | None
+    kernel: Kernel
+    schema: OutputSchema
+    request: OutputRequest
+    entries: dict[str, str]
+    keyed: dict[str, str]
+    sliced: dict[str, tuple[str, int]]
+    extra_slices: dict[str, tuple[str, int]]
+    report_labels: dict[str, str]
+    ratio_labels: dict[str, tuple[str, str, float]]
+    shape: ValuationShape
+    seconds: float
+
+
 class Valuation(RunType):
     name = "Valuation"
     parameters = MappingProxyType({"mask_step0_reserve": 0.0})
@@ -124,26 +145,41 @@ class Valuation(RunType):
         """Run the valuation; its timings add exclusive stage seconds (`stage_*`) and work
         counts (`count_*`) to the earlier `gate`, `compile`, `overhead` and `project`."""
         with clocked() as clock:
-            result = self._execute(ctx)
+            try:
+                result = self._execute(ctx)
+            finally:
+                audit = ACTIVE.get()
+                if audit is not None and "resources" in audit.record:
+                    record = audit.record["resources"]
+                    peak = machine.peak_working_set()
+                    record["peak_working_set"] = peak
+                    record["excess"] = None if peak is None else max(0, peak - record["memory"])
         return replace(result, timings={**result.timings, **clock.timings()})
 
     def _execute(self, ctx: RunContext) -> RunResult:
         begun = time.perf_counter()
         with stage("validation"):
             report = check(ctx.config, root=ctx.root, dump_inputs=ctx.diagnostics)
+        record_workload(report)
         if ctx.config.cases is not None:
             return self._execute_cases(ctx, report, begun)
         gate = time.perf_counter() - begun
         if not report.products:
-            return self._execute_product(ctx, report, gate)
-        results = []
+            item = self._prepare(ctx, report)
+            return self._execute_product(item, self._plan(ctx, [item])[0], gate)
+        prepared = []
         for code, child in report.products.items():
             product_ctx = replace(
                 ctx,
                 config=child.config,
                 diagnostics=ctx.diagnostics / code if ctx.diagnostics is not None else None,
             )
-            results.append(self._execute_product(product_ctx, child, 0.0))
+            prepared.append(self._prepare(product_ctx, child))
+        plans = self._plan(ctx, prepared)
+        results = [
+            self._execute_product(item, plan, 0.0)
+            for item, plan in zip(prepared, plans, strict=True)
+        ]
         return RunResult(
             self.name,
             tuple(path for result in results for path in result.files),
@@ -173,7 +209,10 @@ class Valuation(RunType):
         files: list[Path] = []
         rows: list[dict[str, object]] = []
         results: list[RunResult] = []
-        baselines: dict[str, dict[str, float]] = {}
+        baselines: dict[str, dict[str, float | None]] = {}
+        currencies: dict[str, str | None] = {}
+        undefined: list[str] = []
+        prepared = []
         for case in (None, *cases):
             name = case.name if case is not None else BASE
             for code in products:
@@ -186,108 +225,122 @@ class Valuation(RunType):
                 product_ctx = replace(
                     ctx, config=inputs.config, output=destination, diagnostics=diagnostics
                 )
-                result = self._execute_product(
-                    product_ctx,
-                    inputs,
-                    0.0,
-                    case_name=name,
-                    kernel=kernels[code],
-                    parameters=case_parameters(
-                        case,
-                        inputs.config.projection_term * 12,
-                        dynamic_lapse=inputs.config.dynamic_lapse,
-                    ),
-                )
-                results.append(result)
-                files.extend(result.files)
-                aggregate = next(
-                    path
-                    for path in result.files
-                    if path.name.startswith(f"{code}_{name}_aggregate_output")
-                )
-                added, values = impact_rows(aggregate, factories[code], name, baselines.get(code))
-                rows.extend(added)
-                if case is None:
-                    baselines[code] = values
+                prepared.append(self._prepare(product_ctx, inputs, case, kernels[code]))
+        plans = self._plan(ctx, prepared)
+        for item, plan in zip(prepared, plans, strict=True):
+            case = item.case
+            name = case.name if case is not None else BASE
+            code = item.ctx.config.products_to_run[0]
+            result = self._execute_product(item, plan, 0.0)
+            results.append(result)
+            files.extend(result.files)
+            aggregate = next(
+                path
+                for path in result.files
+                if path.name.startswith(f"{code}_{name}_aggregate_output")
+            )
+            baseline = baselines.get(code)
+            currency = book_currency(item.report)
+            if baseline is None:
+                currencies[code] = currency
+            elif note := currency_note(code, name, currency, currencies[code]):
+                baseline = dict.fromkeys(baseline)
+                undefined.append(note)
+            added, values = impact_rows(aggregate, factories[code], name, baseline)
+            rows.extend(added)
+            undefined += undefined_headlines(factories[code], name, values)
+            if case is None:
+                baselines[code] = values
         impact = ctx.output / "cases_impact.csv"
-        pl.DataFrame(rows).write_csv(impact)
+        pl.DataFrame(rows, infer_schema_length=None).write_csv(impact)
         files.append(impact)
         return RunResult(
             self.name,
             tuple(files),
             {code: kernel.identity for code, kernel in kernels.items()},
             {"total": time.perf_counter() - begun},
-            tuple(dict.fromkeys(note for result in results for note in result.notes)),
+            tuple(dict.fromkeys((*undefined, *(n for result in results for n in result.notes)))),
             ctx.diagnostics,
             cache_hits={code: kernel.cache_hit for code, kernel in kernels.items()},
         )
 
-    def _execute_product(
+    def _plan(self, ctx: RunContext, prepared: list[_Prepared]) -> tuple[ResourcePlan, ...]:
+        """Plan every product and case together, before any is projected. What the input check
+        holds is counted once, however many cases share it."""
+        seen: set[int] = set()
+
+        def unique(value: object, size: int | float) -> int:
+            if id(value) in seen:
+                return 0
+            seen.add(id(value))
+            return int(size)
+
+        shapes = []
+        for item in prepared:
+            report = item.report
+            assert report.points is not None and report.scenarios is not None
+            frame = report.points.frame
+            mapping = report.prepared_mapping
+            staged = unique(mapping, len(mapping)) if mapping is not None else 0
+            book = unique(frame, frame.estimated_size() if mapping is None else 0)
+            tables = sum(unique(t.values, t.values.nbytes) for t in report.tables.values())
+            tables += sum(
+                unique(f, f.estimated_size())
+                for f in (*report.companions.values(), *report.dumps.values())
+            )
+            if not item.shape.generated:
+                tables += sum(unique(a, a.nbytes) for a in report.scenarios.variables.values())
+            batch = staged * min(frame.height, item.ctx.config.batch_size) // max(1, frame.height)
+            shapes.append(
+                replace(item.shape, book=book, tables=tables, staged=staged, validation_batch=batch)
+            )
+        temporary = Path(gettempdir())
+        limits = Machine(
+            machine.total_memory(),
+            machine.available_memory(),
+            machine.open_file_limit(),
+            machine.free_disk(ctx.output),
+            machine.free_disk(temporary),
+            machine.same_drive(ctx.output, temporary),
+        )
+        request = ctx.config.output_request
+        sharding = SHARDING.get()
+        combine = PARTITION.get() is not None and sharding is None
+        plan = plan_run(
+            shapes,
+            limits,
+            sharding=sharding,
+            combine=combine,
+            memory_budget=request.memory_budget_mib * MIB
+            if request and request.memory_budget_mib
+            else None,
+            disk_budget=request.disk_budget_mib * MIB
+            if request and request.disk_budget_mib is not None
+            else None,
+        )
+        audit = ACTIVE.get()
+        if audit is not None:
+            audit.record["resources"] = {
+                **asdict(plan),
+                "memory": plan.memory,
+                "output": plan.output,
+            }
+        return plan.workers if sharding is not None else plan.products
+
+    def _prepare(
         self,
         ctx: RunContext,
         report: CheckReport,
-        gate: float,
-        *,
-        case_name: str = BASE,
+        case: Case | None = None,
         kernel: Kernel | None = None,
-        parameters: Mapping[str, float | npt.NDArray[np.float64]] | None = None,
-    ) -> RunResult:
-        cfg = ctx.config
+    ) -> _Prepared:
         begun = time.perf_counter()
+        cfg = ctx.config
         factory = run_factory(cfg)
-        timings: dict[str, float] = {"gate": gate}
         assert report.points is not None and report.scenarios is not None
         months = cfg.projection_term * 12
-        # A deferred set generates each path tile when it is projected.
-        deferred = report.scenarios if isinstance(report.scenarios, DeferredScenarios) else None
         path_count = len(report.scenarios.ids)
-        # The run type's own parameters, then the case's (the base's are neutral).
-        run_parameters = valuation_run_parameters(cfg, parameters)
-        if ctx.diagnostics is not None and case_name != BASE:
-            # A case shares the base's input dumps; it adds what it changes.
-            _write_dumps(
-                ctx.diagnostics,
-                {
-                    **report.dumps,
-                    "case_parameters": pl.DataFrame(
-                        {
-                            "Projection_Step": np.arange(months),
-                            **{
-                                name: np.broadcast_to(np.asarray(value, np.float64), (months,))
-                                for name, value in sorted(run_parameters.items())
-                            },
-                        }
-                    ),
-                    "scenarios": pl.DataFrame(
-                        {name: values[0] for name, values in report.scenarios.variables.items()}
-                    ),
-                },
-            )
         kernel = kernel or product_kernel(factory.definition(), device=cfg.device)
-        timings["compile"] = kernel.compile_seconds
-        first_points = (
-            ModelPoints(report.points.frame.head(BLOCK), report.points.fields)
-            if report.streamed_policies
-            else report.points
-        )
-        with stage("lowering"):
-            inputs = lower(
-                report.contexts,
-                first_points,
-                report.scenarios if deferred is None else deferred.tile(0, 1),
-                kernel,
-                run_parameters,
-            )
-        scenarios = (
-            tuple(report.scenarios.ids)
-            if path_count > 1
-            or report.scenarios.provenance.get("source") == "parquet"
-            or report.scenarios.measure != "deterministic"
-            else None
-        )
-        month = cfg.valuation_date.month
-        calendar = (month - 1 + np.arange(inputs.months)) % 12 + 1
-
         schema: OutputSchema = factory.valuation_output_schema(cfg.run_type, report.points.frame)
         entries = {
             output: kernel_label(kernel, column, basis) for output, column, basis in schema.entries
@@ -328,7 +381,7 @@ class Valuation(RunType):
             None
             if aggregate_only
             else factory.valuation_grid_report(
-                cfg.run_type, report.scenarios, report.tables, inputs.months
+                cfg.run_type, report.scenarios, report.tables, months
             )
         )
         report_labels = (
@@ -339,7 +392,7 @@ class Valuation(RunType):
         output_batch_size = batch_size(cfg)
         if report_labels and not detail and ctx.diagnostics is None:
             output_batch_size = report_batch_size(
-                output_batch_size, path_count, len(report_labels), inputs.months
+                output_batch_size, path_count, len(report_labels), months
             )
         ratios = factory.aggregate_ratios(schema)
         ratio_labels = {
@@ -362,17 +415,9 @@ class Valuation(RunType):
             diagnostics=diagnostics,
             batch_size=output_batch_size,
         )
-        sink = CsvSink(ctx.output)
-        numbers = report.points.frame["Policy_Number"]
-        if not report.streamed_policies:
-            numbers = numbers.cast(pl.String)
-        recorder = (
-            factory.diagnostics().projection_recorder(numbers.cast(pl.String), batch_size(cfg))
-            if ctx.diagnostics is not None
-            else None
-        )
         policies = report.points.frame.height
-        chunk_size = max(BLOCK, cfg.batch_size // BLOCK * BLOCK)
+        threads = int(get_num_threads())  # type: ignore[no-untyped-call]
+        chunk_size = compute_chunk(cfg, policies, threads)
         supplements_read_slices = (
             type(factory).valuation_supplements is not ProductFactory.valuation_supplements
         )
@@ -383,33 +428,145 @@ class Valuation(RunType):
             or bool(extra_slices)
             or (not aggregate_only and supplements_read_slices)
         )
-        plan = plan_resources(
-            ValuationShape(
-                paths=path_count,
-                policies=policies,
-                months=inputs.months,
-                aggregate=len(aggregate_labels),
-                retained=len(entries) if cfg.scenario_summary is not None else 0,
-                slices=len(request.slices),
-                grids=len(kernel.columns) if diagnostics else len(request.grids),
-                detail_columns=len(schema.keys) + len(schema.entries) + 1 if detail else 0,
-                batch=output_batch_size,
-                chunk=chunk_size if report.streamed_policies else policies,
-                fields=len(kernel.layout.fields),
-                scenario_variables=len(kernel.layout.scen_vars),
-                streamed=report.streamed_policies,
-                single_tile=single_tile,
-                generated=deferred is not None,
-            ),
-            memory_budget=output_request.memory_budget_mib * MIB
-            if output_request is not None and output_request.memory_budget_mib is not None
-            else None,
-            disk_budget=output_request.disk_budget_mib * MIB
-            if output_request is not None and output_request.disk_budget_mib is not None
-            else None,
+        scenario_column = int(
+            path_count > 1
+            or report.scenarios.provenance.get("source") == "parquet"
+            or report.scenarios.measure != "deterministic"
+        )
+        summary = cfg.scenario_summary
+        shape = ValuationShape(
+            product=factory.code,
+            case=case.name if case else BASE,
+            aggregate_columns=len(entries) + 1 + scenario_column,
+            impact_columns=2 + 3 * len(factory.case_impact_metrics) if cfg.cases else 0,
+            seriatim_columns=len(sliced) + 1 + scenario_column if sliced else 0,
+            typed=typed_for(ctx.output / "output.csv") is not None,
+            statistics=(1 + len(summary.percentiles) + len(summary.cte_levels) if summary else 0),
+            threads=threads,
+            independent=kernel.layout.independent,
+            dependent=len(kernel.columns) - kernel.layout.independent,
+            paths=path_count,
+            policies=policies,
+            months=months,
+            aggregate=len(aggregate_labels),
+            retained=len(entries) if cfg.scenario_summary is not None else 0,
+            slices=len(request.slices),
+            grids=len(kernel.columns) if diagnostics else len(request.grids),
+            detail_columns=len(schema.keys) + len(schema.entries) + scenario_column
+            if detail
+            else 0,
+            batch=output_batch_size,
+            chunk=chunk_size if report.streamed_policies else policies,
+            fields=len(kernel.layout.fields),
+            scenario_variables=len(kernel.layout.scen_vars),
+            streamed=report.streamed_policies,
+            single_tile=single_tile,
+            generated=isinstance(report.scenarios, DeferredScenarios),
+        )
+        return _Prepared(
+            ctx,
+            report,
+            case,
+            kernel,
+            schema,
+            request,
+            entries,
+            keyed,
+            sliced,
+            extra_slices,
+            report_labels,
+            ratio_labels,
+            shape,
+            time.perf_counter() - begun,
+        )
+
+    def _execute_product(self, item: _Prepared, plan: ResourcePlan, gate: float) -> RunResult:
+        begun = time.perf_counter() - item.seconds
+        ctx, report, kernel = item.ctx, item.report, item.kernel
+        cfg = ctx.config
+        factory = run_factory(cfg)
+        assert report.points is not None and report.scenarios is not None
+        case_name = item.case.name if item.case is not None else BASE
+        schema, request = item.schema, item.request
+        entries, keyed = item.entries, item.keyed
+        sliced, extra_slices = item.sliced, item.extra_slices
+        report_labels, ratio_labels = item.report_labels, item.ratio_labels
+        aggregate_labels = request.aggregate
+        diagnostics = request.diagnostics
+        aggregate_only = cfg.output_request is not None and cfg.output_request.aggregate_only
+        detail = cfg.output_seriatim_cf_flag == 1
+        policies, months = item.shape.policies, item.shape.months
+        chunk_size, output_batch_size = plan.chunk, item.shape.batch
+        if report.streamed_policies and chunk_size:
+            request = replace(request, batch_size=chunk_size)
+        timings = {"gate": gate, "compile": kernel.compile_seconds}
+        parameters = case_parameters(item.case, months, dynamic_lapse=cfg.dynamic_lapse)
+        # A deferred set generates each path tile when it is projected.
+        deferred = report.scenarios if isinstance(report.scenarios, DeferredScenarios) else None
+        path_count = len(report.scenarios.ids)
+        # The run type's own parameters, then the case's (the base's are neutral).
+        run_parameters = valuation_run_parameters(cfg, parameters)
+        if ctx.diagnostics is not None and case_name != BASE:
+            # A case shares the base's input dumps; it adds what it changes.
+            _write_dumps(
+                ctx.diagnostics,
+                {
+                    **report.dumps,
+                    "case_parameters": pl.DataFrame(
+                        {
+                            "Projection_Step": np.arange(months),
+                            **{
+                                name: np.broadcast_to(np.asarray(value, np.float64), (months,))
+                                for name, value in sorted(run_parameters.items())
+                            },
+                        }
+                    ),
+                    "scenarios": pl.DataFrame(
+                        {name: values[0] for name, values in report.scenarios.variables.items()}
+                    ),
+                },
+            )
+        partition = PARTITION.get()
+        inputs: KernelInputs | None = None
+        if partition is None:
+            first_points = (
+                ModelPoints(report.points.frame.head(BLOCK), report.points.fields)
+                if report.streamed_policies
+                else report.points
+            )
+            with stage("lowering"):
+                inputs = lower(
+                    report.contexts,
+                    first_points,
+                    report.scenarios if deferred is None else deferred.tile(0, 1),
+                    kernel,
+                    run_parameters,
+                )
+        scenarios = (
+            tuple(report.scenarios.ids)
+            if path_count > 1
+            or report.scenarios.provenance.get("source") == "parquet"
+            or report.scenarios.measure != "deterministic"
+            else None
+        )
+        month = cfg.valuation_date.month
+        calendar = (month - 1 + np.arange(months)) % 12 + 1
+
+        grid_report = (
+            factory.valuation_grid_report(cfg.run_type, report.scenarios, report.tables, months)
+            if report_labels
+            else None
+        )
+        sink = CsvSink(ctx.output)
+        numbers = report.points.frame["Policy_Number"]
+        if not report.streamed_policies:
+            numbers = numbers.cast(pl.String)
+        recorder = (
+            factory.diagnostics().projection_recorder(numbers.cast(pl.String), batch_size(cfg))
+            if ctx.diagnostics is not None
+            else None
         )
         tiles = path_tiles(path_count, plan.path_tile)
-        partition = PARTITION.get()
         layout: ProductLayout | None = None
         if partition is not None:
             unsupported = (
@@ -429,12 +586,13 @@ class Valuation(RunType):
                 kernel_identity=kernel.identity,
                 policies=policies,
                 paths=path_count,
-                months=inputs.months,
+                months=months,
                 aggregate=aggregate_labels,
                 ratios=tuple((out, *labels) for out, labels in ratio_labels.items()),
                 slices=request.slices,
                 scenarios=tuple(str(item) for item in report.scenarios.ids),
                 unsupported=unsupported,
+                path_tile=plan.path_tile,
             )
 
             book, scenario_set = report.points, report.scenarios
@@ -450,8 +608,8 @@ class Valuation(RunType):
                 generated = None if deferred is None else deferred.tile(paths.start, paths.stop)
                 for start in range(lo, hi, step):
                     end = min(hi, start + step)
-                    if report.streamed_policies:
-                        points = ModelPoints(book.frame.slice(start, end - start), book.fields)
+                    points = ModelPoints(book.frame.slice(start, end - start), book.fields)
+                    with stage("lowering"):
                         chunk = lower(
                             report.contexts,
                             points,
@@ -459,16 +617,6 @@ class Valuation(RunType):
                             kernel,
                             run_parameters,
                         )
-                    else:
-                        chunk = _policy_range(inputs, start, end)
-                        if generated is not None:
-                            chunk = replace(
-                                chunk,
-                                scenarios={
-                                    name: generated.variables[name] for name in inputs.scenarios
-                                },
-                                paths=paths.size,
-                            )
 
                     def numbered(block: int, partial: Array, base: int = start // BLOCK) -> None:
                         on_block(base + block, partial)
@@ -481,11 +629,35 @@ class Valuation(RunType):
                         on_block=numbered,
                     )
                     values[:, :, start - lo : end - lo] = part.slices
+                    del chunk, part
                     if report.streamed_policies:
                         report.release_prepared_pages()
                 return values
 
-            if partition.product(layout, project_blocks):
+            def digest_inputs(paths: PathTile, first: int, stop: int) -> dict[str, str]:
+                """Fixed chunks, so that no memory setting changes a digest."""
+                assert book is not None and scenario_set is not None
+                digests = InputDigests(kernel, request)
+                one_path = scenario_set if deferred is None else deferred.tile(0, 1)
+                hi = min(policies, stop * BLOCK)
+                for start in range(first * BLOCK, hi, DIGEST_POLICIES):
+                    size = min(hi - start, DIGEST_POLICIES)
+                    points = ModelPoints(book.frame.slice(start, size), book.fields)
+                    digests.add_policies(
+                        lower(report.contexts, points, one_path, kernel, run_parameters)
+                    )
+                    if report.streamed_policies:
+                        report.release_prepared_pages()
+                if deferred is None:
+                    digests.add_paths(scenario_set.variables, range(paths.start, paths.stop))
+                else:
+                    step = plan.path_tile or paths.size
+                    for start in range(paths.start, paths.stop, step):
+                        tile = deferred.tile(start, min(paths.stop, start + step))
+                        digests.add_paths(tile.variables, range(len(tile.ids)))
+                return digests.result()
+
+            if partition.product(layout, project_blocks, digest_inputs):
                 return RunResult(
                     self.name,
                     (),
@@ -531,7 +703,7 @@ class Valuation(RunType):
             first = scenarios is None  # the deterministic path has index 0
             current = tiles[0]
             retained = (
-                {output: np.empty((path_count, inputs.months)) for output in entries}
+                {output: np.empty((path_count, months)) for output in entries}
                 if cfg.scenario_summary is not None
                 else None
             )
@@ -565,13 +737,13 @@ class Valuation(RunType):
                     recorder.add(batch)
 
             timings["overhead"] = time.perf_counter() - begun + gate
-            scratch = None
-            mapping: mmap.mmap | None = None
+            scratch = stack.enter_context(ScratchArray())
             projection: Projection | None = None
             pending: list[npt.NDArray[np.float64]] = []
             pending_start = 0
             for tile in tiles:
                 current = tile
+                projection = None
                 started = time.perf_counter()
                 # Generate a deferred set's tile alone; its inputs then hold only the tile.
                 # A combine reads stored contributions and generates nothing.
@@ -581,28 +753,17 @@ class Valuation(RunType):
                     else deferred.tile(tile.start, tile.stop)
                 )
                 selected = tile if tile_scenarios is None else None
-                total = np.zeros((tile.size, len(request.aggregate), inputs.months))
-                if partition is not None and layout is not None:
+                if partition is None:
+                    total = np.zeros((tile.size, len(request.aggregate), months))
+                if partition is not None:
+                    assert layout is not None
                     # A combine: the stored block contributions, in global block order.
                     projection = partition.projection(layout, tile)
                 elif report.streamed_policies:
                     # Continue the tile's total in logical block order across physical
                     # batches. Spill per-policy slices; scratch never scales with the book.
-                    if mapping is not None:
-                        projection = None
-                        mapping.close()
-                        mapping = None
-                    shape = (tile.size, len(request.slices), policies)
-                    slices: npt.NDArray[np.float64]
-                    if len(request.slices):
-                        if scratch is None:
-                            scratch = stack.enter_context(tempfile.TemporaryFile())
-                        scratch.truncate(int(np.prod(shape)) * 8)
-                        slices = np.memmap(scratch, mode="r+", dtype=np.float64, shape=shape)
-                        mapping = getattr(slices, "_mmap", None)
-                        assert mapping is not None
-                    else:
-                        slices = np.empty(shape)
+                    projection = None
+                    slices = scratch.allocate((tile.size, len(request.slices), policies))
                     pending.clear()
                     pending_start = 0
                     for lo in range(0, policies, chunk_size):
@@ -655,14 +816,13 @@ class Valuation(RunType):
                                 paths=selected,
                             )
                         slices[:, :, lo:hi] = block.slices
-                        if isinstance(slices, np.memmap):
-                            slices.flush()
-                            advice = getattr(mmap, "MADV_DONTNEED", None)
-                            if mapping is not None and advice is not None:
-                                mapping.madvise(advice)
+                        del block_inputs, block
+                        scratch.drop_pages()
                         report.release_prepared_pages()
                     projection = Projection(total, slices, tile=tile)
+                    del slices
                 else:
+                    assert inputs is not None
                     tile_inputs = (
                         inputs
                         if tile_scenarios is None
@@ -722,8 +882,6 @@ class Valuation(RunType):
                             scenarios=labels,
                             batch_size=cfg.batch_size if report.streamed_policies else None,
                         )
-            if mapping is not None:
-                stack.callback(mapping.close)
             timings["project"] = projected
             assert projection is not None
             files.append(sink.path(names["aggregate_output"]))
@@ -767,15 +925,17 @@ class Valuation(RunType):
                     )
                     notes.extend(supplement_notes)
                     files.extend(
-                        sink.write_table(name, frame) for name, frame in supplements.items()
+                        sink.write_table(name, with_column_names(frame))
+                        for name, frame in supplements.items()
                     )
                 if grid_report is not None:
                     files.extend(
-                        sink.write_table(name, frame)
+                        sink.write_table(name, with_column_names(frame))
                         for name, frame in grid_report.tables().items()
                     )
                 if ctx.diagnostics is not None and recorder is not None:
                     _write_dumps(ctx.diagnostics, recorder.dumps())
+            projection = None
             return RunResult(
                 self.name,
                 tuple(files),

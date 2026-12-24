@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from avk.outputs.typed import TypedResults
+from avk.runs.build import build_identity
 from avk.runs.jobs.records import (
     Column,
     Engine,
@@ -42,7 +43,11 @@ _WINDOWS_PATH = re.compile(
     r"[^\\/\r\n\"'<>|:*?\s,;)]*"
 )
 _UNC_PATH = re.compile(r"(?:\\\\){1,2}[^\s\\/\"']+(?:\\\\|\\)[^\s\"'<>|,;)]*")
-_POSIX_PATH = re.compile(r"(?<![\w.~:<>/])/(?:[^/\s\"'<>|:;,]+/)+[^/\s\"'<>|:;,)]*")
+# A path of at least one folder, or a file at the root: `/month` alone is not a path.
+_POSIX_PATH = re.compile(
+    r"(?<![\w.~:<>/])/(?:(?:[^/\s\"'<>|:;,]+/)+[^/\s\"'<>|:;,)]*"
+    r"|[^/\s\"'<>|:;,)]+\.[A-Za-z]\w{0,7}\b)"
+)
 
 
 def digest(path: Path) -> str:
@@ -98,6 +103,7 @@ def engine() -> Engine:
         version=package_version("actuary-valuation-kit"),
         python=platform.python_version(),
         libraries=libraries,
+        source_sha256=build_identity()["source_sha256"],
     )
 
 
@@ -158,9 +164,14 @@ def logical_inputs(
     return result
 
 
-def _file(folder: Path, path: Path) -> FileDigest:
+def _file(
+    folder: Path, path: Path, sha256: str | None = None, written: int | None = None
+) -> FileDigest:
+    size = path.stat().st_size
     return FileDigest(
-        file=path.relative_to(folder).as_posix(), bytes=path.stat().st_size, sha256=digest(path)
+        file=path.relative_to(folder).as_posix(),
+        bytes=size,
+        sha256=sha256 if sha256 is not None and size == written else digest(path),
     )
 
 
@@ -204,8 +215,13 @@ def inventory(
         if not table.parquet.is_file():
             missing = table.parquet.relative_to(staging).as_posix()
             raise JobError(f"Typed result {missing} is missing")
-        schema = pq.read_schema(table.parquet)
-        rows = pq.ParquetFile(table.parquet).metadata.num_rows
+        with pq.ParquetFile(table.parquet) as parquet:
+            schema = parquet.schema_arrow
+            rows = parquet.metadata.num_rows
+        columns = []
+        for field in schema:
+            nulls, nans = table.counts.get(field.name, (None, None))
+            columns.append(Column(name=field.name, type=str(field.type), nulls=nulls, nans=nans))
         if rows != table.rows:
             raise JobError(f"Typed result {table.name} holds {rows} rows, {table.rows} written")
         product, scenario = scenario_of(table.name, products, scenarios)
@@ -214,10 +230,10 @@ def inventory(
                 name=table.name,
                 scenario=scenario,
                 product=product,
-                csv=_file(staging, path),
-                parquet=_file(staging, table.parquet),
+                csv=_file(staging, path, table.csv_digest, table.csv_bytes),
+                parquet=_file(staging, table.parquet, table.parquet_digest, table.parquet_bytes),
                 rows=rows,
-                columns=[Column(name=f.name, type=str(f.type)) for f in schema],
+                columns=columns,
                 typed_from=table.labels.get("typed_from", "frames"),
             )
         )

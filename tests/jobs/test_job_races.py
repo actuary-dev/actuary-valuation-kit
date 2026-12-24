@@ -55,6 +55,39 @@ def test_exclusive_create_has_exactly_one_winner(tmp_path):
         assert CancelRequest.model_validate_json(target.read_text()).by_pid == wins[0]
 
 
+def test_interrupted_fallback_leaves_no_record(tmp_path, monkeypatch):
+    target = tmp_path / "publication.json"
+    record = CancelRequest(requested_at=now(), by_pid=1)
+
+    def no_links(*args):
+        raise OSError
+
+    def interrupt_write(fd, *args, **kwargs):
+        os.close(fd)
+        raise InterruptedError
+
+    def interrupt_rename(*args):
+        raise InterruptedError
+
+    monkeypatch.setattr(os, "link", no_links)
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "fdopen", interrupt_write)
+        patch.setattr(Path, "replace", interrupt_rename)
+        with pytest.raises(InterruptedError):
+            create_exclusive(target, record)
+    assert not target.exists()
+    barrier = threading.Barrier(4)
+    wins = []
+    threads = [
+        threading.Thread(target=_race, args=(target, barrier, wins, pid)) for pid in range(4)
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert wins == [CancelRequest.model_validate_json(target.read_bytes()).by_pid]
+
+
 def test_process_liveness():
     assert pid_alive(os.getpid())
     finished = subprocess.run([sys.executable, "-c", "pass"], check=True)
@@ -172,9 +205,13 @@ def test_killed_before_publication_then_restarted(book, tmp_path):
     assert "attempt a001 abandoned: process" in job.log_path.read_text(encoding="utf-8")
 
 
-def _wait_stale(store: Path, seconds: float) -> str:
-    time.sleep(seconds)
+def _wait_stale(store: Path, monkeypatch) -> str:
+    from avk.runs.jobs import store as records
+
+    # Another host cannot rely on the stalled worker's local lease.
+    monkeypatch.setattr(records, "host", lambda: "other-host")
     (job_id,) = job_ids(store_folder(store))
+    os.utime(Job(store, job_id).attempt("a001").heartbeat_path, (1, 1))
     assert job_status(job_id, store=store).attempts[0].state == "abandoned"
     return job_id
 
@@ -198,7 +235,7 @@ def test_restart_beside_a_stalled_attempt_publishes_the_restart(book, tmp_path, 
     )
     first.start()
     assert stalled.wait(600)
-    job_id = _wait_stale(store, 1.5)
+    job_id = _wait_stale(store, monkeypatch)
     assert resume_job(job_id, store=store).state == "succeeded"
     release.set()
     first.join(300)
@@ -233,7 +270,7 @@ def test_stalled_attempt_finishing_first_supersedes_the_restart(book, tmp_path, 
     )
     first.start()
     assert stalled.wait(600)
-    job_id = _wait_stale(store, 1.5)
+    job_id = _wait_stale(store, monkeypatch)
     restart = threading.Thread(
         target=resume_job, args=(job_id,), kwargs={"store": store, "progress": hold_restart}
     )
@@ -272,3 +309,22 @@ def test_attempt_being_claimed_does_not_interrupt_the_job(book, tmp_path, monkey
     assert finished.state == "succeeded"
     assert [a.attempt_id for a in finished.attempts] == ["a001"]
     consistent(submitted.job_id, store)
+
+
+def test_an_exclusive_record_leaves_no_other_file(tmp_path):
+    record = CancelRequest(requested_at=now(), by_pid=1)
+    assert create_exclusive(tmp_path / "d000001.json", record)
+    assert not create_exclusive(tmp_path / "d000001.json", record)
+    assert [path.name for path in tmp_path.iterdir()] == ["d000001.json"]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="only Windows opens a terminal for a program")
+def test_a_background_job_opens_no_terminal_window():
+    """Nor does a program that it starts: the interpreter of a virtual environment is one."""
+    window = "import ctypes; print(ctypes.windll.kernel32.GetConsoleWindow())"
+    nested = f"import subprocess, sys; subprocess.run([sys.executable, '-c', {window!r}])"
+    for code in (window, nested):
+        done = subprocess.run(
+            [sys.executable, "-c", code], capture_output=True, text=True, **service._spawn_options()
+        )
+        assert done.stdout.strip() == "0", done.stderr

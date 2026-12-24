@@ -18,13 +18,13 @@ def test_output_schema_sources_and_layers(par_kernel):
             assert column in par_kernel.columns or f"{column}@{basis}" in par_kernel.columns
     names = {name for name, *_ in schema.entries}
     for layer in ("reserving", "BE", "MC"):
-        assert f"decrements_in_force_end_{layer}" in names
-        assert f"cashflows_liability_if_{layer}" in names
-        assert f"cashflows_asset_share_if_{layer}" in names
-        assert f"cashflows_bonus_cost_if_{layer}" in names
-        assert f"cashflows_bonus_fund_cost_if_{layer}" in names
-    assert "cashflows_estate_BE" in names
-    assert "MCEV_vif_before_tvog_MC" in names
+        assert f"DECREMENTS_IN_FORCE_END_{layer}".upper() in names
+        assert f"CASHFLOWS_LIABILITY_IF_{layer}".upper() in names
+        assert f"CASHFLOWS_ASSET_SHARE_IF_{layer}".upper() in names
+        assert f"CASHFLOWS_BONUS_COST_IF_{layer}".upper() in names
+        assert f"CASHFLOWS_BONUS_FUND_COST_IF_{layer}".upper() in names
+    assert "CASHFLOWS_ESTATE_BE" in names
+    assert "MCEV_VIF_BEFORE_TVOG_MC" in names
 
 
 def test_public_outputs_hold_opening_values_and_weighted_ratios(par_run):
@@ -38,47 +38,47 @@ def test_public_outputs_hold_opening_values_and_weighted_ratios(par_run):
     )
     assert seriatim.height == 20
     assert {
-        "reserve",
-        "raw_gpv",
-        "reserve_floor_code",
-        "sv_binding",
-        "surrender_value",
-        "asset_share",
-        "bel",
-        "mc_liability",
-        "required_margin",
-        "capital_held",
-        "traditional_vif",
-        "pvfp",
-        "frictional_cost",
-        "crnhr",
-        "vif_before_tvog",
-        "mcev_before_tvog",
-        "sum_at_risk",
-        "annualised_premium",
-        "sum_assured",
-        "ssv_first_special_step",
-        "vested_bonus",
-        "vnb_before_tvog",
+        "RESERVE",
+        "RAW_GPV",
+        "RESERVE_FLOOR_CODE",
+        "SV_BINDING",
+        "SURRENDER_VALUE",
+        "ASSET_SHARE",
+        "BEL",
+        "MC_LIABILITY",
+        "REQUIRED_MARGIN",
+        "CAPITAL_HELD",
+        "TRADITIONAL_VIF",
+        "PVFP",
+        "FRICTIONAL_COST",
+        "CRNHR",
+        "VIF_BEFORE_TVOG",
+        "MCEV_BEFORE_TVOG",
+        "SUM_AT_RISK",
+        "ANNUALISED_PREMIUM",
+        "SUM_ASSURED",
+        "SSV_FIRST_SPECIAL_STEP",
+        "VESTED_BONUS",
+        "VNB_BEFORE_TVOG",
     } <= set(seriatim.columns)
-    for name in ("reserve_floor_code", "sv_binding"):
+    for name in ("RESERVE_FLOOR_CODE", "SV_BINDING"):
         assert seriatim.schema[name] == pl.Int64
-    assert seriatim.filter(pl.col("policy_month") > 0)["vnb_before_tvog"].null_count() == (
-        seriatim.filter(pl.col("policy_month") > 0).height
+    assert seriatim.filter(pl.col("POLICY_MONTH") > 0)["VNB_BEFORE_TVOG"].null_count() == (
+        seriatim.filter(pl.col("POLICY_MONTH") > 0).height
     )
-    assert seriatim.filter(pl.col("policy_month") == 0)["vnb_before_tvog"].null_count() == 0
+    assert seriatim.filter(pl.col("POLICY_MONTH") == 0)["VNB_BEFORE_TVOG"].null_count() == 0
     opening = aggregate.row(0, named=True)
-    assert opening["cashflows_res_held_if_reserving"] == pytest.approx(
-        seriatim["reserve"].sum(), rel=0, abs=1e-5
+    assert opening["CASHFLOWS_RES_HELD_IF_RESERVING"] == pytest.approx(
+        seriatim["RESERVE"].sum(), rel=0, abs=1e-5
     )
     for numerator, ratio, layer in (
         ("res_held_if", "reserve_pp", "reserving"),
         ("res_raw_if", "res_raw_pp", "reserving"),
         *(("liability_if", "liability_pp", layer) for layer in ("reserving", "BE", "MC")),
     ):
-        lives = aggregate[f"decrements_in_force_end_{layer}"].to_numpy()
-        held = aggregate[f"cashflows_{numerator}_{layer}"].to_numpy()
+        lives = aggregate[f"DECREMENTS_IN_FORCE_END_{layer}".upper()].to_numpy()
+        held = aggregate[f"CASHFLOWS_{numerator}_{layer}".upper()].to_numpy()
         expected = np.divide(held, lives, out=np.full_like(held, np.nan), where=lives > 0)
         np.testing.assert_allclose(
-            aggregate[f"cashflows_{ratio}_{layer}"], expected, rtol=0, atol=1e-5
+            aggregate[f"CASHFLOWS_{ratio}_{layer}".upper()], expected, rtol=0, atol=1e-5
         )

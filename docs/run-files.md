@@ -4,6 +4,7 @@ A run file is the JSON or YAML file you pass to `avk run`, `avk check` and the
 other commands. A file ending in `.json` is read as JSON; any other file is read
 as YAML. This page covers the two run-file versions, how the paths in a run file
 are found, and how to move a run file to version 2 without changing a result.
+See [input diagnostics](diagnostics.md) for validation findings and rule codes.
 
 ## Two versions, one calculation
 
@@ -49,6 +50,60 @@ lists every key with its type and both spellings.
 - `Stream_Parquet_Path` in a version 2 file. A version 1 file that still has it
   runs as before; the key is ignored with a `FutureWarning`, because no run has
   ever read it. Delete it, or let the migration remove it.
+
+## Checking and freezing a run
+
+Both versions accept two optional settings with the same spelling.
+
+- `Currency` takes three upper-case letters, such as `INR`. Use it for products
+  whose policy data has no currency. A policy `Currency` column supplies the
+  product's currency. The run stops if a declaration disagrees with the data.
+  The same rule applies to `Technical_Provisions.Currency`. The whole run has
+  one currency only if every product has the same known currency.
+  AVK converts no amounts. The check therefore stops a run that would add or
+  subtract two known currencies: stress capital over several products, a stress
+  that values policies of its own, an IFRS 17 risk adjustment over several
+  products and an IFRS 17 roll-forward. Products and cases of a valuation stand
+  side by side, so they can differ. Policy contributions of a case, the movement
+  between two runs and an experience study by amount need one currency too.
+- `Scope_Digest` takes the 64 lower-case hexadecimal characters of a checked
+  scope. A run or job checks the inputs again. If the digest differs, it stops
+  before projection. Check the change and approve the new scope before updating
+  the pin.
+
+Use Python to check a run without projecting or writing results.
+
+```python
+from avk import api
+
+scope = api.resolve_scope("BOOK/valuation.json")
+print(scope.digest, scope.summaries, scope.notes)
+print(scope.as_dict())
+```
+
+After review, put the digest in `Scope_Digest` in the run file, or pass it to
+`api.run("BOOK/valuation.json", expected_scope=scope.digest)`. If you supply both,
+they must agree. To inspect a change, resolve the file again even if it still
+has a pin. Use `api.scope_differences(scope.body, current.body)` with the new
+scope as `current`. A saved scope from the [run record](audit-trail.md) works too.
+
+The digest is the SHA-256 of the scope's canonical JSON. It covers the run type,
+ordered products, valuation date, term, currencies, bases, prepared policy counts,
+cases and stresses. Each economic path set has a measure, a count and a digest of
+its IDs and weights. Each base table has a logical name, format, role and content
+digest. Other files read by the check include overrides and correlations.
+The scope includes their digests, the validated settings with defaults, output
+choices and the engine build and source. It includes the module digest of any
+external product factory.
+
+IFRS 17 uses the stress settings and the correlation matrix read by the check that fixes the
+scope digest. A later change to those files does not reach the run.
+
+Changing `Batch_Size` changes the scope even though the results are independent of
+batch size. Moving the book or output folder and migrating the run file preserve
+the digest. The scope omits file locations, connection details, policy identifiers,
+the pin, check messages and Python and library versions. Files the check never
+reads do not contribute.
 
 ## How paths are resolved
 

@@ -64,7 +64,7 @@ Jobs run Valuation, Sensitivities, StressCapital and IFRS17 run files. The run-o
 | Job state | Meaning |
 |---|---|
 | `queued` | submitted; no attempt has started |
-| `running` | the latest attempt's process is alive and its heartbeat is fresh |
+| `running` | the latest attempt holds a local lease or passes the process and heartbeat checks |
 | `interrupted` | the latest attempt's process ended without an outcome; `resume` it |
 | `succeeded` | an attempt published a verified inventory |
 | `failed` | an attempt failed; `error` says why, without paths |
@@ -89,12 +89,12 @@ Store layout:
 ```
 
 1. **Claim.** A worker takes the next attempt number by creating `claim.json` (process ID,
-   host, time, token) exclusively: the file is written in full, then hard-linked into place,
-   which fails if the name exists. Of two workers, one claims and the other reports that the
-   job is running.
-2. **Liveness.** A heartbeat thread touches `heartbeat` every few seconds. An attempt is
-   abandoned when its process on this host has ended, or when its heartbeat is older than
-   `--stale-after` seconds (default 300; covers other hosts and reused process IDs). A
+   host, time, token) exclusively. The worker links the complete record into place, or
+   renames it under a lock where the volume has no hard links. Of two workers, one claims and the other
+   reports that the job is running.
+2. **Liveness.** A local attempt holding its lease stays running even after sleep.
+   Otherwise an attempt is abandoned when its local process ends or its heartbeat is older than
+   `--stale-after` seconds (default 300, covering other hosts and reused process IDs). A
    restarted worker marks it with `abandoned.json` before claiming the next attempt.
 3. **Run.** The run writes into the attempt's `staging` folder. Before every table, after
    every batch and at every run stage, the worker checks for a cancellation request, a
@@ -104,8 +104,9 @@ Store layout:
    written one after another stop before the next one is created. Either way nothing from a
    cancelled attempt is published.
 4. **Verify.** Every result the run reported must exist in staging with its typed copy and
-   row count; any other file (except the run's audit files) fails the attempt. Sizes and
-   SHA-256 digests go into the manifest.
+   row count. Any other file, except the run's audit files, fails the attempt. The job counts
+   bytes and computes SHA-256 while writing the CSV and Parquet. Inventory reuses those
+   digests when the recorded sizes match and reads the file to hash it otherwise.
 5. **Commit.** After a last check for a cancellation request the worker creates
    `outcome.json` exclusively. Whoever creates it first (this worker, another attempt, or a
    canceller that found no live attempt) decides the job; every other party reads and adopts
@@ -117,20 +118,38 @@ Store layout:
 
 ## Typed results
 
-Each CSV result has a Parquet file of the same name, written from the same frames as the
-CSV: floats keep every bit and keep NaN (the CSV writes NaN as an empty field), policy
-identifiers stay text and integer keys stay integers. The Parquet schema metadata key `avk`
-holds a JSON object: `schema_version`, `table`, `run_type`, `product` and `scenario`. It holds
-no job ID, so equal results give byte-equal files. A table written outside the output sink
-(today only `cases_impact.csv` of a Valuation run with cases) is typed from its CSV text and labelled
-`"typed_from": "csv"`.
+Each CSV result has a Parquet file of the same name. In copies written from the run's
+frames, policy identifiers are text (including leading zeros), integer keys are int64, and
+float64 values retain their bits. The CSV writes both NaN (an undefined numeric value) and
+null (an inapplicable or missing value) as blanks. The Parquet copy preserves the
+distinction, and the manifest records the `nans` and `nulls` counts in each column. Treat
+NaN and null as missing to compare the typed copy with a CSV read with blanks as missing
+and identifiers as text. The run fails if a typed copy and its CSV hold different numbers of
+rows.
+
+The Parquet schema metadata key `avk` records `schema_version`, `table`, `run_type`,
+`product` and `scenario`. It holds no job ID, so equal results give byte-equal files. A
+table written outside the sink, such as `cases_impact.csv`, is labelled
+`"typed_from": "csv"`. Two bounded passes over the CSV settle its column types and write
+Parquet row groups. Blank fields read as null because the CSV has already lost the
+distinction between null and NaN.
+
+`JobResult.tables()` returns table descriptors from the manifest. Use
+`verify_table(table)` to check a descriptor against the Parquet's size, SHA-256, row count,
+schema and labels. Then `result.open_table(table.name, columns=[...], batch_rows=65536)`
+streams the requested columns as Polars frames. A catalogue can use
+`copy_table(table, destination)` to create a file with the same Parquet bytes and check the
+SHA-256 in a single copy pass. `result_index(store)` lists the published tables across jobs
+and reports unreadable job records in its `problem` column. The `finished_at` column holds
+ISO 8601 timestamps in UTC.
 
 ## The shareable manifest
 
 `result/manifest.json` (and `avk job manifest`) records the job and attempt IDs, the engine
-and library versions, each product's kernel identity, a run summary (run type, valuation
-date, projection term, products, scenario IDs), each logical input's SHA-256, the result
-files by scenario ID, each result's sizes, digests, rows and column types, and the timings.
+and library versions, a digest of the engine's source, each product's kernel identity, a run
+summary (run type, valuation date, projection term, products, scenario IDs), each logical
+input's SHA-256, the result files by scenario ID, each result's sizes, digests, rows and
+column types, and the timings.
 
 Inputs are named logically: tables by their table name, the table list as `Tables`, the
 scenario index as `Scenarios`, the run file as `run_file`, and other referenced files as
@@ -159,6 +178,9 @@ original) and compares input and result digests with the original manifest. Resu
 on another platform can differ in the last bit; compare those tables with the parity
 tolerances in `avk.testing.parity` rather than by digest.
 
+If a job stops after publishing its snapshot, the retry can reuse it after validating
+the copied inputs and portable run file against the retry's inputs.
+
 ## Governed and research jobs
 
 `avk job submit run.json --governed --basis be --register approvals` checks the run file's
@@ -174,3 +196,7 @@ the original decision beside the set's approval now. See the
 Nothing is deleted automatically: abandoned, superseded and failed attempts keep their
 staging folders for diagnosis, and snapshots stay with their custodian. Remove a job by
 deleting `jobs/<job_id>` once no worker runs it. The retention policy is not yet decided.
+
+For monthly deliveries and restatements, see [scheduled runs](scheduled-runs.md).
+
+For admission and local workers, see the [job queue](job-queue.md).

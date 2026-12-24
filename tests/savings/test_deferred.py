@@ -181,39 +181,42 @@ def test_ledger_opening_1000_plus_deposit_100_closes_at_1100(folder):
     path = book_run(folder, [row])
     run(path)
     frame = output(path)
-    assert at(frame, "LEDGER", 0)["ledger_account_end_pp"] == 1000.0
+    assert at(frame, "LEDGER", 0)["LEDGER_ACCOUNT_END_PP"] == 1000.0
     first = at(frame, "LEDGER", 1)
-    assert first["ledger_account_begin_pp"] == 1000.0
-    assert first["ledger_account_deposit_pp"] == 100.0
-    assert first["ledger_account_credit_pp"] == 0.0
-    assert first["ledger_account_charge_pp"] == 0.0
-    assert first["ledger_account_withdrawal_pp"] == 0.0
-    assert first["ledger_account_end_pp"] == 1100.0
+    assert first["LEDGER_ACCOUNT_BEGIN_PP"] == 1000.0
+    assert first["LEDGER_ACCOUNT_DEPOSIT_PP"] == 100.0
+    assert first["LEDGER_ACCOUNT_CREDIT_PP"] == 0.0
+    assert first["LEDGER_ACCOUNT_CHARGE_PP"] == 0.0
+    assert first["LEDGER_ACCOUNT_WITHDRAWAL_PP"] == 0.0
+    assert first["LEDGER_ACCOUNT_END_PP"] == 1100.0
     for suffix, _ in SUFFIXES:
-        assert first[f"ledger_account_exits_in_force_{suffix}"] == 0.0
-        assert first[f"ledger_account_end_in_force_{suffix}"] == 1100.0
-        assert first[f"cashflows_premiums_{suffix}"] == 100.0
-    assert output(path, "seriatim_output")["ledger_opening_account"].to_list() == [1000.0]
+        assert first[f"LEDGER_ACCOUNT_EXITS_IN_FORCE_{suffix}".upper()] == 0.0
+        assert first[f"LEDGER_ACCOUNT_END_IN_FORCE_{suffix}".upper()] == 1100.0
+        assert first[f"CASHFLOWS_PREMIUMS_{suffix}".upper()] == 100.0
+    assert output(path, "seriatim_output")["LEDGER_OPENING_ACCOUNT"].to_list() == [1000.0]
 
 
 def assert_ledger_identity(frame: pl.DataFrame) -> None:
     """Opening + deposits + crediting - charges - withdrawals = closing, every month and
     policy; the next month opens at the closing account; the in-force ledger also closes."""
-    pp = {n: frame[f"ledger_account_{n}_pp"].to_numpy() for n in LEDGER_PP}
+    pp = {n: frame[f"LEDGER_ACCOUNT_{n}_PP".upper()].to_numpy() for n in LEDGER_PP}
     closing = pp["begin"] + pp["deposit"] + pp["credit"] - pp["charge"] - pp["withdrawal"]
     np.testing.assert_allclose(pp["end"], closing, rtol=1e-12, atol=1e-8)
     following = (
         frame.sort("Policy_Number", "Projection_Step")
         .with_columns(
-            pl.col("ledger_account_end_pp").shift(1).over("Policy_Number").alias("previous")
+            pl.col("LEDGER_ACCOUNT_END_PP").shift(1).over("Policy_Number").alias("previous")
         )
         .filter(pl.col("Projection_Step") > 0)
     )
     np.testing.assert_array_equal(
-        following["ledger_account_begin_pp"].to_numpy(), following["previous"].to_numpy()
+        following["LEDGER_ACCOUNT_BEGIN_PP"].to_numpy(), following["previous"].to_numpy()
     )
     for suffix, _ in SUFFIXES:
-        f = {n: frame[f"ledger_account_{n}_in_force_{suffix}"].to_numpy() for n in LEDGER_IN_FORCE}
+        f = {
+            n: frame[f"LEDGER_ACCOUNT_{n}_IN_FORCE_{suffix}".upper()].to_numpy()
+            for n in LEDGER_IN_FORCE
+        }
         closing = f["begin"] + f["deposit"] + f["credit"] - f["charge"] - f["withdrawal"]
         np.testing.assert_allclose(f["end"], closing - f["exits"], rtol=1e-9, atol=1e-6)
 
@@ -234,47 +237,49 @@ def test_surrender_before_vesting_and_death_in_the_vesting_month(folder):
     path = book_run(folder, [row])
     run(path)
     frame = output(path)
-    factor = output(path, "seriatim_output")["Annuity_Factor"].to_list()[0]
+    factor = output(path, "seriatim_output")["ANNUITY_FACTOR"].to_list()[0]
     before, vesting, first = (at(frame, "EDGE", step) for step in (1, 2, 3))
     assert (before["Policy_Month"], vesting["Policy_Month"]) == (59, 60)
     for suffix, _ in SUFFIXES:
         # Surrenders in policy year 5 are paid the account less the 1% surrender charge;
         # nobody vests yet.
-        surrenders = before[f"decrements_surrenders_{suffix}"]
-        assert surrenders > 0 and before[f"decrements_vestings_{suffix}"] == 0.0
-        assert before[f"cashflows_surrender_benefits_{suffix}"] == pytest.approx(
-            0.99 * before["ledger_account_end_pp"] * surrenders, rel=1e-12
+        surrenders = before[f"DECREMENTS_SURRENDERS_{suffix}".upper()]
+        assert surrenders > 0 and before[f"DECREMENTS_VESTINGS_{suffix}".upper()] == 0.0
+        assert before[f"CASHFLOWS_SURRENDER_BENEFITS_{suffix}".upper()] == pytest.approx(
+            0.99 * before["LEDGER_ACCOUNT_END_PP"] * surrenders, rel=1e-12
         )
         # In the vesting month nobody surrenders; deaths are paid the premiums paid and every
         # other life vests: the account converts and nothing is paid in cash.
-        lives = vesting[f"decrements_lives_so_begin_{suffix}"]
-        deaths = vesting[f"decrements_deferral_deaths_{suffix}"]
-        assert deaths > 0 and vesting[f"decrements_surrenders_{suffix}"] == 0.0
-        assert vesting["ledger_account_end_pp"] < 6000.0
-        assert vesting[f"cashflows_death_benefits_{suffix}"] == pytest.approx(
+        lives = vesting[f"DECREMENTS_LIVES_SO_BEGIN_{suffix}".upper()]
+        deaths = vesting[f"DECREMENTS_DEFERRAL_DEATHS_{suffix}".upper()]
+        assert deaths > 0 and vesting[f"DECREMENTS_SURRENDERS_{suffix}".upper()] == 0.0
+        assert vesting["LEDGER_ACCOUNT_END_PP"] < 6000.0
+        assert vesting[f"CASHFLOWS_DEATH_BENEFITS_{suffix}".upper()] == pytest.approx(
             6000.0 * deaths, rel=1e-12
         )
-        vested = vesting[f"decrements_vestings_{suffix}"]
+        vested = vesting[f"DECREMENTS_VESTINGS_{suffix}".upper()]
         assert vested == pytest.approx(lives - deaths, rel=1e-12)
-        assert vesting[f"decrements_lives_so_end_{suffix}"] == 0.0
-        assert vesting[f"decrements_annuitants_end_{suffix}"] == pytest.approx(vested, rel=1e-12)
-        assert vesting[f"cashflows_vesting_proceeds_{suffix}"] == pytest.approx(
-            vesting["ledger_account_end_pp"] * vested, rel=1e-12
+        assert vesting[f"DECREMENTS_LIVES_SO_END_{suffix}".upper()] == 0.0
+        assert vesting[f"DECREMENTS_ANNUITANTS_END_{suffix}".upper()] == pytest.approx(
+            vested, rel=1e-12
         )
-        assert vesting[f"cashflows_payments_{suffix}"] == 0.0
+        assert vesting[f"CASHFLOWS_VESTING_PROCEEDS_{suffix}".upper()] == pytest.approx(
+            vesting["LEDGER_ACCOUNT_END_PP"] * vested, rel=1e-12
+        )
+        assert vesting[f"CASHFLOWS_PAYMENTS_{suffix}".upper()] == 0.0
         # The proceeds per vested life buy the first income through the annuity factor: the
         # income paid in the next month times the factor is the account at vesting.
-        paid = first[f"decrements_paid_lives_{suffix}"]
-        income = first[f"cashflows_payments_{suffix}"] / paid
-        proceeds = vesting[f"cashflows_vesting_proceeds_{suffix}"] / vested
+        paid = first[f"DECREMENTS_PAID_LIVES_{suffix}".upper()]
+        income = first[f"CASHFLOWS_PAYMENTS_{suffix}".upper()] / paid
+        proceeds = vesting[f"CASHFLOWS_VESTING_PROCEEDS_{suffix}".upper()] / vested
         assert income * factor == pytest.approx(proceeds, rel=1e-12)
         # Arrears: the annuitants surviving the first payment month are paid.
         assert paid == pytest.approx(
-            first[f"decrements_annuitants_begin_{suffix}"]
-            - first[f"decrements_annuitant_deaths_{suffix}"],
+            first[f"DECREMENTS_ANNUITANTS_BEGIN_{suffix}".upper()]
+            - first[f"DECREMENTS_ANNUITANT_DEATHS_{suffix}".upper()],
             rel=1e-12,
         )
-        assert first[f"cashflows_premiums_{suffix}"] == 0.0
+        assert first[f"CASHFLOWS_PREMIUMS_{suffix}".upper()] == 0.0
 
 
 def test_vesting_in_the_valuation_month_pays_from_the_next(folder):
@@ -282,19 +287,19 @@ def test_vesting_in_the_valuation_month_pays_from_the_next(folder):
     path = book_run(folder, [row])
     run(path)
     frame = output(path)
-    factor = output(path, "seriatim_output")["Annuity_Factor"].to_list()[0]
+    factor = output(path, "seriatim_output")["ANNUITY_FACTOR"].to_list()[0]
     opening, first = at(frame, "VEST", 0), at(frame, "VEST", 1)
     for suffix, _ in SUFFIXES:
-        assert opening[f"decrements_vestings_{suffix}"] == 1.0
-        assert opening[f"decrements_annuitants_end_{suffix}"] == 1.0
-        assert opening[f"cashflows_vesting_proceeds_{suffix}"] == 7000.0
-        assert opening[f"cashflows_deferral_reserve_{suffix}"] == 0.0
-        assert first[f"cashflows_payments_{suffix}"] == pytest.approx(
-            7000.0 / factor * first[f"decrements_paid_lives_{suffix}"], rel=1e-12
+        assert opening[f"DECREMENTS_VESTINGS_{suffix}".upper()] == 1.0
+        assert opening[f"DECREMENTS_ANNUITANTS_END_{suffix}".upper()] == 1.0
+        assert opening[f"CASHFLOWS_VESTING_PROCEEDS_{suffix}".upper()] == 7000.0
+        assert opening[f"CASHFLOWS_DEFERRAL_RESERVE_{suffix}".upper()] == 0.0
+        assert first[f"CASHFLOWS_PAYMENTS_{suffix}".upper()] == pytest.approx(
+            7000.0 / factor * first[f"DECREMENTS_PAID_LIVES_{suffix}".upper()], rel=1e-12
         )
         later = frame.filter(pl.col("Projection_Step") > 0)
-        assert (later[f"decrements_lives_so_begin_{suffix}"] == 0).all()
-        assert (later[f"cashflows_premiums_{suffix}"] == 0).all()
+        assert (later[f"DECREMENTS_LIVES_SO_BEGIN_{suffix}".upper()] == 0).all()
+        assert (later[f"CASHFLOWS_PREMIUMS_{suffix}".upper()] == 0).all()
 
 
 def test_already_vested_life_is_paid_its_income(folder):
@@ -315,16 +320,18 @@ def test_already_vested_life_is_paid_its_income(folder):
     frame = output(path)
     first = at(frame, "PAYING", 1)
     for suffix, _ in SUFFIXES:
-        assert first[f"decrements_annuitants_begin_{suffix}"] == 1.0
-        assert first[f"decrements_paid_lives_{suffix}"] == 1.0
-        assert first[f"cashflows_payments_{suffix}"] == 500.0
+        assert first[f"DECREMENTS_ANNUITANTS_BEGIN_{suffix}".upper()] == 1.0
+        assert first[f"DECREMENTS_PAID_LIVES_{suffix}".upper()] == 1.0
+        assert first[f"CASHFLOWS_PAYMENTS_{suffix}".upper()] == 500.0
         # A death inside the guarantee keeps the contract paying.
-        deaths = first[f"decrements_annuitant_deaths_{suffix}"]
+        deaths = first[f"DECREMENTS_ANNUITANT_DEATHS_{suffix}".upper()]
         assert deaths > 0
-        assert first[f"decrements_guarantee_end_{suffix}"] == pytest.approx(deaths, rel=1e-12)
-        assert (frame[f"decrements_lives_so_begin_{suffix}"] == 0).all()
-        assert (frame[f"cashflows_premiums_{suffix}"] == 0).all()
-    assert (frame["ledger_account_end_pp"] == 0).all()
+        assert first[f"DECREMENTS_GUARANTEE_END_{suffix}".upper()] == pytest.approx(
+            deaths, rel=1e-12
+        )
+        assert (frame[f"DECREMENTS_LIVES_SO_BEGIN_{suffix}".upper()] == 0).all()
+        assert (frame[f"CASHFLOWS_PREMIUMS_{suffix}".upper()] == 0).all()
+    assert (frame["LEDGER_ACCOUNT_END_PP"] == 0).all()
 
 
 def test_guarantee_only_contract_is_a_certain_annuity(folder):
@@ -353,10 +360,10 @@ def test_guarantee_only_contract_is_a_certain_annuity(folder):
         ("reserving", "vroi", p["prudent_margin_expense"]),
         ("BE", "reference_forward_rates", 0.0),
     ):
-        payments = frame[f"cashflows_payments_{suffix}"].to_numpy()
+        payments = frame[f"CASHFLOWS_PAYMENTS_{suffix}".upper()].to_numpy()
         assert np.count_nonzero(payments) == 20 and set(payments[1:21]) == {300.0}
-        assert at(frame, "CERTAIN", 20)[f"decrements_guarantee_end_{suffix}"] == 0.0
-        assert (frame[f"decrements_annuitants_begin_{suffix}"] == 0).all()
+        assert at(frame, "CERTAIN", 20)[f"DECREMENTS_GUARANTEE_END_{suffix}".upper()] == 0.0
+        assert (frame[f"DECREMENTS_ANNUITANTS_BEGIN_{suffix}".upper()] == 0).all()
         v = (1 + rates[field]) ** (-1 / 12)
         expected = sum(
             (
@@ -366,7 +373,7 @@ def test_guarantee_only_contract_is_a_certain_annuity(folder):
             * v**k
             for k in range(1, 21)
         )
-        assert seriatim[f"cashflows_reserve_{suffix}"].to_list()[0] == pytest.approx(
+        assert seriatim[f"CASHFLOWS_RESERVE_{suffix}".upper()].to_list()[0] == pytest.approx(
             expected, rel=1e-12
         )
 
@@ -392,6 +399,7 @@ def test_guarantee_only_contract_is_a_certain_annuity(folder):
             "have reached the terminal age",
         ),
         (13, {"Premiums Paid to Date": 2400.01}, "exceeds the instalments scheduled"),
+        (0, {"Account Value": 0.01}, "starts after the valuation date has no account"),
     ],
 )
 def test_invalid_states_are_rejected(folder, duration, values, message):
@@ -435,15 +443,15 @@ def oracle_frame(path: Path) -> pl.DataFrame:
         for suffix, name in SUFFIXES:
             values = project(policy, basis, MONTHS, name)
             for label in STATES:
-                data[f"decrements_{label}_{suffix}"] = values[label]
+                data[f"DECREMENTS_{label}_{suffix}".upper()] = values[label]
             for label in CASHFLOWS:
-                data[f"cashflows_{label}_{suffix}"] = values[label]
+                data[f"CASHFLOWS_{label}_{suffix}".upper()] = values[label]
             for label in LEDGER_IN_FORCE:
-                data[f"ledger_account_{label}_in_force_{suffix}"] = values[
+                data[f"LEDGER_ACCOUNT_{label}_IN_FORCE_{suffix}".upper()] = values[
                     f"account_{label}_in_force"
                 ]
             for label in ("begin", "deposit", "credit", "charge", "end"):
-                data[f"ledger_account_{label}_pp"] = values[f"account_{label}"]
+                data[f"LEDGER_ACCOUNT_{label}_PP".upper()] = values[f"account_{label}"]
         frames.append(pl.DataFrame(data))
     return pl.concat(frames)
 
@@ -535,7 +543,7 @@ def test_independent_calculator_agrees_on_each_policy_on_both_bases(calculator_r
     ).assert_ok()
     # The reserves at the valuation date and the conversion terms (the seriatim file).
     opening = expected.filter(pl.col("Projection_Step") == 0).select(
-        "Policy_Number", *(f"cashflows_reserve_{s}" for s, _ in SUFFIXES)
+        "Policy_Number", *(f"CASHFLOWS_RESERVE_{s}".upper() for s, _ in SUFFIXES)
     )
     seriatim = output(path, "seriatim_output")
     write_pair(
@@ -550,7 +558,7 @@ def test_independent_calculator_agrees_on_each_policy_on_both_bases(calculator_r
         for p in policies
     }
     for row in seriatim.iter_rows(named=True):
-        assert (row["Vesting_Month"], row["Annuity_Factor"]) == terms[row["Policy_Number"]]
+        assert (row["VESTING_MONTH"], row["ANNUITY_FACTOR"]) == terms[row["Policy_Number"]]
 
 
 def test_independent_calculator_agrees_on_the_book(calculator_run):
@@ -559,8 +567,8 @@ def test_independent_calculator_agrees_on_the_book(calculator_run):
         c
         for c in expected.columns
         if c not in ("Policy_Number", "Projection_Step")
-        and not c.endswith("_pp")
-        and "_pp_" not in c
+        and not c.endswith("_PP")
+        and "_PP_" not in c
     ]
     book = expected.group_by("Projection_Step").agg(pl.col(c).sum() for c in summed)
     aggregate = output(path, "aggregate_output")
@@ -575,18 +583,19 @@ def test_independent_calculator_agrees_on_the_book(calculator_run):
     ratios = book.select(
         "Projection_Step",
         *(
-            (pl.col(f"cashflows_reserve_{s}") / pl.col(f"decrements_in_force_end_{s}")).alias(
-                f"cashflows_reserve_pp_{s}"
-            )
+            (
+                pl.col(f"CASHFLOWS_RESERVE_{s}".upper())
+                / pl.col(f"DECREMENTS_IN_FORCE_END_{s}".upper())
+            ).alias(f"CASHFLOWS_RESERVE_PP_{s}".upper())
             for s, _ in SUFFIXES
         ),
-        (pl.col("ledger_account_end_in_force_BE") / pl.col("decrements_lives_so_end_BE")).alias(
-            "ledger_account_end_pp"
+        (pl.col("LEDGER_ACCOUNT_END_IN_FORCE_BE") / pl.col("DECREMENTS_LIVES_SO_END_BE")).alias(
+            "LEDGER_ACCOUNT_END_PP"
         ),
-        (pl.col("ledger_account_begin_in_force_BE") / pl.col("decrements_lives_so_begin_BE")).alias(
-            "ledger_account_begin_pp"
+        (pl.col("LEDGER_ACCOUNT_BEGIN_IN_FORCE_BE") / pl.col("DECREMENTS_LIVES_SO_BEGIN_BE")).alias(
+            "LEDGER_ACCOUNT_BEGIN_PP"
         ),
-    ).filter(pl.col("ledger_account_end_pp").is_finite())
+    ).filter(pl.col("LEDGER_ACCOUNT_END_PP").is_finite())
     write_pair(
         folder,
         aggregate.select(ratios.columns)

@@ -4,21 +4,23 @@ from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from datetime import date
 from importlib.metadata import entry_points
+from types import MappingProxyType
 from typing import Any
 
 import numpy as np
 import numpy.typing as npt
 import polars as pl
 
-from avk.assumptions.context import AssumptionSpec
+from avk.assumptions.context import AssumptionContext, AssumptionSpec
 from avk.inputs.policies import ModelPointAdapter
-from avk.inputs.validation import PolicyValidator
+from avk.inputs.validation import Issue, PolicyValidator
 from avk.model.data import ScenarioSet, Table
 from avk.model.lang import Product
 from avk.outputs.grid_report import GridReport
 from avk.outputs.schema import OutputSchema
 from avk.products.capabilities import Capabilities, matrix_rows
 from avk.products.diagnostics import ProductDiagnostics
+from avk.products.shock_scope import ShockChannel
 from avk.runtime.errors import ConfigError
 
 STANDARD_SHOCKS = frozenset({"mortality", "morbidity", "lapse", "expense", "inflation", "interest"})
@@ -37,25 +39,33 @@ class ProductFactory(ABC):
     optional_companion_tables: tuple[str, ...] = ()
     case_impact_step = 1
     case_impact_metrics: tuple[str, ...] = (
-        "cashflows_gross_reserve_pp_reserving",
-        "cashflows_net_reserve_pp_reserving",
-        "cashflows_be_reserves_BE",
-        "MCEV_bel_BE",
-        "MCEV_pvfp_BE",
-        "MCEV_pv_premium_BE",
-        "MCEV_fcc_BE",
-        "MCEV_ifrs_bel_BE",
-        "cashflows_required_solvency_capital_BE",
+        "CASHFLOWS_GROSS_RESERVE_PP_RESERVING",
+        "CASHFLOWS_NET_RESERVE_PP_RESERVING",
+        "CASHFLOWS_BE_RESERVES_BE",
+        "MCEV_BEL_BE",
+        "MCEV_PVFP_BE",
+        "MCEV_PV_PREMIUM_BE",
+        "MCEV_FCC_BE",
+        "MCEV_IFRS_BEL_BE",
+        "CASHFLOWS_REQUIRED_SOLVENCY_CAPITAL_BE",
     )
     measurement_model = "GMM"
     recognition_issue_month_only = False
     supported_shocks = STANDARD_SHOCKS
+    shock_channels: Mapping[str, tuple[ShockChannel, ...]] = MappingProxyType({})
     capital_step = 1
     capital_bel_sign = 1.0
     policy_capital_output: str | None = None
     # Supported run modes and bases (`products/capabilities.py`); None keeps the product's
     # own run-type checks.
     capabilities: Capabilities | None = None
+
+    @property
+    def usable_shocks(self) -> frozenset[str]:
+        """The shocks a run of this product alone accepts. Only riders use morbidity rates, so
+        a case with a morbidity shock needs a rider in the run."""
+        rider = self.code.endswith("_RIDER")
+        return self.supported_shocks if rider else self.supported_shocks - {"morbidity"}
 
     def required_companions(self, tables: Mapping[str, Table]) -> tuple[str, ...]:
         """Companion input names after the run's assumptions have been loaded."""
@@ -168,6 +178,23 @@ class ProductFactory(ABC):
             for output, column, basis in schema.entries
             if column in sources
         }
+
+    def decrement_issues(
+        self,
+        contexts: Mapping[str, AssumptionContext],
+        points: pl.DataFrame,
+        parameters: Mapping[str, float | npt.NDArray[np.float64]],
+        months: int,
+    ) -> list[Issue]:
+        """Final decrement probabilities outside [0, 1] on any basis, after the basis margins
+        and the run parameters of one projection (a case's or a stress's shocks), checked
+        before that projection. The default declares no rule."""
+        return []
+
+    def runoff_issues(self, points: pl.DataFrame, months: int) -> list[Issue]:
+        """Policies whose required runoff (maturity and any settlement tail) extends past the
+        projection, as warnings for a research projection. The default declares no rule."""
+        return []
 
     def table_rules(self) -> Mapping[str, tuple[Any, ...]]:
         """Field rules (kind, allowed values, bounds, meaning) of keyed product tables, by

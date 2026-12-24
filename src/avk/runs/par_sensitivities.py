@@ -8,6 +8,7 @@ from typing import Any
 import polars as pl
 
 from avk.inputs.registry import Location
+from avk.outputs.names import output_name
 from avk.products.participating.bindings import (
     BONUS_RATES_TABLE,
     BONUS_SCALES_TABLE,
@@ -219,19 +220,20 @@ def par_sensitivities(
                 "run_type": "Sensitivities",
                 "cases": cases,
                 "output_seriatim_cf_flag": 0,
+                "scope_digest": None,  # the pin covers the run file, not cases derived from it
             }
         )
         result = run(case_run, output=scratch / "results")
+        amounts = dict.fromkeys(("reserve", "bel", "payout_ratio"))
         values = {
             path.name.removeprefix(f"{CODE}_").removesuffix("_seriatim_output.csv"): pl.read_csv(
                 path
             )
-            .select("reserve", "bel", "payout_ratio")
+            .select(pl.col(output_name(name)).alias(name) for name in amounts)
             .row(0, named=True)
             for path in result.files
             if path.name.endswith("_seriatim_output.csv")
         }
-    amounts = dict.fromkeys(("reserve", "bel", "payout_ratio"))
     table = pl.DataFrame(
         [
             {

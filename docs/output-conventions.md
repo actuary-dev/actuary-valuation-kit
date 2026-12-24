@@ -12,13 +12,21 @@ Participating opening seriatim values and case impact rows use step 0.
 Valuation and stress-capital runs retain the net reserve at the internal instant;
 IFRS 17 masks that opening reserve. Product-specific reserve floors still apply.
 
-The held reserve is **cashflows_be_reserves_BE**, a book amount net of reinsurance,
+The held reserve is **CASHFLOWS_BE_RESERVES_BE**, a book amount net of reinsurance,
 on best-estimate eligible lives. Do not substitute a gross reserve, a per-survivor
 ratio or the similarly named MCEV BEL. MCEV BEL is a present-value cashflow measure;
-its sign need not match a positive liability balance. IFRS17_bel_current uses the
+its sign need not match a positive liability balance. IFRS17_BEL_CURRENT uses the
 IFRS measurement convention: claims and expenses less premiums. Held-reinsurance
 BEL uses premiums paid less recoveries received. Keep these sign conventions
 when interpreting impacts and adding held reinsurance.
+
+The `*_change_pct` columns of `cases_impact.csv` divide by the base with its sign
+(`change_over_signed_base`). `avk compare` divides by the size of the base unless told
+otherwise. For a negative base the two have opposite signs; see
+[the two conventions](operator.md#comparing-a-base-with-a-shock).
+
+A case can value a book of its own. When that book is in another currency than the base run, its row
+in `cases_impact.csv` shows the amounts and leaves every change blank, and a note of the run says so.
 
 ## Book ratios and missing values
 The aggregate reserve/BEL columns ending in *_pp* are **book ratios**: the sum
@@ -118,7 +126,10 @@ a zero reserve in the cession calculation.
 Reducing credit-life cover starts from outstanding principal. Where interest
 applies, it starts at loan inception. Payments resume after the remaining holiday. Initial
 expense rates are selected using the month-one sum assured after the timing shift.
-The unearned premium reserve floor uses first-projection-month commission before
+For critical illness and disability, the reserve per life is an average over active lives and
+claimants on the reserving basis; only active lives bring an unearned premium. The best-estimate
+reserve applies that average to the best-estimate lives, whose share of claimants can differ.
+The credit life unearned premium reserve floor uses first-projection-month commission before
 decrement weighting. The reported credit-life IFRS BEL is shifted to the same
 reporting time as the Term and rider values.
 
@@ -131,15 +142,22 @@ This is a distinct credit-life convention, not the shared anniversary rule.
 
 ## Capital and IFRS group tables
 Stress-capital output combines labelled stresses under the run's chosen method,
-correlation, floor, operational risk and cost loading. The pv_cost_of_capital
+correlation, floor, operational risk and cost loading. The `PV_COST_OF_CAPITAL`
 column is a present value of future holding costs. Factor-based solvency-capital
 columns in valuation are a different measure.
 
-IFRS groups separate portfolio, cohort and profitability. Direct CSM, direct
-loss component, held CSM and loss recovery have distinct meanings; preserve
-them separately. In the roll-forward, positive release amounts are subtracted
-from the corresponding balance. Held CSM includes loss recovery, so its
-future-service movement includes the change in loss recovery along with the change
+IFRS groups separate portfolio, cohort and profitability. Reconcile direct CSM,
+direct loss component, held CSM and loss recovery separately. In the
+`IFRS17_rollforward` table, **add every movement with its exported sign**.
+Opening + new business + interest + experience + assumptions + release equals
+closing for each balance. A direct CSM of 100 before release and a
+`CSM_RELEASE` of −10 give 90 at closing. A held CSM of −100 and a
+`RI_CSM_RELEASE` of +10 give −90. The participating product's monthly
+`IFRS17_CSM_RELEASE` uses a separate convention. That product subtracts the
+service amount from CSM before release to calculate closing CSM.
+
+Held CSM includes loss recovery, so its future-service movement includes the
+change in loss recovery along with the change
 in held fulfilment cash flows. CSM releases follow coverage units. The loss and
 loss-recovery releases follow expected outflows and released risk adjustment.
 The six-month demo uses explicit opening

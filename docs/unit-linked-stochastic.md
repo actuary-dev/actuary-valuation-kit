@@ -120,7 +120,7 @@ summary_file = folder / "stochastic/UNIT_LINKED_Base_scenario_summary.csv"
 summary = pl.read_csv(summary_file)
 print(
     summary.filter(
-        (pl.col("Output_Column") == "MCEV_bel_MC") & (pl.col("Projection_Step") == 12)
+        (pl.col("Output_Column") == "MCEV_BEL_MC") & (pl.col("Projection_Step") == 12)
     ).write_csv()
 )
 ```
@@ -139,7 +139,7 @@ positive-weight path result leaves the statistics blank for that column and step
 
 Run the same book on the deterministic reference-forward path. The valuation
 has already discounted future cashflows within each path. `ul_tvog` reads
-`MCEV_pvfp_MC`, `MCEV_bel_MC` and `MCEV_vif_MC` at step 0 and subtracts each
+`MCEV_PVFP_MC`, `MCEV_BEL_MC` and `MCEV_VIF_MC` at step 0 and subtracts each
 certainty-equivalent value from its risk-neutral weighted mean.
 
 ```python
@@ -172,7 +172,7 @@ config["Dynamic_Lapse"] = {"reserving": off, "be": off, "mc": {**off, "Enabled":
 run(write_config("dynamic.json"), output=folder / "dynamic")
 
 dynamic = pl.read_csv(folder / "dynamic" / aggregate_name, schema_overrides={"Scenario": pl.String})
-column = "decrements_surrenders_active_MC"
+column = "DECREMENTS_SURRENDERS_ACTIVE_MC"
 print(
     risk_neutral.select("Scenario", "Projection_Step", pl.col(column).alias("Off"))
     .join(

@@ -62,7 +62,7 @@ def test_generated_actions_report(tmp_path, par_kernel):
     scenario_ids = [str(i) for i in range(1, 9)]
     years = list(range(1, report.config.projection_term + 1))
     assert frame.select("Scenario", "Projection_Year").rows() == list(product(scenario_ids, years))
-    assert frame.filter(pl.col("Projection_Year") == years[-1])["base_bonus_rate"].null_count() == 8
+    assert frame.filter(pl.col("Projection_Year") == years[-1])["BASE_BONUS_RATE"].null_count() == 8
     row = frame.filter((pl.col("Scenario") == "4") & (pl.col("Projection_Year") == 1))
 
     assert report.scenarios is not None and report.points is not None
@@ -115,24 +115,24 @@ def test_generated_actions_report(tmp_path, par_kernel):
     assert (held[eligible, -1] < base[eligible, -1]).any()
     assert np.any(lapse > 1)
     expected = {
-        "be_lives_in_force": eop[:, -1].sum(),
-        "base_bonus_rate": np.average(base[eligible, -1], weights=exposure),
-        "held_bonus_rate": np.average(held[eligible, -1], weights=exposure),
-        "contracts_below_base": (held[eligible, -1] < base[eligible, -1]).sum(),
-        "contracts_above_base": (held[eligible, -1] > base[eligible, -1]).sum(),
-        "investment_experience": np.average(experience[declarations], weights=guarantees),
-        "lapse_multiplier": np.average(lapse, weights=bop),
-        "be_vested_bonus": np.dot(close_bonus[:, -1], active_eop[:, -1]) + pu_stock[:, -1].sum(),
+        "BE_LIVES_IN_FORCE": eop[:, -1].sum(),
+        "BASE_BONUS_RATE": np.average(base[eligible, -1], weights=exposure),
+        "HELD_BONUS_RATE": np.average(held[eligible, -1], weights=exposure),
+        "CONTRACTS_BELOW_BASE": (held[eligible, -1] < base[eligible, -1]).sum(),
+        "CONTRACTS_ABOVE_BASE": (held[eligible, -1] > base[eligible, -1]).sum(),
+        "INVESTMENT_EXPERIENCE": np.average(experience[declarations], weights=guarantees),
+        "LAPSE_MULTIPLIER": np.average(lapse, weights=bop),
+        "BE_VESTED_BONUS": np.dot(close_bonus[:, -1], active_eop[:, -1]) + pu_stock[:, -1].sum(),
     }
     classes = {
-        "be_lives_in_force": "decrement",
-        "base_bonus_rate": "rate",
-        "held_bonus_rate": "rate",
-        "contracts_below_base": "identifier",
-        "contracts_above_base": "identifier",
-        "investment_experience": "rate",
-        "lapse_multiplier": "rate",
-        "be_vested_bonus": "value",
+        "BE_LIVES_IN_FORCE": "decrement",
+        "BASE_BONUS_RATE": "rate",
+        "HELD_BONUS_RATE": "rate",
+        "CONTRACTS_BELOW_BASE": "identifier",
+        "CONTRACTS_ABOVE_BASE": "identifier",
+        "INVESTMENT_EXPERIENCE": "rate",
+        "LAPSE_MULTIPLIER": "rate",
+        "BE_VESTED_BONUS": "value",
     }
     parity_check(
         tmp_path,

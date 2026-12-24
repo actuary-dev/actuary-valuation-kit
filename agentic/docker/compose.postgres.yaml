@@ -1,0 +1,57 @@
+# Plan section 12, production column (WP18): Postgres for the checkpoints, the evidence ledger
+# and the job queue. An override of compose.yaml; from the repository root:
+#
+#   export AVK_POSTGRES_PASSWORD=<a generated secret>
+#   export AVK_AGENTS_SIGNING_KEY_FILE=/absolute/path/to/approval-signing.key
+#   docker compose -f agentic/docker/compose.yaml -f agentic/docker/compose.postgres.yaml up -d worker
+#
+# The worker image gains the `postgres` extra, runs `avk-agents db init` (idempotent) and then
+# serves. The database is reachable only on the Compose network. The password comes from the
+# environment and is never written here; Compose refuses to start without it.
+x-postgres-url: &postgres-url
+  AVK_AGENTS_DATABASE_URL: postgresql://avk:${AVK_POSTGRES_PASSWORD:?set AVK_POSTGRES_PASSWORD}@postgres:5432/avk
+
+services:
+  postgres:
+    image: postgres:17.12@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+    environment:
+      POSTGRES_USER: avk
+      POSTGRES_DB: avk
+      POSTGRES_PASSWORD: ${AVK_POSTGRES_PASSWORD:?set AVK_POSTGRES_PASSWORD}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U avk -d avk"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  worker:
+    build:
+      args:
+        AVK_EXTRAS: postgres
+    environment:
+      <<: *postgres-url
+      AVK_AGENTS_SIGNING_KEY_FILE: /run/secrets/avk_approval_signing_key
+    secrets: [avk_approval_signing_key]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["sh", "-c", "avk-agents db init && exec avk-agents serve --host 0.0.0.0 --port 8770"]
+
+  mcp:
+    environment:
+      <<: *postgres-url
+      AVK_AGENTS_SIGNING_KEY_FILE: /run/secrets/avk_approval_signing_key
+    secrets: [avk_approval_signing_key]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres:
+
+secrets:
+  avk_approval_signing_key:
+    file: ${AVK_AGENTS_SIGNING_KEY_FILE:?set AVK_AGENTS_SIGNING_KEY_FILE to a host key file}

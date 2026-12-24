@@ -10,45 +10,44 @@ so an inferred row can be checked against the formula.
 """
 
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Container, Iterable, Mapping
 from dataclasses import asdict, dataclass
 
 import polars as pl
 
 from avk.model.compiler.explain import render
-from avk.model.ir import BinOp, BoolOp, Call, Col, Compare, Const, Node, Quantity, RunParam, UnaryOp
+from avk.model.ir import (
+    BinOp,
+    BoolOp,
+    Call,
+    Col,
+    Compare,
+    Const,
+    Field,
+    Node,
+    Quantity,
+    RunParam,
+    UnaryOp,
+)
 from avk.model.ir import walk as walk_nodes
+from avk.outputs.labels import MONEY, column_label, inside, readable
 from avk.outputs.schema import CALENDAR, POLICY, STEP, OutputSchema
 from avk.products.registry import ProductFactory, ProductRegistry
 from avk.runs.compile import product_ir
-
-KEY = "key"
-FLOW = "flow"
-OPENING = "opening stock"
-CLOSING = "closing stock"
-PRESENT_VALUE = "present value"
-BOOK_RATIO = "book ratio"
-PER_POLICY = "per-policy value"
-KINDS = (KEY, FLOW, OPENING, CLOSING, PRESENT_VALUE, BOOK_RATIO, PER_POLICY)
-
-AGGREGATION = {
-    KEY: "identifies rows; never summed",
-    FLOW: "additive: sum over policies, products and steps (arises in month t)",
-    OPENING: "stock at the start of month t: sum over policies at one step, never over steps",
-    CLOSING: "stock at the end of month t: sum over policies at one step, never over steps",
-    PRESENT_VALUE: (
-        "value at the end of month t of later cashflows: sum over policies at one step, "
-        "never over steps"
-    ),
-    BOOK_RATIO: (
-        "ratio: sum the numerator and the denominator over the group, then divide; "
-        "never sum or average the ratio"
-    ),
-    PER_POLICY: (
-        "per-survivor value: combine with exposure (lives) weights, as numerator over "
-        "denominator; never sum"
-    ),
-}
+from avk.runs.operator.kinds import (
+    AGGREGATION,
+    ATTRIBUTE,
+    BOOK_RATIO,
+    CLOSING,
+    FLOW,
+    KEY,
+    KINDS,
+    OPENING,
+    PER_POLICY,
+    PRESENT_VALUE,
+    summable,
+)
+from avk.runs.operator.measures import AGGREGATE, REGISTER, SERIATIM
 
 TABLE_BOTH = "aggregate, policy-month"
 TABLE_DETAIL = "policy-month"
@@ -58,6 +57,7 @@ COLUMNS = {
     "Product": pl.String,
     "Table": pl.String,
     "Output": pl.String,
+    "Name": pl.String,
     "Source": pl.String,
     "Basis": pl.String,
     "Owner": pl.String,
@@ -73,6 +73,7 @@ COLUMNS = {
     "Description": pl.String,
     "Formula": pl.String,
     "Evidence": pl.String,
+    "Summable": pl.Boolean,
 }
 
 _KEY_UNITS = {
@@ -116,6 +117,7 @@ class Entry:
     Product: str
     Table: str
     Output: str
+    Name: str
     Source: str
     Basis: str | None
     Owner: str | None
@@ -131,6 +133,7 @@ class Entry:
     Description: str
     Formula: str | None
     Evidence: str
+    Summable: bool
 
 
 def _zero(node: Node) -> bool:
@@ -154,25 +157,33 @@ def _mask(node: Node) -> bool:
     )
 
 
-def core(node: Node) -> tuple[Node, bool]:
+def core(node: Node, dropped: list[Node] | None = None) -> tuple[Node, bool]:
     """The expression without indicator masks, zero-else branches and a zero floor; True
-    when a zero floor was removed."""
+    when a zero floor was removed. The conditions left out are added to `dropped`."""
     floored = False
+    conditions = [] if dropped is None else dropped
     while True:
         if isinstance(node, BinOp) and node.op == "*":
             if _mask(node.right):
+                conditions.append(node.right)
                 node = node.left
                 continue
             if _mask(node.left):
+                conditions.append(node.left)
                 node = node.right
                 continue
-        if isinstance(node, Call) and node.fn == "if_" and len(node.args) == 3:
+        if (
+            isinstance(node, Call)
+            and node.fn == "if_"
+            and len(node.args) == 3
+            and any(map(_zero, node.args[1:]))
+        ):
+            conditions.append(node.args[0])
             if _zero(node.args[2]):
                 node = node.args[1]
-                continue
-            if _zero(node.args[1]):
+            else:
                 node = node.args[2]
-                continue
+            continue
         if isinstance(node, Call) and node.fn == "max" and any(_zero(a) for a in node.args):
             rest = [a for a in node.args if not _zero(a)]
             floored = True
@@ -180,6 +191,11 @@ def core(node: Node) -> tuple[Node, bool]:
                 node = rest[0]
                 continue
         return node, floored
+
+
+def _by_policy(node: Node) -> bool:
+    """Whether a value can differ between two policies at the same projection step."""
+    return any(isinstance(part, Col | Field) for part in walk_nodes(node))
 
 
 def _leaves(node: Node) -> list[Node] | None:
@@ -355,14 +371,84 @@ def formula(factory: ProductFactory, name: str, basis: str | None) -> Formula | 
     )
 
 
-def _units(output: str, kind: str) -> str:
-    if output.startswith("decrements_"):
+@dataclass(frozen=True)
+class Reference:
+    """A formula column another formula reads, `offset` months later (negative: earlier)."""
+
+    name: str
+    basis: str | None
+    offset: int
+    description: str
+
+    @property
+    def label(self) -> str:
+        return self.name if self.basis is None else f"{self.name}@{self.basis}"
+
+
+def references(factory: ProductFactory, name: str, basis: str | None) -> tuple[Reference, ...]:
+    """The columns a formula reads directly, each once per month it is read at."""
+    classifier = _ir(factory)
+    quantity = classifier.quantity(name, basis)
+    found: dict[tuple[str, str | None, int], Reference] = {}
+    for dep in quantity.deps if quantity is not None else ():
+        source = classifier.quantity(dep.name, dep.basis)
+        doc = " ".join(source.doc.split()) if source is not None else ""
+        key = (dep.name, dep.basis, dep.offset)
+        found.setdefault(key, Reference(*key, doc))
+    return tuple(found.values())
+
+
+def signed_terms(
+    factory: ProductFactory, name: str, basis: str | None, exported: Container[str]
+) -> tuple[tuple[int, str], ...] | None:
+    """The formula as a plain sum of `exported` columns (`name@basis`) of the same month:
+    (sign, column) of each term. None when it is not such a sum.
+
+    A term that is not exported is replaced by its own formula while that is a plain sum too.
+    A condition on the projection step or a run switch is ignored: it holds for all policies or
+    for none. A condition that depends on the policy is not, as it leaves some of them out of the
+    amount but not out of the other columns. Neither is a floor, as a floored sum of policies is
+    not the floor of their sum.
+    """
+    classifier = _ir(factory)
+
+    def expand(node: Node, sign: int, home: str | None, depth: int) -> list[tuple[int, str]] | None:
+        conditions: list[Node] = []
+        node, floored = core(node, conditions)
+        if floored or depth > 16 or any(map(_by_policy, conditions)):
+            return None
+        if _zero(node):
+            return []
+        if isinstance(node, BinOp) and node.op in "+-":
+            left = expand(node.left, sign, home, depth + 1)
+            right = expand(node.right, sign if node.op == "+" else -sign, home, depth + 1)
+            return None if left is None or right is None else left + right
+        if isinstance(node, UnaryOp) and node.op in "+-":
+            return expand(node.operand, sign if node.op == "+" else -sign, home, depth + 1)
+        if not isinstance(node, Col) or node.offset:
+            return None
+        quantity = classifier.quantity(node.name, node.basis or home)
+        if quantity is None:
+            return None
+        if quantity.label in exported:
+            return [(sign, quantity.label)]
+        return expand(quantity.expr, sign, quantity.basis or home, depth + 1)
+
+    quantity = classifier.quantity(name, basis)
+    terms = None if quantity is None else expand(quantity.expr, 1, quantity.basis or basis, 0)
+    return tuple(terms) if terms else None
+
+
+def _quotient(sign: float, numerator: str, denominator: str) -> str:
+    """How a ratio is worked out, in plain words; the variables are in columns of their own."""
+    above, below = (inside(readable(name)) for name in (numerator, denominator))
+    return f"{'' if sign > 0 else 'minus '}{above} / {below}"
+
+
+def _units(output: str) -> str:
+    if output.startswith("DECREMENTS_"):
         return "lives"
-    if kind == BOOK_RATIO:
-        return "currency per life"
-    if kind == PER_POLICY:
-        return "currency per policy"
-    return "currency"
+    return MONEY
 
 
 def product_entries(factory: ProductFactory, run_type: str = "Valuation") -> list[Entry]:
@@ -387,6 +473,7 @@ def product_entries(factory: ProductFactory, run_type: str = "Valuation") -> lis
                 factory.code,
                 table,
                 output,
+                column_label(output),
                 source,
                 basis,
                 owner,
@@ -402,12 +489,13 @@ def product_entries(factory: ProductFactory, run_type: str = "Valuation") -> lis
                 description or "Row key.",
                 expression,
                 "declared: schema key",
+                False,
             )
         )
 
     def entry(table: str, output: str, source: str, basis: str | None, step: str) -> Entry:
         owner, description, expression = describe(source, basis)
-        lives = output.startswith("decrements_")
+        lives = output.startswith("DECREMENTS_")
         ratio = ratios.get(output)
         if ratio is not None:
             ratio_numerator, ratio_denominator, ratio_basis, sign = ratio
@@ -417,12 +505,13 @@ def product_entries(factory: ProductFactory, run_type: str = "Valuation") -> lis
                 factory.code,
                 table,
                 output,
+                column_label(output),
                 source,
                 basis,
                 owner,
                 kind,
-                _units(output, kind),
-                f"{sign:+g} x {ratio_numerator} / {ratio_denominator}",
+                _units(output),
+                _quotient(sign, ratio_numerator, ratio_denominator),
                 step,
                 AGGREGATION[kind],
                 ratio_numerator,
@@ -432,8 +521,17 @@ def product_entries(factory: ProductFactory, run_type: str = "Valuation") -> lis
                 description,
                 expression,
                 evidence,
+                False,
             )
-        kind, evidence = classifier.kind(source, basis)
+        declared = REGISTER.get(
+            (factory.code, SERIATIM if table == TABLE_SERIATIM else AGGREGATE, output)
+        )
+        if declared is not None:
+            kind, units = declared.kind, declared.units
+            evidence = f"register ({declared.status}): {declared.note}"
+        else:
+            kind, evidence = classifier.kind(source, basis)
+            units = _units(output)
         numerator = denominator = None
         if kind == PER_POLICY:
             quantity = classifier.quantity(source, basis)
@@ -443,16 +541,24 @@ def product_entries(factory: ProductFactory, run_type: str = "Valuation") -> lis
         aggregation = AGGREGATION[kind]
         if kind == PER_POLICY and table == TABLE_BOTH:
             aggregation += "; the aggregate file holds the sum of policy values (not a ratio)"
+        if kind == ATTRIBUTE and table == TABLE_BOTH:
+            aggregation += "; the aggregate file holds the sum over policies (a count for 0/1)"
+        sign_text = (
+            declared.sign
+            if declared is not None and declared.sign is not None
+            else classifier.sign(source, basis, kind, lives)
+        )
         return Entry(
             factory.code,
             table,
             output,
+            column_label(output),
             source,
             basis,
             owner,
             kind,
-            _units(output, kind),
-            classifier.sign(source, basis, kind, lives),
+            units,
+            sign_text,
             step,
             aggregation,
             numerator,
@@ -462,6 +568,7 @@ def product_entries(factory: ProductFactory, run_type: str = "Valuation") -> lis
             description,
             expression,
             evidence,
+            summable(kind),
         )
 
     for output, source, basis in schema.entries:
@@ -512,28 +619,37 @@ def reference_page(frame: pl.DataFrame) -> str:
         "return each formula and its description. The [operator guide](../operator.md)",
         "shows how the comparison and the trace use it.",
         "",
-        "Amounts are in the input currency. Step 0 is the internal valuation instant and",
-        "step 1 the valuation-date row; a seriatim column holds one step per policy.",
+        "`Name` is the plain name the apps and reports show for the variable in `Output`.",
+        "Amounts are in the currency of the inputs, written `$`. Step 0 is the internal",
+        "valuation instant and step 1 the valuation-date row; a seriatim column holds one",
+        "step per policy.",
         "Schema keys, the seriatim steps and book ratios are declared by the product.",
-        "The kind of every other column is read from its formula: `Evidence` names the",
-        "rule (`structure`, `name`, `description` or `default`), so a `default` row is the",
-        "least certain and worth checking against its formula.",
+        "Every other seriatim column, and every column whose formula gives no clear",
+        "reading, is declared in the measure register (`avk/runs/operator/measures.py`):",
+        "`Evidence` then starts with `register` and its review status, followed by the",
+        "formula reading behind it. The kind of the remaining columns is read from the",
+        "formula, and `Evidence` names the rule (`structure`, `name` or `description`).",
+        "`Summable` says whether policy values add up to a book amount at one step: only",
+        "summable seriatim columns receive book totals in a policy comparison.",
         "",
-        "| Kind | How to combine |",
-        "|---|---|",
+        "| Kind | Summable | How to combine |",
+        "|---|---|---|",
     ]
-    lines += [f"| {kind} | {AGGREGATION[kind]} |" for kind in KINDS]
+    lines += [
+        f"| {kind} | {'yes' if summable(kind) else 'no'} | {AGGREGATION[kind]} |" for kind in KINDS
+    ]
     lines.append("")
     for product in frame["Product"].unique(maintain_order=True):
         rows = frame.filter(pl.col("Product") == product)
         lines += [
             f"## {product}",
             "",
-            "| Output | Table | Kind | Units | Sign | Basis | Step | Owner | Evidence |",
-            "|---|---|---|---|---|---|---|---|---|",
+            "| Name | Output | Table | Kind | Units | Sign | Basis | Step | Owner | Evidence |",
+            "|---|---|---|---|---|---|---|---|---|---|",
         ]
         for row in rows.iter_rows(named=True):
             cells = [
+                _cell(row["Name"]),
                 f"`{row['Output']}`",
                 *(
                     _cell(row[name])

@@ -23,8 +23,8 @@ would need its own source, version and effective date, reviewed by the maintaine
 
 | Term | Meaning in this run |
 |---|---|
-| Gross best estimate | Present value of claims and claim expenses (month end) plus acquisition and maintenance expenses less premiums (month start), at `Current_Curve`. These are the IFRS 17 measurement cashflows, so on the same curve it equals the IFRS 17 current-rate BEL (`bel_current`) |
-| Reinsurance recoverables | Present value of expected reinsurance recoveries less reinsurance premiums at the same curve. Positive is an asset. It equals minus the IFRS 17 `ri_bel_current` |
+| Gross best estimate | Present value of claims and claim expenses (month end) plus acquisition and maintenance expenses less premiums (month start), at `Current_Curve`. These are the IFRS 17 measurement cashflows, so on the same curve it equals the IFRS 17 current-rate BEL (`BEL_CURRENT`) |
+| Reinsurance recoverables | Present value of expected reinsurance recoveries less reinsurance premiums at the same curve. Positive is an asset. It equals minus the IFRS 17 `RI_BEL_CURRENT` |
 | Risk margin | The cost of holding the projected capital, discounted at `Current_Curve` |
 | Technical provisions | Gross best estimate plus risk margin |
 | Net technical provisions | Technical provisions less reinsurance recoverables |

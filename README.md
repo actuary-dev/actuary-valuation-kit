@@ -44,7 +44,7 @@ uv run avk run "$HOME/avk-work/demo-term/valuation.json"
 
 Results are in `demo-term/output/valuation`: aggregate and seriatim CSVs, logs,
 status and an input-fingerprinted run record. Read step **1** for the reported date.
-The held reserve is `cashflows_be_reserves_BE`; `*_pp` aggregates are book ratios.
+The held reserve is `CASHFLOWS_BE_RESERVES_BE`; `*_pp` aggregates are book ratios.
 
 ## Scale
 A seeded **100,000-policy Term** book over **372 months** took **3.6 to 4.2 seconds
@@ -71,6 +71,30 @@ No timing measurement is required for installation.
   [product capabilities](docs/reference/capabilities.md).
 - [Operator guide](docs/operator.md): compare base and shock, trace an amount, approve
   assumption sets and run the operator app; the [output dictionary](docs/reference/output-dictionary.md).
+- [Policy contributions](docs/contributions.md): tie a headline figure, and its change
+  under a case, to the policies that make it up.
+- [Projection horizon](docs/projection-horizon.md): when a projection stops before its
+  policies end, per product, and what research and governed runs do about it.
+- [Capability manifest](docs/capability-manifest.md): which runs, bases and outputs each
+  product supports in this build, with conditions and known limits.
+- [Reference cases](docs/reference-cases.md): which selectable options an independent
+  calculation proves, per product, and which are still open.
+- [Database snapshots](docs/inputs/database-snapshots.md): extract policy tables from a
+  database, read only, with a receipt (`avk snapshot`).
+- [Journey times](docs/journey-times.md): record how long each step of a valuation takes and
+  compare it with your present process (`avk journey`).
+- [Comparing models](docs/developer/comparing-models.md): what an extension changed against its
+  template (`avk compare-models`).
+- [Checking a product](docs/developer/checking-a-product.md): undefined values, batches, policy order
+  and independent figures (`avk check-product`).
+- [Shock scope](docs/shock-scope.md): how much of the book each case shock reaches, on the
+  direct and the ceded side.
+- [Experience study](docs/experience-study.md): actual against expected lapses or deaths, and a
+  proposed table that never changes the current basis (`avk experience`).
+- [Movement between valuations](docs/movement.md): walk from one valuation to the next through
+  time, policies, assumptions and economics, with both ends reproduced.
+- [Convergence](docs/convergence.md): how precise the mean, percentiles and tail averages of a
+  multi-path run are, and which scenario set they rest on.
 - [Excel replica workbooks](docs/excel-replica.md): recalculate a policy testbed's projection
   in Excel formulas generated from AVK's own, for audit and validation.
 - [Valuation Studio](docs/studio.md): a local web front end to set up, run, compare and audit

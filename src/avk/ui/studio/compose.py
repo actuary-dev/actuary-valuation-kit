@@ -1,6 +1,8 @@
 """Compose a run folder from a workspace run file and the studio's edits.
 
-The composed `run.json` is an ordinary run file: edited tables are written as new files
+The composed `run.json` is an ordinary run file of the version its base file has. Between
+reading and writing, settings are keyed by the engine's internal (version 1) names, so the
+screens and this module never meet two spellings. Edited tables are written as new files
 and replace their logical names under `Inputs.Replace`, settings are written as run-file
 keys, and every relative path is made absolute so the run does not depend on where its file
 lives. `changes.json` lists every difference from the base run file for the audit trail.
@@ -13,12 +15,24 @@ from pathlib import Path
 from typing import Any
 
 import polars as pl
+import yaml  # type: ignore[import-untyped]
 from pydantic import BaseModel, ConfigDict, Field
 
-from avk.api import InputError, describe_run, read_input
-from avk.ui.studio.store import Store, read_run_file, write_json
+from avk.api import (
+    InputError,
+    RunFileContent,
+    describe_run,
+    identifier_column,
+    read_input,
+    read_run_file_content,
+    spell_run_file,
+)
+from avk.ui.studio.store import Store, write_json
 
-MANAGED = frozenset({"Output_path", "Inputs", "root_folder", "Stream_Parquet_Path"})
+MANAGED = frozenset(
+    {"Version", "Output_path", "Inputs", "root_folder", "Stream_Parquet_Path", "Scope_Digest"}
+)
+NAMED = 5  # identifiers listed in a message
 PATH_SUFFIXES = (".csv", ".parquet", ".yaml", ".yml", ".json", ".txt")
 
 
@@ -53,7 +67,7 @@ def base_path(store: Store, setup: Setup) -> Path:
     folder = workspace.path().resolve()
     path = (folder / setup.run_file).resolve()
     if folder not in path.parents or not path.is_file():
-        raise ComposeError(f"{setup.run_file} is not a run file of workspace {workspace.name}")
+        raise ComposeError(f"{setup.run_file} is not a run file of {workspace.name}.")
     return path
 
 
@@ -73,6 +87,11 @@ def _absolutize(node: Any, base: Path) -> Any:
     return node
 
 
+def full_paths(settings: dict[str, Any], run_file: Path) -> dict[str, Any]:
+    """A run file's settings with every file it names by its full path."""
+    return dict(_absolutize(settings, run_file.parent))
+
+
 def _replace_strings(node: Any, old: str, new: str) -> Any:
     if isinstance(node, dict):
         return {key: _replace_strings(value, old, new) for key, value in node.items()}
@@ -81,6 +100,121 @@ def _replace_strings(node: Any, old: str, new: str) -> Any:
     if isinstance(node, str) and Path(node) == Path(old):
         return new
     return node
+
+
+def _names(node: Any, path: str) -> bool:
+    """Whether a run file's settings name the file `path`."""
+    if isinstance(node, dict):
+        return any(_names(value, path) for value in node.values())
+    if isinstance(node, list):
+        return any(_names(value, path) for value in node)
+    return isinstance(node, str) and Path(node) == Path(path)
+
+
+def _free(folder: Path, name: str) -> Path:
+    """A file of this name, or with a number added: two folders can hold files of one name."""
+    target, number = folder / name, 2
+    while target.exists():
+        target, number = folder / f"{Path(name).stem}-{number}{Path(name).suffix}", number + 1
+    return target
+
+
+# Files that name files ----------------------------------------------------------------------
+
+
+def _stress_file(value: Any) -> dict[str, Any] | None:
+    """The settings of a stress set that is a file of its own, when it can be read."""
+    if not isinstance(value, str) or not value.lower().endswith((".yaml", ".yml", ".json")):
+        return None
+    try:
+        held = yaml.safe_load(Path(value).read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError, yaml.YAMLError):
+        return None  # the check says what is wrong with it
+    return json.loads(json.dumps(held, default=str)) if isinstance(held, dict) else None
+
+
+def _stress_places(data: dict[str, Any]) -> list[dict[str, Any]]:
+    """The settings that can hold a stress set."""
+    return [node for node in (data, data.get("IFRS17")) if isinstance(node, dict)]
+
+
+def _case_table(cases: Any) -> pl.DataFrame | None:
+    """The table of a case list that is a CSV file, as text."""
+    if not isinstance(cases, dict) or not isinstance(cases.get("CSV"), str):
+        return None
+    try:
+        return pl.read_csv(cases["CSV"], infer_schema=False)
+    except (OSError, pl.exceptions.PolarsError):
+        return None
+
+
+def _own_paths(data: dict[str, Any], base: Path, folder: Path) -> None:
+    """A stress set and a case table can name files relative to the run file's folder, which
+    the composed run file does not share: write them again with full paths."""
+    for place in _stress_places(data):
+        held = _stress_file(place.get("Stress_Set"))
+        if held is not None and (moved := _absolutize(held, base)) != held:
+            place["Stress_Set"] = moved
+    table = _case_table(data.get("Cases"))
+    if table is None:
+        return
+    columns = {
+        name: [_absolutize(value, base) for value in table[name]]
+        for name in table.columns
+        if name.split(".")[:2]
+        in (["Overrides", kind] for kind in ("Tables", "Curves", "Policy_Data"))
+    }
+    if all(table[name].to_list() == values for name, values in columns.items()):
+        return
+    folder.mkdir(parents=True, exist_ok=True)
+    target = _free(folder, Path(data["Cases"]["CSV"]).name)
+    table.with_columns(
+        pl.Series(name, values, dtype=pl.String) for name, values in columns.items()
+    ).write_csv(target)
+    data["Cases"] = {**data["Cases"], "CSV": str(target)}
+
+
+def named_files(store: Store, setup: Setup) -> list[str]:
+    """The files that the base run file names itself, wherever in its settings."""
+    path = base_path(store, setup)
+    found: list[str] = []
+
+    def walk(node: Any) -> None:
+        for value in node.values() if isinstance(node, dict) else node:
+            if isinstance(value, dict | list):
+                walk(value)
+            elif isinstance(value, str) and value.lower().endswith(PATH_SUFFIXES):
+                found.append(value)
+
+    data = _absolutize(read_run_file_content(path).settings, path.parent)
+    walk(data)
+    for place in _stress_places(data):
+        walk(_absolutize(_stress_file(place.get("Stress_Set")) or {}, path.parent))
+    return [name for name in dict.fromkeys(found) if Path(name).is_absolute()]
+
+
+def _own_books(data: dict[str, Any]) -> list[str]:
+    """What values a policy file of its own, which a selection from the main book does not cut."""
+    found = []
+    cases = data.get("Cases")
+    lists = [cases]
+    for place in _stress_places(data):
+        held = place.get("Stress_Set")
+        lists.append((held if isinstance(held, dict) else _stress_file(held) or {}).get("Cases"))
+    for items in lists:
+        for item in items if isinstance(items, list) else ():
+            if isinstance(item, dict) and (item.get("Overrides") or {}).get("Policy_Data"):
+                found.append(f"case {item.get('Name')}")
+    table = _case_table(cases)
+    if table is not None:
+        books = [name for name in table.columns if name.startswith("Overrides.Policy_Data.")]
+        for row in table.iter_rows(named=True):
+            if any((row[name] or "").strip() for name in books):
+                found.append(f"case {row.get('Name')}")
+    opening = ((data.get("IFRS17") or {}).get("Roll_Forward") or {}).get("Opening") or {}
+    if isinstance(opening, dict) and opening.get("Policy_Data"):
+        found.append("the opening of the roll-forward")
+    return list(dict.fromkeys(found))
 
 
 def frame_from_edit(edit: TableEdit, like: pl.DataFrame | None, label: str) -> pl.DataFrame:
@@ -115,9 +249,22 @@ def frame_from_edit(edit: TableEdit, like: pl.DataFrame | None, label: str) -> p
                 series = series.cast(dtype)
             columns[name] = series
         elif dtype is not None:
-            columns[name] = pl.Series(
+            typed = pl.Series(
                 name, [None if value is None else str(value) for value in values], dtype=pl.String
-            ).cast(dtype, strict=False)
+            )
+            if dtype == pl.Date:
+                columns[name] = typed.str.to_date(strict=False)
+            elif isinstance(dtype, pl.Datetime):
+                columns[name] = typed.str.to_datetime(strict=False).cast(dtype)
+            else:
+                columns[name] = typed.cast(dtype, strict=False)
+            # A value the column's type cannot hold is an error, never a silent blank.
+            lost = (columns[name].is_null() & typed.is_not_null()).arg_max()
+            if columns[name].null_count() > typed.null_count() and lost is not None:
+                raise ComposeError(
+                    f"{label}: column {name!r} row {lost + 1}: {typed[lost]!r} is not a "
+                    f"{str(dtype).lower()}"
+                )
         else:
             columns[name] = pl.Series(name, values, strict=False)
     return pl.DataFrame(columns)
@@ -152,6 +299,38 @@ def _cell_changes(before: pl.DataFrame, after: pl.DataFrame) -> str:
     return f"{changed} of {before.height * before.width} cells changed"
 
 
+def internal_settings(settings: dict[str, Any]) -> dict[str, Any]:
+    """Changed settings under the internal names, whichever version's spelling they use."""
+    result: dict[str, Any] = {}
+    for key, value in settings.items():
+        name = RunFileContent.name_of(key)
+        if name in result and result[name] != value:
+            raise ComposeError(f"{key} and {name} are the same setting. Give it once.")
+        if name in MANAGED:
+            raise ComposeError(f"The studio sets {key} itself. Leave it out.")
+        result[name] = value
+    return result
+
+
+def valuation_basis(config: Path, output: Path) -> dict[str, Any]:
+    """The run file at `config` as a plain Valuation of the same inputs, for an audit
+    workbook of a run type the workbook does not cover."""
+    content = read_run_file_content(config)
+    data = copy.deepcopy(content.settings)
+    data["Run_Type"] = "Valuation"
+    for key in (
+        "IFRS17",
+        "Stress_Set",
+        "Cases",
+        "Scenario_Summary",
+        "Technical_Provisions",
+        "Scope_Digest",
+    ):
+        data.pop(key, None)
+    data["Output_path"] = str(output)
+    return spell_run_file(data, content.version)
+
+
 def _short(value: Any) -> str:
     text = json.dumps(value, default=str)
     return text if len(text) <= 80 else text[:77] + "..."
@@ -161,15 +340,15 @@ def compose(
     store: Store, setup: Setup, run_dir: Path
 ) -> tuple[dict[str, Any], list[dict[str, str]]]:
     """Write `run.json`, `setup.json` and `changes.json` into `run_dir`; return the run
-    file's content and the list of changes."""
+    file's settings under the internal names and the list of changes."""
     path = base_path(store, setup)
-    raw = read_run_file(path)
-    data: dict[str, Any] = _absolutize(copy.deepcopy(raw), path.parent)
+    content = read_run_file_content(path)
+    data: dict[str, Any] = _absolutize(copy.deepcopy(content.settings), path.parent)
+    data.pop("Scope_Digest", None)  # a pin of the base file does not cover an edited copy
+    unedited = copy.deepcopy(data)
     changes: list[dict[str, str]] = []
-    for key, value in setup.settings.items():
-        if key in MANAGED:
-            raise ComposeError(f"{key} is managed by the studio")
-        before = data.get(key)
+    for key, value in internal_settings(setup.settings).items():
+        before, value = data.get(key), _absolutize(value, path.parent)
         if value is None:
             data.pop(key, None)
         else:
@@ -189,7 +368,7 @@ def compose(
 
     def location_of(name: str) -> Any:
         if name not in locations:
-            raise ComposeError(f"{name} is not an input of {setup.run_file}")
+            raise ComposeError(f"{setup.run_file} has no input named {name}.")
         return locations[name]
 
     def install(name: str, frame: pl.DataFrame) -> None:
@@ -257,24 +436,24 @@ def compose(
     if setup.policies is not None:
         wanted = [str(policy) for policy in setup.policies]
         if not wanted:
-            raise ComposeError("choose at least one policy, or run the whole book")
+            raise ComposeError("Choose at least one policy, or value the whole book.")
         subset = 0
+        missing = set(wanted)
         for info in description.inputs:
             if info.category != "Model points" or not info.products:
                 continue
             held = edited.get(info.name)
             frame = held if held is not None else read_input(path, info.name)
-            policy_key = next(
-                (c for c in frame.columns if c.replace(" ", "_").lower() == "policy_number"),
-                None,
-            )
+            policy_key = identifier_column(frame.columns)
             if policy_key is None:
                 continue
             before_rows = frame.height
+            # Identifiers are text: policy 0001 is not policy 1.
             frame = frame.filter(pl.col(policy_key).cast(pl.String).is_in(wanted))
             edited[info.name] = frame
             if info.name.startswith("policies_"):
                 subset = max(subset, frame.height)
+                missing.difference_update(frame[policy_key].cast(pl.String))
             changes.append(
                 {
                     "kind": "policies",
@@ -283,13 +462,28 @@ def compose(
                 }
             )
         if subset == 0:
-            raise ComposeError("none of the selected policies is in the run's policy data")
+            raise ComposeError("None of the selected policies is in the policy data of the run.")
+        if missing:
+            absent = [policy for policy in dict.fromkeys(wanted) if policy in missing]
+            named = ", ".join(absent[:NAMED])
+            more = f" and {len(absent) - NAMED} more" if len(absent) > NAMED else ""
+            changes.append(
+                {
+                    "kind": "policies",
+                    "name": "not found",
+                    "detail": f"{len(absent)} selected policies are not in the book: {named}{more}",
+                }
+            )
 
     for name, frame in edited.items():
         install(name, frame)
 
     for source, edit in setup.files.items():
-        target = folder / "files" / Path(source).name
+        if not _names(data, source):
+            if _names(unedited, source):
+                continue  # the edited settings no longer use the file
+            raise ComposeError(f"{source} is not a file that {setup.run_file} names")
+        target = _free(folder / "files", Path(source).name)
         like: pl.DataFrame | None
         try:
             like = pl.read_csv(source, infer_schema_length=None)
@@ -306,11 +500,17 @@ def compose(
             }
         )
 
+    if setup.policies is not None and (books := _own_books(data)):
+        raise ComposeError(
+            "A selection of policies does not cut a policy file that a part of the run values "
+            f"instead of the book: {', '.join(books)}. Run the whole book, or take that part out."
+        )
     if replace:
         inputs = {**inputs, "Replace": replace}
         data["Inputs"] = inputs
+    _own_paths(data, path.parent, folder / "files")
     data["Output_path"] = str(run_dir / "output")
-    write_json(run_dir / "run.json", data)
+    write_json(run_dir / "run.json", spell_run_file(data, content.version))
     write_json(run_dir / "setup.json", setup.model_dump())
     write_json(run_dir / "changes.json", changes)
     return data, changes

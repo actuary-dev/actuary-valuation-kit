@@ -17,6 +17,8 @@ both versions. See [run files](../run-files.md) for paths and migration.
 | `Output_path` | `Output_Path` | yes | `{"format": "path", "type": "string"}` |
 | `Output_seriatim_cf_flag` | `Output_Seriatim_Cashflows` | yes | `{"enum": [0, 1], "type": "integer"}` |
 | `Batch_Size` | `Batch_Size` | yes | `{"exclusiveMinimum": 0, "type": "integer"}` |
+| `Currency` | `Currency` | no | `{"anyOf": [{"pattern": "^[A-Z]{3}$", "type": "string"}, {"type": "null"}], "default": null}` |
+| `Scope_Digest` | `Scope_Digest` | no | `{"anyOf": [{"pattern": "^[a-f0-9]{64}$", "type": "string"}, {"type": "null"}], "default": null}` |
 | `root_folder` | `Root_Folder` | no | `{"anyOf": [{"format": "path", "type": "string"}, {"type": "null"}], "default": null}` |
 | `Inputs` | `Inputs` | no | `{"anyOf": [{"$ref": "#/$defs/InputSpec"}, {"type": "null"}], "default": null}` |
 | `Cases` | `Cases` | no | `{"anyOf": [{"items": {"additionalProperties": true, "type": "object"}, "type": "array"}, {"additionalProperties": {"type": "string"}, "type": "object"}, {"type": "null"}], "default": null}` |
@@ -377,6 +379,19 @@ Full JSON Schema (including nested definitions):
       "default": null,
       "title": "Cases"
     },
+    "Currency": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Z]{3}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Currency"
+    },
     "Device": {
       "default": "cpu",
       "enum": [
@@ -472,6 +487,19 @@ Full JSON Schema (including nested definitions):
         }
       ],
       "default": null
+    },
+    "Scope_Digest": {
+      "anyOf": [
+        {
+          "pattern": "^[a-f0-9]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Scope Digest"
     },
     "Stress_Set": {
       "anyOf": [

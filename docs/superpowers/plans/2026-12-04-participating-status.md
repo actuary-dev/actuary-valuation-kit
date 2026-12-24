@@ -8,7 +8,7 @@ event (start, checkpoint, review, merge, stop). Design:
 ## How to resume (read first after any interruption)
 
 1. `git fetch && git checkout feature/participating && git pull` in the main checkout
-   (`C:\Users\tusha\OneDrive\Documents\Actuary_Valuation_Kit`).
+   (`<project folder>`).
 2. Read the phase table below. For a phase marked *running* or *stopped*, open its
    worktree or clone, read `docs/superpowers/plans/par-<phase>-log.md` and `git status`
    / `git log` there, then restart the worker with its prompt plus: "Resume: read your log

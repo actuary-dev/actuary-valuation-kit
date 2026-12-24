@@ -6,10 +6,11 @@ import polars as pl
 import pytest
 
 from avk.api import compare_jobs, submit_job, trace_amount, wait_job
+from avk.runs.operator import compare
 from avk.runs.operator.report import private_text
 from avk.ui import logic
 
-from .conftest import cases_book
+from .conftest import cases_book, with_settings
 
 
 @pytest.fixture
@@ -117,6 +118,7 @@ def test_the_studio_serves_the_operator_screens(cases_job, tmp_path, monkeypatch
     trace = {"job_id": job_id, "product": "TERM", "measure": logic.FIRST_MEASURE}
     traced = client.post("/api/operator/trace", json=trace).json()
     assert any(line.startswith("Formula ProfitSignature:") for line in traced["lines"])
+    assert traced["trace"]["measure"] == logic.FIRST_MEASURE and traced["trace"]["value"] > 0
     assert traced["policies"] is None  # aggregate visibility, whatever the request asks
     assert "aggregate visibility: policy rows are not shown" in " ".join(traced["lines"])
 
@@ -128,3 +130,37 @@ def test_the_studio_serves_the_operator_screens(cases_job, tmp_path, monkeypatch
         "/api/operator/approvals/revoke", json={"decision_id": "D-1", "by": "a", "reason": "b"}
     )
     assert refused.status_code == 422
+
+
+def test_amounts_of_a_job_are_in_its_recorded_currency(book, tmp_path, monkeypatch):
+    store = str(tmp_path / "store")
+    jobs = {}
+    for name in ("GBP", "INR"):
+        path = with_settings(cases_book(book), f"{name}.json", Currency=name)
+        status = submit_job(path, store=store)
+        assert status.state == "succeeded", status.error
+        jobs[name] = status.job_id
+
+    def units(*ids):
+        found = logic.comparison_table(compare_jobs(*ids, store=store))
+        return " ".join(found["Units"].drop_nulls().unique())
+
+    one = units(jobs["INR"])
+    assert "INR" in one and "$" not in one
+    assert "GBP (base), INR (shock)" in units(jobs["GBP"], jobs["INR"])
+
+    asked = {"store": store, "product": "TERM", "measure": logic.FIRST_MEASURE}
+    trace = trace_amount(jobs["INR"], **asked)
+    assert trace.currency == trace.as_dict()["currency"] == "INR"
+    assert any("units INR" in line for line in logic.trace_lines(trace))
+    assert trace.policy_count == 8 and trace.policies_missing == 0
+
+    read = compare.drilldown
+
+    def one_blank(*args, **kwargs):
+        frame = read(*args, **kwargs)
+        blank = pl.when(pl.int_range(pl.len()) > 0).then(pl.col(logic.FIRST_MEASURE))
+        return frame.with_columns(blank.alias(logic.FIRST_MEASURE))
+
+    monkeypatch.setattr(compare, "drilldown", one_blank)
+    assert trace_amount(jobs["INR"], **asked).policies_missing == 1

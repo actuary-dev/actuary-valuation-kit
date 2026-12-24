@@ -8,25 +8,38 @@ from pathlib import Path
 from typing import Any
 
 from avk.api import (
+    DriftMovement,
+    JobError,
     JobShards,
     JobStatus,
+    QueueReport,
     cancel_job,
+    capacity_plan,
     combine_job,
+    enqueue,
     job_governance,
     job_manifest,
     job_result,
     job_shards,
     job_status,
     list_jobs,
+    queue_limits,
+    queue_report,
+    queue_status,
     replay_governed_job,
     replay_job,
+    requeue,
     resume_job,
+    schedule_drift,
+    set_capacity_plan,
+    set_queue_limits,
     split_job,
     submit_governed_job,
     submit_job,
     verify_job,
     wait_job,
     work_job,
+    work_queue,
 )
 
 STORE_HELP = "job store folder (default: AVK_JOB_STORE, else ./avk-jobs)"
@@ -111,6 +124,13 @@ def add_job_arguments(commands: Any) -> None:
         type=float,
         help="seconds without a heartbeat before a shard attempt counts as abandoned",
     )
+    split.add_argument(
+        "--reuse",
+        action="append",
+        default=[],
+        metavar="JOB_ID",
+        help="earlier split job whose unchanged shard results may be taken; repeat for more",
+    )
     work = action("work", help="Compute the shards of a split job that nobody is computing")
     work.add_argument("job_id")
     work.add_argument(
@@ -125,6 +145,161 @@ def add_job_arguments(commands: Any) -> None:
     combine.add_argument(
         "--qualification", help="record accepting mixed worker environments for this combine"
     )
+
+    queue = action("queue", help="Admit and run jobs from a local queue")
+    queue_actions = queue.add_subparsers(dest="queue_action", required=True)
+
+    def queue_action(name: str, help: str) -> argparse.ArgumentParser:
+        parser: argparse.ArgumentParser = queue_actions.add_parser(name, help=help)
+        parser.add_argument("--store", default=argparse.SUPPRESS, help=STORE_HELP)
+        return parser
+
+    add = queue_action("add", "Add a run file to the queue")
+    add.add_argument("config")
+    add.add_argument(
+        "--lane", choices=("interactive", "batch"), help="default: the group's lane, or batch"
+    )
+    add.add_argument("--group", help="a group of the capacity plan")
+    add.add_argument("--priority", type=int, default=0, help="0 to 9, higher first")
+    add.add_argument("--memory", type=float, metavar="MIB")
+    add.add_argument("--disk", type=float, metavar="MIB")
+    add.add_argument("--start-by", metavar="ISO", help="latest start time")
+    add.add_argument("--max-attempts", type=int, default=2)
+    queue_status_parser = queue_action("status", "Show lane limits and queue entries")
+    queue_status_parser.add_argument("--json", action="store_true")
+    queue_status_parser.add_argument("--finished", action="store_true")
+    worker = queue_action("work", "Run jobs as slots, memory and disk permit")
+    worker.add_argument("--lane", choices=("interactive", "batch"))
+    worker.add_argument("--group", help="take only the jobs of this group")
+    worker.add_argument("--wait", action="store_true")
+    limits = queue_action("limits", "Show or update the queue limits")
+    for lane in ("interactive", "batch"):
+        limits.add_argument(f"--{lane}-slots", type=int)
+        limits.add_argument(f"--{lane}-memory", type=float, metavar="MIB")
+    plan = queue_action("plan", "Show, set or clear the capacity plan")
+    plan.add_argument("file", nargs="?", help="a JSON plan to put in force")
+    plan.add_argument("--clear", action="store_true", help="return to the lanes alone")
+    report = queue_action("report", "Show waiting, running, deadlines and slot use per group")
+    report.add_argument("--since", metavar="ISO", required=True)
+    report.add_argument("--until", metavar="ISO", help="default: now")
+    report.add_argument("--json", action="store_true")
+    retry = queue_action("requeue", "Allow another attempt for an exhausted job")
+    retry.add_argument("job_id")
+    retry.add_argument("--max-attempts", type=int)
+
+
+def _minutes(spread: Any) -> str:
+    if spread is None:
+        return "none"
+    figures = (spread.median, spread.percentile_95, spread.longest)
+    return " / ".join(f"{seconds / 60:.1f}" for seconds in figures) + f" ({spread.count})"
+
+
+def _report_text(report: QueueReport) -> str:
+    lines = [
+        f"{report.since:%Y-%m-%d %H:%M} to {report.until:%Y-%m-%d %H:%M} UTC. Minutes are "
+        "median / 95th percentile / longest (cases)."
+    ]
+    for group in report.groups:
+        states = ", ".join(f"{count} {state}" for state, count in group.states.items())
+        lines += [
+            f"{group.group or 'no group'} ({group.lane}): {group.jobs} job(s)"
+            + (f", {states}" if states else ""),
+            f"  waited {_minutes(group.waiting)}; ran {_minutes(group.running)}",
+            f"  {group.not_started} not started, {group.missed_deadlines} missed deadline(s), "
+            f"{group.retries} retry(s)",
+            f"  slots: at most {group.busiest_slots} at once, {group.average_slots:.2f} on average"
+            + (f", {group.plan.reserved_slots} reserved" if group.plan else ""),
+        ]
+        if group.plan is not None and group.over_target is not None:
+            lines.append(
+                f"  {group.over_target} waited longer than the target of "
+                f"{group.plan.target_wait_minutes:g} minutes"
+            )
+    lines += [f"{retry.job_id} start {retry.start}: {retry.reason}" for retry in report.retries]
+    if report.attempts_without_end:
+        lines.append(
+            f"{report.attempts_without_end} interrupted attempt(s) have no recorded end and are "
+            "left out of the slot use"
+        )
+    if report.plan_changes:
+        lines.append(
+            f"the capacity plan changed {len(report.plan_changes)} time(s) in the period; "
+            "the last one is shown"
+        )
+    return "\n".join(lines)
+
+
+def _queue_command(args: argparse.Namespace) -> int:
+    store = args.store
+    if args.queue_action == "add":
+        entry = enqueue(
+            args.config,
+            store=store,
+            lane=args.lane,
+            memory_mib=args.memory,
+            disk_mib=args.disk,
+            start_by=args.start_by,
+            max_attempts=args.max_attempts,
+            group=args.group,
+            priority=args.priority,
+        )
+        print(f"job {entry.job_id} queued in {entry.lane}")
+    elif args.queue_action == "work":
+
+        def progress(event: dict[str, Any]) -> None:
+            state = event.get("state", event["event"])
+            print(f"job {event['job_id']} {state}", flush=True)
+
+        return work_queue(
+            store=store, lane=args.lane, group=args.group, wait=args.wait, progress=progress
+        )
+    elif args.queue_action == "status":
+        status = queue_status(store=store, finished=args.finished)
+        if args.json:
+            print(json.dumps(status.as_dict(), indent=2))
+        else:
+            for name, lane in (("interactive", status.interactive), ("batch", status.batch)):
+                print(
+                    f"{name} with {lane.limits.slots} slot(s) and "
+                    f"{lane.memory_reserved_mib:g}/{lane.limits.memory_mib:g} MiB reserved"
+                )
+                for queued in lane.entries:
+                    print(f"  {queued.job_id} {queued.state}. {queued.reason}")
+            for group in status.groups:
+                most = group.plan.most_slots or "all"
+                print(
+                    f"group {group.name} ({group.plan.lane}) uses {group.slots_used} slot(s), "
+                    f"{group.plan.reserved_slots} reserved, at most {most}; "
+                    f"{group.waiting} not running"
+                )
+    elif args.queue_action == "limits":
+        changes = {
+            "interactive_slots": args.interactive_slots,
+            "interactive_memory": args.interactive_memory,
+            "batch_slots": args.batch_slots,
+            "batch_memory": args.batch_memory,
+        }
+        limits = (
+            set_queue_limits(store=store, **changes)
+            if any(value is not None for value in changes.values())
+            else queue_limits(store)
+        )
+        print(json.dumps(limits.as_dict(), indent=2))
+    elif args.queue_action == "plan":
+        if args.clear and args.file:
+            raise JobError("Give a plan file or --clear, not both.")
+        shown = capacity_plan(store)
+        if args.clear or args.file:
+            shown = set_capacity_plan(args.file, store=store)
+        print(json.dumps(shown.as_dict(), indent=2) if shown else "No capacity plan is in force.")
+    elif args.queue_action == "report":
+        found = queue_report(args.since, args.until, store=store)
+        print(json.dumps(found.as_dict(), indent=2) if args.json else _report_text(found))
+    else:
+        requeue(args.job_id, store=store, max_attempts=args.max_attempts)
+        print(f"job {args.job_id} released")
+    return 0
 
 
 def _print_status(status: JobStatus) -> None:
@@ -146,10 +321,61 @@ def _print_shards(shards: JobShards) -> None:
     for shard in shards.shards:
         (p0, p1), (b0, b1) = shard.paths, shard.blocks
         detail = f": {shard.detail}" if shard.detail else ""
+        if shard.reused_from:
+            detail += f"; reused from {shard.reused_from}"
+        elif shard.changed:
+            detail += f"; not reused: {', '.join(shard.changed)}"
         print(
             f"  {shard.shard_id} {shard.product} paths {p0}-{p1 - 1} blocks {b0}-{b1 - 1} "
             f"{shard.state}{detail}"
         )
+
+
+def drift_command(args: argparse.Namespace) -> int:
+    drift = schedule_drift(
+        args.file, args.limits, store=args.store, first=args.first, last=args.last
+    )
+    if args.json:
+        print(json.dumps(drift.as_dict(), indent=2))
+        return 0 if drift.ok else 1
+    print(f"schedule {drift.name}: {drift.months[0].period} to {drift.months[-1].period}")
+    for month in drift.months:
+        if month.problem:
+            print(f"{month.period}  not compared: {month.problem}")
+            continue
+        restated = f", restated: {month.restated}" if month.restated else ""
+        print(f"{month.period}  {month.version}{restated}")
+        changes = drift.changes.get(month.period)
+        if changes is not None:
+            for label, names in (("inputs", changes.inputs), ("formulas", changes.formulas)):
+                if names:
+                    print(f"  changed {label}: {', '.join(names)}")
+            if changes.engine:
+                print(f"  changed engine: {changes.engine[0]} to {changes.engine[1]}")
+            elif changes.source:
+                print("  changed engine: same version, different source")
+        for item in drift.movements:
+            if item.span == "month" and item.period == month.period:
+                print(f"  {_moved(item)}")
+    for item in drift.movements:
+        if item.span == "total":
+            print(f"since {item.since}  {_moved(item)}")
+    return 0 if drift.ok else 1
+
+
+def _moved(item: DriftMovement) -> str:
+    if item.change is None or item.before is None or item.after is None:
+        return f"{item.verdict}  {item.figure}: {item.note}"
+    share = "" if item.relative is None else f", {item.relative:+.2%}"
+    limits = [
+        *([f"{item.absolute_limit:,.2f}"] if item.absolute_limit is not None else []),
+        *([f"{item.relative_limit:.2%}"] if item.relative_limit is not None else []),
+    ]
+    note = f" ({item.note})" if item.note else ""
+    return (
+        f"{item.verdict}  {item.figure}: {item.before:,.2f} to {item.after:,.2f} "
+        f"({item.change:+,.2f}{share}; limit {' and '.join(limits)}){note}"
+    )
 
 
 def _ended(status: JobStatus) -> int:
@@ -165,6 +391,8 @@ def job_command(args: argparse.Namespace) -> int:
     from avk.cli_operator import print_governance
 
     store = args.store
+    if args.action == "queue":
+        return _queue_command(args)
     if args.action == "submit" and (args.governed or args.research):
         governed = submit_governed_job(
             args.config,
@@ -255,6 +483,7 @@ def job_command(args: argparse.Namespace) -> int:
             blocks_per_shard=args.blocks_per_shard,
             paths_per_shard=args.paths_per_shard,
             stale_after=args.stale_after,
+            reuse=args.reuse,
         )
         _print_shards(split)
         print(f"compute them with: avk job work {split.job_id}; then: avk job combine")

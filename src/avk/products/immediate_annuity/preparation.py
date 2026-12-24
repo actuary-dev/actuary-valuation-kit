@@ -1,19 +1,24 @@
 """IMMEDIATE_ANNUITY model points: vectorized preparation from the run's validated tables.
 
 Preparation also proves, before projection, that every annuitant's age lies in the mortality
-table, that no living annuitant has reached the terminal age, and that the projection
-horizon reaches every policy's last possible payment (the present value is never truncated).
+table and that no living annuitant has reached the terminal age.
 """
 
 import math
 from collections.abc import Mapping
 
-import numpy as np
 import polars as pl
 
 from avk.inputs.policies import ModelPointAdapter, PreparationConfig, dates, numeric
+from avk.inputs.validation import Stage, row_finding
 from avk.model.data import ModelPoints, Table
-from avk.products.authoring import months_in_force, product_codes
+from avk.products.authoring import (
+    age_faults,
+    months_in_force,
+    parameter,
+    parameter_fault,
+    product_codes,
+)
 from avk.products.immediate_annuity.bindings import (
     GENDER_CODES,
     MORTALITY_TABLE,
@@ -21,16 +26,6 @@ from avk.products.immediate_annuity.bindings import (
     TERMINAL_AGE,
     TIMING_CODES,
 )
-from avk.runtime.errors import InputError
-
-
-def parameter(tables: Mapping[str, Table], name: str) -> float:
-    """One product parameter from the run's loaded `product_parameters` table."""
-    loaded = tables["product_parameters"]
-    keys = loaded.axes[0].keys
-    if name not in keys:
-        raise InputError(f"product_parameters: missing parameter {name}")
-    return float(loaded.values[keys.index(name)].ravel()[0])
 
 
 class ImmediateAnnuityModelPointAdapter(ModelPointAdapter):
@@ -68,41 +63,48 @@ class ImmediateAnnuityModelPointAdapter(ModelPointAdapter):
             pl.col("Policy Number").cast(pl.String).alias("Policy_Number"),
             codes,
         )
-        self.check_ages(prepared, config)
+        self.check_ages(frame, prepared)
         return ModelPoints(prepared, self.fields)
 
-    def check_ages(self, prepared: pl.DataFrame, config: PreparationConfig) -> None:
-        """Ages within the table and below the terminal age; a horizon reaching every
-        policy's last possible payment."""
+    def check_ages(self, frame: pl.DataFrame, prepared: pl.DataFrame) -> None:
+        """Check mortality ages before projecting payments."""
         mortality = self.tables[MORTALITY_TABLE]
         first = mortality.axes[0].start
         assert first is not None
         terminal_age = parameter(self.tables, TERMINAL_AGE)
         if terminal_age != math.floor(terminal_age) or terminal_age <= first:
-            raise InputError(
-                f"product_parameters: {TERMINAL_AGE} must be a whole age above {first}"
+            raise parameter_fault(
+                TERMINAL_AGE,
+                f"product_parameters: {TERMINAL_AGE} must be a whole age above {first}",
+                f"a whole age above {first}",
             )
-        entry = prepared["Age_at_Entry"].to_numpy()
-        months = prepared["Duration_in_Months"].to_numpy()
-        alive = prepared["Annuitant_Alive"].to_numpy() == 1
-        guarantee = prepared["Guarantee_Months"].to_numpy()
-        if (entry < first).any():
-            raise InputError(f"Age at Policy Start is below the first age of {MORTALITY_TABLE}")
+        entry = prepared["Age_at_Entry"]
+        months = prepared["Duration_in_Months"]
+        alive = prepared["Annuitant_Alive"] == 1
         terminal_month = (terminal_age - entry) * 12
-        reached = alive & (months >= terminal_month)
+        below = entry < first
+        reached = alive & (months >= terminal_month) & ~below
+        faults = age_faults(
+            frame,
+            self.tables,
+            (MORTALITY_TABLE,),
+            entry,
+            message="Age at Policy Start is below the first age of {name}",
+            action="Correct the entry age or extend the mortality table",
+        )
         if reached.any():
-            raise InputError(
-                f"{self.table}: {int(reached.sum())} living annuitant(s) have reached the "
-                f"terminal age {terminal_age:g} ({TERMINAL_AGE}); first at data row "
-                f"{int(np.argmax(reached)) + 1}"
+            faults.append(
+                row_finding(
+                    "error",
+                    "fields.eligibility",
+                    f"{self.table}: {{count}} living annuitant(s) have reached the "
+                    f"terminal age {terminal_age:g} ({TERMINAL_AGE}); first at data row {{row}}",
+                    frame,
+                    reached,
+                    column="Age at Policy Start",
+                    accepted=f"attained ages below {terminal_age:g} for living annuitants",
+                    action="Correct the age or start date, or remove policies past terminal age",
+                    stage=Stage.BASIS,
+                )
             )
-        # Steps to the last possible payment: the terminal month or the guarantee's end.
-        steps = np.where(alive, np.maximum(terminal_month, guarantee), guarantee) - months
-        available = config.projection_term * 12
-        short = steps + 1 > available
-        if short.any():
-            raise InputError(
-                f"Projection_Term {config.projection_term} years ends before the last possible "
-                f"payment of {int(short.sum())} {self.code} policies; set it to at least "
-                f"{math.ceil((int(steps.max()) + 1) / 12)} years"
-            )
+        self.refuse(faults)

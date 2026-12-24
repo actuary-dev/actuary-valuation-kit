@@ -7,6 +7,7 @@ from avk.assumptions.context import AssumptionSpec
 from avk.inputs.policies import ModelPointAdapter
 from avk.model.data import Table
 from avk.model.manifest import table_bindings
+from avk.outputs.names import output_name
 from avk.outputs.schema import OutputSchema
 from avk.products.authoring import (
     LAYERS,
@@ -42,7 +43,7 @@ class ImmediateAnnuityFactory(ProductFactory):
     capabilities = CAPABILITIES
     # Cases compare the reserves at the valuation date (step 0).
     case_impact_step = 0
-    case_impact_metrics = tuple(f"cashflows_reserve_{LAYERS[basis]}" for basis in BASES)
+    case_impact_metrics = tuple(output_name("CASHFLOWS_RESERVE", LAYERS[basis]) for basis in BASES)
     supported_shocks = frozenset({"mortality", "expense", "inflation", "interest"})
 
     def definition(self, extensions: tuple[str, ...] = ()) -> type[ImmediateAnnuity]:
@@ -75,14 +76,19 @@ class ImmediateAnnuityFactory(ProductFactory):
             keys=POLICY_MONTH_KEYS,
             integer_keys=frozenset({"Policy_Month"}),
             seriatim=(
-                *((f"cashflows_reserve_{LAYERS[b]}", "reserve", b, 0) for b in BASES),
-                ("Monthly_Income", "payment_amount", None, 0),
+                *((output_name("CASHFLOWS_RESERVE", LAYERS[b]), "reserve", b, 0) for b in BASES),
+                ("MONTHLY_INCOME", "payment_amount", None, 0),
             ),
         )
 
     def aggregate_ratios(self, schema: OutputSchema) -> dict[str, tuple[str, str, str, float]]:
         """The book reserve per contract: summed reserves over contracts in force."""
         return {
-            f"cashflows_reserve_pp_{LAYERS[basis]}": ("reserve", "in_force_end", basis, 1.0)
+            output_name("CASHFLOWS_RESERVE_PP", LAYERS[basis]): (
+                "reserve",
+                "in_force_end",
+                basis,
+                1.0,
+            )
             for basis in BASES
         }

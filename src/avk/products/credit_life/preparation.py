@@ -11,28 +11,15 @@ from numba import vectorize
 from numpy.typing import NDArray
 
 from avk.inputs.policies import ModelPointAdapter, PreparationConfig, dates, numeric
-from avk.inputs.validation import Issue, MaturityRule, PolicyValidator
 from avk.model import arithmetic  # noqa: F401 - compile-time math.fma support
 from avk.model.data import ModelPoints, Table
+from avk.products.authoring import age_faults, key_faults
+from avk.products.credit_life.validation import DEFAULTS, NUMERIC
+from avk.products.credit_life.validation import (
+    CreditLifePolicyValidator as CreditLifePolicyValidator,
+)
 from avk.products.term.bindings import RENEWAL
 from avk.products.term.validation import GENDER_CODES, SMOKING_CODES
-from avk.runtime.errors import InputError
-
-NUMERIC = (
-    "Premium",
-    "Loan Amount",
-    "EMI amount",
-    "Interest Rate",
-    "Mode",
-    "Age at Policy Start",
-    "Policy Term (Years)",
-    "Moratorium Period (months)",
-    "Interest Accrue",
-    "Reducing SA",
-    "Mortality Table Loading Flag",
-    "Distribution Channel",
-)
-REQUIRED = (*NUMERIC, "Policy ID", "Policy start date", "Gender", "Smoker")
 
 
 def _loan_step(balance: float, factor: float, payment: float) -> float:
@@ -60,58 +47,6 @@ def _loan_ufunc() -> Callable[
     return vectorize(["float64(float64, float64, float64)"], nopython=True, cache=True)(_loan_step)  # type: ignore[no-untyped-call,no-any-return]
 
 
-class CreditLifePolicyValidator(PolicyValidator):
-    maturity_rule = MaturityRule("Policy start date", "Policy Term (Years)")
-
-    def validate(self, frame: pl.DataFrame) -> list[Issue]:
-        if frame.is_empty():
-            return [Issue("error", "[CREDIT_LIFE] policy data has no policies")]
-        missing = set(REQUIRED) - set(frame.columns)
-        if missing:
-            return [Issue("error", f"[CREDIT_LIFE] missing required columns {sorted(missing)}")]
-        issues = []
-        if frame["Policy ID"].is_null().any() or frame["Policy ID"].is_duplicated().any():
-            issues.append(Issue("error", "[CREDIT_LIFE] missing or duplicate Policy ID"))
-        for column in NUMERIC:
-            values = frame.select(numeric(column)).to_series()
-            if column in ("Mode", "Interest Accrue", "Mortality Table Loading Flag"):
-                # Apply defaults to source nulls only, and reject coercion failures.
-                values = frame.select(
-                    pl.when(pl.col(column).is_null())
-                    .then(1.0 if column == "Mode" else 0.0)
-                    .otherwise(numeric(column))
-                ).to_series()
-            if values.is_null().any() or not values.is_finite().all():
-                issues.append(
-                    Issue("error", f"[CREDIT_LIFE] {column} must contain finite numeric values")
-                )
-            elif column == "Mode":
-                if (values == 12).any():
-                    issues.append(Issue("error", "CREDIT_LIFE Mode 12 is not supported"))
-                elif (values != 1).any():
-                    issues.append(Issue("error", "[CREDIT_LIFE] Mode must be 1"))
-            elif column in (
-                "Interest Accrue",
-                "Reducing SA",
-                "Mortality Table Loading Flag",
-            ):
-                if (~values.is_in([0.0, 1.0])).any():
-                    issues.append(Issue("error", f"[CREDIT_LIFE] {column} must be 0 or 1"))
-            elif column in ("Loan Amount", "Policy Term (Years)"):
-                if (values <= 0).any():
-                    issues.append(Issue("error", f"[CREDIT_LIFE] {column} must be positive"))
-            elif (values < 0).any():
-                issues.append(Issue("error", f"[CREDIT_LIFE] {column} must be nonnegative"))
-        if (
-            frame.select(dates("Policy start date", frame.schema["Policy start date"]))
-            .to_series()
-            .is_null()
-            .any()
-        ):
-            issues.append(Issue("error", "[CREDIT_LIFE] unparseable Policy start date"))
-        return issues
-
-
 class CreditLifeModelPointAdapter(ModelPointAdapter):
     code, table = "CREDIT_LIFE", "policies_credit_life"
 
@@ -133,49 +68,70 @@ class CreditLifeModelPointAdapter(ModelPointAdapter):
             + 1
         )
         prepared = frame.with_columns(
-            *(numeric(name).alias(name.replace(" ", "_")) for name in NUMERIC),
+            *(
+                (
+                    numeric(name).fill_null(DEFAULTS[name]) if name in DEFAULTS else numeric(name)
+                ).alias(name.replace(" ", "_"))
+                for name in NUMERIC
+            ),
             start.alias("Policy_start_date"),
             pl.col("Policy ID").cast(pl.String).alias("Policy_Number"),
             self.dispatched_codes(frame, config),
             pl.col("Gender")
             .cast(pl.String)
-            .replace_strict(GENDER_CODES, default=1)
+            .replace_strict(GENDER_CODES)
             .cast(pl.Int64)
             .alias("Gender_Code"),
             pl.col("Smoker")
             .cast(pl.String)
-            .replace_strict(SMOKING_CODES, default=0)
+            .replace_strict(SMOKING_CODES)
             .cast(pl.Int64)
             .alias("Smoking_Status_Code"),
             duration.cast(pl.Int64).alias("Duration_in_Months"),
             numeric("Policy Term (Years)").alias("Policy_Term"),
-            numeric("Mortality Table Loading Flag").fill_null(0).alias("Mortality_Flag"),
         ).with_columns(
             pl.col("Age_at_Policy_Start").cast(pl.Int64),
             pl.col("Moratorium_Period_(months)").cast(pl.Int64),
-            pl.col("Mode").fill_null(1),
-            pl.col("Interest_Accrue").fill_null(0),
+            pl.col("Mortality_Table_Loading_Flag").alias("Mortality_Flag"),
             (pl.col("Gender_Code") * 2 + pl.col("Smoking_Status_Code")).alias("Support_Code"),
             (pl.col("Moratorium_Period_(months)").cast(pl.Int64) - pl.col("Duration_in_Months"))
             .clip(lower_bound=0)
             .alias("Moratorium_Period_ind"),
         )
-        for name in ("lapse_rates_credit_life", "commissions_credit_life"):
-            if (
-                ~prepared["Distribution_Channel"].is_in(list(self.tables[name].axes[1].keys))
-            ).any():
-                raise InputError(f"channel not in {name}")
-        age = prepared["Age_at_Policy_Start"] + (prepared["Duration_in_Months"] - 1) // 12
-        for name in (
+        lookups = tuple(
+            ("Distribution Channel", name, 1, "channel not in")
+            for name in ("lapse_rates_credit_life", "commissions_credit_life")
+        )
+        faults = key_faults(
+            frame,
+            self.tables,
+            self.table,
+            lookups,
+            prefix="",
+            identifier="Policy ID",
+            action="Correct the distribution channel or extend {name}",
+        )
+        entry = prepared["Age_at_Policy_Start"]
+        age = entry + (prepared["Duration_in_Months"] - 1) // 12
+        names = (
             "mortality",
             "reinsurance_mortality_credit_life",
             "mortality_loadings_credit_life/reserving",
             "mortality_loadings_credit_life/be",
-        ):
-            first = self.tables[name].axes[0].start
-            assert first is not None
-            if (age < first).any() or (prepared["Age_at_Policy_Start"] < first).any():
-                raise InputError(f"Policy age is below the first age of {name} ({first})")
+        )
+        faults.extend(
+            age_faults(
+                frame,
+                self.tables,
+                names,
+                entry,
+                age,
+                identifier="Policy ID",
+                table=self.table,
+                action="Correct the entry age or start date, or extend the age table",
+            )
+        )
+        self.refuse(faults)
         months = config.projection_term * 12
         loan = prepared["Loan_Amount"].to_numpy()
         rate = prepared["Interest_Rate"].to_numpy() / 12 * prepared["Interest_Accrue"].to_numpy()

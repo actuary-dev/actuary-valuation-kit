@@ -20,8 +20,8 @@ from avk.runs.jobs.store import Job, now, store_folder, write_atomic
 from .conftest import cases_book, csv_rows, scale_values
 
 CASE = "mortality increase"
-RESERVE = "cashflows_be_reserves_BE"
-DEATHS = "cashflows_be_death_benefits_BE"
+RESERVE = "CASHFLOWS_BE_RESERVES_BE"
+DEATHS = "CASHFLOWS_BE_DEATH_BENEFITS_BE"
 
 
 @pytest.fixture
@@ -47,7 +47,7 @@ def test_case_comparison_matches_the_published_files(cases_job):
     result = job_result(job_id, store=store)
     base = step_row(result.csv("TERM_Base_aggregate_output"))
     shock = step_row(result.csv(f"TERM_{CASE}_aggregate_output"))
-    for measure in (RESERVE, DEATHS, "MCEV_bel_BE", "decrements_deaths_BE"):
+    for measure in (RESERVE, DEATHS, "MCEV_BEL_BE", "DECREMENTS_DEATHS_BE"):
         row = comparison.row("TERM", measure)
         b, s = float(base[measure]), float(shock[measure])
         assert row["Base"] == pytest.approx(b, rel=1e-12)
@@ -58,15 +58,23 @@ def test_case_comparison_matches_the_published_files(cases_job):
     assert comparison.row("TERM", RESERVE)["Change"] > 0
     assert comparison.row("TERM", DEATHS)["Change"] > 0
 
+    # Under the signed-base metric the comparison agrees with the job's case impact table.
+    signed = compare_jobs(job_id, store=store, change_metric="change_over_signed_base")
+    assert signed.change_metric == "change_over_signed_base"
+    impact = next(r for r in csv_rows(result.csv("cases_impact")) if r["Case"] == CASE)
+    for measure in (RESERVE, "MCEV_BEL_BE"):
+        percentage = signed.row("TERM", measure)["Relative_Change"] * 100
+        assert percentage == pytest.approx(float(impact[f"{measure}_CHANGE_PCT"]), rel=1e-12)
+
     # A book ratio: the change splits into the numerator's and the denominator's effects.
-    bel_pp = comparison.row("TERM", "MCEV_bel_pp_BE")
-    assert bel_pp["Base_Numerator"] == pytest.approx(float(base["MCEV_bel_BE"]), rel=1e-12)
+    bel_pp = comparison.row("TERM", "MCEV_BEL_PP_BE")
+    assert bel_pp["Base_Numerator"] == pytest.approx(float(base["MCEV_BEL_BE"]), rel=1e-12)
     lives = bel_pp["Base_Denominator"]
-    assert lives == pytest.approx(-float(base["MCEV_bel_BE"]) / float(base["MCEV_bel_pp_BE"]))
+    assert lives == pytest.approx(-float(base["MCEV_BEL_BE"]) / float(base["MCEV_BEL_PP_BE"]))
     effects = bel_pp["Numerator_Effect"] + bel_pp["Denominator_Effect"]
     assert effects == pytest.approx(bel_pp["Change"], rel=1e-9)
     assert "ratio: not additive" in bel_pp["Status"]
-    gross = comparison.row("TERM", "cashflows_gross_reserve_pp_reserving")
+    gross = comparison.row("TERM", "CASHFLOWS_GROSS_RESERVE_PP_RESERVING")
     assert "numerator and denominator not in the outputs" in gross["Status"]
 
 
@@ -90,7 +98,7 @@ def test_trace_reproduces_an_amount_from_its_policies(cases_job):
         "Policy_Number",
         "Policy_Month",
         DEATHS,
-        "decrements_deaths_BE",
+        "DECREMENTS_DEATHS_BE",
     ]
     largest = max(rows, key=lambda r: abs(float(r[DEATHS])))
     assert trace.policies.row(0, named=True)["Policy_Number"] == largest["Policy_Number"]
@@ -105,7 +113,7 @@ def test_trace_reproduces_an_amount_from_its_policies(cases_job):
     assert hidden.policies is None and hidden.policy_count == 8
     assert "aggregate visibility: policy rows are not shown" in hidden.notes
 
-    ratio = trace_amount(job_id, store=store, product="TERM", measure="MCEV_bel_pp_BE")
+    ratio = trace_amount(job_id, store=store, product="TERM", measure="MCEV_BEL_PP_BE")
     assert ratio.reproduced is None
     assert any("policy values do not sum" in note for note in ratio.notes)
 
@@ -172,8 +180,12 @@ def test_compare_and_trace_commands(cases_job, tmp_path, capsys):
     assert code == 0
     out = capsys.readouterr().out
     assert f"shock: job {job_id} scenario {CASE}" in out
-    assert f"TERM {RESERVE} (closing stock):" in out and "[ok]" in out
+    assert f"TERM Reserves (best estimate), {RESERVE} (closing stock):" in out and "[ok]" in out
     assert len(csv_rows(rows)) == 1
+    assert "relative change: (value - base) / |base| (change_over_absolute_base)" in out
+    signed = ["compare", job_id, "--store", str(store), "--measure", RESERVE]
+    assert main([*signed, "--change-metric", "change_over_signed_base"]) == 0
+    assert "(value - base) / base (change_over_signed_base)" in capsys.readouterr().out
     assert (
         main(
             [

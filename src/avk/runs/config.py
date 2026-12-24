@@ -83,6 +83,15 @@ class RunConfig(FrozenSpec):
     output_path: Path = Field(alias="Output_path")
     output_seriatim_cf_flag: Literal[0, 1] = Field(alias="Output_seriatim_cf_flag")
     batch_size: int = Field(alias="Batch_Size", gt=0, strict=True)
+    currency: str | None = Field(
+        None, alias="Currency", pattern=r"^[A-Z]{3}$", exclude_if=lambda value: value is None
+    )
+    scope_digest: str | None = Field(
+        None,
+        alias="Scope_Digest",
+        pattern=r"^[a-f0-9]{64}$",
+        exclude_if=lambda value: value is None,
+    )
     root_folder: Path | None = None
     inputs: InputSpec | None = Field(None, alias="Inputs")
     cases: list[dict[str, Any]] | dict[str, str] | None = Field(None, alias="Cases")

@@ -6,6 +6,7 @@ so both share one formula. Interest is the one shock applied to inputs, because 
 the generated economic scenarios (`case_report`).
 """
 
+import hashlib
 import math
 import re
 from dataclasses import dataclass, field, replace
@@ -18,7 +19,9 @@ import polars as pl
 
 from avk.assumptions.models import InterestCurveAssumption
 from avk.esg.deterministic import DeterministicCurveESG
+from avk.outputs.names import column_name, with_column_names
 from avk.runs.numbers import finite_number
+from avk.runs.operator.changes import CHANGE_OVER_SIGNED_BASE, change_pct
 from avk.runtime.errors import ConfigError, reader_failure
 from avk.runtime.progress import fingerprint, generated_file
 
@@ -29,6 +32,8 @@ if TYPE_CHECKING:
 
 SHOCK_NAMES = ("mortality", "morbidity", "lapse", "expense", "inflation", "interest", "equity")
 RATE_SHOCKS = ("mortality", "morbidity", "lapse", "expense")  # monthly add/mult schedules
+# What the `*_change_pct` columns of `cases_impact.csv` divide by.
+IMPACT_CHANGE_METRIC = CHANGE_OVER_SIGNED_BASE
 
 
 @dataclass(frozen=True)
@@ -175,6 +180,7 @@ def _parse_shock(factors: object, key: str, name: str, months: int) -> Shock:
 
 
 def load_cases(cfg: "RunConfig", root: Path) -> tuple[Case, ...]:
+    from avk.model.lang import Binding
     from avk.products.registry import ProductRegistry
     from avk.runs.overrides import csv_override, parse_overrides
 
@@ -189,8 +195,9 @@ def load_cases(cfg: "RunConfig", root: Path) -> tuple[Case, ...]:
         folder = cfg._path.parent if cfg._path else root
         path = folder / raw["CSV"]
         try:
-            fingerprint(path)
-            frame = pl.read_csv(path, infer_schema=False)
+            content = path.read_bytes()
+            fingerprint(path, hashlib.sha256(content).hexdigest())
+            frame = pl.read_csv(content, infer_schema=False)
         except (OSError, pl.exceptions.PolarsError) as exc:
             raise ConfigError(reader_failure("Cases CSV", path, exc)) from exc
         raw = []
@@ -280,6 +287,11 @@ def load_cases(cfg: "RunConfig", root: Path) -> tuple[Case, ...]:
         mass = finite_number(item.get("Mass_Lapse", 0), f"{name}: Mass_Lapse")
         if not 0 <= mass <= 1:
             raise ConfigError(f"{name}: Mass_Lapse must be between 0 and 1")
+        for factory in factories if mass else ():
+            model = factory.definition()
+            bindings = (getattr(model, attribute, None) for attribute in dir(model))
+            if not any(isinstance(b, Binding) and b.name == "case_mass_lapse" for b in bindings):
+                raise ConfigError(f"{name}: Mass_Lapse is not supported by {factory.code}")
         result.append(Case(name, shocks, mass, parse_overrides(item.get("Overrides", {}), name)))
     return tuple(result)
 
@@ -357,26 +369,55 @@ def case_report(base: "CheckReport", case: Case) -> "CheckReport":
 
 
 def impact_rows(
-    path: Path, factory: "ProductFactory", case: str, baseline: dict[str, float] | None
-) -> tuple[list[dict[str, object]], dict[str, float]]:
+    path: Path, factory: "ProductFactory", case: str, baseline: dict[str, float | None] | None
+) -> tuple[list[dict[str, object]], dict[str, float | None]]:
+    """One case's row of `cases_impact.csv` and its headlines, the later cases' baseline.
+
+    A headline the aggregate leaves blank is undefined, as a per-policy amount is once no
+    policy is in force. It stays blank, with its change; it is never read as zero.
+    """
     product = factory.code
     generated_file(f"{product}/{case}/aggregate", path)
-    frame = pl.read_csv(path, infer_schema_length=None)
+    frame = with_column_names(pl.read_csv(path, infer_schema_length=None))
     values = frame.row(factory.case_impact_step, named=True)
-    current: dict[str, float] = {}
+    current: dict[str, float | None] = {}
     row: dict[str, object] = {"Product": product, "Case": case}
-    for metric in factory.case_impact_metrics:
-        actual = next(
-            (column for column in frame.columns if column.casefold() == metric.casefold()), None
-        )
-        if actual is None:
+    for metric in map(column_name, factory.case_impact_metrics):
+        if metric not in values:
             raise ConfigError(f"{product}: impact measure {metric} is absent")
-        value = float(values[actual])
+        value = None if values[metric] is None else float(values[metric])
         current[metric] = value
         base = baseline[metric] if baseline is not None else value
         row[metric] = value
-        row[f"{metric}_change"] = value - base
-        row[f"{metric}_change_pct"] = (
-            (value - base) / base * 100 if base else (0.0 if value == 0 else None)
-        )
+        row[f"{metric}_CHANGE"] = row[f"{metric}_CHANGE_PCT"] = None
+        if value is not None and base is not None:
+            row[f"{metric}_CHANGE"] = value - base
+            row[f"{metric}_CHANGE_PCT"] = change_pct(base, value)
     return [row], current
+
+
+def currency_note(product: str, case: str, currency: str | None, base: str | None) -> str | None:
+    """Why the amounts of a case cannot be subtracted from the base run, if they cannot.
+
+    A case can value a book of its own, in a currency of its own.
+    """
+    if not currency or not base or currency == base:
+        return None
+    return (
+        f"{product}, case {case}: its amounts are in {currency} and those of the base run in "
+        f"{base}; cases_impact.csv gives no change"
+    )
+
+
+def undefined_headlines(
+    factory: "ProductFactory", case: str, values: dict[str, float | None]
+) -> list[str]:
+    """A note naming the headlines of a case that have no value, if any."""
+    blank = [metric for metric, value in values.items() if value is None]
+    if not blank:
+        return []
+    return [
+        f"{factory.code}, case {case}: {', '.join(blank)} undefined at projection step "
+        f"{factory.case_impact_step} (a per-policy amount has no value once no policy is in "
+        "force); left blank in cases_impact.csv, with the change"
+    ]

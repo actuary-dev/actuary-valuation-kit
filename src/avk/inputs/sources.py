@@ -8,20 +8,53 @@ import mmap
 import tempfile
 import warnings
 from collections import deque
-from collections.abc import Collection, Iterator
+from collections.abc import Collection, Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import BinaryIO, cast
 
 import polars as pl
 
 from avk.inputs.registry import BUILTIN_FORMATS, InputSpec, Location
-from avk.runtime.errors import InputError, reader_failure
+from avk.runtime.errors import Finding, InputError, reader_failure
 from avk.runtime.progress import ACTIVE, fingerprint
 
 # Policy identifier columns of policy and companion tables. A CSV table keeps them as
 # written text, as a Parquet book with text identifiers does: "0001" is not policy 1.
 IDENTIFIER_COLUMNS = frozenset({"Policy Number", "Policy ID"})
+
+
+def _trimmed(name: str, path: Path, columns: Sequence[str]) -> dict[str, str]:
+    """The renaming that trims column names. Two columns of one name are refused: a reader
+    would otherwise take one of them without saying which."""
+    seen: dict[str, int] = {}
+    for column in columns:
+        seen[column.strip()] = seen.get(column.strip(), 0) + 1
+    repeated = [column for column, count in seen.items() if column and count > 1]
+    if repeated:
+        message = f"{name}: {path} repeats column(s) {repeated}; names must differ after trimming"
+        raise InputError(
+            message,
+            findings=[
+                Finding(
+                    "error",
+                    message,
+                    "policy.repeated_column",
+                    table=name,
+                    file=str(path),
+                    column=", ".join(repeated),
+                    accepted="column names used once",
+                    action="Rename or remove the repeated column",
+                )
+            ],
+        )
+    return {column: column.strip() for column in columns}
+
+
+def _header(content: bytes) -> list[str]:
+    """The names of a CSV table as written; polars renames a repeated one when it reads them."""
+    row = pl.read_csv(io.BytesIO(content), has_header=False, n_rows=1, infer_schema=False)
+    return [name or "" for name in row.row(0)]
 
 
 class CsvSource:
@@ -77,15 +110,21 @@ def _path(base: Path, name: str) -> Path:
     return path.resolve()
 
 
-class _SpoolMapping(mmap.mmap):
-    """Keep the spool alive until the last Arrow view releases its mapping."""
+def policy_spool() -> BinaryIO:
+    """A temporary file for policy rows that the operating system removes itself.
 
-    spool: tempfile.TemporaryDirectory[str]
+    It has no name on POSIX. On Windows it is deleted with its last handle. Either way no
+    policy data stays on disk when the process is stopped or still holds the rows at exit."""
+    # Its type is a wrapper of the file on Windows and the file itself elsewhere.
+    return cast(BinaryIO, tempfile.TemporaryFile(prefix="avk-policies-"))
 
-    def __del__(self) -> None:
-        # mmap's buffer consumers retain this object. Close before the spool's
-        # last reference disappears; Windows cannot unlink an open mapping.
-        self.close()
+
+def map_spool(spool: BinaryIO) -> mmap.mmap:
+    """Map a finished spool and close it. The mapping owns the file from here on: the Arrow
+    buffers that read from it keep it, and the last one releases it."""
+    with spool:
+        spool.flush()
+        return mmap.mmap(spool.fileno(), 0, access=mmap.ACCESS_READ)
 
 
 @dataclass
@@ -94,18 +133,6 @@ class ResolvedInputs:
     fingerprints: dict[str, str] = field(default_factory=dict)
     _frames: dict[str, pl.DataFrame] = field(default_factory=dict)
     read_log: list[str] = field(default_factory=list)
-    _spools: list[Any] = field(default_factory=list)
-
-    def temporary(self) -> Path:
-        spool = tempfile.TemporaryDirectory(prefix="avk-policies-")
-        self._spools.append(spool)
-        return Path(spool.name) / "policies.arrow"
-
-    def map_prepared(self, path: Path) -> mmap.mmap:
-        with path.open("rb") as handle:
-            mapping = _SpoolMapping(handle.fileno(), 0, access=mmap.ACCESS_READ)
-        mapping.spool = self._spools[-1]
-        return mapping
 
     def policy_batches(self, name: str, size: int) -> Iterator[pl.DataFrame]:
         """Arrow decodes only bounded batches; the source payload is never read_bytes."""
@@ -118,22 +145,33 @@ class ResolvedInputs:
         try:
             with path.open("rb") as stream:
                 digest = hashlib.file_digest(stream, "sha256").hexdigest()
-            self.fingerprints[name] = digest
-            fingerprint(path, digest)
-            self.read_log.append(name)
-            counts = {"rows": 0, "batches": 0, "batch_rows": 0}
-            audit = ACTIVE.get()
-            if audit is not None:
-                audit.record.setdefault("policy_sources", {})[str(path)] = counts
-            with pq.ParquetFile(path) as source:
-                for batch in source.iter_batches(batch_size=size, use_threads=False):
-                    frame = pl.from_arrow(batch)
-                    assert isinstance(frame, pl.DataFrame)
-                    frame = frame.rename({c: c.strip() for c in frame.columns})
-                    counts["rows"] += frame.height
-                    counts["batches"] += 1
-                    counts["batch_rows"] = max(counts["batch_rows"], frame.height)
-                    yield frame
+                stream.seek(0)
+                self.fingerprints[name] = digest
+                fingerprint(path, digest)
+                self.read_log.append(name)
+                counts = {"rows": 0, "batches": 0, "batch_rows": 0}
+                audit = ACTIVE.get()
+                if audit is not None:
+                    audit.record.setdefault("policy_sources", {})[str(path)] = counts
+                with pq.ParquetFile(stream) as source:
+                    names = _trimmed(name, path, source.schema_arrow.names)
+                    for batch in source.iter_batches(batch_size=size, use_threads=False):
+                        frame = pl.from_arrow(batch)
+                        assert isinstance(frame, pl.DataFrame)
+                        # Dictionary-encoded text is the same text: rules must not see another type.
+                        encoded = [
+                            c for c, t in frame.schema.items() if t in (pl.Categorical, pl.Enum)
+                        ]
+                        frame = frame.with_columns(pl.col(encoded).cast(pl.String)).rename(names)
+                        counts["rows"] += frame.height
+                        counts["batches"] += 1
+                        counts["batch_rows"] = max(counts["batch_rows"], frame.height)
+                        yield frame
+                    if not counts["batches"]:
+                        # An empty book still has columns to check, like an empty CSV table.
+                        empty = pl.from_arrow(source.schema_arrow.empty_table())
+                        assert isinstance(empty, pl.DataFrame)
+                        yield empty.rename(names)
         except (OSError, pa.ArrowException, pl.exceptions.PolarsError) as exc:
             raise InputError(reader_failure(name, path, exc)) from exc
 
@@ -179,23 +217,29 @@ class ResolvedInputs:
         assert location.path is not None
         path = Path(location.path)
         if location.source == "parquet":
+            import pyarrow as pa
             import pyarrow.ipc as ipc  # type: ignore[import-untyped]
 
-            spool = self.temporary()
-            with spool.open("wb") as handle:
+            with policy_spool() as spool:
                 writer = None
                 try:
                     for batch in self.policy_batches(name, 8192):
+                        if batch.is_empty():
+                            continue
                         table = batch.to_arrow()
                         if writer is None:
-                            writer = ipc.new_file(handle, table.schema)
+                            writer = ipc.new_file(spool, table.schema)
                         writer.write_table(table)
                 finally:
                     if writer is not None:
                         writer.close()
-            if writer is None:
-                raise InputError(f"{name}: has no policies")
-            frame = pl.read_ipc(spool, memory_map=True)
+                if writer is None:
+                    raise InputError(f"{name}: has no policies")
+                mapping = map_spool(spool)
+            with ipc.open_file(pa.BufferReader(mapping)) as reader:
+                read = pl.from_arrow(reader.read_all())
+            assert isinstance(read, pl.DataFrame)
+            frame = read
             self._frames[name] = frame
             return frame.clone()
         try:
@@ -204,6 +248,7 @@ class ResolvedInputs:
             digest = hashlib.sha256(content).hexdigest()
             fingerprint(path, digest)
             if location.source == "csv":
+                _trimmed(name, path, _header(content))
                 frame = CsvSource.read(io.BytesIO(content), IDENTIFIER_COLUMNS)
             else:
                 frame = ParquetSource.read(io.BytesIO(content))
@@ -219,7 +264,7 @@ class ResolvedInputs:
                 except UnicodeError:
                     pass
             raise InputError(reader_failure(name, path, exc, line)) from exc
-        frame = frame.rename({column: column.strip() for column in frame.columns})
+        frame = frame.rename(_trimmed(name, path, frame.columns))
         self._frames[name] = frame
         self.read_log.append(name)
         logging.getLogger(__name__).info("Read input table %s (%s)", name, path)
@@ -233,8 +278,9 @@ class Sources:
         if spec.tables is not None:
             index = _path(base, spec.tables)
             try:
-                fingerprint(index)
-                frame = CsvSource.read(index)
+                content = index.read_bytes()
+                fingerprint(index, hashlib.sha256(content).hexdigest())
+                frame = CsvSource.read(io.BytesIO(content))
                 required = {"TableName", "FolderName", "FileName"}
                 if not required.issubset(frame.columns):
                     raise InputError(

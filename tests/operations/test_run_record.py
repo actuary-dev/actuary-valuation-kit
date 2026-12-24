@@ -44,7 +44,7 @@ def test_the_record_holds_no_paths_or_policy_rows(book, tmp_path):
     job = submit_governed_job(run_file, basis="be", register=register, store=store).status
     comparison = compare_jobs(job.job_id, store=store)
     trace = trace_amount(
-        job.job_id, store=store, product="TERM", measure="cashflows_be_reserves_BE"
+        job.job_id, store=store, product="TERM", measure="CASHFLOWS_BE_RESERVES_BE"
     )
     assert trace.policies is not None  # the trace shows policies; the record must not
     record = run_record(
@@ -65,6 +65,8 @@ def test_the_record_holds_no_paths_or_policy_rows(book, tmp_path):
     assert record["verification"] == {"ok": True, "problems": []}
     assert {r["name"] for r in record["results"]} >= {"TERM_Base_aggregate_output", "cases_impact"}
     assert record["comparison"]["shock"]["scenario"] == "mortality increase"
+    assert record["comparison"]["change_metric"] == "change_over_absolute_base"
+    assert record["comparison"]["change_definition"] == "(value - base) / |base|"
     assert "policies" not in record["trace"] and record["trace"]["policy_count"] == 8
 
 

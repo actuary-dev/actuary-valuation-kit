@@ -48,6 +48,43 @@ A first run on a computer, or after an upgrade, also compiles the product's kern
 26 s in total for TERM and 3.7 min for UNIT_LINKED before the first projection starts. The
 compiled kernel is cached on disk, so later runs start in under half a second.
 
+An IFRS 17 or capital run reads fewer columns, so it compiles a kernel of its own. Build
+exactly what one run file needs ahead of time:
+
+```sh
+avk compile --run run.json
+```
+
+## Estimate a run before starting it
+
+```sh
+avk estimate run.json --history runs
+```
+
+`--history` names the folders that hold earlier outputs. Each run writes its size and its
+stage seconds to `run_record.json`. The estimate uses completed runs with the same run type,
+products, term, options, batch size, formulas, thread count and processor type. Policies,
+paths, rates, dates and file names may differ. Split jobs are left out. It gives a
+range and says how many runs it rests on. The range comes from predicting each recorded run
+from the others, using the larger of predicted-to-actual and actual-to-predicted ratios.
+History must match the engine version and come from runs without diagnostics. The range
+is wide when there are fewer than three runs or one size. When no such
+run is on record the command gives no time. Compiling is reported apart from running. The
+command checks the inputs first, as a run does. It treats a cached driver it cannot
+open for reading as unavailable. Other work on the computer is not allowed for.
+
+Checked on one Windows laptop with nine demo runs of 16 to 65 seconds, each larger than the
+three recorded runs it was estimated from:
+
+| Run | Times the largest recorded run | Actual time above the estimate |
+|---|---|---|
+| PARTICIPATING | 1.5 to 2.5 | 1% to 3% |
+| UNIT_LINKED | 1.5 to 3.8 | 8% to 11% |
+| TERM with a row per policy and month | 1.4 to 3.3 | 18%, 31% and 46% |
+
+Every run stayed inside its range, and every one took longer than its estimate. For a run well
+above the recorded sizes, above all one that writes policy months, plan with the high figure.
+
 ## How cost grows
 
 - **Time** grows with policies times paths. A TERM policy-path costs about 10 to
@@ -55,15 +92,30 @@ compiled kernel is cached on disk, so later runs start in under half a second.
   100,000 x 1,000). A UNIT_LINKED policy-path costs about 470 to 560 microseconds (47 s
   for 1,000 x 100, 56 s for 10,000 x 10). Projection is 95% or more of a large run;
   reading, checking and writing take a few seconds.
-- **Memory** grows with paths times aggregate output columns times months, not with
-  policies. A run holds every path's aggregate (TERM: 77 columns, about 229 KB per path)
-  and the values the scenario summary needs (as much again), and the CSV writer formats
-  the aggregate file. The per-policy summary adds the slices of every policy and path
-  (TERM at 10,000 policies and 1,000 paths: 1.32 GiB against 1.00 GiB). Products with more
-  output columns need more: UNIT_LINKED writes 282.
-- **Temporary disk** is zero for CSV books. A Parquet book is staged in a temporary folder
-  first (about 325 bytes per policy), and a per-policy-month file (`Output_seriatim_cf_flag`
-  1) of several paths holds later paths' rows on disk until it can write them in order.
+- **Memory** depends on the book, the output columns, the months and the paths held
+  together. Before projecting, Valuation and Sensitivities check every product and case.
+  The plan counts shared inputs once, adds the arrays and output frames held together
+  and takes the highest estimate across sequential stages. Scenario summaries retain
+  scores for all paths. A streamed book uses whole blocks of 1,024 policies for parallel
+  work when space permits. The last block can be shorter. `Batch_Size` still controls
+  reporting and diagnostics.
+- **Limits** come from `Memory_Budget_MiB` when specified, otherwise from total physical
+  memory and any detected Linux cgroup limit. Low available memory produces a warning
+  in `run_record.json` only. AVK reduces path tiles and streamed chunks where possible.
+  A request that cannot fit, including one that needs too many open files, stops before
+  projection. A split checks the largest shard of each product and the combine separately.
+  Local workers also check their combined memory before starting several processes.
+- **Temporary disk** includes the prepared Arrow copy of a Parquet book (about 325 bytes
+  per policy in these measurements). Free space is sampled after staging. The declared
+  `Disk_Budget_MiB` covers additional scratch space for slices and monthly rows waiting
+  for earlier paths. Typed jobs also hold those rows in Arrow form. Output files accumulate
+  across cases and products. When both folders share a drive, AVK adds the output and
+  scratch requirements. It refuses for free space only if the low estimate exceeds it.
+- **Checking the estimate** is possible in the run record under `resources`. Sizes are
+  in bytes. The record includes limits, stages, tile and chunk sizes, warnings and the
+  process peak working set where available. The peak can include earlier work in the
+  same process. `excess` shows how far it exceeded the estimate. Compression, formatting,
+  paging and supplemental reports can change actual usage.
 - **Written bytes** grow with paths: the aggregate output is one row per path and month,
   and the per-policy summary one row per policy and path (about 89 bytes for TERM and
   134 bytes for UNIT_LINKED). The scenario summary does not grow with paths.

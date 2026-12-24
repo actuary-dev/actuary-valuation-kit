@@ -2,7 +2,11 @@
 
 from collections.abc import Mapping
 
-from avk.assumptions.context import AssumptionSpec, declare
+import numpy as np
+import numpy.typing as npt
+import polars as pl
+
+from avk.assumptions.context import AssumptionContext, AssumptionSpec, declare
 from avk.assumptions.models import (
     CommissionAssumption,
     ExpenseAssumption,
@@ -13,9 +17,11 @@ from avk.assumptions.models import (
     MortalityAssumption,
 )
 from avk.inputs.policies import ModelPointAdapter
+from avk.inputs.validation import Issue
 from avk.model.data import Table
 from avk.model.lang import Product
 from avk.model.manifest import table_bindings
+from avk.outputs.names import output_name
 from avk.outputs.schema import CALENDAR, POLICY, STEP, OutputSchema
 from avk.products.registry import ProductFactory
 from avk.products.rider.accidental_death import AccidentalDeath
@@ -24,7 +30,8 @@ from avk.products.rider.disability import Disability, IfrsDisability
 from avk.products.rider.formulas import IfrsAccidentalDeath
 from avk.products.rider.output_columns import BE_LAYER, CI_BE_LAYER
 from avk.products.rider.preparation import RiderModelPointAdapter
-from avk.products.rider.validation import RiderPolicyValidator
+from avk.products.rider.validation import RiderPolicyValidator, decrement_domain
+from avk.products.shock_scope import ShockChannel
 from avk.products.term.bindings import IFRS_SCHEDULES, INITIAL, RENEWAL, SEX
 from avk.products.term.factory import SCENARIOS
 from avk.runtime.errors import ConfigError
@@ -68,12 +75,33 @@ NET_RESERVES = tuple((name, name) for name in ("discounted_cf_with_reins", "net_
 class RiderFactory(ProductFactory):
     """Base factory; subclasses declare their definition, option and morbidity columns."""
 
+    shock_channels = {
+        "mortality": (
+            ShockChannel("direct", "mortality_rate", "sum_assured", "lives_begin", ("deaths",)),
+        ),
+        "morbidity": (
+            ShockChannel(
+                "direct",
+                "morbidity_rate",
+                "reinsured_benefit",
+                "lives_begin",
+                ("rider_event", "benefit_outgo"),
+            ),
+            ShockChannel(
+                "ceded", "reins_rate", "reins_sum_assured", "lives_begin", ("reins_premiums",)
+            ),
+        ),
+        # Lapse exposure is sum assured per policy.
+        "lapse": (ShockChannel("direct", "lapse_rate", "sum_assured", "lives_begin", ("lapses",)),),
+    }
+
     definition_class: type[Product]
     morbidity_columns: tuple[str, ...]
     exits: tuple[tuple[str, str], ...] = EXITS
     cashflows: tuple[tuple[str, str], ...] = CASHFLOWS
     be_layer: tuple[tuple[str, str], ...] = BE_LAYER
     measurement = False
+    claim_stock = False  # claimants stay on the books, with their own lapse transition
 
     def definition(self, extensions: tuple[str, ...] = ()) -> type[Product]:
         if extensions:
@@ -182,20 +210,42 @@ class RiderFactory(ProductFactory):
     def validator(self) -> RiderPolicyValidator:
         return RiderPolicyValidator(self.code)
 
+    def decrement_issues(
+        self,
+        contexts: Mapping[str, AssumptionContext],
+        points: pl.DataFrame,
+        parameters: Mapping[str, float | npt.NDArray[np.float64]],
+        months: int,
+    ) -> list[Issue]:
+        return decrement_domain(
+            self.code,
+            self.definition_class,
+            contexts,
+            points,
+            parameters,
+            months,
+            claim_stock=self.claim_stock,
+        )
+
     def output_schema(self, run_type: str) -> OutputSchema:
         from avk.products.rider.output_columns import PRESENT_VALUES
 
         reserving = tuple(
-            (f"decrements_{name}_reserving", col, "reserving") for name, col in self.exits
+            (output_name("DECREMENTS", name, "RESERVING"), col, "reserving")
+            for name, col in self.exits
         )
         reserving += tuple(
-            (f"cashflows_{name}_reserving", col, "reserving")
+            (output_name("CASHFLOWS", name, "RESERVING"), col, "reserving")
             for name, col in (*self.cashflows, *RESERVES, *REINSURANCE, *NET_RESERVES)
         )
-        be = tuple((f"cashflows_{name}_BE", col, "be") for name, col in self.be_layer)
-        pv = tuple((f"MCEV_{name}_BE", col, "be") for name, col in PRESENT_VALUES)
-        reinsurance = tuple((f"cashflows_{name}_BE", col, "be") for name, col in REINSURANCE)
-        exits = tuple((f"decrements_{name}_BE", col, "be") for name, col in self.exits)
+        be = tuple((output_name("CASHFLOWS", name, "BE"), col, "be") for name, col in self.be_layer)
+        pv = tuple((output_name("MCEV", name, "BE"), col, "be") for name, col in PRESENT_VALUES)
+        reinsurance = tuple(
+            (output_name("CASHFLOWS", name, "BE"), col, "be") for name, col in REINSURANCE
+        )
+        exits = tuple(
+            (output_name("DECREMENTS", name, "BE"), col, "be") for name, col in self.exits
+        )
         return OutputSchema(
             entries=(*reserving, *be, *pv, *reinsurance, *exits),
             keys=(
@@ -203,19 +253,19 @@ class RiderFactory(ProductFactory):
                 ("Policy_Month", "policy_month", None),
                 ("Calendar_Month", CALENDAR, None),
                 ("Projection_Step", STEP, None),
-                ("Modal_Factor", "modal_factor", None),
+                ("MODAL_FACTOR", "modal_factor", None),
             ),
             integer_keys=frozenset({"Policy_Month"}),
             seriatim=(
                 *(
-                    (f"MCEV_{name}_BE", name, "be", 0)
+                    (output_name("MCEV", name, "BE"), name, "be", 0)
                     for name in ("pvfp", "pv_premium", "bel", "fcc")
                 ),
                 *(
-                    (f"cashflows_{name}_reserving", name, "reserving", 0)
+                    (output_name("CASHFLOWS", name, "RESERVING"), name, "reserving", 0)
                     for name in ("gross_reserve_pp", "net_reserve_pp")
                 ),
-                ("Annualised_premium", "annualised_premium", None, 1),
+                ("ANNUALISED_PREMIUM", "annualised_premium", None, 1),
             ),
         )
 
@@ -244,6 +294,7 @@ class CriticalIllnessFactory(RiderFactory):
         ("wop_benefit", "wop_benefit"),
     )
     be_layer = CI_BE_LAYER
+    claim_stock = True
 
 
 class DisabilityFactory(RiderFactory):
@@ -261,6 +312,7 @@ class DisabilityFactory(RiderFactory):
         for name, col in CriticalIllnessFactory.cashflows
     )
     be_layer = tuple((name.replace("ci_benefit", "tpd_benefit"), col) for name, col in CI_BE_LAYER)
+    claim_stock = True
 
 
 class IfrsAccidentalDeathFactory(AccidentalDeathFactory):

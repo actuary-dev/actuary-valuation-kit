@@ -72,7 +72,7 @@ discounting are on each basis. In one month, in this order:
    or a generated path). The declared rate may be negative. The floor applies to the
    credited rate. With the floor off the declared rate is credited as it is, negative
    included, down to the technical bound of -99% a year (never reached on the demo bases).
-   `contract_floor_credit` is the interest the floor adds: the account before crediting
+   `CONTRACT_FLOOR_CREDIT` is the interest the floor adds: the account before crediting
    times the monthly rate in excess of the unfloored rate.
 4. **Deaths** come from the opening lives during the month and are paid the death benefit
    at its end: the larger of the face amount and the closing account (level option), or the
@@ -108,22 +108,23 @@ Each row is one policy. Every column is required.
 
 | Column | Type and rule |
 |---|---|
-| Policy Number | Text, unique. |
+| Policy Number | Nonblank text, unique. |
 | Policy Start Date | Date. The policy must not have matured before the valuation date. |
 | Policy Term (Years) | Whole number, positive. The projection must reach the maturity month. |
 | Premium Payment Term | Whole number of years of planned premiums, at most the policy term. |
-| Age at Policy Start | Integer, nonnegative, within `mortality` and `coi_rates_universal_life`. |
+| Age at Policy Start | Whole years, nonnegative. Entry and attained ages must be at or above the first age of `mortality` and `coi_rates_universal_life`. |
 | Gender | `M`, `F`, `Male` or `Female`. |
 | Distribution Channel | Integer key of the surrender rate, surrender charge and commission tables. |
 | Face Amount | Positive. |
 | Death Benefit Option | `Level` or `Increasing`. |
 | Planned Premium | The planned annual premium, nonnegative (0: no premium). |
-| Premium Frequency | 1, 2, 4 or 12, a key of `premium_frequency_factors`. |
+| Premium Frequency | 1, 2, 3, 4, 6 or 12 instalments a year. The number must be a key of `premium_frequency_factors`. |
 | Premium Pattern | Integer key of `premium_patterns_universal_life`. |
 | Account Value | The account at the valuation date, nonnegative; 0 for a policy not yet issued. |
 | Minimum Credited Rate | The contractual floor as an annual fraction, above -0.5 and below 0.25. |
 | Grace Months Elapsed | Whole number of consecutive months in grace at the valuation date, below `grace_period_months`. Above 0 needs an Account Value of 0; 0 for a policy not yet issued. |
-| Product Code | Optional; `UNIVERSAL_LIFE` when present. |
+| Product Code or Product_Code | Optional. Use `UNIVERSAL_LIFE` when present. |
+| Policy Status or Policy_Status | Optional and ignored. A value other than 1 or blank warns because every row is projected as in force. |
 
 The opening account and grace state are the in-force state: the projection never re-derives
 them.
@@ -156,17 +157,17 @@ margins, profit transfer, tax and capital factors:
 
 ## Outputs
 
-The aggregate and per-policy-month files hold decrements (`decrements_surrenders_*` and
-`decrements_depletion_lapses_*` separately), cashflows and reserves on both bases, the
+The aggregate and per-policy-month files hold decrements (`DECREMENTS_SURRENDERS_*` and
+`DECREMENTS_DEPLETION_LAPSES_*` separately), cashflows and reserves on both bases, the
 best-estimate profit chain, capital and market-consistent values (`MCEV_*_BE`), and the
-ledger (`ledger_*_pp` per policy, `ledger_*_in_force_*` for the lives in force, with
-`ledger_floor_credit_in_force_*`). The per-policy-month file also leads each row with the
-contract's own columns, which the aggregate file does not sum: `contract_premium_load_charge`,
-`contract_policy_fee_charge`, `contract_net_amount_at_risk`, `contract_coi_rate`,
-`contract_coi_charge`, `contract_charges_due`, `contract_charge_shortfall`,
-`contract_grace_months`, `contract_declared_rate`, `contract_credited_rate`,
-`contract_floor_binds`, `contract_floor_credit`, `contract_death_benefit_pp` and
-`contract_surrender_value_pp`. The seriatim file holds each policy's opening account,
+ledger (`LEDGER_*_pp` per policy, `LEDGER_*_in_force_*` for the lives in force, with
+`LEDGER_FLOOR_CREDIT_IN_FORCE_*`). The per-policy-month file also leads each row with the
+contract's own columns, which the aggregate file does not sum: `CONTRACT_PREMIUM_LOAD_CHARGE`,
+`CONTRACT_POLICY_FEE_CHARGE`, `CONTRACT_NET_AMOUNT_AT_RISK`, `CONTRACT_COI_RATE`,
+`CONTRACT_COI_CHARGE`, `CONTRACT_CHARGES_DUE`, `CONTRACT_CHARGE_SHORTFALL`,
+`CONTRACT_GRACE_MONTHS`, `CONTRACT_DECLARED_RATE`, `CONTRACT_CREDITED_RATE`,
+`CONTRACT_FLOOR_BINDS`, `CONTRACT_FLOOR_CREDIT`, `CONTRACT_DEATH_BENEFIT_PP` and
+`CONTRACT_SURRENDER_VALUE_PP`. The seriatim file holds each policy's opening account,
 opening reserves and present values at step 0 and its annualised premium at step 1.
 
 ## The cost of the floor
@@ -179,21 +180,26 @@ or `avk.api.guarantee_cost(run_file, output=..., top=10)`. The run file is a Val
 UNIVERSAL_LIFE without Cases, usually with generated scenario paths. The run is projected
 twice, with `crediting_floor_applies` 1 and 0, every other input unchanged. A generated
 scenario set depends only on its settings and the curves, so both projections see identical
-paths.
+paths. Each leg checks the source fingerprints against the initial check before projecting
+and stops if an input changed.
 
 **Liability.** For each path `k` the liability is the negative of the best-estimate liability
-output at the valuation date, `-MCEV_bel_BE` at step 0: the present value, discounted on the
+output at the valuation date, `-MCEV_BEL_BE` at step 0: the present value, discounted on the
 path's own reference rates, of benefits, expenses and commission less premiums. The path's
 guarantee cost is the liability with the floor less the liability without it:
 
 ```text
 c(k) = L_on(k) - L_off(k)
 cost = sum(w(k) c(k))                                     (w(k) the path probabilities)
-standard error = sqrt(n / (n - 1) * sum(w(k)^2 (c(k) - cost)^2))
+standard error = sample standard deviation of the unit means / sqrt(number of units)
 ```
 
-For equal weights the standard error is the sample standard deviation of `c` over `sqrt(n)`.
-The report also gives each liability's mean, its standard error and their correlation. Each
+The standard error requires equal path weights and at least two independent simulation
+units of the same size. Each independent path is one unit. With antithetic paths, average
+the two costs in each pair first and use those pair means. The report gives a reason when
+the sampling design does not support a standard error. The path CSV gives the unit for
+each path in `Simulation_Unit` when the source states it. The report also gives each
+liability's mean and standard error, and the correlation of the liabilities across paths. Each
 path's contribution `w(k) c(k)` ranks the driving scenarios; each is described by its average
 annual return on investments over ten years (`roi_average_10y`), its lowest twelve-month
 return (`roi_lowest_12m`), the interest the floor added to the accounts in force
@@ -269,5 +275,5 @@ The defaults above are in force until decided:
   declared rate each month (`roi` compounded to a year less the spread), converted to a
   monthly rate; the floor-off counterfactual credits negative declared rates.
 - **Liability definition:** the guarantee cost reads the best-estimate market-consistent
-  liability (`MCEV_bel_BE`) at the valuation date; the reserve is the prospective gross
+  liability (`MCEV_BEL_BE`) at the valuation date; the reserve is the prospective gross
   premium reserve floored at zero, not floored at the surrender value or the account.

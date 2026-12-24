@@ -48,6 +48,7 @@ export interface ProductInfo {
   tables: TableInfo[];
   outputs: OutputColumn[];
   seriatim: string[];
+  seriatim_steps: Record<string, number>;
   headline_metrics: string[];
   headline_step: number;
   run_types: string[];
@@ -71,11 +72,14 @@ export interface Workspace {
 
 export interface RunFileInfo {
   file: string;
-  run_type: string;
+  version: 1 | 2 | null;
+  run_type: string | null;
   products: string[];
-  valuation_date: string;
+  valuation_date: string | null;
   cases: boolean;
   roll_forward: boolean;
+  /** Why the file cannot be used, or null. */
+  problem: string | null;
 }
 
 export interface InputInfo {
@@ -92,12 +96,18 @@ export interface Description {
   path: string;
   settings: Record<string, unknown>;
   raw: Record<string, unknown>;
+  version: 1 | 2;
+  /** The file's own keys under one set of names, whichever version it is written in. */
+  declared: Record<string, unknown>;
   inputs: InputInfo[];
   scenarios: InputInfo | null;
   products: string[];
 }
 
 export interface TablePage {
+  /** A total over rows in several currencies has no value: `currencies` names them. */
+  totals?: Record<string, { value: number | null; missing: number; currencies?: string[] }>;
+  scenarios?: (string | null)[];
   columns: string[];
   all_columns: string[];
   dtypes: Record<string, "int" | "float" | "bool" | "text">;
@@ -106,6 +116,34 @@ export interface TablePage {
   rows: Cell[][];
   editable?: boolean;
   path?: string;
+  /** The policy identifier column, as the table spells it. */
+  identifier?: string | null;
+}
+
+export interface PolicyIds {
+  identifier: string;
+  total: number;
+  matched: number;
+  ids: string[];
+  /** True when `ids` holds only the first of the matches. */
+  sample: boolean;
+}
+
+export interface SessionInfo {
+  id: string;
+  state: "new" | "active" | "ended";
+  expires_at: string;
+  idle_minutes: number;
+  private: boolean;
+  time: string;
+  drafts: { workspace: string; run_file: string; revision: number; updated: string }[];
+}
+
+export interface DraftAnswer<T> {
+  draft: T | null;
+  revision: number;
+  updated: string | null;
+  expires_at: string;
 }
 
 export interface ColumnSummary {
@@ -175,6 +213,12 @@ export interface RunMeta {
   kernels: Record<string, string>;
   changes: number;
   policies: number | null;
+  /** The scope the run was started with; empty in runs of earlier studios. */
+  digest: string;
+  approved: { by?: string; at?: string };
+  rerun_of: string;
+  currency: string | null;
+  policy_months: number;
 }
 
 export interface Change {
@@ -202,12 +246,62 @@ export interface OutputFile {
 }
 
 export interface Headline {
+  statistic: "single" | "weighted" | "unavailable";
+  measure: string | null;
+  reason: string | null;
   file: string;
   product: string;
   case: string;
   step: number;
   scenarios: number;
   values: Record<string, number | null>;
+}
+
+export interface MeasureInfo {
+  kind: string;
+  units: string;
+  sign: string;
+  aggregation: string;
+  evidence: string;
+}
+
+export interface PairCheck {
+  aspect: string;
+  status: "same" | "differs" | "unknown";
+  effect: "" | "review" | "info" | "block";
+  a: string | null;
+  b: string | null;
+  detail: string;
+}
+
+export interface RunPair {
+  checks: PairCheck[];
+  review: number;
+  /** Whether the two runs' amounts cannot be subtracted at all. */
+  blocked: boolean;
+  /** Identifies this ordered pair of scopes; null when a record predates them. */
+  digest: string | null;
+}
+
+export interface PolicyComparison {
+  measure?: MeasureInfo | null;
+  step: number | null;
+  headline_step: number;
+  column: string;
+  scenario: string | null;
+  scenarios: string[];
+  paths_only_a: number;
+  paths_only_b: number;
+  additive: boolean;
+  matched: number;
+  only_a: number;
+  only_b: number;
+  missing_a: number;
+  missing_b: number;
+  total_a: number | null;
+  total_b: number | null;
+  bridge: { matched: number; entered: number; exited: number } | null;
+  rows: { id: string; a: number | null; b: number | null; diff: number | null; status: "matched" | "only_a" | "only_b" }[];
 }
 
 export interface VerificationRow {
@@ -275,4 +369,6 @@ export interface RunDetail {
   files: OutputFile[];
   headline: Headline[];
   audits: AuditRecord[];
+  /** What differs between the approved scope and the one a refused run found. */
+  drift: string[];
 }

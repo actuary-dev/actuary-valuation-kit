@@ -4,6 +4,7 @@ A comparison reads the aggregate files of two scenarios (a base and a case of on
 the base of two jobs) at one projection step and compares every measure product by product.
 Each row says what the measure is (from the output dictionary) and why its relative change
 may be undefined: a zero baseline, a missing measure, a sign change or an undefined value.
+Each row also names the metric its relative change uses (`operator/changes.py`).
 A book ratio is never compared as a sum: where its numerator is exported, the numerator, the
 implied denominator and the split of the change between them are shown.
 
@@ -21,19 +22,22 @@ from typing import Any, Literal
 
 import polars as pl
 
+from avk.outputs.labels import MONEY
+from avk.outputs.names import column_name, with_column_names
 from avk.products.registry import ProductRegistry
 from avk.runs.jobs import service
-from avk.runs.jobs.manifest import check_inputs, check_results
+from avk.runs.jobs.manifest import check_inputs, check_results, read_record
 from avk.runs.jobs.records import Manifest, ResultEntry, Sources
 from avk.runs.jobs.store import Job, read, store_folder
 from avk.runs.operator.assumptions import data_tables, read_digest
-from avk.runs.operator.dictionary import (
-    BOOK_RATIO,
-    PER_POLICY,
-    as_mapping,
-    formula,
-    output_dictionary,
+from avk.runs.operator.changes import (
+    CHANGE_OVER_ABSOLUTE_BASE,
+    relative_change,
+    require_metric,
 )
+from avk.runs.operator.dictionary import as_mapping, formula, output_dictionary
+from avk.runs.operator.kinds import ATTRIBUTE, BOOK_RATIO, PER_POLICY, summable
+from avk.runs.pairing import currency_of, pair_currency
 from avk.runtime.errors import AvkError
 
 Visibility = Literal["aggregate", "policy"]
@@ -63,6 +67,7 @@ ROW_SCHEMA = {
     "Source": pl.String,
     "Basis": pl.String,
     "Owner": pl.String,
+    "Change_Metric": pl.String,
 }
 
 
@@ -84,6 +89,7 @@ class Side:
     inputs_digest: str  # the assumption tables the job read (manifest inputs, no policy data)
     assumption_set: str | None = None  # the declared set recorded at submission, if any
     governance: str | None = None  # "governed" or "research" when submitted that way
+    engine_source: str | None = None  # None in jobs of older engines
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -107,6 +113,9 @@ class Comparison:
     rows: pl.DataFrame
     warnings: tuple[str, ...] = ()
     stale: bool = False
+    change_metric: str = CHANGE_OVER_ABSOLUTE_BASE  # what every `Relative_Change` divides by
+    # Product to the recorded currency of its amounts; both are named when the sides differ.
+    currencies: Mapping[str, str | None] = field(default_factory=dict)
 
     def row(self, product: str, measure: str, path: str | None = None) -> dict[str, Any]:
         found = self.rows.filter(
@@ -149,12 +158,19 @@ def _status(base: float | None, shock: float | None) -> list[str]:
     return flags
 
 
-def _change(base: float | None, shock: float | None) -> tuple[float | None, float | None]:
+def _change(
+    base: float | None, shock: float | None, metric: str
+) -> tuple[float | None, float | None]:
     if base is None or shock is None or math.isnan(base) or math.isnan(shock):
         return None, None
-    change = shock - base
-    relative = change / abs(base) if base != 0.0 else None
-    return change, relative
+    return shock - base, relative_change(base, shock, metric)
+
+
+def _checked_metric(metric: str) -> str:
+    try:
+        return require_metric(metric).id
+    except ValueError as error:
+        raise ComparisonError(str(error)) from error
 
 
 def _step_row(frame: pl.DataFrame, step: int) -> pl.DataFrame:
@@ -170,16 +186,19 @@ def compare_frames(
     step: int = 1,
     dictionary: Mapping[tuple[str, str], Mapping[str, Any]] | None = None,
     measures: Iterable[str] | None = None,
+    change_metric: str = CHANGE_OVER_ABSOLUTE_BASE,
 ) -> tuple[pl.DataFrame, tuple[str, ...]]:
     """Compare aggregate files product by product at one step.
 
     `base` and `shock` map a product code to its aggregate frame. Returns one row per
     product, measure (and scenario path, for a multi-path run) with the warnings found.
+    `change_metric` is what `Relative_Change` divides by; every row names it.
     """
+    change_metric = _checked_metric(change_metric)
     if step < 0:
         raise ComparisonError("A projection step is never negative")
     dictionary = dictionary or {}
-    wanted = None if measures is None else list(dict.fromkeys(measures))
+    wanted = None if measures is None else list(dict.fromkeys(map(column_name, measures)))
     warnings: list[str] = []
     if step == 0:
         warnings.append(
@@ -208,6 +227,7 @@ def compare_frames(
                         "Source": info.get("Source"),
                         "Basis": info.get("Basis"),
                         "Owner": info.get("Owner"),
+                        "Change_Metric": change_metric,
                     }
                 )
             continue
@@ -244,7 +264,7 @@ def compare_frames(
                 info = dictionary.get((product, name), {})
                 b = _number(one_left.get(name)) if name in one_left else None
                 s = _number(one_right.get(name)) if name in one_right else None
-                change, relative = _change(b, s)
+                change, relative = _change(b, s, change_metric)
                 flags = _status(b, s)
                 row: dict[str, Any] = {
                     "Product": product,
@@ -260,7 +280,10 @@ def compare_frames(
                     "Source": info.get("Source"),
                     "Basis": info.get("Basis"),
                     "Owner": info.get("Owner"),
+                    "Change_Metric": change_metric,
                 }
+                if info.get("Kind") == ATTRIBUTE:
+                    flags.append("policy attribute: not additive")
                 if info.get("Kind") in (BOOK_RATIO, PER_POLICY):
                     flags.append("ratio: not additive")
                     exported = info.get("Numerator_Output")
@@ -358,6 +381,7 @@ class Published:
             ),
             assumption_set=governance.assumption_set if governance is not None else None,
             governance=governance.mode if governance is not None else None,
+            engine_source=self.manifest.engine.source_sha256,
         )
 
 
@@ -413,7 +437,54 @@ def _frames(
     entries = found.entries(scenario, "_aggregate_output")
     if products is not None:
         entries = {code: entry for code, entry in entries.items() if code in products}
-    return {code: pl.read_parquet(found.path(entry)) for code, entry in entries.items()}
+    return {
+        code: with_column_names(pl.read_parquet(found.path(entry)))
+        for code, entry in entries.items()
+    }
+
+
+def _differences(left: Side, right: Side) -> list[str]:
+    """What two jobs did not have in common."""
+    found = [
+        f"{code}: the two jobs ran different formulas (kernel identity)"
+        for code in sorted(set(left.kernel_identities) & set(right.kernel_identities))
+        if left.kernel_identities[code] != right.kernel_identities[code]
+    ]
+    sources = {left.engine_source, right.engine_source}
+    if left.engine_version != right.engine_version:
+        found.append("the two jobs ran different engine versions")
+    elif len(sources) > 1 and None not in sources:
+        found.append("the two jobs ran the same engine version from different source")
+    if left.valuation_date != right.valuation_date:
+        found.append(f"valuation dates differ: {left.valuation_date} and {right.valuation_date}")
+    return found
+
+
+def _currency(found: Published, scenario: str, product: str) -> str | None:
+    return currency_of(read_record(found.folder), product, scenario)
+
+
+def _same_money(
+    rows: pl.DataFrame, base: Mapping[str, str | None], shock: Mapping[str, str | None]
+) -> tuple[pl.DataFrame, list[str]]:
+    """The rows without the change of amounts that the two sides give in different currencies."""
+    mixed = [code for code in base if base[code] and shock[code] and base[code] != shock[code]]
+    if not mixed:
+        return rows, []
+    money = (
+        pl.col("Product").is_in(mixed)
+        & pl.col("Units").str.starts_with(MONEY).fill_null(False)
+        & pl.col("Change").is_not_null()
+    )
+    gone = ("Change", "Relative_Change", "Numerator_Effect", "Denominator_Effect")
+    return rows.with_columns(
+        *(pl.when(money).then(None).otherwise(pl.col(name)).alias(name) for name in gone),
+        pl.when(money).then(pl.lit("different currency")).otherwise("Status").alias("Status"),
+    ), [
+        f"{code}: the base is in {base[code]} and the shock in {shock[code]}, so no amount is "
+        "subtracted"
+        for code in mixed
+    ]
 
 
 def compare_jobs(
@@ -426,9 +497,11 @@ def compare_jobs(
     step: int = 1,
     measures: Iterable[str] | None = None,
     products: Sequence[str] | None = None,
+    change_metric: str = CHANGE_OVER_ABSOLUTE_BASE,
 ) -> Comparison:
     """Compare a base scenario with a shock: a case of the same job (`shock_job` omitted) or
     a scenario of another job (its base by default)."""
+    change_metric = _checked_metric(change_metric)
     base = published(base_job, store)
     shock = base if shock_job is None or shock_job == base_job else published(shock_job, store)
     base_name = _scenario(base, base_scenario, other_than=None)
@@ -446,20 +519,20 @@ def compare_jobs(
         step=step,
         dictionary=dictionary,
         measures=measures,
+        change_metric=change_metric,
     )
-    warnings = list(dict.fromkeys((*base.warnings, *shock.warnings, *found)))
+    before = {code: _currency(base, base_name, code) for code in codes}
+    after = {code: _currency(shock, shock_name, code) for code in codes}
+    rows, mixed = _same_money(rows, before, after)
+    currencies = {
+        code: pair_currency(before[code], after[code], ("base", "shock")) for code in codes
+    }
+    warnings = list(dict.fromkeys((*base.warnings, *shock.warnings, *found, *mixed)))
     left, right = base.side(base_name), shock.side(shock_name)
     if shock is not base:
-        for code in sorted(set(left.kernel_identities) & set(right.kernel_identities)):
-            if left.kernel_identities[code] != right.kernel_identities[code]:
-                warnings.append(f"{code}: the two jobs ran different formulas (kernel identity)")
-        if left.engine_version != right.engine_version:
-            warnings.append("the two jobs ran different engine versions")
-        if left.valuation_date != right.valuation_date:
-            warnings.append(
-                f"valuation dates differ: {left.valuation_date} and {right.valuation_date}"
-            )
-    return Comparison(left, right, step, rows, tuple(warnings), base.stale or shock.stale)
+        warnings += _differences(left, right)
+    stale = base.stale or shock.stale
+    return Comparison(left, right, step, rows, tuple(warnings), stale, change_metric, currencies)
 
 
 # Trace and drilldown ----------------------------------------------------------------------
@@ -484,6 +557,8 @@ class Trace:
     policy_count: int | None
     reproduced: float | None  # the sum of policy values, for an additive measure
     notes: tuple[str, ...] = field(default=())
+    currency: str | None = None  # of the product's amounts in this scenario, as recorded
+    policies_missing: int | None = None  # policies without a value; they count as 0 in the sum
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -498,7 +573,9 @@ class Trace:
             "dependencies": list(self.dependencies),
             "tables": dict(self.tables),
             "visibility": self.visibility,
+            "currency": self.currency,
             "policy_count": self.policy_count,
+            "policies_missing": self.policies_missing,
             "reproduced": self.reproduced,
             "notes": list(self.notes),
         }
@@ -519,11 +596,12 @@ def drilldown(
     entry = found.entries(scenario, "_output").get(product)
     if entry is None:
         return None
-    wanted = [c for c in dict.fromkeys((POLICY_KEY, MONTH_KEY, measure, *columns))]
-    names = {column.name for column in entry.columns}
+    measure = column_name(measure)
+    wanted = list(dict.fromkeys((POLICY_KEY, MONTH_KEY, measure, *map(column_name, columns))))
+    names = {column_name(column.name) for column in entry.columns}
     if measure not in names:
         raise ComparisonError(f"{product} policy-month results have no column {measure}")
-    frame = pl.scan_parquet(found.path(entry)).filter(pl.col(STEP_KEY) == step)
+    frame = with_column_names(pl.scan_parquet(found.path(entry))).filter(pl.col(STEP_KEY) == step)
     if policy is not None:
         frame = frame.filter(pl.col(POLICY_KEY).cast(pl.String) == policy)
     return frame.select([c for c in wanted if c in names]).collect()
@@ -556,6 +634,7 @@ def trace(
     per-policy-month file, the largest policy contributions and their sum."""
     if visibility not in ("aggregate", "policy"):
         raise ComparisonError(f"Unknown visibility {visibility!r}: aggregate or policy")
+    measure = column_name(measure)
     found = published(job_id, store)
     scenario = _scenario(found, scenario, other_than=None)
     frames = _frames(found, scenario, [product])
@@ -585,21 +664,25 @@ def trace(
         if found_formula is not None and name in found_formula.tables
     }
     policies = None
-    count = reproduced = None
-    additive = info.get("Kind") not in (BOOK_RATIO, PER_POLICY)
+    count = missing = reproduced = None
+    kind = info.get("Kind")
+    additive = kind is None or summable(str(kind))
     exported = _exported_dependencies(product, found_formula.dependencies if found_formula else ())
     detail = drilldown(
         found, product, measure, step, scenario, policy=policy, columns=tuple(exported.values())
     )
     if detail is None:
         notes.append(
-            "no per-policy-month file: run with Output_seriatim_cf_flag 1 to drill to policies"
+            "The run wrote no policy results by month. To trace an amount to its policies, "
+            "run again with per-policy cash flows on (Output_seriatim_cf_flag 1)."
         )
     else:
-        count = detail.height
+        count, missing = detail.height, detail[measure].null_count()
         if additive and policy is None:
             reproduced = math.fsum(float(v) for v in detail[measure].fill_null(0.0))
-        if not additive:
+        if not additive and kind == ATTRIBUTE:
+            notes.append("a policy attribute: policy values do not sum to a book amount")
+        elif not additive:
             notes.append(
                 "a ratio: policy values do not sum to the book amount "
                 "(sum the numerator and the denominator)"
@@ -629,4 +712,6 @@ def trace(
         policy_count=count,
         reproduced=reproduced,
         notes=(*found.warnings, *notes),
+        currency=_currency(found, scenario, product),
+        policies_missing=missing,
     )

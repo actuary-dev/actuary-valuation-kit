@@ -42,6 +42,7 @@ dev = [
     "nbmake>=1.5,<2",
     "XlsxWriter>=3.2,<4",
     "httpx>=0.27,<1",
+    "pytest-xdist>=3.8,<4",
 ]
 
 [tool.uv.build-backend]
@@ -50,6 +51,7 @@ source-exclude = ["CLAUDE.md", "tests/saved/demo/README.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]  # some tests import helpers from `tests`
 addopts = '-m "not slow and not perf and not gpu and not sql and not excel"'
 markers = [
     "slow: public 100k product regressions",
@@ -290,10 +292,48 @@ ignore_imports = [
 unmatched_ignore_imports_alerting = "none"
 
 [[tool.importlinter.contracts]]
+name = "analysis dependency boundary"
+type = "forbidden"
+source_modules = ["avk.analysis"]
+forbidden_modules = ["avk.api","avk.cli","avk.cli_job","avk.cli_operator","avk.cli_analysis","avk.ui","avk.testing"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "The run layer never depends on an analysis"
+type = "forbidden"
+source_modules = ["avk.model","avk.products","avk.inputs","avk.assumptions","avk.esg","avk.outputs","avk.runs","avk.runtime","avk.ui"]
+forbidden_modules = ["avk.analysis"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
 name = "Testing utilities are never production dependencies"
 type = "forbidden"
-source_modules = ["avk.model","avk.products","avk.inputs","avk.assumptions","avk.esg","avk.outputs","avk.runs","avk.runtime","avk.api","avk.cli","avk.ui"]
+source_modules = ["avk.model","avk.products","avk.inputs","avk.assumptions","avk.esg","avk.outputs","avk.runs","avk.runtime","avk.api","avk.cli","avk.ui","avk.onboarding","avk.review","avk.snapshots","avk.journey","avk.modeldiff","avk.conformance"]
 forbidden_modules = ["avk.testing"]
+
+[[tool.importlinter.contracts]]
+name = "onboarding dependency boundary"
+type = "forbidden"
+source_modules = ["avk.onboarding"]
+forbidden_modules = ["avk.api", "avk.cli", "avk.ui", "avk.testing", "avk.review"]
+
+[[tool.importlinter.contracts]]
+name = "review dependency boundary"
+type = "forbidden"
+source_modules = ["avk.review"]
+forbidden_modules = ["avk.api", "avk.cli", "avk.ui", "avk.testing", "avk.onboarding"]
+
+[[tool.importlinter.contracts]]
+name = "The engine never depends on onboarding, review packs, snapshots, journey records, model comparisons or product checks"
+type = "forbidden"
+source_modules = ["avk.model", "avk.products", "avk.inputs", "avk.assumptions", "avk.esg", "avk.outputs", "avk.runs", "avk.runtime"]
+forbidden_modules = ["avk.onboarding", "avk.review", "avk.snapshots", "avk.journey", "avk.modeldiff", "avk.conformance"]
+
+[[tool.importlinter.contracts]]
+name = "Snapshots, journey records, model comparisons and product checks stand alone"
+type = "forbidden"
+source_modules = ["avk.snapshots", "avk.journey", "avk.modeldiff", "avk.conformance"]
+forbidden_modules = ["avk.api", "avk.cli", "avk.ui", "avk.testing", "avk.onboarding", "avk.review"]
 
 [[tool.importlinter.contracts]]
 name = "Testing utilities use only the public API"

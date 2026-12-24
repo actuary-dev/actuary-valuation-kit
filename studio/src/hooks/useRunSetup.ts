@@ -10,7 +10,7 @@ export function useRunSetup() {
   const description = useDescription(workspace, runFile);
   const catalog = useCatalog();
   const draft = useDraft();
-  const raw = (description.data?.raw ?? {}) as Record<string, unknown>;
+  const raw = (description.data?.declared ?? {}) as Record<string, unknown>;
 
   const value = <T = unknown>(key: string): T => (key in draft.settings ? draft.settings[key] : raw[key]) as T;
   const isEdited = (key: string) => key in draft.settings;

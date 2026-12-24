@@ -193,6 +193,6 @@ def test_preflight_and_valuation_for_topups_and_a_strategy(tmp_path, defect, mes
     assert report.points.frame["Strategy_Source_Slot"].item() == 2
     run(config)
     aggregate = pl.read_csv(tmp_path / "output/valuation/UNIT_LINKED_Base_aggregate_output.csv")
-    assert aggregate["cashflows_premiums_BE"][1] == 300
-    assert aggregate["cashflows_premiums_allocated_BE"][1] == 278
-    assert aggregate["cashflows_charges_allocation_BE"][1] == 22
+    assert aggregate["CASHFLOWS_PREMIUMS_BE"][1] == 300
+    assert aggregate["CASHFLOWS_PREMIUMS_ALLOCATED_BE"][1] == 278
+    assert aggregate["CASHFLOWS_CHARGES_ALLOCATION_BE"][1] == 22

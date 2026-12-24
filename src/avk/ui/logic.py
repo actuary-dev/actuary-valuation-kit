@@ -18,7 +18,7 @@ from avk import api
 VISIBILITIES = ("aggregate", "policy")
 # The comparison shown first: the held reserve at the valuation-date row
 # (docs/output-conventions.md), else the first additive measure.
-FIRST_MEASURE = "cashflows_be_reserves_BE"
+FIRST_MEASURE = "CASHFLOWS_BE_RESERVES_BE"
 PREFERRED_KINDS = ("closing stock", "present value", "flow")
 
 
@@ -179,7 +179,14 @@ def comparison_table(
         "Product",
         "Measure",
         "Kind",
-        "Units",
+        pl.Series(
+            "Units",
+            [
+                units and api.in_currency(units, comparison.currencies.get(product))
+                for product, units in rows.select("Product", "Units").iter_rows()
+            ],
+            pl.String,
+        ),
         "Base",
         "Shock",
         "Change",
@@ -206,10 +213,11 @@ def side_lines(comparison: api.Comparison) -> tuple[str, ...]:
 
 def trace_lines(trace: api.Trace) -> tuple[str, ...]:
     info = trace.dictionary
+    units = api.in_currency(str(info.get("Units")), trace.currency)
     lines = [
-        f"{trace.product} {trace.measure} at step {trace.step} ({trace.side.scenario}): "
-        f"{trace.value}",
-        f"Kind {info.get('Kind')}, units {info.get('Units')}, sign {info.get('Sign')}",
+        f"{trace.product} {info.get('Name') or trace.measure} at step {trace.step} "
+        f"({trace.side.scenario}): {trace.value}",
+        f"Kind {info.get('Kind')}, units {units}, sign {info.get('Sign')}",
         f"How to combine: {info.get('Aggregation')}",
         f"Formula {info.get('Owner')}: {trace.expression}",
     ]

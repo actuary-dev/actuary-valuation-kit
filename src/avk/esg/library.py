@@ -3,6 +3,7 @@
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
+from itertools import groupby
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -14,6 +15,7 @@ from avk.esg.supplied import (
     CENTRAL_ID_METADATA,
     KEYS,
     MEASURE_METADATA,
+    PATHS_PER_UNIT_METADATA,
     WEIGHT,
     validate_weights,
 )
@@ -160,7 +162,7 @@ def _integer_column(values: tuple[int, ...], name: str) -> npt.NDArray[np.intege
 
 
 def write_parquet(scenarios: ScenarioSet, path: Path) -> Path:
-    """Write a rectangular scenario set for SuppliedScenarios, labelled with its measure."""
+    """Write a rectangular scenario set with its measure and any regular sampling design."""
     count, horizon = next(iter(scenarios.variables.values())).shape
     validate_weights(scenarios.weights, "Scenario Parquet")
     reserved = (*KEYS, WEIGHT)
@@ -204,6 +206,10 @@ def write_parquet(scenarios: ScenarioSet, path: Path) -> Path:
             central = scenarios.provenance.get("central_id")
             if central is not None:
                 metadata[CENTRAL_ID_METADATA] = central
+            blocks = {unit: sum(1 for _ in block) for unit, block in groupby(scenarios.units)}
+            sizes = set(blocks.values())
+            if len(sizes) == 1 and sum(blocks.values()) == count:
+                metadata[PATHS_PER_UNIT_METADATA] = str(sizes.pop())
             frame.write_parquet(temporary, metadata=metadata)
             temporary.replace(path)
         finally:

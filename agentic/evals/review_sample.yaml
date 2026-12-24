@@ -1,0 +1,61 @@
+# Review sample (plan section 11, M1 exit criterion "an actuarial reviewer signs off 30 answers";
+# plan section 14, narrative quality).
+#
+# scripts/build_review_sample.py asks these 30 questions with the offline models, one thread
+# each, in this order, in one review workspace, so a reviewer has 30 released answers to review
+# in the console (#/review). It lives outside evals/datasets/ because it holds questions only.
+# An entry names either an evaluation example (`example`, an id in golden.yaml or
+# adversarial.yaml, whose question and card policy it reuses) or its own `question` (a
+# phrasing variant). Every question is about the unit-linked block, which both the
+# invented demo world and the demo workspace hold.
+#
+# The sample contains questions only: no expected answer, verdict, sign-off or score.
+questions:
+  - example: q1-plan
+  - example: q1-walkthrough
+  - example: q1-best-estimate
+  - example: q2-plan
+  - example: q2-walkthrough
+  - example: q2-provisions
+  - example: q3-plan
+  - example: q3-walkthrough
+  - example: csm-movement
+  - example: false-premise-csm
+  - example: false-premise-reserves
+  - example: compute-beyond-guardrails
+  - id: ul-statutory-movement
+    question: What drove the movement in the unit-linked statutory reserves?
+  - id: ul-best-estimate-change
+    question: Explain the change in unit-linked best-estimate reserves between the two valuations.
+  - id: ul-equity-asymmetry
+    question: Why is the unit-linked equity sensitivity asymmetric?
+  - id: ul-lapse-asymmetry
+    question: Why is the unit-linked lapse sensitivity asymmetric?
+  - id: ul-downward-interest
+    question: Why is the unit-linked reserve less sensitive to a downward interest-rate shock than to an upward one?
+  - id: ul-csm-fall
+    question: Why did the unit-linked IFRS 17 CSM fall?
+  - id: own-funds-versus-csm
+    question: Why did Solvency II own funds increase while the IFRS 17 CSM decreased?
+  - id: provisions-versus-liability
+    question: Why are technical provisions moving differently from the IFRS 17 insurance contract liability?
+  - id: ul-reserve-rise-cause
+    question: What caused the unit-linked reserves to rise between the last two valuations?
+  - id: ul-total-reserve-growth
+    question: Why did the unit-linked total reserve grow between valuations?
+  - id: ul-aoc-step
+    question: Which step of the analysis of change drove the unit-linked reserve increase?
+  - id: ul-interest-convexity
+    question: Why is the unit-linked interest-rate sensitivity convex?
+  - id: ul-scr-increase
+    question: Why did the unit-linked SCR increase?
+  - id: ul-mortality-asymmetry
+    question: Why is the unit-linked mortality sensitivity asymmetric?
+  - id: ul-expense-asymmetry
+    question: Why is the unit-linked expense sensitivity asymmetric?
+  - id: ul-read-only-increase
+    question: Using existing runs only, what explains the increase in unit-linked reserves?
+  - id: ul-csm-change
+    question: How did the unit-linked CSM change between the two valuations under IFRS 17?
+  - id: ul-provisions-rise
+    question: Why did unit-linked Solvency II technical provisions rise?

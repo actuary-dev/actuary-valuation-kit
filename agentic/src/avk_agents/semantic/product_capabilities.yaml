@@ -1,0 +1,113 @@
+# What each product can run (plan section 6.1, describe_capabilities). Curated from the
+# engine's product factories and docs/products/*, and checked against the engine through
+# avk.api only by tests/test_capabilities_contract.py: in process against
+# avk.api.capabilities(), avk.api.compile(listing=True), avk.api.output_dictionary() and the
+# saved demo tables, and by probing `avk.api.check` on invented demo books. It becomes a live
+# engine API with enabler E2.
+#
+# run_types: run types the engine accepts. Products that declare capabilities in the engine
+#   (UNIVERSAL_LIFE, NONPAR_SAVINGS, DEFERRED_ANNUITY, IMMEDIATE_ANNUITY) accept Valuation and
+#   Cases only, and reject StressCapital and IFRS 17 at preflight, before any input is read.
+#   TechnicalProvisions (docs/technical-provisions.md, illustrative) is accepted by the
+#   general-measurement products TERM, CREDIT_LIFE and the three riders only.
+# native_cases: whether Valuation runs may carry Cases and Sensitivities runs are accepted.
+#   UNIT_LINKED cannot (gap G2): the engine rejects Sensitivities ("UNIT_LINKED supports the
+#   Valuation run type only"), and `avk check` refuses a Valuation run with Cases, because
+#   UNIT_LINKED inherits case-impact metrics its output lacks. Shocks and AoC steps for UNIT_LINKED are separate Valuation runs
+#   with replaced inputs.
+# supported_shocks: risks a case may shock; the engine refuses the others ("equity shock is not
+#   supported by TERM", "shock morbidity is not used by this run"). For UNIT_LINKED they are
+#   the risks a derived-input Valuation run may shock.
+# ifrs17_model: the IFRS 17 measurement model; null when the product has no IFRS17 run type.
+# capital_step: the StressCapital aggregate row reported (case-impact step for capital); null
+#   when the product has no StressCapital run type.
+# seriatim_step: the step at which seriatim reserves and present values are written (the
+#   annualised premium is written at step 1). Headline totals use step 1 (gap G8).
+# case_impact_metrics: columns of cases_impact.csv; empty when Cases cannot complete.
+products:
+  TERM:
+    run_types: [Valuation, Sensitivities, StressCapital, IFRS17, TechnicalProvisions]
+    native_cases: true
+    supported_shocks: [mortality, lapse, expense, inflation, interest]
+    bases: [reserving, be]
+    ifrs17_model: GMM
+    capital_step: 1
+    seriatim_step: 0
+    case_impact_metrics: &standard_metrics
+      - CASHFLOWS_GROSS_RESERVE_PP_RESERVING
+      - CASHFLOWS_NET_RESERVE_PP_RESERVING
+      - CASHFLOWS_BE_RESERVES_BE
+      - MCEV_BEL_BE
+      - MCEV_PVFP_BE
+      - MCEV_PV_PREMIUM_BE
+      - MCEV_FCC_BE
+      - MCEV_IFRS_BEL_BE
+      - CASHFLOWS_REQUIRED_SOLVENCY_CAPITAL_BE
+  ACCIDENTAL_DEATH_RIDER: &rider
+    run_types: [Valuation, Sensitivities, StressCapital, IFRS17, TechnicalProvisions]
+    native_cases: true
+    supported_shocks: [mortality, morbidity, lapse, expense, inflation, interest]
+    bases: [reserving, be]
+    ifrs17_model: GMM
+    capital_step: 1
+    seriatim_step: 0
+    case_impact_metrics: *standard_metrics
+  CRITICAL_ILLNESS_RIDER: *rider
+  DISABILITY_RIDER: *rider
+  CREDIT_LIFE:
+    <<: *rider
+    supported_shocks: [mortality, lapse, expense, inflation, interest]
+  UNIT_LINKED:
+    run_types: [Valuation, StressCapital, IFRS17]
+    native_cases: false
+    supported_shocks: [mortality, lapse, expense, inflation, interest, equity]
+    bases: [reserving, be, mc]
+    ifrs17_model: VFA
+    capital_step: 1
+    seriatim_step: 0
+    case_impact_metrics: []
+  PARTICIPATING:
+    run_types: [Valuation, Sensitivities, StressCapital, IFRS17]
+    native_cases: true
+    supported_shocks: [mortality, lapse, expense, inflation, interest, equity]
+    bases: [reserving, be, mc]
+    ifrs17_model: VFA
+    capital_step: 0
+    seriatim_step: 0
+    case_impact_metrics:
+      - CASHFLOWS_RESERVE_PP_RESERVING
+      - CASHFLOWS_LIABILITY_PP_BE
+      - CASHFLOWS_RSM_PP_BE
+      - MCEV_VIF_BEFORE_TVOG_MC
+  IMMEDIATE_ANNUITY:
+    run_types: [Valuation, Sensitivities]
+    native_cases: true
+    supported_shocks: [mortality, expense, inflation, interest]
+    bases: [reserving, be]
+    ifrs17_model: null
+    capital_step: null
+    seriatim_step: 0
+    case_impact_metrics: &reserve_metrics
+      - CASHFLOWS_RESERVE_RESERVING
+      - CASHFLOWS_RESERVE_BE
+  NONPAR_SAVINGS: &account
+    run_types: [Valuation, Sensitivities]
+    native_cases: true
+    supported_shocks: [mortality, lapse, expense, inflation, interest]
+    bases: [reserving, be]
+    ifrs17_model: null
+    capital_step: null
+    seriatim_step: 0
+    case_impact_metrics:
+      - CASHFLOWS_GROSS_RESERVE_PP_RESERVING
+      - CASHFLOWS_NET_RESERVE_PP_RESERVING
+      - CASHFLOWS_BE_RESERVES_BE
+      - MCEV_BEL_BE
+      - MCEV_PVFP_BE
+      - MCEV_PV_PREMIUM_BE
+      - MCEV_FCC_BE
+      - CASHFLOWS_REQUIRED_SOLVENCY_CAPITAL_BE
+  UNIVERSAL_LIFE: *account
+  DEFERRED_ANNUITY:
+    <<: *account
+    case_impact_metrics: *reserve_metrics

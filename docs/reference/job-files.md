@@ -17,6 +17,7 @@ Every record is JSON with sorted keys; unknown keys are rejected on reading.
 | `engine_version` | yes | `{"type": "string"}` |
 | `run_file` | yes | `{"description": "Absolute local path of the run file. Private.", "type": "string"}` |
 | `run_file_sha256` | yes | `{"type": "string"}` |
+| `frozen_sha256` | no | `{"anyOf": [{"type": "string"}, {"type": "null"}], "default": null}` |
 | `root` | no | `{"anyOf": [{"type": "string"}, {"type": "null"}], "default": null, "description": "Base folder passed as 'root', if any. Private."}` |
 | `snapshot` | no | `{"anyOf": [{"type": "string"}, {"type": "null"}], "default": null, "description": "Custodian snapshot folder to fill after a successful run. Private."}` |
 | `replay_of` | no | `{"anyOf": [{"type": "string"}, {"type": "null"}], "default": null, "description": "The job ID this job replays."}` |
@@ -37,6 +38,7 @@ Every record is JSON with sorted keys; unknown keys are rejected on reading.
 | `host` | yes | `{"type": "string"}` |
 | `claimed_at` | yes | `{"format": "date-time", "type": "string"}` |
 | `token` | yes | `{"description": "Random token distinguishing this claim.", "type": "string"}` |
+| `queue_reservation` | no | `{"anyOf": [{"type": "integer"}, {"type": "null"}], "default": null}` |
 
 ## `jobs/<job_id>/attempts/<attempt_id>/abandoned.json`
 
@@ -140,6 +142,7 @@ The shareable manifest: `jobs/<job_id>/result/manifest.json` and `avk job manife
 | `inputs` | yes | `{"additionalProperties": {"$ref": "#/$defs/InputEntry"}, "description": "Logical input name to digest, as read when the job was split.", "type": "object"}` |
 | `products` | yes | `{"additionalProperties": {"$ref": "#/$defs/ShardProduct"}, "type": "object"}` |
 | `shards` | yes | `{"items": {"$ref": "#/$defs/ShardRange"}, "type": "array"}` |
+| `reuse` | no | `{"default": [], "description": "Earlier jobs whose unchanged shard results may be reused.", "items": {"type": "string"}, "type": "array"}` |
 
 ## `jobs/<job_id>/shards/<shard_id>/outcome.json`
 
@@ -174,6 +177,9 @@ The shareable manifest: `jobs/<job_id>/result/manifest.json` and `avk job manife
 | `environment_sha256` | yes | `{"type": "string"}` |
 | `files` | yes | `{"items": {"$ref": "#/$defs/FileDigest"}, "type": "array"}` |
 | `seconds` | yes | `{"description": "Seconds the shard took to project and store.", "type": "number"}` |
+| `work` | no | `{"anyOf": [{"$ref": "#/$defs/Work"}, {"type": "null"}], "default": null, "description": "What the shard read; null in records of older engines."}` |
+| `reused` | no | `{"anyOf": [{"$ref": "#/$defs/ReusedShard"}, {"type": "null"}], "default": null, "description": "The earlier result this one was copied from, if it was."}` |
+| `changed` | no | `{"anyOf": [{"items": {"type": "string"}, "type": "array"}, {"type": "null"}], "default": null, "description": "With reuse asked for, what kept this shard from taking an earlier result."}` |
 
 ## `jobs/<job_id>/shards/<shard_id>/conflict.json`
 
@@ -210,6 +216,32 @@ Including the nested definitions shared by the outcome and the snapshot index:
           "title": "Name",
           "type": "string"
         },
+        "nans": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Count of floating-point NaNs.",
+          "title": "Nans"
+        },
+        "nulls": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Count of null values.",
+          "title": "Nulls"
+        },
         "type": {
           "description": "Arrow type of the typed result column.",
           "title": "Type",
@@ -240,6 +272,19 @@ Including the nested definitions shared by the outcome and the snapshot index:
         "python": {
           "title": "Python",
           "type": "string"
+        },
+        "source_sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Digest of the engine's source; null in manifests of older engines.",
+          "title": "Source Sha256"
         },
         "version": {
           "title": "Version",
@@ -511,6 +556,38 @@ Including the nested definitions shared by the outcome and the snapshot index:
       "title": "ResultEntry",
       "type": "object"
     },
+    "ReusedShard": {
+      "additionalProperties": false,
+      "description": "The earlier result a shard took instead of projecting.",
+      "properties": {
+        "attempt_id": {
+          "title": "Attempt Id",
+          "type": "string"
+        },
+        "job_id": {
+          "description": "The job whose result was copied.",
+          "title": "Job Id",
+          "type": "string"
+        },
+        "projected_in": {
+          "description": "The job that projected it; an earlier one when job_id reused it too.",
+          "title": "Projected In",
+          "type": "string"
+        },
+        "shard_id": {
+          "title": "Shard Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "job_id",
+        "shard_id",
+        "attempt_id",
+        "projected_in"
+      ],
+      "title": "ReusedShard",
+      "type": "object"
+    },
     "RunSummary": {
       "additionalProperties": false,
       "properties": {
@@ -604,6 +681,41 @@ Including the nested definitions shared by the outcome and the snapshot index:
           "description": "True when mixed environments were accepted by a qualification record.",
           "title": "Qualified",
           "type": "boolean"
+        },
+        "recomputed": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Shard to what had changed, for the shards that could not reuse a result.",
+          "title": "Recomputed"
+        },
+        "reused": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/ReusedShard"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Shard to the earlier result it took; null when no reuse was asked for.",
+          "title": "Reused"
         },
         "shard_seconds": {
           "description": "Seconds the shards took to compute, summed.",

@@ -1,20 +1,21 @@
 """The comparison rules on small invented frames, against hand-calculated answers."""
 
 import math
+from dataclasses import replace
 
 import polars as pl
 import pytest
 
 from avk.api import ComparisonError
-from avk.runs.operator.compare import compare_frames
+from avk.runs.operator.compare import Side, _differences, compare_frames
 
 # A hand-made dictionary: one flow, one stock and a book ratio whose numerator is exported.
 DICTIONARY = {
-    ("X", "premiums"): {"Kind": "flow", "Units": "currency", "Source": "premiums"},
-    ("X", "reserve"): {"Kind": "closing stock", "Units": "currency"},
+    ("X", "premiums"): {"Kind": "flow", "Units": "$", "Source": "premiums"},
+    ("X", "reserve"): {"Kind": "closing stock", "Units": "$"},
     ("X", "reserve_pp"): {
         "Kind": "book ratio",
-        "Units": "currency per life",
+        "Units": "$",
         "Numerator_Output": "reserve",
         "Ratio_Sign": 1.0,
     },
@@ -166,7 +167,7 @@ def test_scenario_paths_are_compared_path_by_path():
             {
                 "Scenario": ["p1", "p1", "p2", "p2"],
                 "Projection_Step": [0, 1, 0, 1],
-                "premiums": [0.0, values["p1"], 0.0, values["p2"]],
+                "PREMIUMS": [0.0, values["p1"], 0.0, values["p2"]],
             }
         )
 
@@ -177,3 +178,18 @@ def test_scenario_paths_are_compared_path_by_path():
         measures=["premiums"],
     )
     assert table.select("Path", "Change").rows() == [("p1", 1.0), ("p2", -2.0)]
+
+
+def test_what_two_jobs_did_not_have_in_common_is_named():
+    side = Side("j1", "Base", "MCEV", "2026-01-31", "1.0", {"X": "k1"}, "d", engine_source="s1")
+    assert _differences(side, side) == []
+    assert _differences(side, replace(side, engine_source=None)) == []  # an older job
+    assert _differences(side, replace(side, engine_source="s2")) == [
+        "the two jobs ran the same engine version from different source"
+    ]
+    other = replace(side, engine_version="1.1", engine_source="s2", valuation_date="2026-02-28")
+    assert _differences(side, replace(other, kernel_identities={"X": "k2"})) == [
+        "X: the two jobs ran different formulas (kernel identity)",
+        "the two jobs ran different engine versions",
+        "valuation dates differ: 2026-01-31 and 2026-02-28",
+    ]

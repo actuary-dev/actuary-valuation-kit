@@ -81,30 +81,30 @@ def frame_for(
         for suffix, reserving in BASES:
             values = project(policy, basis, VALUATION, MONTHS, reserving, rates, floor_applies)
             for label, column in EXITS:
-                data[f"decrements_{label}_{suffix}"] = values[column]
-            prefix = "cashflows_" if reserving else "cashflows_be_"
+                data[f"DECREMENTS_{label}_{suffix}".upper()] = values[column]
+            prefix = "CASHFLOWS_" if reserving else "CASHFLOWS_BE_"
             for name in ITEMS:
-                data[f"{prefix}{name}_{suffix}"] = values[name]
+                data[f"{prefix}{name}_{suffix}".upper()] = values[name]
             if reserving:
-                data["cashflows_net_cashflows_reserving"] = values["net_cashflows"]
+                data["CASHFLOWS_NET_CASHFLOWS_RESERVING"] = values["net_cashflows"]
             else:
-                data["cashflows_be_net_cf_BE"] = [-x for x in values["net_cashflows"]]
-                data["MCEV_net_cf_BE"] = values["mcev_net_cf"]
-                data["MCEV_bel_BE"] = values["bel"]
-            data[f"cashflows_discounted_net_cf_{suffix}"] = values["discounted_net_cf"]
-            data[f"cashflows_gross_reserve_pp_{suffix}"] = values["gross_reserve_pp"]
+                data["CASHFLOWS_BE_NET_CF_BE"] = [-x for x in values["net_cashflows"]]
+                data["MCEV_NET_CF_BE"] = values["mcev_net_cf"]
+                data["MCEV_BEL_BE"] = values["bel"]
+            data[f"CASHFLOWS_DISCOUNTED_NET_CF_{suffix}".upper()] = values["discounted_net_cf"]
+            data[f"CASHFLOWS_GROSS_RESERVE_PP_{suffix}".upper()] = values["gross_reserve_pp"]
             data[f"_eligible_{suffix}"] = [
                 a + b for a, b in zip(values["lives_end"], values["maturities"], strict=True)
             ]
             for name in ("begin", "deposit", "credit", "charge", "end"):
-                data[f"ledger_account_{name}_in_force_{suffix}"] = values[
+                data[f"LEDGER_ACCOUNT_{name}_IN_FORCE_{suffix}".upper()] = values[
                     f"account_{name}_in_force"
                 ]
-            data[f"ledger_floor_credit_in_force_{suffix}"] = values["floor_credit_in_force"]
+            data[f"LEDGER_FLOOR_CREDIT_IN_FORCE_{suffix}".upper()] = values["floor_credit_in_force"]
             for name in LEDGER:
-                data[f"ledger_account_{name}_pp"] = values[f"account_{name}"]
+                data[f"LEDGER_ACCOUNT_{name}_PP".upper()] = values[f"account_{name}"]
             for name in CONTRACT:
-                data[f"contract_{name}"] = values[name]
+                data[f"CONTRACT_{name}".upper()] = values[name]
         frames.append(pl.DataFrame(data))
     return pl.concat(frames)
 
@@ -139,8 +139,8 @@ def test_independent_calculator_agrees_on_policy_and_book(demo_folder, book, flo
         c
         for c in columns
         if c not in ("Policy_Number", "Projection_Step")
-        and "_pp" not in c
-        and not c.startswith("contract_")
+        and "_PP" not in c
+        and not c.startswith("CONTRACT_")
     ]
     totals = expected.group_by("Projection_Step").agg(pl.col(c).sum() for c in summed)
     aggregate = pl.read_csv(Path(book.cfg["Output_path"]) / f"{CODE}_Base_aggregate_output.csv")
@@ -158,8 +158,8 @@ def test_independent_calculator_agrees_on_policy_and_book(demo_folder, book, flo
         expected.filter(pl.col("Projection_Step") == 0)
         .select(
             "Policy_Number",
-            pl.col("ledger_account_begin_pp").alias("ledger_opening_account"),
-            "MCEV_bel_BE",
+            pl.col("LEDGER_ACCOUNT_BEGIN_PP").alias("LEDGER_OPENING_ACCOUNT"),
+            "MCEV_BEL_BE",
         )
         .sort("Policy_Number")
     )

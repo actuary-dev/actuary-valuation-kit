@@ -1,10 +1,12 @@
 import { ArrowLeftRight, GitCompare } from "lucide-react";
-import { useMemo, useState } from "react";
-import { useOutput, useRun, useRuns, useSeries } from "@/api/client";
-import type { RunDetail } from "@/api/types";
+import { useState } from "react";
+import { useMovers, useOutput, usePair, useRun, useRuns, useSeries } from "@/api/client";
+import type { PairCheck, PolicyComparison, RunDetail } from "@/api/types";
 import { LineChart } from "@/components/LineChart";
-import { Button, Card, Empty, Notice, PageHeader, Select, Spinner } from "@/components/ui";
-import { cn, columnLabel, fmtNumber, fmtPct, titleCase } from "@/lib/format";
+import { Button, Card, Chip, Empty, Notice, Num, PageHeader, Select, Spinner, Unread } from "@/components/ui";
+import { cn, columnFormat, fmtCell, fmtNumber, fmtPct, fmtTime, NONE, runTypeLabel } from "@/lib/format";
+import { caseLabel, columnLabel, outputLabel, productLabel, readable, variableHint } from "@/lib/labels";
+import { commonPaths, projection, statisticLabel } from "@/lib/reporting";
 import { useStudio } from "@/store/studio";
 
 export function CompareScreen() {
@@ -12,42 +14,56 @@ export function CompareScreen() {
   const runs = useRuns();
   const done = (runs.data?.runs ?? []).filter((r) => r.status === "completed");
   const [a, b] = compare;
-  const options: [string, string][] = [["", "Choose a run…"], ...done.map((r): [string, string] => [r.id, `${r.label} · ${r.run_type} · ${r.created.slice(0, 16).replace("T", " ")}`])];
+  const options: [string, string][] = [["", runs.isSuccess && !done.length ? "No completed run yet" : "Choose a run"], ...done.map((r): [string, string] => [r.id, `${r.label} · ${runTypeLabel(r.run_type)} · ${fmtTime(r.created)}`])];
   const left = useRun(a);
   const right = useRun(b);
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Compare" subtitle="Two completed runs: what differs in their setup, their headline figures, each output by projection step and the policies that moved most." />
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="type-small font-semibold">A</span>
-        <Select className="w-full max-w-[26rem]" value={a ?? ""} onChange={(v) => setCompare([v || null, b])} options={options} />
-        <Button variant="ghost" icon={<ArrowLeftRight size={14} />} onClick={() => setCompare([b, a])} aria-label="Swap" />
-        <span className="type-small font-semibold">B</span>
-        <Select className="w-full max-w-[26rem]" value={b ?? ""} onChange={(v) => setCompare([a, v || null])} options={options} />
+      <PageHeader title="Compare" subtitle="Two completed runs: what differs in their setup, their headline figures, each output by projection step, and the policies that moved most." />
+      <div className="grid items-center gap-2 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+        <div className="flex items-center gap-2">
+          <Side name="A" />
+          <Select label="Run A" value={a ?? ""} onChange={(v) => setCompare([v || null, b])} options={options} />
+        </div>
+        <Button variant="ghost" icon={<ArrowLeftRight size={14} />} disabled={!a && !b} onClick={() => setCompare([b, a])} aria-label="Swap A and B" title="Swap A and B" />
+        <div className="flex items-center gap-2">
+          <Side name="B" />
+          <Select label="Run B" value={b ?? ""} onChange={(v) => setCompare([a, v || null])} options={options} />
+        </div>
       </div>
+      {runs.error && !runs.data && <Unread what="The list of runs" error={runs.error} retry={runs.refetch} busy={runs.isFetching} />}
       {!a || !b ? (
         <Card>
-          <Empty icon={<GitCompare size={32} />} title="Choose two runs">
-            For example the base valuation and the same run with a lapse table changed. B is read as the change from A.
+          <Empty icon={<GitCompare size={30} />} title="Choose two runs">
+            For example a base valuation, and the same run with another lapse table. B is read as the change from A.
           </Empty>
         </Card>
+      ) : a === b ? (
+        <Notice>A and B are the same run. Choose another run for one of them.</Notice>
       ) : !left.data || !right.data ? (
-        <Spinner />
+        left.error && !left.data ? <Unread what="Run A" error={left.error} retry={left.refetch} busy={left.isFetching} />
+        : right.error && !right.data ? <Unread what="Run B" error={right.error} retry={right.refetch} busy={right.isFetching} />
+        : <Spinner label="Loading the two runs" />
       ) : (
-        <Comparison a={left.data} b={right.data} />
+        <Comparison key={`${a}/${b}`} a={left.data} b={right.data} />
       )}
     </div>
   );
 }
 
+const Side = ({ name }: { name: string }) => <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-full bg-accent-soft text-[12px] font-semibold text-accent-text">{name}</span>;
+
 function settingsDiff(a: Record<string, unknown>, b: Record<string, unknown>) {
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
   keys.delete("Inputs");
   keys.delete("Output_path");
+  keys.delete("Scope_Digest");
   return Array.from(keys)
     .filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]))
     .map((k) => ({ key: k, a: a[k], b: b[k] }));
 }
+
+const plain = (value: unknown) => (value === undefined || value === null ? "Not set" : typeof value === "string" ? value : JSON.stringify(value));
 
 function inputDiff(a: Record<string, unknown>, b: Record<string, unknown>) {
   const replaceOf = (run: Record<string, unknown>) => ((run.Inputs as Record<string, unknown> | undefined)?.Replace as Record<string, unknown>) ?? {};
@@ -56,23 +72,27 @@ function inputDiff(a: Record<string, unknown>, b: Record<string, unknown>) {
   const keys = new Set([...Object.keys(ra), ...Object.keys(rb)]);
   const path = (v: unknown) => (typeof v === "string" ? v : ((v as { Path?: string } | undefined)?.Path ?? ""));
   const local = (p: string) => /[\\/]runs[\\/][^\\/]+[\\/]inputs[\\/]/.test(p);
+  const kept = (p: string) => (local(p) ? "Edited copy" : p ? "As stored" : NONE);
   return Array.from(keys)
     .filter((k) => local(path(ra[k])) || local(path(rb[k])) || path(ra[k]) !== path(rb[k]))
-    .map((k) => ({ key: k, a: local(path(ra[k])) ? "edited copy" : path(ra[k]) ? "stored" : "–", b: local(path(rb[k])) ? "edited copy" : path(rb[k]) ? "stored" : "–" }));
+    .map((k) => ({ key: k, a: kept(path(ra[k])), b: kept(path(rb[k])) }));
 }
 
 function Comparison({ a, b }: { a: RunDetail; b: RunDetail }) {
+  const pair = usePair(a.run.id, b.run.id);
+  const blocked = pair.data?.blocked ?? false;
   const settings = settingsDiff(a.run_file, b.run_file);
   const inputs = inputDiff(a.run_file, b.run_file);
   const pairs = a.headline
-    .map((h) => ({ a: h, b: b.headline.find((x) => x.product === h.product && x.case === h.case) }))
+    .map((h) => ({ a: h, b: b.headline.find((x) => x.product === h.product && x.case === h.case && x.file === h.file) }))
     .filter((p) => p.b);
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+      <Comparability a={a.run.id} b={b.run.id} />
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
         <Card title="Setup differences" padded={false}>
           {settings.length + inputs.length === 0 ? (
-            <div className="type-small p-4 text-text-2">Same run-file settings and the same input locations. Edited tables can still differ: see each run's changes.</div>
+            <div className="type-small p-4 text-text-2">The settings and the input files are the same. Edited tables can still differ: see the changes of each run.</div>
           ) : (
             <table className="grid-table w-full">
               <thead>
@@ -85,18 +105,18 @@ function Comparison({ a, b }: { a: RunDetail; b: RunDetail }) {
               <tbody>
                 {settings.map((d) => (
                   <tr key={d.key}>
-                    <td className="font-medium">{d.key}</td>
+                    <td className="font-medium" title={variableHint(d.key)}>{readable(d.key)}</td>
                     <td className="max-w-[16rem] truncate font-mono text-[12px]" title={JSON.stringify(d.a)}>
-                      {JSON.stringify(d.a) ?? "–"}
+                      {plain(d.a)}
                     </td>
                     <td className="max-w-[16rem] truncate font-mono text-[12px]" title={JSON.stringify(d.b)}>
-                      {JSON.stringify(d.b) ?? "–"}
+                      {plain(d.b)}
                     </td>
                   </tr>
                 ))}
                 {inputs.map((d) => (
                   <tr key={d.key}>
-                    <td className="font-medium">{d.key}</td>
+                    <td className="font-medium" title={variableHint(d.key)}>{readable(d.key)}</td>
                     <td>{d.a}</td>
                     <td>{d.b}</td>
                   </tr>
@@ -105,29 +125,34 @@ function Comparison({ a, b }: { a: RunDetail; b: RunDetail }) {
             </table>
           )}
         </Card>
-        <Card title="Changes each run made to its base" padded={false}>
+        <Card title="Changes made for each run" padded={false}>
           <div className="grid grid-cols-2 divide-x divide-border">
             {[a, b].map((run, i) => (
-              <div key={run.run.id} className="p-3">
-                <div className="type-caption mb-1 text-text-2">{i === 0 ? "A" : "B"} · {run.run.label}</div>
+              <div key={run.run.id} className="min-w-0 p-4">
+                <div className="type-caption mb-1.5 truncate text-text-2" title={run.run.label}>{i === 0 ? "A" : "B"} · {run.run.label}</div>
                 {run.changes.length ? (
                   <ul className="type-small flex flex-col gap-1">
                     {run.changes.map((c, j) => (
                       <li key={j}>
-                        <span className="font-medium">{c.name}</span> <span className="text-text-2">{c.detail}</span>
+                        <span className="font-medium">{c.name}</span> <span className="break-words text-text-2">{c.detail.replace(" -> ", " → ")}</span>
                       </li>
                     ))}
                   </ul>
                 ) : (
-                  <div className="type-small text-text-3">Base run file</div>
+                  <div className="type-small text-text-2">None: the run file as it is stored</div>
                 )}
               </div>
             ))}
           </div>
         </Card>
       </div>
-      {pairs.map(({ a: ha, b: hb }) => (
-        <Card key={`${ha.product}-${ha.case}`} title={`${titleCase(ha.product)} · ${ha.case}: headline at step ${ha.step}`} padded={false}>
+      {!pair.data && !pair.error && <Spinner label="Checking whether the runs can be compared" />}
+      {(pair.data || pair.error) && pairs.map(({ a: ha, b: hb }) => (
+        <Card key={ha.file} title={`${productLabel(ha.product)} at projection step ${ha.step}`}
+          subtitle={[caseLabel(ha.case), statisticLabel(ha) === statisticLabel(hb!) ? statisticLabel(ha) : `A ${statisticLabel(ha)}, B ${statisticLabel(hb!)}`, ha.file].join(" · ")} padded={false}>
+          {(ha.measure !== hb!.measure || ha.statistic !== hb!.statistic || ha.step !== hb!.step) && (
+            <Notice tone="warn" className="m-3">A and B show another statistic, measure or step here, so no differences are shown.</Notice>
+          )}
           <table className="grid-table w-full">
             <thead>
               <tr>
@@ -135,21 +160,23 @@ function Comparison({ a, b }: { a: RunDetail; b: RunDetail }) {
                 <th className="num">A</th>
                 <th className="num">B</th>
                 <th className="num">B − A</th>
-                <th className="num">Change</th>
+                <th className="num">Change %</th>
               </tr>
             </thead>
             <tbody>
               {Object.keys(ha.values).map((m) => {
                 const va = ha.values[m];
                 const vb = hb!.values[m];
-                const diff = va !== null && vb !== null && vb !== undefined ? vb - va : null;
+                const comparable = !blocked && ha.measure === hb!.measure && ha.statistic === hb!.statistic && ha.step === hb!.step;
+                const diff = comparable && va !== null && vb !== null && vb !== undefined ? vb - va : null;
+                const format = columnFormat([va, vb]);
                 const pct = diff !== null && va ? (diff / Math.abs(va)) * 100 : null;
                 return (
                   <tr key={m}>
-                    <td className="font-medium">{columnLabel(m)}</td>
-                    <td className="num">{fmtNumber(va)}</td>
-                    <td className="num">{fmtNumber(vb)}</td>
-                    <td className={cn("num", diff && diff > 0 ? "text-pos" : diff && diff < 0 ? "text-neg" : "")}>{fmtNumber(diff)}</td>
+                    <td className="font-medium" title={variableHint(m)}>{columnLabel(m)}</td>
+                    <td className="num"><Num value={va} format={format} /></td>
+                    <td className="num"><Num value={vb} format={format} /></td>
+                    <td className="num"><Num value={diff} format={format} /></td>
                     <td className="num">{fmtPct(pct)}</td>
                   </tr>
                 );
@@ -158,130 +185,215 @@ function Comparison({ a, b }: { a: RunDetail; b: RunDetail }) {
           </table>
         </Card>
       ))}
-      <Overlay a={a} b={b} />
-      <Movers a={a} b={b} />
+      {pair.data && <Overlay a={a} b={b} blocked={blocked} />}
+      {pair.data && !blocked && <Movers a={a} b={b} pair={pair.data.digest} />}
     </div>
   );
 }
 
-function Overlay({ a, b }: { a: RunDetail; b: RunDetail }) {
-  const common = a.files.filter((f) => f.kind === "aggregate" && b.files.some((g) => g.path === f.path));
-  const [path, setPath] = useState(common[0]?.path ?? "");
+const pairTone: Record<PairCheck["status"], string> = { same: "text-text-2", differs: "text-warn", unknown: "text-warn" };
+
+/** What the two run records share. A difference marked review must be accepted before B − A is read as one movement. */
+export function Comparability({ a, b }: { a: string; b: string }) {
+  const pair = usePair(a, b);
+  if (!pair.data) return pair.error ? <Unread what="What the two runs share" error={pair.error} retry={pair.refetch} busy={pair.isFetching} /> : null;
+  const { checks, review, blocked } = pair.data;
+  const open = checks.filter((c) => c.status !== "same");
+  return (
+    <Card
+      title="Can B be read against A?"
+      subtitle={blocked ? "No. Amounts in different currencies cannot be subtracted, so differences are not shown." : review ? `${review} difference${review === 1 ? "" : "s"} to accept before reading B − A as one movement` : "Yes. The records of the two runs agree on every aspect"}
+      padded={false}
+    >
+      <table className="grid-table w-full">
+        <thead>
+          <tr>
+            <th>Aspect</th>
+            <th>A</th>
+            <th>B</th>
+            <th>What it means</th>
+          </tr>
+        </thead>
+        <tbody>
+          {[...open, ...checks.filter((c) => c.status === "same")].map((c) => (
+            <tr key={c.aspect}>
+              <td className={cn("font-medium", pairTone[c.status])}>
+                {c.aspect.replace(/(?<= · )[A-Z][A-Z0-9_]*$/, productLabel)}
+                {c.effect === "review" && <Chip tone="warn" className="ml-2">review</Chip>}
+                {c.effect === "block" && <Chip tone="bad" className="ml-2">blocks</Chip>}
+              </td>
+              <td className="max-w-[12rem] truncate font-mono text-[12px]" title={c.a ?? ""}>{c.a ?? "Not recorded"}</td>
+              <td className="max-w-[12rem] truncate font-mono text-[12px]" title={c.b ?? ""}>{c.b ?? "Not recorded"}</td>
+              <td className="type-small min-w-[16rem] whitespace-normal text-text-2">{c.status === "same" ? "Same" : c.detail}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Card>
+  );
+}
+
+/** Discover compatible measures from the schemas. Never use the page as the comparison population. */
+function useCommonOutput(a: RunDetail, b: RunDetail, kind: "aggregate" | "seriatim") {
+  const common = a.files.filter((f) => f.kind === kind && b.files.some((g) => g.path === f.path && g.kind === kind));
+  const [path, setPath] = useState("");
   const file = common.find((f) => f.path === path) ?? common[0];
-  const head = useOutput(a.run.id, file?.path ?? null, { limit: 1 });
-  const columns = (head.data?.all_columns ?? []).filter((c) => !["Projection_Step", "Calendar_Month", "Policy_Month", "Scenario", "Modal_Factor"].includes(c));
+  const left = useOutput(a.run.id, file?.path ?? null, { limit: 1 });
+  const right = useOutput(b.run.id, file?.path ?? null, { limit: 1 });
+  const first = left.isPlaceholderData ? undefined : left.data;
+  const second = right.isPlaceholderData ? undefined : right.data;
+  const exclude = new Set(["Policy_Number", "Projection_Step", "Calendar_Month", "Policy_Month", "Scenario", "MODAL_FACTOR"]);
+  const columns = first && second ? first.columns.filter((c) =>
+    !exclude.has(c) && second.columns.includes(c) &&
+    (kind === "seriatim" || [first, second].every((page) => ["int", "float"].includes(page.dtypes[c])))
+  ) : [];
   const [column, setColumn] = useState("");
-  const chosen = column || columns.find((c) => c.includes("be_reserves")) || columns[0] || "";
-  const sa = useSeries(a.run.id, file?.path ?? null, chosen ? ["Projection_Step", chosen] : []);
-  const sb = useSeries(b.run.id, file?.path ?? null, chosen ? ["Projection_Step", chosen] : []);
-  if (!common.length) return null;
-  const x = (sa.data?.Projection_Step as number[]) ?? [];
+  const chosen = columns.includes(column) ? column : columns.find((c) => c.includes("BE_RESERVES")) ?? columns[0] ?? "";
+  const [selected, setSelected] = useState("");
+  const problem = left.error?.message ?? right.error?.message ?? (first && second && !chosen ? "These outputs have no measure in common." : null);
+  const controls = (
+    <>
+      {common.length > 1 && <label className="flex items-center gap-2">Output <Select className="h-8 max-w-52" value={file.path} onChange={(v) => { setPath(v); setColumn(""); setSelected(""); }} options={common.map((f): [string, string] => [f.path, `${f.product ? `${productLabel(f.product)} · ` : ""}${outputLabel(f)}`])} /></label>}
+      {!!chosen && <label className="flex items-center gap-2">Measure <Select className="h-8 max-w-64" value={chosen} onChange={setColumn} options={columns.map((c): [string, string] => [c, columnLabel(c)])} /></label>}
+    </>
+  );
+  return { file, first, second, chosen, selected, setSelected, problem, controls };
+}
+
+export function Overlay({ a, b, blocked = false }: { a: RunDetail; b: RunDetail; blocked?: boolean }) {
+  const { file, first, second, chosen, selected, setSelected, problem, controls } = useCommonOutput(a, b, "aggregate");
+  const { paths, error, unmatched } = commonPaths(first, second);
+  const scenario = paths.includes(selected) ? selected : paths[0];
+  const columns = chosen && !error ? ["Projection_Step", chosen] : [];
+  const sa = useSeries(a.run.id, file?.path ?? null, columns, scenario);
+  const sb = useSeries(b.run.id, file?.path ?? null, columns, scenario);
+  if (!file) return null;
+  const issue = problem ?? error ?? sa.error?.message ?? sb.error?.message;
+  const data = sa.data && sb.data && projection(sa.data, [chosen], sb.data);
   return (
     <Card
       title="Output by projection step"
-      subtitle="A solid, B dashed; the difference in the third line"
-      actions={
-        <>
-          {common.length > 1 && <Select className="h-8 w-56" value={file.path} onChange={setPath} options={common.map((f) => f.path)} />}
-          <Select className="h-8 w-80" value={chosen} onChange={setColumn} options={columns.map((c): [string, string] => [c, columnLabel(c)])} />
-        </>
-      }
+      subtitle={`${scenario ? `Path ${scenario} · ` : ""}A is solid and B is dashed. A gap is a missing value.`}
+      actions={<div className="type-small flex flex-wrap items-center gap-2">
+        {controls}
+        {paths.length > 0 && <label className="flex items-center gap-2">Path <Select className="h-8 max-w-40" value={scenario} onChange={setSelected} options={paths} /></label>}
+      </div>}
     >
-      {sa.data && sb.data ? (
+      {!!unmatched && <Notice tone="warn">{unmatched} {unmatched === 1 ? "path is" : "paths are"} in only one of the runs. Only paths in both can be shown.</Notice>}
+      {issue ? <Notice tone="warn">{issue}</Notice> : !sa.data || !sb.data ? <Spinner label="Loading the series" /> : !data ? (
+        <Notice tone="warn">Some projection steps are missing or appear twice, so the lines cannot be drawn.</Notice>
+      ) : (
         <LineChart
-          x={x}
+          x={data.x}
           height={320}
           colors={["var(--chart-1)", "var(--chart-3)", "var(--chart-5)"]}
           series={[
-            { name: `A · ${columnLabel(chosen)}`, values: sa.data[chosen] as number[] },
-            { name: `B · ${columnLabel(chosen)}`, values: sb.data[chosen] as number[], dashed: true },
-            { name: "B − A", values: (sa.data[chosen] as number[]).map((v, i) => ((sb.data![chosen] as number[])[i] ?? 0) - (v ?? 0)) },
+            { name: `A · ${columnLabel(chosen)}`, values: data.series[0] },
+            { name: `B · ${columnLabel(chosen)}`, values: data.series[1], dashed: true },
+            ...(blocked ? [] : [{ name: "B − A", values: data.series[2] }]),
           ]}
         />
-      ) : (
-        <Spinner />
       )}
     </Card>
   );
 }
 
-function Movers({ a, b }: { a: RunDetail; b: RunDetail }) {
-  const common = a.files.filter((f) => f.kind === "seriatim" && b.files.some((g) => g.path === f.path));
-  const [path, setPath] = useState(common[0]?.path ?? "");
-  const file = common.find((f) => f.path === path) ?? common[0];
-  const ta = useOutput(a.run.id, file?.path ?? null, { limit: 20000 });
-  const tb = useOutput(b.run.id, file?.path ?? null, { limit: 20000 });
-  const columns = (ta.data?.columns ?? []).filter((c) => c !== "Policy_Number" && c !== "Scenario" && ta.data?.dtypes[c] !== "text");
-  const [column, setColumn] = useState("");
-  const chosen = column || columns[0] || "";
-  const movers = useMemo(() => {
-    if (!ta.data || !tb.data || !chosen) return null;
-    const key = (t: typeof ta.data) => t!.columns.indexOf("Policy_Number");
-    const ia = ta.data.columns.indexOf(chosen);
-    const ib = tb.data.columns.indexOf(chosen);
-    const bMap = new Map(tb.data.rows.map((r) => [String(r[key(tb.data)]), r[ib] as number]));
-    let totalA = 0;
-    let totalB = 0;
-    const rows = ta.data.rows
-      .map((r) => {
-        const id = String(r[key(ta.data)]);
-        const va = (r[ia] as number) ?? 0;
-        const vb = bMap.get(id);
-        totalA += va;
-        totalB += vb ?? 0;
-        return { id, va, vb: vb ?? null, diff: vb === undefined ? null : vb - va };
-      })
-      .filter((r) => r.diff !== null)
-      .sort((x, y) => Math.abs(y.diff!) - Math.abs(x.diff!));
-    return { rows: rows.slice(0, 25), totalA, totalB, onlyA: ta.data.rows.length - rows.length, count: rows.length };
-  }, [ta.data, tb.data, chosen]);
-  if (!common.length) return null;
+function MovementSummary({ report: m }: { report: PolicyComparison }) {
+  const net = m.total_a === null || m.total_b === null ? null : m.total_b - m.total_a;
+  const amounts: [string, number | null, boolean][] = [
+    ["Total A", m.total_a, false],
+    ["Continuing", m.bridge?.matched ?? null, true],
+    ["Entered", m.bridge?.entered ?? null, true],
+    ["Exited", m.bridge?.exited ?? null, true],
+    ["Total B", m.total_b, false],
+    ["Net change", net, true],
+  ];
+  return (
+    <div className="border-b border-border">
+      {m.additive ? (
+        <dl className="grid grid-cols-3 lg:grid-cols-6">
+          {amounts.map(([name, value, signed]) => (
+            <div key={name} className={cn("min-w-0 px-4 py-3", name === "Net change" && "bg-accent-soft text-accent-text")}>
+              <dt className="type-caption text-text-2">{name}</dt>
+              <dd className="mt-1 truncate text-lg font-semibold tabular-nums" title={String(value ?? "Not available")}>
+                {signed && value !== null && value > 0 ? "+" : ""}{fmtCell(value)}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : (
+        <p className="type-small px-4 pt-3">
+          This measure cannot be added over the book{m.measure ? ` (${m.measure.kind})` : ", because the output dictionary does not have it"}. The differences cover the policies in both runs.
+        </p>
+      )}
+      {m.measure && (
+        <p className="type-caption px-4 pt-2 text-text-2" title={m.measure.evidence}>
+          {m.measure.kind} · {m.measure.units} · {m.measure.aggregation}
+        </p>
+      )}
+      <div className="type-small flex flex-wrap gap-4 px-4 py-2 text-text-2">
+        <span>{fmtNumber(m.matched)} in both</span>
+        <span>{fmtNumber(m.only_b)} entered</span>
+        <span>{fmtNumber(m.only_a)} exited</span>
+      </div>
+    </div>
+  );
+}
+
+export function Movers({ a, b, pair }: { a: RunDetail; b: RunDetail; pair?: string | null }) {
+  const { file, chosen, selected, setSelected, problem, controls } = useCommonOutput(a, b, "seriatim");
+  const report = useMovers(a.run.id, b.run.id, file?.path, chosen, selected || undefined, pair);
+  if (!file) return null;
+  const issue = problem ?? report.error?.message;
+  const m = report.data;
+  const format = columnFormat((m?.rows ?? []).flatMap((r) => [r.a, r.b, r.diff]));
   return (
     <Card
-      title="Policies that moved most"
-      subtitle="Seriatim results joined on policy number; first 20,000 rows of each run"
-      actions={
-        <>
-          {common.length > 1 && <Select className="h-8 w-56" value={file.path} onChange={setPath} options={common.map((f) => f.path)} />}
-          <Select className="h-8 w-72" value={chosen} onChange={setColumn} options={columns.map((c): [string, string] => [c, columnLabel(c)])} />
-        </>
-      }
+      title="Largest policy movements"
+      subtitle={<>
+        {file.path} · Full book{m?.scenario ? ` · Path ${m.scenario}` : ""}
+        {m && <div>{m.step == null ? "Policy step not recorded" : `Policy step ${m.step}`} · Headline step {m.headline_step}</div>}
+      </>}
+      actions={<div className="type-small flex flex-wrap items-center gap-2">
+        {controls}
+        {m?.scenario && <label className="flex items-center gap-2">Path <Select className="h-8 max-w-40" value={m.scenario} onChange={setSelected} options={m.scenarios} /></label>}
+      </div>}
       padded={false}
     >
-      {!movers ? (
-        <Spinner />
+      {issue ? <Notice className="m-3" tone="warn">{issue} {selected && <Button size="sm" onClick={() => setSelected("")}>First path</Button>}</Notice> : !m ? (
+        <Spinner label="Comparing the policies" />
       ) : (
         <>
-          <div className="type-small flex gap-6 border-b border-border px-4 py-2 text-text-2">
-            <span>Total A {fmtNumber(movers.totalA)}</span>
-            <span>Total B {fmtNumber(movers.totalB)}</span>
-            <span>B − A {fmtNumber(movers.totalB - movers.totalA)}</span>
-            {movers.onlyA > 0 && <span>{movers.onlyA} policies only in A</span>}
-          </div>
-          {movers.rows.length ? (
-            <table className="grid-table w-full">
-              <thead>
-                <tr>
-                  <th>Policy</th>
-                  <th className="num">A</th>
-                  <th className="num">B</th>
-                  <th className="num">B − A</th>
-                </tr>
-              </thead>
-              <tbody>
-                {movers.rows.map((r) => (
-                  <tr key={r.id}>
-                    <td className="font-medium">{r.id}</td>
-                    <td className="num">{fmtNumber(r.va)}</td>
-                    <td className="num">{fmtNumber(r.vb)}</td>
-                    <td className={cn("num", r.diff! > 0 ? "text-pos" : r.diff! < 0 ? "text-neg" : "")}>{fmtNumber(r.diff)}</td>
+          <MovementSummary report={m} />
+          {!!(m.missing_a + m.missing_b) && <Notice className="m-3" tone="warn">Some amounts are missing: {m.missing_a} in A and {m.missing_b} in B. The totals and differences they affect are not shown.</Notice>}
+          {!!(m.paths_only_a + m.paths_only_b) && <Notice className="m-3" tone="warn">Some paths are outside the comparison: {m.paths_only_a} only in A and {m.paths_only_b} only in B.</Notice>}
+          {m.rows.length ? (
+            <div className="scroll-thin overflow-x-auto">
+              <table className="grid-table w-full">
+                <caption className="type-caption px-4 py-2 text-left text-text-2">The 25 policies that changed most, or fewer</caption>
+                <thead>
+                  <tr>
+                    <th>Policy</th>
+                    <th>Movement</th>
+                    <th className="num">A</th>
+                    <th className="num">B</th>
+                    <th className="num">B − A</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : (
-            <Notice className="m-3">No policy in common.</Notice>
-          )}
+                </thead>
+                <tbody>
+                  {m.rows.map((r) => (
+                    <tr key={r.id}>
+                      <td className="font-medium">{r.id}</td>
+                      <td>{{ matched: "Continuing", only_a: "Exited", only_b: "Entered" }[r.status]}</td>
+                      <td className="num"><Num value={r.a} format={format} /></td>
+                      <td className="num"><Num value={r.b} format={format} /></td>
+                      <td className="num font-medium"><Num value={r.diff} format={format} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : <Notice className="m-3">There are no policies to compare.</Notice>}
         </>
       )}
     </Card>

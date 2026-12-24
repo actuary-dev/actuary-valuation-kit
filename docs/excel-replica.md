@@ -45,7 +45,8 @@ can only be written from inputs that a run accepts.
 | Sheet | Content |
 |---|---|
 | ReadMe | Purpose, how to audit, conventions, limits and provenance. |
-| Control | The policy selector, the overall check and the workbook's facts. |
+| Control | The policy selector, the verdict, headline results (Excel beside AVK), charts and links to the other sheets. |
+| Annual | The selected policy's cash flows, survivors and liabilities, one row per projection year, from the monthly sheets. |
 | Checks | Excel against AVK for the selected policy: seriatim results, key indices and every column. |
 | Policy | The selected policy's kernel inputs, as named cells (`fld_...`, `key_...`). |
 | Testbed | Every testbed policy, one row each: kernel fields, recomputed key indices, prepared values and the policy record as read. |
@@ -60,15 +61,30 @@ can only be written from inputs that a run accepts.
 Only one policy is projected at a time: switching the selector recalculates everything for
 the chosen policy, so the workbook's size does not grow with the testbed.
 
-Rows 3 to 7 of each projection column give its component, definition, AVK formula and the
-source file and line of the formula. Row 8 repeats the column's check status. Inputs are
-named cells: `fld_` policy fields, `prm_` parameters, `run_`/`mth_` run parameters, `tbl_`
+Projection sheets are named for their basis: `Proj Shared`, `Proj Reserving`, `Proj Best
+estimate` and `Proj Market consistent`, with an `AVK ...` and a `Ref ...` sheet for each. Rows
+3 to 8 of each projection column give its component, readable name, AVK name, definition, AVK
+formula and the source file and line of the formula; the outline button beside them folds the
+last three away. Row 9 repeats the column's check status. Column A is the projection month and
+column B the date it ends on; a line marks each new projection year. Inputs are named cells: `fld_` policy fields, `prm_` parameters, `run_`/`mth_` run parameters, `tbl_`
 tables, `crv_` curves and `scn_` scenario variables, so a formula reads like its source.
+
+## Reading the workbook
+
+Colours follow the role of a cell on every sheet: blue on cream is an input, black a formula,
+teal a formula reading another sheet, and grey AVK's own value. Tabs match: ink for guidance,
+saffron for answers (Control, Annual, Checks), blue for inputs, teal for the projection and
+grey for AVK's values.
+
+Numbers are formatted from AVK's own values, so a new column needs no list: rates as
+percentages, factors and survivors to six decimals, money to two, counts whole. A dash is an
+exact zero and brackets are negative. A format never changes a value: every cell keeps the
+full double. Readable names are there to be read; cite the AVK name beside them.
 
 ## How to audit
 
 1. Choose a policy on Control.
-2. Read the top line of Checks: it passes only if every column agrees with AVK in every
+2. Read the verdict on Control, or the top line of Checks: it passes only if every column agrees with AVK in every
    month. A failing column names its first failing month.
 3. Follow any number with Formulas > Trace Precedents back to the inputs.
 4. Compare a projection sheet with its AVK sheet, cell for cell.

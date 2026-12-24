@@ -11,7 +11,7 @@ from pathlib import Path
 import polars as pl
 import pytest
 
-from avk.api import ConfigError, InputError, check, run
+from avk.api import ConfigError, InputError, check, run, with_column_names
 from avk.demo.generate import PRODUCTS, generate
 from avk.testing.demo import MODES, PRODUCT_MODES, tables
 from avk.testing.parity import compare
@@ -34,7 +34,7 @@ def test_participating_dynamic_demo_uses_the_same_book_and_paths(tmp_path):
     summary = pl.read_csv(
         next(p for p in result.files if p.name == "PARTICIPATING_supportability.csv")
     )
-    assert summary.filter(pl.col("is_total")).height == 1
+    assert summary.filter(pl.col("IS_TOTAL")).height == 1
 
 
 def regression(folder, product, count, mode):
@@ -90,7 +90,7 @@ def assert_par_demo_supportability(folder, seriatim):
     )
     paying = (
         book.join(seriatim, left_on="Policy Number", right_on="Policy_Number", validate="1:1")
-        .filter((pl.col("Policy Status") != 1) & (pl.col("policy_month") < pl.col(ppt) * 12))
+        .filter((pl.col("Policy Status") != 1) & (pl.col("POLICY_MONTH") < pl.col(ppt) * 12))
         .join(
             rates.select("key", pl.col("value").alias("rate")),
             left_on=variant,
@@ -105,22 +105,22 @@ def assert_par_demo_supportability(folder, seriatim):
         )
         .with_columns(
             (
-                pl.col("sum_assured")
+                pl.col("SUM_ASSURED")
                 + (1 + pl.col("scale"))
                 * (
-                    (pl.col("sum_assured") + pl.col("vested_bonus"))
-                    * (1 + pl.col("rate")) ** (pl.col(term) - pl.col("policy_month") // 12)
-                    - pl.col("sum_assured")
+                    (pl.col("SUM_ASSURED") + pl.col("VESTED_BONUS"))
+                    * (1 + pl.col("rate")) ** (pl.col(term) - pl.col("POLICY_MONTH") // 12)
+                    - pl.col("SUM_ASSURED")
                 )
             ).alias("payout")
         )
-        .sort("payout_ratio")
+        .sort("PAYOUT_RATIO")
     )
     weight = paying["payout"].sum()
-    in_band = paying.filter((pl.col("payout_ratio") - 1).abs() <= 0.15)
+    in_band = paying.filter((pl.col("PAYOUT_RATIO") - 1).abs() <= 0.15)
     share = in_band["payout"].sum() / weight
     assert share >= 0.70, f"Premium-paying P10 payout weight is {share:.2%}"
-    median = paying.filter(pl.col("payout").cum_sum() >= weight / 2)["payout_ratio"][0]
+    median = paying.filter(pl.col("payout").cum_sum() >= weight / 2)["PAYOUT_RATIO"][0]
     assert abs(median - 1) <= 0.05, f"Premium-paying weighted median ratio is {median:.4f}"
 
 
@@ -144,7 +144,7 @@ def test_public_10k(demo_runs, product, mode):
     output = demo_runs.output(product, mode)
     if product == "PARTICIPATING" and mode == "valuation":
         aggregate = pl.read_csv(output / "PARTICIPATING_Base_aggregate_output.csv")
-        assert aggregate["cashflows_estate_BE"].min() > 0
+        assert aggregate["CASHFLOWS_ESTATE_BE"].min() > 0
         assert_par_demo_supportability(
             demo_runs.book(product), pl.read_csv(output / "PARTICIPATING_Base_seriatim_output.csv")
         )
@@ -201,17 +201,17 @@ def test_rider_event_perturbation_fails(tmp_path):
         / "10000/ACCIDENTAL_DEATH_RIDER/valuation"
         / "ACCIDENTAL_DEATH_RIDER_Base_aggregate_output.parquet"
     )
-    frame = pl.read_parquet(golden)
+    frame = with_column_names(pl.read_parquet(golden))
     candidate = tmp_path / "perturbed.parquet"
     frame.with_columns(
         pl.when(pl.col("Projection_Step") == 1)
-        .then(pl.col("decrements_adb_BE") + 0.000005)
-        .otherwise(pl.col("decrements_adb_BE"))
-        .alias("decrements_adb_BE")
+        .then(pl.col("DECREMENTS_ADB_BE") + 0.000005)
+        .otherwise(pl.col("DECREMENTS_ADB_BE"))
+        .alias("DECREMENTS_ADB_BE")
     ).write_parquet(candidate)
     report = compare(candidate, golden)
     assert not report.ok
-    result = next(c for c in report.columns if c.name == "decrements_adb_BE")
+    result = next(c for c in report.columns if c.name.upper() == "DECREMENTS_ADB_BE")
     assert result.tolerance_class == "decrement"
     assert result.mismatches == 1
 
@@ -256,6 +256,22 @@ def test_check_requires_explicit_inputs(tmp_path):
         check(path)
 
 
+def _without_measurements(record: dict) -> dict:
+    """The record without what a run reads off the clock and the computer. The resource plan,
+    the kernels and every digest stay."""
+    for key in ("started_at", "finished_at", "timings"):
+        record.pop(key)
+    for build in record["kernel_builds"]:
+        for key in ("seconds", "cache_hit"):
+            build.pop(key)
+    resources = record["resources"]
+    for key in ("peak_working_set", "excess", "warnings"):  # warnings compare with free memory
+        resources.pop(key)
+    for key in ("available_memory", "output_free", "temporary_free"):
+        resources["limits"].pop(key)
+    return record
+
+
 @pytest.mark.parametrize("mode", ["valuation", "cases"])
 def test_repeat_run_audit_is_deterministic(tmp_path, mode):
     generate(tmp_path, "TERM", 8, 209)
@@ -269,10 +285,9 @@ def test_repeat_run_audit_is_deterministic(tmp_path, mode):
         generated_records.append(generated)
         for item in generated.values():
             assert item["sha256"] == hashlib.sha256(Path(item["name"]).read_bytes()).hexdigest()
-        for key in ("started_at", "finished_at", "timings"):
-            record.pop(key)
-        records.append(record)
+        records.append(_without_measurements(record))
     assert records[0] == records[1]
+    assert records[0]["resources"]["products"] and records[0]["kernel_builds"]
     if mode == "cases":
         assert all(generated_records), "Generated aggregates must be separate from supplied inputs"
 

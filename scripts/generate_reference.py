@@ -8,6 +8,7 @@ import polars as pl
 
 from avk.inputs.public_formats import PUBLIC_READERS
 from avk.inputs.registry import InputSpec, Location
+from avk.outputs.names import column_name
 from avk.products.registry import ProductRegistry
 from avk.runs.config import RunConfig
 from avk.runs.jobs import records as job_records
@@ -112,7 +113,8 @@ def pages():
             lines.append(f"| `{name}` | `{numerator}` | `{denominator}` | {basis} | {sign:g} |")
         lines += [""]
     # Dynamic reporting tables have no standalone schema class. Read only public
-    # Parquet headers, never their numerical values; preserve writer order.
+    # Parquet headers, never their numerical values; preserve writer order. The saved files
+    # keep the names they were written with; the page shows the names a run writes now.
     home = ROOT / "tests/saved/demo/10000"
     for product, label, modes in (
         ("TERM", "Term", ("cases", "capital", "measurement", "rollforward")),
@@ -123,7 +125,7 @@ def pages():
             lines += [f"## {label} {mode} reporting tables", ""]
             paths = (home / product / mode).rglob("*.parquet")
             for path in sorted(paths, key=lambda path: path.as_posix()):
-                columns = list(pl.read_parquet_schema(path))
+                columns = [column_name(c) for c in pl.read_parquet_schema(path)]
                 if mode == "measurement" and "aggregate" in path.name:
                     columns = [c for c in columns if c.startswith("IFRS17_")]
                 elif mode == "rollforward" and path.name != "IFRS17_rollforward.parquet":

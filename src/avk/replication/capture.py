@@ -22,6 +22,7 @@ from avk.model.data import ModelPoints, ScenarioSet
 from avk.model.executor import Batch, KernelInputs, OutputRequest, project
 from avk.model.ir import ProductIR
 from avk.model.kernel import Kernel
+from avk.outputs.names import with_column_names
 from avk.outputs.schema import OutputSchema
 from avk.products.registry import ProductFactory
 from avk.runs.cases import case_parameters
@@ -79,6 +80,12 @@ class Capture:
     @property
     def months(self) -> int:
         return self.inputs.months
+
+    @property
+    def scenario_title(self) -> str:
+        """The scenario and its measure, once where both have the same name."""
+        same = self.scenario == self.scenario_measure
+        return self.scenario if same else f"{self.scenario} ({self.scenario_measure})"
 
     def label_of(self, key: Key) -> str:
         return self.kernel.columns[self.kernel.layout.keys.index(key)]
@@ -219,7 +226,7 @@ def run_seriatim(
     if path.suffix not in (".csv", ".parquet"):
         raise ConfigError(f"{path.name} is not a .csv or .parquet seriatim output")
     try:
-        frame = (
+        frame = with_column_names(
             pl.read_parquet(path)
             if path.suffix == ".parquet"
             else pl.read_csv(path, infer_schema_length=None)

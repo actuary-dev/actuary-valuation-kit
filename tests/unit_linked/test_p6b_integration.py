@@ -65,7 +65,7 @@ def test_feature_schema_uses_default_output_names(projection_inputs):
     names = [name for name, _, _ in entries]
     assert len(names) == len(set(names))
     for basis, suffix in (("reserving", "reserving"), ("be", "BE"), ("mc", "MC")):
-        assert (f"decrements_lives_funded_end_{suffix}", "F_end", basis) in entries
-        assert (f"cashflows_funds_settlement_{suffix}", "stl_close_total", basis) in entries
+        assert (f"DECREMENTS_LIVES_FUNDED_END_{suffix}".upper(), "F_end", basis) in entries
+        assert (f"CASHFLOWS_FUNDS_SETTLEMENT_{suffix}".upper(), "stl_close_total", basis) in entries
     for output, column, basis in entries:
         assert (column, basis) in kernel.layout.keys or (column, None) in kernel.layout.keys, output

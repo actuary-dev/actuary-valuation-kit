@@ -18,6 +18,7 @@ from avk.assumptions.models import (
 from avk.inputs.policies import ModelPointAdapter
 from avk.model.data import Table
 from avk.model.manifest import table_bindings
+from avk.outputs.names import output_name
 from avk.outputs.schema import CALENDAR, POLICY, STEP, OutputSchema
 from avk.products.registry import ProductFactory
 from avk.products.term.bindings import SEX
@@ -216,24 +217,27 @@ class UnitLinkedFactory(ProductFactory):
         mc = LAYERS["mc"]
         entries = (
             *(
-                (f"decrements_{name}_{layer}", column, basis)
+                (output_name("DECREMENTS", name, layer), column, basis)
                 for basis, layer in LAYERS.items()
                 for name, column in DECREMENTS
             ),
             *(
-                (f"cashflows_{name}_{LAYERS[basis]}", column, basis)
+                (output_name("CASHFLOWS", name, LAYERS[basis]), column, basis)
                 for basis in ("reserving", "be")
                 for name, column in CASHFLOWS
             ),
-            *((f"cashflows_{name}_{LAYERS['be']}", column, "be") for name, column in BE_ONLY),
-            *((f"MCEV_{name}_{mc}", column, "mc") for name, column in MCEV),
             *(
-                (f"decrements_{name}_{layer}", column, basis)
+                (output_name("CASHFLOWS", name, LAYERS["be"]), column, "be")
+                for name, column in BE_ONLY
+            ),
+            *((output_name("MCEV", name, mc), column, "mc") for name, column in MCEV),
+            *(
+                (output_name("DECREMENTS", name, layer), column, basis)
                 for basis, layer in LAYERS.items()
                 for name, column in FEATURE_DECREMENTS
             ),
             *(
-                (f"cashflows_{name}_{layer}", column, basis)
+                (output_name("CASHFLOWS", name, layer), column, basis)
                 for basis, layer in LAYERS.items()
                 for name, column in FEATURE_CASHFLOWS
             ),
@@ -267,7 +271,7 @@ class UnitLinkedFactory(ProductFactory):
             schema,
             entries=(
                 *schema.entries,
-                *((f"{name}_{suffix}", column, basis) for basis, suffix in LAYERS.items()),
+                *((output_name(name, suffix), column, basis) for basis, suffix in LAYERS.items()),
             ),
         )
 

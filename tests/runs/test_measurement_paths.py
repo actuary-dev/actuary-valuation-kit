@@ -75,7 +75,7 @@ def test_rollforward_movements_reconcile_for_every_group_and_the_total(book):
     _, files = _run(book, "rollforward", "movements")
     table = pl.read_csv(files["IFRS17_rollforward.csv"])
     assert table.height >= 2
-    values = {column: table[column].to_numpy() for column in table.columns}
+    values = {column.lower(): table[column].to_numpy() for column in table.columns}
     for balance, residual in movement_residuals(values, BALANCES).items():
         scale = np.abs(values[f"{balance}_opening"]).max() + 1.0
         np.testing.assert_allclose(residual, 0.0, atol=1e-9 * scale, err_msg=balance)

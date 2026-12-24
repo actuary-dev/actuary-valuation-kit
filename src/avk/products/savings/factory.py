@@ -17,6 +17,7 @@ from avk.assumptions.models import (
 from avk.inputs.policies import ModelPointAdapter
 from avk.model.data import Table
 from avk.model.manifest import table_bindings
+from avk.outputs.names import output_name
 from avk.outputs.schema import CALENDAR, POLICY, STEP, OutputSchema
 from avk.products.authoring import (
     LAYERS,
@@ -94,14 +95,14 @@ class NonparSavingsFactory(ProductFactory):
     capabilities = ENDOWMENT_CAPABILITIES
     supported_shocks = frozenset({"mortality", "lapse", "expense", "inflation", "interest"})
     case_impact_metrics = (
-        "cashflows_gross_reserve_pp_reserving",
-        "cashflows_net_reserve_pp_reserving",
-        "cashflows_be_reserves_BE",
-        "MCEV_bel_BE",
-        "MCEV_pvfp_BE",
-        "MCEV_pv_premium_BE",
-        "MCEV_fcc_BE",
-        "cashflows_required_solvency_capital_BE",
+        "CASHFLOWS_GROSS_RESERVE_PP_RESERVING",
+        "CASHFLOWS_NET_RESERVE_PP_RESERVING",
+        "CASHFLOWS_BE_RESERVES_BE",
+        "MCEV_BEL_BE",
+        "MCEV_PVFP_BE",
+        "MCEV_PV_PREMIUM_BE",
+        "MCEV_FCC_BE",
+        "CASHFLOWS_REQUIRED_SOLVENCY_CAPITAL_BE",
     )
 
     def definition(self, extensions: tuple[str, ...] = ()) -> type[NonparSavings]:
@@ -203,38 +204,40 @@ class NonparSavingsFactory(ProductFactory):
         """
         res, be = "reserving", "BE"
         decrements = tuple(
-            (f"decrements_{label}_{suffix}", column, basis)
+            (output_name("DECREMENTS", label, suffix), column, basis)
             for suffix, basis in ((res, "reserving"), (be, "be"))
             for label, column in EXITS
         )
-        cashflows = tuple((f"cashflows_{name}_{res}", name, "reserving") for name in CASHFLOWS)
+        cashflows = tuple(
+            (output_name("CASHFLOWS", name, res), name, "reserving") for name in CASHFLOWS
+        )
         best_estimate = (
-            *((f"cashflows_{name}_{be}", column, "be") for name, column in BE_LAYER),
-            ("cashflows_be_maturity_benefits_BE", "maturity_benefits", "be"),
+            *((output_name("CASHFLOWS", name, be), column, "be") for name, column in BE_LAYER),
+            ("CASHFLOWS_BE_MATURITY_BENEFITS_BE", "maturity_benefits", "be"),
             # The best-estimate basis's own gross reserve: its cashflows at its own rate.
-            ("cashflows_discounted_net_cf_BE", "discounted_net_cf", "be"),
-            ("cashflows_gross_reserve_pp_BE", "gross_reserve_pp", "be"),
-            *((f"MCEV_{name}_{be}", column, "be") for name, column in PRESENT_VALUES),
+            ("CASHFLOWS_DISCOUNTED_NET_CF_BE", "discounted_net_cf", "be"),
+            ("CASHFLOWS_GROSS_RESERVE_PP_BE", "gross_reserve_pp", "be"),
+            *((output_name("MCEV", name, be), column, "be") for name, column in PRESENT_VALUES),
         )
         ledger = (
-            *((f"ledger_{name}_pp", name, None) for name, _, _ in LEDGER_PER_POLICY),
+            *((output_name("LEDGER", name, "PP"), name, None) for name, _, _ in LEDGER_PER_POLICY),
             *(
-                (f"ledger_{name}_{suffix}", name, basis)
+                (output_name("LEDGER", name, suffix), name, basis)
                 for suffix, basis in ((res, "reserving"), (be, "be"))
                 for name in LEDGER_IN_FORCE
             ),
         )
         seriatim = (
-            ("ledger_opening_account", "account_begin", None, 0),
+            ("LEDGER_OPENING_ACCOUNT", "account_begin", None, 0),
             *(
-                (f"MCEV_{name}_{be}", name, "be", 0)
+                (output_name("MCEV", name, be), name, "be", 0)
                 for name in ("pvfp", "pv_premium", "bel", "fcc")
             ),
             # The reserve per policy at the valuation date on each basis (the reported gross
             # reserve is zero at step 0; the ceding reserve is the same value unmasked).
-            ("cashflows_opening_reserve_pp_reserving", "ceding_reserve_pp", "reserving", 0),
-            ("cashflows_opening_reserve_pp_BE", "ceding_reserve_pp", "be", 0),
-            ("Annualised_premium", "annualised_premium", None, 1),
+            ("CASHFLOWS_OPENING_RESERVE_PP_RESERVING", "ceding_reserve_pp", "reserving", 0),
+            ("CASHFLOWS_OPENING_RESERVE_PP_BE", "ceding_reserve_pp", "be", 0),
+            ("ANNUALISED_PREMIUM", "annualised_premium", None, 1),
         )
         return OutputSchema(
             entries=decrements + cashflows + best_estimate + ledger,
@@ -243,7 +246,7 @@ class NonparSavingsFactory(ProductFactory):
                 ("Policy_Month", "policy_month", None),
                 ("Calendar_Month", CALENDAR, None),
                 ("Projection_Step", STEP, None),
-                ("Modal_Factor", "modal_factor", None),
+                ("MODAL_FACTOR", "modal_factor", None),
             ),
             integer_keys=frozenset({"Policy_Month"}),
             seriatim=seriatim,
@@ -255,7 +258,7 @@ class NonparSavingsFactory(ProductFactory):
         ratios = super().aggregate_ratios(schema)
         ratios.update(
             {
-                f"ledger_{name}_pp": (numerator, lives, "be", 1.0)
+                output_name("LEDGER", name, "PP"): (numerator, lives, "be", 1.0)
                 for name, numerator, lives in LEDGER_PER_POLICY
             }
         )
@@ -278,7 +281,7 @@ class DeferredAnnuityFactory(ProductFactory):
     capabilities = DEFERRED_CAPABILITIES
     # Cases compare the reserves at the valuation date (step 0), as for the immediate annuity.
     case_impact_step = 0
-    case_impact_metrics = ("cashflows_reserve_reserving", "cashflows_reserve_BE")
+    case_impact_metrics = ("CASHFLOWS_RESERVE_RESERVING", "CASHFLOWS_RESERVE_BE")
     supported_shocks = frozenset({"mortality", "lapse", "expense", "inflation", "interest"})
 
     def definition(self, extensions: tuple[str, ...] = ()) -> type[DeferredAnnuity]:
@@ -341,7 +344,7 @@ class DeferredAnnuityFactory(ProductFactory):
         reserves at the valuation date and its income (in payment, or bought at vesting)."""
         bases = ("reserving", "be")
         ledger = (
-            *((f"ledger_{name}_pp", name, None) for name, _, _ in LEDGER_PER_POLICY),
+            *((output_name("LEDGER", name, "PP"), name, None) for name, _, _ in LEDGER_PER_POLICY),
             *layered("ledger", ((name, name) for name in LEDGER_IN_FORCE), bases),
         )
         return OutputSchema(
@@ -351,12 +354,15 @@ class DeferredAnnuityFactory(ProductFactory):
             keys=POLICY_MONTH_KEYS,
             integer_keys=frozenset({"Policy_Month"}),
             seriatim=(
-                ("ledger_opening_account", "account_begin", None, 0),
-                *((f"cashflows_reserve_{LAYERS[b]}", "total_reserve", b, 0) for b in bases),
-                ("Vesting_Month", "vesting_month", None, 0),
-                ("Annuity_Factor", "annuity_factor", None, 0),
+                ("LEDGER_OPENING_ACCOUNT", "account_begin", None, 0),
+                *(
+                    (output_name("CASHFLOWS_RESERVE", LAYERS[b]), "total_reserve", b, 0)
+                    for b in bases
+                ),
+                ("VESTING_MONTH", "vesting_month", None, 0),
+                ("ANNUITY_FACTOR", "annuity_factor", None, 0),
             ),
-            integer_slices=frozenset({"Vesting_Month"}),
+            integer_slices=frozenset({"VESTING_MONTH"}),
         )
 
     def aggregate_ratios(self, schema: OutputSchema) -> dict[str, tuple[str, str, str, float]]:
@@ -364,7 +370,7 @@ class DeferredAnnuityFactory(ProductFactory):
         force) and the average account per life in deferral."""
         return {
             **{
-                f"cashflows_reserve_pp_{LAYERS[basis]}": (
+                output_name("CASHFLOWS_RESERVE_PP", LAYERS[basis]): (
                     "total_reserve",
                     "total_in_force_end",
                     basis,
@@ -373,7 +379,7 @@ class DeferredAnnuityFactory(ProductFactory):
                 for basis in ("reserving", "be")
             },
             **{
-                f"ledger_{name}_pp": (numerator, lives, "be", 1.0)
+                output_name("LEDGER", name, "PP"): (numerator, lives, "be", 1.0)
                 for name, numerator, lives in LEDGER_PER_POLICY
             },
         }

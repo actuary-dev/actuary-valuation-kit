@@ -1,0 +1,91 @@
+# Plan section 12, production column (WP22): the run store, the derived artefacts and the run
+# specs in an S3-compatible bucket, written once, with object lock. An override of compose.yaml
+# for a local stack; from the repository root:
+#
+#   export AVK_S3_IMAGE=<a MinIO-compatible server image, pinned by digest>
+#   export AVK_S3_CLIENT_IMAGE=<an image with the MinIO client `mc`, pinned by digest>
+#   export AVK_S3_PASSWORD=<a generated secret>
+#   docker compose -f agentic/docker/compose.yaml -f agentic/docker/compose.objectstore.yaml up -d worker
+#
+# No server image is pinned here: the official minio/minio image is no longer published, so the
+# operator chooses one (MinIO AIStor, or another server that accepts MinIO's settings and `mc`).
+# Compose refuses to start until both images and the password are set. `s3-init` creates the
+# bucket with object lock (which turns on versioning) and a default retention in governance
+# mode, then exits. In production use AWS S3, MinIO AIStor or Ceph RGW with a bucket created as
+# docs/operations.md describes, and set only the `x-objectstore` variables on each service.
+#
+# With Postgres as well (the run manifest), add compose.postgres.yaml before this file and build
+# both extras: export AVK_EXTRAS="postgres objectstore".
+x-objectstore: &objectstore
+  AVK_AGENTS_OBJECT_STORE_URL: s3://avk-runs/agents
+  AVK_AGENTS_OBJECT_STORE_ENDPOINT: http://s3:9000
+  AWS_REGION: us-east-1
+  AWS_ACCESS_KEY_ID: avk
+  AWS_SECRET_ACCESS_KEY: ${AVK_S3_PASSWORD:?set AVK_S3_PASSWORD}
+
+x-after-bucket: &after-bucket
+  s3-init:
+    condition: service_completed_successfully
+
+services:
+  s3:
+    image: ${AVK_S3_IMAGE:?set AVK_S3_IMAGE to an S3-compatible server image with object lock}
+    command: ["server", "/data", "--address", ":9000", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: avk
+      MINIO_ROOT_PASSWORD: ${AVK_S3_PASSWORD:?set AVK_S3_PASSWORD}
+    volumes:
+      - objects:/data
+    ports:
+      - "127.0.0.1:59001:9001"  # the server's console, on this machine only
+
+  s3-init:
+    image: ${AVK_S3_CLIENT_IMAGE:?set AVK_S3_CLIENT_IMAGE to an image with the MinIO client}
+    depends_on:
+      s3:
+        condition: service_started
+    environment:
+      AVK_S3_PASSWORD: ${AVK_S3_PASSWORD:?set AVK_S3_PASSWORD}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        until mc alias set avk http://s3:9000 avk "$$AVK_S3_PASSWORD" >/dev/null 2>&1;
+        do sleep 1; done &&
+        mc mb --ignore-existing --with-lock avk/avk-runs &&
+        mc retention set --default GOVERNANCE 30d avk/avk-runs
+
+  worker:
+    build:
+      args:
+        AVK_EXTRAS: ${AVK_EXTRAS:-objectstore}
+    environment:
+      <<: *objectstore
+    depends_on: *after-bucket
+
+  mcp:
+    environment:
+      <<: *objectstore
+    depends_on: *after-bucket
+
+  mcp-data:
+    environment:
+      <<: *objectstore
+    depends_on: *after-bucket
+
+  mcp-engine:
+    environment:
+      <<: *objectstore
+    depends_on: *after-bucket
+
+  mcp-docs:
+    environment:
+      <<: *objectstore
+    depends_on: *after-bucket
+
+  worker-remote:
+    environment:
+      <<: *objectstore
+    depends_on: *after-bucket
+
+volumes:
+  objects:

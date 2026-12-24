@@ -43,10 +43,10 @@ cfg["Inputs"]["Replace"]["mortality"] = {
 actual = project(folder, cfg, "TUTORIAL_TERM", "wide-format")
 same_outputs(actual, expected)
 print(
-    f"Future premiums = {actual['cashflows_be_premiums_BE'].sum():.8f}; "
-    f"death benefits = {actual['cashflows_be_death_benefits_BE'].sum():.8f}; "
+    f"Future premiums = {actual['CASHFLOWS_BE_PREMIUMS_BE'].sum():.8f}; "
+    f"death benefits = {actual['CASHFLOWS_BE_DEATH_BENEFITS_BE'].sum():.8f}; "
     f"step 1 lives = "
-    f"{actual.filter(pl.col('Projection_Step') == 1)['decrements_lives_so_end_BE'][0]:.12f}"
+    f"{actual.filter(pl.col('Projection_Step') == 1)['DECREMENTS_LIVES_SO_END_BE'][0]:.12f}"
 )
 # Term accepts only M/F policies. Also exercise all three reader columns and
 # every age through the public format boundary, including the unused x column.
