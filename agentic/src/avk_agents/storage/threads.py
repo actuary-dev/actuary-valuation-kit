@@ -75,6 +75,12 @@ class ThreadStorage(Protocol):
 # SQLite ---------------------------------------------------------------------------------------
 
 
+_SET_LEASE = (
+    "INSERT INTO thread_leases VALUES (?, ?, ?) ON CONFLICT(thread_id) DO UPDATE SET "
+    "owner = excluded.owner, expires_at = excluded.expires_at"
+)
+
+
 class SQLiteThreadStore:
     """Thread summaries in SQLite (`<home>/threads.sqlite`), one JSON record per thread."""
 
@@ -154,11 +160,7 @@ class SQLiteThreadStore:
             ).fetchone()
             if row is not None and row[0] > now:
                 return False
-            db.execute(
-                "INSERT INTO thread_leases VALUES (?, ?, ?) ON CONFLICT(thread_id) DO UPDATE SET "
-                "owner = excluded.owner, expires_at = excluded.expires_at",
-                [thread_id, owner, now + seconds],
-            )
+            db.execute(_SET_LEASE, [thread_id, owner, now + seconds])
         return True
 
     def renew(self, thread_id: str, owner: str, seconds: float) -> bool:
@@ -192,11 +194,7 @@ class SQLiteThreadStore:
                 [now, json.dumps(exclude)],
             ).fetchall()
             records = [ThreadRecord.model_validate_json(row[0]) for row in rows]
-            db.executemany(
-                "INSERT INTO thread_leases VALUES (?, ?, ?) ON CONFLICT(thread_id) DO UPDATE SET "
-                "owner = excluded.owner, expires_at = excluded.expires_at",
-                [(record.thread_id, owner, now + seconds) for record in records],
-            )
+            db.executemany(_SET_LEASE, [(r.thread_id, owner, now + seconds) for r in records])
         return records
 
     def lease(self, thread_id: str) -> Lease | None:
@@ -293,10 +291,6 @@ class PostgresThreadStore:
             connection.execute("SELECT set_config(%s, %s, true)", [PRODUCTS_SETTING, products])
             yield connection
 
-    @staticmethod
-    def _record(row: dict[str, Any] | None) -> ThreadRecord | None:
-        return ThreadRecord.model_validate_json(row["record"]) if row else None
-
     def _write(
         self, record: ThreadRecord, *, owner: str | None = None, insert_only: bool = False
     ) -> bool:
@@ -344,7 +338,7 @@ class PostgresThreadStore:
             row = db.execute(
                 "SELECT record FROM threads WHERE thread_id = %s", [thread_id]
             ).fetchone()
-        return self._record(row)
+        return ThreadRecord.model_validate_json(row["record"]) if row else None
 
     def all(self) -> list[ThreadRecord]:
         with self._transaction(setting_value(reader_products())) as db:

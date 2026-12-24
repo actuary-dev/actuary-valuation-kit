@@ -51,7 +51,7 @@ from .entitlement import (
     setting_value,
 )
 from .ledger import _TABLES, _Entry, _payload, _pending, _Table
-from .ledger_store import ChainRow, LedgerStore, _chain, _chain_valid
+from .ledger_store import ChainRow, LedgerStore, _chain, _chain_valid, selection
 
 if TYPE_CHECKING:
     from psycopg import Connection
@@ -195,15 +195,7 @@ class PostgresLedger(LedgerStore):
     def _select(
         self, db: Connection[Any], table: _Table, thread_id: str | None, key: str | None
     ) -> list[_Entry]:
-        conditions: list[str] = []
-        parameters: list[str] = []
-        if thread_id is not None:
-            conditions.append("thread_id = %s")
-            parameters.append(thread_id)
-        if key is not None:
-            conditions.append("record_id = %s")
-            parameters.append(key)
-        where = " WHERE " + " AND ".join(conditions) if conditions else ""
+        where, parameters = selection("%s", thread_id, key)
         rows = db.execute(
             f"SELECT thread_id, record_id, payload, node, agent "
             f"FROM {identifier(table)}{where} ORDER BY seq",

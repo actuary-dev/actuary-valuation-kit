@@ -19,8 +19,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import RLock
-from types import TracebackType
-from typing import TYPE_CHECKING, Any, Literal, Self
+from typing import TYPE_CHECKING, Any, Literal
 
 import duckdb
 
@@ -30,7 +29,7 @@ from avk_agents.schemas.provenance import canonical_json, sha256_hex
 from avk_agents.schemas.review import ReviewRecord, ReviewRequest
 from avk_agents.schemas.tools import Principal
 
-from .ledger_store import open_ledger
+from .ledger_store import ClosingStore, open_ledger
 from .pseudonymise import _key
 from .redaction import scrub_text
 
@@ -219,7 +218,7 @@ def workspace_records(
     return reviews, answers
 
 
-class DuckDBReviewStore:
+class DuckDBReviewStore(ClosingStore):
     """Hash-chained, append-only review table in its own DuckDB file (plan §§8.5 and 12)."""
 
     _lock = RLock()
@@ -246,17 +245,6 @@ class DuckDBReviewStore:
             except BaseException:
                 self._db.close()
                 raise
-
-    def __enter__(self) -> Self:
-        return self
-
-    def __exit__(
-        self,
-        exc_type: type[BaseException] | None,
-        exc: BaseException | None,
-        traceback: TracebackType | None,
-    ) -> None:
-        self.close()
 
     def close(self) -> None:
         with self._lock:
