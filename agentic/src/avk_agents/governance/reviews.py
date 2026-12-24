@@ -152,24 +152,6 @@ def _check_new(review: ReviewRecord, existing: ReviewRecord | None) -> bool:
     return False
 
 
-class InMemoryReviewStore:
-    """Append-only reviews for tests and offline use (plan §8.5)."""
-
-    def __init__(self) -> None:
-        self._lock = RLock()
-        self._rows: list[ReviewRecord] = []
-
-    def record(self, review: ReviewRecord) -> None:
-        with self._lock:
-            found = next((r for r in self._rows if r.review_id == review.review_id), None)
-            if _check_new(review, found):
-                self._rows.append(review)
-
-    def reviews(self, answer_id: str | None = None) -> tuple[ReviewRecord, ...]:
-        with self._lock:
-            return tuple(r for r in self._rows if answer_id is None or r.answer_id == answer_id)
-
-
 def _row_hash(seq: int, review_id: str, answer_id: str, payload: str, previous: str) -> str:
     return sha256_hex(canonical_json(["reviews", seq, review_id, answer_id, payload, previous]))
 
