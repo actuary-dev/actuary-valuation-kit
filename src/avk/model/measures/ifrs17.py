@@ -26,19 +26,21 @@ def measurement(
     }
     for basis, rates in (("current", current), ("locked", locked)):
         claims = pv(grid.get("risk_outflows", claim), rates)
+        recoveries = pv(recovery, rates)
         result[f"bel_{basis}"] = pv(claim + grid["claim_expense"], rates) + pv(
             expenses - premium, rates, start=True
         )
         result[f"ra_{basis}"] = ratio * claims
         result[f"ri_bel_{basis}"] = pv(ri_premium - recovery, rates)
-        result[f"ri_ra_{basis}"] = ri_ratio * pv(recovery, rates)
+        result[f"ri_ra_{basis}"] = ri_ratio * recoveries
     result.update(
         {
-            "pv_claims": pv(claim, locked),
+            # The loop above ended on the locked rates.
+            "pv_claims": pv(claim, locked) if "risk_outflows" in grid else claims,
             "pv_premiums": pv(premium, locked, start=True),
             "pv_acquisition": pv(acquisition, locked, start=True),
             "pv_maintenance": pv(maintenance, locked, start=True),
-            "pv_recoveries": pv(recovery, locked),
+            "pv_recoveries": recoveries,
             "pv_coverage_units": pv(grid["coverage"], locked),
         }
     )

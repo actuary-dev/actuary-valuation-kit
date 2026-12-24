@@ -9,16 +9,13 @@ from typing import Any
 from avk.api import (
     capabilities,
     capability_manifest,
-    check,
     compile,
-    diagnose,
     estimate_run,
     guarantee_cost,
     migrate_run_file,
     par_calibrate,
     par_sensitivities,
     replicate,
-    run,
     run_kernels,
     ul_compliance,
     ul_illustration,
@@ -28,7 +25,8 @@ from avk.api import (
 from avk.cli_analysis import add_analysis_arguments, analysis_command
 from avk.cli_job import add_job_arguments, job_command
 from avk.cli_operator import add_operator_arguments, operator_command
-from avk.cli_text import AvkParser, counted, describe, shown_path
+from avk.cli_run import add_check_arguments, add_run_arguments, check_command, run_command
+from avk.cli_text import AvkParser, describe
 from avk.conformance.commands import add_product_check_arguments, product_check_command
 from avk.demo.generate import add_generate_arguments, generate
 from avk.extend.commands import add_extend_arguments, extend_command
@@ -212,27 +210,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             dest="command", prog="avk", parser_class=argparse.ArgumentParser
         )
         runner = commands.add_parser("run", help="Validate, project and write one run")
-        runner.add_argument("config")
-        runner.add_argument("--root")
-        runner.add_argument("--output", help="output folder (replaces the run's Output_path)")
-        runner.add_argument(
-            "--write-policy-capital",
-            action="store_true",
-            help="export participating valuation-date policy capital from StressCapital",
-        )
-        runner.add_argument(
-            "--diagnostics", help="folder for every column of every policy-month (small books)"
-        )
+        add_run_arguments(runner)
         checker = commands.add_parser("check", help="Validate the run and its input tables")
-        checker.add_argument("config")
-        checker.add_argument("--root")
-        checker.add_argument("--dump-inputs")
-        checker.add_argument("--json", action="store_true", help="print the diagnosis as JSON")
-        checker.add_argument(
-            "--show-values",
-            action="store_true",
-            help="print policy numbers, values and full paths (requires --json)",
-        )
+        add_check_arguments(checker)
         compiler = commands.add_parser(
             "compile",
             help="Build product kernels into the cache (every product if none named)",
@@ -506,31 +486,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 for path in scenario_library(args.run_file, args.library_file, args.folder):
                     print(path)
         elif args.command == "run":
-            result = run(
-                args.config,
-                root=args.root,
-                diagnostics=args.diagnostics,
-                output=args.output,
-                write_policy_capital=args.write_policy_capital,
-            )
-            seconds = result.timings.get("compile", 0.0)
-            kernels = ", ".join(
-                f"{code} {identity[:16]}; "
-                + (
-                    f"cache hit, loaded in {seconds:.2f} s"
-                    if result.cache_hits.get(code)
-                    else f"compiled in {seconds:.2f} s"
-                )
-                for code, identity in result.kernels.items()
-            )
-            print(
-                f"{result.run_type} complete: {counted(len(result.files), 'file')} written "
-                f"(kernel {kernels})"
-            )
-            for note in result.notes:
-                print(f"  {note}")
-            for path in result.files:
-                print(f"  {shown_path(path)}")
+            return run_command(args)
         elif args.command == "capability-manifest":
             import json
 
@@ -553,21 +509,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                     )
                     print(f"  {mode:<20} {summary}")
         elif args.command == "check":
-            import json
-
             if args.show_values and not args.json:
                 checker.error("--show-values requires --json")
-            if args.json:
-                diagnosis = diagnose(args.config, root=args.root, dump_inputs=args.dump_inputs)
-                print(json.dumps(diagnosis.to_dict(reveal=args.show_values), indent=2))
-                return 0 if diagnosis.ok else 1
-            report = check(args.config, root=args.root, dump_inputs=args.dump_inputs)
-            print("Input check passed")
-            for text in report.product_summaries:
-                print(f"  {text}")
-            for finding in report.all_findings:
-                label = "warning" if finding.severity == "warning" else "note"
-                print(f"  {label}: {finding.message}")
+            return check_command(args)
         elif args.command == "compile":
             if args.run is not None:
                 if args.codes or args.explain:

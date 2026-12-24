@@ -1,12 +1,15 @@
 """Residual additions of a whole book: `illustration.project` on columns.
 
 `project(case, gross, risk_charges=False, residual=True)` rolls one life at a time. Here each
-array holds one value per policy (and one row per fund slot), and every step repeats the
-scalar roll's operations in the same order, so the additions have the same bits.
+array holds one value per policy, and one compiled loop repeats the scalar roll's operations
+in the same order, so the additions have the same bits.
 """
 
 from collections.abc import Mapping
+from functools import lru_cache
+from typing import Any
 
+import numba
 import numpy as np
 import numpy.typing as npt
 import polars as pl
@@ -27,15 +30,92 @@ RATES = ("pac_rate", "admin", "loyalty_rate", "booster_rate", "riy_cap")
 def _total(slots: Array) -> Array:
     """The sum over fund slots with the rounding of Python's `sum`, which carries the error
     of each addition and adds it at the end."""
-    high = slots[0]
-    low = np.zeros_like(high)
-    for value in slots[1:]:
-        added = high + value
-        larger = np.abs(high) >= np.abs(value)
-        low = low + np.where(larger, (high - added) + value, (value - added) + high)
-        high = added
-    result: Array = np.where(np.isfinite(low), high + low, high)
-    return result
+    return np.array([sum(column) for column in slots.T.tolist()])
+
+
+def _roll(
+    instalment: Array,
+    due: npt.NDArray[np.bool_],
+    full: npt.NDArray[np.bool_],
+    norm: Array,
+    fund_charge: Array,
+    rebalance: npt.NDArray[np.bool_],
+    terms: npt.NDArray[np.int64],
+    pac_rate: Array,
+    admin: Array,
+    loyalty: Array,
+    on_average: npt.NDArray[np.bool_],
+    annual_premium: Array,
+    booster: Array,
+    guaranteed: Array,
+    growth: float,
+    wanted: Array,
+    result: Array,
+) -> None:
+    """Each policy's months in order. `norm` and `fund_charge` are (policies, slots), `due` is
+    (policies, months), and the rest (policies,) or (policies, years)."""
+
+    def total_of(values: Array) -> float:  # Python's `sum`, as in `_total`
+        high, low = values[0], 0.0
+        for value in values[1:]:
+            added = high + value
+            if abs(high) >= abs(value):
+                low += (high - added) + value
+            else:
+                low += (value - added) + high
+            high = added
+        whole: float = high + low if np.isfinite(low) else high
+        return whole
+
+    slots = norm.shape[1]
+    funds, after = np.zeros(slots), np.zeros(slots)
+    for p in range(len(terms)):
+        funds[:] = 0.0
+        total = 0.0
+        for y in range(terms[p]):
+            year_sum = 0.0
+            for m in range(12):
+                premium = instalment[p] * due[p, 12 * y + m]
+                net = premium - premium * pac_rate[p, y]
+                again = rebalance[p] and m == 0 and y > 0
+                for k in range(slots):
+                    opening = total * norm[p, k] if again else funds[k]
+                    after[k] = opening + net * norm[p, k]
+                base = total_of(after)
+                charge = admin[p, y]
+                keep = 1.0 - charge / base if base > charge and base > 0 else 0.0
+                for k in range(slots):
+                    after[k] = after[k] * keep
+                if m < 11:
+                    for k in range(slots):
+                        grown = after[k] * growth
+                        funds[k] = grown - grown * fund_charge[p, k]
+                    total = total_of(funds)
+                    year_sum = year_sum + total
+                    continue
+                left = total_of(after)
+                average = (year_sum + left) / 12
+                addition = 0.0
+                if full[p, y]:
+                    addition = loyalty[p, y] * (average if on_average[p] else annual_premium[p])
+                addition = addition + booster[p, y] * average + guaranteed[p]
+                for k in range(slots):
+                    share = after[k] / left if left > 0 else norm[p, k]
+                    grown = (after[k] + addition * share) * growth
+                    funds[k] = grown - grown * fund_charge[p, k]
+                total = total_of(funds)
+                added = wanted[p, y] - total
+                if added > 0:
+                    for k in range(slots):
+                        funds[k] = funds[k] + added * norm[p, k]
+                    total = total_of(funds)
+                    result[p, y] = added
+
+
+@lru_cache(maxsize=1)
+def _compiled() -> Any:
+    """`_roll`, compiled on first use and kept in the kernel cache."""
+    return numba.njit(cache=True, nogil=True, error_model="numpy")(_roll)
 
 
 def _slots(frame: pl.DataFrame) -> tuple[Array, Array]:
@@ -82,80 +162,61 @@ def residual_additions(frame: pl.DataFrame, tables: Mapping[str, Table], gross: 
     on_average = column("V_loyalty_basis") == 1
     guaranteed = column("V_guaranteed_addition_rate") * annual_premium
     escalation = [1 + value for value in column("V_admin_escalation").tolist()]
-    growth = 1 + gross.monthly
 
     # Policies with one cap and the same paying months share the growth of a unit of premium.
     patterns = np.stack(
         [scheme, single, np.where(single, 0, paying_months), np.where(single, 0, interval)]
     )
-    _, pattern = np.unique(patterns, axis=1, return_inverse=True)
-    members = [np.flatnonzero(pattern == k) for k in range(int(pattern.max()) + 1)]
-    times: list[list[float]] = [[] for _ in members]
+    _, first, pattern = np.unique(patterns, axis=1, return_index=True, return_inverse=True)
 
     terms = whole("Policy_Term")
     years = int(terms.max())
+    month = np.arange(1, 12 * years + 1)
+    due = np.where(
+        single[:, None],
+        month == 1,
+        (month <= paying_months[:, None])
+        & ((frequency == 12)[:, None] | (month % interval[:, None] == 1)),
+    )
+    year = np.arange(1, years + 1)
+    paid = np.cumsum(due, axis=1)[:, 11::12]
+    full = paid >= np.where(
+        single[:, None], 1, np.minimum(year * frequency[:, None], payable[:, None])
+    )
+    rate = {
+        name: np.array([[s.year(name, y) for y in year.tolist()] for s in schedules.values()])
+        for name in RATES
+    }
+    scales = {value: [value**y for y in range(years)] for value in set(escalation)}
+
+    # As `illustration.accumulate`: the premiums so far at the yield the cap leaves.
+    wanted = np.full((frame.height, years), -np.inf)
+    for k, one in enumerate(first):
+        rows = np.flatnonzero(pattern == k)
+        dates = np.flatnonzero(due[one]) / 12
+        for y in range(max(FIRST_ADDITION_YEAR, FIRST_MEASUREMENT_YEAR), years + 1):
+            target = 1.0 + float(gross.annual - rate["riy_cap"][scheme[one], y - 1])
+            grown_by = target ** (y - dates[dates < y])
+            wanted[rows, y - 1] = np.sum(instalment[rows, None] * grown_by, axis=1)
+
     result = np.zeros((frame.height, years))
-    funds = np.zeros_like(shares)
-    total = np.zeros(frame.height)
-    year_sum = np.zeros(frame.height)
-    paid = np.zeros(frame.height, dtype=np.int64)
-    for year in range(1, years + 1):
-        rate = {
-            name: np.array([s.year(name, year) for s in schedules.values()])[scheme]
-            for name in RATES
-        }
-        scales = {value: value ** (year - 1) for value in set(escalation)}
-        admin = rate["admin"] * np.array([scales[value] for value in escalation])
-        for month in range(12 * year - 11, 12 * year + 1):
-            due = np.where(
-                single,
-                month == 1,
-                (month <= paying_months) & ((frequency == 12) | (month % interval == 1)),
-            )
-            for k, rows in enumerate(members):
-                if due[rows[0]]:
-                    times[k].append((month - 1) / 12)
-            paid += due
-            premium = instalment * due
-            opening = funds
-            if month % 12 == 1 and month > 1:
-                opening = np.where(rebalance, total * norm, funds)
-            before = opening + (premium - premium * rate["pac_rate"]) * norm
-            base = _total(before)
-            covered = (base > admin) & (base > 0)
-            keep = np.where(covered, 1.0 - admin / np.where(covered, base, 1.0), 0.0)
-            after = before * keep
-            if month % 12:
-                grown = after * growth
-                funds = grown - grown * fund_charge
-                total = _total(funds)
-                year_sum = year_sum + total
-                continue
-            left = _total(after)
-            average = (year_sum + left) / 12
-            full = paid >= np.where(single, 1, np.minimum(year * frequency, payable))
-            loyalty = np.where(
-                loyal & (year >= loyalty_start) & (~needs_all | full),
-                rate["loyalty_rate"] * np.where(on_average, average, annual_premium),
-                0.0,
-            )
-            additions = loyalty + rate["booster_rate"] * average + guaranteed
-            share = np.where(left > 0, after / np.where(left > 0, left, 1.0), norm)
-            grown = (after + additions * share) * growth
-            funds = grown - grown * fund_charge
-            total = _total(funds)
-            if year >= max(FIRST_ADDITION_YEAR, FIRST_MEASUREMENT_YEAR):
-                target = gross.annual - rate["riy_cap"]
-                wanted = np.zeros(frame.height)
-                for rows, dates in zip(members, times, strict=True):
-                    # As `illustration.accumulate`: the premiums so far at the target rate.
-                    grown_by = (1.0 + float(target[rows[0]])) ** (year - np.asarray(dates))
-                    wanted[rows] = np.sum(instalment[rows, None] * grown_by, axis=1)
-                added = np.maximum(wanted - total, 0.0)
-                credited = added > 0
-                funds = np.where(credited, funds + added * norm, funds)
-                total = np.where(credited, _total(funds), total)
-                result[:, year - 1] = added
-            year_sum = np.zeros(frame.height)
-    result[np.arange(1, years + 1) > terms[:, None]] = 0.0
+    _compiled()(
+        instalment,
+        due,
+        (~needs_all[:, None] | full) & loyal[:, None] & (year >= loyalty_start[:, None]),
+        np.ascontiguousarray(norm.T),
+        np.ascontiguousarray(fund_charge.T),
+        rebalance,
+        terms,
+        rate["pac_rate"][scheme],
+        rate["admin"][scheme] * np.array([scales[value] for value in escalation]),
+        rate["loyalty_rate"][scheme],
+        on_average,
+        annual_premium,
+        rate["booster_rate"][scheme],
+        guaranteed,
+        1 + gross.monthly,
+        wanted,
+        result,
+    )
     return result

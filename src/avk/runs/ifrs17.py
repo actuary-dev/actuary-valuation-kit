@@ -342,11 +342,11 @@ def _project_window(
     """Project policies `[lo, hi)` together: their grids by name, each logical block's
     aggregates `(entries, months)` in ascending order, and the slices `(entries, policies)`."""
     labels = tuple(dict.fromkeys(names.values()))
-    grids = {label: np.empty((hi - lo, report.config.projection_term * 12)) for label in labels}
+    grids: dict[str, Array] = {}
 
     def receive(batch: Batch) -> None:
-        for label in labels:
-            grids[label][batch.start : batch.stop] = batch.grids[0, batch.columns.index(label)]
+        # One batch for the window: its grids are all held here anyway.
+        grids.update({label: batch.grids[0, batch.columns.index(label)] for label in labels})
 
     aggregate = tuple(_label(kernel, c, b) for _, c, b in schema.entries) if schema else ()
     sliced = tuple((_label(kernel, c, b), t) for _, c, b, t in schema.seriatim) if schema else ()
@@ -361,7 +361,6 @@ def _project_window(
                 aggregate=aggregate,
                 slices=sliced,
                 grids=labels,
-                batch_size=report.config.batch_size,
             ),
             on_batch=receive,
             on_block=lambda _, partial: partials.append(partial[0].copy()),
@@ -741,8 +740,10 @@ def _assess(
 
         extra = len(totals.entries) if totals else 0
         blocks = _window_blocks(names, extra, months, capital)
-        # A block in work holds its measures, about two grids for each projected source.
-        workers = _window_blocks(risk_names, 2 * len(risk_names), months, capital)
+        # A block in work holds its measures: about two grids for each projected source, and
+        # three for each stress.
+        stresses = len(capital.stresses) if capital is not None else 0
+        workers = _blocks_per_call(2 * len(risk_names) + 3 * stresses, months)
         for first, last in _ranges(0, count, blocks):
             project_and_measure(first, last)
     with stage("writing"):

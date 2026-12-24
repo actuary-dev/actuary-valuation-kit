@@ -23,7 +23,7 @@ dependencies = [
 Repository = "https://github.com/actuary-dev/actuary-valuation-kit"
 
 [project.scripts]
-avk = "avk.cli:main"
+avk = "avk.cli_run:main"
 avk-studio = "avk.ui.studio.server:main"
 
 [project.optional-dependencies]
@@ -167,7 +167,7 @@ allow_indirect_imports = true
 [[tool.importlinter.contracts]]
 name = "cli dependency boundary"
 type = "forbidden"
-source_modules = ["avk.cli", "avk.cli_job", "avk.cli_operator"]
+source_modules = ["avk.cli", "avk.cli_run", "avk.cli_job", "avk.cli_operator"]
 forbidden_modules = ["avk.outputs","avk.ui","avk.testing"]
 allow_indirect_imports = true
 

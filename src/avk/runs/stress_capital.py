@@ -158,11 +158,19 @@ def _grids(
     recorder: ProjectionRecorder | None = None,
     offset: int = 0,
 ) -> dict[str, Array]:
-    grids = {name: np.empty((inputs.policies, inputs.months)) for name in names}
+    """The named grids of `inputs`, projected as one batch: they are all held here anyway.
+    Only a recorder sees the run's own batches, whose numbers its tables show."""
+    grids: dict[str, Array] = {}
 
     def receive(batch: Batch) -> None:
         for name, label in names.items():
-            grids[name][batch.start : batch.stop] = batch.grids[0, batch.columns.index(label)]
+            values = batch.grids[0, batch.columns.index(label)]
+            if len(values) == inputs.policies:
+                grids[name] = values
+                continue
+            if not batch.start:
+                grids[name] = np.empty((inputs.policies, inputs.months))
+            grids[name][batch.start : batch.stop] = values
         if recorder is not None:
             recorder.add(replace(batch, start=batch.start + offset, stop=batch.stop + offset))
 
@@ -172,7 +180,9 @@ def _grids(
             kernel,
             inputs,
             OutputRequest(
-                grids=tuple(names.values()), batch_size=batch_size, diagnostics=recorder is not None
+                grids=tuple(names.values()),
+                batch_size=batch_size if recorder is not None else None,
+                diagnostics=recorder is not None,
             ),
             on_batch=receive,
         )
