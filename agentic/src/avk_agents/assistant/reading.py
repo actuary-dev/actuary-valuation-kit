@@ -83,9 +83,14 @@ class Reader:
             words = held.pop() if len(held) == 1 else None
         return await self._product(words)
 
+    def steps_ends(self, run_id: str | None) -> Json | None:
+        """Set for a run that only splits the change between two others: it is never what
+        `latest` or `previous` means."""
+        return None
+
     async def _run_id(self, words: str | None, context: Context, fallback: str | None) -> str:
         runs = await self.studio.runs()
-        done = [run for run in runs if run["status"] == "completed"]
+        done = [r for r in runs if r["status"] == "completed" and not self.steps_ends(r["id"])]
         if not done:
             raise NotFound("There are no finished runs yet. Ask me to run a book first.")
         words = (words or fallback or "").strip()
