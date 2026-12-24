@@ -49,6 +49,9 @@ of disk. The next start is quicker, because the packages and the compiled formul
    get an Excel workbook that recalculates their projection in live formulas.
 5. **Books** writes an invented book for every other product.
 
+Then spend an hour on the page that fits you: [you work in Excel](first-hour/excel.md),
+[you write Python](first-hour/python.md), or [you come from Prophet or AXIS](first-hour/prophet-axis.md).
+
 ## 4. Use your own data
 
 In the Studio, **Import policies** takes a CSV, Excel or Parquet extract, matches its columns with

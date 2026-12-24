@@ -5,11 +5,14 @@ New here? Start with [getting started](getting-started.md).
 ## Use AVK
 
 - [Getting started](getting-started.md): install, first result, and what to do when a step fails.
+- Your first hour, if you [work in Excel](first-hour/excel.md), [write Python](first-hour/python.md) or
+  [come from Prophet or AXIS](first-hour/prophet-axis.md).
 - [Valuation Studio](studio.md): set up, run, compare and audit runs in the browser.
 - [How to run analyses](how-tos.md): valuations, cases, capital, IFRS 17 and the Python API.
 - [Use AVK from the tools you already have](connect.md): Claude, Cursor, VS Code, OpenCode, Gemini CLI.
 - [Ask the assistant](../agentic/docs/assistant.md): runs, comparisons and movements in plain words.
 - [Add a product or a reserving basis](extending.md): by hand, or from a description.
+- [AVK beside other tools](comparison.md): open models and commercial systems.
 - [Notebooks](../notebooks/README.md): a valuation, capital and an IFRS 17 roll-forward.
 
 ## Understand it
