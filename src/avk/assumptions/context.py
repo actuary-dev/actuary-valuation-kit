@@ -1,6 +1,8 @@
 """Build exactly the manifest's assumptions once per run, with shared table validation."""
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import date
 from types import MappingProxyType
@@ -16,6 +18,7 @@ from avk.assumptions.models import (
 )
 from avk.inputs.formats import FormatSpec, read
 from avk.inputs.policies import PreparationConfig
+from avk.inputs.public_formats import PUBLIC_READERS
 from avk.inputs.registry import FrozenSpec
 from avk.inputs.sources import ResolvedInputs
 from avk.model.data import Axis
@@ -185,6 +188,22 @@ class AssumptionContext(FrozenSpec):
         return self
 
 
+_SHARED: ContextVar[dict[Any, TabularAssumption] | None] = ContextVar(
+    "avk_shared_tables", default=None
+)
+
+
+@contextmanager
+def shared_tables() -> Iterator[None]:
+    """Within one run, checks that meet a table with the same content and the same reading
+    rules share its validated payload. Nothing reaches another run."""
+    token = _SHARED.set({})
+    try:
+        yield
+    finally:
+        _SHARED.reset(token)
+
+
 def _load(
     spec: AssumptionSpec,
     binding: AssumptionBinding,
@@ -208,7 +227,6 @@ def _load(
         or binding.format_name
         or inputs.format_of(binding.logical_name)
     )
-    loaded = read(selected_format, frame, fmt)
     fields: dict[str, Any] = {
         "kind": binding.kind,
         "units": binding.units,
@@ -219,7 +237,18 @@ def _load(
     }
     if binding.model is InterestCurveAssumption:
         fields["valuation_month"] = config.valuation_date.month
-    return binding.model(table=loaded, **fields)
+    shared = _SHARED.get() if selected_format in PUBLIC_READERS else None
+    if shared is None:
+        return binding.model(table=read(selected_format, frame, fmt), **fields)
+    key = (
+        selected_format,
+        *(tuple(fmt.source.items()), fmt.axes, fmt.columns, fmt.product, fmt.units),
+        *(fmt.projection_months, fmt.optional_columns, tuple(frame.schema.items())),
+        *(binding.model, tuple(fields.items())),
+    )
+    if key not in shared:
+        shared[key] = binding.model(table=read(selected_format, frame, fmt), **fields)
+    return shared[key]
 
 
 def _cached(

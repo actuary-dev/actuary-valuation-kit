@@ -1,9 +1,9 @@
 """Batch stress measures over float64 policy/month grids; no input-layer objects."""
 
 import numpy as np
-import numpy.typing as npt
 
-Array = npt.NDArray[np.float64]
+from avk.model.measures.reductions import Array as Array
+from avk.model.measures.reductions import pv
 
 
 def combine(stack: Array, correlation: Array, floor: float) -> dict[str, Array]:
@@ -45,12 +45,7 @@ def operational(premiums: Array, bel: Array, premium_charge: float, bel_charge: 
 
 def cost_and_pv(total: Array, rates: Array, annual_rate: float, loading: float) -> dict[str, Array]:
     cost = total * annual_rate * loading / 12.0
-    discounted = np.zeros_like(cost)
-    carry = np.zeros_like(cost[..., 0])
-    for t in range(cost.shape[-1] - 1, -1, -1):
-        carry = (carry + np.nan_to_num(cost[..., t])) / (1.0 + rates[..., t])
-        if t > 0:
-            discounted[..., t - 1] = carry
+    discounted = pv(np.atleast_2d(np.nan_to_num(cost)), rates).reshape(cost.shape)
     return {"cost_of_capital": cost, "pv_cost_of_capital": discounted}
 
 

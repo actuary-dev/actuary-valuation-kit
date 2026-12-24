@@ -3,6 +3,7 @@
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from datetime import date
+from importlib import import_module
 from types import MappingProxyType
 from typing import Any
 
@@ -206,9 +207,26 @@ class ProductFactory(ABC):
         return ProductDiagnostics()
 
 
+# Each built-in product's package and factory: a product is imported when it is first used.
+BUILT_IN = {
+    "TERM": ("term", "TermFactory"),
+    "ACCIDENTAL_DEATH_RIDER": ("rider", "AccidentalDeathFactory"),
+    "CRITICAL_ILLNESS_RIDER": ("rider", "CriticalIllnessFactory"),
+    "DISABILITY_RIDER": ("rider", "DisabilityFactory"),
+    "CREDIT_LIFE": ("credit_life", "CreditLifeFactory"),
+    "UNIT_LINKED": ("unit_linked", "UnitLinkedFactory"),
+    "PARTICIPATING": ("participating", "ParticipatingFactory"),
+    "IMMEDIATE_ANNUITY": ("immediate_annuity", "ImmediateAnnuityFactory"),
+    "NONPAR_SAVINGS": ("savings", "NonparSavingsFactory"),
+    "DEFERRED_ANNUITY": ("savings", "DeferredAnnuityFactory"),
+    "UNIVERSAL_LIFE": ("universal_life", "UniversalLifeFactory"),
+}
+
+
 class ProductRegistry:
     def __init__(self) -> None:
-        self._factories: dict[str, ProductFactory] = {}
+        # None marks a built-in product that nothing has asked for yet.
+        self._factories: dict[str, ProductFactory | None] = {}
         self._left_out: dict[str, str] = {}  # enabled packages that cannot be used, and why
 
     def register(self, factory: ProductFactory) -> None:
@@ -222,10 +240,17 @@ class ProductRegistry:
 
     def for_code(self, code: str) -> ProductFactory:
         try:
-            return self._factories[code]
+            factory = self._factories[code]
         except KeyError as exc:
             why = f" ({self._left_out[code]})" if code in self._left_out else ""
             raise ConfigError(f"Unknown product code: {code}{why}") from exc
+        if factory is None:
+            package, name = BUILT_IN[code]
+            built_in: ProductFactory = getattr(
+                import_module(f"avk.products.{package}.factory"), name
+            )()
+            self._factories[code] = factory = built_in
+        return factory
 
     def codes(self) -> tuple[str, ...]:
         return tuple(sorted(self._factories))
@@ -234,7 +259,7 @@ class ProductRegistry:
         """Product x run mode x basis: Supported is true or false where the product declares
         its capabilities, null where it keeps its own run-type checks."""
         return pl.DataFrame(
-            matrix_rows((code, self._factories[code].capabilities) for code in self.codes()),
+            matrix_rows((code, self.for_code(code).capabilities) for code in self.codes()),
             schema={
                 "Product": pl.String,
                 "Run_Mode": pl.String,
@@ -247,31 +272,8 @@ class ProductRegistry:
     @classmethod
     def default(cls, *, extensions: bool = True) -> "ProductRegistry":
         """The built-in and installed products, and the product packages this user enabled."""
-        from avk.products.credit_life.factory import CreditLifeFactory
-        from avk.products.immediate_annuity.factory import ImmediateAnnuityFactory
-        from avk.products.participating.factory import ParticipatingFactory
-        from avk.products.rider.factory import (
-            AccidentalDeathFactory,
-            CriticalIllnessFactory,
-            DisabilityFactory,
-        )
-        from avk.products.savings.factory import DeferredAnnuityFactory, NonparSavingsFactory
-        from avk.products.term.factory import TermFactory
-        from avk.products.unit_linked.factory import UnitLinkedFactory
-        from avk.products.universal_life.factory import UniversalLifeFactory
-
         registry = cls()
-        registry.register(TermFactory())
-        registry.register(AccidentalDeathFactory())
-        registry.register(CriticalIllnessFactory())
-        registry.register(DisabilityFactory())
-        registry.register(CreditLifeFactory())
-        registry.register(UnitLinkedFactory())
-        registry.register(ParticipatingFactory())
-        registry.register(ImmediateAnnuityFactory())
-        registry.register(NonparSavingsFactory())
-        registry.register(DeferredAnnuityFactory())
-        registry.register(UniversalLifeFactory())
+        registry._factories.update(dict.fromkeys(BUILT_IN))
         for entry in entry_points(group="avk.products"):
             try:
                 loaded = entry.load()

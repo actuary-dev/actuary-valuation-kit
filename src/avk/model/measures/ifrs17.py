@@ -2,25 +2,7 @@
 
 import numpy as np
 
-from avk.model.measures.stress import Array
-
-
-def pv(cashflow: Array, rates: Array, *, start: bool = False) -> Array:
-    """End-of-month remaining PV, with start- or end-of-month cashflow timing.
-
-    Inputs contain the zero valuation instant. The last result is zero. Rates may be
-    shared (M,) or policy-specific (N,M); no mutation of kernel-owned arrays.
-    """
-    result = np.zeros_like(cashflow)
-    carry = np.zeros(cashflow.shape[0])
-    for t in range(cashflow.shape[-1] - 1, -1, -1):
-        rate = rates[..., t]
-        carry = (
-            cashflow[:, t] + carry / (1 + rate) if start else (cashflow[:, t] + carry) / (1 + rate)
-        )
-        if t:
-            result[:, t - 1] = carry
-    return result
+from avk.model.measures.reductions import Array, pv
 
 
 def measurement(

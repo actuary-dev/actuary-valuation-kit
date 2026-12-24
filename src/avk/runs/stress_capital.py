@@ -15,6 +15,7 @@ from avk.model.data import ModelPoints
 from avk.model.emit.common import BLOCK
 from avk.model.executor import Batch, KernelInputs, OutputRequest, project
 from avk.model.kernel import Kernel
+from avk.model.measures.reductions import nansum
 from avk.model.measures.stress import (
     Array,
     combine,
@@ -26,6 +27,7 @@ from avk.outputs.names import file_name, output_name
 from avk.outputs.sinks import CsvSink
 from avk.products.diagnostics import ProjectionRecorder
 from avk.products.registry import ProductFactory
+from avk.runs.blocks import side_by_side
 from avk.runs.capital_settings import CapitalSettings, discount_curve
 from avk.runs.cases import case_parameters
 from avk.runs.check import CheckReport, check, run_factory
@@ -408,108 +410,129 @@ class StressCapital(RunType):
         chunk = BLOCK * (
             1 if recorders else _blocks_per_call(len(names) + len(revaluations), months)
         )
-        start = stop = 0
-        chunk_grid: dict[str, Array] = {}
-        chunk_shocked: dict[str, Array] = {}
-        # A logical block is invariant to physical Batch_Size. Never keep whole-book grids:
-        # each projection call covers a bounded chunk of whole logical blocks (so the drivers
-        # can run its blocks in parallel), and every measure is still reduced block by block.
-        for lo in range(0, policies, BLOCK):
-            hi = min(lo + BLOCK, policies)
-            if lo >= stop:
-                start, stop = lo, min(lo + chunk, policies)
-                chunk_grid = _grids(
-                    kernel,
-                    _lower_batch(base, kernel, run_parameters["Base"], start, stop),
-                    names,
-                    batch_size=base.config.batch_size,
-                    recorder=recorders.get("Base"),
-                    offset=start,
-                )
-                chunk_shocked = {
-                    name: _grids(
-                        kernel,
-                        _lower_batch(prepared[name], kernel, run_parameters[name], start, stop),
-                        {"bel_pp": names["bel_pp"]},
-                        batch_size=base.config.batch_size,
-                        recorder=recorders.get(name),
-                        offset=start,
-                    )["bel_pp"]
-                    for name in revaluations
-                }
-            rows = slice(lo - start, hi - start)
-            grid = {name: values[rows] for name, values in chunk_grid.items()}
+        workers = _blocks_per_call(4 * len(risks) + len(names), months)
+
+        def measure(
+            grid: dict[str, Array], shocked: dict[str, Array]
+        ) -> tuple[dict[str, Array], dict[str, Array], list[Array], list[Array]]:
+            """One logical block: capital by risk, the combined measures, and each one's sum
+            over policies. The grids themselves are kept for diagnostics only."""
             inforce = grid["lives_end"]
             if code.endswith("_RIDER"):
                 inforce = inforce + grid["maturities"] + grid.get("claim_stock", 0.0)
-            with stage("measurement"):
-                capital = risk_capital(
-                    report.stresses,
-                    report.cases,
-                    grid,
-                    grid["bel_pp"],
-                    inforce,
-                    {name: chunk_shocked[name][rows] for name in revaluations},
-                    lapse=bool(lapse_risks),
-                )
-                by_module = stress_modules(capital, modules)
-                capital.update({f"module_{name}": value for name, value in by_module.items()})
-                measured: dict[str, Array] = {}
-                if settings is not None:
-                    bel = -grid["bel"] if factory.capital_bel_sign == -1 else grid["bel"]
-                    if settings.aggregation == "policy":
-                        combined = by_module if modules else capital
-                        measured.update(
-                            combine(
-                                np.stack([combined[r] for r in settings.labels], axis=-1),
-                                settings.correlation,
-                                settings.floor,
-                            )
+            capital = risk_capital(
+                report.stresses,
+                report.cases,
+                grid,
+                grid["bel_pp"],
+                inforce,
+                shocked,
+                lapse=bool(lapse_risks),
+            )
+            by_module = stress_modules(capital, modules)
+            capital.update({f"module_{name}": value for name, value in by_module.items()})
+            measured: dict[str, Array] = {}
+            sums: list[Array] = []
+            if settings is not None:
+                bel = -grid["bel"] if factory.capital_bel_sign == -1 else grid["bel"]
+                if settings.aggregation == "policy":
+                    combined = by_module if modules else capital
+                    measured.update(
+                        combine(
+                            np.stack([combined[r] for r in settings.labels], axis=-1),
+                            settings.correlation,
+                            settings.floor,
                         )
-                        capital.update(
-                            _scope_measures(settings, by_module, measured["diversified"])
-                        )
-                        measured["operational"] = operational(
-                            grid["premium_income"],
-                            bel,
-                            settings.premium_charge,
-                            settings.bel_charge,
-                        )
-                        measured["total"] = measured["combined"] + measured["operational"]
-                        assert rates is not None
-                        measured.update(
-                            cost_and_pv(measured["total"], rates, settings.rate, settings.loading)
-                        )
-                    else:
-                        portfolio_premiums = portfolio_premiums + np.nansum(
-                            grid["premium_income"], axis=0
-                        )
-                        portfolio_bel = portfolio_bel + np.nansum(bel, axis=0)
-            ids = base.points.frame["Policy_Number"][lo:hi].cast(pl.String).to_numpy()
+                    )
+                    capital.update(_scope_measures(settings, by_module, measured["diversified"]))
+                    measured["operational"] = operational(
+                        grid["premium_income"], bel, settings.premium_charge, settings.bel_charge
+                    )
+                    measured["total"] = measured["combined"] + measured["operational"]
+                    assert rates is not None
+                    measured.update(
+                        cost_and_pv(measured["total"], rates, settings.rate, settings.loading)
+                    )
+                else:
+                    sums = [nansum(grid["premium_income"], axis=0), nansum(bel, axis=0)]
             # Undefined (0/0) expired-policy tails stay NaN in the policy grids, as in the old
             # model, and every reduction skips them. Those months carry no in-force, so the
             # skipped cells hold no capital under either aggregation method.
-            for risk, values in capital.items():
-                totals[risk] = totals[risk] + np.nansum(values, axis=0)
-                slices[risk].append(values[:, step].copy())
-            for metric, values in measured.items():
-                measures[metric] = measures[metric] + np.nansum(values, axis=0)
-                measure_slices[metric].append(values[:, step].copy())
+            by_month = [nansum(v, axis=0) for v in (*capital.values(), *measured.values())]
+            if diagnostic is None:
+                capital = {risk: values[:, step, None].copy() for risk, values in capital.items()}
+                measured = {name: values[:, step, None].copy() for name, values in measured.items()}
+            return capital, measured, by_month, sums
+
+        at = step if diagnostic is not None else 0
+        # A logical block is invariant to physical Batch_Size. Never keep whole-book grids:
+        # each projection call covers a bounded chunk of whole logical blocks (so the drivers
+        # can run its blocks in parallel), and every measure is still reduced block by block.
+        for start in range(0, policies, chunk):
+            stop = min(start + chunk, policies)
+            chunk_grid = _grids(
+                kernel,
+                _lower_batch(base, kernel, run_parameters["Base"], start, stop),
+                names,
+                batch_size=base.config.batch_size,
+                recorder=recorders.get("Base"),
+                offset=start,
+            )
+            chunk_shocked = {
+                name: _grids(
+                    kernel,
+                    _lower_batch(prepared[name], kernel, run_parameters[name], start, stop),
+                    {"bel_pp": names["bel_pp"]},
+                    batch_size=base.config.batch_size,
+                    recorder=recorders.get(name),
+                    offset=start,
+                )["bel_pp"]
+                for name in revaluations
+            }
+            blocks = [
+                (
+                    {name: values[lo : lo + BLOCK] for name, values in chunk_grid.items()},
+                    {name: values[lo : lo + BLOCK] for name, values in chunk_shocked.items()},
+                )
+                for lo in range(0, stop - start, BLOCK)
+            ]
+            with stage("measurement"):
+                for k, (capital, measured, by_month, sums) in enumerate(
+                    side_by_side(lambda block: measure(*block), blocks, workers)
+                ):
+                    lo = start + k * BLOCK
+                    if sums:
+                        portfolio_premiums = portfolio_premiums + sums[0]
+                        portfolio_bel = portfolio_bel + sums[1]
+                    for (risk, values), total in zip(capital.items(), by_month, strict=False):
+                        totals[risk] = totals[risk] + total
+                        slices[risk].append(values[:, at].copy())
+                    for (metric, values), total in zip(
+                        measured.items(), by_month[len(capital) :], strict=True
+                    ):
+                        measures[metric] = measures[metric] + total
+                        measure_slices[metric].append(values[:, at].copy())
+                    if diagnostic is not None:
+                        block = base.points.frame["Policy_Number"][lo : lo + BLOCK]
+                        ids = block.cast(pl.String).to_numpy()
+                        _diagnostic(
+                            diagnostic,
+                            {f"capital_{r}": v for r, v in capital.items()},
+                            ids,
+                            months,
+                            lo > 0,
+                        )
+                        _diagnostic(
+                            diagnostic.with_name("stress_measures.csv"),
+                            {METRICS[m]: v for m, v in measured.items()},
+                            ids,
+                            months,
+                            lo > 0,
+                        )
             if liabilities:
-                liabilities["Base"].append(grid["bel_pp"][:, step].copy())
+                liabilities["Base"].append(chunk_grid["bel_pp"][:, step].copy())
                 for name in revaluations:
-                    liabilities[name].append(chunk_shocked[name][rows, step].copy())
-            if diagnostic is not None:
-                _diagnostic(
-                    diagnostic, {f"capital_{r}": v for r, v in capital.items()}, ids, months, lo > 0
-                )
-                _diagnostic(
-                    diagnostic.with_name("stress_measures.csv"),
-                    {METRICS[m]: v for m, v in measured.items()},
-                    ids,
-                    months,
-                    lo > 0,
-                )
+                    liabilities[name].append(chunk_shocked[name][:, step].copy())
         if settings is not None and settings.aggregation == "portfolio":
             measures.update(
                 combine(
