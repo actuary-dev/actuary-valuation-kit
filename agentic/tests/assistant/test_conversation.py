@@ -36,10 +36,7 @@ def test_status_offline(talk: Talk) -> None:
         "available": True,
         "mode": "offline",
         "provider": None,
-        "builder": {
-            "available": False,
-            "reason": "The product builder is not part of this installation.",
-        },
+        "builder": {"available": True, "reason": None},
     }
 
 
