@@ -9,10 +9,10 @@ def lookup(rows, value, *keys):
     return {tuple(row[key] for key in keys): row[value] for row in rows}
 
 
-def whole_months(start, valuation):
-    """Whole months from the policy start to the valuation date."""
-    (y1, m1, d1), (y2, m2, d2) = ([int(p) for p in d.split("-")[:3]] for d in (start, valuation))
-    return (y2 - y1) * 12 + m2 - m1 - (d2 < d1)
+def months_run(start, valuation):
+    """Policy months up to the valuation month. The month the policy started in counts as one."""
+    (y1, m1), (y2, m2) = ([int(p) for p in d.split("-")[:2]] for d in (start, valuation))
+    return (y2 - y1) * 12 + m2 - m1 + 1
 
 
 def monthly(annual):
@@ -49,7 +49,7 @@ def project(policy, tables, run):
     smoker = policy["Smoking Status"] == "S"
     column = f"{sex}_{'smoker' if smoker else 'non_smoker'}"
     channel, term = policy["Distribution Channel"], int(policy["Policy Term (Years)"]) * 12
-    duration = whole_months(policy["Policy Start Date"], run["Valuation_Date"])
+    duration = months_run(policy["Policy Start Date"], run["Valuation_Date"])
     premiums = policy["Premiums Paid To Date"]
     cover = max(policy["Sum Assured"], variant["min_db_premium_multiple"] * premiums)
     # The allocation and administration charges are paid back at the end of the term.

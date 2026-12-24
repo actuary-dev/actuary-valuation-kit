@@ -19,13 +19,15 @@ def monthly(annual):
     return 1 - (1 - annual) ** (1 / 12)
 
 
-def surrender_value(policy, instalment, month):
+def surrender_value(policy, tables, month):
     """Half of the premiums paid, for the part of the term that is still to come, after two
     full years."""
     if month < 24:
         return 0.0
     between = int(12 / policy["Premium Frequency"])
     due = range(1, int(policy["Premium Payment Term"]) * 12 + 1, between)
+    modal = lookup(tables["premium_frequency_factors"], "value", "frequency", "field")
+    instalment = policy["Premium Amount"] * modal[policy["Premium Frequency"], "term"]
     paid = instalment * sum(1 for one in due if one <= month)
     term = policy["Policy Term (Years)"] * 12
     return 0.5 * paid * max(term - month, 0) / term
@@ -92,7 +94,7 @@ def project(policy, tables, run, prudent):
             inflation = (1 + rates["Inflation"]) ** ((step - 1) / 12)
             costs += opening * (renewal["fixed_expenses"] + share) / 12 * inflation * expense_margin
         claims = deaths * policy["Sum Assured"] * (1 + renewal["claim_expenses"] / 100)
-        value = surrender_value(policy, instalment, month)
+        value = surrender_value(policy, tables, month)
         field = "vroi" if prudent else "roi"
         annual = interest[min((step - 1) // 12 + 1, last_year), field]
         months.append(
@@ -127,6 +129,9 @@ def calculate(policies, tables, run):
     found = []
     for policy in policies:
         name = policy["Policy Number"]
+        run_so_far = months_run(policy["Policy Start Date"], run["Valuation_Date"])
+        today = surrender_value(policy, tables, run_so_far)
+        found.append((name, "CASHFLOWS_SURRENDER_VALUE_PP", 0, today))
         for row in project(policy, tables, run, 0):
             paid = row["lapses"] * row["value"]
             death = row["deaths"] * policy["Sum Assured"]

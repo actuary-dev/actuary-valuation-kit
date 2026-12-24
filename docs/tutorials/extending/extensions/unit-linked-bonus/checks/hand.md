@@ -1,6 +1,6 @@
 # Unit-linked plan with maturity bonus: the figures by hand
 
-Policy `HAND`: started 31 January 2014, age 48, twelve years, seven premiums, all paid. It holds
+Policy `HAND`: started 1 February 2014, age 48, twelve years, seven premiums, all paid. It holds
 20,000 units of one fund at 29.81. At the valuation date, 31 December 2025, 143 months have run.
 Step 1 is month 144, the last one.
 
