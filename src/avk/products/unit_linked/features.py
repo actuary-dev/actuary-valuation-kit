@@ -36,12 +36,13 @@ def read_rules(package: str) -> dict[str, tuple[FieldRule, ...]]:
     tables: dict[str, tuple[FieldRule, ...]] = {}
     for row in csv.DictReader(text.splitlines()):
         low, high = row["minimum"], row["maximum"]
+        bound = int if row["kind"] == "int" else float
         rule = FieldRule(
             row["name"],
             cast(Kind, row["kind"]),
             frozenset(map(float, row["allowed"].split())) if row["allowed"] else None,
-            float(low.removeprefix(">")) if low else None,
-            float(high.removeprefix("<")) if high else None,
+            bound(low.removeprefix(">")) if low else None,
+            bound(high.removeprefix("<")) if high else None,
             maximum_open=high.startswith("<"),
             minimum_open=low.startswith(">"),
             meaning=row["meaning"],
