@@ -706,7 +706,9 @@ proxies `/api` to `127.0.0.1:8770`. TypeScript types mirror `schemas/service.py`
 the demo book) lets the app run with no backend (`VITE_MOCK=1`), which is also how the static
 showcase artefact is built.
 
-The fixtures are recorded by `web/scripts/record_fixtures.py`, which calls the HTTP API of the
+The fixtures are kept compressed in `web/src/mocks/recordings/` and unpacked into
+`web/src/mocks/fixtures/`, which git ignores, by the npm scripts and the Vite and Playwright
+configurations. They are recorded by `web/scripts/record_fixtures.py`, which calls the HTTP API of the
 service in process on the demo workspace. Its `--check` validates them against the wire schemas
 and checks their internal consistency. Every thread, run, value, waterfall, comparison, job and
 passage in them is a recorded response, with these exceptions, all listed under `recorded` in
@@ -729,7 +731,7 @@ Once the demo transport is active, identity changes stay on that transport until
 mocked routes.
 
 `#/explore` combines the thread and answer APIs with the explorer views. A full fixture recording
-also writes `web/src/mocks/fixtures/views.json`. To record only those responses from an existing
+also writes `web/src/mocks/recordings/views.json.gz`. To record only those responses from an existing
 demo workspace, run `uv run python web/scripts/record_fixtures.py --views-only --home PATH`.
 This mode uses `worker=False` and `start_threads=False`. It skips thread startup and recovery.
 `--check` validates the optional file when present. The demo and single-file showcase can open
@@ -738,7 +740,7 @@ bundle after refreshing it.
 
 `#/tuning` shows the tuning inventory with searchable, collapsible tables and copyable
 sources. Run `uv run python web/scripts/record_fixtures.py --tuning-only` to record
-`web/src/mocks/fixtures/tuning.json` in process from the offline demo world. The recorder
+`web/src/mocks/recordings/tuning.json.gz` in process from the offline demo world. The recorder
 uses a temporary home and disables the engine worker and thread startup. This fixture
 also supplies the single-file showcase.
 
