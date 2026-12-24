@@ -10,7 +10,6 @@ from avk.model.data import Table
 from avk.products.authoring import (
     ROW_COUNT,
     PolicyChecks,
-    ambiguous,
     blank_text,
     ignored_policy_status,
     product_labels,
@@ -90,20 +89,7 @@ class CreditLifePolicyValidator(PolicyValidator):
         converted = frame.select(numeric(column) for column in NUMERIC)
         for column in NUMERIC:
             values = converted[column]
-            grouping = ambiguous(frame, column)
-            if grouping is not None:
-                checks.rows(
-                    "error",
-                    "value.ambiguous_grouping",
-                    f"column '{column}' has ambiguous digit grouping; {ROW_COUNT}. Write numbers "
-                    "without separators or with comma thousands groups such as 1,200.50",
-                    frame,
-                    grouping,
-                    column=column,
-                    identifier=self.identifier,
-                    accepted="unambiguous thousands groups",
-                    action="Write numbers without separators or with comma thousands groups",
-                )
+            grouping = checks.grouping(frame, column, self.identifier)
             blank = (
                 blank_text(frame[column])
                 if column in DEFAULTS

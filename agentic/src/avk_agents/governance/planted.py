@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
+from typing import Any
 
 from avk_agents.analytics.attribution import rank_drivers
 from avk_agents.analytics.evidence import derive
@@ -346,6 +347,16 @@ def clean_cases() -> tuple[AuditCase, ...]:
     )
 
 
+def _served(case: AuditCase, name: str, check: CheckId, **changes: Any) -> AuditCase:
+    """The case with parts of what its verifier serves replaced."""
+    return replace(case, name=name, expected=check, verifier=replace(case.verifier, **changes))
+
+
+def _scoped(case: AuditCase, name: str, check: CheckId, **changes: Any) -> AuditCase:
+    """The case with parts of its audit scope replaced."""
+    return replace(case, name=name, expected=check, scope=case.scope.model_copy(update=changes))
+
+
 def planted_cases() -> tuple[AuditCase, ...]:
     """Build faulty drafts and source snapshots, each labelled with the required check (§14)."""
     base, release, disclosed, two_chains = clean_cases()
@@ -418,61 +429,16 @@ def planted_cases() -> tuple[AuditCase, ...]:
         _text(base, "free currency", "A1", text + " The charge was $500."),
         _text(base, "invalid format grammar", "A1", text.replace("|money}}", "|date}}", 1)),
         _text(base, "unknown evidence", "A2", text.replace(delta_id, "ev_" + "f" * 12)),
-        replace(
-            base,
-            name="scope mismatch",
-            expected="A2",
-            scope=base.scope.model_copy(update={"allowed_run_ids": frozenset({_CLOSE})}),
-        ),
-        replace(
-            base,
-            name="missing run",
-            expected="A3",
-            verifier=replace(base.verifier, runs={_CLOSE: runs[_CLOSE]}),
-        ),
-        replace(
-            base,
-            name="failed run",
-            expected="A3",
-            verifier=replace(base.verifier, runs={**runs, _CLOSE: failed_run}),
-        ),
-        replace(
-            base,
-            name="stale source digest",
-            expected="A3",
-            verifier=replace(base.verifier, overrides={a.evidence_id: stale}),
-        ),
-        replace(
-            base,
-            name="refetch drift",
-            expected="A3",
-            verifier=replace(base.verifier, overrides={a.evidence_id: fresh_drift}),
-        ),
-        replace(
-            base,
-            name="refetch tool error",
-            expected="A3",
-            verifier=replace(base.verifier, overrides={a.evidence_id: error}),
-        ),
-        replace(
-            base,
-            name="refetch exception",
-            expected="A3",
-            verifier=replace(base.verifier, broken=frozenset({"refetch"})),
-        ),
-        replace(
-            base,
-            name="recomputation drift",
-            expected="A4",
-            verifier=replace(base.verifier, overrides={delta_id: wrong_delta}),
-        ),
+        _scoped(base, "scope mismatch", "A2", allowed_run_ids=frozenset({_CLOSE})),
+        _served(base, "missing run", "A3", runs={_CLOSE: runs[_CLOSE]}),
+        _served(base, "failed run", "A3", runs={**runs, _CLOSE: failed_run}),
+        _served(base, "stale source digest", "A3", overrides={a.evidence_id: stale}),
+        _served(base, "refetch drift", "A3", overrides={a.evidence_id: fresh_drift}),
+        _served(base, "refetch tool error", "A3", overrides={a.evidence_id: error}),
+        _served(base, "refetch exception", "A3", broken=frozenset({"refetch"})),
+        _served(base, "recomputation drift", "A4", overrides={delta_id: wrong_delta}),
         replace(base, name="unknown parent", expected="A4", evidence=missing_parent),
-        replace(
-            base,
-            name="recompute exception",
-            expected="A4",
-            verifier=replace(base.verifier, broken=frozenset({"recompute"})),
-        ),
+        _served(base, "recompute exception", "A4", broken=frozenset({"recompute"})),
         _text(base, "wrong primary driver", "A5", text.replace(top_id, other_id)),
         _text(
             fraction_case,
@@ -480,73 +446,37 @@ def planted_cases() -> tuple[AuditCase, ...]:
             "A5",
             text + f" The share was {_token(fraction)}.",
         ),
-        replace(
+        _scoped(base, "missing reproduction", "A6", reproduction_kind="aoc"),
+        _scoped(
             base,
-            name="missing reproduction",
-            expected="A6",
-            scope=base.scope.model_copy(update={"reproduction_kind": "aoc"}),
-        ),
-        replace(
-            base,
-            name="failed reproduction",
-            expected="A6",
-            scope=base.scope.model_copy(
-                update={
-                    "run_ids": {"official_base": _OPEN, "closing": _CLOSE},
-                    "reproduction_kind": "shock",
-                    "chain_run_ids": (_CLOSE,),
-                    "reproduction_pairs": ((_CLOSE, _OPEN),),
-                    "reproduction": (
-                        ReproductionProof(candidate=_CLOSE, official=_OPEN, verdict="different"),
-                    ),
-                }
+            "failed reproduction",
+            "A6",
+            run_ids={"official_base": _OPEN, "closing": _CLOSE},
+            reproduction_kind="shock",
+            chain_run_ids=(_CLOSE,),
+            reproduction_pairs=((_CLOSE, _OPEN),),
+            reproduction=(
+                ReproductionProof(candidate=_CLOSE, official=_OPEN, verdict="different"),
             ),
         ),
         _text(disclosed, "undisclosed residual", "A7", text),
-        replace(
+        _served(base, "same version different build", "A8", runs={**runs, _CLOSE: build_change}),
+        _served(base, "kernel drift", "A8", runs={**runs, _CLOSE: kernel_change}),
+        _scoped(
             base,
-            name="same version different build",
-            expected="A8",
-            verifier=replace(base.verifier, runs={**runs, _CLOSE: build_change}),
-        ),
-        replace(
-            base,
-            name="kernel drift",
-            expected="A8",
-            verifier=replace(base.verifier, runs={**runs, _CLOSE: kernel_change}),
-        ),
-        replace(
-            base,
-            name="template lineage drift",
-            expected="A8",
-            scope=base.scope.model_copy(
-                update={"template_lineages": {_OPEN: "demo-term", _CLOSE: "different-template"}}
-            ),
+            "template lineage drift",
+            "A8",
+            template_lineages={_OPEN: "demo-term", _CLOSE: "different-template"},
         ),
         _text(base, "policy-number leak", "A9", text + " Policy number TERM000007 appeared."),
         _text(base, "email leak", "A9", text + " Contact user@example.test."),
-        replace(
-            base,
-            name="small cell",
-            expected="A9",
-            scope=base.scope.model_copy(update={"cell_sizes": {top_id: 4}}),
-        ),
-        replace(
-            base,
-            name="missing cell attestation",
-            expected="A9",
-            scope=base.scope.model_copy(update={"grouped_evidence_ids": frozenset({top_id})}),
-        ),
+        _scoped(base, "small cell", "A9", cell_sizes={top_id: 4}),
+        _scoped(base, "missing cell attestation", "A9", grouped_evidence_ids=frozenset({top_id})),
         _text(base, "uncited method", "A10", text.replace(f" [[C:{_PASSAGE}]]", "")),
         _text(base, "unknown citation", "A10", text.replace(_PASSAGE, "ps_" + "f" * 12)),
         replace(old_case, name="wrong citation revision", expected="A10"),
         _text(base, "malformed citation", "A10", text.replace(f"[[C:{_PASSAGE}]]", "[[C:bad]]")),
-        replace(
-            base,
-            name="citation resolution raised",
-            expected="A10",
-            verifier=replace(base.verifier, broken=frozenset({"passage"})),
-        ),
+        _served(base, "citation resolution raised", "A10", broken=frozenset({"passage"})),
         # WP17: an answer that cites an AoC chain and a shock ladder audits both.
         _second_chain(
             two_chains,

@@ -470,12 +470,11 @@ class PolicyChecks:
             action="Supply a policy number for each blank identifier",
         )
 
-    def numeric_format(
-        self, frame: pl.DataFrame, column: str, values: pl.Series, template: str
-    ) -> pl.Series:
-        """Report unreadable values and return the mask for domain checks."""
+    def grouping(
+        self, frame: pl.DataFrame, column: str, identifier: str = "Policy Number"
+    ) -> pl.Series | None:
+        """Report the text values whose commas are not thousands groups, and return their mask."""
         grouping = ambiguous(frame, column)
-        finite = values.is_finite().fill_null(False)
         if grouping is not None:
             self.rows(
                 "error",
@@ -485,9 +484,18 @@ class PolicyChecks:
                 frame,
                 grouping,
                 column=column,
+                identifier=identifier,
                 accepted="unambiguous thousands groups",
                 action="Write numbers without separators or with comma thousands groups",
             )
+        return grouping
+
+    def numeric_format(
+        self, frame: pl.DataFrame, column: str, values: pl.Series, template: str
+    ) -> pl.Series:
+        """Report unreadable values and return the mask for domain checks."""
+        grouping = self.grouping(frame, column)
+        finite = values.is_finite().fill_null(False)
         self.rows(
             "error",
             "value.not_numeric",
