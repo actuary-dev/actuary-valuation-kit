@@ -191,6 +191,11 @@ class Settings:
 
     # Fixed layout inside the home folder.
     @property
+    def in_checkout(self) -> bool:
+        """Whether `repo_root` is AVK's source. An installed AVK may run in any other folder."""
+        return (self.repo_root / "src" / "avk").is_dir()
+
+    @property
     def runstore(self) -> Path:
         return self.home / "runstore"
 

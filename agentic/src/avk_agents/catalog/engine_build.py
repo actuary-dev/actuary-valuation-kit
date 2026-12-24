@@ -40,7 +40,7 @@ from avk.api import compile as list_kernels
 from avk.api import version as engine_version
 from pydantic import Field
 
-from avk_agents.schemas.provenance import Frozen, Sha256
+from avk_agents.schemas.provenance import Frozen, Sha256, canonical_json, sha256_hex
 
 DISTRIBUTION = "actuary-valuation-kit"
 SAVED_DEMO = Path("tests/saved/demo")  # relative to the repository
@@ -120,6 +120,21 @@ class EngineBuild(Frozen):
         """Build the checkout's wheel (as `uv sync` does for the path source) and identify it."""
         return cls.from_wheel(build_wheel(source, out_dir), commit=source_commit(source))
 
+    @classmethod
+    def from_installation(cls) -> EngineBuild:
+        """Identify an installed engine that has no checkout to build a wheel from.
+
+        The digest is over the list of installed files with their hashes, so it changes with any
+        of them, as a wheel's digest does. It is not the digest of the wheel itself."""
+        installed = distribution(DISTRIBUTION)
+        origin = json.loads(installed.read_text("direct_url.json") or "{}")
+        return cls(
+            version=installed.version,
+            wheel=f"{DISTRIBUTION.replace('-', '_')}-{installed.version} (installed)",
+            wheel_sha256=installed_key(),
+            commit=origin.get("vcs_info", {}).get("commit_id"),
+        )
+
 
 def build_wheel(source: Path, out_dir: Path) -> Path:
     uv = shutil.which("uv")
@@ -175,6 +190,10 @@ def wheel_version(wheel: Path) -> str:
 def installed_record() -> dict[str, str]:
     files = distribution(DISTRIBUTION).files or []
     return {str(f): f.hash.value for f in files if f.hash is not None}
+
+
+def installed_key() -> str:
+    return sha256_hex(canonical_json(dict(sorted(installed_record().items()))))
 
 
 def verify_installed(wheel: Path) -> None:

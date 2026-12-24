@@ -46,8 +46,9 @@ CLI_REVIEWER = Principal(user_id="cli-reviewer", role="reviewer")
 
 def ensure_docs_index(settings: Settings) -> str | None:
     """Index the checkout's commit when it is not indexed yet (citations resolve against it).
-    A remote docs server (`AVK_AGENTS_MCP_DOCS_URL`) indexes its own checkout (WP19)."""
-    if "docs" in settings.remote_mcp.urls:
+    A remote docs server (`AVK_AGENTS_MCP_DOCS_URL`) indexes its own checkout (WP19).
+    An installed AVK has none to index, whatever folder it was started in."""
+    if "docs" in settings.remote_mcp.urls or not settings.in_checkout:
         return None
     from avk_agents.mcp_servers.methodology_docs.indexer import (
         DocsIndexError,

@@ -115,7 +115,7 @@ async def tools(folder: Path, home: Path) -> list[dict[str, str]]:
     )
     async with Client(transport, init_timeout=900) as client:
         listed = await client.list_tools()
-        await client.call_tool("describe_capabilities", {"product": "TERM"})
+        await client.call_tool("describe_capabilities", {})
     return [{"name": tool.name, "description": tool.description or ""} for tool in listed]
 
 
