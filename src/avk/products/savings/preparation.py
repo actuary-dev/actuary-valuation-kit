@@ -9,7 +9,7 @@ import polars as pl
 from avk.inputs.policies import ModelPointAdapter, PreparationConfig, dates, numeric
 from avk.inputs.validation import Issue, Stage, row_finding
 from avk.model.data import ModelPoints, Table
-from avk.products.authoring import age_faults, key_faults, parameter
+from avk.products.authoring import age_faults, key_faults, parameter, product_codes
 from avk.products.immediate_annuity.bindings import GENDER_CODES as ANNUITY_GENDERS
 from avk.products.immediate_annuity.bindings import MORTALITY_TABLE as ANNUITANT_MORTALITY
 from avk.products.immediate_annuity.bindings import TIMING_CODES
@@ -109,10 +109,7 @@ class EndowmentModelPointAdapter(ModelPointAdapter):
         self.fields = fields
 
     def product_codes(self, frame: pl.DataFrame) -> pl.Series:
-        for name in ("Product_Code", "Product Code"):
-            if name in frame.columns:
-                return frame[name].cast(pl.String).rename("Product_Code")
-        return pl.repeat(self.code, frame.height, dtype=pl.String, eager=True).alias("Product_Code")
+        return product_codes(frame, self.code)
 
     def prepare(self, frame: pl.DataFrame, config: PreparationConfig) -> ModelPoints[pl.DataFrame]:
         faults = key_faults(frame, self.tables, self.table, self.lookups, include_table=False)

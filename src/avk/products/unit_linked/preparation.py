@@ -10,6 +10,7 @@ import polars as pl
 from avk.inputs.policies import ModelPointAdapter, PreparationConfig, dates, numeric
 from avk.inputs.validation import Issue, Stage
 from avk.model.data import ModelPoints, Table
+from avk.products.authoring import product_codes
 from avk.products.unit_linked.bindings import (
     ASSET_CLASSES,
     CAPS_TABLE,
@@ -153,10 +154,7 @@ class UnitLinkedModelPointAdapter(ModelPointAdapter):
         self._tables_checked = False
 
     def product_codes(self, frame: pl.DataFrame) -> pl.Series:
-        for name in ("Product_Code", "Product Code"):
-            if name in frame.columns:
-                return frame[name].cast(pl.String).rename("Product_Code")
-        return pl.repeat(self.code, frame.height, dtype=pl.String, eager=True).alias("Product_Code")
+        return product_codes(frame, self.code)
 
     def _check_tables(self) -> None:
         if not self._tables_checked:

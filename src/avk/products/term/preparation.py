@@ -8,7 +8,7 @@ import polars as pl
 from avk.inputs.policies import ModelPointAdapter, PreparationConfig, dates, numeric
 from avk.inputs.validation import Issue, Stage, row_finding
 from avk.model.data import ModelPoints, Table
-from avk.products.authoring import age_faults, key_faults
+from avk.products.authoring import age_faults, key_faults, product_codes
 from avk.products.term.bindings import RENEWAL
 from avk.products.term.validation import GENDER_CODES, SMOKING_CODES
 from avk.runtime.errors import InputError
@@ -31,10 +31,7 @@ class TermModelPointAdapter(ModelPointAdapter):
         self.fields = fields
 
     def product_codes(self, frame: pl.DataFrame) -> pl.Series:
-        for name in ("Product_Code", "Product Code"):
-            if name in frame.columns:
-                return frame[name].cast(pl.String).rename("Product_Code")
-        return pl.repeat(self.code, frame.height, dtype=pl.String, eager=True).alias("Product_Code")
+        return product_codes(frame, self.code)
 
     def key_faults(self, frame: pl.DataFrame) -> list[Issue]:
         """Rows whose keyed lookups would miss their table, each for the first table it misses."""
