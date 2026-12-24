@@ -7,12 +7,12 @@ import type { OutputFile, RunDetail, RunMeta } from "@/api/types";
 import { confirmed } from "@/components/confirm";
 import { DataGrid, initialGrid, type GridState } from "@/components/DataGrid";
 import { Bars, LineChart } from "@/components/LineChart";
-import { Button, Card, Chip, Dialog, Empty, Field, Input, Notice, Num, PageHeader, Segmented, Select, Spinner, Stat, StatusChip, Unread } from "@/components/ui";
+import { Button, Card, Chip, Dialog, Empty, Field, Input, Notice, Num, PageHeader, Segmented, Select, Spinner, StatusChip, Unread } from "@/components/ui";
+import { Answer, Ifrs17Answer } from "@/features/Answer";
 import { currencyText } from "@/features/RunReview";
-import { TraceButton } from "@/features/Trace";
-import { cn, columnFormat, fmtBytes, fmtCell, fmtCompact, fmtNumber, fmtPct, fmtSeconds, fmtTime, runTypeLabel } from "@/lib/format";
+import { cn, columnFormat, fmtBytes, fmtCompact, fmtNumber, fmtPct, fmtSeconds, fmtTime, runTypeLabel } from "@/lib/format";
 import { caseLabel, columnLabel, outputLabel, productLabel, prose, readable, summaryText, variableHint } from "@/lib/labels";
-import { commonPaths, projection, statisticLabel } from "@/lib/reporting";
+import { commonPaths, leadMeasure, projection } from "@/lib/reporting";
 import { active, stageLabel } from "@/lib/status";
 import { navigate } from "@/shell/router";
 import { loadDraft as loadStored } from "@/store/drafts";
@@ -29,11 +29,13 @@ export function ResultsScreen() {
   const elsewhere = every.some((r) => r.id === openRun) && !list.some((r) => r.id === openRun);
   const open = openRun && !elsewhere ? openRun : list[0]?.id ?? null;
   return (
-    <div className="grid h-full grid-cols-1 content-start gap-4 xl:grid-cols-[var(--list-width)_minmax(0,1fr)] xl:content-stretch">
-      <section aria-label="Runs" className="flex max-h-64 min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-surface xl:max-h-none">
+    <div className="grid h-full grid-cols-1 content-start gap-4 @5xl/main:grid-cols-[var(--list-width)_minmax(0,1fr)] @5xl/main:content-stretch">
+      {/* Narrow, the list would push the answer below the fold, so it becomes one line. */}
+      {list.length > 0 && <Select className="@5xl/main:hidden" label="Run shown" value={open ?? ""} onChange={setOpenRun} options={list.map((r) => [r.id, `${r.label} · ${fmtTime(r.created)}`])} />}
+      <section aria-label="Runs" className={cn("min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-surface @5xl/main:flex", list.length ? "hidden" : "flex")}>
         <div className="flex items-center gap-2 border-b border-border px-3 py-2.5">
           <span className="type-subhead flex-1">Runs</span>
-          <Segmented label="Runs listed" value={all ? "all" : "ws"} onChange={(v) => setAll(v === "all")} options={[["ws", "This workspace"], ["all", "All"]]} />
+          <Segmented label="Runs listed" value={all ? "all" : "ws"} onChange={(v) => setAll(v === "all")} options={[["ws", "This book"], ["all", "All"]]} />
         </div>
         <div className="scroll-thin min-h-0 flex-1 overflow-auto p-2">
           {list.map((r) => (
@@ -41,7 +43,7 @@ export function ResultsScreen() {
           ))}
           {runs.isPending && <Spinner label="Loading the runs" />}
           {runs.error && !runs.data && <Unread what="The list of runs" error={runs.error} retry={runs.refetch} busy={runs.isFetching} />}
-          {runs.isSuccess && !list.length && <div className="type-small p-3 text-text-2">{every.length ? "No runs in this workspace yet." : "No runs yet."}</div>}
+          {runs.isSuccess && !list.length && <div className="type-small p-3 text-text-2">{every.length ? "No runs of this book yet." : "No runs yet."}</div>}
         </div>
       </section>
       <div className="min-w-0">
@@ -61,10 +63,10 @@ function RunItem({ run, open, onClick }: { run: RunMeta; open: boolean; onClick:
         <StatusChip status={run.status} detail={run.status === "running" && run.stage ? stageLabel(run.stage) : undefined} />
       </div>
       <div className="type-caption font-normal text-text-2">
-        {runTypeLabel(run.run_type)} · {run.products.map(productLabel).join(", ")} · {run.valuation_date}
+        {runTypeLabel(run.run_type)} · {run.products.map(productLabel).join(", ")}
       </div>
       <div className="type-caption font-normal text-text-2">
-        {[fmtTime(run.created), fmtSeconds(run.seconds), run.changes ? count(run.changes, "change") : "Run file unchanged"].filter(Boolean).join(" · ")}
+        {[fmtTime(run.created), fmtSeconds(run.seconds), run.changes ? count(run.changes, "change") : ""].filter(Boolean).join(" · ")}
       </div>
     </button>
   );
@@ -107,8 +109,17 @@ type Tab = "overview" | "charts" | "tables" | "provenance" | "logs";
 function RunView({ id }: { id: string }) {
   const detail = useRun(id);
   const client = useQueryClient();
-  const { loadDraft, setOpenRun, setCompare, compare, setAuditRun } = useStudio();
-  const [picked, setTab] = useState<Tab | null>(null);
+  const { loadDraft, setOpenRun, setCompare, compare, setAuditRun, openTable, setOpenTable } = useStudio();
+  const [picked, setPicked] = useState<Tab | null>(openTable ? "tables" : null);
+  const [table, setTable] = useState(openTable);
+  const setTab = setPicked;
+  // A figure followed from an answer opens its table once; later visits start at the overview.
+  useEffect(() => {
+    if (!openTable) return;
+    setTable(openTable);
+    setPicked("tables");
+    setOpenTable(null);
+  }, [openTable, setOpenTable]);
   const [renaming, setRenaming] = useState(false);
   const refresh = () => {
     void client.invalidateQueries({ queryKey: ["run", id] });
@@ -164,15 +175,15 @@ function RunView({ id }: { id: string }) {
     <div className="flex flex-col gap-4">
       <PageHeader
         title={
-          <span className="inline-flex max-w-full items-center gap-2.5">
-            <span className="min-w-0 truncate" title={run.label}>{run.label}</span>
+          <span className="inline-flex max-w-full flex-wrap items-center gap-x-2.5 gap-y-1">
+            <span className="min-w-0 break-words" title={run.label}>{run.label}</span>
             <button className="rounded p-1 text-text-3 hover:bg-surface-2 hover:text-text" onClick={() => setRenaming(true)} aria-label="Rename this run" title="Rename this run">
               <Pencil size={15} />
             </button>
             <StatusChip status={run.status} detail={busy && run.stage ? stageLabel(run.stage) : undefined} />
           </span>
         }
-        subtitle={[runTypeLabel(run.run_type), run.products.map(productLabel).join(", "), `valued ${run.valuation_date}`, recordedCurrency(detail.data), `from ${run.run_file}`, fmtTime(run.created), fmtSeconds(run.seconds)].filter(Boolean).join(" · ")}
+        subtitle={[runTypeLabel(run.run_type), run.products.map(productLabel).join(", "), `valued ${run.valuation_date}`, recordedCurrency(detail.data), fmtTime(run.created), fmtSeconds(run.seconds)].filter(Boolean).join(" · ")}
         actions={
           <>
             {busy && (
@@ -180,16 +191,16 @@ function RunView({ id }: { id: string }) {
                 Stop
               </Button>
             )}
-            <Button icon={<RotateCw size={14} />} disabled={busy} busy={again.isPending} onClick={() => again.mutate()} title="Run exactly the same scope again. It is refused if an input or the engine has changed.">
+            <Button variant="ghost" icon={<RotateCw size={14} />} disabled={busy} busy={again.isPending} onClick={() => again.mutate()} title="Run exactly the same scope again. It is refused if an input or the engine has changed.">
               Rerun
             </Button>
-            <Button icon={<Copy size={14} />} busy={edit.isPending} title="Open the setup of this run in the editor, to change it and run again" onClick={() => edit.mutate(detail.data)}>
+            <Button variant="primary" className="order-last" icon={<Copy size={14} />} busy={edit.isPending} title="Open the setup of this run in the editor, to change it and run again" onClick={() => edit.mutate(detail.data)}>
               Edit and rerun
             </Button>
             <Button icon={<GitCompare size={14} />} disabled={run.status !== "completed"} onClick={() => { setCompare([compare[0] && compare[0] !== id ? compare[0] : null, id]); navigate("compare"); }}>
               Compare
             </Button>
-            <Button variant="primary" icon={<FileSpreadsheet size={14} />} disabled={run.status !== "completed"} onClick={() => { setAuditRun(id); navigate("audit"); }}>
+            <Button icon={<FileSpreadsheet size={14} />} disabled={run.status !== "completed"} onClick={() => { setAuditRun(id); navigate("audit"); }}>
               Audit workbook
             </Button>
             <Button variant="ghost" icon={<Trash2 size={14} />} disabled={busy} busy={remove.isPending} onClick={() => void askRemove()} aria-label="Delete this run" title="Delete this run" />
@@ -238,7 +249,7 @@ function RunView({ id }: { id: string }) {
           </div>
           {tab === "overview" && <Overview detail={detail.data} />}
           {tab === "charts" && <Charts detail={detail.data} />}
-          {tab === "tables" && <Tables detail={detail.data} />}
+          {tab === "tables" && <Tables key={table} detail={detail.data} first={table} />}
           {tab === "provenance" && <Provenance detail={detail.data} />}
           {tab === "logs" && <Card title="Logs"><Logs id={id} /></Card>}
         </>
@@ -272,50 +283,24 @@ function Progress({ detail }: { detail: RunDetail }) {
 }
 
 function Overview({ detail }: { detail: RunDetail }) {
-  const catalog = useCatalog();
   const impact = detail.files.find((f) => f.kind === "impact");
   const ifrs17 = detail.files.filter((f) => !f.path.includes("/") && ["rollforward", "ifrs17_group"].includes(f.kind));
   const byProduct = new Map<string, typeof detail.headline>();
   detail.headline.forEach((h) => byProduct.set(h.product, [...(byProduct.get(h.product) ?? []), h]));
   return (
     <div className="flex flex-col gap-4">
-      {detail.run.notes.length > 0 && (
-        <Notice>
-          <div className="font-medium">Notes from the run</div>
-          {detail.run.notes.map((n) => (
-            <div key={n}>{summaryText(n)}</div>
-          ))}
-        </Notice>
-      )}
-      {Array.from(byProduct.entries()).map(([product, items]) => {
-        const base = items.find((h) => h.case === "Base") ?? items[0];
-        const outputs = new Map((catalog.data?.[product]?.outputs ?? []).map((o) => [o.name, o]));
-        return (
-          <Card key={product} title={`${productLabel(product)} at projection step ${base.step}`} subtitle={[caseLabel(base.case), statisticLabel(base), base.file].filter(Boolean).join(" · ")}>
-            {base.statistic !== "unavailable" && Object.keys(base.values).some((name) => /_PP(_|$)/i.test(name)) && (
-              <p className="type-small mb-3 text-text-2">Per-policy amounts use eligible lives as the denominator.</p>
-            )}
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-5">
-              {Object.entries(base.values).map(([metric, value]) => {
-                const hint = [columnLabel(metric), prose(outputs.get(metric)?.definition), variableHint(metric)].filter(Boolean).join("\n");
-                return (
-                <TraceButton
-                  key={metric}
-                  title={hint}
-                  target={{ run: detail.run.id, product, case: base.case, paths: base.scenarios, measure: metric, step: base.step }}
-                >
-                  <Stat hint={hint} label={columnLabel(metric)} value={value !== null && Math.abs(value) >= 1e4 ? fmtCompact(value) : fmtCell(value)} sub={value !== null && Math.abs(value) >= 1e4 ? fmtCell(value) : undefined} />
-                </TraceButton>
-                );
-              })}
-            </div>
-          </Card>
-        );
-      })}
+      {ifrs17.slice(0, 1).map((file) => <Ifrs17Answer key={file.path} detail={detail} file={file} />)}
+      {Array.from(byProduct.entries()).map(([product, items]) => <Answer key={product} detail={detail} items={items} />)}
       {impact && <ImpactCard run={detail.run.id} file={impact} />}
       {ifrs17.map((file) => <Ifrs17Card key={file.path} run={detail.run.id} file={file} />)}
       {detail.run.status === "completed" && !detail.headline.length && !impact && !ifrs17.length && <Notice>This run type has no headline figures. Its results are under Tables.</Notice>}
       {detail.changes.length > 0 && <ChangesCard detail={detail} />}
+      {detail.run.notes.length > 0 && (
+        <details className="type-small text-text-2">
+          <summary>{count(detail.run.notes.length, "note")} from the run</summary>
+          <ul className="mt-1 list-disc pl-5">{detail.run.notes.map((n) => <li key={n}>{summaryText(n)}</li>)}</ul>
+        </details>
+      )}
     </div>
   );
 }
@@ -326,7 +311,7 @@ function ImpactCard({ run, file }: { run: string; file: OutputFile }) {
   if (!table.data) return table.error ? <Unread what="The case impacts" error={table.error} retry={table.refetch} busy={table.isFetching} /> : <Spinner label="Loading the case impacts" />;
   const cols = table.data.columns;
   const metrics = cols.filter((c) => !["Product", "Case"].includes(c) && !/_CHANGE(_PCT)?$/i.test(c));
-  const chosen = metric || metrics[0];
+  const chosen = metric || leadMeasure(metrics);
   const rows = table.data.rows;
   const ci = cols.indexOf("Case");
   const pi = cols.indexOf("Product");
@@ -335,9 +320,13 @@ function ImpactCard({ run, file }: { run: string; file: OutputFile }) {
   const value = cols.indexOf(chosen);
   const amount = columnFormat(rows.map((r) => r[value]));
   const moved = columnFormat(rows.map((r) => r[change]));
+  // The case that moves the chosen measure most, said first.
+  const based = new Set(rows.filter((r) => r[ci] === "Base" && typeof r[value] === "number").map((r) => r[pi]));
+  const most = rows.filter((r) => r[ci] !== "Base" && based.has(r[pi]) && typeof r[change] === "number" && r[change] !== 0).sort((a, b) => Math.abs(b[change] as number) - Math.abs(a[change] as number))[0];
+  const measure = columnLabel(chosen).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase());
   return (
-    <Card title="Case impacts" subtitle={rows.length < table.data.total ? `Showing the first ${rows.length} of ${table.data.total} case rows. See Tables for all cases.` : "Each case against the base at the product’s impact step"} actions={<Select label="Measure" className="h-8 w-72" value={chosen} onChange={setMetric} options={metrics.map((m): [string, string] => [m, columnLabel(m)])} />}>
-      <div className="grid grid-cols-1 items-start gap-5 2xl:grid-cols-2">
+    <Card title={most ? `${caseLabel(String(most[ci])).replace(/^[a-z]/, (c) => c.toUpperCase())} moves the ${measure} most: ${fmtCompact(most[change] as number)}${pct >= 0 && typeof most[pct] === "number" ? `, ${fmtPct(most[pct] as number, 1)}` : ""}` : "Case impacts"} subtitle={rows.length < table.data.total ? `Showing the first ${rows.length} of ${table.data.total} case rows. See Tables for all cases.` : "Each case against the base, at the product’s impact step"} actions={<Select label="Measure" className="h-8 w-72" value={chosen} onChange={setMetric} options={metrics.map((m): [string, string] => [m, columnLabel(m)])} />}>
+      <div className="grid grid-cols-1 items-start gap-5 @7xl/main:grid-cols-2">
         <div className="scroll-thin max-h-[26rem] overflow-auto rounded-lg border border-border"><table className="grid-table w-full">
           <thead>
             <tr>
@@ -361,7 +350,7 @@ function ImpactCard({ run, file }: { run: string; file: OutputFile }) {
           </tbody>
         </table></div>
         <div>
-          <p className="type-small mb-2 text-text-2">Change in {columnLabel(chosen).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}</p>
+          <p className="type-small mb-2 text-text-2">Change in {measure}</p>
           <Bars items={rows.filter((r) => r[ci] !== "Base").map((r) => ({ label: `${productLabel(String(r[pi]))} · ${caseLabel(String(r[ci]))}`, value: change >= 0 ? (r[change] as number) : null }))} format={(v) => fmtCompact(v)} />
         </div>
       </div>
@@ -385,7 +374,7 @@ export function Ifrs17Card({ run, file }: { run: string; file: OutputFile }) {
   return (
     <Card
       title={title}
-      subtitle={`${range} · ${file.path}`}
+      subtitle={range}
       actions={total > limit && <>
         <Button size="sm" disabled={table.isFetching || !start} onClick={() => setOffset(Math.max(0, start - limit))}>Previous</Button>
         <Button size="sm" disabled={table.isFetching || start + rows.length >= total} onClick={() => setOffset(start + limit)}>Next</Button>
@@ -442,7 +431,7 @@ function ChangesCard({ detail }: { detail: RunDetail }) {
               <td>
                 <Chip>{readable(c.kind)}</Chip>
               </td>
-              <td className="font-medium">{c.name}</td>
+              <td className="font-medium">{c.kind === "setting" ? readable(c.name) : c.name}</td>
               <td className="max-w-[40rem] truncate font-mono text-[12px]" title={c.detail}>
                 {c.detail.replace(" -> ", " → ")}
               </td>
@@ -478,10 +467,10 @@ function Charts({ detail }: { detail: RunDetail }) {
   const toggle = (c: string) => setColumns(chosen.includes(c) ? chosen.filter((x) => x !== c) : [...chosen, c].slice(-8));
   const problem = head.error?.message ?? error ?? series.error?.message ?? (page && !chosen.length ? "This output has no numeric columns to plot." : null);
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
+    <div className="grid grid-cols-1 gap-4 @3xl/main:grid-cols-[minmax(0,1fr)_280px]">
       <Card
         title={outputLabel(file)}
-        subtitle={scenario ? `Path ${scenario} of ${paths.length} · ${file.path}` : file.path}
+        subtitle={scenario ? `Path ${scenario} of ${paths.length}` : "By projection step"}
         actions={<div className="flex flex-wrap gap-2">
           {aggregates.length > 1 && <label className="type-small flex items-center gap-2">Output <Select className="h-8 max-w-64" value={file.path} onChange={(v) => { setPath(v); setSelected(""); setColumns([]); setQuery(""); }} options={aggregates.map((f): [string, string] => [f.path, `${f.product ? `${productLabel(f.product)} · ` : ""}${outputLabel(f)}`])} /></label>}
           {paths.length > 0 && <label className="type-small flex items-center gap-2">Path <Select className="h-8 max-w-40" value={scenario} onChange={setSelected} options={paths} /></label>}
@@ -513,9 +502,11 @@ function Charts({ detail }: { detail: RunDetail }) {
   );
 }
 
-function Tables({ detail }: { detail: RunDetail }) {
+function Tables({ detail, first }: { detail: RunDetail; first: string | null }) {
   const files = detail.files.filter((f) => f.kind !== "record");
-  const [path, setPath] = useState(files[0]?.path ?? "");
+  // The source of a figure names its table by path or by the kind of output it is.
+  const named = files.find((f) => first && (f.path === first || f.kind === first || outputLabel(f) === first)) ?? files.find((f) => first && outputLabel(f).startsWith(first));
+  const [path, setPath] = useState((named ?? files[0])?.path ?? "");
   const file = files.find((f) => f.path === path) ?? files[0];
   const [grid, setGrid] = useState<GridState>(initialGrid(200));
   const page = useOutput(detail.run.id, file?.path ?? null, grid);
@@ -523,15 +514,12 @@ function Tables({ detail }: { detail: RunDetail }) {
   const outputs = new Map((file?.product ? catalog.data?.[file.product]?.outputs ?? [] : []).map((o) => [o.name, o]));
   if (!file) return <Notice>This run has no output files.</Notice>;
   return (
-    <div className="grid grid-cols-1 gap-4 xl:grid-cols-[260px_minmax(0,1fr)]">
-      <div className="scroll-thin grid max-h-48 content-start gap-1 overflow-auto sm:grid-cols-2 xl:max-h-none xl:grid-cols-1">
+    <div className="grid grid-cols-1 gap-4 @5xl/main:grid-cols-[260px_minmax(0,1fr)]">
+      <div className="scroll-thin grid max-h-48 content-start gap-1 overflow-auto sm:grid-cols-2 @5xl/main:max-h-none @5xl/main:grid-cols-1">
         {files.map((f) => (
           <button key={f.path} onClick={() => { setPath(f.path); setGrid(initialGrid(200)); }} aria-current={f.path === file.path || undefined} className={cn("min-w-0 rounded-md px-3 py-2 text-left hover:bg-surface-2", f.path === file.path && "bg-accent-soft text-accent-text")}>
-            <div className="truncate text-[13px] font-medium" title={outputLabel(f)}>
+            <div className="truncate text-[13px] font-medium" title={f.path}>
               {outputLabel(f)}
-            </div>
-            <div className="identifier truncate" title={f.path}>
-              {f.path}
             </div>
             <div className="type-caption font-normal text-text-2">{[f.product && productLabel(f.product), fmtBytes(f.size)].filter(Boolean).join(" · ")}</div>
           </button>
@@ -597,7 +585,7 @@ function Provenance({ detail }: { detail: RunDetail }) {
           <p className="type-small text-text-2">This run did not record its scope.</p>
         )}
       </Card>
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 @5xl/main:grid-cols-3">
         <Card title="Engine">
           <dl className="type-small grid grid-cols-[8rem_1fr] gap-y-1.5">
             <dt className="text-text-2">AVK version</dt>

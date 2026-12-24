@@ -2,6 +2,7 @@
 
 Valuation Studio is a local web front end for AVK. From one browser tab you can:
 
+- ask a question about your book, and see the run that answers it;
 - choose a run file and change its run type, valuation date, products, scenarios,
   cases, stresses and IFRS 17 settings;
 - edit product parameters, product features (unit-linked and participating variant
@@ -41,6 +42,52 @@ bookmark of the plain address works until that browser is closed. The key is kep
 | `--no-browser` | Do not open a browser. Open the printed link yourself. |
 | `--idle-minutes N` | Delete unsaved changes after this long without use (default 480). |
 
+## First result
+
+1. On **Home**, press **Try the demo**. The studio makes an invented book and values it.
+2. Read the answer at the top of **Results**: the headline figure, what changed since the run
+   before, and why.
+3. Go back to **Home** and choose another question. The questions come from the run files and the
+   finished runs of the open book.
+
+**Use my own data** links a folder of your own, or takes a policy extract to **Import policies**.
+
+A question starts its run at once when nothing was edited, every check passes and the run is
+expected to take less than three minutes. In every other case the review opens first: it says
+what will be valued, and the run starts when you approve it.
+
+## Ask the assistant
+
+**Ask** in the top bar, or `Ctrl+K`, opens the assistant on any screen. It knows which screen,
+book and runs you are looking at. It is served by AVK Agents, not by `avk-studio` alone:
+
+```sh
+avk-agents serve
+```
+
+Without it, everything else in the studio works, and **Home** finds a matching question from the
+words you type.
+
+- An answer shows its figures as cards with a chart or a table. **Open** on a card goes to the run
+  and the table the figure came from.
+- A change is a proposal first. It lists each value before and after, with the time it needs.
+  **Run it** starts it, **Change** lets you type other values, **Not now** leaves everything as it is.
+- `Esc` closes the panel. A conversation can be reopened from the clock in its header.
+
+**AI settings** chooses the model that answers. Models on your own computer come first, then
+services with a free model, then paid ones. **Save and test** stores the key and tries it. The key
+is kept by the assistant on this computer and is never shown again. The page states what leaves
+the computer with the model you chose.
+
+## Build a new product
+
+**New products** takes a description in your own words, for example "a term product whose sum
+assured falls evenly to zero over the term". It then shows each stage, the checks, the files it
+wrote and a report of what was and was not checked. **Use this product** adds it to the products
+you can run, and stays off while a check fails. **Ask for a change** builds it again. The files go
+into your own folder: AVK itself is not changed. This screen needs the assistant and a model that
+can write formulas.
+
 ## Run files
 
 Studio reads [both run-file versions](run-files.md), as JSON or YAML, in the linked folder and one
@@ -73,17 +120,20 @@ keeps your changes on screen. They are saved when the studio answers again.
 
 | Screen | What it does |
 |---|---|
-| **Workspaces** | Link a folder of policy data, tables and run files, or generate an invented demo book for any demo product (unit-linked books can include the funding, settlement and pension variants). Lists the folder's run files with their run type, products and valuation date. |
+| **Home** | Ask a question, choose one the open book can answer, or open a recent run. |
+| **Books** | Link a folder of policy data, tables and run files, or generate an invented demo book for any demo product (unit-linked books can include the funding, settlement and pension variants). Lists the folder's run files with their run type, products and valuation date. |
 | **Import policies** | Turns a CSV, Excel or Parquet extract into a reconciled policy book in four steps: choose the file, match its columns and codes, check totals and rejected rows, then attach the book to a basis. Studio keeps an unfinished import, and reuses a confirmed column matching for the next extract. See [policy import](inputs/importing-policies.md). |
 | **Run setup** | The run file to start from and every change made to it: engine settings, valuation date, run type, products and riders, scenarios, sensitivity cases, stress sets, correlations, IFRS 17 options and dynamic lapse. **Check and run** checks the composed run without projecting, shows what it will value and starts it once you approve. |
 | **Product** | Each product's parameters and keyed feature tables, grouped by subject, with each field's rule; values outside a rule turn red. Also the output dictionary: every output column, the formula and basis it comes from, and its definition. |
 | **Assumptions** | Every table the run reads, grouped as mortality and morbidity, persistency, expenses and commission, interest and economic, factors and scales, reinsurance and analysis. Edit cells, paste or upload a CSV, or scale a selection with **Adjust values**. Keyed tables can be edited as a grid. |
-| **Model points** | Browse, filter and summarise the policy data. Select policies to value a subset, or to take into an audit workbook. |
-| **Results** | Each run's status, headline measures at the reporting step, case impacts, IFRS 17 groups or roll-forward, charts by projection step, every output table and the run record with the SHA-256 of every input. **Edit and rerun** reloads a run's changes into the setup. |
-| **Compare** | Two runs side by side: headline and column differences, and the policies that moved most. |
+| **Policies** | Browse, filter and summarise the policy data. Select policies to value a subset, or to take into an audit workbook. |
+| **Results** | The answer of each run first: one headline figure, what changed since the run before and why. Then the measures at the reporting step, case impacts, IFRS 17 groups or roll-forward, charts by projection step, every output table and the run record with the SHA-256 of every input. **Edit and rerun** reloads a run's changes into the setup. |
+| **Compare** | Two runs side by side, starting with the two latest of one kind: the change in the headline figure and what was changed, then headline and column differences, and the policies that moved most. |
 | **Audit workbook** | Writes and lists the formula-driven Excel workbooks of a completed run. |
 | **Review pack** | Writes a self-contained pack of a finished run, or of a run read against an earlier one, to hand to a reviewer: what needs attention, control totals, results, differences and open decisions. It records no approval. See [review packs](review-packs.md). |
 | **Operations** | The [operator guide](operator.md) on screen: validate a book, run it as a governed, research or plain job in the job store, watch, resume or cancel it, compare base and shock, trace an amount to its formula and policies, download the redacted run record and keep the approval register. |
+| **New products** | Describe a product and follow it while it is written and checked. |
+| **AI settings** | Choose, test and remove the model behind the assistant. |
 
 The number of changes to the base run file shows in the top bar, with **Discard** to drop
 them. Every run stores the list in `changes.json`.
@@ -190,7 +240,7 @@ A composed run with no changes gives byte-identical outputs to `avk run` on its 
 
 ## Audit workbooks
 
-Choose up to 50 model points on **Model points** or in the **Audit workbook** screen, the
+Choose up to 50 model points on **Policies** or in the **Audit workbook** screen, the
 product, and for a Sensitivities run the case. The workbook is written by
 [`avk replicate`](excel-replica.md) from the run's own `run.json`:
 
@@ -220,7 +270,8 @@ written into `src/avk/ui/studio/static`, which the Python package serves and shi
 ```sh
 cd studio
 npm ci
-npm run dev     # http://localhost:5173, with /api sent to a running avk-studio
+npm run dev     # http://localhost:5173, with /api sent to a running avk-studio (AVK_STUDIO sets its address)
+npm run mock    # the same, with an invented assistant that answers without a model
 npm test
 npm run build   # rebuilds src/avk/ui/studio/static
 ```

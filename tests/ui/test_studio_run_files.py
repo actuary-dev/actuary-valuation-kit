@@ -21,6 +21,7 @@ from avk.ui.studio.compose import (  # noqa: E402
     ComposeError,
     Setup,
     TableEdit,
+    _short,
     compose,
     valuation_basis,
 )
@@ -293,3 +294,11 @@ def test_a_version_2_run_matches_the_engine(
     name = "TERM_Base_aggregate_output.csv"
     output = Path(detail["run_file"]["Output_Path"])
     assert (output / name).read_bytes() == (tmp_path / "direct" / name).read_bytes()
+
+
+def test_a_change_of_cases_reads_by_name() -> None:
+    cases = [{"Name": f"Case {n}", "Shocks": {"lapse": {"Multiplicative": n}}} for n in range(1, 6)]
+    assert _short(None) == "not set"
+    assert _short(cases[:2]) == "Case 1, Case 2"
+    assert _short(cases) == "Case 1, Case 2, Case 3 and 2 more"
+    assert _short([1, 2]) == "[1, 2]"

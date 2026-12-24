@@ -1,0 +1,85 @@
+import { create } from "zustand";
+import { qs, request } from "@/api/client";
+import type { Job, Workspace } from "@/api/types";
+import { active } from "@/lib/status";
+import { approveScope, freezeScope, runScope, usable, type RunScope } from "@/api/scopes";
+import { loadDraft, saveAll } from "./drafts";
+import { draftChanges, draftKey, emptyDraft, known, toSetup, useStudio } from "./studio";
+
+/** One press from a question to a run. The press approves the run file as it stands, so this
+ * only starts a run that has no edits, passed its check and is not expected to take long.
+ * Anything else is left for the person to read in the review.
+ *
+ *   idle -> checking -> started        the run is open in Results
+ *   checking -> review                 edits, a long run or a failed check: the review is needed
+ *   checking -> failed                 no answer, or a refusal */
+export type Outcome = { is: "started"; run: string } | { is: "review" };
+
+interface QuickRun {
+  /** The question or run file under way, or null. */
+  busy: string | null;
+  problem: string | null;
+  start: (workspace: string, file: string, name: string) => Promise<Outcome | null>;
+  clear: () => void;
+}
+
+const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+const LONG = 180; // seconds: a longer run is worth reading about first
+
+/** Whether a run may start on the press alone. Notes of the check are shown with its result. */
+export const clean = (scope: RunScope) => usable(scope) && !scope.changes.length && (scope.timing?.high ?? 0) < LONG;
+
+async function checked(workspace: string, file: string, first: RunScope): Promise<RunScope> {
+  let scope = first;
+  while (scope.state === "checking") {
+    await pause(400);
+    scope = (await request<{ scope: RunScope | null }>(`/api/scopes${qs({ workspace, file })}`)).scope ?? scope;
+  }
+  return scope;
+}
+
+export const useQuickRun = create<QuickRun>()((set, get) => ({
+  busy: null,
+  problem: null,
+  clear: () => set({ problem: null }),
+  start: async (workspace, file, name) => {
+    if (get().busy) return null;
+    set({ busy: name, problem: null });
+    try {
+      useStudio.getState().setWorkspace(workspace, file);
+      const key = draftKey(workspace, file);
+      if (!known(useStudio.getState().saved[key])) await loadDraft(key);
+      if (!known(useStudio.getState().saved[key])) throw new Error(`Your changes to ${file} could not be read. Try again.`);
+      const draft = useStudio.getState().drafts[key] ?? emptyDraft();
+      if (draftChanges(draft)) return { is: "review" };
+      await saveAll();
+      const setup = toSetup(workspace, file, draft);
+      const scope = await checked(workspace, file, await freezeScope(setup));
+      if (!clean(scope)) return { is: "review" };
+      const approved = await approveScope(scope.id, scope.digest!, "", setup);
+      return { is: "started", run: (await runScope(approved.id, approved.digest!, setup)).run.id };
+    } catch (error) {
+      set({ problem: error instanceof Error ? error.message : String(error) });
+      return null;
+    } finally {
+      set({ busy: null });
+    }
+  },
+}));
+
+const DEMO = { product: "TERM", count: 200, seed: 209, features: false, name: "" };
+
+/** Makes the invented term book and returns its id. */
+export async function makeDemo(): Promise<string> {
+  let job = await request<Job>("/api/workspaces/demo", { method: "POST", body: JSON.stringify(DEMO) });
+  while (active(job.status)) {
+    await pause(500);
+    job = await request<Job>(`/api/jobs/${job.id}`);
+  }
+  if (job.status !== "completed") throw new Error(job.message || "The demo book was not made. Try again.");
+  const folder = (job.result as { folder?: string } | undefined)?.folder;
+  const { workspaces } = await request<{ workspaces: Workspace[] }>("/api/workspaces");
+  const made = workspaces.find((w) => w.folder === folder);
+  if (!made) throw new Error("The demo book was made but is not in the list. Open Books and link it.");
+  return made.id;
+}

@@ -687,7 +687,7 @@ function UseStep({ session, run, error, busy }: { session: ImportSession; run: T
       <div className="mt-3 space-y-3">
         {workspaces.isLoading && <Spinner label="Loading workspaces" />}
         {workspaces.error && <Unread what="The list of workspaces" error={workspaces.error} retry={workspaces.refetch} busy={workspaces.isFetching} />}
-        {workspaces.data?.workspaces.length === 0 && <Notice>Link a folder with a basis run file from Workspaces, then return to this import. <a href="/" className="underline">Open Workspaces</a></Notice>}
+        {workspaces.data?.workspaces.length === 0 && <Notice>Link a folder with a basis run file from Books, then return to this import. <a href="/" className="underline">Open Workspaces</a></Notice>}
         {workspace && files.isLoading && <Spinner label="Loading run files" />}
         {files.error && <Unread what="The run files" error={files.error} retry={files.refetch} busy={files.isFetching} />}
         {workspace && files.data?.run_files.length === 0 && <Notice>This workspace has no run files. Choose another workspace.</Notice>}

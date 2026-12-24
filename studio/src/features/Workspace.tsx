@@ -1,12 +1,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { BarChart3, Check, FileJson, FileSpreadsheet, FolderOpen, FolderPlus, Link2Off, Play, SlidersHorizontal, Sparkles } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { post, request, useCatalog, useHealth, useJob, useRunFiles, useRuns, useWorkspaces } from "@/api/client";
-import type { Job, Workspace } from "@/api/types";
+import { useState } from "react";
+import { request, useRunFiles, useRuns, useWorkspaces } from "@/api/client";
+import type { Workspace } from "@/api/types";
 import { confirmed } from "@/components/confirm";
-import { Button, Card, Chip, Dialog, Empty, Field, Input, NumberInput, Notice, PageHeader, Select, Spinner, StatusChip, Toggle, Unread } from "@/components/ui";
+import { Button, Card, Chip, Empty, Notice, PageHeader, Spinner, StatusChip, Unread } from "@/components/ui";
+import { DemoDialog, LinkDialog } from "@/features/BookDialogs";
 import { cn, fmtSeconds, fmtTime, runTypeLabel } from "@/lib/format";
-import { basisLabel, productLabel } from "@/lib/labels";
+import { productLabel } from "@/lib/labels";
 import { active } from "@/lib/status";
 import { navigate } from "@/shell/router";
 import { draftChanges, useDraft, useStudio } from "@/store/studio";
@@ -51,8 +52,8 @@ export function WorkspaceScreen() {
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
-        title="Workspaces"
-        subtitle="A workspace is a folder of policy data, assumption tables and run files. The studio never changes it: every run writes edited copies into its own run folder."
+        title="Books"
+        subtitle="A book is a folder of policies, assumption tables and run files. The studio never changes it: every run works on its own copy."
         actions={
           <>
             <Button icon={<FolderPlus size={15} />} onClick={() => setLinking(true)}>
@@ -65,18 +66,18 @@ export function WorkspaceScreen() {
         }
       />
       <Journey runs={(runs.data?.runs ?? []).filter((r) => !workspace || r.workspace === workspace)} />
-      {workspaces.isPending && <Spinner label="Loading your workspaces" />}
-      {workspaces.error && !workspaces.data && <Unread what="The list of workspaces" error={workspaces.error} retry={workspaces.refetch} busy={workspaces.isFetching} />}
+      {workspaces.isPending && <Spinner label="Loading your books" />}
+      {workspaces.error && !workspaces.data && <Unread what="The list of books" error={workspaces.error} retry={workspaces.refetch} busy={workspaces.isFetching} />}
       {unlink.error && <Notice tone="error">{(unlink.error as Error).message}</Notice>}
       {!list.length && workspaces.isSuccess && (
         <Card>
-          <Empty icon={<FolderOpen size={30} />} title="No workspace yet" action={<Button variant="primary" icon={<Sparkles size={15} />} onClick={() => setDemo(true)}>Generate a demo book</Button>}>
+          <Empty icon={<FolderOpen size={30} />} title="No book yet" action={<Button variant="primary" icon={<Sparkles size={15} />} onClick={() => setDemo(true)}>Make a demo book</Button>}>
             Start with an invented book for any product: term, riders, credit life, unit-linked or participating. Or link a folder that already holds a run file.
           </Empty>
         </Card>
       )}
-      {(list.length > 0 || recent.length > 0) && <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
-        <div className="grid content-start gap-2 md:grid-cols-2 xl:grid-cols-1">
+      {(list.length > 0 || recent.length > 0) && <div className="grid grid-cols-1 gap-5 @5xl/main:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
+        <div className="grid content-start gap-2 md:grid-cols-2 @5xl/main:grid-cols-1">
           {list.map((item) => (
             <WorkspaceCard key={item.id} item={item} active={item.id === workspace} onSelect={() => item.id !== workspace && setWorkspace(item.id)} onUnlink={() => void askUnlink(item)} />
           ))}
@@ -89,7 +90,7 @@ export function WorkspaceScreen() {
               ) : files.error ? (
                 <Unread what="The run files" error={files.error} retry={files.refetch} busy={files.isFetching} />
               ) : files.data?.run_files.length ? (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 @7xl/main:grid-cols-3">
                   {files.data.run_files.map((f) => f.problem ? (
                     <div key={f.file} className="flex flex-col gap-1.5 rounded-lg border border-l-4 border-border border-l-neg p-3">
                       <div className="flex items-center gap-2">
@@ -133,7 +134,7 @@ export function WorkspaceScreen() {
               )}
             </Card>
           )}
-          <Card title="Recent runs" subtitle={workspace ? "Of the workspace you are working on" : "Of every workspace"} padded={false}>
+          <Card title="Recent runs" subtitle={workspace ? "Of the book you are working on" : "Of every book"} padded={false}>
             {runs.isPending ? (
               <Spinner label="Loading the runs" />
             ) : recent.length ? (
@@ -211,8 +212,8 @@ function WorkspaceCard({ item, active, onSelect, onUnlink }: { item: Workspace; 
               </span>
             )}
           </div>
-          <div className="type-caption truncate font-mono font-normal text-text-3" title={item.folder}>
-            {item.folder}
+          <div className="type-caption truncate font-normal text-text-3" title={item.folder}>
+            Folder {item.folder.split(/[\\/]/).slice(-1)[0]}
           </div>
           <div className="mt-1.5 flex gap-1">{demo ? <Chip>Demo · {productLabel(demo)}</Chip> : <Chip>Linked folder</Chip>}</div>
         </div>
@@ -247,7 +248,7 @@ function Journey({ runs }: { runs: { status: string }[] }) {
     { n: 4, title: "Prove and govern", icon: FileSpreadsheet, screen: "audit", detail: "Formula workbooks, governed jobs, approvals" },
   ];
   return (
-    <ol className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Where you are">
+    <ol className="grid grid-cols-1 gap-3 sm:grid-cols-2 @5xl/main:grid-cols-4" aria-label="Where you are">
       {steps.map((step) => (
         <li key={step.n}>
           <button
@@ -278,135 +279,5 @@ function Journey({ runs }: { runs: { status: string }[] }) {
         </li>
       ))}
     </ol>
-  );
-}
-
-function LinkDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [folder, setFolder] = useState("");
-  const [name, setName] = useState("");
-  const client = useQueryClient();
-  const { setWorkspace } = useStudio();
-  const link = useMutation({
-    mutationFn: () => post<Workspace>("/api/workspaces", { folder, name }),
-    onSuccess: (item) => {
-      client.invalidateQueries({ queryKey: ["workspaces"] });
-      setWorkspace(item.id);
-      onClose();
-    },
-  });
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => !o && onClose()}
-      title="Link a folder"
-      description="A folder on this computer that holds run files (JSON or YAML) and the inputs they name. Nothing in it is changed."
-      footer={
-        <>
-          <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" disabled={!folder} busy={link.isPending} onClick={() => link.mutate()}>
-            Link
-          </Button>
-        </>
-      }
-    >
-      <div className="flex flex-col gap-3">
-        <Field label="Folder">
-          <Input value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="C:\\valuations\\2025-Q4" autoFocus />
-        </Field>
-        <Field label="Name" hint="Defaults to the folder name">
-          <Input value={name} onChange={(e) => setName(e.target.value)} />
-        </Field>
-        {link.error && <Notice tone="error">{(link.error as Error).message}</Notice>}
-      </div>
-    </Dialog>
-  );
-}
-
-function DemoDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const health = useHealth();
-  const catalog = useCatalog();
-  const [product, setProduct] = useState("TERM");
-  const [count, setCount] = useState<number | null>(200);
-  const [seed, setSeed] = useState<number | null>(209);
-  const [features, setFeatures] = useState(false);
-  const [name, setName] = useState("");
-  const client = useQueryClient();
-  const { setWorkspace } = useStudio();
-  // idle -> asking -> generating -> idle, with the new workspace open; a refusal, a failed or a
-  // stopped job, or a job the studio no longer knows leads to `failed`, where it can be repeated.
-  const [state, setState] = useState<{ is: "idle" } | { is: "asking" } | { is: "generating"; job: string } | { is: "failed"; why: string }>({ is: "idle" });
-  const job = state.is === "generating" ? state.job : null;
-  const progress = useJob(job);
-  const working = state.is === "asking" || state.is === "generating";
-  const start = () => {
-    setState({ is: "asking" });
-    post<Job>("/api/workspaces/demo", { product, count: count ?? 200, seed: seed ?? 209, features: product === "UNIT_LINKED" && features, name })
-      .then((made) => setState({ is: "generating", job: made.id }), (error: Error) => setState({ is: "failed", why: error.message }));
-  };
-  const made = useRef<string | null>(null); // the job whose book is already open
-  const { data, error } = progress;
-  useEffect(() => {
-    if (!job || made.current === job) return;
-    if (error && !data) return setState({ is: "failed", why: "The studio no longer knows this job. Generate the book again." });
-    if (data?.id !== job || active(data.status)) return;
-    if (data.status !== "completed") return setState({ is: "failed", why: data.message || "The book was not generated." });
-    made.current = job;
-    const folder = (data.result as { folder?: string } | undefined)?.folder;
-    client.fetchQuery({ queryKey: ["workspaces"], staleTime: 0, queryFn: () => request<{ workspaces: Workspace[] }>("/api/workspaces") }).then((list) => {
-      const book = list.workspaces.find((w) => w.folder === folder);
-      if (book) setWorkspace(book.id);
-      setState({ is: "idle" });
-      onClose();
-    }, (reason: Error) => setState({ is: "failed", why: `The book was generated, but the list of workspaces could not be read: ${reason.message}` }));
-  }, [job, data, error, client, setWorkspace, onClose]);
-  const info = catalog.data?.[product];
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => !o && !working && onClose()}
-      title="New demo book"
-      description="An invented book with a complete basis and every run file (valuation, cases, capital, IFRS 17 measurement and roll-forward where the product supports them). The data is invented for demonstration and is not a market calibration."
-      footer={
-        <>
-          <Button onClick={onClose} disabled={working}>
-            Cancel
-          </Button>
-          <Button variant="primary" busy={working} disabled={!count || count < 1} onClick={start}>
-            Generate
-          </Button>
-        </>
-      }
-    >
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Product" className="col-span-2">
-          <Select value={product} onChange={setProduct} options={(health.data?.demo_products ?? ["TERM"]).map((p): [string, string] => [p, productLabel(p)])} />
-        </Field>
-        {info && (
-          <div className="type-small col-span-2 text-text-2">
-            {info.family === "rider" ? "Rider" : info.family === "savings" ? "Savings product" : "Protection product"} · {info.measurement_model} · {info.bases.map(basisLabel).join(", ")} · {info.parameters.length} parameters · {info.tables.length} tables
-          </div>
-        )}
-        <Field label="Policies">
-          <NumberInput value={count} onChange={setCount} min={1} step={1} />
-        </Field>
-        <Field label="Seed">
-          <NumberInput value={seed} onChange={setSeed} step={1} />
-        </Field>
-        <Field label="Name" className="col-span-2" hint="Defaults to the product name">
-          <Input value={name} onChange={(e) => setName(e.target.value)} />
-        </Field>
-        {product === "UNIT_LINKED" && (
-          <div className="col-span-2">
-            <Toggle checked={features} onChange={setFeatures} label="Funding, settlement and pension variants" />
-          </div>
-        )}
-        {working && <div className="col-span-2 -mx-4"><Spinner label="Generating the book. This takes a few seconds." /></div>}
-        {state.is === "failed" && (
-          <Notice tone="error" className="col-span-2">
-            <div role="alert">{state.why}</div>
-          </Notice>
-        )}
-      </div>
-    </Dialog>
   );
 }

@@ -73,11 +73,11 @@ function ProductHeader({ product }: { product: ProductInfo }) {
     ["Tables read", String(product.tables.length)],
   ];
   return (
-    <dl className="grid grid-cols-2 gap-x-5 gap-y-3 rounded-xl border border-border bg-surface p-4 sm:grid-cols-3 2xl:grid-cols-6">
+    <dl className="grid grid-cols-2 gap-x-5 gap-y-3 rounded-xl border border-border bg-surface p-4 sm:grid-cols-3 @7xl/main:grid-cols-6">
       {facts.map(([k, v]) => (
         <div key={k} className="min-w-0">
           <dt className="type-caption text-text-2">{k}</dt>
-          <dd className="line-clamp-2 font-medium" title={v}>
+          <dd className="font-medium">
             {v}
           </dd>
         </div>
@@ -131,7 +131,7 @@ function Parameters({ product }: { product: ProductInfo }) {
         </label>
       </div>
       {!shown.length && !table.error && <Notice>{query ? `No parameter matches “${query}”.` : "No parameter is changed."}</Notice>}
-      <div className="grid grid-cols-1 items-start gap-4 2xl:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-4 @7xl/main:grid-cols-2">
         {groups.map((group) => (
           <Card key={group} title={group} padded={false}>
             <table className="grid-table w-full">
@@ -139,7 +139,7 @@ function Parameters({ product }: { product: ProductInfo }) {
                 <tr>
                   <th>Parameter</th>
                   <th className="num">Stored</th>
-                  <th className="num w-44">Value for this run</th>
+                  <th className="num w-28 @3xl/main:w-44">Value for this run</th>
                   <th className="w-8" aria-label="Back to the stored value" />
                 </tr>
               </thead>
@@ -150,7 +150,7 @@ function Parameters({ product }: { product: ProductInfo }) {
                     const edited = r.name in edits;
                     return (
                       <tr key={r.name}>
-                        <td>
+                        <td className="whitespace-normal">
                           <div className="flex flex-wrap items-center gap-x-2">
                             <span className={cn("font-medium", !r.used && "text-text-2")} title={variableHint(r.name)}>{readable(r.name)}</span>
                             {!r.used && <Chip>Not read by the formulas</Chip>}
@@ -195,8 +195,8 @@ function Features({ product }: { product: ProductInfo }) {
     );
   const active = tables.find((t) => t.name === name) ?? tables[0];
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[240px_minmax(0,1fr)]">
-      <div className="grid content-start gap-1 sm:grid-cols-2 lg:grid-cols-1">
+    <div className="grid grid-cols-1 gap-4 @3xl/main:grid-cols-[240px_minmax(0,1fr)]">
+      <div className="grid content-start gap-1 sm:grid-cols-2 @3xl/main:grid-cols-1">
         {tables.map((t) => (
           <button key={t.name} onClick={() => setName(t.name)} className={cn("rounded-md px-3 py-2 text-left hover:bg-surface-2", t.name === active.name && "bg-accent-soft text-accent-text")}>
             <div className="font-medium" title={variableHint(t.name)}>{tableLabel(t.name)}</div>

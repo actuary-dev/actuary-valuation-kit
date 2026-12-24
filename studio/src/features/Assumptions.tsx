@@ -32,8 +32,8 @@ function AssumptionsBody() {
   return (
     <div className="flex h-full flex-col">
       <PageHeader title="Assumptions" subtitle="Every table the run reads: mortality, morbidity, lapses, expenses, commission, curves, loadings and factors. A run gets its own copy of what you edit; the stored tables stay as they are." />
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[var(--list-width)_minmax(0,1fr)]">
-        <div className="flex max-h-72 min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-surface lg:max-h-none">
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 @3xl/main:grid-cols-[var(--list-width)_minmax(0,1fr)]">
+        <div className="flex max-h-72 min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-surface @3xl/main:max-h-none">
           <div className="flex flex-col gap-2 border-b border-border p-3">
             <div className="relative">
               <Search size={14} className="absolute top-[9px] left-2.5 text-text-3" aria-hidden="true" />
@@ -83,9 +83,7 @@ function TableDetail({ input, info }: { input: InputInfo; info?: TableInfo }) {
         {input.format && <Chip>{input.format.length <= 7 ? input.format.toUpperCase() : readable(input.format)}</Chip>}
         {info?.kinds.map((k) => <Chip key={k}>{readable(k)}</Chip>)}
         {info?.units.map((u) => <Chip key={u}>{readable(u)}</Chip>)}
-        <div className="identifier w-full truncate" title={input.path ?? ""}>
-          {input.path}
-        </div>
+        {input.path && <div className="type-caption w-full truncate font-normal text-text-2" title={input.path}>From {input.path.split(/[\\/]/).slice(-1)[0]}</div>}
         {info && info.columns.length > 0 && <div className="type-caption w-full font-normal text-text-2">Columns read: {info.columns.map(readable).join(", ")}</div>}
       </div>
       {!table.data ? (

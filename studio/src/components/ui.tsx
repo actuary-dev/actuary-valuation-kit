@@ -299,6 +299,9 @@ export function Spinner({ label }: { label?: string }) {
   );
 }
 
+/** The place of something on its way, so that nothing moves when it arrives. */
+export const Skeleton = ({ className }: { className?: string }) => <div aria-hidden="true" className={cn("animate-pulse rounded-lg bg-surface-2", className)} />;
+
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** Something that could not be read, with why and the way to ask again. */
@@ -326,7 +329,7 @@ export function Stat({ label, value, sub, tone, hint }: { label: ReactNode; valu
       <span className={cn("absolute inset-x-0 top-0 h-[3px]", tone === "pos" ? "bg-pos" : tone === "neg" ? "bg-neg" : "bg-accent/70")} />
       <div className="type-caption line-clamp-2 text-text-2" title={hint ?? (typeof label === "string" ? label : undefined)}>{label}</div>
       <div className={cn("type-figure mt-1 truncate text-[24px] leading-8", tone === "pos" && "text-pos", tone === "neg" && "text-neg")}>{value}</div>
-      {sub && <div className="type-caption truncate font-normal text-text-3" title={hint ?? (typeof sub === "string" ? sub : undefined)}>{sub}</div>}
+      {sub && <div className="type-caption line-clamp-2 font-normal text-text-3" title={hint ?? (typeof sub === "string" ? sub : undefined)}>{sub}</div>}
     </div>
   );
 }
@@ -337,12 +340,12 @@ export function PageHeader({ title, subtitle, actions }: { title: ReactNode; sub
   const Icon = screen?.icon;
   const eyebrow = screen ? (screen.step ? `${screen.group} · step ${screen.step} of 5` : screen.group) : null;
   return (
-    <div className="relative mb-1 overflow-hidden rounded-2xl border border-border bg-surface px-5 py-5 shadow-[var(--shadow-1)] lg:px-6">
-      <RunOff className="pointer-events-none absolute top-0 right-0 hidden h-full w-[440px] text-accent xl:block" />
+    <div className="relative mb-1 overflow-hidden rounded-2xl border border-border bg-surface px-4 py-4 shadow-[var(--shadow-1)] @3xl/main:px-6 @3xl/main:py-5">
+      <RunOff className="pointer-events-none absolute top-0 right-0 hidden h-full w-[440px] text-accent @5xl/main:block" />
       <div className="relative flex flex-wrap items-end gap-4">
         <div className="flex min-w-[min(100%,28rem)] flex-1 items-start gap-4">
           {Icon && (
-            <div className="grid size-12 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-accent-2 to-accent text-on-accent shadow-[var(--shadow-2)]">
+            <div className="hidden size-12 shrink-0 place-items-center @xl/main:grid rounded-2xl bg-gradient-to-br from-accent-2 to-accent text-on-accent shadow-[var(--shadow-2)]">
               <Icon size={22} />
             </div>
           )}
@@ -352,14 +355,14 @@ export function PageHeader({ title, subtitle, actions }: { title: ReactNode; sub
             {subtitle && <p className="type-small mt-1 max-w-3xl text-text-2">{subtitle}</p>}
           </div>
         </div>
-        {actions && <div className="flex flex-wrap items-center justify-end gap-2">{actions}</div>}
+        {actions && <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2 @3xl/main:justify-end">{actions}</div>}
       </div>
     </div>
   );
 }
 
 /** Decreasing lives in force: three run-off curves over projection steps, drawn faintly. */
-function RunOff({ className }: { className?: string }) {
+export function RunOff({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 460 140" preserveAspectRatio="xMaxYMid slice" className={className} aria-hidden="true">
       <g fill="none" stroke="currentColor" strokeLinecap="round">

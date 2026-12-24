@@ -110,7 +110,7 @@ function AuditBody({ detail }: { detail: RunDetail }) {
   return (
     <div className="flex flex-col gap-4">
       {!valuation && <Notice tone="warn">This is a run of type {runTypeLabel(detail.run.run_type)}. The workbook projects its policies, but not how the run combines them (stresses, IFRS 17 groups), so it is not reconciled with the policy results of the run.</Notice>}
-      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="grid grid-cols-1 items-start gap-4 @5xl/main:grid-cols-[minmax(0,1fr)_360px]">
         <Card
           title="Policies to include"
           subtitle={`Up to ${LIMIT} policies valued in this run. The workbook projects one at a time, chosen with its selector, so more policies hardly make it larger.`}
@@ -127,7 +127,7 @@ function AuditBody({ detail }: { detail: RunDetail }) {
             <>
               <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
                 <Button size="sm" disabled={!fromSelection.length} onClick={() => setPicked(fromSelection.slice(0, LIMIT))} title="The policies selected under Model points that this run valued">
-                  Use the selection from Model points ({fromSelection.length})
+                  Use the selection from Policies ({fromSelection.length})
                 </Button>
                 <Button size="sm" variant="ghost" disabled={!picked.length} onClick={() => setPicked([])}>
                   Clear
@@ -186,7 +186,7 @@ function AuditBody({ detail }: { detail: RunDetail }) {
       </div>
       <History detail={detail} />
       <Card title="What the workbook holds" subtitle="Its formulas are translated from those of the product, never written by hand, so a change to a product reaches the next workbook">
-        <div className="grid grid-cols-1 gap-x-8 gap-y-2 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-x-8 gap-y-2 @3xl/main:grid-cols-2">
           {SHEETS.map(([sheet, text]) => (
             <div key={sheet} className="type-small">
               <span className="font-semibold">{sheet}</span> <span className="text-text-2">{text}</span>
@@ -250,7 +250,7 @@ function AuditItem({ audit, run }: { audit: AuditRecord; run: string }) {
       {audit.status === "failed" && <Notice tone="error" className="mt-3">{audit.error || "The workbook could not be written. Generate it again."}</Notice>}
       {(audit.status === "interrupted" || audit.status === "stopped") && <Notice tone="warn" className="mt-3">The studio closed before this workbook was written. Generate it again.</Notice>}
       {r && (
-        <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <div className="mt-3 grid grid-cols-2 gap-3 @3xl/main:grid-cols-5">
           <Stat label="Policies" value={r.policies} sub={`Scenario ${r.scenario} of ${r.scenario_count}`} />
           <Stat label="Projection" value={`${r.columns} × ${r.months}`} sub="Columns by months" />
           <Stat label="Live formulas" value={r.formulas.toLocaleString("en-GB")} />

@@ -104,13 +104,13 @@ export function OperationsScreen() {
       />
       <Card>
         <div className="grid gap-3 md:grid-cols-3">
-          <Field label="Job store" hint="The folder that avk job uses, from AVK_JOB_STORE">
+          <Field label="Job store" hint="The folder where governed jobs are kept">
             <Place value={store} onCommit={(value) => { setTyped({ ...typed, store: value }); setJobId(null); }} />
           </Field>
-          <Field label="Approval register" hint="From AVK_APPROVALS">
+          <Field label="Approval register" hint="Where approved assumption sets are recorded">
             <Place value={places.register} onCommit={(value) => setTyped({ ...typed, register: value })} />
           </Field>
-          <Field label="Policy visibility" hint="Set by AVK_OPERATOR_VISIBILITY when the studio starts">
+          <Field label="Policy visibility" hint="How much of a policy is shown here. It is set when the studio starts">
             <div className="flex h-9 items-center">
               <Chip>{readable(settings.data.visibility)}</Chip>
             </div>
@@ -445,7 +445,7 @@ function CompareTab({ places, jobId, jobs }: { places: Places; jobId: string | n
   return (
     <div className="flex flex-col gap-4">
       <Card title={`Compare job ${jobId}`}>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 @5xl/main:grid-cols-4">
           <Field label="Shock job">
             <Select value={other} onChange={setOther} options={[["", "A scenario of this job"], ...others.map((id): [string, string] => [id, id])]} />
           </Field>
@@ -528,7 +528,7 @@ function TraceTab({ places, jobId, firstMeasure }: { places: Places; jobId: stri
           </Button>
         }
       >
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
+        <div className="grid gap-3 sm:grid-cols-2 @5xl/main:grid-cols-6">
           <Field label="Product">
             <Select value={chosenProduct} onChange={setProduct} options={products.map((code): [string, string] => [code, productLabel(code)])} />
           </Field>
@@ -675,7 +675,7 @@ function ApprovalsTab({ places }: { places: Places }) {
   };
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-4 @3xl/main:grid-cols-2">
         <Card title="Approve an assumption set" subtitle="For the products and bases below, from a first valuation date">
           <div className="grid gap-3 md:grid-cols-2">
             <Field label="Run file or assumption set fingerprint" className="md:col-span-2">

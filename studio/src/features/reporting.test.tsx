@@ -76,11 +76,13 @@ describe("review screens", () => {
     }
   });
 
-  it("lists run-pair differences before agreements and counts those to review", () => {
+  it("lists run-pair differences, counts those to review and folds the agreements", () => {
     const html = renderToStaticMarkup(<Comparability a="a" b="b" />);
     expect(html).toContain("2 differences to accept");
     expect(html).toContain("changed: lapse.csv");
-    expect(html.indexOf("Currency")).toBeLessThan(html.indexOf("AVK version"));
+    expect(html).toContain("Currency");
+    expect(html).toMatch(/\d+ the same</);
+    expect(html).not.toContain("AVK version");
     expect(html.match(/>review</g)?.length).toBe(2);
   });
 
