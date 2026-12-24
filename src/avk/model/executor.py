@@ -221,6 +221,13 @@ class Projection:
     tile: PathTile | None = None  # the paths projected, when restricted to a tile
 
 
+def _one_nan(*results: Array) -> None:
+    """Give every NaN the same bits. IEEE arithmetic leaves the sign and payload of a NaN
+    open, so two compilations of one formula may differ in them; no other value is touched."""
+    for values in results:
+        np.copyto(values, np.nan, where=np.isnan(values))
+
+
 def _grid_columns(kernel: Kernel, request: OutputRequest) -> tuple[str, ...]:
     if not request.diagnostics:
         return request.grids
@@ -423,12 +430,14 @@ def project(
                 for b in done:
                     on_block(b, part[:, b - first])
             start = stop
+        _one_nan(grid_out)
         if whole is not None:
             whole[:, :, lo:hi] = grid_out
         if on_batch is not None and ngrid:
             on_batch(Batch(lo, hi, grid_columns, grid_out, paths))
     if reduction.next != nblocks or carry is not None:
         raise AssertionError("every logical block is reduced exactly once")
+    _one_nan(total, sel_out)
     return Projection(total, sel_out, grid_columns, whole, paths)
 
 
@@ -483,6 +492,7 @@ def reference_project(
         kernel.run_rows(
             lo, hi, *args, st, out_idx, part, grid_idx, grid_out, sel_idx, sel_step, sel_out
         )
+        _one_nan(grid_out)
         if whole is not None:
             whole[:, :, lo:hi] = grid_out
         if on_batch is not None and len(grid_idx):
@@ -491,4 +501,5 @@ def reference_project(
         aggregate = np.zeros((S, len(out_idx), M))
     for block in range(part.shape[1]):  # blocks in order: the fixed summation order
         aggregate += part[:, block]
+    _one_nan(aggregate, sel_out)
     return Projection(aggregate, sel_out, grid_columns, whole)
