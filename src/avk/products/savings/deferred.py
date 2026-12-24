@@ -54,6 +54,7 @@ from avk.products.common.case_shocks import ExpenseInflation, RateShocks
 from avk.products.common.ledger import AccountLedger
 from avk.products.common.payout import PayoutCashflows, PayoutLives, PayoutReserves
 from avk.products.common.premiums import Instalments
+from avk.products.common.sharing import shares
 from avk.products.immediate_annuity.formulas import AnnuitantMortality
 
 
@@ -142,7 +143,8 @@ class DeferralDecrements(RateShocks):
         )
 
 
-class DeferredAccount(Instalments):
+@shares(Instalments)
+class DeferredAccount(Component):
     """The accumulation ledger's ports: premiums in, charges out, guaranteed crediting."""
 
     REQUIRES = ("policy_month", "accumulating", "account_begin")

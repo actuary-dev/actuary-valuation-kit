@@ -40,10 +40,12 @@ from avk.products.common.premiums import Instalments, PremiumCashflows
 from avk.products.common.profit import ProfitSignature
 from avk.products.common.reinsurance import SurplusReinsurance
 from avk.products.common.reserves import PolicyReserves
+from avk.products.common.sharing import shares
 from avk.products.common.solvency import SolvencyCapital
 
 
-class TermDecrementRates(PremiumDateLapses):
+@shares(PremiumDateLapses)
+class TermDecrementRates(CaseShocks):
     """Monthly mortality and lapse rates and the maturity month.
 
     The reserving basis loads each annual rate by (1 + MAD). The BE basis uses the
@@ -110,12 +112,14 @@ class TermReinsuranceRate(CaseShocks):
         return 1 - (1 - self.reins_mortality_rate(t)) ** (1 / 12)
 
 
-class TermCashflows(Instalments, PremiumCashflows):
+@shares(Instalments, PremiumCashflows)
+class TermCashflows(CaseShocks):
     """Premiums, commissions, expenses and benefits for the lives in force, and the protection
     family's ports. Every item is an
     expected amount for the projected lives; month 0 carries none."""
 
     REQUIRES = ("lives_begin", "lives_end", "deaths", "policy_month", "policy_year")
+    inflation = param("Inflation")
     commission = table(
         "commissions_term",
         value="Commission Rates",

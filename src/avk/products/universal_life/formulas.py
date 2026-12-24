@@ -38,6 +38,7 @@ reserves, the profit signature, solvency capital and the market-consistent prese
 from avk.model.lang import (
     Component,
     SavingsProduct,
+    clip,
     curve,
     if_,
     int_axis,
@@ -47,19 +48,22 @@ from avk.model.lang import (
     scen,
     table,
 )
+from avk.products.common.case_shocks import CaseShocks
 from avk.products.common.cashflows import NetCashflows
-from avk.products.common.decrements import MonthlySurrenders
+from avk.products.common.decrements import LoadedRates
 from avk.products.common.ledger import AccountLedger
 from avk.products.common.lives import LivesAndExits
 from avk.products.common.mcev import MarketConsistentValue
 from avk.products.common.premiums import AccountCashflows, Instalments
-from avk.products.common.profit import OpeningReserveProfit
+from avk.products.common.profit import OpeningReserveProfit, ProfitSignature
 from avk.products.common.reserves import PolicyReserves
+from avk.products.common.sharing import shares
 from avk.products.common.solvency import SolvencyCapital
 from avk.products.savings.formulas import Unreinsured
 
 
-class UniversalLifeDecrements(MonthlySurrenders):
+@shares(LoadedRates)
+class UniversalLifeDecrements(CaseShocks):
     """Monthly mortality and surrender rates, the maturity month and the depletion lapse.
 
     The reserving basis loads each annual rate by (1 + MAD); the best-estimate basis uses the
@@ -83,6 +87,34 @@ class UniversalLifeDecrements(MonthlySurrenders):
         credited."""
         return (t > 0) * (self.policy_month(t) >= 1) * (self.policy_month(t) <= self.term_months(t))
 
+    def surrender_rate(self, t):
+        """Annual surrender rate by policy year and channel, loaded by (1 + MAD): none before
+        issue, none in the maturity month, and after the premium payment term only when
+        surrenders continue after it."""
+        return (
+            clip(
+                (
+                    self.surrender_table[self.policy_year(t), self.policy.Distribution_Channel]
+                    + self.lapse_add[t]
+                )
+                * self.lapse_mult[t],
+                max(
+                    0.0,
+                    self.surrender_table[self.policy_year(t), self.policy.Distribution_Channel]
+                    - self.lapse_maximum_decrease[t],
+                ),
+                1.0,
+            )
+            * (1 + self.mad_lapse)
+            * (self.policy_month(t) > 0)
+            * (self.policy_month(t) < self.term_months(t))
+            * if_(
+                self.lapses_after_payment_term,
+                1.0,
+                self.policy_month(t) <= self.policy.Premium_Payment_Term * 12,
+            )
+        )
+
     def w(self, t):
         """Monthly lapse rate from the survivors of death: every one in the month the grace
         period runs out, otherwise the monthly surrender rate; none at the valuation
@@ -94,7 +126,8 @@ class UniversalLifeDecrements(MonthlySurrenders):
         ) * (t > 0)
 
 
-class FlexiblePremiumAccount(Instalments):
+@shares(Instalments)
+class FlexiblePremiumAccount(Component):
     """The policy account's ledger ports: flexible premiums, monthly charges and crediting at
     the declared rate with the contractual floor, and the grace state they lead to.
 
@@ -332,7 +365,8 @@ class UniversalLifeBenefits(Component):
         return self.floor_credit(t) * self.lives_begin(t)
 
 
-class UniversalLifeCashflows(AccountCashflows):
+@shares(AccountCashflows)
+class UniversalLifeCashflows(CaseShocks):
     """Premiums, commissions, expenses and the family's cashflow ports. Every item is an
     expected amount for the projected lives; month 0 carries none."""
 
@@ -401,6 +435,7 @@ class UniversalLifeCashflows(AccountCashflows):
         )
 
 
+@shares(OpeningReserveProfit)
 class UniversalLife(
     UniversalLifeDecrements,
     LivesAndExits,
@@ -411,7 +446,7 @@ class UniversalLife(
     Unreinsured,
     NetCashflows,
     PolicyReserves,
-    OpeningReserveProfit,
+    ProfitSignature,
     SolvencyCapital,
     MarketConsistentValue,
     SavingsProduct,

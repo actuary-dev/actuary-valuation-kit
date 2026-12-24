@@ -21,8 +21,9 @@ from avk.model.lang import (
     prev,
     table,
 )
+from avk.products.common.case_shocks import CaseShocks
 from avk.products.common.cashflows import NetCashflows
-from avk.products.common.decrements import LoadedRates, PremiumDateLapses
+from avk.products.common.decrements import PremiumDateLapses
 from avk.products.common.ifrs17 import IfrsMeasurement
 from avk.products.common.ifrs_bel import IfrsBestEstimate
 from avk.products.common.lives import LivesAndExits
@@ -30,12 +31,14 @@ from avk.products.common.mcev import MarketConsistentValue
 from avk.products.common.profit import ProfitSignature
 from avk.products.common.reinsurance import SurplusReinsurance
 from avk.products.common.reserves import PolicyReserves
+from avk.products.common.sharing import shares
 from avk.products.common.solvency import SolvencyCapital
 from avk.products.common.upr import UnearnedPremiumReserve
 from avk.products.term.formulas import Term, TermCashflows
 
 
-class RiderEventRates(LoadedRates):
+@shares(PremiumDateLapses)
+class RiderRates(CaseShocks):
     """Rider mortality, lapse eligibility and a separate table for morbidity."""
 
     mortality_proportion = param("Qx Mortality Proportion")
@@ -116,10 +119,6 @@ class RiderEventRates(LoadedRates):
             )
             ** (1 / 12)
         ) * (self.policy_month(t) > 0)
-
-
-class RiderRates(PremiumDateLapses, RiderEventRates):
-    """Monthly rates of every rider decrement and the maturity month."""
 
 
 class RiderCashflows(TermCashflows):

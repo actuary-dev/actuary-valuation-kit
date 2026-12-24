@@ -105,37 +105,3 @@ class PremiumDateLapses(LoadedRates):
     def w(self, t):
         """Monthly lapse, with the premium frequency as the exponent; none at month 0."""
         return (1 - (1 - self.lapse_rate(t)) ** (1 / self.policy.Premium_Frequency)) * (t > 0)
-
-
-class MonthlySurrenders(LoadedRates):
-    """Surrenders in any month after issue except the maturity month, and after the premium
-    payment term only when `lapses_after_payment_term` is 1. The product binds its
-    `surrender_table` by policy year and channel."""
-
-    def surrender_rate(self, t):
-        """Annual surrender rate by policy year and channel, loaded by (1 + MAD): none before
-        issue, none in the maturity month, and after the premium payment term only when
-        surrenders continue after it."""
-        return (
-            clip(
-                (
-                    self.surrender_table[self.policy_year(t), self.policy.Distribution_Channel]
-                    + self.lapse_add[t]
-                )
-                * self.lapse_mult[t],
-                max(
-                    0.0,
-                    self.surrender_table[self.policy_year(t), self.policy.Distribution_Channel]
-                    - self.lapse_maximum_decrease[t],
-                ),
-                1.0,
-            )
-            * (1 + self.mad_lapse)
-            * (self.policy_month(t) > 0)
-            * (self.policy_month(t) < self.term_months(t))
-            * if_(
-                self.lapses_after_payment_term,
-                1.0,
-                self.policy_month(t) <= self.policy.Premium_Payment_Term * 12,
-            )
-        )

@@ -32,6 +32,7 @@ from avk.products.common.premiums import PremiumCashflows
 from avk.products.common.profit import ProfitSignature
 from avk.products.common.reinsurance import SurplusReinsurance
 from avk.products.common.reserves import PolicyReserves
+from avk.products.common.sharing import shares
 from avk.products.common.solvency import SolvencyCapital
 
 
@@ -207,7 +208,8 @@ class LoanCover(Component):
         return prev(self.loan_balance, 0.0)
 
 
-class CreditLifeCashflows(PremiumCashflows):
+@shares(PremiumCashflows)
+class CreditLifeCashflows(CaseShocks):
     def coverage_units(self, t):
         """Outstanding insured cover on closing best-estimate lives."""
         return at_basis("be", self.sum_assured)(t) * at_basis("be", self.lives_end)(t) * (t > 0)
@@ -222,6 +224,7 @@ class CreditLifeCashflows(PremiumCashflows):
         "term_months",
         "sum_assured",
     )
+    inflation = param("Inflation")
     commission = table(
         "commissions_credit_life",
         value="Commission Rates",
