@@ -16,7 +16,7 @@ const product: Product = {
   fields: [{ name: "Premium Amount", kind: "amount", meaning: "Annual premium", note: "", values: {} }],
 };
 const question: Question = {
-  kind: "unit", field: "Premium Amount", prompt: "Is PREM annual or one instalment?",
+  kind: "unit", field: "Premium Amount",
   reason: "The source header leaves the premium unit open.", suggested: null,
   options: [
     { value: "annual", label: "Full year", evidence: "One year of premium", suggested: null },
@@ -162,7 +162,7 @@ describe("Import policies", () => {
   it("fills in suggestions and marks a guess, and leaves an unknown code open", () => {
     const smoking = { name: "Smoking Status", kind: "label", meaning: "Class", note: "", required: true,
       values: { NS: "Non-smoker", S: "Smoker", "Non-Smoker": "Non-smoker" } };
-    const codes: Question = { kind: "codes", field: "Smoking Status", prompt: "", reason: "", suggested: null, options: [
+    const codes: Question = { kind: "codes", field: "Smoking Status", reason: "", suggested: null, options: [
       { value: "N", label: "N", evidence: "32 rows", suggested: "Non-Smoker" },
       { value: "X", label: "X", evidence: "2 rows", suggested: null },
     ] };

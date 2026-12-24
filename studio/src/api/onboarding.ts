@@ -10,7 +10,6 @@ export interface Question {
   field: string;
   kind: "column" | "unit" | "scale" | "modal_factors" | "number_format" | "date_format"
     | "codes" | "identifier" | "constant" | "status" | "currency" | "confirm";
-  prompt: string;
   options: Option[];
   suggested: Choice | null;
   reason: string;

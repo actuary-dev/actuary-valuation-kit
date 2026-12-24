@@ -6,7 +6,7 @@ import { Spinner, StatusChip, Unread } from "./ui";
 
 /** A CSV the run file names directly (stress cases, correlations, case lists), editable;
  * the run uses an edited copy and the original stays untouched. */
-export function AnalysisFile({ path, title, height = "40vh" }: { path: string; title: string; height?: string }) {
+export function AnalysisFile({ path, title }: { path: string; title: string }) {
   const { workspace, draft, setFile } = useRunSetup();
   const base = useAnalysisFile(workspace, path);
   if (!base.data) return base.error ? <Unread what={path} error={base.error} retry={base.refetch} busy={base.isFetching} /> : <Spinner label={`Reading ${path}`} />;
@@ -28,7 +28,7 @@ export function AnalysisFile({ path, title, height = "40vh" }: { path: string; t
         dtypes={base.data.dtypes}
         base={base.data.rows}
         rows={edit?.rows ?? base.data.rows}
-        height={height}
+        height="40vh"
         onChange={(rows, columns) => setFile(key, { columns: columns ?? edit?.columns ?? base.data!.columns, rows })}
         onReset={edit ? () => setFile(key, null) : undefined}
       />

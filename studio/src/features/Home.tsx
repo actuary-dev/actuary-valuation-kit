@@ -284,7 +284,7 @@ function Recent({ runs, loading, name, another }: { another: () => void; runs: R
         ))}
       </ul>
       {runs.length > 6 && <button className="type-small mt-2 font-medium text-accent-text hover:underline" onClick={() => navigate("results")}>All {runs.length} runs</button>}
-      <Button className="mt-4 w-full" icon={<FolderOpen size={15} aria-hidden="true" />} onClick={another}>Use my own data, or a demo</Button>
+      <Button className="mt-4 w-full" icon={<FolderOpen size={15} aria-hidden="true" />} onClick={another}>Add another book: my own list, or a demo</Button>
     </section>
   );
 }
