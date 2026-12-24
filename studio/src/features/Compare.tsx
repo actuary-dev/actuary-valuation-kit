@@ -73,7 +73,11 @@ function settingsDiff(a: Record<string, unknown>, b: Record<string, unknown>) {
     .map((k) => ({ key: k, a: a[k], b: b[k] }));
 }
 
-const plain = (value: unknown) => (value === undefined || value === null ? "Not set" : typeof value === "string" ? value : JSON.stringify(value));
+function plain(value: unknown): string {
+  if (value === undefined || value === null) return "Not set";
+  const names = Array.isArray(value) ? value.map((v) => (v as { Name?: string } | null)?.Name) : [];
+  return names.length && names.every(Boolean) ? names.join(", ") : typeof value === "string" ? value : JSON.stringify(value);
+}
 
 function inputDiff(a: Record<string, unknown>, b: Record<string, unknown>) {
   const replaceOf = (run: Record<string, unknown>) => ((run.Inputs as Record<string, unknown> | undefined)?.Replace as Record<string, unknown>) ?? {};
@@ -213,6 +217,9 @@ function Verdict({ a, b, pairs, blocked }: { a: RunDetail; b: RunDetail; pairs: 
     return [{ key: ha.file, measure, where: [pairs.length > 1 && productLabel(ha.product), pairs.length > 1 && ha.case !== "Base" && caseLabel(ha.case)].filter(Boolean).join(", "), va, vb, change: vb - va }];
   });
   const why = reasons(b.changes, a.changes);
+  // Cases are listed by name, so two lists can read the same and still hold other values.
+  const alike = settingsDiff(a.run_file, b.run_file).filter((d) => b.changes.some((c) => c.name === d.key && a.changes.some((o) => o.name === c.name && o.detail === c.detail)));
+  why.push(...alike.map((d) => `${readable(d.key)}: the same names with other values`));
   if (!lines.length) return null;
   return (
     <section className="rounded-2xl border border-border bg-surface p-5 shadow-[var(--shadow-1)] @3xl/main:p-6">

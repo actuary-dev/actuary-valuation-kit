@@ -329,7 +329,7 @@ export function Stat({ label, value, sub, tone, hint }: { label: ReactNode; valu
       <span className={cn("absolute inset-x-0 top-0 h-[3px]", tone === "pos" ? "bg-pos" : tone === "neg" ? "bg-neg" : "bg-accent/70")} />
       <div className="type-caption line-clamp-2 text-text-2" title={hint ?? (typeof label === "string" ? label : undefined)}>{label}</div>
       <div className={cn("type-figure mt-1 truncate text-[24px] leading-8", tone === "pos" && "text-pos", tone === "neg" && "text-neg")}>{value}</div>
-      {sub && <div className="type-caption truncate font-normal text-text-3" title={hint ?? (typeof sub === "string" ? sub : undefined)}>{sub}</div>}
+      {sub && <div className="type-caption line-clamp-2 font-normal text-text-3" title={hint ?? (typeof sub === "string" ? sub : undefined)}>{sub}</div>}
     </div>
   );
 }
@@ -355,7 +355,7 @@ export function PageHeader({ title, subtitle, actions }: { title: ReactNode; sub
             {subtitle && <p className="type-small mt-1 max-w-3xl text-text-2">{subtitle}</p>}
           </div>
         </div>
-        {actions && <div className="flex flex-wrap items-center gap-2 @3xl/main:justify-end">{actions}</div>}
+        {actions && <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2 @3xl/main:justify-end">{actions}</div>}
       </div>
     </div>
   );

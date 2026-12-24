@@ -77,7 +77,7 @@ function ProductHeader({ product }: { product: ProductInfo }) {
       {facts.map(([k, v]) => (
         <div key={k} className="min-w-0">
           <dt className="type-caption text-text-2">{k}</dt>
-          <dd className="line-clamp-2 font-medium" title={v}>
+          <dd className="font-medium">
             {v}
           </dd>
         </div>
@@ -139,7 +139,7 @@ function Parameters({ product }: { product: ProductInfo }) {
                 <tr>
                   <th>Parameter</th>
                   <th className="num">Stored</th>
-                  <th className="num w-44">Value for this run</th>
+                  <th className="num w-28 @3xl/main:w-44">Value for this run</th>
                   <th className="w-8" aria-label="Back to the stored value" />
                 </tr>
               </thead>
@@ -150,7 +150,7 @@ function Parameters({ product }: { product: ProductInfo }) {
                     const edited = r.name in edits;
                     return (
                       <tr key={r.name}>
-                        <td>
+                        <td className="whitespace-normal">
                           <div className="flex flex-wrap items-center gap-x-2">
                             <span className={cn("font-medium", !r.used && "text-text-2")} title={variableHint(r.name)}>{readable(r.name)}</span>
                             {!r.used && <Chip>Not read by the formulas</Chip>}

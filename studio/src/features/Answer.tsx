@@ -6,7 +6,7 @@ import type { Change, Headline, OutputFile, RunDetail, RunMeta } from "@/api/typ
 import { Skeleton, Stat } from "@/components/ui";
 import { TraceButton } from "@/features/Trace";
 import { cn, exact, fmtCell, fmtCompact, fmtPct, fmtTime } from "@/lib/format";
-import { caseLabel, columnLabel, productLabel, prose, variableHint } from "@/lib/labels";
+import { caseLabel, columnLabel, productLabel, prose, readable, variableHint } from "@/lib/labels";
 import { leadMeasure, statisticLabel } from "@/lib/reporting";
 import { navigate } from "@/shell/router";
 import { useAssistant } from "@/store/assistant";
@@ -30,7 +30,7 @@ export function reasons(now: Change[], before: Change[]): string[] {
   const key = (c: Change) => `${c.kind}/${c.name}`;
   const was = new Map(before.map((c) => [key(c), c]));
   const is = new Set(now.map(key));
-  const say = (c: Change) => `${c.name}: ${c.detail.replace(" -> ", " → ")}`;
+  const say = (c: Change) => `${c.kind === "setting" ? readable(c.name) : c.name}: ${c.detail.replace(" -> ", " → ")}`;
   return [
     ...now.filter((c) => was.get(key(c))?.detail !== c.detail).map(say),
     ...before.filter((c) => !is.has(key(c))).map((c) => `${c.name}: back to the run file`),

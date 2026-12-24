@@ -34,7 +34,7 @@ export function AiSettingsScreen() {
         <>
           <div className={cn("flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3", status.provider ? "border-pos/30 bg-pos-soft" : "border-border bg-surface")} role="status">
             {status.provider ? <Check size={18} className="text-pos" aria-hidden="true" /> : <MessageSquareText size={18} className="text-text-2" aria-hidden="true" />}
-            <p className="min-w-0 flex-1">
+            <p className="min-w-60 flex-1">
               {status.provider ? <><strong className="font-semibold">{status.provider.model}</strong> from {status.provider.label} answers your questions.</> : <><strong className="font-semibold">No model is connected.</strong> Plain requests such as “compare the last two runs” still work. Connect a model to talk freely.</>}
             </p>
             <Button size="sm" onClick={() => useAssistant.getState().show()}>Ask something</Button>
@@ -48,7 +48,7 @@ export function AiSettingsScreen() {
                   <section key={g.title}>
                     <h2 className="type-subhead">{g.title}</h2>
                     <p className="type-small mb-2 text-text-2">{g.detail}</p>
-                    <ul className="grid gap-2">
+                    <ul className="grid grid-cols-1 gap-2">
                       {g.items.map((p) => (
                         <li key={p.id}>
                           <button

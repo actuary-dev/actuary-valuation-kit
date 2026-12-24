@@ -332,6 +332,12 @@ def valuation_basis(config: Path, output: Path) -> dict[str, Any]:
 
 
 def _short(value: Any) -> str:
+    if value is None:
+        return "not set"
+    names = [v.get("Name") for v in value if isinstance(v, dict)] if isinstance(value, list) else []
+    if names and all(names):  # cases read by name; the full settings are kept in run.json
+        more = f" and {len(names) - 3} more" if len(names) > 3 else ""
+        return ", ".join(map(str, names[:3])) + more
     text = json.dumps(value, default=str)
     return text if len(text) <= 80 else text[:77] + "..."
 

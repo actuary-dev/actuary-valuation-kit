@@ -122,7 +122,7 @@ function Figures({ columns, rows }: TableData) {
   if (!rows.length) return <p className="type-small text-text-2">No rows.</p>;
   return (
     <div className="-mx-4">
-      <div className="scroll-thin max-h-96 overflow-auto">{table(rows.slice(0, SHOWN), true)}</div>
+      <div className="scroll-thin overflow-x-auto">{table(rows.slice(0, SHOWN), true)}</div>
       {rows.length > SHOWN && (
         <details className="type-small px-4 pt-1">
           <summary>{rows.length - SHOWN} more rows</summary>

@@ -431,7 +431,7 @@ function ChangesCard({ detail }: { detail: RunDetail }) {
               <td>
                 <Chip>{readable(c.kind)}</Chip>
               </td>
-              <td className="font-medium">{c.name}</td>
+              <td className="font-medium">{c.kind === "setting" ? readable(c.name) : c.name}</td>
               <td className="max-w-[40rem] truncate font-mono text-[12px]" title={c.detail}>
                 {c.detail.replace(" -> ", " → ")}
               </td>

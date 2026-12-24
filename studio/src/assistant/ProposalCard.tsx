@@ -7,7 +7,7 @@ import { useAssistant, type Decision } from "@/store/assistant";
 
 const DECIDED: Partial<Record<Decision, string>> = { approved: "You approved this", declined: "Left as it was", replaced: "Replaced by the one below", settled: "Decided earlier" };
 
-const plain = (value: unknown) => (value === null || value === undefined || value === "" ? "Not set" : typeof value === "number" ? fmtCell(value) : typeof value === "object" ? JSON.stringify(value) : String(value));
+const plain = (value: unknown) => (value === null || value === undefined || value === "" ? "Not set" : value === 0 ? "0" : typeof value === "number" ? fmtCell(value) : typeof value === "object" ? JSON.stringify(value) : String(value));
 
 /** What typing changed: text stays text, and a number stays a number. */
 export function typed(before: ProposedChange, text: string): ProposedChange {

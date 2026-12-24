@@ -4,6 +4,7 @@ import re
 import shutil
 from dataclasses import asdict
 from datetime import date
+from functools import cache
 from ntpath import isreserved
 from pathlib import Path, PureWindowsPath
 from tempfile import TemporaryDirectory
@@ -224,6 +225,12 @@ def _load_review(folder: Path, state: dict[str, Any]) -> tuple[api.Mapping, api.
     return mapping, source
 
 
+@cache
+def catalog() -> tuple[api.ProductInfo, ...]:
+    """The products, described once: that takes a second or two."""
+    return tuple(api.catalog())
+
+
 def router(store: Store) -> APIRouter:
     """Mount the policy import workflow for one Studio home."""
     routes = APIRouter(prefix="/api/import")
@@ -250,7 +257,7 @@ def router(store: Store) -> APIRouter:
     @routes.get("/products")
     def products() -> dict[str, Any]:
         supported, unavailable = [], []
-        for info in api.catalog():
+        for info in catalog():
             try:
                 contract = api.import_fields(info.code)
             except api.ConfigError as error:
