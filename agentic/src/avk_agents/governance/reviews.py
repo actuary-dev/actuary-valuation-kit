@@ -20,7 +20,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from threading import RLock
 from types import TracebackType
-from typing import TYPE_CHECKING, Any, Literal, Protocol, Self
+from typing import TYPE_CHECKING, Any, Literal, Self
 
 import duckdb
 
@@ -137,11 +137,6 @@ def current_reviews(
         if digests.get(review.answer_id) == review.answer_sha256:
             current[review.answer_id] = review
     return current
-
-
-class ReviewStore(Protocol):
-    def record(self, review: ReviewRecord) -> None: ...
-    def reviews(self, answer_id: str | None = None) -> tuple[ReviewRecord, ...]: ...
 
 
 def _payload(review: ReviewRecord) -> str:

@@ -10,6 +10,7 @@ import polars as pl
 from avk.inputs.policies import ModelPointAdapter, PreparationConfig, dates, numeric
 from avk.inputs.validation import Issue, Stage
 from avk.model.data import ModelPoints, Table
+from avk.products.authoring import product_codes
 from avk.products.unit_linked.bindings import (
     ASSET_CLASSES,
     CAPS_TABLE,
@@ -69,7 +70,6 @@ POLICY_FIELDS = (
     ("FV_Sum_Current_Year", "Fund Value Sum Current Policy Year", False),
     ("Disc_Charge_Paid", "Discontinuance Charge Paid", False),
 )
-WEIGHTS = tuple(f"W_{a}" for a in ASSET_CLASSES)
 PREPARED_FIELDS = FIELDS  # the model-point contract, spelled in formulas.py
 INTEGER_SLOT_FIELDS = ("Present", "Fund_Index", "Selectable", "Guarantee_Type")
 KEY = "_policy_key"
@@ -154,10 +154,7 @@ class UnitLinkedModelPointAdapter(ModelPointAdapter):
         self._tables_checked = False
 
     def product_codes(self, frame: pl.DataFrame) -> pl.Series:
-        for name in ("Product_Code", "Product Code"):
-            if name in frame.columns:
-                return frame[name].cast(pl.String).rename("Product_Code")
-        return pl.repeat(self.code, frame.height, dtype=pl.String, eager=True).alias("Product_Code")
+        return product_codes(frame, self.code)
 
     def _check_tables(self) -> None:
         if not self._tables_checked:
@@ -369,12 +366,6 @@ class UnitLinkedModelPointAdapter(ModelPointAdapter):
         )
 
 
-def topup_messages(
-    prepared: pl.DataFrame, policies: pl.DataFrame, holdings: pl.DataFrame
-) -> list[str]:
-    return [f.message for f in topup_findings(prepared, policies, holdings)]
-
-
 def topup_findings(
     prepared: pl.DataFrame, policies: pl.DataFrame, holdings: pl.DataFrame
 ) -> list[Issue]:
@@ -474,10 +465,6 @@ def topup_findings(
             message=f"UNIT_LINKED: {message}",
         )
     return r.faults
-
-
-def highest_nav_messages(prepared: pl.DataFrame) -> list[str]:
-    return [f.message for f in highest_nav_findings(prepared)]
 
 
 def highest_nav_findings(

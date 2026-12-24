@@ -13,7 +13,7 @@ to the best-estimate lives. Every column reads the best-estimate basis explicitl
 is computed once, not once per basis.
 """
 
-from avk.model.lang import Component, at_basis, param, prev, scen
+from avk.model.lang import Component, at_basis, override, param, prev, scen
 
 
 class ProfitRates(Component):
@@ -95,3 +95,23 @@ class ProfitSignature(ProfitRates):
     def net_profit_after_sm(self, t):
         """Profit after the cost of holding solvency capital."""
         return self.net_profit_before_sm(t) - self.cost_of_capital(t)
+
+
+class OpeningReserveProfit(ProfitSignature):
+    """A book in force holds its opening reserve at the valuation date. The reserve backs the
+    first month's profit and earns interest, so setting it up is not a loss of that month."""
+
+    @override
+    def be_reserves(self, t):
+        """The reserve held for the best-estimate lives, from the valuation date."""
+        return max(
+            at_basis("reserving", self.net_reserve_pp)(t)
+            * (at_basis("be", self.lives_end)(t) + at_basis("be", self.maturities)(t)),
+            0.0,
+        )
+
+    @override
+    def increase_in_reserves(self, t):
+        """This month's reserve less last month's; none at the valuation instant, where the
+        opening reserve is already held."""
+        return (self.be_reserves(t) - prev(self.be_reserves, 0.0)) * (t > 0)

@@ -114,12 +114,3 @@ def start_refresher(
                 catalog, manifest=manifest, interval=interval
             ).start()
         return found
-
-
-def stop_refreshers() -> None:
-    """Stop every refresher of the process (tests, shutdown)."""
-    with _LOCK:
-        refreshers = list(_REFRESHERS.values())
-        _REFRESHERS.clear()
-    for refresher in refreshers:
-        refresher.stop()

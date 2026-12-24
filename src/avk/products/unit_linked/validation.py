@@ -91,17 +91,6 @@ POLICY_NUMBERS = (
     "Profitability Group",
     "Transition Approach",
 )
-POLICY_TEXT = (
-    "Policy Number",
-    "Product Code",
-    "Product Variant",
-    "Currency",
-    "Gender",
-    "Smoking Status",
-    "Portfolio",
-    "Measurement Model",
-    "Legal Entity",
-)
 POLICY_COLUMNS = (
     "Policy Number",
     "Product Code",
@@ -465,14 +454,6 @@ def structure(frame: pl.DataFrame, columns: tuple[str, ...], table: str) -> list
     ]
 
 
-def optional_numbers(
-    frame: pl.DataFrame, columns: tuple[tuple[str, bool], ...], table: str
-) -> list[str]:
-    rules = RowRules(frame, table, Stage.FORMAT)
-    rules.formats((), (), columns)
-    return [f.message for f in rules.faults]
-
-
 DATE_ORDER = "dates must satisfy Policy Start Date <= Status Date <= valuation date"
 
 
@@ -541,9 +522,6 @@ class UnitLinkedPolicyValidator(PolicyValidator):
         else:
             r.add(status > valuation_date, "Status Date", "fields.dates", DATE_ORDER)
         return keep_first_stage(issues + r.faults)
-
-    def _policy_messages(self, frame: pl.DataFrame) -> list[str]:
-        return [f.message for f in self.policy_findings(frame)]
 
     def policy_findings(self, frame: pl.DataFrame) -> list[Issue]:
         if missing := structure(frame, POLICY_COLUMNS, POLICY_TABLE):
@@ -662,19 +640,6 @@ class UnitLinkedPolicyValidator(PolicyValidator):
             "a policy number in the book",
         )
         return r.faults
-
-
-def holding_messages(
-    policies: pl.DataFrame,
-    holdings: pl.DataFrame,
-    valuation_date: date,
-    *,
-    recognition: bool = False,
-) -> list[str]:
-    return [
-        f.message
-        for f in holding_findings(policies, holdings, valuation_date, recognition=recognition)
-    ]
 
 
 def holding_findings(
@@ -911,10 +876,6 @@ def table_findings(tables: Mapping[str, Table]) -> list[Issue]:
     return _feature_findings(variants) + _cap_findings(tables, variants, caps, dpf["fmc"].item())
 
 
-def _feature_messages(variants: pl.DataFrame) -> list[str]:
-    return [f.message for f in _feature_findings(variants)]
-
-
 def _feature_findings(variants: pl.DataFrame) -> list[Issue]:
     messages: list[Issue] = []
     checks = (
@@ -949,10 +910,6 @@ def _settlement_end() -> pl.Expr:
     return term + (pl.col("V_settlement_instalments") - 1) * interval
 
 
-def settlement_horizon_messages(prepared: pl.DataFrame, projection_years: int) -> list[str]:
-    return [f.message for f in settlement_horizon_findings(prepared, projection_years)]
-
-
 def settlement_horizon_findings(prepared: pl.DataFrame, projection_years: int) -> list[Issue]:
     """Ensure the horizon includes the last instalment, including a delayed maturity."""
     last = _settlement_end()
@@ -965,12 +922,6 @@ def settlement_horizon_findings(prepared: pl.DataFrame, projection_years: int) -
         "a projection through the last settlement instalment",
     )
     return r.faults
-
-
-def _cap_messages(
-    tables: Mapping[str, Table], variants: pl.DataFrame, caps: pl.DataFrame, dpf_fmc: float
-) -> list[str]:
-    return [f.message for f in _cap_findings(tables, variants, caps, dpf_fmc)]
 
 
 def _cap_findings(

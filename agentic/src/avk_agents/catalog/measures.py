@@ -12,6 +12,7 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import partial
 from typing import Any
 
 from avk_agents.analytics.evidence import derive, package_version
@@ -210,6 +211,15 @@ class Resolver:
             **selectors,
         }
         label = f"{measure.label} ({product}, {case})"
+        item = partial(
+            self._item,
+            run_id=run_id,
+            measure=measure,
+            key=key,
+            sign=measure.sign,
+            filters=filters,
+            table=table,
+        )
         predicate = " AND ".join(
             f"{_identifier(name)} = {_literal(value)}" for name, value in selectors.items()
         )
@@ -224,18 +234,7 @@ class Resolver:
                 if len(rows) != 1:
                     raise MeasureError(f"{table.name}: {len(rows)} rows at step {step}")
                 value = _float(rows[0][0], f"{table.name}.{measure.column}")
-                return self._item(
-                    run_id=run_id,
-                    measure=measure,
-                    label=f"{label}, step {step}",
-                    key=key,
-                    sign=measure.sign,
-                    step=step,
-                    filters=filters,
-                    table=table,
-                    sql=sql,
-                    value=value,
-                )
+                return item(label=f"{label}, step {step}", step=step, sql=sql, value=value)
             sql = f"SELECT {column} FROM {view}"
             if predicate:
                 sql += f" WHERE {predicate}"
@@ -244,18 +243,7 @@ class Resolver:
                 None if row[0] is None or math.isnan(row[0]) else float(row[0])
                 for row in self._select(sql)
             )
-            return self._item(
-                run_id=run_id,
-                measure=measure,
-                label=f"{label}, by projection step",
-                key=key,
-                sign=measure.sign,
-                step=None,
-                filters=filters,
-                table=table,
-                sql=sql,
-                vector=vector,
-            )
+            return item(label=f"{label}, by projection step", step=None, sql=sql, vector=vector)
         # A group table (no projection step): sum the product's rows exactly.
         if "Product" in table.columns:
             product_predicate = f"{_identifier('Product')} = {_literal(product)}"
@@ -268,18 +256,7 @@ class Resolver:
         values = [_float(row[0], f"{table.name}.{measure.column}") for row in self._select(sql)]
         if not values:
             raise MeasureError(f"{table.name} has no rows for {product}")
-        return self._item(
-            run_id=run_id,
-            measure=measure,
-            label=f"{label}, all groups",
-            key=key,
-            sign=measure.sign,
-            step=None,
-            filters=filters,
-            table=table,
-            sql=sql,
-            value=math.fsum(values),
-        )
+        return item(label=f"{label}, all groups", step=None, sql=sql, value=math.fsum(values))
 
     def _derived(
         self, run_id: str, measure: Measure, product: str, case: str, folder: str | None

@@ -1,0 +1,116 @@
+table,name,kind,units,flags,lookup,meaning,note,values,synonyms,aliases
+single,Policy Number,identifier,,,,"The unique policy reference, including leading zeroes.",,,,polno policyno polnum polnumber policyid polid contractno contractnumber
+single,Policy ID,identifier,,,,"The unique policy reference, including leading zeroes.",,,,polno policyno polnum polnumber policyid polid contractno contractnumber policynumber
+single,Policy Start Date,date,,,,The date cover or the annuity contract began.,,,,doc commencementdate dateofcommencement startdate issuedate inceptiondate
+single,Policy start date,date,,,,The date cover or the annuity contract began.,,,,doc commencementdate dateofcommencement startdate issuedate inceptiondate
+single,Gender,label,,,,The sex used for the rate tables.,,M=Male|F=Female|Male=Male|Female=Female,M=Male|F=Female,sex gendercode
+single,Smoking Status,label,,,,The smoking class used to select mortality rates.,,NS=Non-smoker|S=Smoker|Non-Smoker=Non-smoker|Smoker=Smoker,Y=Smoker|N=Non-Smoker|Yes=Smoker|No=Non-Smoker,smk smoker smoking smokerstatus
+single,Smoker,label,,,,The smoking class used to select mortality rates.,,NS=Non-smoker|S=Smoker|Non-Smoker=Non-smoker|Smoker=Smoker,Y=Smoker|N=Non-Smoker|Yes=Smoker|No=Non-Smoker,smk smoker smoking smokerstatus smokingstatus
+single,Policy Term (Years),years,years,,,The original cover term in whole policy years.,,,,term policyterm termmths termmonths termyears pt policytermmonths
+single,Premium Payment Term,years,years,,,The period for paying premiums in whole policy years.,,,,ppt payterm paymentterm premiumpayingterm premiumpaymenttermyears pptmths
+single,Age at Policy Start,years,age,,,The age in completed years at the policy start.,,,,age entryage ageatentry agelbd ageanb issueage
+single,Sum Assured,amount,,,,The benefit amount insured under the cover.,,,,sa sumins suminsured cover faceamount
+single,Premium Amount,amount,annual,,,The annual premium for the policy before the modal factor is multiplied by the factor for the frequency to give one instalment.,Divide an instalment by the basis modal factor to recover the annual premium.,,,prem premium premamt annualpremium modalpremium
+single,Rider Premium,amount,annual,,,The annual premium for the rider before the modal factor is multiplied by the factor for the frequency to give one instalment.,Divide an instalment by the basis modal factor to recover the annual premium.,,,riderprem prem premium
+single,Base Premium,amount,annual,,,The annual premium for the base policy used for rider benefits before the modal factor is multiplied by the factor for the frequency to give one instalment.,Divide an instalment by the basis modal factor to recover the annual premium.,,,baseprem basicpremium prem premium
+single,Planned Premium,amount,annual,,,The annual premium for the planned payment schedule before the modal factor is multiplied by the factor for the frequency to give one instalment.,Divide an instalment by the basis modal factor to recover the annual premium.,,,plannedprem prem premium
+single,Premium Frequency,code,,,,The number of premium instalments a year.,,1=1 per year|2=2 per year|3=3 per year|4=4 per year|6=6 per year|12=12 per year,M=12|Monthly=12|Q=4|Quarterly=4|H=2|Half yearly=2|A=1|Y=1|Annual=1|Yearly=1,premmode mode frequency premfreq premiummode
+single,Distribution Channel,code,,,,The channel key in the basis lapse or surrender and commission tables.,,,,chnl channel distchannel channelcode
+single,Premium,amount,single,,,The single premium paid when the loan cover starts.,,,,prem singlepremium premiumamount
+single,Loan Amount,amount,,,,The original loan principal.,,,,principal loan
+single,EMI amount,amount,,,,The monthly loan repayment.,,,,emi repayment
+single,Interest Rate,rate,rate,,,The annual loan rate divided by twelve for monthly interest.,,,,rate loanrate roi
+single,Mode,code,,,,Credit life accepts only a single premium.,,1=Single premium,Single=1,premmode
+single,Moratorium Period (months),months,months,,,The loan repayment holiday in whole months.,,,,moratorium holiday
+single,Interest Accrue,code,,,,This determines whether the loan accrues interest.,,0=No interest|1=Accrue interest,,accrueinterest
+single,Reducing SA,code,,,,This determines whether cover tracks the loan balance.,,0=Level|1=Reducing,,reducingcover
+single,Mortality Table Loading Flag,code,,,,This selects flat or loaded mortality.,,0=Flat rate|1=Loaded table,,mortalityflag
+single,Maturity Sum Assured,amount,,,,The guaranteed amount payable at maturity.,,,,maturitysa maturitybenefit
+single,Death Sum Assured,amount,,,,The death benefit before the premium floor.,,,,deathsa deathbenefit
+single,Premiums Paid to Date,amount,,,,The total amount of premiums already paid.,,,,premiumspaid totalpremiums
+single,Deferral Period (Years),years,years,,,Whole years from inception to vesting.,,,,deferral deferralperiod
+single,Guaranteed Crediting Rate,rate,rate,,,The guaranteed annual rate during deferral.,,,,creditingrate guaranteedrate
+single,Account Value,amount,,,,The policy account balance at valuation.,,,,av fundvalue
+single,Monthly Income,amount,,,,The income per monthly annuity payment.,,,,monthlyannuity
+single,Guarantee Period (Months),months,months,,,The guaranteed payment period in whole months.,,,,guaranteeperiod guaranteemonths
+single,Payment Timing,label,,,,Payments fall at the start or end of each month.,,Arrears=End of month|Advance=Start of month,,timing
+single,Annuitant Status,label,,,,This determines whether life payments continue.,,Alive=Living|Deceased=Guarantee only,,lifestatus
+single,Face Amount,amount,,,,The face amount used for the death benefit.,,,,sa sumassured
+single,Death Benefit Option,label,,,,This determines how the account enters the benefit.,,Level=Level cover|Increasing=Face plus account,,dbo benefitoption
+single,Premium Pattern,code,,,,The basis key for the proportion of planned premium paid.,,,,pattern
+single,Minimum Credited Rate,rate,rate,,,The annual floor on the credited rate.,,,,minrate floor
+single,Grace Months Elapsed,months,months,,,The time already spent in grace in whole months.,,,,gracemonths
+single,Policy Status,code,,optional,,Each retained policy is projected as in force and premium paying where premiums are due.,"Exclude lapsed, paid-up and claim records outside the product scope.",1=In force,IF=1|In force=1|Active=1,stat status polstatus policystat
+single,Currency,label,,optional,,The book holds one three-letter currency code.,,,,ccy curr currencycode
+book,Valuation Date,date,,,,The date the amounts and the status were taken. It must be the run's valuation date.,,,,valdate asat asatdate extractdate
+book,Policy Term (Years),years,years,,,The cover term from the policy start.,,,,term polterm policyterm benefitterm
+book,Premium Payment Term (Years),years,years,,,The years in which premiums are due.,,,,ppt payterm premiumterm premiumpaymentterm
+book,Sum Assured,amount,,,,The basic sum assured.,,,,sa basicsumassured
+book,Distribution Channel,code,,,the lapse and commission tables,The channel key in the basis lapse or surrender and commission tables.,,,,chnl channel distchannel channelcode
+book,Currency,label,,,,The book holds one three-letter currency code.,,,,ccy curr currencycode
+book,Date of Birth,date,,,,The birth date of the life insured.,,,,dob birthdate
+book,Age at Policy Start,years,age,,,Completed years from the date of birth to the policy start.,,,,entryage ageatentry issueage
+book,Underwriting Class,count,,,,The underwriting class. AVK does not read it yet.,,,,
+book,EMR,rate,,,,The multiple of standard mortality. 1 is standard.,,,,
+book,Flat Extra,rate,,,,"Extra mortality a year for each 1,000 of the sum at risk.",,,,
+book,Flat Extra Term (Years),years,years,,,The years for which the flat extra applies.,,,,
+book,Status Date,date,,,,The date on which the current status began.,,,,
+book,Paid Up Sum Assured,amount,,,,"The reduced sum assured of a paid-up policy, or 0.",,,,
+book,Premiums Paid To Date,amount,,,,All premiums paid since the start.,,,,
+book,Instalments Paid,count,,,,The number of premium instalments paid.,,,,
+book,Portfolio,text,,,,The IFRS 17 portfolio.,,,,
+book,Issue Cohort,count,,,,The year of issue used to group contracts for IFRS 17.,,,,
+book,Profitability Group,code,,,,The IFRS 17 profitability class at recognition.,,0=Onerous at recognition|1=No significant possibility of becoming onerous|2=Other,,
+book,Transition Approach,code,,,,The IFRS 17 transition approach.,,0=Full retrospective|1=Modified retrospective|2=Fair value,,
+book,Legal Entity,text,,,,The company that carries the contract.,,,,entity company
+UNIT_LINKED,Product Variant,text,,,ul_variants,"The plan, written exactly as in the variant table of the basis.",,,,variant plan plancode plantype
+UNIT_LINKED,Premium Frequency,code,,,,"The number of premium instalments a year, or 0 for a single premium.",,0=Single premium|1=Once a year|2=Twice a year|4=Four times a year|12=Every month,M=12|Monthly=12|Q=4|Quarterly=4|H=2|Half yearly=2|A=1|Y=1|Annual=1|Yearly=1|single=0|sp=0,premmode mode frequency premfreq premiummode
+UNIT_LINKED,Annualised Premium,amount,yearly,,,"The premium of one policy year, or the whole single premium.","The importer does not convert instalments of this product. If the extract holds instalments, turn them into yearly premiums first.",,,ap annualpremium annualizedpremium
+UNIT_LINKED,Gender,label,,,,The sex used for the rate tables.,,M=Male|F=Female|T=Third,M=Male|F=Female,sex gendercode
+UNIT_LINKED,Policy Status,code,,,,The status at the valuation date.,,"0=Paying premiums, or fully paid|1=Discontinued, held in the discontinued policy fund|2=Reduced paid-up",,stat status polstatus
+UNIT_LINKED,Date Of Last Premium Paid,date,,,,The date of the last premium. AVK does not read it yet.,,,,
+UNIT_LINKED,Premium Allocation Charges To Date,amount,,,,Allocation charges taken since the start.,,,,
+UNIT_LINKED,Policy Administration Charges To Date,amount,,,,Administration charges taken since the start.,,,,
+UNIT_LINKED,Mortality Charges To Date,amount,,,,Mortality charges taken since the start.,,,,
+UNIT_LINKED,Guarantee Charges To Date,amount,,,,Guarantee charges taken since the start.,,,,
+UNIT_LINKED,Loyalty Additions To Date,amount,,,,Loyalty additions credited since the start.,,,,
+UNIT_LINKED,Partial Withdrawals To Date,amount,,,,Partial withdrawals paid since the start.,,,,
+UNIT_LINKED,Withdrawals Current Policy Year,amount,,,,Partial withdrawals since the last anniversary.,,,,
+UNIT_LINKED,Withdrawals Previous Policy Year,amount,,,,Partial withdrawals in the policy year before.,,,,
+UNIT_LINKED,Fund Value Sum Current Policy Year,amount,,,,"The month-end fund values since the last anniversary, added up.",,,,
+UNIT_LINKED,Discontinuance Charge Paid,amount,,,,The discontinuance charge already taken.,,,,
+UNIT_LINKED,Measurement Model,label,,,,The IFRS 17 measurement model.,,VFA=VFA|GMM=GMM,,
+UNIT_LINKED,Single Top-Up Premium,amount,,optional ask,,"A single top-up still to be paid, or 0.",Without this column every policy is valued with none. A variant that allows top-ups needs it.,,,
+UNIT_LINKED,Single Top-Up Policy Month,count,,optional ask,,"The policy month of that top-up, or 0.",Without this column every policy is valued with none. A variant that allows top-ups needs it.,,,
+UNIT_LINKED,Regular Top-Up Premium,amount,,optional ask,,"The top-up paid with each remaining premium, or 0.",Without this column every policy is valued with none. A variant that allows top-ups needs it.,,,
+UNIT_LINKED,Top-Up Premiums Paid To Date,amount,,optional ask,,Top-ups included in the premiums paid.,Without this column every policy is valued with none. A variant that allows top-ups needs it.,,,
+UNIT_LINKED,Last Top-Up Policy Month,count,,optional ask,,"The policy month of the last top-up, or 0.",Without this column every policy is valued with none. A variant that allows top-ups needs it.,,,
+UNIT_LINKED,Fund Strategy,count,,optional ask,ul_strategies,"The number of the fund strategy, or 0.",Without this column no policy follows a fund strategy.,,,
+PARTICIPATING,Product Variant,text,,,par_variants,"The plan, written exactly as in the variant table of the basis.",,,,variant plan plancode plantype
+PARTICIPATING,Premium Frequency,code,,,,The number of premium instalments a year.,,1=Once a year|2=Twice a year|4=Four times a year|12=Every month,M=12|Monthly=12|Q=4|Quarterly=4|H=2|Half yearly=2|A=1|Y=1|Annual=1|Yearly=1,premmode mode frequency premfreq premiummode
+PARTICIPATING,Annualised Premium,amount,yearly,,,The premium of one policy year before the factor for its frequency.,"The importer does not convert instalments of this product. If the extract holds instalments, turn them into yearly premiums first.",,,ap annualpremium annualizedpremium
+PARTICIPATING,Gender,label,,,,The sex used for the rate tables.,,M=Male|F=Female,M=Male|F=Female,sex gendercode
+PARTICIPATING,Policy Status,code,,,,The status at the valuation date.,,"0=In force, paying premiums or fully paid|1=Reduced paid-up|2=Revived",,stat status polstatus
+PARTICIPATING,Revival Date,date,,optional ask nullable,,The date of revival. It is empty for a policy that was never revived.,Without this column no policy is treated as revived.,,,
+PARTICIPATING,Vested Reversionary Bonus,amount,,,,The reversionary bonus vested up to the valuation date.,,,,vestedbonus accruedbonus rb
+PARTICIPATING,Opening Asset Share,amount,,,,The asset share at the valuation date.,,,,assetshare
+PARTICIPATING,Asset Share Scaling,rate,,,,The factor already applied to the asset share. 1 if it was not scaled.,,,,
+PARTICIPATING,Measurement Model,label,,,,The IFRS 17 measurement model.,,VFA=VFA,,
+holdings,Policy Number,identifier,,repeats,,"The policy this row belongs to, written as in the policy table.",,,,polno policyno polnum polnumber policyid polid contractno contractnumber
+holdings,Fund Code,text,,,ul_funds,"The fund, written exactly as in the fund table of the basis.",,,,fund fundid schemecode
+holdings,Valuation Date,date,,,,The date the amounts and the status were taken. It must be the run's valuation date.,,,,valdate asat asatdate extractdate
+holdings,Units,quantity,,,,The units held at the valuation date.,,,,unitbalance nou
+holdings,Premium Allocation,rate,rate,,,The share of future premiums that buys this fund. The shares of a policy that pays premiums add up to 1.,,,,allocation allocationpct
+holdings,Fund Entry Date,date,,,,The date on which the policy first held the fund.,,,,
+holdings,Premiums Allocated To Fund,amount,,,,"Premiums that bought this fund since the start, after charges.",,,,
+holdings,Units Allocated To Date,quantity,,,,Units bought since the start. AVK does not read it yet.,,,,
+holdings,Units Cancelled To Date,quantity,,,,Units cancelled since the start. AVK does not read it yet.,,,,
+holdings,Switches In To Date,quantity,,,,Switches into the fund since the start. AVK does not read it yet.,,,,
+holdings,Switches Out To Date,quantity,,,,Switches out of the fund since the start. AVK does not read it yet.,,,,
+holdings,Guaranteed Unit Price,rate,,,,"The highest unit price guaranteed so far, in $, or 0 without that guarantee.",,,,
+holdings,Top-Up Units,quantity,,optional ask,,The part of the units that top-ups bought.,Without this column every policy is valued with none. A variant that allows top-ups needs it.,,,
+capital,Policy_Number,identifier,,,,"The policy this row belongs to, written as in the policy table.",,,,polno policyno polnum polnumber policyid polid contractno contractnumber policynumber
+capital,Nonfinancial_Capital,amount,,,,"Capital for non-financial risk, used for the risk adjustment.",,,,
+capital,Nonhedgeable_Capital,amount,,,,"Capital for non-hedgeable risk, used for its cost in embedded value.",,,,
+DEFERRED_ANNUITY,Policy Status,label,,,,"The annuity is deferred, in payment or paying only its remaining guarantee.",,Deferred=Deferred|In Payment=In Payment|Guarantee Only=Guarantee Only,,stat status polstatus
+IMMEDIATE_ANNUITY,Policy Status,code,,optional,,"Each retained contract must be an annuity in payment, including any remaining guaranteed payments.",,1=In force,IF=1|In force=1|Active=1,stat status polstatus policystat

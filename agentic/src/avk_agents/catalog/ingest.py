@@ -47,7 +47,6 @@ from avk_agents.schemas.provenance import (
 from avk_agents.semantic.classes import classes_for, is_exact
 
 NULL_VALUES = ["", "NaN", "nan"]  # as avk.testing.parity reads CSV
-TABLE_SUFFIXES = (".csv", ".parquet")
 # Settings that locate the output, not what the run computes.
 LOCATION_SETTINGS = ("Output_path", "root_folder")
 DEMO_MODE_RUN_TYPES: dict[str, RunType] = {

@@ -20,10 +20,6 @@ def strategy_tables(tables: Mapping[str, Table]) -> dict[str, Table]:
     return {field.name: tables[f"{STRATEGIES_TABLE}/{field.name}"] for field in STRATEGY_FIELDS}
 
 
-def check_strategies(tables: Mapping[str, Table]) -> list[str]:
-    return [f.message for f in strategy_findings(tables)]
-
-
 def strategy_findings(tables: Mapping[str, Table]) -> list[Issue]:
     data = strategy_tables(tables)
     schedule = data["share"]

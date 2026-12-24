@@ -53,6 +53,8 @@ from avk.model.lang import (
 from avk.products.common.case_shocks import ExpenseInflation, RateShocks
 from avk.products.common.ledger import AccountLedger
 from avk.products.common.payout import PayoutCashflows, PayoutLives, PayoutReserves
+from avk.products.common.premiums import Instalments
+from avk.products.common.sharing import shares
 from avk.products.immediate_annuity.formulas import AnnuitantMortality
 
 
@@ -141,33 +143,13 @@ class DeferralDecrements(RateShocks):
         )
 
 
+@shares(Instalments)
 class DeferredAccount(Component):
     """The accumulation ledger's ports: premiums in, charges out, guaranteed crediting."""
 
     REQUIRES = ("policy_month", "accumulating", "account_begin")
-    modal_factors = table(
-        "premium_frequency_factors",
-        axes=(keymap("Premium_Frequency", unknown="error", above="error"),),
-    )
     management_charge = param("annual_management_charge")
     policy_fee = param("monthly_policy_fee")
-
-    def modal_factor(self, t):
-        """The loading of an instalment paid more often than yearly."""
-        return self.modal_factors[self.policy.Premium_Frequency]
-
-    def premium_due(self, t):
-        """1 in a month an instalment falls due, from issue to the premium payment term."""
-        return (
-            if_(
-                self.policy.Premium_Frequency == 12,
-                1,
-                self.policy_month(t) % (12 / self.policy.Premium_Frequency) == 1,
-            )
-            * (t > 0)
-            * (self.policy_month(t) >= 1)
-            * (self.policy_month(t) <= self.policy.Premium_Payment_Term * 12)
-        )
 
     def premium_pp(self, t):
         """The instalment premium per life in deferral, before the payment indicator."""

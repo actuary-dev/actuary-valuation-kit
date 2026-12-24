@@ -1,8 +1,9 @@
 """Seeded vectorized demo books and reproducible, explicitly invented basis tables."""
 
 import argparse
-import json
+from collections.abc import Callable
 from datetime import date
+from functools import partial
 from importlib.resources import files
 from pathlib import Path
 from typing import Any
@@ -20,6 +21,19 @@ from avk.demo import (
     unit_linked,
     unit_linked_book,
     universal_life,
+)
+from avk.demo.common import (
+    MORTALITY_BY_SEX,
+    Locations,
+    Put,
+    Rows,
+    channel_rows,
+    curve_rows,
+    expense_rows,
+    parameter_rows,
+    save,
+    step,
+    valuation_config,
 )
 from avk.demo.mortality import base_mortality
 from avk.products.immediate_annuity.bindings import CODE as ANNUITY_CODE
@@ -88,24 +102,47 @@ PARAMETERS = {
 }
 
 
-def basis(folder: Path, *, interest_years: int = HORIZON + 1) -> dict[str, dict[str, str]]:
+# Invented annual rates of channel 0 by the policy year they start in; channel 1 adds 0.5%.
+LAPSES = {1: 0.065, 2: 0.045, 4: 0.025}
+COMMISSION = {1: 0.10, 2: 0.025}
+CURVES = {
+    "interest_rates": {"roi": 0.04, "vroi": 0.032, "reference_forward_rates": 0.038},
+    "ifrs17_interest_rates": {
+        "if17_current_roi": 0.037,
+        "if17_locked_in_rate": 0.035,
+        "if17_reference_forward_rates": 0.038,
+    },
+}
+
+
+def _expenses(put: Put, family: str, scale: float) -> None:
+    initial = {"of_prem": 0.04, "fixed": 85.0 * scale, "of_sa": 0.00015}
+    renewal = {"fixed_expenses": 24.0 * scale, "claim_expenses": 0.0075, "of_prem": 0.015}
+    put(f"expenses_{family}", expense_rows(500000.0, initial, renewal), "expenses")
+    if family != "credit_life":
+        put(f"ifrs17_initial_expenses_{family}", expense_rows(500000.0, initial, {}), "expenses")
+    schedule = [
+        {"section": "schedule", "index": float(y), "field": field, "value": value}
+        for y in range(1, 33)
+        for field, value in renewal.items()
+    ]
+    put(f"ifrs17_renewal_expenses_{family}", schedule, "expenses")
+
+
+def basis(folder: Path, *, interest_years: int = HORIZON + 1) -> Locations:
     """Write small tables from formulas specified in demo/README.md."""
     folder.mkdir(parents=True, exist_ok=True)
-    locations: dict[str, dict[str, str]] = {}
+    locations: Locations = {}
 
-    def put(name: str, rows: list[dict[str, Any]], fmt: str) -> None:
+    def put(name: str, rows: Rows, fmt: str) -> None:
         path = folder / f"{name}.csv"
         pl.DataFrame(rows).write_csv(path)
         locations[name] = {"Path": str(path), "Format": f"avk_{fmt}_v1"}
 
     mortality = [
-        {
-            "age": age,
-            "field": field,
-            "value": base_mortality(age) * sex,
-        }
+        {"age": age, "field": field, "value": base_mortality(age) * sex}
         for age in range(121)
-        for field, sex in (("male", 1.0), ("female", 0.82), ("transgender", 0.91))
+        for field, sex in MORTALITY_BY_SEX
     ]
     for name in ("mortality", "reinsurance_mortality", "reinsurance_mortality_credit_life"):
         put(name, mortality, "mortality")
@@ -135,123 +172,38 @@ def basis(folder: Path, *, interest_years: int = HORIZON + 1) -> dict[str, dict[
         ],
         "mortality",
     )
+    bands = [
+        {"lower": 0.0, "upper": 1.0e12, "smoker": smoker, "value": value}
+        for smoker, value in ((0, 1.0), (1, 1.3))
+    ]
     for name in ("mortality_loadings_term", "reinsurance_mortality_loadings_term"):
-        put(
-            name,
-            [
-                {
-                    "lower": 0.0,
-                    "upper": 1.0e12,
-                    "smoker": smoker,
-                    "value": 1.0 if smoker == 0 else 1.3,
-                }
-                for smoker in (0, 1)
-            ],
-            "bands",
-        )
+        put(name, bands, "bands")
+    lapses = channel_rows(32, lambda y, c: step(LAPSES, y) + 0.005 * c)
+    commissions = channel_rows(32, lambda y, c: step(COMMISSION, y) + 0.005 * c)
     for family in ("term", "credit_life"):
-        put(
-            f"lapse_rates_{family}",
-            [
-                {
-                    "year": y,
-                    "channel": c,
-                    "value": (0.065 if y == 1 else 0.045 if y <= 3 else 0.025) + 0.005 * c,
-                }
-                for y in range(1, 33)
-                for c in (0, 1)
-            ],
-            "lapse",
-        )
-        put(
-            f"commissions_{family}",
-            [
-                {"year": y, "channel": c, "value": (0.10 if y == 1 else 0.025) + 0.005 * c}
-                for y in range(1, 33)
-                for c in (0, 1)
-            ],
-            "commission",
-        )
+        put(f"lapse_rates_{family}", lapses, "lapse")
+        put(f"commissions_{family}", commissions, "commission")
     for family in ("term", "rider", "credit_life"):
-        scale = 0.4 if family == "rider" else 1.0
-        initial = [
-            {"section": "initial", "index": sa, "field": field, "value": value}
-            for sa in (0.0, 500000.0)
-            for field, value in (
-                ("sa", sa),
-                ("of_prem", 0.04),
-                ("fixed", 85.0 * scale),
-                ("of_sa", 0.00015),
-            )
-        ]
-        renewal = [
-            {"section": "renewal", "index": 0.0, "field": field, "value": value}
-            for field, value in (
-                ("fixed_expenses", 24.0 * scale),
-                ("claim_expenses", 0.0075),
-                ("of_prem", 0.015),
-            )
-        ]
-        put(f"expenses_{family}", initial + renewal, "expenses")
-        if family != "credit_life":
-            put(f"ifrs17_initial_expenses_{family}", initial, "expenses")
-        put(
-            f"ifrs17_renewal_expenses_{family}",
-            [
-                {"section": "schedule", "index": float(y), "field": field, "value": value}
-                for y in range(1, 33)
-                for field, value in (
-                    ("fixed_expenses", 24.0 * scale),
-                    ("claim_expenses", 0.0075),
-                    ("of_prem", 0.015),
-                )
-            ],
-            "expenses",
-        )
-    for name, fields in (
-        ("interest_rates", (("roi", 0.04), ("vroi", 0.032), ("reference_forward_rates", 0.038))),
-        (
-            "ifrs17_interest_rates",
-            (
-                ("if17_current_roi", 0.037),
-                ("if17_locked_in_rate", 0.035),
-                ("if17_reference_forward_rates", 0.038),
-            ),
-        ),
-    ):
-        put(
-            name,
-            [
-                {"year": y, "field": field, "value": rate}
-                for y in range(1, interest_years + 1)
-                for field, rate in fields
-            ],
-            "curves",
-        )
-    put(
-        "premium_frequency_factors",
-        [
-            {"frequency": freq, "field": product.lower(), "value": 1.0 / freq}
-            for freq in (1, 2, 4, 12)
-            for product in PRODUCTS
-        ],
-        "frequencies",
-    )
-    put(
-        "product_parameters",
-        [
-            {"product": product, "parameter": key, "value": value}
-            for product in PRODUCTS
-            for key, value in {
-                **PARAMETERS,
-                "lapses_after_payment_term": float(product == "CREDIT_LIFE"),
-                "renewal_premium_expense_after_payment_term": float(product == "CREDIT_LIFE"),
-            }.items()
-        ]
-        + unit_linked.parameter_rows()
-        + participating.parameter_rows(),
-        "parameters",
-    )
+        _expenses(put, family, 0.4 if family == "rider" else 1.0)
+    for name, curves in CURVES.items():
+        put(name, curve_rows(interest_years, curves), "curves")
+    frequencies = [
+        {"frequency": freq, "field": product.lower(), "value": 1.0 / freq}
+        for freq in (1, 2, 4, 12)
+        for product in PRODUCTS
+    ]
+    put("premium_frequency_factors", frequencies, "frequencies")
+    parameters = []
+    for product in PRODUCTS:
+        after = float(product == "CREDIT_LIFE")
+        own = {
+            "lapses_after_payment_term": after,
+            "renewal_premium_expense_after_payment_term": after,
+        }
+        parameters += parameter_rows(product, PARAMETERS | own)
+    parameters += parameter_rows(UL_CODE, unit_linked.PARAMETERS)
+    parameters += parameter_rows(PAR_CODE, participating.PARAMETERS)
+    put("product_parameters", parameters, "parameters")
     unit_linked.ul_basis(put, mortality)
     participating.par_basis(put, years=max(participating.YEARS, interest_years))
     pl.DataFrame(
@@ -398,89 +350,11 @@ def stress(folder: Path, product: str) -> dict[str, Any]:
     }
 
 
-def generate(folder: Path, product: str, count: int, seed: int, *, features: bool = False) -> Path:
-    """Generate inputs/configs; output paths always belong to the caller's folder."""
-    folder = folder.resolve()
-    if product == UL_CODE:
-        horizon = HORIZON + 4 if features else HORIZON
-        return unit_linked_book.generate_ul(
-            folder,
-            count,
-            seed,
-            {
-                name: location
-                for name, location in basis(folder / "basis", interest_years=horizon + 1).items()
-                if name not in participating.TABLES
-            },
-            horizon,
-            features=features,
-        )
-    if features:
-        raise ConfigError("--features requires --product UNIT_LINKED")
-    if product == ANNUITY_CODE:
-        return immediate_annuity.generate_annuity(
-            folder,
-            count,
-            seed,
-            basis(folder / "basis", interest_years=immediate_annuity.HORIZON + 1),
-        )
-    if product == PAR_CODE:
-        return participating_book.generate_par(
-            folder,
-            count,
-            seed,
-            {
-                name: location
-                for name, location in basis(folder / "basis").items()
-                if name not in unit_linked.TABLES
-            },
-            HORIZON,
-        )
-    if product == DEFERRED_CODE:
-        return deferred_annuity.generate_deferred(
-            folder,
-            count,
-            seed,
-            {
-                name: location
-                for name, location in basis(
-                    folder / "basis", interest_years=deferred_annuity.HORIZON + 1
-                ).items()
-                if name not in unit_linked.TABLES and name not in participating.TABLES
-            },
-        )
-    if product == UNIVERSAL_LIFE_CODE:
-        return universal_life.generate_universal_life(
-            folder,
-            count,
-            seed,
-            {
-                name: location
-                for name, location in basis(folder / "basis").items()
-                if name not in unit_linked.TABLES and name not in participating.TABLES
-            },
-            HORIZON,
-        )
-    if product == SAVINGS_CODE:
-        return savings.generate_endowment(
-            folder,
-            count,
-            seed,
-            {
-                name: location
-                for name, location in basis(folder / "basis").items()
-                if name not in unit_linked.TABLES and name not in participating.TABLES
-            },
-            HORIZON,
-        )
-    locations = {
-        name: location
-        for name, location in basis(folder / "basis").items()
-        if name not in unit_linked.TABLES and name not in participating.TABLES
-    }
+def _term_and_riders(
+    folder: Path, count: int, seed: int, locations: Locations, horizon: int, *, product: str
+) -> Path:
     policies = book(product, count, seed)
-    path = folder / "policies.csv"
-    policies.write_csv(path)
+    policies.write_csv(folder / "policies.csv")
     start = "Policy start date" if product == "CREDIT_LIFE" else "Policy Start Date"
     policies.filter(pl.col(start) <= "2025-12-31").write_csv(folder / "opening_policies.csv")
     term = pl.col("Policy Term (Years)")
@@ -488,7 +362,6 @@ def generate(folder: Path, product: str, count: int, seed: int, *, features: boo
     maturity = issue.dt.offset_by((term * 12).cast(pl.String) + "mo")
     policies.filter(maturity >= date(2026, 6, 30)).write_csv(folder / "closing_policies.csv")
     policy_table = POLICY_TABLES[PRODUCTS.index(product)]
-    locations[policy_table] = {"Path": str(path)}
     pl.DataFrame(
         [
             {
@@ -509,47 +382,17 @@ def generate(folder: Path, product: str, count: int, seed: int, *, features: boo
             ).height
         ]
     ).write_csv(folder / "balances.csv")
-    locations["opening_balances"] = {
-        "Path": str(folder / "balances.csv"),
-        "Format": "avk_opening_v1",
+    balances = {"Path": str(folder / "balances.csv"), "Format": "avk_opening_v1"}
+    # The policies are listed before the opening balances in every run file.
+    locations = {
+        **locations,
+        policy_table: {"Path": str(folder / "policies.csv")},
+        "opening_balances": balances,
     }
-    cfg = {
-        "Valuation_Date": "2025-12-31",
-        "fiscal_start_month": 1,
-        "Projection_Term": HORIZON,
-        "Run_Type": "Valuation",
-        "Products_to_run": [product],
-        "Output_path": str(folder / "output/valuation"),
-        "Output_seriatim_cf_flag": 0,
-        "Batch_Size": 8192,
-        "Inputs": {"Replace": locations},
-    }
-
-    def save(name: str, values: dict[str, Any]) -> Path:
-        result = folder / f"{name}.json"
-        result.write_text(json.dumps(values, indent=2) + "\n")
-        return result
-
-    result = save("valuation", cfg)
-    save(
-        "cases",
-        {
-            **cfg,
-            "Output_path": str(folder / "output/cases"),
-            "Cases": [
-                {"Name": "mortality increase", "Shocks": {"mortality": {"Multiplicative": 1.15}}}
-            ],
-        },
-    )
-    save(
-        "capital",
-        {
-            **cfg,
-            "Run_Type": "StressCapital",
-            "Output_path": str(folder / "output/capital"),
-            "Stress_Set": stress(folder, product),
-        },
-    )
+    config = valuation_config(folder, product, horizon, locations)
+    cases = [{"Name": "mortality increase", "Shocks": {"mortality": {"Multiplicative": 1.15}}}]
+    save(folder, "cases", config, Cases=cases)
+    save(folder, "capital", config, Run_Type="StressCapital", Stress_Set=stress(folder, product))
     ifrs = {
         "Reporting_Months": 6,
         "Locked_In_Curves": "locked",
@@ -559,41 +402,57 @@ def generate(folder: Path, product: str, count: int, seed: int, *, features: boo
         "RA_Ratio": 0.08,
         "RI_RA_Ratio": -0.05,
     }
+    save(folder, "measurement", config, Run_Type="IFRS17", IFRS17=ifrs)
+    opening = {
+        "Valuation_Date": "2025-12-31",
+        "Policy_Data": {policy_table: str(folder / "opening_policies.csv")},
+    }
+    closing = {policy_table: {"Path": str(folder / "closing_policies.csv")}}
+    roll_forward = {"Opening": opening, "Opening_Balances": "opening_balances"}
     save(
-        "measurement",
-        {
-            **cfg,
-            "Run_Type": "IFRS17",
-            "Output_path": str(folder / "output/measurement"),
-            "IFRS17": ifrs,
-        },
-    )
-    save(
+        folder,
         "rollforward",
-        {
-            **cfg,
-            "Valuation_Date": "2026-06-30",
-            "Run_Type": "IFRS17",
-            "Output_path": str(folder / "output/rollforward"),
-            "Inputs": {
-                "Replace": {
-                    **locations,
-                    policy_table: {"Path": str(folder / "closing_policies.csv")},
-                }
-            },
-            "IFRS17": {
-                **ifrs,
-                "Roll_Forward": {
-                    "Opening": {
-                        "Valuation_Date": "2025-12-31",
-                        "Policy_Data": {policy_table: str(folder / "opening_policies.csv")},
-                    },
-                    "Opening_Balances": "opening_balances",
-                },
-            },
-        },
+        config,
+        Valuation_Date="2026-06-30",
+        Run_Type="IFRS17",
+        Inputs={"Replace": locations | closing},
+        IFRS17={**ifrs, "Roll_Forward": roll_forward},
     )
-    return result
+    return save(folder, "valuation", config)
+
+
+# Each product's generator and projection years; the interest curves run one year longer.
+GENERATORS: dict[str, tuple[Callable[..., Path], int]] = {
+    **{product: (partial(_term_and_riders, product=product), HORIZON) for product in PRODUCTS},
+    UL_CODE: (unit_linked_book.generate_ul, HORIZON),
+    PAR_CODE: (participating_book.generate_par, HORIZON),
+    ANNUITY_CODE: (immediate_annuity.generate_annuity, immediate_annuity.HORIZON),
+    SAVINGS_CODE: (savings.generate_endowment, HORIZON),
+    DEFERRED_CODE: (deferred_annuity.generate_deferred, deferred_annuity.HORIZON),
+    UNIVERSAL_LIFE_CODE: (universal_life.generate_universal_life, HORIZON),
+}
+
+
+def generate(folder: Path, product: str, count: int, seed: int, *, features: bool = False) -> Path:
+    """Generate inputs/configs; output paths always belong to the caller's folder."""
+    folder = folder.resolve()
+    if features and product != UL_CODE:
+        raise ConfigError("--features requires --product UNIT_LINKED")
+    if product not in GENERATORS:
+        raise ValueError("require a supported product and positive policy count")
+    write, horizon = GENERATORS[product]
+    if features:
+        write, horizon = partial(write, features=True), horizon + 4
+    # The unit-linked and participating tables are listed only in their own run files.
+    others = {
+        name
+        for code, tables in ((UL_CODE, unit_linked.TABLES), (PAR_CODE, participating.TABLES))
+        if code != product
+        for name in tables
+    }
+    located = basis(folder / "basis", interest_years=horizon + 1)
+    locations = {name: place for name, place in located.items() if name not in others}
+    return write(folder, count, seed, locations, horizon)
 
 
 def _positive_count(raw: str) -> int:
@@ -608,15 +467,7 @@ def add_generate_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--product",
         required=True,
-        choices=(
-            *PRODUCTS,
-            UL_CODE,
-            PAR_CODE,
-            ANNUITY_CODE,
-            SAVINGS_CODE,
-            DEFERRED_CODE,
-            UNIVERSAL_LIFE_CODE,
-        ),
+        choices=tuple(GENERATORS),
     )
     parser.add_argument("--count", type=_positive_count, default=10000)
     parser.add_argument("--seed", type=int, default=209)

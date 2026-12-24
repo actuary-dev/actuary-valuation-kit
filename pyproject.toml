@@ -238,6 +238,7 @@ ignore_imports = [
     "avk.products.unit_linked.pension -> avk.model.lang",
     "avk.products.unit_linked.pension -> avk.products.unit_linked.lives",
     "avk.products.unit_linked.fund_slots -> avk.model.lang",
+    "avk.products.unit_linked.fund_slots -> avk.products.unit_linked.slots",
     "avk.products.unit_linked.gf_interest -> avk.model.lang",
     "avk.products.unit_linked.formulas -> avk.products.unit_linked.gf_interest",
     "avk.products.unit_linked.expenses -> avk.model.lang",

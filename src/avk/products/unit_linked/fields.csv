@@ -1,0 +1,99 @@
+table,name,kind,allowed,minimum,maximum,meaning
+variant,variant_id,int,,0,,Unique integer key of the variant; keys `ul_charge_scales`
+variant,regime_id,int,,0,,Regulatory regime (`regime_id` of `ul_regulatory_caps`)
+variant,single_premium,flag,0 1,,,1 single premium; 0 regular or limited pay
+variant,death_benefit_type,code,1 2,,,1 Type I (higher of cover and fund); 2 Type II (cover plus fund)
+variant,min_db_premium_multiple,multiple,,0,,Death benefit floor as a multiple of premiums paid
+variant,lock_in_months,int,,0,,Lock-in period in months; discontinuance inside it goes to the DPF
+variant,dpf_enabled,flag,0 1,,,1 discontinuance inside the lock-in moves the fund to the DPF
+variant,rpu_mode,code,0 1 2,,,"Cessation after lock-in: 0 pays out, 1 paid-up to maturity, 2 paid-up to revival end"
+variant,revival_period_months,int,,1,,"Revival period of a reduced paid-up policy, in months"
+variant,pw_allowed,flag,0 1,,,1 partial withdrawals are projected
+variant,pw_start_year,int,,1,,First policy year in which partial withdrawals occur
+variant,pw_reduces_sa,flag,0 1,,,1 withdrawals of the current and previous policy year reduce the sum assured
+variant,loyalty_on,flag,0 1,,,1 loyalty additions are credited
+variant,loyalty_basis,code,1 2,,,"Loyalty basis: 1 average month-end fund of the year, 2 annualised premium"
+variant,loyalty_start_year,int,,1,,First policy year at whose end loyalty additions are credited
+variant,loyalty_requires_full_premiums,flag,0 1,,,1 loyalty additions only while all premiums due are paid
+variant,guaranteed_addition_rate,rate,,0,1,"Guaranteed addition each policy year, a fraction of the annualised premium"
+variant,romc_fraction,rate,,0,1,Fraction of cumulative mortality charges returned at maturity
+variant,ropac_fraction,rate,,0,1,Fraction of cumulative premium allocation charges returned at maturity
+variant,roadmin_fraction,rate,,0,1,Fraction of cumulative administration charges returned at maturity
+variant,gmmb_on,flag,0 1,,,1 guaranteed maturity benefit
+variant,gmmb_premium_multiple,multiple,,0,,Guaranteed maturity benefit as a multiple of premiums paid
+variant,guarantee_charge,rate,,0,<1,"Annual guarantee charge, a fraction of the fund"
+variant,admin_escalation,rate,,0,<1,Annual escalation of the administration charge
+variant,mortality_charge_multiplier,multiple,,0,,Multiplier applied to the mortality charge table
+variant,disc_ap_threshold,amount,,0,,Annualised premium above which the high discontinuance scale applies
+variant,auto_rebalance,flag,0 1,,,1 funds are rebalanced to the premium allocation at each anniversary
+variant,riy_additions_on,flag,0 1,,,1 reduction-in-yield residual additions (read from phase P3)
+variant,topup_on,flag,0 1,,,1 permits top-up premiums and associated cover and units
+variant,topup_sa_multiple,multiple,,0,,Additional cover as a multiple of gross top-up premiums
+variant,topup_lock_in_months,int,,0,,Top-up partial withdrawal lock from most recent payment
+variant,switch_charge,amount,,0,,Charge per month in which a strategy switches units
+variant,highest_nav_start_month,int,,0,,First policy month of the highest-NAV window; 0 off
+variant,pfb_on,flag,0 1,,,1 funds the remaining base premiums after an eligible death
+variant,pfb_sar_rate,rate,,0,<1,Annual discount rate on remaining funded premiums
+variant,settlement_on,flag,0 1,,,1 offers instalments on the maturing unit value
+variant,settlement_instalments,int,,1,,Number of settlement instalments
+variant,settlement_frequency,code,1 2 4 12,,,Settlement instalments per year
+variant,settlement_take_up,rate,,0,1,Share of eligible maturities electing instalments
+variant,pension_on,flag,0 1,,,1 pension variant with a vesting benefit
+variant,pension_commutation_fraction,rate,,0,1,Share of vesting benefit paid as a lump sum
+strategy,mode,code,0 1 2 3 4,,,"None, lifecycle age/remaining years, STP share/amount"
+strategy,source_slot,int,,0,5,
+strategy,share,rate,,0,1,Lifecycle equity target share or the STP share of the source
+strategy,amount,amount,,0,,Fixed STP amount; zero for other modes
+strategy,target_1,rate,,0,1,Destination weight of slot 1
+strategy,target_2,rate,,0,1,Destination weight of slot 2
+strategy,target_3,rate,,0,1,Destination weight of slot 3
+strategy,target_4,rate,,0,1,Destination weight of slot 4
+strategy,target_5,rate,,0,1,Destination weight of slot 5
+fund,unit_price,amount,,>0,,Unit price at the valuation date
+fund,fmc,rate,,0,<1,Annual fund management charge
+fund,alpha,rate,,>-1,,Annual return over the asset mix (negative for tracking cost)
+fund,w_eq_large,rate,,0,1,Weight of asset class eq_large in the fund mix
+fund,w_eq_mid,rate,,0,1,Weight of asset class eq_mid in the fund mix
+fund,w_eq_small,rate,,0,1,Weight of asset class eq_small in the fund mix
+fund,w_eq_global,rate,,0,1,Weight of asset class eq_global in the fund mix
+fund,w_gov_long,rate,,0,1,Weight of asset class gov_long in the fund mix
+fund,w_gov_short,rate,,0,1,Weight of asset class gov_short in the fund mix
+fund,w_corp_bond,rate,,0,1,Weight of asset class corp_bond in the fund mix
+fund,w_money_market,rate,,0,1,Weight of asset class money_market in the fund mix
+fund,w_gold,rate,,0,1,Weight of asset class gold in the fund mix
+fund,w_real_assets,rate,,0,1,Weight of asset class real_assets in the fund mix
+fund,selectable,flag,0 1,,,1 the fund may receive premiums; 0 for the DPF and closed funds
+fund,is_dpf,flag,0 1,,,1 for the Discontinued Policy Fund (exactly one fund)
+fund,guarantee_type,code,0 1 2,,,0 none; 1 highest NAV; 2 capital protection (mechanics later)
+fund,risk_class,code,1 2 3 4 5,,,Risk class from 1 (low) to 5 (high)
+cap,regime_id,int,,0,,Unique integer key of the regime
+cap,caps_apply,flag,0 1,,,1 the caps below are enforced; 0 (UNCAPPED) none is
+cap,pac_max,rate,,0,1,Maximum premium allocation charge rate in any year
+cap,pac_ratio_max_first5,multiple,,1,,Maximum ratio of highest to lowest allocation charge in years 1-5
+cap,admin_max_monthly,amount,,0,,Maximum monthly administration charge
+cap,admin_escalation_max,rate,,0,1,Maximum annual escalation of the administration charge
+cap,fmc_max,rate,,0,1,Maximum annual fund management charge
+cap,dpf_fmc_max,rate,,0,1,Annual fund management charge of the DPF (and its maximum)
+cap,guarantee_charge_max,rate,,0,1,Maximum annual guarantee charge
+cap,min_db_premium_multiple,multiple,,0,,Minimum death benefit as a multiple of premiums paid
+cap,lock_in_months_min,int,,0,,Minimum lock-in period in months
+cap,dpf_min_rate,rate,,0,1,Minimum guaranteed annual rate credited by the DPF
+cap,min_sa_multiple_regular_young,multiple,,0,,"Minimum cover multiple of AP, regular premium, below the age threshold"
+cap,min_sa_multiple_regular_old,multiple,,0,,"Minimum cover multiple of AP, regular premium, from the age threshold"
+cap,regular_age_threshold,int,,0,,Entry age from which the regular-premium old multiple applies
+cap,min_sa_multiple_single_young,multiple,,0,,Minimum cover multiple of the single premium below the age threshold
+cap,min_sa_multiple_single_old,multiple,,0,,Minimum cover multiple of the single premium from the age threshold
+cap,single_age_threshold,int,,0,,Entry age from which the single-premium old multiple applies
+cap,switch_charge_max,amount,,0,,Maximum charge per switch
+cap,pw_charge_max,amount,,0,,Maximum charge per partial withdrawal
+cap,misc_charge_max,amount,,0,,Maximum miscellaneous charge per alteration
+disc_cap,disc_pct_low,rate,,0,1,"Discontinuance charge, fraction of AP, AP up to the threshold"
+disc_cap,disc_cap_low,amount,,0,,"Discontinuance charge cap, AP up to the threshold"
+disc_cap,disc_pct_high,rate,,0,1,"Discontinuance charge, fraction of AP, AP above the threshold"
+disc_cap,disc_cap_high,amount,,0,,"Discontinuance charge cap, AP above the threshold"
+scale,premium_allocation_rate,rate,,0,1,"Premium allocation charge, a fraction of each premium"
+scale,topup_allocation_rate,rate,,0,1,"Allocation charge, a fraction of each gross top-up"
+scale,admin_charge_monthly,amount,,0,,Monthly administration charge before escalation
+scale,loyalty_rate,rate,,0,1,Loyalty addition rate at the end of the policy year
+scale,booster_rate,rate,,0,1,Booster addition rate at the end of the policy year
+riy,riy_max,rate,,0,1,Maximum reduction in yield after the completed years
