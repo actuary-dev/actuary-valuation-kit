@@ -16,18 +16,21 @@ The figures are invented. Nothing here reads a real book, a run store or the eng
 
 from __future__ import annotations
 
+import csv
 import hashlib
 import json
+from ast import literal_eval
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
+from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel
 
 from avk_agents.analytics import ANALYTICS
-from avk_agents.analytics.evidence import derive
+from avk_agents.analytics.evidence import derive, describe_argument
 from avk_agents.analytics.sensitivity import EFFECTIVE_DURATION_UNIT
 from avk_agents.analytics.tolerance import scale_of, within
 from avk_agents.schemas.data import Waterfall
@@ -90,88 +93,47 @@ BUILD = digest("demo world engine build")
 COMMIT = digest("demo world engine commit", 40)
 KERNELS = {PRODUCT: digest("demo world kernel UNIT_LINKED")}
 
+
 # Invented valuation pairs for read-only questions (plan sections 9 and 14).
-OTHER_VALUATIONS: dict[str, dict[str, tuple[float, float]]] = {
-    "TERM": {
-        "protection.net_reserve_pp": (320, 362),
-        "protection.gross_reserve_pp": (350, 398),
-        "protection.be_reserve": (3_200_000, 3_572_000),
-    },
-    "CREDIT_LIFE": {"protection.be_reserve": (18_000_000, 20_100_000)},
-    "CRITICAL_ILLNESS_RIDER": {"protection.be_reserve": (10_800_000, 10_000_000)},
-    "PARTICIPATING": {
-        "participating.reserve": (25_000_000, 25_500_000),
-        "participating.unfloored_reserve": (24_800_000, 25_150_000),
-        "participating.reserve_floor_adjustment": (200_000, 350_000),
-    },
-    "IMMEDIATE_ANNUITY": {"immediate_annuity.reserve": (11_000_000, 11_200_000)},
+def _rows(name: str) -> list[dict[str, str]]:
+    text = files("avk_agents.agents.fixtures").joinpath(name).read_text(encoding="utf-8")
+    return list(csv.DictReader(text.splitlines()))
+
+
+def _sides(table: str) -> dict[str, dict[str, float]]:
+    """The opening and closing values of one table of `world_values.csv`, by measure."""
+    rows = [row for row in _rows("world_values.csv") if row["table"] == table]
+    return {
+        side: {row["measure"]: literal_eval(row[side]) for row in rows}
+        for side in ("opening", "closing")
+    }
+
+
+def _pairs(product: str) -> dict[str, tuple[float, float]]:
+    values = _sides(product)
+    return {key: (value, values["closing"][key]) for key, value in values["opening"].items()}
+
+
+OTHER_VALUATIONS = {
+    product: _pairs(product)
+    for product in (
+        "TERM",
+        "CREDIT_LIFE",
+        "CRITICAL_ILLNESS_RIDER",
+        "PARTICIPATING",
+        "IMMEDIATE_ANNUITY",
+    )
 }
 
 # Invented aggregate values. The identities of the semantic layer hold exactly: the total
 # reserve is the unit plus the non-unit reserve, and the non-unit reserve is the general-fund
 # reserve held plus the revival provision (the world sums them below, as the engine does).
-VALUATION_LEAVES: dict[str, dict[str, float]] = {
-    "opening": {
-        "ul.unit_reserve": 841_235_000.0,
-        "ul.gf_reserve_dcf": 12_480_000.0,
-        "ul.gf_reserve_floor": 9_150_000.0,
-        "ul.gf_reserve_held": 14_960_000.0,
-        "ul.revival_provision": 1_240_000.0,
-        "ul.be_reserve": 838_400_000.0,
-        "ul.mc_bel": 829_750_000.0,
-        "ul.mc_gf_bel": -11_485_000.0,
-        "ul.vif": 61_300_000.0,
-        "ul.pvfp": 68_900_000.0,
-        "ul.sum_at_risk": 2_315_000_000.0,
-        "ul.total_reserve_pp": 85_743.5,
-    },
-    "closing": {
-        "ul.unit_reserve": 905_118_000.0,
-        "ul.gf_reserve_dcf": 11_020_000.0,
-        "ul.gf_reserve_floor": 9_870_000.0,
-        "ul.gf_reserve_held": 15_430_000.0,
-        "ul.revival_provision": 1_310_000.0,
-        "ul.be_reserve": 901_200_000.0,
-        "ul.mc_bel": 893_640_000.0,
-        "ul.mc_gf_bel": -11_478_000.0,
-        "ul.vif": 66_150_000.0,
-        "ul.pvfp": 73_400_000.0,
-        "ul.sum_at_risk": 2_402_000_000.0,
-        "ul.total_reserve_pp": 92_185.8,
-    },
-}
+VALUATION_LEAVES = _sides("valuation")
 # Capital by module (WP17). Total = combined + operational risk, as the engine writes it; the
 # combined capital equals the diversified capital (no diversification floor). Diversification
 # is combined less the six modules: 24,850,000 - 37,100,000 = -12,250,000 at the opening and
 # 27,700,000 - 40,200,000 = -12,500,000 at the closing.
-CAPITAL_VALUES: dict[str, dict[str, float]] = {
-    "opening": {
-        "capital.mortality": 1_200_000.0,
-        "capital.lapse": 6_000_000.0,
-        "capital.expense": 1_500_000.0,
-        "capital.life_catastrophe": 800_000.0,
-        "capital.interest": 6_200_000.0,
-        "capital.equity": 21_400_000.0,
-        "capital.operational_risk": 3_100_000.0,
-        "capital.diversified": 24_850_000.0,
-        "capital.combined": 24_850_000.0,
-        "capital.total": 27_950_000.0,
-        "capital.risk_margin_proxy": 9_600_000.0,
-    },
-    "closing": {
-        "capital.mortality": 1_250_000.0,
-        "capital.lapse": 5_600_000.0,
-        "capital.expense": 1_550_000.0,
-        "capital.life_catastrophe": 800_000.0,
-        "capital.interest": 6_900_000.0,
-        "capital.equity": 24_100_000.0,
-        "capital.operational_risk": 3_300_000.0,
-        "capital.diversified": 27_700_000.0,
-        "capital.combined": 27_700_000.0,
-        "capital.total": 31_000_000.0,
-        "capital.risk_margin_proxy": 10_400_000.0,
-    },
-}
+CAPITAL_VALUES = _sides("capital")
 IFRS_STEPS: tuple[tuple[str, float], ...] = (
     ("opening", 118_000_000.0),
     ("new_business", 7_800_000.0),
@@ -302,64 +264,10 @@ def passage_id(doc_id: str, anchor: str, commit: str | None, text: str) -> str:
     return "ps_" + sha256_hex(canonical_json([doc_id, anchor, commit, text]))[:12]
 
 
-TOPIC_DOCS: tuple[tuple[tuple[str, ...], str, str, str], ...] = (
-    # (query words, document, heading, text). Invented summaries of the methodology.
-    (
-        ("floor", "general-fund", "days"),
-        "docs/products/unit-linked/reserves.md",
-        "General-fund reserve floors",
-        "The general-fund reserve held is the larger of the discounted non-unit reserve, zero "
-        "and the days-based floor, applied policy by policy before aggregation.",
-    ),
-    (
-        ("unit reserve", "unit", "fund"),
-        "docs/products/unit-linked/reserves.md",
-        "Unit reserve",
-        "The unit reserve is the value of units allocated to the policy at the valuation date, "
-        "so it follows fund values and unit prices.",
-    ),
-    (
-        ("total reserve", "reserve", "identity"),
-        "docs/products/unit-linked/reserves.md",
-        "Total reserve",
-        "The total reserve is the unit reserve plus the non-unit reserve, and the non-unit "
-        "reserve is the general-fund reserve held plus the revival provision.",
-    ),
-    (
-        ("chain", "analysis of change", "aoc", "step"),
-        "docs/engine/analysis-of-change.md",
-        "Chained analysis of change",
-        "Each step switches one input group from the opening to the closing basis and "
-        "revalues; the step movement is the change in the measure at that step.",
-    ),
-    (
-        ("capital", "aggregation", "diversif"),
-        "docs/engine/capital.md",
-        "Capital aggregation",
-        "Module capital is aggregated with the correlation matrix and operational risk is "
-        "added after diversification.",
-    ),
-    (
-        ("csm", "roll-forward", "ifrs", "release"),
-        "docs/engine/ifrs17.md",
-        "CSM roll-forward",
-        "The contractual service margin is rolled forward for new business, interest "
-        "accretion, experience and assumption changes, then released by coverage units.",
-    ),
-    (
-        ("stress", "interest", "maximum", "per-policy", "shock", "asymmetr", "convex"),
-        "docs/engine/stress-capital.md",
-        "Interest-rate stress",
-        "Interest-rate capital is the per-policy maximum of the up and down stress losses, "
-        "floored at zero, so the official figure is one-sided.",
-    ),
-    (
-        ("curve", "discount", "risk adjustment", "basis"),
-        "docs/engine/bases.md",
-        "Discount curves by basis",
-        "IFRS 17 measurement uses the current curve while Solvency II uses the regulatory "
-        "discount curve, so the two bases discount the same cash flows differently.",
-    ),
+# (query words, document, heading, text). Invented summaries of the methodology.
+TOPIC_DOCS = tuple(
+    (tuple(row["words"].split("|")), row["document"], row["heading"], row["text"])
+    for row in _rows("topics.csv")
 )
 
 
@@ -547,7 +455,7 @@ class DemoWorld:
                 if isinstance(value, EvidenceItem)
             )
         )
-        described = {key: _describe(arguments[key]) for key in sorted(arguments)}
+        described = {key: describe_argument(arguments[key]) for key in sorted(arguments)}
         sealed = seal(
             item.model_copy(
                 update={
@@ -1278,16 +1186,6 @@ def _flatten(argument: Any) -> list[Any]:
     if isinstance(argument, Mapping):
         return [value for part in argument.values() for value in _flatten(part)]
     return [argument]
-
-
-def _describe(argument: Any) -> Any:
-    if isinstance(argument, EvidenceItem):
-        return {"evidence_id": argument.evidence_id}
-    if isinstance(argument, (list, tuple)):
-        return [_describe(a) for a in argument]
-    if isinstance(argument, Mapping):
-        return {str(key): _describe(value) for key, value in argument.items()}
-    return argument
 
 
 # run_analytic adapters: evidence in, evidence out (the convention of interfaces.md 5.1) ------
