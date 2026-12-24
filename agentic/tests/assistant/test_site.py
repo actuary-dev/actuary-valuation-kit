@@ -5,10 +5,10 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from avk.ui.studio import drafts
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from avk.ui.studio import drafts
 from avk_agents.assistant.providers import FileKeys, Providers
 from avk_agents.assistant.site import create_site, opened_site
 from avk_agents.service import cli
