@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import polars as pl
+import pytest
 
 from avk.api import run
 
@@ -31,17 +32,32 @@ CEDED = {
 }
 
 
-def test_monthly_figures_of_each_policy_on_both_bases(tmp_path):
-    book = Book(tmp_path, "TERM", 16)
-    config = book.config("valuation") | {"Output_seriatim_cf_flag": 1}
-    files = run(book.write("valuation", config)).files
-    actual = pl.read_csv(
-        next(f for f in files if Path(f).name == "TERM_Base_output.csv"), infer_schema_length=None
-    )
-    tables, rows = term.Tables(book.basis), []
-    for p in term.Policy.read_all(tmp_path / "policies.csv", OPENING):
-        prudent = term.reserves(p, tables, MONTHS)
-        best = term.project(p, tables, MONTHS)
+SHOCKS: dict[str, tuple[dict[str, dict[str, float]], term.Shocks]] = {
+    "deaths up": (
+        {"mortality": {"Additive": 0.0005, "Multiplicative": 1.15}},
+        term.Shocks(mortality=term.Shock(0.0005, 1.15)),
+    ),
+    "lapses down": (
+        {"lapse": {"Multiplicative": 0.5}},
+        term.Shocks(lapse=term.Shock(multiply=0.5)),
+    ),
+    "expenses up in the second year": (
+        {"expense": {"Multiplicative": 1.3, "Start_Month": 13, "End_Month": 24}},
+        term.Shocks(expense=term.Shock(multiply=1.3, first=13, last=24)),
+    ),
+    "inflation up": (
+        {"inflation": {"Additive": 0.01}},
+        term.Shocks(inflation=term.Shock(add=0.01)),
+    ),
+}
+
+
+def monthly_figures(folder: Path, tables: term.Tables, shocks: term.Shocks) -> pl.DataFrame:
+    """The published columns of every policy, from the independent calculator."""
+    rows = []
+    for p in term.Policy.read_all(folder / "policies.csv", OPENING):
+        prudent = term.reserves(p, tables, MONTHS, shocks)
+        best = term.project(p, tables, MONTHS, shocks)
         data = {"Policy_Number": [p.number] * MONTHS, "Projection_Step": list(range(MONTHS))}
         for suffix, prefix, v in (
             ("RESERVING", "CASHFLOWS_", prudent),
@@ -55,4 +71,30 @@ def test_monthly_figures_of_each_policy_on_both_bases(tmp_path):
         data["CASHFLOWS_NET_RESERVE_PP_RESERVING"] = prudent["net_reserve"]
         data["CASHFLOWS_NET_CASHFLOWS_RESERVING"] = prudent["net_outgo"]
         rows.append(pl.DataFrame(data))
-    agree(tmp_path, actual, pl.concat(rows), ("Policy_Number", "Projection_Step"))
+    return pl.concat(rows)
+
+
+def published(files: list[Path], case: str) -> pl.DataFrame:
+    """The monthly policy table of the base or of a named case."""
+    found = next(f for f in map(Path, files) if f.name == f"TERM_{case}_output.csv")
+    return pl.read_csv(found, infer_schema_length=None)
+
+
+def test_monthly_figures_of_each_policy_on_both_bases(tmp_path):
+    book = Book(tmp_path, "TERM", 16)
+    config = book.config("valuation") | {"Output_seriatim_cf_flag": 1}
+    files = run(book.write("valuation", config)).files
+    expected = monthly_figures(tmp_path, term.Tables(book.basis), term.NO_SHOCKS)
+    agree(tmp_path, published(files, "Base"), expected, ("Policy_Number", "Projection_Step"))
+
+
+@pytest.mark.parametrize("name", SHOCKS)
+def test_monthly_figures_of_a_case(tmp_path, name):
+    book = Book(tmp_path, "TERM", 16)
+    settings, shocks = SHOCKS[name]
+    case = {"Name": "shocked", "Shocks": settings}
+    config = book.config("valuation") | {"Output_seriatim_cf_flag": 1, "Cases": [case]}
+    files = run(book.write("cases", config)).files
+    expected = monthly_figures(tmp_path, term.Tables(book.basis), shocks)
+    assert not published(files, "Base").equals(published(files, "shocked"))
+    agree(tmp_path, published(files, "shocked"), expected, ("Policy_Number", "Projection_Step"))

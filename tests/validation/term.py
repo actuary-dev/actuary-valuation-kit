@@ -47,6 +47,9 @@ class Shocks:
     inflation: Shock = NONE
 
 
+NO_SHOCKS = Shocks()
+
+
 @dataclass
 class Tables:
     """Every table the calculator needs, keyed as in the CSV files."""
@@ -281,9 +284,9 @@ def _cession(p: Policy, tables: Tables, v: Columns, ceded: list[float], shocks: 
         v["ri_recoveries"].append(cover * v["deaths"][t])
 
 
-def reserves(p: Policy, tables: Tables, months: int) -> Columns:
+def reserves(p: Policy, tables: Tables, months: int, shocks: Shocks = NO_SHOCKS) -> Columns:
     """The prudent projection with the reserve for each policy, before and after reinsurance."""
-    return _reserving(p, tables, months, Shocks(), _prices(tables, months, Shock()))
+    return _reserving(p, tables, months, shocks, _prices(tables, months, shocks.inflation))
 
 
 def _reserving(
