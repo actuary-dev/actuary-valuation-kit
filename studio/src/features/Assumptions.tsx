@@ -83,9 +83,7 @@ function TableDetail({ input, info }: { input: InputInfo; info?: TableInfo }) {
         {input.format && <Chip>{input.format.length <= 7 ? input.format.toUpperCase() : readable(input.format)}</Chip>}
         {info?.kinds.map((k) => <Chip key={k}>{readable(k)}</Chip>)}
         {info?.units.map((u) => <Chip key={u}>{readable(u)}</Chip>)}
-        <div className="identifier w-full truncate" title={input.path ?? ""}>
-          {input.path}
-        </div>
+        {input.path && <div className="type-caption w-full truncate font-normal text-text-2" title={input.path}>From {input.path.split(/[\\/]/).slice(-1)[0]}</div>}
         {info && info.columns.length > 0 && <div className="type-caption w-full font-normal text-text-2">Columns read: {info.columns.map(readable).join(", ")}</div>}
       </div>
       {!table.data ? (

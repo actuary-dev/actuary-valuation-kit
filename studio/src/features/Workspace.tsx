@@ -212,8 +212,8 @@ function WorkspaceCard({ item, active, onSelect, onUnlink }: { item: Workspace; 
               </span>
             )}
           </div>
-          <div className="type-caption truncate font-mono font-normal text-text-3" title={item.folder}>
-            {item.folder}
+          <div className="type-caption truncate font-normal text-text-3" title={item.folder}>
+            Folder {item.folder.split(/[\\/]/).slice(-1)[0]}
           </div>
           <div className="mt-1.5 flex gap-1">{demo ? <Chip>Demo · {productLabel(demo)}</Chip> : <Chip>Linked folder</Chip>}</div>
         </div>

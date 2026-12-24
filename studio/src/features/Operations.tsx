@@ -104,13 +104,13 @@ export function OperationsScreen() {
       />
       <Card>
         <div className="grid gap-3 md:grid-cols-3">
-          <Field label="Job store" hint="The folder that avk job uses, from AVK_JOB_STORE">
+          <Field label="Job store" hint="The folder where governed jobs are kept">
             <Place value={store} onCommit={(value) => { setTyped({ ...typed, store: value }); setJobId(null); }} />
           </Field>
-          <Field label="Approval register" hint="From AVK_APPROVALS">
+          <Field label="Approval register" hint="Where approved assumption sets are recorded">
             <Place value={places.register} onCommit={(value) => setTyped({ ...typed, register: value })} />
           </Field>
-          <Field label="Policy visibility" hint="Set by AVK_OPERATOR_VISIBILITY when the studio starts">
+          <Field label="Policy visibility" hint="How much of a policy is shown here. It is set when the studio starts">
             <div className="flex h-9 items-center">
               <Chip>{readable(settings.data.visibility)}</Chip>
             </div>

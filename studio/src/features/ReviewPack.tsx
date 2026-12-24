@@ -65,7 +65,7 @@ export function controlSummary(controls: ControlTotal[]) {
 
 export function runOptions(runs: RunMeta[], without = ""): [string, string][] {
   return runs.filter((run) => run.status === "completed" && run.id !== without)
-    .map((run) => [run.id, `${run.label} · ${run.valuation_date} · ${run.created.slice(0, 16).replace("T", " ")}`]);
+    .map((run) => [run.id, `${run.label} · ${run.valuation_date} · ${when(run.created)}`]);
 }
 
 /** The latest earlier pack of the same products: the one a reviewer most likely read last. */

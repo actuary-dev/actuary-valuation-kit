@@ -24,7 +24,8 @@ export function HomeScreen() {
   const workspaces = useWorkspaces();
   const runs = useRuns();
   const list = workspaces.data?.workspaces ?? [];
-  const newcomer = workspaces.isSuccess && !list.length;
+  const [another, setAnother] = useState(false);
+  const newcomer = workspaces.isSuccess && (!list.length || another);
   const book = list.find((w) => w.id === workspace);
 
   // Someone who comes back continues with the book of the latest run, or with their only book.
@@ -42,7 +43,8 @@ export function HomeScreen() {
           <h1 className="font-[family-name:var(--font-display)] text-[32px] leading-[1.12] font-semibold tracking-[-0.02em] text-balance @3xl/main:text-[44px]">What do you want to find out?</h1>
           {newcomer ? <Newcomer /> : <Asking book={book?.name} runs={(runs.data?.runs ?? []).filter((r) => r.workspace === workspace)} />}
         </div>
-        {!newcomer && <Recent runs={runs.data?.runs ?? []} loading={runs.isPending} name={(id) => list.find((w) => w.id === id)?.name} />}
+        {newcomer && list.length > 0 && <div><Button variant="ghost" onClick={() => setAnother(false)}>Back to {book?.name ?? "my book"}</Button></div>}
+        {!newcomer && <Recent another={() => setAnother(true)} runs={runs.data?.runs ?? []} loading={runs.isPending} name={(id) => list.find((w) => w.id === id)?.name} />}
       </div>
     </div>
   );
@@ -259,7 +261,7 @@ function Way({ icon: Icon, title, detail, onClick }: { icon: LucideIcon; title: 
   );
 }
 
-function Recent({ runs, loading, name }: { runs: RunMeta[]; loading: boolean; name: (workspace: string) => string | undefined }) {
+function Recent({ runs, loading, name, another }: { another: () => void; runs: RunMeta[]; loading: boolean; name: (workspace: string) => string | undefined }) {
   const { setOpenRun, setWorkspace, workspace } = useStudio();
   return (
     <section aria-label="Recent runs" className="min-w-0 @5xl/main:pt-[4.6rem]">
@@ -287,6 +289,7 @@ function Recent({ runs, loading, name }: { runs: RunMeta[]; loading: boolean; na
         ))}
       </ul>
       {runs.length > 6 && <button className="type-small mt-2 font-medium text-accent-text hover:underline" onClick={() => navigate("results")}>All {runs.length} runs</button>}
+      <Button className="mt-4 w-full" icon={<FolderOpen size={15} aria-hidden="true" />} onClick={another}>Use my own data, or a demo</Button>
     </section>
   );
 }

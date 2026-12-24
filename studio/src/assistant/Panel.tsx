@@ -54,12 +54,13 @@ export function AssistantPanel({ docked }: { docked: boolean }) {
     <section
       ref={panel}
       data-assistant
+      tabIndex={-1}
       aria-label="Assistant"
       onKeyDown={(event) => {
         if (event.key === "Escape" && !event.defaultPrevented) hide();
       }}
       className={cn(
-        "flex min-h-0 flex-col border-l border-border bg-bg",
+        "flex min-h-0 flex-col border-l border-border bg-bg focus:outline-none",
         docked ? cn("shrink-0", wide ? "w-[min(46vw,760px)]" : "w-[420px]") : cn("slide-right fixed inset-y-0 right-0 z-30 w-full shadow-[var(--shadow-3)]", wide ? "md:w-[min(88vw,760px)]" : "sm:w-[440px]"),
       )}
     >
@@ -293,7 +294,9 @@ function Composer({ available }: { available: boolean }) {
   const asking = state === "asking";
   // On a touch screen this would raise the keyboard over the answer.
   useEffect(() => {
-    if (!window.matchMedia?.("(pointer: coarse)").matches) box.current?.focus({ preventScroll: true });
+    // On a touch screen the keyboard would cover the answer, so the panel itself takes the focus.
+    const touch = window.matchMedia?.("(pointer: coarse)").matches;
+    (touch ? box.current?.closest<HTMLElement>("[data-assistant]") : box.current)?.focus({ preventScroll: true });
   }, [focus, available]);
   useLayoutEffect(() => {
     if (!box.current) return;
