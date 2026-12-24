@@ -39,7 +39,7 @@ function detail(body: unknown): string {
         })
         .join("; ");
   }
-  return "Request failed";
+  return "The studio gave no reason. Try again. If it fails again, close the studio and start it again: your work is kept.";
 }
 
 /** No answer at all, as opposed to a refusal: the request may be repeated later. */
