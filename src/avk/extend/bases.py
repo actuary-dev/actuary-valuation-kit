@@ -16,6 +16,8 @@ from pathlib import Path
 from string import Template
 from typing import Any
 
+from avk.model.lang import Binding
+from avk.products.registry import ProductRegistry
 from avk.runtime.errors import ConfigError
 
 METHODS = ("net premium", "gross premium")
@@ -36,6 +38,7 @@ SETTINGS: Mapping[str, tuple[str, ...]] = {
 class Product:
     """The unshocked per-policy formulas of a product that a basis can be added to.
 
+    `self.[table]` is the name that the product's own formulas give to a table or parameter.
     `{month}` is the policy month: from the valuation date on, or counted from the start of
     the policy when the net premium is worked out. A table is read there through a second
     binding (`start_tables`), because each binding names the column that indexes it."""
@@ -72,23 +75,24 @@ _INITIAL = (
 )
 _RENEWAL = (
     "(self.policy.renewal_fixed_expense + self.policy.renewal_percent_prem_expense_rate * "
-    "self.policy.Premium_Amount * if_(self.renewal_premium_expense_after_payment_term, 1.0, "
+    "self.policy.Premium_Amount * if_(self.[renewal_premium_expense_after_payment_term], 1.0, "
     "self.policy_month(t) <= self.policy.Premium_Payment_Term * 12)) / 12 * "
     "(self.policy_year(t) > 1)"
 )
 _AFTER_TERM = (
-    "if_(self.lapses_after_payment_term, 1.0, "
+    "if_(self.[lapses_after_payment_term], 1.0, "
     "self.policy_month(t) <= self.policy.Premium_Payment_Term * 12)"
 )
 PRODUCTS: Mapping[str, Product] = {
     "TERM": Product(
-        mortality="self.mortality[self.age(t), self.policy.Gender_Code] * self.policy.EMR",
+        mortality="self.[mortality][self.age(t), self.policy.Gender_Code] * self.policy.EMR",
         start_mortality=f"{_START_RATE} * self.policy.EMR",
         amount="self.policy.Sum_Assured",
         death="self.policy.Sum_Assured",
         maturity="0.0",
         lapse=(
-            "1 - (1 - self.persistency[self.policy_year(t), self.policy.Distribution_Channel] * "
+            "1 - (1 - self.[lapse_rates_term]"
+            "[self.policy_year(t), self.policy.Distribution_Channel] * "
             f"self.lapse_due(t) * (1 + self.{{key}}_lapse_margin) * {_AFTER_TERM}) ** "
             "(1 / self.policy.Premium_Frequency)"
         ),
@@ -99,13 +103,14 @@ PRODUCTS: Mapping[str, Product] = {
         claim="self.policy.claim_expense_percent / 100",
     ),
     "NONPAR_SAVINGS": Product(
-        mortality="self.mortality[self.age(t), self.policy.Gender_Code]",
+        mortality="self.[mortality][self.age(t), self.policy.Gender_Code]",
         start_mortality=_START_RATE,
         amount="self.policy.Maturity_Sum_Assured",
         death="self.death_benefit_pp(t)",
         maturity="self.maturity_benefit_pp(t)",
         lapse=(
-            "1 - (1 - min(self.surrenders[self.policy_year(t), self.policy.Distribution_Channel] "
+            "1 - (1 - min(self.[surrender_rates_nonpar_savings]"
+            "[self.policy_year(t), self.policy.Distribution_Channel] "
             f"* (1 + self.{{key}}_lapse_margin) * (self.policy_month(t) < self.term_months(t)) * "
             f"{_AFTER_TERM}, 1.0)) ** (1 / 12)"
         ),
@@ -116,7 +121,7 @@ PRODUCTS: Mapping[str, Product] = {
         claim="self.policy.claim_expense_rate",
         claim_on_maturity=True,
         death_from_start=(
-            f"max(self.policy.Death_Sum_Assured, max(self.death_premium_multiple, "
+            f"max(self.policy.Death_Sum_Assured, max(self.[death_benefit_premium_multiple], "
             "self.{key}_start_surrender[self.{key}_start_year(t), "
             f"self.policy.Premium_Payment_Term]) * {_PAID})"
         ),
@@ -526,6 +531,23 @@ def class_name(basis: Basis) -> str:
     return f"{basis.key.capitalize()}Basis"
 
 
+def _bound_names(source: str, definition: type) -> str:
+    """The source with each `[table or parameter]` replaced by the product's name for it."""
+    names = {
+        binding.name: name
+        for cls in reversed(definition.__mro__)
+        for name, binding in vars(cls).items()
+        if isinstance(binding, Binding)
+    }
+
+    def name(found: re.Match[str]) -> str:
+        if found[1] not in names:
+            raise ConfigError(f"{definition.__name__} reads no table or parameter {found[1]}")
+        return f"self.{names[found[1]]}"
+
+    return re.sub(r"self\.\[(\w+)\]", name, source)
+
+
 def formulas(basis: Basis, base: str) -> str:
     """The source of the basis's formula file for a product built on `base`."""
     if base not in PRODUCTS:
@@ -615,6 +637,8 @@ def formulas(basis: Basis, base: str) -> str:
         floored=floored,
         floor_told=floor_told,
     )
+    definition = ProductRegistry.default(extensions=False).for_code(base).definition()
+    source = _bound_names(source, definition)
     read = re.findall(r"(?:self\.)([a-z]\w*)(?=\(t\)|\)\(t\)|, 0\.0\)|, 1\.0\))", source)
     ports = sorted({name for name in read if not name.startswith(f"{k}_")})
     names = ("at_basis", "if_", "int_axis", "keymap", "nxt", "param", "prev", "scen", "table")

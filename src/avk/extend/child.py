@@ -4,6 +4,7 @@ Each kind of job is a function that imports what it needs and returns the work, 
 imports happen before the process is confined and the package's code after.
 """
 
+import contextlib
 import csv
 import math
 import traceback
@@ -12,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 PASSED, FAILED, NOT_CHECKED = "passed", "failed", "not checked"
+MONEY = ("CASHFLOWS_", "MCEV_")
 KEYS = ("Policy", "Column", "Step", "Value")
 LARGEST_BOOK = 200  # policies of a package's own example
 
@@ -84,10 +86,9 @@ def _engine(job: dict[str, Any]) -> Work:
     import numba
     import polars as pl
 
-    import avk.testing.demo  # noqa: F401
     from avk import api
     from avk.conformance.checks import check_product
-    from avk.extend.packages import read_package, try_out
+    from avk.extend.packages import on_trial, read_package
     from avk.extend.units import unit_faults
     from avk.products.registry import ProductRegistry
     from avk.runs.compile import product_ir
@@ -97,6 +98,10 @@ def _engine(job: dict[str, Any]) -> Work:
     assert llvmlite.binding.llvm_version_info
 
     def work(job: dict[str, Any]) -> dict[str, Any]:
+        with contextlib.ExitStack() as trial:
+            return examine(job, trial)
+
+    def examine(job: dict[str, Any], trial: "contextlib.ExitStack[bool | None]") -> dict[str, Any]:
         folder = Path(job["folder"])
         checks: list[Check] = []
         found: dict[str, Any] = {"checks": checks, "added": [], "changed": []}
@@ -104,7 +109,7 @@ def _engine(job: dict[str, Any]) -> Work:
         stage = "The product loads"
         try:
             package = read_package(folder)
-            factory = try_out(package)
+            factory = trial.enter_context(on_trial(package))
             checks.append(check(stage, PASSED, f"{package.code} is built on {package.base}."))
 
             stage = "Every column has one owner, and every replacement is marked"
@@ -196,11 +201,9 @@ def _place(ir: Any) -> str:
 
 
 def _second(mine: Any, rows: Any, added: Iterable[str], name: str) -> Check:
-    """Compare every row of the second calculation, and require one for every new result."""
+    """Compare every row of the second calculation, and require one for every new result. The
+    two agree to one part in a billion, with a floor of 0.00001 for amounts of money."""
     import polars as pl
-
-    from avk.testing.demo import column_class
-    from avk.testing.parity import compare
 
     if rows is None:
         told = "There is no checks/independent.py."
@@ -217,7 +220,6 @@ def _second(mine: Any, rows: Any, added: Iterable[str], name: str) -> Check:
         return check(name, FAILED, "The second calculation gives a figure twice.")
     wrong: list[str] = []
     counted = 0
-    folder = Path("tmp")
     for column in other["Column"].unique(maintain_order=True):
         if column not in mine.columns:
             return check(name, FAILED, f"The product writes no result {column}.")
@@ -229,18 +231,15 @@ def _second(mine: Any, rows: Any, added: Iterable[str], name: str) -> Check:
             row = both.filter(pl.col("Mine").is_null()).row(0, named=True)
             told = f"{column}: the run has no policy {row[keys[0]]} at step {row[keys[1]]}."
             return check(name, FAILED, told)
-        a, e = folder / "second-actual.csv", folder / "second-expected.csv"
-        both.select(*keys, pl.col("Mine").alias(column)).write_csv(a)
-        both.select(*keys, column).write_csv(e)
-        classes: Any = {
-            keys[0]: "text",
-            keys[1]: "identifier",
-            column: column_class(column, pl.Float64()),
-        }
         counted += both.height
-        if not compare(a, e, classes=classes).ok:
-            worst = both.with_columns((pl.col("Mine") - pl.col(column)).abs().alias("Gap"))
-            first = worst.filter(pl.col("Gap") > 0).sort("Gap", descending=True).row(0, named=True)
+        gap, size = (pl.col("Mine") - pl.col(column)).abs(), pl.col(column).abs()
+        allowed = 1e-9 * size + (1e-5 if column.startswith(MONEY) else 1e-10)
+        # An undefined value fails too: it is not within anything.
+        worst = both.with_columns(gap.alias("Gap")).filter(
+            ~((pl.col("Gap") <= allowed) & pl.col("Gap").is_finite())
+        )
+        if worst.height:
+            first = worst.sort("Gap", descending=True).row(0, named=True)
             wrong.append(
                 f"{column} differs, most for policy {first[keys[0]]} at step {first[keys[1]]}: "
                 f"the product gives {first['Mine']:.10g}, the second calculation "

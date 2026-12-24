@@ -7,7 +7,6 @@ import pytest
 
 from avk import api
 from avk.extend.create import new_package
-from avk.extend.packages import read_package, try_out
 
 BASIS = """
 name = "Zillmerised net premium reserve"
@@ -79,12 +78,12 @@ def expected(policy, tables, steps):
     return net, reserve
 
 
-def test_a_held_net_premium_reserve_matches_plain_python(tmp_path):
+def test_a_held_net_premium_reserve_matches_plain_python(tmp_path, trial):
     (tmp_path / "basis.toml").write_text(BASIS)
     folder = new_package(
         tmp_path, "net", "NONPAR_SAVINGS", basis=tmp_path / "basis.toml", policies=6
     )
-    try_out(read_package(folder))
+    trial(folder)
     run = api.run(folder / "example" / "run.json", output=tmp_path / "out")
     found = rows(Path(run.files[0]).parent / "NET_Base_output.csv")
     tables = {path.stem: rows(path) for path in (folder / "example" / "basis").glob("*.csv")}

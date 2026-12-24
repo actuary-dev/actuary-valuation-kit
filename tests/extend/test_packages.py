@@ -1,13 +1,14 @@
 """Finding, enabling and loading product packages, without compiling a kernel."""
 
 import json
+import sys
 
 import pytest
 
 from avk.cli import main
 from avk.extend.checks import last_report
 from avk.extend.create import BASES, new_package
-from avk.extend.packages import disable, enable, find_packages, read_package, try_out
+from avk.extend.packages import disable, enable, find_packages, on_trial, read_package
 from avk.products.registry import ProductRegistry
 from avk.runtime.errors import ConfigError
 
@@ -79,9 +80,9 @@ def test_a_folder_that_is_gone_does_not_stop_other_products(package):
 
 
 @pytest.mark.parametrize("base", BASES)
-def test_every_offered_base_gives_a_package_that_reads_only_its_own_tables(base, tmp_path):
+def test_every_offered_base_gives_a_package_that_reads_only_its_own_tables(base, tmp_path, trial):
     folder = new_package(tmp_path, "variant", base, policies=2)
-    factory = try_out(read_package(folder))
+    factory = trial(folder)
     settings = json.loads((folder / "example" / "run.json").read_text())
     tables = {item.logical_name for item in factory.assumption_spec().tables.values()}
     named = set(settings["Inputs"]["Replace"])
@@ -133,3 +134,11 @@ def test_a_broken_package_is_listed_with_its_reason(package, tmp_path):
     ((slug, told),) = find_packages(tmp_path)
     assert slug == "plain-term"
     assert "Cannot read" in told
+
+
+def test_a_trial_leaves_nothing_behind(package):
+    with on_trial(read_package(package)) as factory:
+        assert ProductRegistry.default().for_code("PLAIN_TERM") is factory
+        assert "avk_ext_plain_term.factory" in sys.modules
+    assert "PLAIN_TERM" not in ProductRegistry.default().codes()
+    assert not [name for name in sys.modules if name.startswith("avk_ext_plain_term")]

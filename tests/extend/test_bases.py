@@ -8,7 +8,7 @@ import pytest
 from avk.extend.bases import formulas, parse_basis
 from avk.extend.code_rules import package_breaches
 from avk.extend.create import new_package
-from avk.extend.packages import read_package, try_out
+from avk.extend.packages import read_package
 from avk.extend.units import unit_faults
 from avk.products.term.factory import TermFactory
 from avk.runs.compile import product_ir
@@ -50,11 +50,11 @@ def build(tmp_path, text, base):
 
 @pytest.mark.parametrize("base", ["TERM", "NONPAR_SAVINGS"])
 @pytest.mark.parametrize("text", [NET, GROSS, NET.replace('"npr"', '"npr"\nheld = true')])
-def test_a_description_becomes_formulas_that_keep_every_rule(tmp_path, text, base):
+def test_a_description_becomes_formulas_that_keep_every_rule(tmp_path, text, base, trial):
     folder = build(tmp_path, text, base)
     package = read_package(folder)
     assert package_breaches(package) == []
-    factory = try_out(package)
+    factory = trial(folder)
     ir = product_ir(factory.definition())
     assert list(unit_faults(ir, ir, package.module)) == []
     computed = {q.name for q in ir.quantities}
@@ -101,8 +101,8 @@ def test_a_wrong_description_says_what_to_change(change, told):
         parse_basis(tomllib.loads(NET.replace(*change, 1)))
 
 
-def test_a_net_premium_refuses_a_projection_that_cuts_the_term(tmp_path, monkeypatch):
-    factory = try_out(read_package(build(tmp_path, NET, "TERM")))
+def test_a_net_premium_refuses_a_projection_that_cuts_the_term(tmp_path, monkeypatch, trial):
+    factory = trial(build(tmp_path, NET, "TERM"))
     monkeypatch.setattr(TermFactory, "decrement_issues", lambda *given: [])
     points = pl.DataFrame({"Policy_Number": ["A", "B"], "Policy_Term": [9.0, 10.0]})
     assert factory.decrement_issues({}, points, {}, 121) == []

@@ -20,6 +20,7 @@ import sys
 import threading
 import tomllib
 from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from importlib.metadata import EntryPoint
 from pathlib import Path
@@ -319,11 +320,19 @@ def load(package: Package) -> "ProductFactory":
 _ON_TRIAL: list["ProductFactory"] = []
 
 
-def try_out(package: Package) -> "ProductFactory":
-    """Load a package that is not enabled, for the rest of this process only (its checks)."""
+@contextmanager
+def on_trial(package: Package) -> Iterator["ProductFactory"]:
+    """Load a package that is not enabled, for its checks. Every registry made inside the block
+    offers it; nothing is left of it afterwards."""
+    held = list(_ON_TRIAL)
     factory = load(package)
-    _ON_TRIAL[:] = [item for item in _ON_TRIAL if item.code != factory.code] + [factory]
-    return factory
+    _ON_TRIAL[:] = [item for item in held if item.code != factory.code] + [factory]
+    try:
+        yield factory
+    finally:
+        _ON_TRIAL[:] = held
+        with _LOCK:
+            _forget(package.module)
 
 
 def usable_factories() -> Iterator[tuple[str, "ProductFactory | str"]]:
