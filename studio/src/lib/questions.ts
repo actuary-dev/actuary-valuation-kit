@@ -103,10 +103,12 @@ export function questionsFor(files: RunFileInfo[], every: RunMeta[], workspace: 
   const more = (id: string, text: string, detail: string, asked: RegExp, deed: Deed) => found.push({ id, text, detail, words: "", asked, typed: true, deed });
   if (last) {
     // Another month is another valuation date, often in a book of its own.
-    const month = every.filter((r) => r.status === "completed" && r.id !== last.id && r.run_type === last.run_type && r.valuation_date < last.valuation_date && r.products.join() === last.products.join())
-      .sort((a, b) => b.valuation_date.localeCompare(a.valuation_date) || b.created.localeCompare(a.created))[0];
+    const alike = every.filter((r) => r.status === "completed" && r.run_type === last.run_type && r.products.join() === last.products.join())
+      .sort((a, b) => b.valuation_date.localeCompare(a.valuation_date) || b.created.localeCompare(a.created));
+    const now = alike.find((r) => r.workspace === workspace) ?? last;
+    const month = alike.find((r) => r.valuation_date < now.valuation_date);
     const months = /month|quarter|year|compare.*(last|previous|before)/i;
-    if (month) more("months", `Compare ${day(last.valuation_date)} with ${day(month.valuation_date)}`, `${month.label} and ${last.label}`, months, { is: "compare", a: month.id, b: last.id });
+    if (month) more("months", `Compare ${day(now.valuation_date)} with ${day(month.valuation_date)}`, `${month.label} and ${now.label}`, months, { is: "compare", a: month.id, b: now.id });
     else more("months", "Compare this month with last month", "Needs a run at an earlier date: import last month's list and value it", months, { is: "page", screen: "import" });
     // A follow-up is about the run last looked at, else the newest.
     const open = done.find((r) => r.id === openRun) ?? last;

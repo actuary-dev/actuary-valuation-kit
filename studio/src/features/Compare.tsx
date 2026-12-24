@@ -4,7 +4,7 @@ import { useMovers, useOutput, usePair, useRun, useRuns, useSeries } from "@/api
 import type { Headline, PairCheck, PolicyComparison, RunDetail, RunMeta } from "@/api/types";
 import { LineChart } from "@/components/LineChart";
 import { Button, Card, Chip, Empty, Notice, Num, PageHeader, Select, Spinner, Unread } from "@/components/ui";
-import { reasons, runBefore } from "@/features/Answer";
+import { moved, reasons, runBefore } from "@/features/Answer";
 import { cn, columnFormat, fmtCell, fmtCompact, fmtNumber, fmtPct, fmtTime, NONE, runTypeLabel } from "@/lib/format";
 import { caseLabel, columnLabel, outputLabel, productLabel, readable, variableHint } from "@/lib/labels";
 import { commonPaths, leadMeasure, projection, statisticLabel } from "@/lib/reporting";
@@ -216,7 +216,7 @@ function Verdict({ a, b, pairs, blocked }: { a: RunDetail; b: RunDetail; pairs: 
     if (!measure || va === null || vb === null || vb === undefined || ha.measure !== hb!.measure || ha.statistic !== hb!.statistic || ha.step !== hb!.step) return [];
     return [{ key: ha.file, measure, where: [pairs.length > 1 && productLabel(ha.product), pairs.length > 1 && ha.case !== "Base" && caseLabel(ha.case)].filter(Boolean).join(", "), va, vb, change: vb - va }];
   });
-  const why = reasons(b.changes, a.changes);
+  const why = [...moved(a.run, b.run), ...reasons(b.changes, a.changes)];
   // Cases are listed by name, so two lists can read the same and still hold other values.
   const alike = settingsDiff(a.run_file, b.run_file).filter((d) => b.changes.some((c) => c.name === d.key && a.changes.some((o) => o.name === c.name && o.detail === c.detail)));
   why.push(...alike.map((d) => `${readable(d.key)}: the same names with other values`));

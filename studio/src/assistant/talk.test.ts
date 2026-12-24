@@ -127,6 +127,9 @@ describe("the questions on the home page", () => {
   it("compare with an earlier month wherever it was valued", () => {
     const november = run("n", "2026-01-03", { workspace: "other", valuation_date: "2025-11-30" });
     expect(answer("compare this month with last month", [november, newest, before]).deed).toEqual({ is: "compare", a: "n", b: "b" });
+    // The later date is this month, also when last month was valued after it.
+    const rerun = run("n", "2026-01-03", { valuation_date: "2025-11-30" });
+    expect(answer("compare this month with last month", [rerun, newest, before]).deed).toEqual({ is: "compare", a: "n", b: "b" });
     expect(answer("compare this month with last month").deed).toEqual({ is: "page", screen: "import" });
   });
   it("offer to set up what the book has no run file for", () => {

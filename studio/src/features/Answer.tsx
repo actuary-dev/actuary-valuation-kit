@@ -30,6 +30,10 @@ export function runBefore(run: RunMeta, runs: RunMeta[]): RunMeta | undefined {
   return earlier.find((r) => r.run_file === run.run_file) ?? earlier[0];
 }
 
+/** A later valuation date moves every figure: policies age, start and end in between. */
+export const moved = (from: RunMeta, to: RunMeta) => from.valuation_date === to.valuation_date ? []
+  : [`Valuation date: ${day(from.valuation_date)} → ${day(to.valuation_date)}, so policies aged, started or ended in between`];
+
 /** What one run changed that the other did not, in the words of the run's own list of changes. */
 export function reasons(now: Change[], before: Change[]): string[] {
   const key = (c: Change) => `${c.kind}/${c.name}`;
@@ -165,7 +169,7 @@ function Since({ detail, before, now, measure }: { detail: RunDetail; before: Ru
   if (!same || a === null || a === undefined || b === null)
     return <div>{title}<p className="mt-2">The two runs measure something different here, so no change is shown.</p>{link}</div>;
   const change = b - a;
-  const why = reasons(detail.changes, other.data.changes);
+  const why = [...moved(before, detail.run), ...reasons(detail.changes, other.data.changes)];
   const differs = pair.data!.checks.filter((c) => c.status === "differs").map((c) => c.aspect.replace(/(?<= · )[A-Z][A-Z0-9_]*$/, productLabel));
   const Icon = change > 0 ? TrendingUp : TrendingDown;
   return (
