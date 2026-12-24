@@ -1,0 +1,252 @@
+"""The builds of one workspace: started, followed, revised, enabled and put aside.
+
+Each build has a folder `<workspace>/builds/<id>/` with its state, its events and the starting
+files it is compared with. The product itself is an ordinary package in `extensions/`."""
+
+import difflib
+import json
+import threading
+import uuid
+from collections.abc import Callable
+from dataclasses import asdict
+from pathlib import Path
+from typing import Any
+
+from avk_agents.builder import engine
+from avk_agents.builder.loop import Limits, Loop, State
+from avk_agents.builder.models import Model, ModelError, find_model
+
+LONGEST_BRIEF = 20_000  # characters
+PATIENCE = 20.0  # seconds to wait for a running build to stop
+
+
+class BuildError(Exception):
+    """The request cannot be done now. The message is for the person."""
+
+    def __init__(self, message: str, status: int = 409) -> None:
+        super().__init__(message)
+        self.status = status
+
+
+class Builds:
+    def __init__(
+        self,
+        workspace: Path,
+        *,
+        model: Callable[[], Model] = find_model,
+        limits: Limits | None = None,
+    ) -> None:
+        self.workspace, self.model = Path(workspace).resolve(), model
+        self.limits = limits or Limits()
+        self.folder = self.workspace / "builds"
+        self._lock = threading.RLock()
+        self._states: dict[str, State] = {}
+        self._events: dict[str, list[dict[str, Any]]] = {}
+        self._running: tuple[threading.Thread, threading.Event] | None = None
+        for path in sorted(self.folder.glob("*/state.json")):
+            self._read(path)
+
+    def _read(self, path: Path) -> None:
+        try:
+            state = State(**json.loads(path.read_text(encoding="utf-8")))
+            lines = (path.parent / "events.jsonl").read_text(encoding="utf-8").splitlines()
+            self._events[state.id] = [json.loads(line) for line in lines]
+        except (OSError, ValueError, TypeError):
+            return  # not a build of this version; its files stay as they are
+        self._states[state.id] = state
+        if state.status == "running":
+            state.status, state.stage = "stopped", "stopped"
+            state.detail = "AVK was closed during this build. Send it again to go on."
+            self._save(state)
+
+    def available(self) -> dict[str, Any]:
+        """For the assistant's status: can a build start, and if not, what to do."""
+        try:
+            self.model()
+        except ModelError as error:
+            return {"available": False, "reason": str(error)}
+        return {"available": True, "reason": None}
+
+    # What a build does.
+
+    def start(self, brief: str, thread_id: str | None = None) -> str:
+        brief = brief.strip()
+        if not brief:
+            raise BuildError("Describe the product, feature or basis first.", 422)
+        if len(brief) > LONGEST_BRIEF:
+            raise BuildError(f"Use at most {LONGEST_BRIEF:,} characters.", 422)
+        state = State(id=uuid.uuid4().hex[:12], brief=brief, thread_id=thread_id)
+        with self._lock:
+            self._run(state)
+        return state.id
+
+    def revise(self, build_id: str, text: str) -> None:
+        """Answer the questions of a build, ask for a change, or send it again."""
+        with self._lock:
+            state = self.state(build_id)
+            if state.status == "running":
+                raise BuildError("This build is still running.")
+            if state.stage == "discarded":
+                raise BuildError("This build was discarded. Start a new one.")
+            if len(text) > LONGEST_BRIEF:
+                raise BuildError(f"Use at most {LONGEST_BRIEF:,} characters.", 422)
+            asked = "\n".join(f"- {item['question']}" for item in state.questions)
+            note = text.strip() or ("Use the usual answers." if asked else "")
+            self._run(state, f"Questions:\n{asked}\nAnswers:\n{note}" if asked else note)
+
+    def _run(self, state: State, note: str = "") -> None:
+        if self._running is not None and self._running[0].is_alive():
+            raise BuildError("Another build is running. Wait until it ends.")
+        try:
+            model = self.model()
+        except ModelError as error:
+            raise BuildError(str(error)) from error
+        if state.slug:
+            engine.disable(self.package(state))  # its code is about to change
+        if note:
+            state.notes.append(note)
+        state.status, state.model, state.report, state.checks = "running", model.label, "", []
+        self._states[state.id] = state
+        self._events.setdefault(state.id, [])
+        self._save(state)
+        stop = threading.Event()
+
+        def told(name: str, data: dict[str, Any]) -> None:
+            self._tell(state, name, data)
+
+        original = self.folder / state.id / "original"
+        loop = Loop(state, model, self.workspace, original, told, stop, self.limits)
+        thread = threading.Thread(target=loop.run, name=f"build-{state.id}", daemon=True)
+        self._running = (thread, stop)
+        thread.start()
+
+    def stop(self) -> None:
+        """End the running build at its next step, for example when the app closes."""
+        if self._running is not None:
+            self._running[1].set()
+
+    def wait(self, seconds: float | None = None) -> None:
+        if self._running is not None:
+            self._running[0].join(seconds)
+
+    def enable(self, build_id: str) -> None:
+        """The person's own decision; a build never calls this."""
+        with self._lock:
+            state = self.state(build_id)
+            if state.status != "ready" or state.stage == "discarded":
+                raise BuildError("Only a finished build whose checks all pass can be enabled.")
+            try:
+                engine.approve(self.package(state))
+            except engine.AvkError as error:
+                raise BuildError(str(error)) from error
+
+    def discard(self, build_id: str) -> None:
+        """Stop a build or take its product out of use. The files move to the build's folder."""
+        with self._lock:
+            state = self.state(build_id)
+            running = state.status == "running"
+        if running:
+            self.stop()
+            self.wait(PATIENCE)
+        with self._lock:
+            if state.status == "running":
+                raise BuildError("The build stops after its current step. Discard it then.")
+            if state.stage == "discarded":
+                return
+            package = self.package(state) if state.slug else None
+            if package is not None and package.is_dir():
+                engine.put_aside(package, self.folder / state.id / "discarded")
+            state.status, state.stage = "stopped", "discarded"
+            state.detail = f"Taken out of use. Its files are in builds/{state.id}."
+            data = {"stage": state.stage, "status": state.status, "detail": state.detail}
+            self._tell(state, "stage", data)
+
+    # What a build shows.
+
+    def state(self, build_id: str) -> State:
+        if build_id not in self._states:
+            raise BuildError("There is no such build.", 404)
+        return self._states[build_id]
+
+    def package(self, state: State) -> Path:
+        return engine.package_folder(self.workspace, state.slug)
+
+    def listed(self) -> list[dict[str, Any]]:
+        states = sorted(self._states.values(), key=lambda s: s.created, reverse=True)
+        return [self._head(state) for state in states]
+
+    def _head(self, state: State) -> dict[str, Any]:
+        return {
+            "build_id": state.id,
+            "thread_id": state.thread_id,
+            "name": (state.spec or {}).get("name") or state.brief[:60],
+            "stage": state.stage,
+            "status": state.status,
+            "detail": state.detail,
+            "enabled": bool(state.slug) and engine.is_enabled(self.package(state)),
+            "created": state.created,
+        }
+
+    def shown(self, build_id: str) -> dict[str, Any]:
+        state = self.state(build_id)
+        return {
+            **self._head(state),
+            "brief": state.brief,
+            "questions": state.questions,
+            "files": [
+                {"path": path, "added": added, "removed": removed}
+                for path, added, removed, _ in self._compared(state)
+            ],
+            "checks": state.checks,
+            "report_md": state.report,
+            "cost_usd": round(state.spent, 2),
+            "model": state.model,
+        }
+
+    def diff(self, build_id: str) -> str:
+        """Every change from the untouched starting package, as one unified diff."""
+        return "".join(text for *_, text in self._compared(self.state(build_id)))
+
+    def _compared(self, state: State) -> list[tuple[str, int, int, str]]:
+        """Path, lines added, lines removed and diff of each file that is not as it began."""
+        if not state.slug:
+            return []
+        now, before = self.package(state), self.folder / state.id / "original"
+        if state.stage == "discarded":
+            now = self.folder / state.id / "discarded"
+        found = []
+        for path in sorted({*engine.editable(now), *engine.editable(before)}):
+            old, new = (
+                (folder / path).read_text(encoding="utf-8").splitlines(keepends=True)
+                if (folder / path).is_file()
+                else []
+                for folder in (before, now)
+            )
+            lines = list(difflib.unified_diff(old, new, f"before/{path}", f"after/{path}"))
+            if lines:
+                body = [line if line.endswith("\n") else line + "\n" for line in lines]
+                added = sum(line.startswith("+") for line in body[2:])
+                removed = sum(line.startswith("-") for line in body[2:])
+                found.append((path, added, removed, "".join(body)))
+        return found
+
+    def events(self, build_id: str, after: int = 0) -> list[dict[str, Any]]:
+        """The events of a build after the given number, each {id, event, data}."""
+        self.state(build_id)
+        return self._events[build_id][after:]
+
+    def _tell(self, state: State, name: str, data: dict[str, Any]) -> None:
+        held = self._events[state.id]
+        event = {"id": len(held) + 1, "event": name, "data": data}
+        self._save(state)
+        with (self.folder / state.id / "events.jsonl").open("a", encoding="utf-8") as file:
+            file.write(json.dumps(event) + "\n")
+        held.append(event)
+
+    def _save(self, state: State) -> None:
+        path = self.folder / state.id / "state.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        (path.parent / "events.jsonl").touch()
+        new = path.with_suffix(".new")
+        new.write_text(json.dumps(asdict(state), indent=1), encoding="utf-8")
+        new.replace(path)
