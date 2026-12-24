@@ -2,8 +2,6 @@
 files: the settings are equal and the ordered output files are byte-identical."""
 
 import json
-import os
-from pathlib import Path
 
 import pytest
 import yaml
@@ -11,18 +9,9 @@ import yaml
 from avk.api import migrate_run_file, run, run_file_settings
 from avk.demo.generate import generate
 from avk.testing.demo import MODES
+from tests.helpers import relative
 
 AUDIT = {"run_record.json", "run_status.json", "main.log", "error.log"}
-
-
-def relative(value, folder):
-    if isinstance(value, dict):
-        return {key: relative(item, folder) for key, item in value.items()}
-    if isinstance(value, list):
-        return [relative(item, folder) for item in value]
-    if isinstance(value, str) and value.startswith(str(folder)):
-        return Path(os.path.relpath(value, folder)).as_posix()
-    return value
 
 
 @pytest.fixture(scope="module")
