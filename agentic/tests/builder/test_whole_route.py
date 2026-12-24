@@ -35,9 +35,7 @@ HAND = Hand.model_validate(
             row("interest", "interest_rates", year="3", field="vroi"),
             row("fixed", "expenses_term", section="renewal", index="0", field="fixed_expenses"),
             row("share", "expenses_term", section="renewal", index="0", field="of_prem"),
-            row(
-                "claim_cost", "expenses_term", section="renewal", index="0", field="claim_expenses"
-            ),
+            row("claiming", "expenses_term", section="renewal", index="0", field="claim_expenses"),
             parameter("prudence", "prudent_margin_mortality"),
             parameter("margin", "prudent_margin_expense"),
             parameter("inflation", "Inflation"),
