@@ -45,7 +45,7 @@ export function HomeScreen() {
 }
 
 function Asking({ book, runs }: { book?: string; runs: RunMeta[] }) {
-  const { workspace, openRun, setOpenRun, setCompare, setPart, setAuditRun, setAuditPolicy } = useStudio();
+  const { workspace, runFile, openRun, setOpenRun, setCompare, setPart, setAuditRun, setAuditPolicy } = useStudio();
   const catalog = useCatalog();
   const files = useRunFiles(workspace);
   const status = useAssistantStatus();
@@ -57,7 +57,8 @@ function Asking({ book, runs }: { book?: string; runs: RunMeta[] }) {
   const [text, setText] = useState("");
   const box = useRef<HTMLTextAreaElement>(null);
   const answers = !!status?.available;
-  const list = files.data?.run_files ?? [];
+  // The run file in the header answers first, else the one with the latest valuation date.
+  const list = [...(files.data?.run_files ?? [])].sort((a, b) => Number(b.file === runFile) - Number(a.file === runFile) || (b.valuation_date ?? "").localeCompare(a.valuation_date ?? ""));
   const shocks = [...new Set(list.flatMap((f) => f.products).flatMap((code) => catalog.data?.[code]?.supported_shocks ?? []))];
   const live = answers && status.mode !== "offline";
   const questions = questionsFor(list, runs, workspace, shocks, text, openRun);

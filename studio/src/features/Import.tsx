@@ -298,9 +298,9 @@ function ValueStep({ session, product, run, save, error, busy }: {
   const studio = useStudio();
   const quick = useQuickRun();
   const review = useReview((state) => state.show);
-  // The only plain valuation is taken; the list still offers the others.
+  // The plain valuation of the open book is taken, else the newest one; the list offers the others.
   const plain = sets.filter((item) => item.run_type === "Valuation" && !item.cases);
-  const picked = sets.find((item) => nameOf(item) === (chosen ?? [sets, plain].filter((all) => all.length === 1).map((all) => nameOf(all[0]))[0]));
+  const picked = chosen === undefined ? plain.find((item) => item.workspace === studio.workspace) ?? plain.at(-1) ?? (sets.length === 1 ? sets[0] : undefined) : sets.find((item) => nameOf(item) === chosen);
   const date = typed ?? picked?.valuation_date ?? "";
   const other = !!picked && !!date && picked.valuation_date !== date;
   const basis = useQuery({ queryKey: ["import-basis", picked?.workspace, picked?.file, product.product],
@@ -364,8 +364,8 @@ function ValueStep({ session, product, run, save, error, busy }: {
         {bases.error && <Unread what="The assumptions" error={bases.error} retry={bases.refetch} busy={bases.isFetching} />}
         {bases.data && !sets.length && <Notice>No linked folder has assumptions for {product.label}. Link one from Books, or take invented ones for a first look.
           <Button type="button" size="sm" className="mt-2 block" onClick={() => void invent()}>Use invented assumptions</Button></Notice>}
-        {other && <Notice tone="warn">These assumptions are for {fmtDate(picked!.valuation_date!)}. {written ? "Choose assumptions for the date of the policies." : <>
-          Choose others, or <button type="button" className="underline" onClick={() => setDate(picked!.valuation_date!)}>value at that date</button>.</>}</Notice>}
+        {other && <Notice tone="warn">These assumptions are for {fmtDate(picked!.valuation_date!)}, and a book is valued with assumptions of its own date. {written ? "Choose assumptions for the date of the policies." : <>
+          Choose another set, <button type="button" className="underline" onClick={() => navigate("workspace")}>link the book that holds one</button>, or <button type="button" className="underline" onClick={() => setDate(picked!.valuation_date!)}>value at {fmtDate(picked!.valuation_date!)}</button>.</>}</Notice>}
         {basis.error && <Unread what="The assumptions" error={basis.error} retry={basis.refetch} busy={basis.isFetching} />}
         {items.length > 0 && <details><summary>The {items.length} tables these assumptions hold</summary><div className="mt-2"><BasisChecklist items={items} /></div></details>}
       </div>

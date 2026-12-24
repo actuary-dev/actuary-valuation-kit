@@ -139,7 +139,7 @@ describe("Import policies", () => {
     await until(() => expect(host.textContent).toContain("Assumptions and date"));
     expect(sent).toEqual([
       ["answers", { answers: [{ field: "Premium Amount", changes: { unit: "annual", confirmed: true } }] }],
-      ["confirm", { by: "Reviewer", name: "Legacy term" }],
+      ["confirm", { by: "Reviewer", name: "legacy" }],
     ]);
   });
 
