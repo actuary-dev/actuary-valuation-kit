@@ -139,7 +139,7 @@ same default. `AVK_AGENTS_MODEL_STRONG=claude-opus-5-6` chooses the other one.
 uv run python -m avk_agents.assistant.scoring
 ```
 
-This sends the worded requests in `evals/datasets/assistant_requests.yaml` to the connected model
+This sends the worded requests in `evals/assistant/requests.yaml` to the connected model
 and compares the tools it asks for with the expected ones. Nothing is run. Your provider may charge
 for it. `--offline` scores the built-in parser instead.
 

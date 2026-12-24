@@ -29,7 +29,7 @@ from .loop import SYSTEM
 from .providers import Providers
 from .specs import TOOLS
 
-REQUESTS = Path(__file__).resolve().parents[3] / "evals" / "datasets" / "assistant_requests.yaml"
+REQUESTS = Path(__file__).resolve().parents[3] / "evals" / "assistant" / "requests.yaml"
 LOOKING = {"list_runs", "list_books", "describe_run", "describe_product"}
 ROUNDS = 3
 RUNS = {"20260102-100000-bbbb": "more deaths", "20260101-100000-aaaa": "base"}
