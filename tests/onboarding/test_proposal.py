@@ -333,3 +333,73 @@ def test_term_units_are_suggested_only_when_the_values_show_them(terms, suggeste
     src = table(pl.DataFrame({"Policy Term (Years)": terms}))
     q = question(propose(src, "TERM")[1], "Policy Term (Years)", "unit")
     assert q.suggested == suggested
+
+
+NAMES = {
+    "Policy Number": ["Contract Ref", "Policy No", "POL_NO", "Certificate Number"],
+    "Policy Start Date": ["Commencement", "Issue Date", "Risk Commencement Date", "Effective Date"],
+    "Policy Term (Years)": ["Cover Term", "Benefit Term", "Policy Term"],
+    "Premium Payment Term": ["Pay Term", "PPT", "Premium Paying Term"],
+    "Sum Assured": ["Face Amount", "Sum Insured", "Coverage Amount", "Basic Sum Assured"],
+    "Premium Amount": ["Modal Prem", "Instalment Premium", "Premium"],
+    "Premium Frequency": ["Pay Mode", "Payment Frequency", "Mode of Payment"],
+    "Distribution Channel": ["Sales Channel", "Channel"],
+    "Age at Policy Start": ["Entry Age", "Issue Age", "Age at Entry"],
+    "Gender": ["Sex", "Gender Code"],
+    "Smoking Status": ["Smoker", "Tobacco Use"],
+}
+VALUES = {
+    "Policy Number": ["KL-1", "KL-2"],
+    "Policy Start Date": ["14/02/2020", "15/03/2021"],
+    "Gender": ["M", "F"],
+    "Smoking Status": ["Y", "N"],
+    "Premium Frequency": ["Semi-Annual", "Monthly"],
+}
+
+
+@pytest.mark.parametrize(
+    ("field", "header"), [(field, header) for field, headers in NAMES.items() for header in headers]
+)
+def test_names_people_use_are_known_and_still_asked(field, header):
+    m, qs = propose(table(pl.DataFrame({header: VALUES.get(field, ["10", "20"])})), "TERM")
+    assert m.fields[field].source == header
+    assert m.fields[field].match in ("normalised", "alias") and not m.fields[field].confirmed
+    assert any(q.field == field for q in qs)
+    assert [k for k, v in m.fields.items() if v.source] == [field]
+
+
+def test_a_near_name_is_a_guess_that_waits_for_an_answer():
+    frame = pl.DataFrame(
+        {"Basic_Sum_Insured_INR": ["10", "20"], "Comencement Dte": ["14/02/2020"] * 2}
+    )
+    m, qs = propose(table(frame), "TERM")
+    for field, column in zip(("Sum Assured", "Policy Start Date"), frame.columns, strict=True):
+        assert (m.fields[field].source, m.fields[field].match) == (column, "likely")
+        assert not m.fields[field].confirmed and "looks like" in m.fields[field].reason
+        assert question(qs, field, "confirm")
+
+
+@pytest.mark.parametrize(
+    "columns",
+    [
+        {"Sum Insured A": ["1", "2"], "Sum Insured B": ["1", "2"]},  # two equally near
+        {"Sum Insured Text": ["low", "high"]},  # the values do not fit
+        {"Region": ["1", "2"]},
+    ],
+)
+def test_an_unclear_guess_is_not_made(columns):
+    m, qs = propose(table(pl.DataFrame(columns)), "TERM")
+    assert m.fields["Sum Assured"].source is None
+    assert question(qs, "Sum Assured", "column")
+
+
+@pytest.mark.parametrize(
+    ("dates", "fmt"),
+    [
+        (["14 February 2020", "1 March 2021"], "%d %B %Y"),
+        (["February 14, 2020", "March 1, 2021"], "%B %d, %Y"),
+    ],
+)
+def test_long_month_names_are_read(dates, fmt):
+    m, _ = propose(table(pl.DataFrame({"Issue Date": dates})), "TERM")
+    assert m.fields["Policy Start Date"].date_formats == (fmt,)

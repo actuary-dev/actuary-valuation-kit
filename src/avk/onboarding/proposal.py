@@ -4,6 +4,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass, replace
 from datetime import date
+from difflib import SequenceMatcher
 from typing import Literal
 
 import polars as pl
@@ -80,6 +81,42 @@ def _candidates(source: SourceTable, f: PolicyField) -> dict[str, Match]:
     return matches
 
 
+def _alike(header: str, name: str) -> float:
+    """How far a header resembles a known name, from 0 to 1. A longer header that holds the
+    whole name, as in `basic_sum_insured_inr`, comes close to a full match."""
+    if len(name) >= 6 and name in header:
+        return 0.95
+    return SequenceMatcher(None, header, name, autojunk=False).ratio()
+
+
+def _likely(
+    source: SourceTable,
+    fields: tuple[PolicyField, ...],
+    candidates: dict[str, dict[str, Match]],
+    profiles: dict[str, ColumnProfile],
+) -> dict[str, str]:
+    """One column for each required field that no header names, where a header comes close and
+    its values fit. These are guesses: each stays a question until a person confirms it."""
+    taken = {column for matches in candidates.values() for column in matches}
+    scores = []
+    for f in fields:
+        if candidates[f.name] or not f.required:
+            continue
+        names = (normalise(f.name), *f.aliases)
+        for column, header in zip(source.columns, source.headers, strict=True):
+            if column in taken or not _compatible(f, profiles[column]):
+                continue
+            score = max(_alike(normalise(header), name) for name in names)
+            if score >= 0.8:
+                scores.append((score, f.name, column))
+    found: dict[str, str] = {}
+    for score, name, column in sorted(scores, reverse=True):
+        rivals = [s for s, n, c in scores if (n == name) != (c == column) and s == score]
+        if name not in found and column not in found.values() and not rivals:
+            found[name] = column
+    return found
+
+
 def _identity(f: PolicyField, key: str) -> Value | None:
     if f.kind == "code":
         try:
@@ -115,6 +152,7 @@ def _draft(
         "exact": "The header matches the contract name exactly.",
         "normalised": "The names agree after ignoring case, spaces and punctuation.",
         "alias": f"{column} is a known name for {f.name}.",
+        "likely": f"{column} looks like {f.name}. Check that it is.",
     }[match]
     p = profiles[column]
     codes = {}
@@ -136,11 +174,14 @@ def _draft(
 def propose(
     source: SourceTable, product: str, name: str = "", table: str | None = None
 ) -> tuple[Mapping, tuple[Question, ...]]:
-    """Only the names and aliases in the chosen contract can select a column. Name the table
-    when the product's book has several."""
+    """Match by the names and aliases in the chosen contract. A header that only resembles one
+    is proposed as `likely`. Every match but an exact one waits for a person to confirm it. Name
+    the table when the product's book has several."""
     contract = contract_for(product, table)
     profiles = profile(source)
     candidates = {f.name: _candidates(source, f) for f in contract.fields}
+    for name, column in _likely(source, contract.fields, candidates, profiles).items():
+        candidates[name] = {column: "likely"}
     uses = Counter(c for matches in candidates.values() for c in matches)
     fields = {f.name: _draft(f, candidates[f.name], uses, profiles) for f in contract.fields}
     mapping = Mapping(

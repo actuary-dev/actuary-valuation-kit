@@ -50,7 +50,7 @@ bookmark of the plain address works until that browser is closed. The key is kep
 3. Go back to **Home** and choose another question. The questions come from the run files and the
    finished runs of the open book.
 
-**Use my own data** links a folder of your own, or takes a policy extract to **Import policies**.
+**Value my own policies** takes a list from Excel or CSV through **Import policies**. **Link it** opens a folder that already holds AVK run files.
 
 A question starts its run at once when nothing was edited, every check passes and the run is
 expected to take less than three minutes. In every other case the review opens first: it says
@@ -122,7 +122,7 @@ keeps your changes on screen. They are saved when the studio answers again.
 |---|---|
 | **Home** | Ask a question, choose one the open book can answer, or open a recent run. |
 | **Books** | Link a folder of policy data, tables and run files, or generate an invented demo book for any demo product (unit-linked books can include the funding, settlement and pension variants). Lists the folder's run files with their run type, products and valuation date. |
-| **Import policies** | Turns a CSV, Excel or Parquet extract into a reconciled policy book in four steps: choose the file, match its columns and codes, check totals and rejected rows, then attach the book to a basis. Studio keeps an unfinished import, and reuses a confirmed column matching for the next extract. See [policy import](inputs/importing-policies.md). |
+| **Import policies** | Turns a CSV, Excel or Parquet list into a valuation in three steps: choose the file, check one table that shows how each column is read, then pick the assumptions, compare totals and rejected rows, and value the policies. Studio keeps an unfinished import, and reuses confirmed columns for the next file. See [policy import](inputs/importing-policies.md). |
 | **Run setup** | The run file to start from and every change made to it: engine settings, valuation date, run type, products and riders, scenarios, sensitivity cases, stress sets, correlations, IFRS 17 options and dynamic lapse. **Check and run** checks the composed run without projecting, shows what it will value and starts it once you approve. |
 | **Product** | Each product's parameters and keyed feature tables, grouped by subject, with each field's rule; values outside a rule turn red. Also the output dictionary: every output column, the formula and basis it comes from, and its definition. |
 | **Assumptions** | Every table the run reads, grouped as mortality and morbidity, persistency, expenses and commission, interest and economic, factors and scales, reinsurance and analysis. Edit cells, paste or upload a CSV, or scale a selection with **Adjust values**. Keyed tables can be edited as a grid. |

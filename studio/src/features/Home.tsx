@@ -4,7 +4,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useAssistantStatus } from "@/api/assistant";
 import { useRunFiles, useRuns, useWorkspaces } from "@/api/client";
 import type { RunMeta } from "@/api/types";
-import { Button, Dialog, Notice, RunOff, StatusChip, Unread } from "@/components/ui";
+import { Button, Notice, RunOff, StatusChip, Unread } from "@/components/ui";
 import { useReview } from "@/features/RunReview";
 import { cn, fmtTime, runTypeLabel } from "@/lib/format";
 import { productLabel } from "@/lib/labels";
@@ -191,7 +191,6 @@ function Newcomer() {
   const review = useReview((s) => s.show);
   const online = useConnection((s) => s.state === "online");
   const [making, setMaking] = useState<{ is: "idle" } | { is: "book" } | { is: "failed"; why: string }>({ is: "idle" });
-  const [own, setOwn] = useState(false);
   const [linking, setLinking] = useState(false);
   const busy = making.is === "book" || !!quick.busy;
   const start = async () => {
@@ -226,17 +225,12 @@ function Newcomer() {
         >
           200 invented term policies with every assumption filled in. One press makes the book, values it and opens the result.
         </Choice>
-        <Choice icon={FolderOpen} title="Use my own data" action="Choose what I have" disabled={busy || !online} onClick={() => setOwn(true)}>
-          A policy list from Excel or CSV, or a folder that already holds AVK run files. Your files are only read, never changed.
+        <Choice icon={FileInput} title="Value my own policies" action="Choose my list" disabled={busy || !online} onClick={() => navigate("import")}>
+          A list from Excel or CSV. Name the columns as you like: you see how each one is read, then the result.
         </Choice>
       </div>
+      <p className="type-small mt-4 text-text-2">Already have a folder with AVK run files? <button className="text-accent-text underline" disabled={!online} onClick={() => setLinking(true)}>Link it</button>.</p>
       <div aria-live="polite">{making.is === "failed" && <Notice tone="error" className="mt-4 max-w-4xl">{making.why}</Notice>}</div>
-      <Dialog open={own} onOpenChange={setOwn} title="What do you have?">
-        <div className="flex flex-col gap-2.5">
-          <Way icon={FileInput} title="A list of policies" detail="Excel or CSV. The columns are matched with you, one question at a time." onClick={() => { setOwn(false); navigate("import"); }} />
-          <Way icon={FolderOpen} title="A folder with run files" detail="It already holds policies, assumption tables and a run file." onClick={() => { setOwn(false); setLinking(true); }} />
-        </div>
-      </Dialog>
       {linking && <Suspense fallback={null}><LinkDialog open onClose={() => setLinking(false)} /></Suspense>}
     </>
   );
@@ -250,19 +244,6 @@ function Choice({ icon: Icon, title, children, action, strong, busy, disabled, o
       <p className="mt-1 mb-5 flex-1 text-text-2">{children}</p>
       <Button variant={strong ? "primary" : "secondary"} className="h-10 px-4" busy={busy} disabled={disabled} onClick={onClick}>{action}</Button>
     </section>
-  );
-}
-
-function Way({ icon: Icon, title, detail, onClick }: { icon: LucideIcon; title: string; detail: string; onClick: () => void }) {
-  return (
-    <button onClick={onClick} className="flex items-center gap-3 rounded-xl border border-border p-3.5 text-left hover:border-accent/60 hover:bg-accent-soft/40">
-      <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent"><Icon size={18} aria-hidden="true" /></span>
-      <span className="min-w-0 flex-1">
-        <span className="block font-semibold">{title}</span>
-        <span className="type-small block text-text-2">{detail}</span>
-      </span>
-      <ArrowRight size={16} className="text-text-3" aria-hidden="true" />
-    </button>
   );
 }
 

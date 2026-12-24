@@ -70,8 +70,8 @@ export const useQuickRun = create<QuickRun>()((set, get) => ({
 const DEMO = { product: "TERM", count: 200, seed: 209, features: false, name: "" };
 
 /** Makes the invented term book and returns its id. */
-export async function makeDemo(): Promise<string> {
-  let job = await request<Job>("/api/workspaces/demo", { method: "POST", body: JSON.stringify(DEMO) });
+export async function makeDemo(product = DEMO.product): Promise<string> {
+  let job = await request<Job>("/api/workspaces/demo", { method: "POST", body: JSON.stringify({ ...DEMO, product }) });
   while (active(job.status)) {
     await pause(500);
     job = await request<Job>(`/api/jobs/${job.id}`);

@@ -19,7 +19,7 @@ from avk.onboarding.tables import contract_for
 from avk.products.term.validation import FREQUENCIES
 from avk.runtime.errors import ConfigError, InputError
 
-type Match = Literal["exact", "normalised", "alias", "values", "person"]
+type Match = Literal["exact", "normalised", "alias", "likely", "values", "person"]
 SCHEMA: Final = "avk.import-mapping/1"
 
 
