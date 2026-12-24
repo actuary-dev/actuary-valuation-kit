@@ -109,6 +109,20 @@ async def lineage(work: Work, column: str, topic: str, passage: Passage | None) 
     )
 
 
+async def _floor_lineage(work: Work, passage: Passage | None) -> None:
+    """The formula lineage of the product's first floor measure, where it has one."""
+    semantic = work.run.runtime.semantic
+    floors = [
+        m
+        for m in semantic.measures.values()
+        if m.function == "floors.bite" and m.applies_to(work.product) and m.products != "any"
+    ]
+    if floors:
+        held = formula_column(work, floors[0].inputs[0])
+        if held is not None:
+            await lineage(work, held, "floor", passage)
+
+
 async def lineage_reserves(work: Work) -> None:
     headline = work.task.inputs.get("headline", "")
     semantic = work.run.runtime.semantic
@@ -121,15 +135,7 @@ async def lineage_reserves(work: Work) -> None:
         guide,
         "reserve-unit",
     )
-    floors = [
-        m
-        for m in semantic.measures.values()
-        if m.function == "floors.bite" and m.applies_to(work.product) and m.products != "any"
-    ]
-    if floors:
-        held = formula_column(work, floors[0].inputs[0])
-        if held is not None:
-            await lineage(work, held, "floor", guide)
+    await _floor_lineage(work, guide)
 
 
 async def lineage_ifrs(work: Work) -> None:
@@ -155,7 +161,6 @@ async def lineage_capital(work: Work) -> None:
 
 
 async def lineage_asymmetry(work: Work) -> None:
-    semantic = work.run.runtime.semantic
     passage = await search(work, "floors guarantees dynamic lapse non-linear shocks")
     define(
         work,
@@ -164,15 +169,7 @@ async def lineage_asymmetry(work: Work) -> None:
         passage,
         "floor-ladder-n3-n4",
     )
-    floors = [
-        m
-        for m in semantic.measures.values()
-        if m.function == "floors.bite" and m.applies_to(work.product) and m.products != "any"
-    ]
-    if floors:
-        held = formula_column(work, floors[0].inputs[0])
-        if held is not None:
-            await lineage(work, held, "floor", passage)
+    await _floor_lineage(work, passage)
 
 
 async def crossbasis_citations(work: Work) -> None:

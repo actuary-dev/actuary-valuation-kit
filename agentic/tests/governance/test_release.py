@@ -14,7 +14,7 @@ from avk_agents.governance.answer_record import build_answer_record
 from avk_agents.governance.audit import Critique, audit
 from avk_agents.governance.ledger_store import DuckDBLedger
 from avk_agents.governance.planted import clean_case
-from avk_agents.governance.pseudonymise import pseudonymise, pseudonymise_policy_number
+from avk_agents.governance.pseudonymise import pseudonymise
 from avk_agents.governance.redaction import contains_private_data, redact, scrub_text
 from avk_agents.governance.render import format_value, render
 from avk_agents.schemas.plan import Draft
@@ -166,13 +166,13 @@ def test_redaction_and_pseudonyms(tmp_path: Path) -> None:
     another = Settings.from_env(tmp_path / "another")
     with ThreadPoolExecutor(max_workers=4) as workers:
         results = set(
-            workers.map(lambda _: pseudonymise_policy_number("012345", settings), range(8))
+            workers.map(lambda _: pseudonymise("policy number 012345", settings), range(8))
         )
-    [pseudonym] = results
+    [text] = results
+    pseudonym = text.removeprefix("policy number ")
     key = (settings.keys / "policy-pseudonyms.key").read_bytes()
     assert pseudonym == "pn_" + hmac.new(key, b"012345", hashlib.sha256).hexdigest()[:10]
-    assert pseudonym != pseudonymise_policy_number("012345", another)
-    assert pseudonymise("policy number 012345", settings) == f"policy number {pseudonym}"
+    assert text != pseudonymise("policy number 012345", another)
     assert pseudonymise("Another count is 012345", settings) == "Another count is 012345"
     private = {
         "notes": ["RuntimeError: DOB: 1990-01-01", "Contact fake@mail.test"],

@@ -8,7 +8,7 @@ import pytest
 from avk.demo.generate import book
 from avk.onboarding.mapping import answer, confirm, load_mapping, save_mapping
 from avk.onboarding.profiling import profile
-from avk.onboarding.proposal import open_questions, propose, with_source_columns
+from avk.onboarding.proposal import open_questions, propose
 from avk.onboarding.source import SourceOptions, SourceTable
 from avk.runtime.errors import InputError
 
@@ -240,8 +240,6 @@ def test_confirm_and_reuse_next_month(tmp_path):
     extra = table(source.frame.with_columns(pl.lit("A").alias("Region")))
     qs = open_questions(extra, saved)
     assert len(qs) == 1 and qs[0].kind == "confirm" and "Region" in repr(qs[0])
-    reviewed = with_source_columns(extra, saved)
-    assert "Region" in reviewed.unused and not open_questions(extra, reviewed)
 
 
 def test_one_premium_name_cannot_decide_between_two_rider_premiums():

@@ -10,7 +10,7 @@ import polars as pl
 from avk.inputs.policies import ModelPointAdapter, PreparationConfig, dates, numeric
 from avk.inputs.validation import Issue, Stage
 from avk.model.data import ModelPoints, Table
-from avk.products.authoring import product_codes
+from avk.products.authoring import ProductModelPointAdapter
 from avk.products.unit_linked.bindings import (
     ASSET_CLASSES,
     CAPS_TABLE,
@@ -134,7 +134,7 @@ def require_run_type(run_type: str) -> None:
         raise ConfigError("UNIT_LINKED supports the Valuation run type only")
 
 
-class UnitLinkedModelPointAdapter(ModelPointAdapter):
+class UnitLinkedModelPointAdapter(ProductModelPointAdapter):
     """Built per run from the validated tables and the holdings companion table; without
     holdings it serves `product_codes` only."""
 
@@ -146,15 +146,9 @@ class UnitLinkedModelPointAdapter(ModelPointAdapter):
         fields: tuple[str, ...],
         holdings: pl.DataFrame | None = None,
     ) -> None:
-        self.code = code
-        self.table = table
-        self.tables = tables
-        self.fields = fields
+        super().__init__(code, table, tables, fields)
         self.holdings = holdings
         self._tables_checked = False
-
-    def product_codes(self, frame: pl.DataFrame) -> pl.Series:
-        return product_codes(frame, self.code)
 
     def _check_tables(self) -> None:
         if not self._tables_checked:

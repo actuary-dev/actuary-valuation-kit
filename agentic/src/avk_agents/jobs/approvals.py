@@ -29,7 +29,6 @@ import base64
 import binascii
 import hmac
 import json
-import os
 import secrets
 import uuid
 from collections.abc import Mapping
@@ -38,6 +37,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
 
+from avk_agents.catalog.run_specs import place_once
 from avk_agents.config import Settings
 from avk_agents.schemas.provenance import canonical_json, sha256_hex
 from avk_agents.schemas.tools import Role
@@ -111,15 +111,7 @@ def signing_key(settings: Settings) -> bytes:
     if not path.exists():
         pending = folder / f".{uuid.uuid4().hex}.tmp"
         pending.write_bytes(secrets.token_bytes(KEY_SIZE))
-        try:
-            os.link(pending, path)
-        except FileExistsError:
-            pass
-        except OSError:
-            if not path.exists():
-                os.replace(pending, path)
-        finally:
-            pending.unlink(missing_ok=True)
+        place_once(pending, path)
     key = path.read_bytes()
     if len(key) != KEY_SIZE:
         raise ApprovalError("the approval signing key is damaged")

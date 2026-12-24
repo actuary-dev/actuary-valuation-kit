@@ -9,7 +9,6 @@ import shutil
 import subprocess
 import sys
 import time
-from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -19,7 +18,6 @@ import pytest
 from avk.api import (
     JobError,
     cancel_job,
-    check,
     combine_job,
     job_result,
     job_shards,
@@ -31,10 +29,10 @@ from avk.api import (
 )
 from avk.cli import main
 from avk.demo.generate import generate
-from avk.esg.library import write_parquet
 from avk.runs.jobs import shards
 from avk.runs.jobs.records import Claim, Qualification, ShardRange
 from avk.runs.jobs.store import Job, job_ids, read, store_folder
+from tests.helpers import supply_rate_paths
 
 SUMMARY = {"Percentiles": [0.9, 0.5], "CTE_Levels": [0.75], "Tail": "upper"}
 
@@ -46,25 +44,7 @@ def path_run(folder: Path, policies: int, paths: int, *, streamed: bool = False)
     config = json.loads(file.read_text())
     config["Projection_Term"] = 3
     file.write_text(json.dumps(config))
-    base = check(file).scenarios
-    assert base is not None
-    variables = {name: np.repeat(values, paths, axis=0) for name, values in base.variables.items()}
-    for path in range(1, paths):
-        variables["roi"][path, 1:] *= 1 + 0.25 * path
-    path_set = replace(
-        base,
-        variables=variables,
-        ids=tuple(str(10 + path) for path in range(paths)),
-        weights=np.full(paths, 1 / paths),
-        measure="real_world",
-        seeds=tuple(range(paths)),
-    )
-    source = write_parquet(path_set, folder / "paths.parquet")
-    config["Inputs"]["Scenarios"] = {
-        "Source": "parquet",
-        "Path": str(source),
-        "Settings": {"Measure": "real_world"},
-    }
+    supply_rate_paths(file, config, paths)
     config["Scenario_Summary"] = SUMMARY
     if streamed:
         location = next(v for k, v in config["Inputs"]["Replace"].items() if "polic" in k)

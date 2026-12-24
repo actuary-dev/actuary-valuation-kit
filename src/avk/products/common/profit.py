@@ -14,6 +14,7 @@ is computed once, not once per basis.
 """
 
 from avk.model.lang import Component, at_basis, override, param, prev, scen
+from avk.products.common.sharing import shares
 
 
 class ProfitRates(Component):
@@ -25,6 +26,41 @@ class ProfitRates(Component):
     tax_rate = param("Tax Rate")
 
 
+class ProfitChain(ProfitRates):
+    """Emerging profit from the net cashflow, the reserve held and the cost of capital."""
+
+    REQUIRES = ("be_net_cf", "be_reserves", "cost_of_capital")
+
+    def increase_in_reserves(self, t):
+        """This month's reserve less last month's."""
+        return self.be_reserves(t) - prev(self.be_reserves, 0.0)
+
+    def interest_on_reserves(self, t):
+        """Interest earned on the reserve held at the start of the month."""
+        return prev(self.be_reserves, 0.0) * self.expected_return[t] * (t > 0)
+
+    def profit_before_tax(self, t):
+        """The month's emerging profit before the profit transfer and tax."""
+        return self.be_net_cf(t) - self.increase_in_reserves(t) + self.interest_on_reserves(t)
+
+    def profit_transfer(self, t):
+        """The transfer to the contingency reserve, deducted before tax."""
+        return self.profit_before_tax(t) * self.profit_transfer_rate * (t > 0)
+
+    def tax(self, t):
+        """Tax on the profit after the profit transfer."""
+        return (self.profit_before_tax(t) - self.profit_transfer(t)) * self.tax_rate * (t > 0)
+
+    def net_profit_before_sm(self, t):
+        """Profit after the profit transfer and tax, before the cost of solvency capital."""
+        return self.profit_before_tax(t) - self.profit_transfer(t) - self.tax(t)
+
+    def net_profit_after_sm(self, t):
+        """Profit after the cost of holding solvency capital."""
+        return self.net_profit_before_sm(t) - self.cost_of_capital(t)
+
+
+@shares(ProfitChain)
 class ProfitSignature(ProfitRates):
     """Emerging profit on the best-estimate basis, for the projected lives."""
 
@@ -58,30 +94,6 @@ class ProfitSignature(ProfitRates):
             0.0,
         ) * (t > 0)
 
-    def increase_in_reserves(self, t):
-        """This month's reserve less last month's."""
-        return self.be_reserves(t) - prev(self.be_reserves, 0.0)
-
-    def interest_on_reserves(self, t):
-        """Interest earned on the reserve held at the start of the month."""
-        return prev(self.be_reserves, 0.0) * self.expected_return[t] * (t > 0)
-
-    def profit_before_tax(self, t):
-        """The month's emerging profit before the profit transfer and tax."""
-        return self.be_net_cf(t) - self.increase_in_reserves(t) + self.interest_on_reserves(t)
-
-    def profit_transfer(self, t):
-        """The transfer to the contingency reserve, deducted before tax."""
-        return self.profit_before_tax(t) * self.profit_transfer_rate * (t > 0)
-
-    def tax(self, t):
-        """Tax on the profit after the profit transfer."""
-        return (self.profit_before_tax(t) - self.profit_transfer(t)) * self.tax_rate * (t > 0)
-
-    def net_profit_before_sm(self, t):
-        """Profit after the profit transfer and tax, before the cost of solvency capital."""
-        return self.profit_before_tax(t) - self.profit_transfer(t) - self.tax(t)
-
     def cost_of_capital(self, t):
         """Capital less its interest, plus tax and profit transfer
         on that interest. Only the profit transfer term is masked at month 0."""
@@ -91,10 +103,6 @@ class ProfitSignature(ProfitRates):
             + self.interest_on_solvency_capital(t) * self.tax_rate
             + self.interest_on_solvency_capital(t) * self.profit_transfer_rate * (t > 0)
         )
-
-    def net_profit_after_sm(self, t):
-        """Profit after the cost of holding solvency capital."""
-        return self.net_profit_before_sm(t) - self.cost_of_capital(t)
 
 
 class OpeningReserveProfit(ProfitSignature):

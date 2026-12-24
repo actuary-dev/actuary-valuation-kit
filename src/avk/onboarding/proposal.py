@@ -160,18 +160,6 @@ def propose(
     return mapping.model_copy(update={"fields": fields}), questions
 
 
-def with_source_columns(source: SourceTable, mapping: Mapping) -> Mapping:
-    """Record the reviewed column list on a new copy after accepting additional columns."""
-    return mapping.model_copy(
-        update={
-            "source_columns": source.columns,
-            "unused": _unused(source.columns, mapping.fields),
-            "confirmed_by": None,
-            "confirmed_at": None,
-        }
-    )
-
-
 def is_number(f: PolicyField) -> bool:
     return f.kind in ("years", "months", "amount", "quantity", "rate", "count")
 

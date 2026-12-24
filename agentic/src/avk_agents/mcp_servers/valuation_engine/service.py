@@ -30,6 +30,7 @@ import uuid
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
+from functools import partial
 from pathlib import Path
 from typing import Any, Literal
 
@@ -214,6 +215,12 @@ class ValuationEngineService:
         if self._engine is None:
             self._engine = current_engine_build(self.settings)
         return self._engine
+
+    @property
+    def _entity_restricted(self) -> bool:
+        """Runs and jobs carry no legal-entity coverage, so over HTTP a caller restricted to
+        legal entities reads and starts none."""
+        return self.enforce_run_entitlements and self.principal.legal_entities is not None
 
     def _error(
         self,
@@ -459,9 +466,7 @@ class ValuationEngineService:
             return self._error(
                 tool, "not_entitled", f"role {self.principal.role} may not submit engine runs"
             )
-        if self.enforce_run_entitlements and self.principal.legal_entities is not None:
-            # Over HTTP (WP19) runs and jobs are withheld from entity-restricted callers, since
-            # they carry no legal-entity coverage; a job they could never read is not started.
+        if self._entity_restricted:
             return self._error(
                 tool,
                 "not_entitled",
@@ -507,9 +512,9 @@ class ValuationEngineService:
             if everything_stored
             else ("queued" if required == "none" else "awaiting_approval")
         )
-        positions = {id(p): i for i, p in enumerate(plan.runs)}
         new_runs = []
-        for planned, made in zip(plan.runs, assessment.materialised, strict=True):
+        pairs = zip(plan.runs, assessment.materialised, strict=True)
+        for position, (planned, made) in enumerate(pairs):
             parents = tuple(
                 assessment.materialised[i].run_id for i in planned.parents if i < len(run_ids)
             )
@@ -532,7 +537,7 @@ class ValuationEngineService:
                         "months": planned.run.months,
                         "cases": [c.name for c in planned.run.cases],
                         "label": planned.label,
-                        "position": positions[id(planned)],
+                        "position": position,
                         "parent_run_ids": [p for p in parents if p != made.run_id],
                         "meta": planned.meta,
                         "artefacts": list(planned.run.artefacts),
@@ -679,12 +684,12 @@ class ValuationEngineService:
         HMAC token bound to the job spec hash the request resolved to, the requester (default:
         the caller if they submitted it, else the job's submitter), the approver's role and an
         expiry; the stored record keeps no token."""
+        refuse = partial(self._error, "issue_approval")
         resolved = self.queue.resolve_request(spec_sha256)
         job_spec, submitters = resolved if resolved is not None else (spec_sha256, ())
         job = self.queue.latest_for_spec(job_spec)
         if job is None or (self.enforce_run_entitlements and not self._visible(job)):
-            return self._error(
-                "issue_approval",
+            return refuse(
                 "not_found",
                 "no submitted request or job has this digest",
                 remediation="submit the request without a token first; it waits for approval",
@@ -695,15 +700,12 @@ class ValuationEngineService:
         if self.principal.role == "viewer" or (
             self.principal.role == "requester" and for_user != caller
         ):
-            return self._error(
-                "issue_approval", "not_entitled", "a requester approves only their own jobs"
-            )
+            return refuse("not_entitled", "a requester approves only their own jobs")
         changed = basis_changed(job.request)
         if changed or designate_official:
             required = "reviewer"
         if decision == "approve" and not approvals.may_approve(self.principal.role, required):
-            return self._error(
-                "issue_approval",
+            return refuse(
                 "not_entitled",
                 f"this job needs approval by a {required}; the caller is a {self.principal.role}",
             )
@@ -711,17 +713,13 @@ class ValuationEngineService:
             job.spec_sha256, for_user, spec_sha256 if resolved is not None else None
         )
         if request is None:
-            return self._error(
-                "issue_approval", "not_found", "the requester did not submit this job"
-            )
+            return refuse("not_found", "the requester did not submit this job")
         if designate_official:
             if self.principal.role not in ("reviewer", "admin"):
-                return self._error("issue_approval", "not_entitled", "designation needs a reviewer")
+                return refuse("not_entitled", "designation needs a reviewer")
             if decision != "approve" or not self._can_designate(job):
-                return self._error(
-                    "issue_approval",
-                    "invalid_argument",
-                    "designation needs an unmodified template valuation",
+                return refuse(
+                    "invalid_argument", "designation needs an unmodified template valuation"
                 )
         scope = self._decision_scope(job, *request)
         now = datetime.now(UTC)
@@ -864,47 +862,49 @@ class ValuationEngineService:
     def _visible(self, job: JobRow) -> bool:
         """Reviewers and admins see every job; anyone else sees the jobs they own and the jobs
         their own submissions joined, a deduplicated spec included (plan section 5)."""
-        if self.enforce_run_entitlements:
-            if self.principal.legal_entities is not None:
-                return False  # The queue has no verified entity coverage for historical jobs.
-            if self.principal.products is not None:
-                runs = self.queue.runs(job.job_id)
-                if not runs or not all(
-                    self.principal.may_see(row.spec.get("product", "")) for row in runs
-                ):
-                    return False
+        if self._entity_restricted:
+            return False
+        if self.enforce_run_entitlements and self.principal.products is not None:
+            runs = self.queue.runs(job.job_id)
+            if not runs or not all(
+                self.principal.may_see(row.spec.get("product", "")) for row in runs
+            ):
+                return False
         return (
             self.principal.role in ("reviewer", "admin")
             or job.user_id == self.principal.user_id
             or self.queue.submitted(job.spec_sha256, self.principal.user_id)
         )
 
-    def get_job(self, job_id: str) -> JobStatus | ToolError:
-        """A job's state, current engine stage and completed runs."""
+    def _job(self, tool: str, job_id: str) -> JobRow | ToolError:
         job = self.queue.get(job_id)
         if job is None or not self._visible(job):
-            return self._error("get_job", "not_found", f"unknown job {job_id}")
-        return self._status(job)
+            return self._error(tool, "not_found", f"unknown job {job_id}")
+        return job
+
+    def get_job(self, job_id: str) -> JobStatus | ToolError:
+        """A job's state, current engine stage and completed runs."""
+        job = self._job("get_job", job_id)
+        return job if isinstance(job, ToolError) else self._status(job)
 
     async def wait_job(self, job_id: str, timeout_s: int = 20) -> JobStatus | ToolError:
         """Wait up to `timeout_s` (at most 25) seconds for a job to finish or to need approval."""
         deadline = time.monotonic() + max(0, min(timeout_s, MAX_WAIT_SECONDS))
         while True:
-            job = self.queue.get(job_id)
-            if job is None or not self._visible(job):
-                return self._error("wait_job", "not_found", f"unknown job {job_id}")
-            if job.state in TERMINAL or job.state == "awaiting_approval":
-                return self._status(job)
-            if time.monotonic() >= deadline:
+            job = self._job("wait_job", job_id)
+            if isinstance(job, ToolError):
+                return job
+            settled = job.state in TERMINAL or job.state == "awaiting_approval"
+            if settled or time.monotonic() >= deadline:
                 return self._status(job)
             await asyncio.sleep(0.25)
 
     def cancel_job(self, job_id: str) -> JobStatus | ToolError:
         """Cancel a job. A running job's worker process is stopped and its partial output is
         quarantined, never ingested."""
-        job = self.queue.get(job_id)
-        if job is None or not self._visible(job):
-            return self._error("cancel_job", "not_found", f"unknown job {job_id}")
+        job = self._job("cancel_job", job_id)
+        if isinstance(job, ToolError):
+            return job
         if job.state in TERMINAL:
             return self._status(job)
         updated = self.queue.request_cancel(job_id)
@@ -922,30 +922,25 @@ class ValuationEngineService:
 
     def get_run(self, run_id: str) -> RunRef | ToolError:
         """A stored engine run's reference."""
+        refuse = partial(self._error, "get_run")
         try:
             ref = self.store.ref(run_id)
             self.catalog.ensure(run_id)  # WP22: a run stored by another replica
         except RunStoreError:
-            return self._error("get_run", "not_found", f"unknown run {run_id}")
+            return refuse("not_found", f"unknown run {run_id}")
         except (CatalogError, OSError) as error:
-            return self._error(
-                "get_run", "unavailable", f"run {run_id} could not be read: {type(error).__name__}"
-            )
+            return refuse("unavailable", f"run {run_id} could not be read: {type(error).__name__}")
         if isinstance(ref, SavedRunRef):
-            return self._error(
-                "get_run", "not_found", f"{run_id} is a saved reference; use actuarial-data"
-            )
-        if not all(self.principal.may_see(p) for p in ref.products):
-            return self._error("get_run", "not_entitled", f"not entitled to {run_id}")
-        if self.enforce_run_entitlements and self.principal.legal_entities is not None:
-            return self._error("get_run", "not_entitled", f"not entitled to {run_id}")
+            return refuse("not_found", f"{run_id} is a saved reference; use actuarial-data")
+        if self._entity_restricted or not all(self.principal.may_see(p) for p in ref.products):
+            return refuse("not_entitled", f"not entitled to {run_id}")
         return ref
 
     def get_run_standing(self, run_ids: list[str]) -> dict[str, RunStanding]:
         """Return the standing of the stored runs within the caller's entitlements, with the
         decisions about each run that were withdrawn."""
         result: dict[str, RunStanding] = {}
-        if self.enforce_run_entitlements and self.principal.legal_entities is not None:
+        if self._entity_restricted:
             return result
         for run_id in dict.fromkeys(run_ids):
             if not is_run_id(run_id):
@@ -1002,9 +997,9 @@ class ValuationEngineService:
     # Composite results ------------------------------------------------------------------------
 
     def _composite_job(self, job_id: str, kind: str, tool: str) -> JobRow | ToolError:
-        job = self.queue.get(job_id)
-        if job is None or not self._visible(job):
-            return self._error(tool, "not_found", f"unknown job {job_id}")
+        job = self._job(tool, job_id)
+        if isinstance(job, ToolError):
+            return job
         if job.kind != kind:
             return self._error(tool, "invalid_argument", f"{job_id} is a {job.kind} job")
         if job.state != "completed":
@@ -1040,7 +1035,7 @@ class ValuationEngineService:
     ) -> ReproductionCheck:
         run_id, case = candidate
         compared: list[str] = []
-        verdicts: list[str] = []
+        verdicts: list[Literal["bitwise", "within_tolerance", "different"]] = []
         errors: list[str] = []
         for name in (aggregate_table, seriatim_table):
             golden_name = name(product, "Base")
@@ -1058,14 +1053,9 @@ class ValuationEngineService:
             verdicts.append(outcome.verdict)
             errors.extend(outcome.errors[:3])
         if not compared:
-            verdict = "different"
+            verdicts.append("different")
             errors.append("no comparable output tables")
-        elif "different" in verdicts:
-            verdict = "different"
-        elif "within_tolerance" in verdicts:
-            verdict = "within_tolerance"
-        else:
-            verdict = "bitwise"
+        verdict = max(verdicts, key=("bitwise", "within_tolerance", "different").index)
         return ReproductionCheck(
             role=role,
             candidate_run_id=run_id,
@@ -1089,31 +1079,21 @@ class ValuationEngineService:
         by_role = {r.role: r for r in runs}
         product = runs[0].spec["product"]
         mechanism = job.request["mechanism"]
-        steps: list[StepRun] = []
         if mechanism == "native_cases":
             chain = by_role["chain"]
-            for meta in chain.spec["meta"]["steps"]:
-                steps.append(
-                    StepRun(
-                        index=meta["index"],
-                        name=meta["name"],
-                        run_id=chain.run_id,
-                        case=meta["case"],
-                        switched=tuple(meta["switched"]),
-                    )
-                )
+            metas = [(chain.run_id, meta) for meta in chain.spec["meta"]["steps"]]
         else:
-            for row in runs:
-                if row.role == "step":
-                    meta = row.spec["meta"]["step"]
-                    steps.append(
-                        StepRun(
-                            index=meta["index"],
-                            name=meta["name"],
-                            run_id=row.run_id,
-                            switched=tuple(meta["switched"]),
-                        )
-                    )
+            metas = [(row.run_id, row.spec["meta"]["step"]) for row in runs if row.role == "step"]
+        steps = [
+            StepRun(
+                index=meta["index"],
+                name=meta["name"],
+                run_id=run_id,
+                case=meta["case"] if mechanism == "native_cases" else "Base",
+                switched=tuple(meta["switched"]),
+            )
+            for run_id, meta in metas
+        ]
         steps.sort(key=lambda s: s.index)
         opening_id = by_role["official_opening"].run_id
         closing_id = by_role["official_closing"].run_id
@@ -1298,16 +1278,15 @@ class ValuationEngineService:
         """Run a short Python script in the restricted sandbox (no network, no files outside a
         temporary folder, resource limits). Inputs are the evidence items' values by id; its
         named scalar and vector outputs become derived evidence (`sandbox:<sha256>`)."""
+        refuse = partial(self._error, "run_sandboxed_script")
         if not purpose.strip():
-            return self._error("run_sandboxed_script", "invalid_argument", "a purpose is required")
+            return refuse("invalid_argument", "a purpose is required")
         items = []
         for evidence_id in dict.fromkeys(evidence_ids):
             item = self.evidence.get(evidence_id)
             if item is None:
-                return self._error(
-                    "run_sandboxed_script",
-                    "not_found",
-                    f"evidence {evidence_id} was not produced by this server",
+                return refuse(
+                    "not_found", f"evidence {evidence_id} was not produced by this server"
                 )
             if self.enforce_run_entitlements and (
                 not item.provenance.run_ids
@@ -1316,11 +1295,7 @@ class ValuationEngineService:
                     for run_id in item.provenance.run_ids
                 )
             ):
-                return self._error(
-                    "run_sandboxed_script",
-                    "not_entitled",
-                    "Evidence sources are outside your access",
-                )
+                return refuse("not_entitled", "Evidence sources are outside your access")
             items.append(item)
         inputs: dict[str, Any] = {}
         for item in items:
@@ -1329,13 +1304,10 @@ class ValuationEngineService:
             elif item.shape == "vector":
                 inputs[item.evidence_id] = list(item.vector or ())
             else:
-                return self._error(
-                    "run_sandboxed_script", "invalid_argument", "table evidence is not supported"
-                )
+                return refuse("invalid_argument", "table evidence is not supported")
         response = run_sandbox_process({"script": script, "inputs": inputs})
         if not response.get("ok"):
-            return self._error(
-                "run_sandboxed_script",
+            return refuse(
                 "invalid_argument",
                 str(response.get("error", "the script failed")),
             )

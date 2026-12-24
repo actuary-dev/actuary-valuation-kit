@@ -177,11 +177,6 @@ def fixture_path(name: str) -> Path:
     return Path(str(files("avk_agents.agents.fixtures").joinpath(f"{name}.json")))
 
 
-def fixture_names() -> list[str]:
-    folder = Path(str(files("avk_agents.agents.fixtures")))
-    return sorted(path.stem for path in folder.glob("*.json"))
-
-
 class FakeGateway:
     """Replays recorded tool results (the walkthrough fixtures) without any server.
 
@@ -262,11 +257,6 @@ def load_fixture(name: str) -> list[FixtureCall]:
         )
         for entry in document["calls"]
     ]
-
-
-def fixture_meta(name: str) -> dict[str, Any]:
-    document: dict[str, Any] = json.loads(fixture_path(name).read_text("utf-8"))
-    return {key: value for key, value in document.items() if key != "calls"}
 
 
 # The guard ---------------------------------------------------------------------------------

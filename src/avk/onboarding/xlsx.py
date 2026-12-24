@@ -438,16 +438,6 @@ _WORKBOOK_FAILURES = (
 )
 
 
-def sheet_names(path: str | Path) -> tuple[str, ...]:
-    """List visible and hidden worksheets in workbook order."""
-    name = Path(path).name
-    try:
-        with ZipFile(path) as archive:
-            return tuple(_Workbook(archive, name).sheets)
-    except _WORKBOOK_FAILURES as exc:
-        raise InputError(f"{name}: cannot read Excel workbook. Re-export as .xlsx or CSV.") from exc
-
-
 def read_sheet(
     source: Path | BinaryIO | SpooledTemporaryFile[bytes],
     sheet: str | None = None,
