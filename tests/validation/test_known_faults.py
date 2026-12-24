@@ -4,13 +4,12 @@ Every test states the right behaviour and is expected to fail until the fault is
 marks are strict, so a repair turns them into failures that ask for the mark to be removed.
 """
 
-import json
-
 import polars as pl
 import pytest
 
 from avk.api import check, run
 
+from . import term
 from .book import MONTHS, OPENING, Book, agree
 from .test_general_measurement import FLOWS, KEYS
 
@@ -60,10 +59,12 @@ def test_premium_share_of_renewal_expense_follows_the_policy_year(tmp_path, freq
     "the months before it carry no interest.",
 )
 def test_current_curve_discounts_from_the_first_month(tmp_path, code):
-    path = Book(tmp_path, code, 2).folder / "measurement.json"
-    assert "Current_Curve" not in json.loads(path.read_text())["IFRS17"]
-    current = check(path).scenarios.variables["ifrs_current"][0]
-    assert (current[1:13] > 0).all()
+    """Month 1 already earns the first year's rate; the valuation date itself earns nothing."""
+    book = Book(tmp_path, code, 2)
+    engine = check(tmp_path / "measurement.json").scenarios.variables["ifrs_current"][0]
+    column = "if17_current_roi"
+    expected = term.curve(term.Tables(book.basis), "ifrs17_interest_rates", column, 25)
+    assert engine[:25].tolist() == pytest.approx(expected, rel=1e-12)
 
 
 UNUSED = pytest.mark.xfail(
