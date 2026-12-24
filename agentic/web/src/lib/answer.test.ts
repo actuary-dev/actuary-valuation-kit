@@ -7,14 +7,14 @@ import type { AnswerRecord, ThreadView } from "@/api/types";
 const threads = (fixtures as unknown as { threads: ThreadView[] }).threads;
 
 describe("released answer links", () => {
-  it("links each of the eleven displayed renderer amounts to its own evidence", () => {
-    // The recorded Q1 draft has eleven evidence placeholders and eleven appendix rows.
+  it("links each of the nine displayed renderer amounts to its own evidence", () => {
+    // The recorded Q1 draft has nine evidence placeholders and nine appendix rows.
     const record = threads[0].answer as AnswerRecord;
     const linked = linkAnswer(record);
     expect(linked.aligned).toBe(true);
     expect(linked.markdown).toContain(`[30,587,985.31](#evidence-${record.appendix[0].evidence_id})`);
-    expect(linked.markdown).toContain(`[31,025,860.90](#evidence-${record.appendix[7].evidence_id})`);
-    expect(linked.markdown.match(/#evidence-/g)).toHaveLength(11);
+    expect(linked.markdown).toContain(`[31,025,860.90](#evidence-${record.appendix[5].evidence_id})`);
+    expect(linked.markdown.match(/#evidence-/g)).toHaveLength(9);
     expect(linked.markdown).toContain("#citation-1");
     expect(linked.markdown).not.toContain("Evidence appendix");
   });
