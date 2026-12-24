@@ -1,131 +1,105 @@
 # Actuary Valuation Kit
-Actuary Valuation Kit is a regime-neutral life-insurance valuation engine. Python products built
-from formula components compile into Numba kernels. It values Term, accidental-death,
-critical-illness, disability and credit-life books, with cases, stress capital and
-IFRS 17 GMM measurement and roll-forward. The [unit-linked product](docs/products/unit-linked.md)
-(`UNIT_LINKED`) and [participating endowment](docs/products/participating.md)
-(`PARTICIPATING`) support valuation, stress capital and IFRS 17 VFA. Participating
-valuations can compare multiple scenarios and report dynamic bonus and lapse actions.
-The [immediate annuity](docs/products/immediate-annuity.md) (`IMMEDIATE_ANNUITY`) values
-level monthly income in payment, with an optional guaranteed period, on reserving and
-best-estimate bases; `avk capabilities` lists the run types each product supports.
 
-The [non-participating savings endowment](docs/products/savings.md) (`NONPAR_SAVINGS`)
-supports valuation and cases, with a per-policy account ledger that reconciles every month.
-The [deferred annuity](docs/products/savings.md#deferred-annuity-deferred_annuity)
-(`DEFERRED_ANNUITY`) accumulates premiums in that ledger and converts the account at vesting
-into an income in payment, valued by the immediate annuity's payout components.
-[Universal life](docs/products/universal-life.md) (`UNIVERSAL_LIFE`) credits a flexible-premium
-account at a declared rate with a contractual minimum, and `avk guarantee-cost` values that
-floor on paired stochastic paths with its standard error and driving scenarios.
-The public demo basis and books are invented.
+**Value life insurance books on your own computer, change an assumption, and see what moved and
+why, down to the formula and the policy.**
 
-Requires Python 3.13 or 3.14, Git and uv 0.12.19 or newer. Keep the clone,
-environment, caches, books and results outside synced folders.
-Follow [Windows installation](docs/WINDOWS.md) or [Linux installation](docs/LINUX.md).
-Get the ready-built wheel from [GitHub Releases](https://github.com/actuary-dev/actuary-valuation-kit/releases).
+![Valuation Studio after the first start: the reserves of an invented term book, and the effect of higher mortality](docs/images/studio-results.png)
 
-## A 30-second example
-After installation, start in the project root:
+*The demo results of a new installation. The policies and rates are invented.*
+
+## Start
+
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then run one command:
 
 ```sh
-uv run avk demo generate /tmp/demo-term --product TERM --count 10000 --seed 209
-uv run avk check /tmp/demo-term/valuation.json
-uv run avk run /tmp/demo-term/valuation.json
+uvx --from "actuary-valuation-kit[ui] @ https://github.com/actuary-dev/actuary-valuation-kit/archive/refs/heads/main.zip" avk start
 ```
 
-PowerShell uses a writable path outside OneDrive:
+It fetches AVK, writes an invented book of 1,000 term policies, values it and opens the result in
+your browser. It runs on your computer only: no account, no cloud service.
 
-```powershell
-uv run avk demo generate "$HOME/avk-work/demo-term" --product TERM --count 10000 --seed 209
-uv run avk check "$HOME/avk-work/demo-term/valuation.json"
-uv run avk run "$HOME/avk-work/demo-term/valuation.json"
-```
+On Windows you can double-click [`Start AVK.cmd`](packaging/Start%20AVK.cmd) instead. If a step
+fails, see [getting started](docs/getting-started.md).
 
-Results are in `demo-term/output/valuation`: aggregate and seriatim CSVs, logs,
-status and an input-fingerprinted run record. Read step **1** for the reported date.
-The held reserve is `CASHFLOWS_BE_RESERVES_BE`; `*_pp` aggregates are book ratios.
+## Three things to try
 
-## Scale
-A seeded **100,000-policy Term** book over **372 months** took **3.6 to 4.2 seconds
-warm wall time** on a reference laptop running on idle mains power: Windows 11,
-Intel Core i7-13620H (10 cores / 16 logical processors), WSL Ubuntu 26.04,
-**16 Numba threads**, batch size 8192. The committed baseline is 3.715 s.
-This is a measured reference workload, not a promise for every machine or cold run.
-No timing measurement is required for installation.
+1. **See what an assumption does.** In **Results**, open *Demo valuation with higher mortality* and
+   read **Case impacts**: 15% more deaths raise the gross reserve per policy by 22%.
+2. **Change something yourself.** Press **Edit and rerun**, change the valuation date or a rate,
+   then **Check and run**. **Compare** shows both runs side by side.
+3. **Check it in Excel.** Open **Audit workbook** and choose a few policies. You get a workbook that
+   recalculates their projection in live formulas and compares every month with AVK.
 
-## Learn and use
-- [Concepts](docs/concepts.md): components, bases, runs and measures.
-- [How-tos](docs/how-tos.md): cases, capital, IFRS 17 and Python API.
-- [Technical provisions](docs/technical-provisions.md): an illustrative best estimate and
-  cost-of-capital risk margin on the IFRS 17 cashflows.
-- [Output conventions](docs/output-conventions.md): signs, ratios and timing.
-- [Build your own Term](docs/tutorials/term.md), [add a premium refund](docs/tutorials/return_of_premium.md),
-  [add a table format](docs/tutorials/table_format.md).
-- [Three Plotly notebooks](notebooks/README.md).
-- [Run files](docs/run-files.md): versions, path resolution and `avk config migrate`.
-- [Performance](docs/performance.md): the largest stochastic valuations measured, their
-  time, memory and disk, and how to measure your own.
-- [Run-file keys](docs/reference/run-file.md), [input locations](docs/reference/inputs.md),
-  [table formats](docs/reference/table-formats.md), [output columns](docs/reference/output-columns.md),
-  [product capabilities](docs/reference/capabilities.md).
-- [Operator guide](docs/operator.md): compare base and shock, trace an amount, approve
-  assumption sets and run the operator app; the [output dictionary](docs/reference/output-dictionary.md).
-- [Policy contributions](docs/contributions.md): tie a headline figure, and its change
-  under a case, to the policies that make it up.
-- [Projection horizon](docs/projection-horizon.md): when a projection stops before its
-  policies end, per product, and what research and governed runs do about it.
-- [Capability manifest](docs/capability-manifest.md): which runs, bases and outputs each
-  product supports in this build, with conditions and known limits.
-- [Reference cases](docs/reference-cases.md): which selectable options an independent
-  calculation proves, per product, and which are still open.
-- [Database snapshots](docs/inputs/database-snapshots.md): extract policy tables from a
-  database, read only, with a receipt (`avk snapshot`).
-- [Journey times](docs/journey-times.md): record how long each step of a valuation takes and
-  compare it with your present process (`avk journey`).
-- [Comparing models](docs/developer/comparing-models.md): what an extension changed against its
-  template (`avk compare-models`).
-- [Checking a product](docs/developer/checking-a-product.md): undefined values, batches, policy order
-  and independent figures (`avk check-product`).
-- [Shock scope](docs/shock-scope.md): how much of the book each case shock reaches, on the
-  direct and the ceded side.
-- [Experience study](docs/experience-study.md): actual against expected lapses or deaths, and a
-  proposed table that never changes the current basis (`avk experience`).
-- [Movement between valuations](docs/movement.md): walk from one valuation to the next through
-  time, policies, assumptions and economics, with both ends reproduced.
-- [Convergence](docs/convergence.md): how precise the mean, percentiles and tail averages of a
-  multi-path run are, and which scenario set they rest on.
-- [Excel replica workbooks](docs/excel-replica.md): recalculate a policy testbed's projection
-  in Excel formulas generated from AVK's own, for audit and validation.
-- [Valuation Studio](docs/studio.md): a local web front end to set up, run, compare and audit
-  runs, with editable parameters, product features, tables and model points (`avk-studio`).
-- [Developer reference](docs/developer/README.md), [audit trail](docs/audit-trail.md),
-  [local jobs](docs/jobs.md), [sharded jobs](docs/sharded-jobs.md),
-  [demo basis](src/avk/demo/README.md).
+## What it does
 
-## Local checks
-From the package directory, on Linux or PowerShell:
+| Products | Run types |
+|---|---|
+| Term, accidental death, critical illness, disability, credit life | Valuation, cases, stress capital, IFRS 17 (general model) |
+| Participating endowment | Valuation, cases, stress capital, IFRS 17 (variable fee approach) |
+| Unit-linked | Valuation, stress capital, IFRS 17 (variable fee approach) |
+| Savings endowment, immediate and deferred annuity, universal life | Valuation, cases |
+
+The [capability manifest](docs/capability-manifest.md) lists the conditions.
+
+- **Every figure can be explained.** Trace an amount to its formula, its assumptions and the
+  policies that make it up.
+- **Runs can be repeated.** Each run records its settings and a fingerprint of every input.
+- **Products are Python.** Build one from formula components and replace a single formula without
+  copying the rest. See [build your own Term](docs/tutorials/term.md).
+- **It works three ways:** in the browser, as the `avk` command, and from
+  [Python](docs/how-tos.md#python-api).
+
+## Use it from your AI tools
+
+AVK connects to Claude Desktop, Claude Code, Cursor, VS Code, OpenCode and Gemini CLI. You ask in
+plain words, and AVK calculates: the language model never works out a figure itself.
 
 ```sh
-uv run pytest
-uv run pytest -q tests/regression/test_tutorials.py
-uv run python scripts/generate_reference.py --check
-uv run ruff check .
-uv run ruff format --check .
-uv run mypy
-uv run lint-imports
-uv build
+avk connect claude-desktop
 ```
 
-The default suite runs seeded 10k product books, clear-error guards and
-headless tutorials/notebooks. `uv run pytest -m slow` runs 100k regressions and
-batch/thread equality checks. Changes to saved reporting tables require review.
-The optional `perf` group is for the idle reference laptop on mains only.
-`NUMBA_DISABLE_JIT=1 uv run pytest -m purepython` runs the independent ordinary-Python
-oracle on Linux. In PowerShell, set `$env:NUMBA_DISABLE_JIT = '1'`, run
-`uv run pytest -m purepython`, then `Remove-Item Env:NUMBA_DISABLE_JIT`.
+It shows the change to your settings before it writes, and can undo it.
+[Install and connect](docs/connect.md) takes two steps. A skill for coding agents is included.
 
-The optional `ui` extra supplies Plotly for the notebooks; `sql`, `mssql` and
-`gpu` extras are not required for these examples. See the
-[economic scenario guide](docs/scenarios.md) for generated and supplied paths.
-The experimental [GPU benchmark](docs/gpu.md) uses the `gpu` extra.
+## How fast it is
+
+| Measured | Time |
+|---|---:|
+| From the command above to the first result, nothing cached | 63 s |
+| 100,000 term policies over 372 months, formulas already compiled | 3.7 s |
+| 100,000 term policies on 1,000 economic paths | 18.5 min |
+
+All on one laptop (Intel Core i7-13620H, 16 threads). The first row had uv and Python installed and
+excludes the 33 MB download of AVK itself. The second ran on Linux under Windows. Your computer will
+differ: [performance](docs/performance.md) lists more runs, with their memory, and how to measure
+your own.
+
+## What it is not
+
+- **Not a certified valuation.** Nobody has approved AVK for statutory reporting. The demo rates are
+  invented, and the regulatory settings are examples to check against your own rules.
+- **Not fully proven.** A second, independent calculation confirms many options, and some are still
+  open. [Reference cases](docs/reference-cases.md) lists both.
+- **Not finished.** This is version 0.1. Annuities, savings and universal life have no capital or
+  IFRS 17 runs yet.
+
+## Learn more
+
+[Getting started](docs/getting-started.md) ·
+[All documentation](docs/index.md) ·
+[Valuation Studio](docs/studio.md) ·
+[How to run analyses](docs/how-tos.md) ·
+[Concepts](docs/concepts.md)
+
+## Contribute
+
+You do not have to write code: checking one policy by hand is a real contribution.
+[Good first issues](docs/good-first-issues.md) lists five small tasks, and
+[CONTRIBUTING](CONTRIBUTING.md) explains the rest. Please never share real policy data.
+
+To work on AVK itself, install from a copy of the project on [Windows](docs/WINDOWS.md) or
+[Linux](docs/LINUX.md).
+
+## Licence
+
+[Apache 2.0](LICENSE)

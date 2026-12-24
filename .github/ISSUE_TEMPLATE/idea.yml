@@ -1,0 +1,35 @@
+name: An idea or a missing product
+description: A product, run type, input format, output or screen you need
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        `avk capabilities` lists what each product supports today. Describe products in general
+        terms: issues are public, so leave out company names, rates and filed documents.
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to do?
+      description: The task and what you use for it today.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What would a good result look like?
+      description: A small worked example with invented figures helps most.
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: Is there a public source for the method?
+      description: A standard, a regulation or a paper, with the paragraph.
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Can you help?
+      options:
+        - label: I can check the figures independently
+        - label: I can write the change

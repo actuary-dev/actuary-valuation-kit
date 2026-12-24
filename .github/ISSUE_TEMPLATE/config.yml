@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Getting started
+    url: https://github.com/actuary-dev/actuary-valuation-kit/blob/main/docs/getting-started.md
+    about: Install, first result, and what to do when a step fails
+  - name: Good first issues
+    url: https://github.com/actuary-dev/actuary-valuation-kit/blob/main/docs/good-first-issues.md
+    about: Small, checked tasks for a first contribution
