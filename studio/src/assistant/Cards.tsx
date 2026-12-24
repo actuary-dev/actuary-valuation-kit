@@ -10,7 +10,11 @@ import { show } from "@/store/assistant";
 import { useStudio } from "@/store/studio";
 
 const money = (value: number | null | undefined) => <span title={exact(value)}>{value === 0 ? "–" : fmtCompact(value)}</span>;
-const end = (bar: Bar | number | null | undefined, label: string): Bar | null => (bar === null || bar === undefined ? null : typeof bar === "number" ? { label, value: bar } : bar);
+type Total = { label: string; value: number };
+const end = (bar: Bar | number | null | undefined, label: string): Total | null => {
+  const value = typeof bar === "number" ? bar : bar?.value;
+  return typeof value === "number" ? { label: typeof bar === "object" && bar?.label ? bar.label : label, value } : null;
+};
 
 /** One finding with its figures, and the way to the run they come from. */
 export function AnswerCardView({ card }: { card: AnswerCard }) {
@@ -38,9 +42,9 @@ function body(card: AnswerCard): ReactNode {
     case "comparison":
       return <Comparison {...card.data} />;
     case "waterfall":
-      return <Waterfall start={end(card.data.start, "Start")} end={end(card.data.end, "End")} bars={card.data.bars} />;
+      return <Waterfall start={end(card.data.start, "Start")} end={end(card.data.end, "End")} bars={known(card.data.bars)} />;
     case "sensitivity":
-      return <Effects bars={card.data.bars} />;
+      return <Effects bars={known(card.data.bars)} />;
     case "series":
       return (
         <>
@@ -58,6 +62,9 @@ function body(card: AnswerCard): ReactNode {
   }
 }
 
+/** A bar without a value is left out; its row in the table beside it says that it is missing. */
+const known = (bars: Bar[]) => bars.filter((b): b is Total => typeof b.value === "number");
+
 type ComparisonData = Extract<AnswerCard, { kind: "comparison" }>["data"];
 
 function Comparison({ rows, a_label, b_label }: ComparisonData) {
@@ -67,15 +74,15 @@ function Comparison({ rows, a_label, b_label }: ComparisonData) {
         <thead>
           <tr>
             <th className="!bg-transparent"><span className="sr-only">Figure</span></th>
-            <th className="num !bg-transparent">{a_label}</th>
-            <th className="num !bg-transparent">{b_label}</th>
-            <th className="num !bg-transparent">Change</th>
+            <th className="num whitespace-normal !bg-transparent align-bottom">{a_label}</th>
+            <th className="num whitespace-normal !bg-transparent align-bottom">{b_label}</th>
+            <th className="num !bg-transparent align-bottom">Change</th>
           </tr>
         </thead>
         <tbody>
           {rows.map((r) => (
             <tr key={r.label}>
-              <th scope="row" className="!font-medium whitespace-normal">{r.label}</th>
+              <th scope="row" className="min-w-[6.5rem] !font-medium whitespace-normal">{r.label}</th>
               <td className="num">{money(r.a)}</td>
               <td className="num">{money(r.b)}</td>
               <td className="num font-medium">
@@ -105,10 +112,10 @@ function Figures({ columns, rows }: TableData) {
   const table = (part: TableData["rows"], head: boolean) => (
     <table className="grid-table w-full">
       <thead className={head ? "" : "sr-only"}>
-        <tr>{columns.map((c, i) => <th key={c.key} className={cn("!bg-transparent", numeric[i] && "num")}>{c.label}</th>)}</tr>
+        <tr>{columns.map((c, i) => <th key={c.key} className={cn("whitespace-normal !bg-transparent align-bottom", numeric[i] && "num")}>{c.label}</th>)}</tr>
       </thead>
       <tbody>
-        {part.map((r, j) => <tr key={j}>{columns.map((c, i) => <td key={c.key} className={numeric[i] ? "num" : undefined}>{say(at(r, c.key, i), i)}</td>)}</tr>)}
+        {part.map((r, j) => <tr key={j}>{columns.map((c, i) => <td key={c.key} className={numeric[i] ? "num" : "whitespace-normal"}>{say(at(r, c.key, i), i)}</td>)}</tr>)}
       </tbody>
     </table>
   );

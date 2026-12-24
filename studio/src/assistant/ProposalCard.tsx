@@ -42,12 +42,17 @@ export function ProposalCard({ proposal, decision }: { proposal: Proposal; decis
               <li key={i} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] items-center gap-3 px-4 py-2" title={c.path}>
                 <span className="type-small text-text-2">{c.label}</span>
                 <span className="type-small flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-                  <span className="break-words text-text-2" title={exact(c.before)}><span className="sr-only">Before: </span>{plain(c.before)}</span>
-                  <ArrowRight size={13} className="shrink-0 text-text-3" aria-hidden="true" />
+                  {/* What has no value before, such as a count of policies, is a fact and not a change. */}
+                  {(c.before ?? null) !== null && (
+                    <>
+                      <span className="break-words text-text-2" title={exact(c.before)}><span className="sr-only">Before: </span>{plain(c.before)}</span>
+                      <ArrowRight size={13} className="shrink-0 text-text-3" aria-hidden="true" />
+                    </>
+                  )}
                   {edits ? (
                     <Input className="h-8 min-w-20 flex-1" aria-label={`New value for ${c.label}`} value={edits[i] ?? shown(c.after)} autoFocus={i === 0} onChange={(event) => setEdits({ ...edits, [i]: event.target.value })} />
                   ) : (
-                    <span className={cn("rounded px-1.5 font-semibold break-words", JSON.stringify(c.before) !== JSON.stringify(c.after) && "bg-edit")} title={exact(c.after)}><span className="sr-only">After: </span>{plain(c.after)}</span>
+                    <span className={cn("rounded px-1.5 font-semibold break-words", (c.before ?? null) !== null && JSON.stringify(c.before) !== JSON.stringify(c.after) && "bg-edit")} title={exact(c.after)}><span className="sr-only">After: </span>{plain(c.after)}</span>
                   )}
                 </span>
               </li>

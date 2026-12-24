@@ -43,10 +43,12 @@ export interface Proposal {
   changes: ProposedChange[];
   estimate: { seconds: number; policies: number } | null;
   confirm_label: string;
+  /** In a stored conversation: what the person did with it. */
+  decision?: "approve" | "edit" | "decline" | null;
 }
 export type RunProgress = { run_id: string; title: string; status: string; stage: string; progress: number | null };
 export type Source = { run_id: string; table?: string | null; column?: string | null; step?: number | null; case?: string | null };
-export type Bar = { label: string; value: number };
+export type Bar = { label: string; value: number | null };
 interface CardBase<K extends string, D> {
   kind: K;
   title: string;

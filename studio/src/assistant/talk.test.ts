@@ -62,6 +62,10 @@ describe("a conversation", () => {
     ]);
     expect(stored.items.filter((i) => i.is === "proposal").map((i) => i.decision)).toEqual(["replaced", "open"]);
   });
+  it("comes back with what was decided, when the store says so", () => {
+    const stored = replay([{ role: "assistant", events: [{ event: "proposal", data: { ...proposal("p1"), decision: "approve" } }, { event: "proposal", data: { ...proposal("p2"), decision: "decline" } }] }]);
+    expect(stored.items).toMatchObject([{ decision: "approved" }, { decision: "declined" }]);
+  });
   it("sends a typed number as a number and words as words", () => {
     expect(typed({ label: "Lapse", path: "x", before: 1, after: 1.1 }, "1,200.5").after).toBe(1200.5);
     expect(typed({ label: "Lapse", path: "x", before: 1, after: 1.1 }, "high").after).toBe("high");

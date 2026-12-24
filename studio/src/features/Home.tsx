@@ -74,7 +74,8 @@ function Asking({ book, runs }: { book?: string; runs: RunMeta[] }) {
     setText("");
   };
   const choose = async (q: Question) => {
-    if (answers) return put(q.text);
+    // What the book itself can answer needs no assistant: the run or the page is the answer.
+    if (q.deed.is === "ask") return put(q.text);
     if (q.deed.is === "read") {
       setOpenRun(q.deed.run);
       navigate("results");
@@ -90,7 +91,11 @@ function Asking({ book, runs }: { book?: string; runs: RunMeta[] }) {
       navigate("results");
     }
   };
-  const submit = () => (answers ? put(text) : shown[0] && void choose(shown[0]));
+  const submit = () => {
+    const asked = answers ? questions.find((q) => q.text.toLowerCase() === text.trim().toLowerCase()) : shown[0];
+    if (asked) void choose(asked);
+    else if (answers) put(text);
+  };
 
   return (
     <>

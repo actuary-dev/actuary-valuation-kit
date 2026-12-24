@@ -25,6 +25,8 @@ export interface Talk {
   suggestions: string[];
 }
 
+const MADE = { approve: "approved", edit: "replaced", decline: "declined" } as const;
+
 const setAt = (items: Item[], index: number, item: Item) => items.map((old, i) => (i === index ? item : old));
 
 /** Adds one event to a conversation. Pure, so that a stored thread replays to the same page. */
@@ -49,7 +51,7 @@ export function heard({ items, suggestions }: Talk, { event, data }: AssistantEv
     case "proposal": {
       // A changed proposal takes the place of the one it was made from.
       const settled = items.map((i): Item => (i.is === "proposal" && i.decision === "open" ? { ...i, decision: "replaced" } : i));
-      return { items: [...settled, { is: "proposal", proposal: data, decision: "open" }], suggestions };
+      return { items: [...settled, { is: "proposal", proposal: data, decision: data.decision ? MADE[data.decision] : "open" }], suggestions };
     }
     case "run": {
       const at = items.findIndex((i) => i.is === "run" && i.run.run_id === data.run_id);
@@ -185,7 +187,7 @@ export const useAssistant = create<AssistantState>()((set, get) => {
       await listen(async (on, signal) => {
         try {
           await decide(id, decision, changes, (event) => {
-            if (!answered) mark({ approve: "approved", edit: "replaced", decline: "declined" }[decision] as Decision);
+            if (!answered) mark(MADE[decision]);
             answered = true;
             on(event);
           }, signal);
@@ -195,7 +197,7 @@ export const useAssistant = create<AssistantState>()((set, get) => {
         }
       });
       if (refused) mark("open");
-      else if (!answered) mark({ approve: "approved", edit: "replaced", decline: "declined" }[decision] as Decision);
+      else if (!answered) mark(MADE[decision]);
     },
     stop,
     fresh: () => {

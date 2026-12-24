@@ -13,17 +13,14 @@ import { useStudio } from "@/store/studio";
 import { AnswerCardView } from "./Cards";
 import { ProposalCard } from "./ProposalCard";
 
-// What is worth asking on each screen, in the person's words.
+// What is worth asking on each screen. The assistant understands each of them without a model too.
 const STARTERS: Partial<Record<ScreenId, string[]>> = {
   results: ["What does this run say?", "What moved since the run before it?", "Which policies matter most here?"],
-  compare: ["Why do these two runs differ?", "Which policies moved most?", "Split the change into its causes"],
-  assumptions: ["Which of these assumptions matters most?", "What if 10% more policyholders lapse?", "What if deaths are 15% higher?"],
-  setup: ["What does this run value?", "Add a run with interest 1% lower", "How long will this run take?"],
-  policies: ["Describe this book", "Which policies have the largest sum assured?", "Value only the ten largest policies"],
-  product: ["How does this product work?", "What does each parameter do?", "Build a version with a decreasing sum assured"],
-  builds: ["Build a term product with a decreasing sum assured", "What can be built from the products here?"],
+  compare: ["Why do these two runs differ?", "Which policies moved most?", "What drove the change in profit?"],
+  assumptions: ["Show the lapse rates", "What if deaths are 15% higher?", "Try the standard sensitivities"],
+  policies: ["Which policies are the largest?", "What if 10% more policyholders lapse?"],
 };
-const ANYWHERE = ["What are the liabilities of this book?", "What if 10% more policyholders lapse?", "Which assumption moves the result most?"];
+const ANYWHERE = ["What if 10% more policyholders lapse?", "What if interest is 1% lower?", "Try the standard sensitivities", "Compare the last two runs"];
 
 /** The assistant beside the page, or over it where there is no room for both. */
 export function AssistantPanel({ docked }: { docked: boolean }) {
@@ -144,7 +141,8 @@ function Conversation({ available, waiting }: { available: boolean; waiting: boo
       <div
         ref={list}
         tabIndex={-1}
-        className="scroll-thin min-h-0 flex-1 overflow-y-auto px-4 py-4 focus:outline-none"
+        // relative: text for screen readers is placed absolutely, and must scroll with the answers
+        className="scroll-thin relative min-h-0 flex-1 overflow-y-auto px-4 py-4 focus:outline-none"
         onScroll={(event) => {
           const box = event.currentTarget;
           // The answer may have grown since this scroll began: only moving up stops following it.
@@ -215,7 +213,7 @@ function Entry({ item, onRetry }: { item: Item; onRetry?: () => void }) {
         <div className="type-small rounded-xl border border-neg/30 bg-neg-soft px-3.5 py-2.5">
           <p className="flex gap-2"><TriangleAlert size={15} className="mt-0.5 shrink-0 text-neg" aria-hidden="true" /><span className="min-w-0 break-words">{item.message}{item.action && !["retry", "settings"].includes(item.action) && ` ${item.action}`}</span></p>
           <div className="mt-2 flex gap-2 empty:hidden">
-            {item.action === "settings" && <Button size="sm" onClick={() => navigate("ai")}>Open AI settings</Button>}
+            {/settings/i.test(item.action ?? "") && <Button size="sm" onClick={() => navigate("ai")}>Open AI settings</Button>}
             {onRetry && <Button size="sm" onClick={onRetry}>Ask again</Button>}
           </div>
         </div>
