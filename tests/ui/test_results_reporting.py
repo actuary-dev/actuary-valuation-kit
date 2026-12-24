@@ -155,6 +155,16 @@ def test_api_compares_only_completed_seriatim_and_serves_full_totals(tmp_path: P
         assert report["step"] == 0 and report["headline_step"] == 1
         assert report["rows"][0]["id"] == "001"
         assert report["rows"][0]["diff"] == 5
+        # Two cases of one run have files of their own names.
+        case = "more deaths/TERM_more deaths_seriatim_output.csv"
+        (store.run_dir("a") / "output" / case).parent.mkdir()
+        (store.run_dir("a") / "output" / case).write_text(
+            "Policy_Number,MCEV_PVFP_BE\n001,7\n", encoding="utf-8"
+        )
+        cases = query | {"other": "a", "other_path": case}
+        assert client.get(url, params=cases).json()["rows"][0]["diff"] == -3
+        wrong = cases | {"other_path": "IFRS17_rollforward.csv"}
+        assert client.get(url, params=wrong).status_code == 422
         for invalid in ({"path": "IFRS17_rollforward.csv"}, {"column": "Policy_Number"}):
             assert client.get(url, params=query | invalid).status_code == 422
         assert client.get(url, params=query | {"path": "../meta.json"}).status_code == 404

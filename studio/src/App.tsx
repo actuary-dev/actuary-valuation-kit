@@ -1,9 +1,9 @@
 import * as Tooltip from "@radix-ui/react-tooltip";
-import { lazy, Suspense, useEffect, type ComponentType } from "react";
+import { lazy, Suspense, useEffect, useRef, type ComponentType } from "react";
 import { ConfirmHost } from "@/components/confirm";
 import { HomeScreen } from "@/features/Home";
 import { DOCKED, useMedia } from "@/hooks/useMedia";
-import { useScreen, type ScreenId } from "@/shell/router";
+import { titleOf, useScreen, type ScreenId } from "@/shell/router";
 import { Locked, SessionBar, useDraftSync } from "@/shell/SessionBar";
 import { Sidebar, TopBar } from "@/shell/Shell";
 import { useAssistant } from "@/store/assistant";
@@ -55,8 +55,22 @@ function useAskKey() {
   }, []);
 }
 
+/** Focus follows to a page that was just opened, so the keyboard and a screen reader start there. */
+function usePageFocus(screen: ScreenId) {
+  const page = useRef<HTMLElement>(null);
+  const shown = useRef(screen);
+  useEffect(() => {
+    document.title = `${titleOf(screen)} · AVK Valuation Studio`;
+    if (shown.current === screen) return;
+    shown.current = screen;
+    if (!page.current?.contains(document.activeElement)) page.current?.focus({ preventScroll: true });
+  }, [screen]);
+  return page;
+}
+
 export function App() {
   const screen = useScreen();
+  const page = usePageFocus(screen);
   const Screen = SCREENS[screen];
   const locked = useConnection((s) => s.state === "locked");
   const asking = useAssistant((s) => s.open);
@@ -69,12 +83,13 @@ export function App() {
   if (locked) return <Locked />;
   return (
     <Tooltip.Provider>
+      <button onClick={() => page.current?.focus()} className="fixed top-2 left-2 z-50 -translate-y-20 rounded-md bg-accent px-4 py-2 font-medium text-on-accent focus-visible:translate-y-0">Skip to the page</button>
       <div className="flex h-full">
         <Sidebar narrow={!desktop || (asking && docked && !roomy)} />
         <div className="flex min-w-0 flex-1 flex-col">
           <TopBar />
           <SessionBar />
-          <main className="paper scroll-thin min-h-0 flex-1 overflow-auto p-3 md:p-4 lg:p-6">
+          <main ref={page} tabIndex={-1} aria-label={titleOf(screen)} className="focus:outline-none paper scroll-thin min-h-0 flex-1 overflow-auto p-3 md:p-4 lg:p-6">
             <div key={screen} className="rise @container/main mx-auto max-w-[1680px]">
               <Suspense fallback={<div className="h-28 animate-pulse rounded-2xl bg-surface/70" aria-busy="true" />}>
                 <Screen />
