@@ -152,10 +152,13 @@ function read(item: FieldMapping, field?: PolicyField): string {
 
 function Row({ field, item, questions, picks, put, change, session, open }: {
   field: PolicyField; item: FieldMapping; questions: Question[]; picks: Picks; put: (key: string, value: string) => void;
-  change: (changes: Changes) => void; session: ImportSession; open: boolean;
+  change: (changes: Changes, step: number) => void; session: ImportSession; open: boolean;
 }) {
   const { columns = [], samples = {} } = session.source ?? {};
   const [typing, setTyping] = useState<string>();
+  // An arrow key picks every option it passes. The one it stops at counts, on Enter or on leaving.
+  const [held, setHeld] = useState<string>();
+  const keys = useRef(false);
   const currency = field.name === "Currency";
   const known = currency ? CURRENCIES.map((code): [string, string] => [code, code]) : distinctValues(field.values);
   const needed = field.required || currency;
@@ -164,17 +167,28 @@ function Row({ field, item, questions, picks, put, change, session, open }: {
   const fits = questions.find((q) => ["column", "status", "currency"].includes(q.kind))?.options.map((o) => String(o.value)) ?? [];
   const others = columns.filter((column) => !fits.includes(column));
   const value = typing !== undefined ? FIXED : lost ? "" : item.source ?? (item.constant != null ? FIXED + item.constant : !needed && (item.absent || !open) ? ABSENT : "");
-  const pick = (next: string) => {
+  const pick = (next: string, step = 0) => {
+    setHeld(undefined);
     setTyping(next === FIXED ? "" : undefined);
-    if (next === ABSENT) change({ source: null, constant: null, absent: true });
-    else if (next.startsWith(FIXED)) { if (next !== FIXED) change({ source: null, constant: next.slice(1), absent: false, confirmed: true }); }
-    else if (next) change({ source: next, constant: null, absent: false, confirmed: false });
+    if (next === ABSENT) change({ source: null, constant: null, absent: true }, step);
+    else if (next.startsWith(FIXED)) { if (next !== FIXED) change({ source: null, constant: next.slice(1), absent: false, confirmed: true }, step); }
+    else if (next) change({ source: next, constant: null, absent: false, confirmed: false }, step);
   };
   return <tr data-open={open || undefined} className={cn(open && "bg-warn-soft/60")}>
     <th scope="row" className="min-w-44 !whitespace-normal align-top" title={variableHint(field.name)}>{readable(field.name)}
       <span className="mt-0.5 line-clamp-3 max-w-64 type-caption font-normal text-text-2" title={field.meaning}>{field.meaning}</span></th>
     <td className="min-w-44 align-top">
-      <Select label={`Column for ${inside(readable(field.name))}`} value={value} onChange={pick} disabled={!!session.written} options={[
+      <div onPointerDown={() => { keys.current = false; }}
+        onKeyDown={(event) => {
+          keys.current = true;
+          if (event.key === "Enter" && held !== undefined) { event.preventDefault(); pick(held); }
+        }}
+        onBlur={(event) => {
+          if (held === undefined) return;
+          const to = event.relatedTarget;
+          pick(held, !to ? 0 : event.currentTarget.compareDocumentPosition(to) & Node.DOCUMENT_POSITION_FOLLOWING ? 1 : -1);
+        }}>
+      <Select label={`Column for ${inside(readable(field.name))}`} value={held ?? value} onChange={(next) => (keys.current ? setHeld(next === value ? undefined : next) : pick(next))} disabled={!!session.written} options={[
         ["", lost ? `${item.source} is not in this file` : known.length ? "Choose a column or a value" : "Choose a column"],
         ...[...fits, ...others].map((column): [string, string] => [column, column]),
         ...(item.source && !lost && !columns.includes(item.source) ? [[item.source, item.source] as [string, string]] : []),
@@ -183,6 +197,7 @@ function Row({ field, item, questions, picks, put, change, session, open }: {
         ...((currency || !known.length) && field.kind !== "identifier" ? [[FIXED, currency ? "Another currency" : "The same value for every policy"] as [string, string]] : []),
         ...(needed ? [] : [[ABSENT, "Not in my file"] as [string, string]]),
       ]} />
+      </div>
       {typing !== undefined && <div className="mt-2 flex gap-2">
         <Input autoFocus aria-label={`Value of ${inside(readable(field.name))} for every policy`} placeholder={currency ? "Three letters" : "Value"} value={typing}
           onChange={(event) => setTyping(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); if (typing.trim()) pick(FIXED + typing.trim()); } }} />
@@ -210,15 +225,18 @@ export function ColumnsStep({ session, product, change, accept, error, busy }: {
   const [by, setBy] = useState(mapping.confirmed_by ?? localStorage.getItem(NAME) ?? "");
   const [pressed, setPressed] = useState(false);
   const table = useRef<HTMLDivElement>(null);
-  const back = useRef<string | null>(null);
+  const back = useRef<{ label: string; step: number } | null>(null);
   const { answers, missing } = settled(session, product.fields, picks);
   const asked = new Set(questions.map((q) => q.field));
   const used = (field: PolicyField) => asked.has(field.name) || mapping.fields[field.name]?.source != null || mapping.fields[field.name]?.constant != null;
   const rows = product.fields.filter((field) => mapping.fields[field.name]);
-  // A change of column goes to the program first, which locks the form: the list keeps the focus.
+  // A change of column goes to the program first, which locks the form: then the focus goes on from the list.
   useEffect(() => {
     if (busy || !back.current) return;
-    table.current?.querySelector<HTMLElement>(`select[aria-label="${CSS.escape(back.current)}"]`)?.focus();
+    const { label, step } = back.current;
+    const controls = [...(table.current?.querySelectorAll<HTMLElement>("select, input") ?? [])].filter((control) => !control.closest("details:not([open])"));
+    const at = controls.findIndex((control) => control.getAttribute("aria-label") === label);
+    (controls[at + step] ?? controls[at])?.focus();
     back.current = null;
   }, [busy, session]);
   const submit = (event: FormEvent) => {
@@ -234,8 +252,8 @@ export function ColumnsStep({ session, product, change, accept, error, busy }: {
   };
   const row = (field: PolicyField) => <Row key={field.name} field={field} item={mapping.fields[field.name]} questions={questions.filter((q) => q.field === field.name)}
     picks={picks} put={(key, value) => setPicks((all) => ({ ...all, [key]: value }))} session={session} open={missing.includes(field.name)}
-    change={(changes) => {
-      back.current = `Column for ${inside(readable(field.name))}`;
+    change={(changes, step) => {
+      back.current = { label: `Column for ${inside(readable(field.name))}`, step };
       setPicks((all) => Object.fromEntries(Object.entries(all).filter(([key]) => !key.startsWith(field.name + "/"))));
       void change([{ field: field.name, changes }]);
     }} />;

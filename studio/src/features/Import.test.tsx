@@ -143,6 +143,27 @@ describe("Import policies", () => {
     ]);
   });
 
+  it("saves a column chosen with the arrow keys once, and goes on to the next field", async () => {
+    const sent: unknown[] = [];
+    const wide = { ...proposal, source: { ...proposal.source!, columns: ["PREM", "FEE", "NET"] } };
+    fetchMock((path, init) => {
+      if (init?.method !== "POST") return respond(path, wide);
+      sent.push(JSON.parse(String(init.body)));
+      return { ...wide, mapping: { ...wide.mapping!, fields: { "Premium Amount": { ...field, source: "NET" } } } };
+    });
+    await render();
+    await until(() => expect(list("Column for premium amount")).not.toBeNull());
+    const column = list("Column for premium amount");
+    column.focus();
+    await act(async () => { column.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })); });
+    await pick(column, "FEE");
+    await pick(column, "NET");
+    expect(sent).toEqual([]);
+    await act(async () => list("The premium is for: premium amount").focus());
+    await until(() => expect(sent).toMatchObject([{ answers: [{ field: "Premium Amount", changes: { source: "NET" } }] }]));
+    await until(() => expect(document.activeElement).toBe(list("The premium is for: premium amount")));
+  });
+
   it("shows a question that an answer opened before anything is confirmed", async () => {
     const factors: Question = { ...question, kind: "modal_factors", options: [{ value: "12", label: "12", evidence: "", suggested: null }] };
     const paths: string[] = [];
