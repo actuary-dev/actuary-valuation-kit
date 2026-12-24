@@ -72,12 +72,19 @@ export function heard({ items, suggestions }: Talk, { event, data }: AssistantEv
   }
 }
 
+/** What is said next starts a paragraph of its own. */
+function paragraph(items: Item[]): Item[] {
+  const last = items.at(-1);
+  return last?.is === "text" ? setAt(items, items.length - 1, { is: "text", text: `${last.text}\n\n` }) : items;
+}
+
 /** A stored conversation as it stood. A proposal that something followed was decided then. */
 export function replay(messages: ThreadMessage[]): Talk {
   let talk: Talk = { items: [], suggestions: [] };
   for (const message of messages) {
     if ("role" in message && message.role === "user") talk = { items: [...talk.items, { is: "asked", text: message.text }], suggestions: [] };
-    else for (const event of "role" in message ? message.events : [message]) talk = heard(talk, event);
+    else if ("role" in message) talk = message.events.reduce(heard, { ...talk, items: paragraph(talk.items) });
+    else talk = heard(talk, message);
   }
   const items = talk.items.map((i, n): Item => (i.is === "proposal" && i.decision === "open" && talk.items.slice(n + 1).some((later) => later.is !== "text") ? { ...i, decision: "settled" } : i));
   return { ...talk, items };
@@ -187,7 +194,10 @@ export const useAssistant = create<AssistantState>()((set, get) => {
       await listen(async (on, signal) => {
         try {
           await decide(id, decision, changes, (event) => {
-            if (!answered) mark(MADE[decision]);
+            if (!answered) {
+              mark(MADE[decision]);
+              set((s) => ({ items: paragraph(s.items) }));
+            }
             answered = true;
             on(event);
           }, signal);

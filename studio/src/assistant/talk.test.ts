@@ -66,6 +66,10 @@ describe("a conversation", () => {
     const stored = replay([{ role: "assistant", events: [{ event: "proposal", data: { ...proposal("p1"), decision: "approve" } }, { event: "proposal", data: { ...proposal("p2"), decision: "decline" } }] }]);
     expect(stored.items).toMatchObject([{ decision: "approved" }, { decision: "declined" }]);
   });
+  it("starts the answer to a decision on a new line", () => {
+    const said = (delta: string) => ({ role: "assistant" as const, events: [{ event: "text" as const, data: { delta } }] });
+    expect(replay([said("Nothing runs yet."), said("Nothing was run.")]).items).toEqual([{ is: "text", text: "Nothing runs yet.\n\nNothing was run." }]);
+  });
   it("sends a typed number as a number and words as words", () => {
     expect(typed({ label: "Lapse", path: "x", before: 1, after: 1.1 }, "1,200.5").after).toBe(1200.5);
     expect(typed({ label: "Lapse", path: "x", before: 1, after: 1.1 }, "high").after).toBe("high");
