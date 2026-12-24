@@ -37,6 +37,8 @@ from avk.model.ir import ProductIR
 Array = npt.NDArray[np.float64]
 Ints = npt.NDArray[np.int64]
 _POOL: dict[int, ThreadPoolExecutor] = {}
+if hasattr(os, "register_at_fork"):  # a forked process inherits the pool but not its threads
+    os.register_at_fork(after_in_child=_POOL.clear)
 
 
 def _machine() -> Any:
