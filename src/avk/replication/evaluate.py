@@ -841,11 +841,6 @@ class Workbook:
             for r in range(top, bottom + 1)
         ]
 
-    def formula_cells(self, sheet: str) -> list[str]:
-        """A1 references of the sheet's formula cells, in row order."""
-        si = self._sheet(sheet)
-        return [f"{_column_letters(k & MASK)}{k >> SHIFT}" for k in sorted(self._formulas[si])]
-
     def calculate(self) -> int:
         """Evaluate every formula of the workbook; returns how many were evaluated."""
         count = 0

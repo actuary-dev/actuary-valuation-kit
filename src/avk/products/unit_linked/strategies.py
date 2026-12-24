@@ -97,10 +97,6 @@ def prepare_strategies(prepared: pl.DataFrame, tables: Mapping[str, Table]) -> p
     return prepared.join(static, on="Strategy_Id", how="left", maintain_order="left")
 
 
-def strategy_policy_messages(prepared: pl.DataFrame) -> list[str]:
-    return [f.message for f in strategy_policy_findings(prepared)]
-
-
 def strategy_policy_findings(prepared: pl.DataFrame) -> list[Issue]:
     if (prepared["Strategy_Mode"] == 0).all(ignore_nulls=False):
         return []
