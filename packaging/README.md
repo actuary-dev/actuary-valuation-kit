@@ -3,6 +3,10 @@
 One zip file that installs a working Studio for one Windows user, with no Python, no
 administrator rights and no internet connection.
 
+For a quick look without this package, [`Start AVK.cmd`](Start%20AVK.cmd) is one small file to
+double-click. It offers to install uv, downloads AVK and opens a finished demo, so it needs an
+internet connection the first time.
+
 ## What is in it
 
 | Part | Why |

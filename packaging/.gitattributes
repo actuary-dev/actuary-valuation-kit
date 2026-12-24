@@ -1,0 +1,2 @@
+# cmd.exe needs Windows line ends, also in a downloaded archive.
+*.cmd text eol=crlf

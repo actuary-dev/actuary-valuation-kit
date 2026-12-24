@@ -1,12 +1,29 @@
 # Contributing to Actuary Valuation Kit
 
-Use Python 3.13 or 3.14 and uv 0.12.19 or newer. Install from the project root
-using the [Linux guide](docs/LINUX.md) or [Windows guide](docs/WINDOWS.md).
+You do not have to write code to help:
 
-For an issue, describe the product, run type, expected result and observed
-result. Include the command and a small invented example that reproduces the
-issue. Use `avk demo generate` to create inputs. Keep actual policy books and
-assumption tables out of issues, changes and attachments.
+- **Check a figure.** Work one policy by hand or in Excel, and open an issue with both answers.
+- **Report what stopped you.** A confusing message or a missing step in
+  [getting started](docs/getting-started.md) is a real fault.
+- **Take a small task.** [Good first issues](docs/good-first-issues.md) lists five, each with
+  where to look and how you know it is done.
+
+**Never share real policies, assumption tables or company results**, in an issue, a change or an
+attachment. `avk demo generate` writes an invented book for any product.
+
+## Report a problem
+
+Open an [issue](https://github.com/actuary-dev/actuary-valuation-kit/issues/new/choose) and fill in
+the form: what you did, what you expected, what happened, and your versions.
+
+## Set up to change the code
+
+You need Git, Python 3.13 or 3.14 and uv 0.12.19 or newer. Install from the project root with the
+[Linux guide](docs/LINUX.md) or the [Windows guide](docs/WINDOWS.md). The
+[developer guide](docs/developer/README.md) explains the layout, and
+[adding a product](docs/developer/adding-a-product.md) shows a complete extension.
+
+## Make a change
 
 For a change, write a failing product-level check using `avk check`, `avk run`
 or `avk compile`, then make it pass. State which product and run types you
@@ -14,6 +31,8 @@ verified. If numbers are affected, show the first stage that differs and
 give a worked example. Maintainers review saved-result changes and their
 explanation before accepting them. See [output conventions](docs/output-conventions.md)
 and the [saved demo guide](docs/developer/saved-demo.md).
+
+## Check it
 
 Run the [project checks](CLAUDE.md#checks) and include their results when you
 submit your change. Regenerate reference pages with

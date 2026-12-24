@@ -1,0 +1,90 @@
+# Getting started
+
+One command takes you from nothing to a valuation in your browser. You need an internet connection
+the first time, no administrator rights, and no policy data: AVK writes an invented book.
+
+## 1. Install uv
+
+[uv](https://docs.astral.sh/uv/getting-started/installation/) fetches AVK and, if you have none, a
+suitable Python. On Windows:
+
+```powershell
+winget install --id astral-sh.uv -e
+```
+
+On Linux or macOS, use the command on uv's installation page. Then open a new terminal.
+
+## 2. Start AVK
+
+```sh
+uvx --from "actuary-valuation-kit[ui] @ https://github.com/actuary-dev/actuary-valuation-kit/archive/refs/heads/main.zip" avk start
+```
+
+On Windows you can download [`Start AVK.cmd`](../packaging/Start%20AVK.cmd) and double-click it
+instead. It runs the same command.
+
+AVK says what it is doing at each step:
+
+1. It starts Valuation Studio on a free port, on your computer only.
+2. It writes an invented book of 1,000 term policies.
+3. It values the book and opens the result in your browser.
+4. It values the book again with 15% more deaths, so that you have something to compare.
+
+On a laptop with uv and Python installed and nothing else cached, this took 63 seconds: 29 to
+install and 34 to start, compile the formulas and value the book. That excludes the 33 MB download
+of AVK itself. A slower computer or connection takes longer. AVK and its packages use about 570 MB
+of disk. The next start is quicker, because the packages and the compiled formulas are kept.
+
+**Keep the terminal window open while you work.** Ctrl+C stops AVK. Your work is kept in the
+`avk-studio` folder in your home folder, and the same command brings it back.
+
+## 3. Look around
+
+1. **Results**, *Demo valuation with higher mortality*, **Case impacts**: what 15% more deaths do to
+   each headline figure. **Charts** shows the projection month by month.
+2. **Edit and rerun** opens the setup of that run. Change the valuation date, a case or a rate, then
+   press **Check and run**. The original stays as it was.
+3. **Compare**: choose the two runs to see which settings, figures and policies differ.
+4. **Audit workbook**: choose a few policies and press **Generate audit workbook**. You
+   get an Excel workbook that recalculates their projection in live formulas.
+5. **Workspaces** writes an invented book for every other product.
+
+## 4. Use your own data
+
+In the Studio, **Import policies** takes a CSV, Excel or Parquet extract, matches its columns with
+you, checks the totals and rejected rows, and writes a book that AVK can value. Your files stay on
+your computer. [Importing policies](inputs/importing-policies.md) shows each step.
+
+Check [what each product supports](capability-manifest.md) and
+[which options have been proved independently](reference-cases.md) before you rely on a figure.
+
+## Keep it installed
+
+`uvx` keeps a temporary copy. To have `avk` as an ordinary command, also for scripts and for
+[your other tools](connect.md):
+
+```sh
+uv tool install "actuary-valuation-kit[ui] @ https://github.com/actuary-dev/actuary-valuation-kit/archive/refs/heads/main.zip"
+```
+
+Then use the command line, or [Python](how-tos.md#python-api):
+
+```sh
+avk demo generate demo --product TERM --count 1000
+avk check demo/valuation.json
+avk run demo/valuation.json
+```
+
+To change AVK itself, install from a copy of the project: [Windows](WINDOWS.md),
+[Linux](LINUX.md).
+
+## When a step fails
+
+| What you see | What to do |
+|---|---|
+| `uvx` is not recognised | Open a new terminal. If that does not help, install uv again |
+| The download fails in an office network | Ask your IT team for the proxy setting and set `HTTPS_PROXY`. Uv also needs `UV_SYSTEM_CERTS=true` when the network inspects secure connections |
+| No browser opens | Copy the address from the terminal into your browser, including the part after `#` |
+| The browser asks for a key, or refuses the address | Use the full address from the terminal. A bookmark without the key works only until the browser closes |
+| The demo was not prepared | The Studio still works: read the reason in the terminal, or generate a demo book on the first page |
+| Something else | Open an [issue](https://github.com/actuary-dev/actuary-valuation-kit/issues/new/choose) with the text from the terminal, without the address |

@@ -60,6 +60,7 @@ avk-agents = "avk_agents.service.cli:main"
 avk-data-mcp = "avk_agents.mcp_servers.actuarial_data.server:main"
 avk-engine-mcp = "avk_agents.mcp_servers.valuation_engine.server:main"
 avk-docs-mcp = "avk_agents.mcp_servers.methodology_docs.server:main"
+avk-mcp = "avk_agents.connect.server:main"
 
 [dependency-groups]
 dev = [
