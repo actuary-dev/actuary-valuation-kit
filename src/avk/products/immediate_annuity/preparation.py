@@ -5,19 +5,18 @@ table and that no living annuitant has reached the terminal age.
 """
 
 import math
-from collections.abc import Mapping
 
 import polars as pl
 
-from avk.inputs.policies import ModelPointAdapter, PreparationConfig, dates, numeric
+from avk.inputs.policies import PreparationConfig, dates, numeric
 from avk.inputs.validation import Stage, row_finding
-from avk.model.data import ModelPoints, Table
+from avk.model.data import ModelPoints
 from avk.products.authoring import (
+    ProductModelPointAdapter,
     age_faults,
     months_in_force,
     parameter,
     parameter_fault,
-    product_codes,
 )
 from avk.products.immediate_annuity.bindings import (
     GENDER_CODES,
@@ -28,18 +27,7 @@ from avk.products.immediate_annuity.bindings import (
 )
 
 
-class ImmediateAnnuityModelPointAdapter(ModelPointAdapter):
-    def __init__(
-        self, code: str, table: str, tables: Mapping[str, Table], fields: tuple[str, ...]
-    ) -> None:
-        self.code = code
-        self.table = table
-        self.tables = tables
-        self.fields = fields
-
-    def product_codes(self, frame: pl.DataFrame) -> pl.Series:
-        return product_codes(frame, self.code)
-
+class ImmediateAnnuityModelPointAdapter(ProductModelPointAdapter):
     def prepare(self, frame: pl.DataFrame, config: PreparationConfig) -> ModelPoints[pl.DataFrame]:
         codes = self.dispatched_codes(frame, config)
         start = dates("Policy Start Date", frame.schema["Policy Start Date"])

@@ -6,13 +6,13 @@ from datetime import date
 import polars as pl
 
 from avk.inputs.policies import numeric
-from avk.inputs.validation import Issue, MaturityRule, PolicyValidator, Stage
+from avk.inputs.validation import Issue, MaturityRule, Stage
 from avk.model.data import Table
 from avk.products.authoring import (
-    DUPLICATE_ID,
     ROW_COUNT,
     Number,
     PolicyChecks,
+    ProductPolicyValidator,
     ambiguous,
     ignored_policy_status,
     months_in_force,
@@ -48,19 +48,12 @@ NONNEGATIVE = (
 )
 
 
-class EndowmentPolicyValidator(PolicyValidator):
+class EndowmentPolicyValidator(ProductPolicyValidator):
     def final_steps(self, points: pl.DataFrame, tables: Mapping[str, Table]) -> pl.Series:
         # maturity_benefits pays the remaining account on the term month.
         return maturity(points)
 
     maturity_rule = MaturityRule("Policy Start Date", "Policy Term (Years)")
-
-    def __init__(self, code: str) -> None:
-        self.code = code
-        self.prefix = f"[{code}] policy data"
-
-    def duplicate_template(self) -> str:
-        return f"{self.prefix}: {DUPLICATE_ID.format(column=self.identifier)}"
 
     def validate(self, frame: pl.DataFrame) -> list[Issue]:
         checks = PolicyChecks(self.prefix)
@@ -195,7 +188,7 @@ DEFERRED_NUMBERS = {
 }
 
 
-class DeferredAnnuityPolicyValidator(PolicyValidator):
+class DeferredAnnuityPolicyValidator(ProductPolicyValidator):
     """The deferred annuity's raw policy rules. Rules that need the basis tables (ages,
     the terminal age, factor and channel keys, premiums paid within the
     schedule) are checked when the policies are prepared."""
@@ -211,17 +204,10 @@ class DeferredAnnuityPolicyValidator(PolicyValidator):
         ).to_series()
         return (last - points["Duration_in_Months"]).cast(pl.Int64)
 
-    def __init__(self, code: str) -> None:
-        self.code = code
-        self.prefix = f"[{code}] policy data"
-
     @property
     def maturity_rule(self) -> MaturityRule:
         """A deferred annuity has no maturity; `validate_at` checks its state instead."""
         raise NotImplementedError("DEFERRED_ANNUITY policies have no maturity date")
-
-    def duplicate_template(self) -> str:
-        return f"{self.prefix}: {DUPLICATE_ID.format(column=self.identifier)}"
 
     def validate(self, frame: pl.DataFrame) -> list[Issue]:
         checks = PolicyChecks(self.prefix)

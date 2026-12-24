@@ -36,7 +36,11 @@ from avk.products.common.ifrs17 import IfrsMeasurement
 from avk.products.common.ifrs_bel import IfrsBestEstimate
 from avk.products.common.lives import LivesAndExits
 from avk.products.common.mcev import MarketConsistentValue
-from avk.products.common.premiums import Instalments, PremiumCashflows
+from avk.products.common.premiums import (
+    Instalments,
+    PremiumCashflows,
+    YearlyRenewalExpense,
+)
 from avk.products.common.profit import ProfitSignature
 from avk.products.common.reinsurance import SurplusReinsurance
 from avk.products.common.reserves import PolicyReserves
@@ -112,7 +116,7 @@ class TermReinsuranceRate(CaseShocks):
         return 1 - (1 - self.reins_mortality_rate(t)) ** (1 / 12)
 
 
-@shares(Instalments, PremiumCashflows)
+@shares(Instalments, PremiumCashflows, YearlyRenewalExpense)
 class TermCashflows(CaseShocks):
     """Premiums, commissions, expenses and benefits for the lives in force, and the protection
     family's ports. Every item is an
@@ -173,34 +177,6 @@ class TermCashflows(CaseShocks):
             )
             * (self.policy_month(t) == 1)
             * self.lives_begin(t)
-            * (t > 0)
-        )
-
-    def renewal_expenses(self, t):
-        """The annual renewal expense spread monthly from policy year 2, inflated from the
-        valuation date and loaded by the expense margin on the reserving basis."""
-        return (
-            (
-                (
-                    (
-                        (self.policy.renewal_fixed_expense + self.expense_add[t])
-                        * self.expense_mult[t]
-                    )
-                    + self.policy.renewal_percent_prem_expense_rate
-                    * self.expense_mult[t]
-                    * self.policy.Premium_Amount
-                    * if_(
-                        self.renewal_premium_expense_after_payment_term,
-                        1.0,
-                        self.policy_month(t) <= self.policy.Premium_Payment_Term * 12,
-                    )
-                )
-                / 12
-            )
-            * self.inflation_factor(t)
-            * (1 + self.mad_expense)
-            * self.lives_begin(t)
-            * (self.policy_year(t) > 1)
             * (t > 0)
         )
 

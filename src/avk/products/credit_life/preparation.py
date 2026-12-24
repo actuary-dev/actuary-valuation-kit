@@ -13,7 +13,7 @@ from numpy.typing import NDArray
 from avk.inputs.policies import ModelPointAdapter, PreparationConfig, dates, numeric
 from avk.model import arithmetic  # noqa: F401 - compile-time math.fma support
 from avk.model.data import ModelPoints, Table
-from avk.products.authoring import age_faults, key_faults
+from avk.products.authoring import age_faults, initial_expense_rates, key_faults
 from avk.products.credit_life.validation import DEFAULTS, NUMERIC
 from avk.products.credit_life.validation import (
     CreditLifePolicyValidator as CreditLifePolicyValidator,
@@ -160,14 +160,7 @@ class CreditLifeModelPointAdapter(ModelPointAdapter):
             pl.Series("Loan_Schedule", schedule, dtype=pl.List(pl.Float64)),
             pl.Series("loan_os", outstanding),
         ]
-        values = self.tables["expenses_credit_life"].values
-        for index, name in ((1, "percent_prem"), (2, "fixed"), (3, "percent_sa")):
-            additions.append(
-                pl.Series(
-                    f"initial_{name}_expense_rate",
-                    np.interp(outstanding, values[:, 0], values[:, index]),
-                )
-            )
+        additions += initial_expense_rates(self.tables["expenses_credit_life"].values, outstanding)
         renewal = self.tables["expenses_credit_life/renewal"].values
         for name, field in (
             ("Fixed expenses", "renewal_fixed_expense"),

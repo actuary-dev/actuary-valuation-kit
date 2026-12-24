@@ -1,15 +1,21 @@
 """Savings model points: vectorized preparation from the run's validated tables."""
 
-from collections.abc import Mapping
 from dataclasses import replace
 
 import numpy as np
 import polars as pl
 
-from avk.inputs.policies import ModelPointAdapter, PreparationConfig, dates, numeric
+from avk.inputs.policies import PreparationConfig, dates, numeric
 from avk.inputs.validation import Issue, Stage, row_finding
-from avk.model.data import ModelPoints, Table
-from avk.products.authoring import age_faults, key_faults, parameter, product_codes
+from avk.model.data import ModelPoints
+from avk.products.authoring import (
+    ProductModelPointAdapter,
+    age_faults,
+    initial_expense_rates,
+    key_faults,
+    parameter,
+    renewal_expense_rates,
+)
 from avk.products.immediate_annuity.bindings import GENDER_CODES as ANNUITY_GENDERS
 from avk.products.immediate_annuity.bindings import MORTALITY_TABLE as ANNUITANT_MORTALITY
 from avk.products.immediate_annuity.bindings import TIMING_CODES
@@ -24,7 +30,6 @@ from avk.products.savings.bindings import (
     SURRENDER_RATES,
     SURRENDER_VALUES,
 )
-from avk.products.term.bindings import RENEWAL
 from avk.products.term.validation import GENDER_CODES
 
 # Policy keys that index a table directly: (column, table, table axis, error fragment).
@@ -92,24 +97,9 @@ def instalments_due(
     return np.where(last >= 1, (last - 1) // period + 1, 0)
 
 
-class EndowmentModelPointAdapter(ModelPointAdapter):
+class EndowmentModelPointAdapter(ProductModelPointAdapter):
     # (policy column, table, axis, message fragment) for each keyed lookup.
     lookups: tuple[tuple[str, str, int, str], ...] = KEYED_LOOKUPS
-
-    def __init__(
-        self,
-        code: str,
-        table: str,
-        tables: Mapping[str, Table],
-        fields: tuple[str, ...],
-    ) -> None:
-        self.code = code
-        self.table = table
-        self.tables = tables
-        self.fields = fields
-
-    def product_codes(self, frame: pl.DataFrame) -> pl.Series:
-        return product_codes(frame, self.code)
 
     def prepare(self, frame: pl.DataFrame, config: PreparationConfig) -> ModelPoints[pl.DataFrame]:
         faults = key_faults(frame, self.tables, self.table, self.lookups, include_table=False)
@@ -144,25 +134,12 @@ class EndowmentModelPointAdapter(ModelPointAdapter):
             )
         )
         self.refuse(faults)
-        additions: list[pl.Series | pl.Expr] = []
-        sum_assured = prepared["Maturity_Sum_Assured"].to_numpy()
-        knots = self.tables[EXPENSES].values
-        for index, field in ((1, "percent_prem"), (2, "fixed"), (3, "percent_sa")):
-            additions.append(
-                pl.Series(
-                    f"initial_{field}_expense_rate",
-                    np.interp(sum_assured, knots[:, 0], knots[:, index]),
-                )
+        prepared = prepared.with_columns(
+            initial_expense_rates(
+                self.tables[EXPENSES].values, prepared["Maturity_Sum_Assured"].to_numpy()
             )
-        renewal = self.tables[f"{EXPENSES}/renewal"].values
-        for category, field in (
-            ("Fixed expenses", "renewal_fixed_expense"),
-            ("% of Prem", "renewal_percent_prem_expense_rate"),
-            ("Claim expenses", "claim_expense_rate"),
-        ):
-            value = float(renewal[RENEWAL.index(category)])
-            additions.append(pl.lit(value, dtype=pl.Float64).alias(field))
-        prepared = prepared.with_columns(additions)
+            + renewal_expense_rates(self.tables[f"{EXPENSES}/renewal"].values, "claim_expense_rate")
+        )
         prepared = prepared.with_columns(
             pl.col(name).cast(pl.Int64 if name in INTEGER_FIELDS else pl.Float64)
             for name in self.fields

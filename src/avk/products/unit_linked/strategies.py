@@ -8,7 +8,7 @@ import polars as pl
 from avk.inputs.validation import Issue, Stage, row_finding
 from avk.model.data import Table
 from avk.products.unit_linked.bindings import MAX_FUND_SLOTS, POLICY_TABLE, STRATEGIES_TABLE
-from avk.products.unit_linked.features import STRATEGY_FIELDS, rule_findings, table_fault
+from avk.products.unit_linked.features import STRATEGY_FIELDS, rule_findings, table_rule
 
 TARGETS = tuple(f"target_{k}" for k in range(1, MAX_FUND_SLOTS + 1))
 STATIC_FIELDS = ("mode", "source_slot", "amount", *TARGETS)
@@ -27,64 +27,44 @@ def strategy_findings(tables: Mapping[str, Table]) -> list[Issue]:
         table.axes[1].keys != schedule.axes[1].keys or table.values.shape != schedule.values.shape
         for table in data.values()
     ):
-        return [
-            table_fault(
-                STRATEGIES_TABLE, f"{STRATEGIES_TABLE}: all fields must use the same years and keys"
-            )
-        ]
+        return [table_rule(STRATEGIES_TABLE, "all fields must use the same years and keys")]
     values = {name: table.values for name, table in data.items()}
     frame = pl.DataFrame({name: column.ravel() for name, column in values.items()})
     messages = rule_findings(frame, STRATEGY_FIELDS, STRATEGIES_TABLE)
     if messages:
         return messages
+
+    def fault(rule: str) -> None:
+        messages.append(table_rule(STRATEGIES_TABLE, rule))
+
     keys = schedule.axes[1].keys
     if 0 not in keys:
-        messages.append(
-            table_fault(STRATEGIES_TABLE, f"{STRATEGIES_TABLE}: strategy key 0 must exist")
-        )
+        fault("strategy key 0 must exist")
     for i, key in enumerate(keys):
         row = {name: column[0, i] for name, column in values.items()}
         share = schedule.values[:, i]
         mode = row["mode"]
-        name = f"{STRATEGIES_TABLE}: strategy {key}"
+        name = f"strategy {key}"
         if key == 0:
             if any((column[:, i] != 0).any() for column in values.values()):
-                messages.append(table_fault(STRATEGIES_TABLE, f"{name} must have all fields zero"))
+                fault(f"{name} must have all fields zero")
             continue
         if mode == 0:
-            messages.append(table_fault(STRATEGIES_TABLE, f"{name}: only key 0 may have mode 0"))
+            fault(f"{name}: only key 0 may have mode 0")
         if any((values[field][:, i] != row[field]).any() for field in STATIC_FIELDS):
-            messages.append(
-                table_fault(STRATEGIES_TABLE, f"{name}: only share can vary by schedule year")
-            )
+            fault(f"{name}: only share can vary by schedule year")
         slot = int(row["source_slot"])
         weights = [row[field] for field in TARGETS]
         if slot == 0 or weights[slot - 1] != 0 or abs(sum(weights) - 1) > 1e-12:
-            messages.append(
-                table_fault(
-                    STRATEGIES_TABLE,
-                    f"{name}: target weights must sum to 1 and exclude the source slot",
-                )
-            )
+            fault(f"{name}: target weights must sum to 1 and exclude the source slot")
         if (mode == 1 and (np.diff(share) > 0).any()) or (mode == 2 and (np.diff(share) < 0).any()):
-            messages.append(
-                table_fault(
-                    STRATEGIES_TABLE, f"{name}: lifecycle equity share must decline toward maturity"
-                )
-            )
+            fault(f"{name}: lifecycle equity share must decline toward maturity")
         if mode == 3 and ((share <= 0).any() or (share != share[0]).any()):
-            messages.append(
-                table_fault(STRATEGIES_TABLE, f"{name}: STP share must be positive and constant")
-            )
+            fault(f"{name}: STP share must be positive and constant")
         if (mode == 4 and (row["amount"] <= 0 or (share != 0).any())) or (
             mode != 4 and row["amount"] != 0
         ):
-            messages.append(
-                table_fault(
-                    STRATEGIES_TABLE,
-                    f"{name}: only fixed-amount STP requires amount > 0 and share 0",
-                )
-            )
+            fault(f"{name}: only fixed-amount STP requires amount > 0 and share 0")
     return messages
 
 
