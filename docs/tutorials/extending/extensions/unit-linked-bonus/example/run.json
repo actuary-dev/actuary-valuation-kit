@@ -1,0 +1,82 @@
+{
+  "Valuation_Date": "2025-12-31",
+  "fiscal_start_month": 1,
+  "Projection_Term": 31,
+  "Run_Type": "Valuation",
+  "Products_to_run": [
+    "UNIT_LINKED_BONUS"
+  ],
+  "Output_path": "../.build/output",
+  "Output_seriatim_cf_flag": 1,
+  "Batch_Size": 8192,
+  "Inputs": {
+    "Replace": {
+      "mortality": {
+        "Path": "basis/mortality.csv",
+        "Format": "avk_mortality_v1"
+      },
+      "interest_rates": {
+        "Path": "basis/interest_rates.csv",
+        "Format": "avk_curves_v1"
+      },
+      "product_parameters": {
+        "Path": "basis/product_parameters.csv",
+        "Format": "avk_parameters_v1"
+      },
+      "ul_funds": {
+        "Path": "basis/ul_funds.csv",
+        "Format": "avk_ul_keyed_v1"
+      },
+      "ul_strategies": {
+        "Path": "basis/ul_strategies.csv",
+        "Format": "avk_ul_year_key_v1"
+      },
+      "ul_variants": {
+        "Path": "basis/ul_variants.csv",
+        "Format": "avk_ul_keyed_v1"
+      },
+      "ul_regulatory_caps": {
+        "Path": "basis/ul_regulatory_caps.csv",
+        "Format": "avk_ul_keyed_v1"
+      },
+      "ul_charge_scales": {
+        "Path": "basis/ul_charge_scales.csv",
+        "Format": "avk_ul_year_key_v1"
+      },
+      "ul_disc_charge_caps": {
+        "Path": "basis/ul_disc_charge_caps.csv",
+        "Format": "avk_ul_year_key_v1"
+      },
+      "ul_riy_caps": {
+        "Path": "basis/ul_riy_caps.csv",
+        "Format": "avk_ul_year_key_v1"
+      },
+      "mortality_charges_ul": {
+        "Path": "basis/mortality_charges_ul.csv",
+        "Format": "avk_mortality_v1"
+      },
+      "lapse_rates_ul": {
+        "Path": "basis/lapse_rates_ul.csv",
+        "Format": "avk_lapse_v1"
+      },
+      "partial_withdrawals_ul": {
+        "Path": "basis/partial_withdrawals_ul.csv",
+        "Format": "avk_lapse_v1"
+      },
+      "commissions_ul": {
+        "Path": "basis/commissions_ul.csv",
+        "Format": "avk_commission_v1"
+      },
+      "ul_asset_returns": {
+        "Path": "basis/ul_asset_returns.csv",
+        "Format": "avk_curves_v1"
+      },
+      "policies_ul": {
+        "Path": "policies.csv"
+      },
+      "policy_funds_ul": {
+        "Path": "basis/policy_funds.csv"
+      }
+    }
+  }
+}

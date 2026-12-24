@@ -1,0 +1,42 @@
+product,parameter,value
+TERM,Inflation,0.025
+TERM,Tax Rate,0.2
+TERM,profit_transfer_rate,0.015
+TERM,prudent_margin_mortality,0.12
+TERM,prudent_margin_morbidity,0.15
+TERM,prudent_margin_lapse,-0.1
+TERM,prudent_margin_expense,0.1
+TERM,reserve_capital_factor,0.035
+TERM,sum_at_risk_capital_factor,0.002
+TERM,reserve_reinsurance_credit_floor,0.5
+TERM,sum_at_risk_reinsurance_credit_floor,0.5
+TERM,target_capital_ratio,1.5
+TERM,Reinsurance Retention Limit abs,60000.0
+TERM,Reinsurance Retention Limit proportion,0.75
+TERM,Reserving Method,1.0
+TERM,Use Male Mortality for Female,0.0
+TERM,Setback in years,0.0
+TERM,Operational Risk Charge - Earned Premium,0.03
+TERM,Operational risk charge - Technical provisions,0.004
+TERM,Cost of Capital Charge,0.055
+TERM,Minimum SA Multiplier,1.0
+TERM,Capital Expense Multiplier,1.1
+TERM,Capital Expense Inflation Addition,0.01
+TERM,Mass Lapse Stress Factor,0.4
+TERM,Catastrophe Risk Factor,0.0015
+TERM,Diversification Floor Factor,0.0
+TERM,IFRS17 Multiplier Renewal Expenses,1.0
+TERM,IFRS17 Addition Renewal Expenses,0.0
+TERM,IFRS 17 RA Ratio,0.08
+TERM,IFRS 17 RI RA Ratio,-0.05
+TERM,IFRS 17 stress expense,1.1
+TERM,IFRS 17 stress inflation,0.0
+TERM,IFRS17 Multiplier Initial Commission,1.0
+TERM,ifrs_initial_expense_multiplier,1.0
+TERM,Qx Mortality Proportion,1.0
+TERM,Int rate to calculate PV of WOP,0.04
+TERM,Max term for which UPR to be held (months),12.0
+TERM,flat_mortality_be,0.0018
+TERM,flat_mortality_reserving,0.0021
+TERM,lapses_after_payment_term,1.0
+TERM,renewal_premium_expense_after_payment_term,0.0

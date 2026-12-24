@@ -1,0 +1,5 @@
+Policy Number,Policy Start Date,Policy Term (Years),Premium Payment Term,Age at Policy Start,Gender,Distribution Channel,Premium Amount,Premium Frequency,Maturity Sum Assured,Death Sum Assured,Premiums Paid to Date
+HAND,2018-01-01,10,10,40,M,0,5000,1,60000,60000,40000
+LIMITED,2020-04-01,20,7,35,F,1,12000,1,130000,120000,72000
+MONTHLY,2023-07-01,15,15,45,M,1,6000,12,105000,60000,15750
+NEW,2025-12-01,25,12,30,F,0,9000,4,190000,120000,2317.5

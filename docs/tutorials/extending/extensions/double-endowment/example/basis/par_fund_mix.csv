@@ -1,0 +1,17 @@
+key,field,value
+equity,weight,0.25
+equity,expected_return,0.105
+equity,volatility,0.17
+equity,is_equity,1.0
+government_bonds,weight,0.45
+government_bonds,expected_return,0.068
+government_bonds,volatility,0.045
+government_bonds,is_equity,0.0
+corporate_bonds,weight,0.25
+corporate_bonds,expected_return,0.075
+corporate_bonds,volatility,0.055
+corporate_bonds,is_equity,0.0
+money_market,weight,0.05
+money_market,expected_return,0.058
+money_market,volatility,0.01
+money_market,is_equity,0.0

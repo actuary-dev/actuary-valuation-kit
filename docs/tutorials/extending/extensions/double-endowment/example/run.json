@@ -1,0 +1,75 @@
+{
+  "Valuation_Date": "2025-12-31",
+  "fiscal_start_month": 1,
+  "Projection_Term": 31,
+  "Run_Type": "Valuation",
+  "Products_to_run": [
+    "DOUBLE_ENDOWMENT"
+  ],
+  "Output_path": "../.build/output",
+  "Output_seriatim_cf_flag": 1,
+  "Batch_Size": 8192,
+  "Inputs": {
+    "Replace": {
+      "mortality": {
+        "Path": "basis/mortality.csv",
+        "Format": "avk_mortality_v1"
+      },
+      "interest_rates": {
+        "Path": "basis/interest_rates.csv",
+        "Format": "avk_curves_v1"
+      },
+      "product_parameters": {
+        "Path": "basis/product_parameters.csv",
+        "Format": "avk_parameters_v1"
+      },
+      "par_variants": {
+        "Path": "basis/par_variants.csv",
+        "Format": "avk_ul_keyed_v1"
+      },
+      "par_bonus_rates": {
+        "Path": "basis/par_bonus_rates.csv",
+        "Format": "avk_ul_keyed_v1"
+      },
+      "par_regulation": {
+        "Path": "basis/par_regulation.csv",
+        "Format": "avk_ul_keyed_v1"
+      },
+      "par_fund_mix": {
+        "Path": "basis/par_fund_mix.csv",
+        "Format": "avk_ul_keyed_v1"
+      },
+      "par_bonus_scales": {
+        "Path": "basis/par_bonus_scales.csv",
+        "Format": "avk_ul_year_key_v1"
+      },
+      "par_gsv_scales": {
+        "Path": "basis/par_gsv_scales.csv",
+        "Format": "avk_ul_year_key_v1"
+      },
+      "par_declared_rates": {
+        "Path": "basis/par_declared_rates.csv",
+        "Format": "avk_calendar_key_v1"
+      },
+      "par_fund_curves": {
+        "Path": "basis/par_fund_curves.csv",
+        "Format": "avk_curves_v1"
+      },
+      "par_spot_rates": {
+        "Path": "basis/par_spot_rates.csv",
+        "Format": "avk_curves_v1"
+      },
+      "lapse_rates_par": {
+        "Path": "basis/lapse_rates_par.csv",
+        "Format": "avk_lapse_v1"
+      },
+      "commissions_par": {
+        "Path": "basis/commissions_par.csv",
+        "Format": "avk_commission_v1"
+      },
+      "policies_par": {
+        "Path": "policies.csv"
+      }
+    }
+  }
+}

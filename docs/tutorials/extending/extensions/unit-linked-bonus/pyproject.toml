@@ -1,0 +1,18 @@
+[build-system]
+requires = ["uv_build>=0.12,<0.13"]
+build-backend = "uv_build"
+
+[project]
+name = "avk-ext-unit-linked-bonus"
+version = "0.1.0"
+description = "Unit-linked plan with maturity bonus"
+requires-python = ">=3.13"
+dependencies = []
+
+[project.entry-points."avk.products"]
+unit_linked_bonus = "avk_ext_unit_linked_bonus.factory:UnitLinkedBonusFactory"
+
+[tool.avk]
+name = "Unit-linked plan with maturity bonus"
+code = "UNIT_LINKED_BONUS"
+base = "UNIT_LINKED"

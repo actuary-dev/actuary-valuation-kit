@@ -1,0 +1,55 @@
+{
+  "Valuation_Date": "2025-12-31",
+  "fiscal_start_month": 1,
+  "Projection_Term": 31,
+  "Run_Type": "Valuation",
+  "Products_to_run": [
+    "ENDOWMENT_ADDITIONS"
+  ],
+  "Output_path": "../.build/output",
+  "Output_seriatim_cf_flag": 1,
+  "Batch_Size": 8192,
+  "Inputs": {
+    "Replace": {
+      "mortality": {
+        "Path": "basis/mortality.csv",
+        "Format": "avk_mortality_v1"
+      },
+      "interest_rates": {
+        "Path": "basis/interest_rates.csv",
+        "Format": "avk_curves_v1"
+      },
+      "ifrs17_interest_rates": {
+        "Path": "basis/ifrs17_interest_rates.csv",
+        "Format": "avk_curves_v1"
+      },
+      "premium_frequency_factors": {
+        "Path": "basis/premium_frequency_factors.csv",
+        "Format": "avk_frequencies_v1"
+      },
+      "product_parameters": {
+        "Path": "basis/product_parameters.csv",
+        "Format": "avk_parameters_v1"
+      },
+      "surrender_rates_nonpar_savings": {
+        "Path": "basis/surrender_rates_nonpar_savings.csv",
+        "Format": "avk_lapse_v1"
+      },
+      "commissions_nonpar_savings": {
+        "Path": "basis/commissions_nonpar_savings.csv",
+        "Format": "avk_commission_v1"
+      },
+      "surrender_values_nonpar_savings": {
+        "Path": "basis/surrender_values_nonpar_savings.csv",
+        "Format": "avk_ul_year_key_v1"
+      },
+      "expenses_nonpar_savings": {
+        "Path": "basis/expenses_nonpar_savings.csv",
+        "Format": "avk_expenses_v1"
+      },
+      "policies_nonpar_savings": {
+        "Path": "policies.csv"
+      }
+    }
+  }
+}
