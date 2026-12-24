@@ -119,7 +119,8 @@ function Asking({ book, runs }: { book?: string; runs: RunMeta[] }) {
           rows={2}
           value={text}
           aria-label="Your question"
-          placeholder={answers ? "Ask in your own words, for example: what happens to profit if deaths are 15% higher?" : "Type a word or two, for example: capital, lapse, compare"}
+          autoFocus
+          placeholder="Say it in your own words, for example: what if deaths go up by 10%?"
           className="block w-full resize-none bg-transparent px-3 pt-2.5 text-[17px] leading-7 placeholder:text-text-3 focus:outline-none"
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {
@@ -138,7 +139,7 @@ function Asking({ book, runs }: { book?: string; runs: RunMeta[] }) {
 
       <div aria-live="polite">
         {quick.problem && <Notice tone="error" className="mt-3">{quick.problem}</Notice>}
-        {lost && <Notice className="mt-3">Nothing here matches those words. Try “capital”, “lapse” or “compare”, or connect the assistant to ask in your own words.</Notice>}
+        {lost && <Notice className="mt-3">That was not understood. Try “what if interest falls by 1%”, “show one policy” or “send it to a colleague”.</Notice>}
       </div>
 
       <ul className="mt-5 grid min-h-[13.5rem] grid-cols-1 content-start gap-2.5 @2xl/main:grid-cols-2" aria-label="Questions this book can answer">
