@@ -9,6 +9,7 @@ import threading
 import uuid
 from collections.abc import Callable
 from dataclasses import asdict
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -55,7 +56,7 @@ class Builds:
             return  # not a build of this version; its files stay as they are
         self._states[state.id] = state
         if state.status == "running":
-            state.status, state.stage = "stopped", "stopped"
+            state.status, state.stage = "stopped", "failed"
             state.detail = "AVK was closed during this build. Send it again to go on."
             self._save(state)
 
@@ -140,6 +141,12 @@ class Builds:
             except engine.AvkError as error:
                 raise BuildError(str(error)) from error
 
+    def book(self, build_id: str) -> tuple[str, Path]:
+        """The name and folder of an invented book that a run of the product can use at once."""
+        state = self.state(build_id)
+        folder = engine.write_book(self.package(state), self.workspace / "books")
+        return f"{(state.spec or {}).get('name', state.slug)} example", folder
+
     def discard(self, build_id: str) -> None:
         """Stop a build or take its product out of use. The files move to the build's folder."""
         with self._lock:
@@ -179,19 +186,20 @@ class Builds:
         return {
             "build_id": state.id,
             "thread_id": state.thread_id,
-            "name": (state.spec or {}).get("name") or state.brief[:60],
+            "title": (state.spec or {}).get("name") or "",
+            "brief": state.brief,
             "stage": state.stage,
             "status": state.status,
             "detail": state.detail,
             "enabled": bool(state.slug) and engine.is_enabled(self.package(state)),
             "created": state.created,
+            "updated_at": datetime.fromtimestamp(state.updated, UTC).isoformat(timespec="seconds"),
         }
 
     def shown(self, build_id: str) -> dict[str, Any]:
         state = self.state(build_id)
         return {
             **self._head(state),
-            "brief": state.brief,
             "questions": state.questions,
             "files": [
                 {"path": path, "added": added, "removed": removed}

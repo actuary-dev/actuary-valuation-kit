@@ -75,7 +75,8 @@ def own_list(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("AVK_EXTENSIONS_FILE", str(tmp_path / "enabled.json"))
 
 
-def test_a_wrong_product_is_corrected_and_only_then_enabled(tmp_path: Path) -> None:
+def wrong_then_right() -> Scripted:
+    """A model that first forgets one formula of the decreasing term example."""
     files = {
         path: (EXAMPLE / path).read_text(encoding="utf-8")
         for path in engine.editable(EXAMPLE)
@@ -84,12 +85,16 @@ def test_a_wrong_product_is_corrected_and_only_then_enabled(tmp_path: Path) -> N
     right = files[SOURCE]
     start = right.index("    @override\n    def claim_expenses")
     end = right.index("    @override\n    def coverage_units")
-    model = Scripted(
+    return Scripted(
         spec(),
         code(files | {SOURCE: right[:start] + right[end:]}, projection_years=31),
         second((EXAMPLE / "checks" / "independent.py").read_text(encoding="utf-8"), HAND),
         code({SOURCE: right}, projection_years=31, note="Claim expenses follow the cover too."),
     )
+
+
+def test_a_wrong_product_is_corrected_and_only_then_enabled(tmp_path: Path) -> None:
+    model = wrong_then_right()
     builds = Builds(tmp_path, model=lambda: model)
     made = builds.start("A term policy whose cover falls each year.")
     builds.wait()

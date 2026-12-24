@@ -229,6 +229,12 @@ def enabled_packages() -> list[tuple[Listed, Package | None]]:
     return found
 
 
+def in_use() -> tuple[tuple[str, str], ...]:
+    """Code and digest of each package that runs load now: it changes when a list of products
+    made earlier is out of date."""
+    return tuple((item.code, item.digest) for item, package in enabled_packages() if package)
+
+
 # Loading: the bytes that were hashed, never a compiled file left beside them.
 
 

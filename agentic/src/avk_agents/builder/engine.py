@@ -103,6 +103,42 @@ def put_aside(folder: Path, target: Path) -> None:
     shutil.move(str(folder), str(target))
 
 
+def write_book(folder: Path, books: Path) -> Path:
+    """Copy a proven package's example to a book of its own. The run values the starting product
+    on the same policies too, when it can, so that the two can be compared."""
+    package = read_package(folder)
+    proof = require_proof(package)
+    settings = json.loads((folder / "example" / "run.json").read_text(encoding="utf-8"))
+    settings["Products_to_run"] = [package.code, *([package.base] if proof["changed"] else [])]
+    settings["Output_path"] = "output"
+    run = json.dumps(settings, indent=2) + "\n"
+    number = 1
+    while True:
+        book = books / (folder.name if number == 1 else f"{folder.name}-{number}")
+        if not book.exists():
+            break
+        if _same_book(folder / "example", book, run):
+            return book
+        number += 1
+    shutil.copytree(folder / "example", book, ignore=shutil.ignore_patterns("run.json"))
+    (book / "valuation.json").write_text(run, encoding="utf-8", newline="\n")
+    return book
+
+
+def _same_book(example: Path, book: Path, run: str) -> bool:
+    """Whether a book made earlier still is the example as it is now."""
+    files = {p.relative_to(example) for p in example.rglob("*.csv")}
+    held = book / "valuation.json"
+    return (
+        held.is_file()
+        and held.read_text(encoding="utf-8") == run
+        and all(
+            (book / p).is_file() and (book / p).read_bytes() == (example / p).read_bytes()
+            for p in files
+        )
+    )
+
+
 def is_enabled(folder: Path) -> bool:
     return any(item.folder == folder and found for item, found in enabled_packages())
 
