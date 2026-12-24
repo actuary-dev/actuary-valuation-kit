@@ -1,5 +1,7 @@
 """The `avk pack` commands: write, verify and replay a review pack."""
 
+from __future__ import annotations
+
 import argparse
 import json
 from dataclasses import asdict
@@ -21,7 +23,7 @@ from avk.review.recurring import (
 )
 
 
-def add_pack_arguments(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
+def add_pack_arguments(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     """Add the review pack commands to the main AVK parser."""
     actions = commands.add_parser(
         "pack", help="Write, verify or rebuild a review pack of a finished run"

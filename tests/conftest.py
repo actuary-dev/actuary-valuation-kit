@@ -17,6 +17,9 @@ _WORKERS = os.environ.get("PYTEST_XDIST_WORKER_COUNT")
 if _WORKERS and "NUMBA_NUM_THREADS" not in os.environ:
     os.environ["NUMBA_NUM_THREADS"] = str(max(4, (os.cpu_count() or 4) // int(_WORKERS)))
 
+# Products that a developer has enabled on this computer never enter the tests.
+os.environ["AVK_EXTENSIONS_FILE"] = str(Path(__file__).with_name("no-extensions.json"))
+
 
 def _heavy_names() -> set[str]:
     lines = HEAVY.read_text(encoding="utf-8").splitlines()

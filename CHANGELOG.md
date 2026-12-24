@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- `avk start` goes from nothing to an open Studio with a demo in one command. `avk-mcp` offers the
+  engine to other AI tools as one small server, and `avk connect` adds it to Claude, Cursor,
+  VS Code, OpenCode and Gemini CLI, with a preview and an undo. See [connect](docs/connect.md).
+
+- The Studio has an assistant. Ask in plain words for a run, a changed assumption, a sensitivity,
+  a comparison or what moved between two runs. It shows what it will run and waits for approval,
+  and every figure comes from a run. It uses the model you choose, and answers the common requests
+  without any. See [the assistant](agentic/docs/assistant.md).
+
+- `avk extend` adds a product, a feature or a reserving basis as a small package in your own
+  workspace, checked by a second calculation before runs may use it. The builder writes such a
+  package from a description. See [extending](docs/extending.md).
+
+- An independent validation of the engine recomputes cash flows, IFRS 17 measurement and stress
+  capital outside the compiled code, and lists the faults it found. See the
+  [validation report](docs/validation-report.md).
+
+- `avk` starts on Python 3.13.
+
 - A rider or credit life policy that starts after the valuation date pays no claim or surrender
   value before its start, and holds no unearned premium or surrender value; the present value
   of its future amounts is still held. Before, riders paid claims and held an unearned premium,

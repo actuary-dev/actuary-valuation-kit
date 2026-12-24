@@ -1,5 +1,7 @@
 """The journey commands: start, time, note and compare."""
 
+from __future__ import annotations
+
 import argparse
 import sys
 from pathlib import Path
@@ -32,7 +34,7 @@ def add_journey_actions(parser: argparse.ArgumentParser) -> None:
 
 
 def add_journey_arguments(
-    commands: "argparse._SubParsersAction[argparse.ArgumentParser]",
+    commands: argparse._SubParsersAction[argparse.ArgumentParser],
 ) -> None:
     """Add `avk journey` to the main AVK parser."""
     add_journey_actions(commands.add_parser("journey", help="Record how long each step takes"))

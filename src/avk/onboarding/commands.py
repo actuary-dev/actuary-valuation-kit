@@ -1,5 +1,7 @@
 """Expose the policy import workflow through the AVK command line."""
 
+from __future__ import annotations
+
 import argparse
 import json
 import os

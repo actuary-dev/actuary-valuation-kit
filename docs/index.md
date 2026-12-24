@@ -8,12 +8,15 @@ New here? Start with [getting started](getting-started.md).
 - [Valuation Studio](studio.md): set up, run, compare and audit runs in the browser.
 - [How to run analyses](how-tos.md): valuations, cases, capital, IFRS 17 and the Python API.
 - [Use AVK from the tools you already have](connect.md): Claude, Cursor, VS Code, OpenCode, Gemini CLI.
+- [Ask the assistant](../agentic/docs/assistant.md): runs, comparisons and movements in plain words.
+- [Add a product or a reserving basis](extending.md): by hand, or from a description.
 - [Notebooks](../notebooks/README.md): a valuation, capital and an IFRS 17 roll-forward.
 
 ## Understand it
 
 - [Concepts](concepts.md): components, bases, runs and measures.
 - [Output conventions](output-conventions.md): signs, ratios and timing.
+- [Validation report](validation-report.md): what was recomputed independently, and the faults found.
 - [Audit trail](audit-trail.md): the files a run leaves, so that it can be checked and repeated.
 - [Trace an amount](operator.md) from a reported figure to its formula and policies.
 - [Policy contributions](contributions.md): which policies make up a headline figure or its change.

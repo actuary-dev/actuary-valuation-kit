@@ -123,6 +123,9 @@ ignore_imports = [
     "avk_agents.** -> avk.testing.parity",
     # The assistant starts and reads runs through the Studio's own HTTP app, in one process.
     "avk_agents.assistant.** -> avk.ui.studio.**",
+    # The builder makes and tests packages with the engine's own extension tools.
+    "avk_agents.builder.engine -> avk.extend.**",
+    "avk_agents.builder.engine -> avk.runtime.errors",
 ]
 
 [[tool.importlinter.contracts]]
