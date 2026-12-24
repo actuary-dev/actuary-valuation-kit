@@ -72,7 +72,11 @@ class OneRun(Args):
 
 
 class ProductArgs(Args):
-    product: str = Field(description="Product code or name")
+    product: str | None = Field(None, description="Product code or name; the open one if left out")
+
+
+class ParameterArgs(ProductArgs):
+    parameter: str | None = Field(None, description="One parameter; all of them if left out")
 
 
 class TableArgs(Args):
@@ -165,7 +169,12 @@ SPECS: dict[str, tuple[type[Args], str, str]] = {
     "describe_product": (
         ProductArgs,
         "Reading the product",
-        "What a product is, which assumptions it uses and what it produces.",
+        "What a product is, how it works, which assumptions it uses and what it produces.",
+    ),
+    "explain_parameters": (
+        ParameterArgs,
+        "Reading the formulas",
+        "What each parameter of a product goes into, read from the formulas.",
     ),
     "show_table": (
         TableArgs,

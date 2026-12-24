@@ -43,6 +43,8 @@ TERM: Json = {
             "units": ["probability"],
         },
     ],
+    "parameters": ["Inflation", "Reserving Method"],
+    "outputs": [{"source": "renewal_expenses"}],
     "headline_metrics": [RESERVE, BEL, PROFIT],
     "headline_step": 1,
     "seriatim": [PROFIT, BEL],

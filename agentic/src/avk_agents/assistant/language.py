@@ -248,6 +248,18 @@ def understand(text: str, products: Mapping[str, Json]) -> Ask | None:
         r"|attribut|\bwalk\b|bridge|explain the (?:change|difference)"
     ):
         return _with("explain_movement", measure=measure, **_runs(said))
+    if has(r"\bparameters?\b"):
+        named = re.search(
+            r"(?:does|is|explain|about)(?: the)? (?:parameter )?(.+?)"
+            r" (?:parameter )?(?:do|for|mean)$",
+            said,
+        )
+        every = re.compile(r"\b(?:each|every|all|these|those|parameters?)\b")
+        one = named[1] if named and not every.search(named[1]) else None
+        return _with("explain_parameters", product=product, parameter=one)
+    if has(r"\bhow (?:does|do)\b.*\bwork|\bwhat is this product\b|\babout this product\b"):
+        if product or has(r"\b(?:product|this|it)\b"):
+            return _with("describe_product", product=product)
     if has(r"\bcompare\b|comparison|\bdifferen(?:ce|t)\b|\bversus\b|\bvs\b"):
         return _with("compare_runs", measure=measure, **_runs(said))
     if has(

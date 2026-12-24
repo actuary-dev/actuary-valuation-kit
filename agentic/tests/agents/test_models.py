@@ -11,19 +11,24 @@ from __future__ import annotations
 
 import asyncio
 import json
+import threading
 from collections.abc import Iterator, Sequence
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any
 
 import pytest
+from langchain.agents import create_agent
 from langchain_core.callbacks import CallbackManagerForLLMRun
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, BaseMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
-from pydantic import PrivateAttr
+from pydantic import BaseModel, PrivateAttr
 
 from avk_agents.agents.fixtures.world import DemoWorld, WorldGateway, run_id
 from avk_agents.agents.models import ModelFactory, StructuredOutputError, parse_json_reply
+from avk_agents.agents.runtime import Budget
+from avk_agents.config import DEFAULT_MODELS, Settings
 from avk_agents.schemas.plan import Plan
 from avk_agents.schemas.tools import ComparisonResult
 
@@ -207,3 +212,67 @@ def test_llm_specialist_uses_guarded_tools_and_stops_before_submit(tmp_path: Pat
     assert len(gateway.world.jobs) == 1
     assert outcome.status == "answered", outcome.state.get("reason")
     assert "64,423,000.00" in outcome.state["markdown"]
+
+
+def test_what_is_sent_to_anthropic(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Current models refuse a temperature and a forced tool call, and think before they answer."""
+    sent: dict[str, Any] = {}
+    calls = [{"type": "tool_use", "id": "t1", "name": "Reply", "input": {"word": "yes"}}]
+
+    class Service(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            sent.update(json.loads(self.rfile.read(int(self.headers["content-length"]))))
+            answer = {
+                "id": "m1", "type": "message", "role": "assistant", "model": sent["model"],
+                "content": calls, "stop_reason": "tool_use", "stop_sequence": None,
+                "usage": {"input_tokens": 1, "output_tokens": 1},
+            }  # fmt: skip
+            body = json.dumps(answer).encode()
+            self.send_response(200)
+            self.send_header("content-type", "application/json")
+            self.send_header("content-length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_: Any) -> None: ...
+
+    class Reply(BaseModel):
+        word: str
+
+    def look(run_id: str) -> str:
+        """Look a run up."""
+        return run_id
+
+    server = HTTPServer(("127.0.0.1", 0), Service)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", f"http://127.0.0.1:{server.server_port}")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "invented")
+    monkeypatch.delenv("AVK_AGENTS_MODEL_STRONG", raising=False)
+    models = ModelFactory(Settings.from_env(tmp_path), provider="anthropic")
+
+    def ask() -> Reply:
+        asked = models.structured(
+            "planner", Reply, [HumanMessage(content="?")], budget=Budget(), thread_id="t"
+        )
+        return asyncio.run(asked)[0]
+
+    try:
+        assert ask().word == "yes"
+        assert sent["model"] == DEFAULT_MODELS["strong"]
+        assert "temperature" not in sent and "tool_choice" not in sent and "thinking" not in sent
+        assert sent["max_tokens"] >= 16_000
+        calls[:] = [{"type": "text", "text": "I would rather not."}]
+        with pytest.raises(StructuredOutputError):
+            ask()
+
+        calls[:] = [{"type": "text", "text": '{"word": "done"}'}]
+        agent = create_agent(
+            model=models.for_role("aoc"),
+            tools=[look],
+            response_format=models.answer_format("aoc", Reply),
+        )
+        result = asyncio.run(agent.ainvoke({"messages": [HumanMessage(content="?")]}))
+        assert result["structured_response"].word == "done"
+        assert "tool_choice" not in sent and sent["output_config"]["format"]["schema"]
+    finally:
+        server.shutdown()

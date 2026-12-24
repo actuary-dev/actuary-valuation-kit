@@ -5,9 +5,10 @@ from __future__ import annotations
 import re
 from typing import Any
 
+import anyio
 from avk import api
 
-from . import cards, changes
+from . import cards, changes, meaning
 from .cards import Json, Measure, NotFound
 from .specs import (
     Context,
@@ -15,6 +16,7 @@ from .specs import (
     ListRuns,
     NoArgs,
     OneRun,
+    ParameterArgs,
     ProductArgs,
     Result,
     RunArgs,
@@ -30,6 +32,22 @@ MODELS = {"GMM": "general measurement model", "VFA": "variable fee approach"}
 def listed(items: list[str]) -> str:
     """ "a, b and c"."""
     return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
+
+
+def _plain(words: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", words.lower()).strip()
+
+
+def _shown(parameter: str) -> str:
+    """`prudent_margin_lapse` as "Prudent margin lapse"; a name in words stays as it is."""
+    if " " in parameter:
+        return parameter
+    return parameter[:1].upper() + parameter[1:].replace("_", " ")
+
+
+def _some(names: list[str], most: int = 4) -> str:
+    more = len(names) - most
+    return "; ".join(names[:most]) + (f"; and {more} more" if more > 0 else "")
 
 
 class Reader:
@@ -50,6 +68,20 @@ class Reader:
                 return near[0]
         names = ", ".join(info["label"] for info in known.values())
         raise NotFound(f"Which product? The Studio has: {names}.")
+
+    async def _open_product(self, words: str | None, context: Context) -> Json:
+        """The product named, else the one on the page, in the open run or in every book."""
+        if words is None:
+            words = context.product
+        if words is None and context.run_id:
+            words = (await self.studio.run(context.run_id))["run"]["products"][0]
+        if words is None:
+            books = [context.workspace_id] if context.workspace_id else []
+            books = books or [book["id"] for book in await self.studio.books()]
+            files = [file for book in books for file in await self.studio.run_files(book)]
+            held = {code for file in files for code in file.get("products") or ()}
+            words = held.pop() if len(held) == 1 else None
+        return await self._product(words)
 
     async def _run_id(self, words: str | None, context: Context, fallback: str | None) -> str:
         runs = await self.studio.runs()
@@ -205,7 +237,7 @@ class Reader:
         return Result(say, shown_cards[:4])
 
     async def describe_product(self, args: ProductArgs, context: Context) -> Result:
-        info = await self._product(args.product)
+        info = await self._open_product(args.product, context)
         known = cards.measures(info["code"])
         rows = [
             {"name": item["name"], "about": item["category"]}
@@ -217,11 +249,40 @@ class Reader:
         say = (
             f"{info['label']} is a {info['family']} product. IFRS 17 measures it with the "
             f"{MODELS.get(info['measurement_model'], info['measurement_model'])}. "
+            f"A run projects each policy month by month, with the rates in the input tables "
+            f"below and {len(info['parameters'])} parameters, and adds the policies up. "
             f"You can change {listed(info['supported_shocks'])}. "
-            f"Its main results are: {'; '.join(names)}."
+            f"Its main results are: {'; '.join(names)}.\n\n{meaning.links(info['code'])}"
         )
         columns = (("name", "Input table", "text"), ("about", "Holds", "text"))
         return Result(say, [cards.table(f"{info['label']}: input tables", columns, rows)])
+
+    async def explain_parameters(self, args: ParameterArgs, context: Context) -> Result:
+        info = await self._open_product(args.product, context)
+        used = await anyio.to_thread.run_sync(meaning.goes_into, info)
+        if args.parameter:
+            words = _plain(args.parameter)
+            used = {name: into for name, into in used.items() if words in _plain(name)}
+            if not used:
+                raise NotFound(
+                    f'{info["label"]} has no parameter like "{args.parameter}". '
+                    "Ask what each parameter does to see them all."
+                )
+        rows = [
+            {
+                "name": _shown(name),
+                "into": _some(into) if into else "Not read by the formulas of a valuation",
+            }
+            for name, into in used.items()
+        ]
+        without = " The others are read by another run type, or before the run starts."
+        say = (
+            f"These are the parameters of {info['label']} and the results each goes into first, "
+            f"read from the formulas.{'' if all(used.values()) else without} "
+            f"Change their values on the Product page.\n\n{meaning.links(info['code'])}"
+        )
+        columns = (("name", "Parameter", "text"), ("into", "Goes into", "text"))
+        return Result(say, [cards.table(f"{info['label']}: parameters", columns, rows)])
 
     async def show_table(self, args: TableArgs, context: Context) -> Result:
         book, run_file, info = await self._book(

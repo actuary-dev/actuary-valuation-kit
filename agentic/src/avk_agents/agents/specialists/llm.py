@@ -197,7 +197,7 @@ async def run_llm(work: Work) -> None:
         model=runtime.models.for_role(agent_name),
         tools=tools,
         system_prompt=prompt.text,
-        response_format=SpecialistReport,
+        response_format=runtime.models.answer_format(agent_name, SpecialistReport),
         middleware=middleware,
         name=f"{agent_name}_{work.task.id}",
     )

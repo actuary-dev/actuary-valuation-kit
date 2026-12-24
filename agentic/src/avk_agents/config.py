@@ -37,9 +37,11 @@ def tuning_defaults(repo: Path) -> tuple[Override, ...]:
     return items
 
 
+# Used unless `AVK_AGENTS_MODEL_STRONG`, `_MID` or `_SMALL` names another. Anthropic keeps requests
+# to Claude Opus 5.6 for 30 days; an organisation that may not store data names claude-opus-5-5.
 DEFAULT_MODELS: dict[str, str] = {
-    "strong": "claude-opus-5-5",  # planner, synthesiser, cross-basis agent, critic
-    "mid": "claude-sonnet-5-5",  # AoC, sensitivity and data-analyst agents
+    "strong": "claude-opus-5-6",  # planner, synthesiser, cross-basis agent, critic
+    "mid": "claude-sonnet-5-6",  # AoC, sensitivity and data-analyst agents
     "small": "claude-haiku-5-5",  # intake classification, methodology researcher
 }
 

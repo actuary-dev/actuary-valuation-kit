@@ -20,7 +20,7 @@ from typing import Any, Protocol
 
 import httpx
 
-from avk_agents.assistant.providers import Connection, headers
+from avk_agents.assistant.providers import Connection, headers, trust
 
 MAX_TOKENS = 16_000
 TRIES = 3
@@ -114,7 +114,9 @@ class HttpModel:
         make, read = (_anthropic, _read_anthropic) if anthropic else (_openai, _read_openai)
         path, extra, body = make(self.connection, system, history, tools, by)
         async with httpx.AsyncClient(
-            transport=self.transport, timeout=httpx.Timeout(300.0, connect=10.0)
+            transport=self.transport,
+            timeout=httpx.Timeout(300.0, connect=10.0),
+            verify=await trust(self.connection.base_url),
         ) as client:
             async for piece in read(self._events(client, path, extra, body, bool(tools))):
                 if isinstance(piece, Reply):

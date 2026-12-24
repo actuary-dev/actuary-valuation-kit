@@ -12,7 +12,7 @@ from avk.testing.parity import CHANGE_PCT_ABSOLUTE_FLOOR, CLASS_RULES, VALUE_ABS
 
 from avk_agents.agents import gateway, interrupts, prompts, runtime
 from avk_agents.agents.graph import build_graph
-from avk_agents.agents.models import MAX_TOKENS, ROLE_TIERS, TEMPERATURE, TIERS, ModelFactory
+from avk_agents.agents.models import MAX_TOKENS, ROLE_TIERS, TIERS, ModelFactory
 from avk_agents.agents.nodes import intake, planning
 from avk_agents.analytics.crossbasis import mapping_registry
 from avk_agents.analytics.registry import ANALYTICS
@@ -58,13 +58,6 @@ def _models(factory: ModelFactory) -> tuple[TuningItem, ...]:
             "ANTHROPIC_API_KEY",
             "Supplies credentials for Anthropic model calls.",
             "12",
-        ),
-        _item(
-            "Anthropic temperature",
-            TEMPERATURE,
-            f"{path}#TEMPERATURE",
-            "Controls sampling for roles using the Anthropic defaults.",
-            "8.3",
         ),
         _item(
             "Anthropic output token limit",
