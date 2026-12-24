@@ -1,8 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, ArrowUp, BarChart3, FileInput, FolderOpen, GitCompare, Loader2, MessageSquareText, Play, Sparkles, type LucideIcon } from "lucide-react";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { ArrowRight, ArrowUp, BarChart3, FileInput, FolderOpen, GitCompare, Loader2, Play, Sparkles, type LucideIcon } from "lucide-react";
+import { lazy, Suspense, useRef, useState } from "react";
 import { useAssistantStatus } from "@/api/assistant";
-import { useRunFiles, useRuns, useWorkspaces } from "@/api/client";
+import { useCatalog, useRunFiles, useRuns, useWorkspaces } from "@/api/client";
 import type { RunMeta } from "@/api/types";
 import { Button, Notice, RunOff, StatusChip, Unread } from "@/components/ui";
 import { useReview } from "@/features/RunReview";
@@ -16,23 +16,17 @@ import { makeDemo, useQuickRun } from "@/store/quickRun";
 import { useStudio } from "@/store/studio";
 
 const LinkDialog = lazy(() => import("@/features/BookDialogs").then((m) => ({ default: m.LinkDialog })));
-const ICONS: Record<Question["deed"]["is"], LucideIcon> = { run: Play, read: BarChart3, compare: GitCompare, ask: MessageSquareText };
+const ICONS: Record<Question["deed"]["is"], LucideIcon> = { run: Play, read: BarChart3, compare: GitCompare, page: ArrowRight };
 
 /** The first page: one question, answered by a run, a comparison or the assistant. */
 export function HomeScreen() {
-  const { workspace, setWorkspace } = useStudio();
+  const { workspace } = useStudio();
   const workspaces = useWorkspaces();
   const runs = useRuns();
   const list = workspaces.data?.workspaces ?? [];
   const [another, setAnother] = useState(false);
   const newcomer = workspaces.isSuccess && (!list.length || another);
   const book = list.find((w) => w.id === workspace);
-
-  // Someone who comes back continues with the book of the latest run, or with their only book.
-  const latest = runs.data?.runs.find((r) => list.some((w) => w.id === r.workspace))?.workspace ?? list[0]?.id;
-  useEffect(() => {
-    if (!workspace && latest && runs.isSuccess) setWorkspace(latest);
-  }, [workspace, latest, runs.isSuccess, setWorkspace]);
 
   if (workspaces.error && !workspaces.data) return <Unread what="Your books" error={workspaces.error} retry={workspaces.refetch} busy={workspaces.isFetching} />;
   return (
@@ -41,7 +35,7 @@ export function HomeScreen() {
       <div className="relative grid grid-cols-1 gap-x-10 gap-y-8 pt-4 @3xl/main:pt-12 @5xl/main:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0">
           <h1 className="font-[family-name:var(--font-display)] text-[32px] leading-[1.12] font-semibold tracking-[-0.02em] text-balance @3xl/main:text-[44px]">What do you want to find out?</h1>
-          {newcomer ? <Newcomer /> : <Asking book={book?.name} runs={(runs.data?.runs ?? []).filter((r) => r.workspace === workspace)} />}
+          {newcomer ? <Newcomer /> : <Asking book={book?.name} runs={runs.data?.runs ?? []} />}
         </div>
         {newcomer && list.length > 0 && <div><Button variant="ghost" onClick={() => setAnother(false)}>Back to {book?.name ?? "my book"}</Button></div>}
         {!newcomer && <Recent another={() => setAnother(true)} runs={runs.data?.runs ?? []} loading={runs.isPending} name={(id) => list.find((w) => w.id === id)?.name} />}
@@ -51,7 +45,8 @@ export function HomeScreen() {
 }
 
 function Asking({ book, runs }: { book?: string; runs: RunMeta[] }) {
-  const { workspace, setOpenRun, setCompare } = useStudio();
+  const { workspace, setOpenRun, setCompare, setPart, setAuditRun, setAuditPolicy } = useStudio();
+  const catalog = useCatalog();
   const files = useRunFiles(workspace);
   const status = useAssistantStatus();
   const assistant = useAssistant();
@@ -62,8 +57,13 @@ function Asking({ book, runs }: { book?: string; runs: RunMeta[] }) {
   const [text, setText] = useState("");
   const box = useRef<HTMLTextAreaElement>(null);
   const answers = !!status?.available;
-  const questions = questionsFor(files.data?.run_files ?? [], runs, answers);
-  const shown = answers ? questions : matching(text, questions);
+  const list = files.data?.run_files ?? [];
+  const shocks = [...new Set(list.flatMap((f) => f.products).flatMap((code) => catalog.data?.[code]?.supported_shocks ?? []))];
+  const live = answers && status.mode !== "offline";
+  const questions = questionsFor(list, runs, workspace, shocks, text);
+  // A connected model reads any sentence. Without one, the questions the sentence fits are shown.
+  const fits = matching(live ? "" : text, questions);
+  const shown = answers && !fits.length ? matching("", questions) : fits;
   const lost = !answers && !!text.trim() && !shown.length;
 
   const put = (question: string) => {
@@ -75,15 +75,21 @@ function Asking({ book, runs }: { book?: string; runs: RunMeta[] }) {
   };
   const choose = async (q: Question) => {
     // What the book itself can answer needs no assistant: the run or the page is the answer.
-    if (q.deed.is === "ask") return put(q.text);
     if (q.deed.is === "read") {
       setOpenRun(q.deed.run);
+      setPart(q.deed.part ?? null);
       navigate("results");
+    } else if (q.deed.is === "page") {
+      if (q.deed.run) setOpenRun(q.deed.run);
+      setAuditRun(q.deed.run ?? null);
+      setAuditPolicy(null);
+      navigate(q.deed.screen);
     } else if (q.deed.is === "compare") {
       setCompare([q.deed.a, q.deed.b]);
       navigate("compare");
     } else if (q.deed.is === "run" && workspace) {
-      const outcome = await quick.start(workspace, q.deed.file, q.id);
+      const { cases, label = "" } = q.deed;
+      const outcome = await quick.start(workspace, q.deed.file, q.id, cases && { label, settings: { Cases: cases } });
       if (outcome?.is === "review") review();
       if (outcome?.is !== "started") return;
       void client.invalidateQueries({ queryKey: ["runs"] });
@@ -92,7 +98,7 @@ function Asking({ book, runs }: { book?: string; runs: RunMeta[] }) {
     }
   };
   const submit = () => {
-    const asked = answers ? questions.find((q) => q.text.toLowerCase() === text.trim().toLowerCase()) : shown[0];
+    const asked = questions.find((q) => q.text.toLowerCase() === text.trim().toLowerCase()) ?? (live || !fits[0]?.asked?.test(text) && answers ? undefined : fits[0]);
     if (asked) void choose(asked);
     else if (answers) put(text);
   };

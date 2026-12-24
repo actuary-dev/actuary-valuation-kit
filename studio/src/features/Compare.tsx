@@ -358,14 +358,14 @@ export function Overlay({ a, b, blocked = false }: { a: RunDetail; b: RunDetail;
   );
 }
 
-function MovementSummary({ report: m }: { report: PolicyComparison }) {
+function MovementSummary({ report: m, sides }: { report: PolicyComparison; sides: [string, string] }) {
   const net = m.total_a === null || m.total_b === null ? null : m.total_b - m.total_a;
   const amounts: [string, number | null, boolean][] = [
-    ["Total A", m.total_a, false],
+    [`Total ${sides[0]}`, m.total_a, false],
     ["Continuing", m.bridge?.matched ?? null, true],
     ["Entered", m.bridge?.entered ?? null, true],
     ["Exited", m.bridge?.exited ?? null, true],
-    ["Total B", m.total_b, false],
+    [`Total ${sides[1]}`, m.total_b, false],
     ["Net change", net, true],
   ];
   return (
@@ -406,7 +406,6 @@ export function Movers({ a, b, pair }: { a: RunDetail; b: RunDetail; pair?: stri
   if (!file) return null;
   const issue = problem ?? report.error?.message;
   const m = report.data;
-  const format = columnFormat((m?.rows ?? []).flatMap((r) => [r.a, r.b, r.diff]));
   return (
     <Card
       title="Largest policy movements"
@@ -423,39 +422,47 @@ export function Movers({ a, b, pair }: { a: RunDetail; b: RunDetail; pair?: stri
       {issue ? <Notice className="m-3" tone="warn">{issue} {selected && <Button size="sm" onClick={() => setSelected("")}>First path</Button>}</Notice> : !m ? (
         <Spinner label="Comparing the policies" />
       ) : (
-        <>
-          <MovementSummary report={m} />
-          {!!(m.missing_a + m.missing_b) && <Notice className="m-3" tone="warn">Some amounts are missing: {m.missing_a} in A and {m.missing_b} in B. The totals and differences they affect are not shown.</Notice>}
-          {!!(m.paths_only_a + m.paths_only_b) && <Notice className="m-3" tone="warn">Some paths are outside the comparison: {m.paths_only_a} only in A and {m.paths_only_b} only in B.</Notice>}
-          {m.rows.length ? (
-            <div className="scroll-thin overflow-x-auto">
-              <table className="grid-table w-full">
-                <caption className="type-caption px-4 py-2 text-left text-text-2">The 25 policies that changed most, or fewer</caption>
-                <thead>
-                  <tr>
-                    <th>Policy</th>
-                    <th>Movement</th>
-                    <th className="num">A</th>
-                    <th className="num">B</th>
-                    <th className="num">B − A</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {m.rows.map((r) => (
-                    <tr key={r.id}>
-                      <td className="font-medium">{r.id}</td>
-                      <td>{{ matched: "Continuing", only_a: "Exited", only_b: "Entered" }[r.status]}</td>
-                      <td className="num"><Num value={r.a} format={format} /></td>
-                      <td className="num"><Num value={r.b} format={format} /></td>
-                      <td className="num font-medium"><Num value={r.diff} format={format} /></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : <Notice className="m-3">There are no policies to compare.</Notice>}
-        </>
+        <MoverTable report={m} />
       )}
     </Card>
+  );
+}
+
+/** The policies behind a change, largest first, with what the whole book adds up to. */
+export function MoverTable({ report: m, sides = ["A", "B"] }: { report: PolicyComparison; sides?: [string, string] }) {
+  const format = columnFormat(m.rows.flatMap((r) => [r.a, r.b, r.diff]));
+  return (
+    <>
+      <MovementSummary report={m} sides={sides} />
+      {!!(m.missing_a + m.missing_b) && <Notice className="m-3" tone="warn">Some amounts are missing: {m.missing_a} in A and {m.missing_b} in B. The totals and differences they affect are not shown.</Notice>}
+      {!!(m.paths_only_a + m.paths_only_b) && <Notice className="m-3" tone="warn">Some paths are outside the comparison: {m.paths_only_a} only in A and {m.paths_only_b} only in B.</Notice>}
+      {m.rows.length ? (
+        <div className="scroll-thin overflow-x-auto">
+          <table className="grid-table w-full">
+            <caption className="type-caption px-4 py-2 text-left text-text-2">The 25 policies that changed most, or fewer</caption>
+            <thead>
+              <tr>
+                <th>Policy</th>
+                <th>Movement</th>
+                <th className="num">{sides[0]}</th>
+                <th className="num">{sides[1]}</th>
+                <th className="num">Change</th>
+              </tr>
+            </thead>
+            <tbody>
+              {m.rows.map((r) => (
+                <tr key={r.id}>
+                  <td className="font-medium">{r.id}</td>
+                  <td>{{ matched: "Continuing", only_a: "Exited", only_b: "Entered" }[r.status]}</td>
+                  <td className="num"><Num value={r.a} format={format} /></td>
+                  <td className="num"><Num value={r.b} format={format} /></td>
+                  <td className="num font-medium"><Num value={r.diff} format={format} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : <Notice className="m-3">There are no policies to compare.</Notice>}
+    </>
   );
 }

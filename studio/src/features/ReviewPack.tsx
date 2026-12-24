@@ -93,17 +93,18 @@ function Table({ label, headings, numeric = [], children }: {
 
 function CreateCard({ onCreated }: { onCreated: (pack: PackDetail) => void }) {
   const runs = useRuns();
-  const current = useStudio((state) => state.openRun);
+  const { openRun, workspace } = useStudio();
   const [chosen, setChosen] = useState<string>();
   const [reference, setReference] = useState("");
   const [title, setTitle] = useState("");
-  const [preparedBy, setPreparedBy] = useState("");
+  const [preparedBy, setPreparedBy] = useState(() => localStorage.getItem("avk-studio-name") ?? "");
   const [basis, setBasis] = useState(false);
   const completed = runOptions(runs.data?.runs ?? []);
-  // The run open in Results is the likely one; it is still shown before anything is written.
+  // The run open in Results is the likely one, else the latest of this book; it is still shown before anything is written.
   // A run that was deleted since it was chosen is chosen no longer.
   const listed = (id: string | null | undefined) => (completed.some(([known]) => known === id) ? id ?? "" : "");
-  const run = listed(chosen ?? current);
+  const latest = runs.data?.runs.find((r) => r.status === "completed" && r.workspace === workspace)?.id ?? completed[0]?.[0];
+  const run = listed(chosen ?? (listed(openRun) || latest));
   const against = listed(reference);
   const create = useMutation({ mutationFn: (body: NewPack) => post<PackDetail>(base, body), onSuccess: onCreated });
   const submit = (event: FormEvent) => {

@@ -175,12 +175,12 @@ describe("a demo book", () => {
 });
 
 describe("the selection", () => {
-  it("does not hold a workspace that no longer exists", async () => {
+  it("leaves a book that no longer exists for one that does", async () => {
     useStudio.setState({ workspace: "gone", runFile: "valuation.json", saved: { "gone::valuation.json": { revision: 0, state: "saved" } }, drafts: { "gone::valuation.json": emptyDraft() } });
     routes["/api/workspaces/gone/runfiles"] = refuse(404, "gone");
     routes["/api/workspaces/gone/describe"] = refuse(404, "gone");
     await show(<TopBar />);
-    await until(() => expect(useStudio.getState().workspace).toBeNull());
+    await until(() => expect(useStudio.getState().workspace).toBe("a"));
   });
 
   it("keeps its run file when the open workspace is chosen again", async () => {

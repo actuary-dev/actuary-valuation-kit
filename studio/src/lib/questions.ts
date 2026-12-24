@@ -1,9 +1,12 @@
 import type { RunFileInfo, RunMeta } from "@/api/types";
 import { runTypeLabel } from "./format";
 import { productLabel } from "./labels";
+import type { ScreenId } from "@/shell/router";
 
-/** What choosing a question does without the assistant; with it, the text is asked as it is. */
-export type Deed = { is: "run"; file: string } | { is: "read"; run: string } | { is: "compare"; a: string; b: string } | { is: "ask" };
+/** What choosing a question does. */
+export interface Case { Name: string; Shocks: Record<string, Record<string, number>> }
+export type Part = "policies" | "policy";
+export type Deed = { is: "run"; file: string; label?: string; cases?: Case[] } | { is: "read"; run: string; part?: Part } | { is: "page"; screen: ScreenId; run?: string } | { is: "compare"; a: string; b: string };
 
 export interface Question {
   id: string;
@@ -11,6 +14,10 @@ export interface Question {
   detail: string;
   /** Other words a person may type for the same thing. */
   words: string;
+  /** The sentences this answers. A sentence that fits goes before shared words. */
+  asked?: RegExp;
+  /** Offered only once something is typed. */
+  typed?: true;
   deed: Deed;
 }
 
@@ -19,42 +26,111 @@ const day = (date: string | null) => {
   return found && !Number.isNaN(found.getTime()) ? found.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : null;
 };
 
-const RUNS: Record<string, { text: (date: string | null) => string; words: string }> = {
+const RUNS: Record<string, { text: (date: string | null) => string; words: string; asked?: RegExp }> = {
   Valuation: { text: (date) => `What are the liabilities of this book${date ? ` on ${date}` : ""}?`, words: "value worth reserve reserves valuation best estimate liability profit run" },
-  Sensitivities: { text: () => "Which assumption moves the result most?", words: "sensitivity sensitivities what if lapse mortality expense interest shock case cases change higher lower" },
-  StressCapital: { text: () => "How much capital do the stresses ask for?", words: "capital stress solvency risk margin scr cost" },
+  StressCapital: { text: () => "How much capital do the stresses ask for?", words: "capital stress solvency risk margin scr cost", asked: /capital|solvency|\bscr\b|stress/i },
   TechnicalProvisions: { text: () => "What are the technical provisions, with the risk margin?", words: "technical provisions risk margin best estimate solvency" },
-  IFRS17: { text: () => "What is the contractual service margin under IFRS 17?", words: "ifrs 17 csm contractual service margin fulfilment onerous group profit" },
+  IFRS17: { text: () => "What is the contractual service margin under IFRS 17?", words: "ifrs 17 csm contractual service margin fulfilment onerous group profit", asked: /service margin|\bcsm\b/i },
 };
 
-/** Four to six questions the open book can answer, from its run files and its finished runs. */
-export function questionsFor(files: RunFileInfo[], runs: RunMeta[], assistant: boolean): Question[] {
+const RISKS: [risk: string, words: RegExp, name: string][] = [
+  ["mortality", /death|mortality|\bdie|dying/, "Deaths"],
+  ["lapse", /lapse|surrender|\bleave/, "Lapses"],
+  ["expense", /expense|\bcosts?\b(?! of capital)/, "Expenses"],
+  ["inflation", /inflation/, "Inflation"],
+  ["interest", /interest|discount|yield/, "Interest"],
+];
+const RATES = new Set(["inflation", "interest"]);
+const AMOUNT = /(\d+(?:\.\d+)?)\s*(%|per ?cent|percentage points?|points?|bps?\b|basis points?)/;
+const DOWN = /fall|fell|drop|lower|down|less|fewer|decreas|reduc|\bcut|minus|-\s*\d/;
+
+/** One assumption moved by an amount: a share of a rate, or points of an interest rate. */
+function shock(risk: string, name: string, amount: number, down: boolean): { label: string; case: Case } {
+  const signed = (down ? -amount : amount) / 100;
+  const points = RATES.has(risk);
+  const unit = points ? (amount === 1 ? "point" : "points") : "percent";
+  return {
+    label: `${name} ${amount}${points ? ` percentage ${unit}` : "%"} ${down ? "lower" : "higher"}`,
+    case: { Name: `${name} ${amount} ${unit} ${down ? "lower" : "higher"}`, Shocks: { [risk]: points ? { Additive: Number(signed.toFixed(8)) } : { Multiplicative: Number((1 + signed).toFixed(8)) } } },
+  };
+}
+
+/** The assumption and the amount of a "what if", or null when the sentence names none. */
+export function whatIf(typed: string): { risk: string; label: string; case: Case } | null {
+  const text = typed.toLowerCase();
+  const found = RISKS.filter(([, words]) => words.test(text));
+  if (found.length !== 1 || !/what if|what happens|suppose|\bif\b|higher|lower|more|fewer|less|\bup\b|down|rise|fall|increase|decrease/.test(text)) return null;
+  const [risk, , name] = found[0];
+  const said = AMOUNT.exec(text);
+  const amount = said ? Number(said[1]) / (/^b/.test(said[2]) ? 100 : 1) : RATES.has(risk) ? 1 : 10;
+  const down = DOWN.test(text);
+  return amount > 0 && !(down && !RATES.has(risk) && amount >= 100) ? { risk, ...shock(risk, name, amount, down) } : null;
+}
+
+const STANDARD = ([["mortality", 10, false], ["lapse", 10, false], ["lapse", 10, true], ["expense", 10, false], ["interest", 1, false], ["interest", 1, true]] as const)
+  .map(([risk, amount, down]) => ({ risk, case: shock(risk, RISKS.find(([r]) => r === risk)![2], amount, down).case }));
+
+/** What the open book can answer, from its run files and the finished runs. The first ones are
+ * offered; the others answer what is typed. `shocks` are the assumptions its products can move. */
+export function questionsFor(files: RunFileInfo[], every: RunMeta[], workspace: string | null, shocks: string[], typed = ""): Question[] {
+  const runs = every.filter((r) => r.workspace === workspace);
   const done = runs.filter((r) => r.status === "completed");
   const found: Question[] = [];
   const usable = files.filter((f) => !f.problem && f.run_type);
   for (const type of Object.keys(RUNS)) {
     const plain = usable.filter((f) => f.run_type === type && !f.roll_forward);
-    const file = plain.find((f) => !f.cases) ?? plain[0] ?? (type === "Sensitivities" ? usable.find((f) => f.cases) : undefined);
+    const file = plain.find((f) => !f.cases) ?? plain[0];
     if (!file) continue;
     const what = [runTypeLabel(type), file.products.slice(0, 2).map(productLabel).join(" and ") + (file.products.length > 2 ? ` and ${file.products.length - 2} more` : "")].filter(Boolean).join(" · ");
-    found.push({ id: `run-${file.file}`, text: RUNS[type].text(day(file.valuation_date)), detail: what, words: `${RUNS[type].words} ${what}`, deed: { is: "run", file: file.file } });
+    found.push({ id: `run-${file.file}`, text: RUNS[type].text(day(file.valuation_date)), detail: what, words: `${RUNS[type].words} ${what}`, asked: RUNS[type].asked, deed: { is: "run", file: file.file } });
+  }
+  const what = "A new run beside the base";
+  const plain = usable.find((f) => f.run_type === "Valuation" && !f.cases);
+  const named = whatIf(typed);
+  if (plain) {
+    const cases = STANDARD.filter((c) => shocks.includes(c.risk)).map((c) => c.case);
+    if (cases.length) found.splice(1, 0, { id: "sensitivities", text: "Which assumption moves the result most?", detail: `${cases.length} cases beside the base`, words: "sensitivity sensitivities what if lapse mortality expense interest shock case cases change higher lower", asked: /sensitiv|which assumption/i, deed: { is: "run", file: plain.file, label: "Sensitivities", cases } });
+    const one = named ?? { risk: "mortality", ...shock("mortality", "Deaths", 10, false) };
+    if (shocks.includes(one.risk)) found.splice(1, 0, { id: "what-if", text: `What if ${one.label.replace(/^./, (c) => c.toLowerCase()).replace(/^(deaths|lapses|expenses)/, "$1 are").replace(/^(inflation|interest)/, "$1 is")}?`, detail: what, words: "", asked: named ? /./ : undefined, deed: { is: "run", file: plain.file, label: one.label, cases: [one.case] } });
   }
   const roll = usable.find((f) => f.roll_forward);
-  if (roll) found.push({ id: `run-${roll.file}`, text: "What moved since the last IFRS 17 closing?", detail: "IFRS 17 roll-forward", words: "roll forward rollforward movement ifrs 17 opening closing", deed: { is: "run", file: roll.file } });
-  const pair = done.length > 1 ? done.slice(1).find((r) => r.run_type === done[0].run_type) : undefined;
-  if (pair) found.unshift({ id: "compare", text: "What changed between my last two runs?", detail: `${pair.label} and ${done[0].label}`, words: "compare comparison difference changed moved why previous last", deed: { is: "compare", a: pair.id, b: done[0].id } });
-  if (assistant && usable.length) found.splice(Math.min(2, found.length), 0, { id: "ask-lapse", text: "What if 10% more policyholders lapse?", detail: "A new run beside the base", words: "", deed: { is: "ask" } });
-  if (done.length && found.length < 6) found.push({ id: "read", text: "What did my last run find?", detail: done[0].label, words: "latest last result results open show", deed: { is: "read", run: done[0].id } });
-  return found.slice(0, 6);
+  const moved = /roll.?forward|(opening|closing).*(opening|closing)|last (ifrs 17 )?closing/i;
+  if (roll) found.push({ id: `run-${roll.file}`, text: "What moved since the last IFRS 17 closing?", detail: "IFRS 17, opening to closing", words: "roll forward rollforward movement ifrs 17 opening closing", asked: moved, deed: { is: "run", file: roll.file } });
+  const last = done[0];
+  const pair = done.slice(1).find((r) => r.run_type === last.run_type);
+  if (pair) found.unshift({ id: "compare", text: "What changed between my last two runs?", detail: `${pair.label} and ${last.label}`, words: "compare comparison difference changed moved why previous last", asked: /last two runs/i, deed: { is: "compare", a: pair.id, b: last.id } });
+  if (last && found.length < 6) found.push({ id: "read", text: "What did my last run find?", detail: last.label, words: "latest last result results open show", deed: { is: "read", run: last.id } });
+  const more = (id: string, text: string, detail: string, asked: RegExp, deed: Deed) => found.push({ id, text, detail, words: "", asked, typed: true, deed });
+  if (last) {
+    // Another month is another valuation date, often in a book of its own.
+    const month = every.filter((r) => r.status === "completed" && r.id !== last.id && r.run_type === last.run_type && r.valuation_date < last.valuation_date && r.products.join() === last.products.join())
+      .sort((a, b) => b.valuation_date.localeCompare(a.valuation_date) || b.created.localeCompare(a.created))[0];
+    const months = /month|quarter|year|compare.*(last|previous|before)/i;
+    if (month) more("months", `Compare ${day(last.valuation_date)} with ${day(month.valuation_date)}`, `${month.label} and ${last.label}`, months, { is: "compare", a: month.id, b: last.id });
+    else more("months", "Compare this month with last month", "Needs a run at an earlier date: import last month's list and value it", months, { is: "page", screen: "import" });
+    const cased = done.find((r) => r.id === last.id || r.run_type === last.run_type)!;
+    more("policies", "Which policies drive the change?", cased.label, /(which|what) polic|polic\w* .*(change|drive|move)/i, { is: "read", run: cased.id, part: "policies" });
+    more("policy", "Show one policy and how it is calculated", last.label, /(one|single|a) policy|policy (number|no)\b/i, { is: "read", run: last.id, part: "policy" });
+    more("workbook", "Make an Excel workbook I can check by hand", `Live formulas, from ${last.label}`, /excel|workbook|spreadsheet|by hand|xlsx/i, { is: "page", screen: "audit", run: last.id });
+    more("pack", "Make a file a colleague can open", `A review pack of ${last.label}`, /send|share|colleague|hand over|\bpack\b|e-?mail|print/i, { is: "page", screen: "packs", run: last.id });
+  }
+  more("import", "Value my own list of policies", "From Excel or CSV, in three steps", /\b(my|own|import|upload)\b.*(polic|file|list|data|extract)|import/i, { is: "page", screen: "import" });
+  const missing = (type: string) => usable.length > 0 && !usable.some((f) => f.run_type === type);
+  if (missing("StressCapital")) more("setup-capital", "How much capital do the stresses ask for?", "This book has no stress run yet. Set one up", RUNS.StressCapital.asked!, { is: "page", screen: "setup" });
+  if (usable.length && !roll) more("setup-roll", "What moved since the last IFRS 17 closing?", "This book has no opening position yet. Set one up", moved, { is: "page", screen: "setup" });
+  return found;
 }
 
 const tokens = (text: string) => text.toLowerCase().match(/[a-z0-9]{2,}/g) ?? [];
 const FILLER = new Set(["what", "is", "the", "of", "my", "this", "how", "do", "does", "to", "for", "in", "on", "me", "and", "are", "between", "much", "show", "book"]);
 
-/** The questions that share words with what is typed, best first: used without the assistant. */
+/** The questions a sentence asks, else those that share its words, best first. */
 export function matching(typed: string, questions: Question[]): Question[] {
+  if (!typed.trim()) return questions.filter((q) => !q.typed).slice(0, 6);
+  const fits = questions.filter((q) => q.asked?.test(typed));
+  if (fits.length) return fits;
   const asked = tokens(typed).filter((word) => !FILLER.has(word));
-  if (!asked.length) return typed.trim() ? [] : questions;
+  if (!asked.length) return [];
   const score = (q: Question) => {
     const known = tokens(`${q.text} ${q.words} ${q.detail}`);
     return asked.filter((word) => known.some((k) => k === word || (word.length > 3 && k.startsWith(word)) || (k.length > 4 && word.startsWith(k)))).length;

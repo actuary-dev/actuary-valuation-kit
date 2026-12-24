@@ -24,10 +24,10 @@ const SHEETS: [string, string][] = [
 ];
 
 export function AuditScreen() {
-  const { auditRun, setAuditRun, openRun } = useStudio();
+  const { auditRun, setAuditRun, openRun, workspace } = useStudio();
   const runs = useRuns();
   const done = (runs.data?.runs ?? []).filter((r) => r.status === "completed");
-  const id = auditRun && done.some((r) => r.id === auditRun) ? auditRun : openRun && done.some((r) => r.id === openRun) ? openRun : done[0]?.id ?? null;
+  const id = auditRun && done.some((r) => r.id === auditRun) ? auditRun : openRun && done.some((r) => r.id === openRun) ? openRun : (done.find((r) => r.workspace === workspace) ?? done[0])?.id ?? null;
   const detail = useRun(id);
   return (
     <div className="flex flex-col gap-4">
@@ -70,9 +70,11 @@ function AuditBody({ detail }: { detail: RunDetail }) {
   const [scenario, setScenario] = useState("");
   const [reference, setReference] = useState("auto");
   const [verify, setVerify] = useState<"offline" | "excel" | "none">("offline");
-  const [mode, setMode] = useState<"pick" | "first">("pick");
-  const [first, setFirst] = useState<number | null>(10);
-  const [picked, setPicked] = useState<string[]>([]);
+  const asked = useStudio((s) => s.auditPolicy);
+  // Ready to press: the policy a question asked for, else the first few.
+  const [mode, setMode] = useState<"pick" | "first">(asked ? "pick" : "first");
+  const [first, setFirst] = useState<number | null>(5);
+  const [picked, setPicked] = useState<string[]>(asked ? [asked] : []);
   const [grid, setGrid] = useState<GridState>(initialGrid(100));
   const page = useOutput(detail.run.id, file?.path ?? null, { ...grid, columns: undefined });
   const all = useOutput(detail.run.id, file?.path ?? null, { limit: 20000, columns: ["Policy_Number"] });
@@ -114,7 +116,7 @@ function AuditBody({ detail }: { detail: RunDetail }) {
         <Card
           title="Policies to include"
           subtitle={`Up to ${LIMIT} policies valued in this run. The workbook projects one at a time, chosen with its selector, so more policies hardly make it larger.`}
-          actions={<Segmented label="How to choose policies" value={mode} onChange={setMode} options={[["pick", `Choose (${picked.length})`], ["first", "First ones"]]} />}
+          actions={<Segmented label="How to choose policies" value={mode} onChange={setMode} options={[["first", "The first ones"], ["pick", `Choose (${picked.length})`]]} />}
           padded={false}
         >
           {mode === "first" ? (
@@ -179,7 +181,7 @@ function AuditBody({ detail }: { detail: RunDetail }) {
             </div>
             {generate.error && <Notice tone="error">{(generate.error as Error).message}</Notice>}
             <Button variant="primary" icon={<FileSpreadsheet size={15} />} busy={generate.isPending} disabled={mode === "pick" ? !picked.length : !first} onClick={() => generate.mutate()}>
-              Generate audit workbook
+              Make the workbook
             </Button>
           </div>
         </Card>

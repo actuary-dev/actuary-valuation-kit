@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BarChart3, Check, Copy, Download, FileSpreadsheet, GitCompare, Pencil, RotateCw, Search, Square, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
-import { request, useCatalog, useOutput, useRun, useRuns, useSeries } from "@/api/client";
+import { useEffect, useId, useRef, useState } from "react";
+import { request, useCatalog, useMovers, useOutput, useRun, useRuns, useSeries } from "@/api/client";
 import { rerun, type ScopeBody } from "@/api/scopes";
 import type { OutputFile, RunDetail, RunMeta } from "@/api/types";
 import { confirmed } from "@/components/confirm";
@@ -9,9 +9,11 @@ import { DataGrid, initialGrid, type GridState } from "@/components/DataGrid";
 import { Bars, LineChart } from "@/components/LineChart";
 import { Button, Card, Chip, Dialog, Empty, Field, Input, Notice, Num, PageHeader, Segmented, Select, Spinner, StatusChip, Unread } from "@/components/ui";
 import { Answer, Ifrs17Answer } from "@/features/Answer";
+import { MoverTable } from "@/features/Compare";
 import { currencyText } from "@/features/RunReview";
-import { cn, columnFormat, fmtBytes, fmtCompact, fmtNumber, fmtPct, fmtSeconds, fmtTime, runTypeLabel } from "@/lib/format";
+import { cn, columnFormat, fmtBytes, fmtCell, fmtCompact, fmtNumber, fmtPct, fmtSeconds, fmtTime, runTypeLabel } from "@/lib/format";
 import { caseLabel, columnLabel, outputLabel, productLabel, prose, readable, summaryText, variableHint } from "@/lib/labels";
+import type { Part } from "@/lib/questions";
 import { commonPaths, leadMeasure, projection } from "@/lib/reporting";
 import { active, stageLabel } from "@/lib/status";
 import { navigate } from "@/shell/router";
@@ -292,6 +294,8 @@ function Overview({ detail }: { detail: RunDetail }) {
       {ifrs17.slice(0, 1).map((file) => <Ifrs17Answer key={file.path} detail={detail} file={file} />)}
       {Array.from(byProduct.entries()).map(([product, items]) => <Answer key={product} detail={detail} items={items} />)}
       {impact && <ImpactCard run={detail.run.id} file={impact} />}
+      <CaseMovers detail={detail} />
+      <OnePolicy key={detail.run.id} detail={detail} />
       {ifrs17.map((file) => <Ifrs17Card key={file.path} run={detail.run.id} file={file} />)}
       {detail.run.status === "completed" && !detail.headline.length && !impact && !ifrs17.length && <Notice>This run type has no headline figures. Its results are under Tables.</Notice>}
       {detail.changes.length > 0 && <ChangesCard detail={detail} />}
@@ -301,6 +305,82 @@ function Overview({ detail }: { detail: RunDetail }) {
           <ul className="mt-1 list-disc pl-5">{detail.run.notes.map((n) => <li key={n}>{summaryText(n)}</li>)}</ul>
         </details>
       )}
+    </div>
+  );
+}
+
+/** Brings a part of the page into view once, when a question or a link asked for it. */
+function useAsked(part: Part, ready: boolean) {
+  const { part: asked, setPart } = useStudio();
+  const card = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (asked !== part || !ready || !card.current) return;
+    card.current.scrollIntoView({ block: "start", behavior: "smooth" });
+    card.current.focus({ preventScroll: true });
+    setPart(null);
+  }, [asked, part, ready, setPart]);
+  return card;
+}
+
+const perPolicy = (detail: RunDetail) => detail.files.filter((f) => f.kind === "seriatim" && f.product);
+
+/** The policies behind the effect of a case, compared with the base of the same run. */
+function CaseMovers({ detail }: { detail: RunDetail }) {
+  const files = perPolicy(detail);
+  const cases = files.filter((f) => f.case && f.case !== "Base" && files.some((b) => b.product === f.product && b.case === "Base"));
+  const [picked, setPicked] = useState<string>();
+  const file = cases.find((f) => f.path === picked) ?? cases[0];
+  const base = files.find((f) => f.product === file?.product && f.case === "Base");
+  const headline = detail.headline.find((h) => h.product === file?.product);
+  const measure = leadMeasure(Object.keys(headline?.values ?? {})) ?? "";
+  const report = useMovers(detail.run.id, detail.run.id, base?.path, measure, undefined, null, file?.path);
+  const card = useAsked("policies", !!report.data);
+  if (!file || !base || !measure) return null;
+  const many = new Set(cases.map((f) => f.product)).size > 1;
+  return (
+    <div ref={card} tabIndex={-1} className="scroll-mt-4 focus:outline-none">
+      <Card title="Policies that drive the change" padded={false}
+        subtitle={`${columnLabel(measure)}, policy by policy${report.data?.step == null ? "" : `, at step ${report.data.step}`}`}
+        actions={cases.length > 1 && <Select label="Case" className="w-64" value={file.path} onChange={setPicked} options={cases.map((f): [string, string] => [f.path, [many && productLabel(f.product!), caseLabel(f.case!)].filter(Boolean).join(" · ")])} />}>
+        {report.error ? <Notice tone="warn" className="m-3">{report.error.message}</Notice> : report.data ? <MoverTable report={report.data} sides={["Base", caseLabel(file.case!)]} /> : <Spinner label="Comparing the policies" />}
+      </Card>
+    </div>
+  );
+}
+
+/** One policy's results, and the way to the workbook that calculates them. */
+function OnePolicy({ detail }: { detail: RunDetail }) {
+  const files = perPolicy(detail).filter((f) => !f.case || f.case === "Base");
+  const [path, setPath] = useState(files[0]?.path);
+  const [typed, setTyped] = useState<string>();
+  const list = useId();
+  const { setAuditRun, setAuditPolicy } = useStudio();
+  const all = useOutput(detail.run.id, path ?? null, { limit: 1000, columns: ["Policy_Number"] });
+  const names = (all.data?.rows ?? []).map((r) => String(r[0]));
+  const policy = (typed ?? names[0] ?? "").trim();
+  const row = useOutput(detail.run.id, policy ? path ?? null : null, { limit: 5, q: policy });
+  const card = useAsked("policy", !!row.data);
+  if (!files.length || (all.data && !names.length)) return null;
+  const at = row.data?.columns.indexOf("Policy_Number") ?? -1;
+  const found = row.data?.rows.find((r) => String(r[at]) === policy);
+  const show = () => { setAuditRun(detail.run.id); setAuditPolicy(policy); navigate("audit"); };
+  return (
+    <div ref={card} tabIndex={-1} className="scroll-mt-4 focus:outline-none">
+      <Card title="One policy" subtitle="Its results in this run, and the calculation behind them">
+        <div className="flex flex-wrap items-end gap-3">
+          {files.length > 1 && <Field label="Product"><Select className="w-48" value={path!} onChange={(v) => { setPath(v); setTyped(undefined); }} options={files.map((f): [string, string] => [f.path, productLabel(f.product!)])} /></Field>}
+          <Field label="Policy number"><Input list={list} className="w-56" value={typed ?? names[0] ?? ""} onFocus={(e) => e.target.select()} onChange={(e) => setTyped(e.target.value)} /></Field>
+          <datalist id={list}>{names.map((n) => <option key={n} value={n} />)}</datalist>
+          <Button variant="primary" icon={<FileSpreadsheet size={14} />} disabled={!found} onClick={show}>Show the calculation in Excel</Button>
+        </div>
+        {row.error ? <Unread what="This policy" error={row.error} retry={row.refetch} busy={row.isFetching} /> : found ? (
+          <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-2.5 @3xl/main:grid-cols-4">
+            {row.data!.columns.map((c, i) => i !== at && typeof found[i] === "number" && found[i] !== 0 && (
+              <div key={c} title={variableHint(c)}><dt className="type-caption text-text-2">{columnLabel(c)}</dt><dd className="font-medium tabular-nums">{fmtCell(found[i])}</dd></div>
+            ))}
+          </dl>
+        ) : row.data && <p className="mt-3 text-text-2">No policy {policy} in this run. Choose one from the list.</p>}
+      </Card>
     </div>
   );
 }

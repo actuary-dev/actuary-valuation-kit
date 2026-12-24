@@ -80,7 +80,7 @@ export function Answer({ detail, items }: { detail: RunDetail; items: Headline[]
       value={amount}
       note={[amount !== null && Math.abs(amount) >= 1e4 && fmtCell(amount), run.currency, `${who} on ${day(run.valuation_date)}`, `projection step ${base.step}`, base.case !== "Base" && caseLabel(base.case), statistic !== "Single path" && statistic].filter(Boolean).join(" · ")}
       trace={(figure) => <TraceButton title={`${hint(lead)}\nPress to see how it is calculated`} target={target(lead)}>{figure}</TraceButton>}
-      aside={before ? <Since key={before.id} detail={detail} before={before} now={base} measure={lead} /> : <Next first={runs.isSuccess} />}
+      aside={items.length > 1 ? <CaseEffects base={base} items={items} measure={lead} /> : before ? <Since key={before.id} detail={detail} before={before} now={base} measure={lead} /> : <Next first={runs.isSuccess} />}
     >
       {others.length > 0 && (
         <div className="border-t border-border px-5 py-4 @3xl/main:px-6">
@@ -98,6 +98,31 @@ export function Answer({ detail, items }: { detail: RunDetail; items: Headline[]
         </div>
       )}
     </Shell>
+  );
+}
+
+/** What each case of this run does to the figure, the largest effect first. */
+function CaseEffects({ base, items, measure }: { base: Headline; items: Headline[]; measure: string }) {
+  const from = base.values[measure];
+  const setPart = useStudio((s) => s.setPart);
+  const moves = items.filter((h) => h !== base).map((h) => ({ name: caseLabel(h.case), to: h.values[measure] }))
+    .map((m) => ({ ...m, change: m.to === null || m.to === undefined || from === null ? null : m.to - from }))
+    .sort((a, b) => Math.abs(b.change ?? 0) - Math.abs(a.change ?? 0));
+  const [first, ...rest] = moves;
+  const text = (change: number | null) => (change === null ? "Not available" : change === 0 ? "No change" : `${change > 0 ? "+" : ""}${fmtCompact(change)}`);
+  const share = (change: number | null) => (change && from ? fmtPct((change / Math.abs(from)) * 100, 1) : "");
+  return (
+    <div>
+      <p className="type-small text-text-2">With <span className="font-medium text-text">{first.name}</span></p>
+      <p className="mt-1 flex flex-wrap items-baseline gap-x-2.5" title={exact(first.change)}>
+        <span className="type-figure text-[26px] leading-9">{text(first.change)}</span>
+        <span className="font-medium text-text-2">{share(first.change)}</span>
+      </p>
+      {rest.length > 0 && <dl className="type-small mt-2 space-y-0.5">
+        {rest.slice(0, 5).map((m) => <div key={m.name} className="flex justify-between gap-3"><dt className="min-w-0 truncate text-text-2">{m.name}</dt><dd className="shrink-0 tabular-nums" title={exact(m.change)}>{text(m.change)} <span className="text-text-2">{share(m.change)}</span></dd></div>)}
+      </dl>}
+      <button className="type-small mt-3 inline-flex items-center gap-1 font-medium text-accent-text hover:underline" onClick={() => setPart("policies")}>See which policies drive it <ArrowRight size={14} aria-hidden="true" /></button>
+    </div>
   );
 }
 

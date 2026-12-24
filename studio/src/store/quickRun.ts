@@ -15,11 +15,14 @@ import { draftChanges, draftKey, emptyDraft, known, toSetup, useStudio } from ".
  *   checking -> failed                 no answer, or a refusal */
 export type Outcome = { is: "started"; run: string } | { is: "review" };
 
+export interface Asked { label: string; settings: Record<string, unknown> }
+
 interface QuickRun {
   /** The question or run file under way, or null. */
   busy: string | null;
   problem: string | null;
-  start: (workspace: string, file: string, name: string) => Promise<Outcome | null>;
+  /** `change` is what the pressed question itself names, for example one shocked case. */
+  start: (workspace: string, file: string, name: string, change?: Asked) => Promise<Outcome | null>;
   clear: () => void;
 }
 
@@ -27,7 +30,7 @@ const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const LONG = 180; // seconds: a longer run is worth reading about first
 
 /** Whether a run may start on the press alone. Notes of the check are shown with its result. */
-export const clean = (scope: RunScope) => usable(scope) && !scope.changes.length && (scope.timing?.high ?? 0) < LONG;
+export const clean = (scope: RunScope, asked = 0) => usable(scope) && scope.changes.length <= asked && (scope.timing?.high ?? 0) < LONG;
 
 async function checked(workspace: string, file: string, first: RunScope): Promise<RunScope> {
   let scope = first;
@@ -42,7 +45,7 @@ export const useQuickRun = create<QuickRun>()((set, get) => ({
   busy: null,
   problem: null,
   clear: () => set({ problem: null }),
-  start: async (workspace, file, name) => {
+  start: async (workspace, file, name, change) => {
     if (get().busy) return null;
     set({ busy: name, problem: null });
     try {
@@ -53,9 +56,12 @@ export const useQuickRun = create<QuickRun>()((set, get) => ({
       const draft = useStudio.getState().drafts[key] ?? emptyDraft();
       if (draftChanges(draft)) return { is: "review" };
       await saveAll();
-      const setup = toSetup(workspace, file, draft);
+      const setup = toSetup(workspace, file, { ...draft, ...change });
       const scope = await checked(workspace, file, await freezeScope(setup));
-      if (!clean(scope)) return { is: "review" };
+      if (!clean(scope, change ? Object.keys(change.settings).length : 0)) {
+        if (change) useStudio.getState().loadDraft(workspace, file, { ...draft, ...change });
+        return { is: "review" };
+      }
       const approved = await approveScope(scope.id, scope.digest!, "", setup);
       return { is: "started", run: (await runScope(approved.id, approved.digest!, setup)).run.id };
     } catch (error) {
