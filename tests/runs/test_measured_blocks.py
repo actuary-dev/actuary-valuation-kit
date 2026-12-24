@@ -6,7 +6,7 @@ import time
 import numpy as np
 import pytest
 
-from avk.model.measures.reductions import nansum, pv
+from avk.model.measures.reductions import nansum, pv, quadratic
 from avk.runs.blocks import side_by_side
 
 
@@ -38,6 +38,17 @@ def test_sums_skip_what_nansum_skips():
     for grid in (values, with_gaps, np.full((3, 3), np.nan), np.array([[np.inf, -np.inf]] * 2).T):
         for axis in (0, 1):
             np.testing.assert_array_equal(nansum(grid, axis), np.nansum(grid, axis=axis))
+
+
+@pytest.mark.parametrize("shape", [(40,), (1, 40), (30, 40)])
+@pytest.mark.parametrize("risks", [1, 2, 5, 9])
+def test_correlated_capital_has_the_bits_of_einsum(shape, risks):
+    r = np.random.default_rng(5)
+    stack = r.uniform(0, 1e5, (*shape, risks))
+    stack[..., 3, 0] = np.nan
+    matrix = r.uniform(-1, 1, (risks, risks))
+    expected = np.einsum("...i,ij,...j->...", stack, matrix, stack)
+    np.testing.assert_array_equal(quadratic(stack, matrix), expected)
 
 
 def test_blocks_come_back_in_order_and_few_are_held():

@@ -57,6 +57,32 @@ def pv(cashflow: Array, rates: Array, *, start: bool = False) -> Array:
     return result
 
 
+def _quadratic(stack: Array, matrix: Array, result: Array) -> None:
+    rows, risks = stack.shape
+    for row in range(rows):
+        total = 0.0
+        for i in range(risks):
+            for j in range(risks):
+                total += stack[row, i] * matrix[i, j] * stack[row, j]
+        result[row] = total
+
+
+@lru_cache(maxsize=1)
+def _compiled_quadratic() -> Any:
+    signature = types.void(types.float64[:, ::1], types.float64[:, ::1], types.float64[::1])
+    return numba.njit(signature, cache=True, nogil=True)(_quadratic)
+
+
+def quadratic(stack: Array, matrix: Array) -> Array:
+    """`stack @ matrix @ stack` over the last axis, term by term in the order of
+    `np.einsum("...i,ij,...j->...")`, so with its bits."""
+    risks = stack.shape[-1]
+    result = np.empty(stack.size // risks)
+    rows = np.array(stack, dtype=np.float64, order="C", copy=None).reshape(-1, risks)
+    _compiled_quadratic()(rows, np.array(matrix, dtype=np.float64, order="C"), result)
+    return result.reshape(stack.shape[:-1])
+
+
 def nansum(values: Array, axis: int) -> Array:
     """`np.nansum`, without copying a grid that has no NaN: any NaN shows in the plain sum."""
     with np.errstate(invalid="ignore"):

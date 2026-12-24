@@ -3,13 +3,12 @@
 import numpy as np
 
 from avk.model.measures.reductions import Array as Array
-from avk.model.measures.reductions import pv
+from avk.model.measures.reductions import pv, quadratic
 
 
 def combine(stack: Array, correlation: Array, floor: float) -> dict[str, Array]:
     """Last axis holds aligned risks; preserve the shortcut's undefined tails."""
-    quadratic = np.einsum("...i,ij,...j->...", stack, correlation, stack)
-    diversified = np.sqrt(np.maximum(quadratic, 0.0))
+    diversified = np.sqrt(np.maximum(quadratic(stack, correlation), 0.0))
     return {
         "diversified": diversified,
         "combined": np.maximum(diversified, floor * stack.sum(axis=-1)),
