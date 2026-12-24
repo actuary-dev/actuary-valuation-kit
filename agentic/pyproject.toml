@@ -120,6 +120,8 @@ allow_indirect_imports = true  # avk.api itself imports the engine
 ignore_imports = [
     "avk_agents.** -> avk.api",
     "avk_agents.** -> avk.testing.parity",
+    # The assistant starts and reads runs through the Studio's own HTTP app, in one process.
+    "avk_agents.assistant.** -> avk.ui.studio.**",
 ]
 
 [[tool.importlinter.contracts]]

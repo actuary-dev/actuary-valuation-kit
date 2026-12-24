@@ -1,6 +1,7 @@
 """`avk-agents`: the agent service's command line (WP8; plan sections 12 and 14).
 
     avk-agents serve [--host 127.0.0.1] [--port 8770] [--transport in_process|stdio] [--world]
+                     [--studio-home DIR] [--console-only]
     avk-agents ask "question" [--yes] [--external] [--json]
     avk-agents demo init [--policies 500] [--seed 209] [--product UNIT_LINKED ...]
     avk-agents index-docs [--commit REV]
@@ -26,6 +27,7 @@ import argparse
 import asyncio
 import dataclasses
 import json
+import os
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -66,7 +68,26 @@ def ensure_docs_index(settings: Settings) -> str | None:
 # serve -------------------------------------------------------------------------------------
 
 
-def serve(settings: Settings, host: str, port: int, transport: str, *, world: bool = False) -> int:
+def _studio_home() -> Path:
+    """The Studio's own default folder, unless `AVK_STUDIO_HOME` names another."""
+    return Path(os.environ.get("AVK_STUDIO_HOME") or Path.home() / "avk-studio")
+
+
+LOOPBACK = ("127.0.0.1", "localhost", "::1")
+
+
+def serve(
+    settings: Settings,
+    host: str,
+    port: int,
+    transport: str,
+    *,
+    world: bool = False,
+    studio_home: Path | None = None,
+    console_only: bool = False,
+) -> int:
+    """The Studio at /, the Console at /console and the assistant. The Studio answers one person
+    on their own computer, so another host, or `--world`, serves the Console alone at /."""
     import uvicorn
 
     from .app import create_app
@@ -85,6 +106,12 @@ def serve(settings: Settings, host: str, port: int, transport: str, *, world: bo
         return 0
     ensure_docs_index(settings)
     app = create_app(settings, transport="stdio" if transport == "stdio" else "in_process")
+    if host in LOOPBACK and not console_only:
+        from avk_agents.assistant.site import opened_site
+
+        app, link = opened_site(studio_home or _studio_home(), app, host, port)
+        print(f"AVK Studio with the assistant: {link}")
+        print("The Agent Console is at /console once that page is open.")
     uvicorn.run(app, host=host, port=port, log_level="info", loop=_uvicorn_loop(settings))
     return 0
 
@@ -417,6 +444,16 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--port", type=int, default=DEFAULT_PORT)
     p.add_argument("--transport", choices=("in_process", "stdio"), default="in_process")
     p.add_argument("--world", action="store_true", help="serve the invented demo world")
+    p.add_argument(
+        "--studio-home",
+        type=Path,
+        help="folder of the Studio's books and runs (default AVK_STUDIO_HOME, or ~/avk-studio)",
+    )
+    p.add_argument(
+        "--console-only",
+        action="store_true",
+        help="serve the Agent Console at / without the Studio and the assistant",
+    )
 
     p = commands.add_parser("ask", help="answer one question and print it with its audit")
     p.add_argument("question")
@@ -536,7 +573,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             credentials=settings.remote_mcp.credentials_file,
         )
     if args.command == "serve":
-        return serve(settings, args.host, args.port, args.transport, world=args.world)
+        return serve(
+            settings,
+            args.host,
+            args.port,
+            args.transport,
+            world=args.world,
+            studio_home=args.studio_home,
+            console_only=args.console_only,
+        )
     if args.command == "ask":
         from pydantic import ValidationError
 
