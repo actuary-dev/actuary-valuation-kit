@@ -15,6 +15,7 @@ from typing import Any
 
 from avk.extend.child import FAILED, NOT_CHECKED, PASSED, check
 from avk.extend.code_rules import breaches, package_breaches
+from avk.extend.create import for_product
 from avk.extend.guard import BUILD, run_limited
 from avk.extend.packages import Package, read_package
 from avk.runtime.errors import AvkError, ConfigError
@@ -180,13 +181,14 @@ def _policy_table(package: Package, tables: Mapping[str, str]) -> str:
     return name
 
 
-def _base_run(package: Package, settings: Mapping[str, Any]) -> Path:
+def _base_run(package: Package, settings: dict[str, Any]) -> Path:
     """The product it is built on, on the same example, with the engine's own kernel cache."""
     from avk import api
 
     folder = package.folder / BUILD / "base"
     config = package.folder / "example" / ".base-run.json"
-    config.write_text(json.dumps({**settings, "Products_to_run": [package.base]}), encoding="utf-8")
+    usual = for_product(settings, config.parent, package.base, package.folder / BUILD / "book")
+    config.write_text(json.dumps(usual), encoding="utf-8")
     try:
         result = api.run(config, output=folder)
     finally:

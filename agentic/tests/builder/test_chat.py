@@ -205,7 +205,9 @@ def test_a_new_product_brings_a_book_of_its_own(
     monkeypatch.setattr(engine, "require_proof", lambda _: {"changed": [{"name": "X"}]})
     book = engine.write_book(folder, tmp_path / "books")
     settings = json.loads((book / "valuation.json").read_text())
-    assert settings["Products_to_run"] == ["MY_TERM", "TERM"]
+    assert settings["Products_to_run"] == ["MY_TERM"]
+    usual = json.loads((book / "valuation-term.json").read_text())
+    assert usual["Products_to_run"] == ["TERM"] and usual["Inputs"] == settings["Inputs"]
     assert engine.write_book(folder, tmp_path / "books") == book
     (book / "policies.csv").write_text("changed by the person")
     assert engine.write_book(folder, tmp_path / "books").name == "my-term-2"

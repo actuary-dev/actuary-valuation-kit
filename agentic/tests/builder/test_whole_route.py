@@ -7,7 +7,7 @@ import pytest
 from avk_agents.builder import engine
 from avk_agents.builder.builds import BuildError, Builds
 from avk_agents.builder.prompts import reference
-from avk_agents.builder.shapes import Hand
+from avk_agents.builder.shapes import BASES, Hand
 
 from ..conftest import REPOSITORY
 from .scripted import Scripted, code, second, spec
@@ -111,7 +111,7 @@ def test_a_wrong_product_is_corrected_and_only_then_enabled(tmp_path: Path) -> N
         builds.enable(made)
 
 
-@pytest.mark.parametrize("base", ["TERM", "NONPAR_SAVINGS"])
+@pytest.mark.parametrize("base", BASES)
 def test_the_calculation_given_to_the_second_author_is_right(base: str, tmp_path: Path) -> None:
     folder = engine.new_package(tmp_path, "same", base, policies=6)
     (folder / "checks").mkdir(exist_ok=True)

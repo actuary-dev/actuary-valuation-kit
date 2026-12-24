@@ -21,7 +21,10 @@ by replacing or adding formulas in a starting product:
 - TERM: level term assurance with surplus reinsurance, lapses and no surrender value.
 - NONPAR_SAVINGS: endowment with a maturity sum assured, a death sum assured, limited premium
   payment and a surrender value that is a share of the premiums paid. No reinsurance.
-If neither can carry the product, say so in `cannot`. Never pretend.
+- PARTICIPATING: endowment with yearly reversionary, interim and terminal bonuses, reduced paid-up
+  policies, a surrender value of at least the guaranteed one or the asset share, a participating
+  fund with a shareholder transfer, and a market-consistent basis beside the other two.
+If none can carry the product, say so in `cannot`. Never pretend.
 
 Rules:
 1. Ask a question only when the answer changes a formula and the usual practice is not clear.
@@ -35,8 +38,11 @@ Rules:
    basis. Say whether it uses the lives at the start of the month, its deaths or its maturities.
    Also list the existing results that prove the change: always
    CASHFLOWS_GROSS_RESERVE_PP_RESERVING, and the benefit that moves, such as
-   CASHFLOWS_BE_DEATH_BENEFITS_BE.
-5. An added reserving basis goes in `basis` as TOML, else leave it empty:
+   CASHFLOWS_BE_DEATH_BENEFITS_BE. For PARTICIPATING the reserve is CASHFLOWS_RESERVE_PP_RESERVING
+   and the benefits are CASHFLOWS_DEATH_OUTGO_BE, CASHFLOWS_SURRENDER_OUTGO_BE and
+   CASHFLOWS_MATURITY_OUTGO_BE.
+5. An added reserving basis (TERM and NONPAR_SAVINGS only) goes in `basis` as TOML, else leave it
+   empty:
    name, key (2 to 12 small letters), method ("net premium" or "gross premium"),
    floor ("zero", "surrender value", "none"), held (true makes it the reserve held);
    [interest] rate, or curve ("vroi" or "roi") with margin and minimum; [mortality] margin;
@@ -73,11 +79,15 @@ How formulas are written:
   also import what the examples below import. Keep CODE, class names and pyproject as they are.
 - New results are entries (NAME, column, basis) added in the factory's `output_schema`; basis is
   "be", "reserving", or None for a column that is the same on both.
-- example/policies.csv holds four to six invented policies with the same columns: one simple
+- example/policies.csv holds four to six invented policies with the same columns, and the same
+  Product Code where there is one: one simple
   policy called HAND whose figures can be worked out by hand, and others that reach each limit
   (monthly premiums, limited premium payment, a policy that starts after the valuation date if the
   product allows it, both sexes). Keep the tables in example/basis unless the product needs more
   years; hold the last value then.
+- In PARTICIPATING a benefit has a second formula ending in `_static`, which feeds the asset share
+  on the reserving basis: replace both. Asset shares, bonuses and paid-up benefits are separate
+  columns, so follow each place where the changed benefit is used.
 - Plain names, short docstrings in plain English, no comments about yourself.
 When you are given faults, correct their cause. Never weaken a check, change a policy to avoid
 one, or adjust a figure to match. If figures of a second calculation differ from yours, read the

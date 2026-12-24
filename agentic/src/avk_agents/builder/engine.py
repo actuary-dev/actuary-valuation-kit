@@ -12,7 +12,7 @@ from pathlib import Path
 
 from avk.extend.checks import Report, check_package, last_report
 from avk.extend.commands import require_proof
-from avk.extend.create import base_factory, new_package
+from avk.extend.create import base_factory, for_product, new_package
 from avk.extend.packages import (
     disable,
     enable,
@@ -104,24 +104,28 @@ def put_aside(folder: Path, target: Path) -> None:
 
 
 def write_book(folder: Path, books: Path) -> Path:
-    """Copy a proven package's example to a book of its own. The run values the starting product
-    on the same policies too, when it can, so that the two can be compared."""
+    """Copy a proven package's example to a book of its own. A second run file values the
+    starting product on the same policies, when it can, so that the two can be compared."""
     package = read_package(folder)
     proof = require_proof(package)
     settings = json.loads((folder / "example" / "run.json").read_text(encoding="utf-8"))
-    settings["Products_to_run"] = [package.code, *([package.base] if proof["changed"] else [])]
     settings["Output_path"] = "output"
+    example = folder / "example"
     run = json.dumps(settings, indent=2) + "\n"
     number = 1
     while True:
         book = books / (folder.name if number == 1 else f"{folder.name}-{number}")
         if not book.exists():
             break
-        if _same_book(folder / "example", book, run):
+        if _same_book(example, book, run):
             return book
         number += 1
-    shutil.copytree(folder / "example", book, ignore=shutil.ignore_patterns("run.json"))
+    shutil.copytree(example, book, ignore=shutil.ignore_patterns("run.json"))
     (book / "valuation.json").write_text(run, encoding="utf-8", newline="\n")
+    if proof["changed"]:
+        usual = json.dumps(for_product(settings, book, package.base, book), indent=2) + "\n"
+        path = book / f"valuation-{package.base.lower()}.json"
+        path.write_text(usual, encoding="utf-8", newline="\n")
     return book
 
 

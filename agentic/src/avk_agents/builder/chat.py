@@ -40,7 +40,10 @@ class ProductArgs(Args):
 class PairOfProducts(Args):
     product: str = Field(description="The new product, by code or name")
     other: str = Field(description="The product to compare it with, by code or name")
-    run: str | None = Field(None, description=RUN)
+    run: str | None = Field(None, description="The run that valued the new product. " + RUN)
+    other_run: str | None = Field(
+        None, description="The run that valued the other product, when it was another one. " + RUN
+    )
 
 
 SPECS: dict[str, tuple[type[Args], str, str]] = {
@@ -58,7 +61,7 @@ SPECS: dict[str, tuple[type[Args], str, str]] = {
     "compare_products": (
         PairOfProducts,
         "Comparing two products",
-        "Compare the results of two products that were valued in the same run.",
+        "Compare the results of two products that were valued on the same policies.",
     ),
 }
 BUILD_TOOLS = tuple(
@@ -97,13 +100,14 @@ class BuildingToolbox(Toolbox):
                 raise NotFound(f"{error} Ask for the list of new products.") from error
             title = f"Go on with {held['title'] or 'the new product'}"
         limits = self.builds.limits
+        *first, last = BASES.values()
         return self._propose(
             "build",
             title,
-            f"It starts from {' or '.join(BASES.values()).lower()} and is checked against a "
-            "second calculation. Your words and an invented example go to the model. It ends "
-            f"after {limits.minutes:g} minutes or an estimated {limits.dollars:g} US dollars at "
-            "most.",
+            f"It starts from {', '.join(first).lower()} or {last.lower()}, and is checked "
+            "against a second calculation. Your words and an invented example go to the model. "
+            f"It ends after {limits.minutes:g} minutes or an estimated {limits.dollars:g} US "
+            "dollars at most.",
             {"mode": "build", "tool": "propose_product", "args": args.model_dump()},
             changed=[{"label": "What you asked for", "path": "brief", "before": None}
                      | {"after": brief}],
@@ -141,12 +145,16 @@ class BuildingToolbox(Toolbox):
         )
 
     async def compare_products(self, args: PairOfProducts, context: Context) -> Result:
-        """One run, two products: what the new one does to each main result."""
+        """What the new product does to each main result, from one run or from one run each."""
         new, old = await self._product(args.product), await self._product(args.other)
         point = self._point(
             await self.studio.run(await self._run_id(args.run, context, "latest")), "Base"
         )
-        before, after = point.line(old["code"])["values"], point.line(new["code"])["values"]
+        usual = point
+        if args.other_run:
+            other = await self._run_id(args.other_run, context, None)
+            usual = self._point(await self.studio.run(other), "Base")
+        before, after = usual.line(old["code"])["values"], point.line(new["code"])["values"]
         known = cards.measures(new["code"], point.detail["run"]["run_type"])
         rows = [
             cards.row(known[name].label if name in known else name, before[name], after[name])
@@ -157,10 +165,10 @@ class BuildingToolbox(Toolbox):
             raise NotFound("The two products have no main result in common.")
         card = cards.card(
             "comparison",
-            f"{old['label']} and {new['label']}, same policies",
+            f"{old['label']} and {new['label']}" + (", same policies" if usual is point else ""),
             point.detail["run"]["currency"] or "",
             {"rows": rows, "a_label": old["label"], "b_label": new["label"]},
-            [point.source(old["code"], None), point.source(new["code"], None)],
+            [usual.source(old["code"], None), point.source(new["code"], None)],
         )
         return Result(cards.moved(rows[0]["label"], rows[0], card["unit"]), [card])
 

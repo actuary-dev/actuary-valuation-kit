@@ -4,7 +4,11 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-BASES = {"TERM": "Term assurance", "NONPAR_SAVINGS": "Non-participating savings endowment"}
+BASES = {
+    "TERM": "Term assurance",
+    "NONPAR_SAVINGS": "Non-participating savings endowment",
+    "PARTICIPATING": "Participating endowment",
+}
 
 
 class Shape(BaseModel):
@@ -28,7 +32,7 @@ class Spec(Shape):
     cannot: str = Field(description="Why this cannot be built from a starting product, or empty")
     name: str = Field(description="The product's name in plain words")
     folder: str = Field(description="Small letters, digits and hyphens, such as decreasing-term")
-    base: Literal["TERM", "NONPAR_SAVINGS"]
+    base: Literal["TERM", "NONPAR_SAVINGS", "PARTICIPATING"]
     text: str = Field(description="The specification in plain English, in Markdown")
     assumptions: list[str] = Field(description="What was decided without asking")
     results: list[Result] = Field(description="New results, and moved results to prove")
