@@ -1,0 +1,97 @@
+"""Faults the independent calculator found in IFRS 17 measurement, each in its smallest case.
+
+Every test states the right behaviour and is expected to fail until the fault is mended. The
+marks are strict, so a repair turns them into failures that ask for the mark to be removed.
+"""
+
+import json
+
+import polars as pl
+import pytest
+
+from avk.api import check, run
+
+from .book import MONTHS, OPENING, Book, agree
+from .test_general_measurement import FLOWS, KEYS
+
+
+@pytest.mark.parametrize(
+    "frequency",
+    [
+        1,
+        pytest.param(
+            12,
+            marks=pytest.mark.xfail(
+                strict=True,
+                raises=AssertionError,
+                reason="The premium share of the renewal expense is left out of the first month "
+                "and then follows years counted from the valuation date, not policy years.",
+            ),
+        ),
+    ],
+)
+def test_premium_share_of_renewal_expense_follows_the_policy_year(tmp_path, frequency):
+    book = Book(tmp_path, "TERM", 4)
+    path = tmp_path / "policies.csv"
+    pl.read_csv(path).with_columns(pl.lit(frequency).alias("Premium Frequency")).write_csv(path)
+    book.premium_share(lambda year: 0.01 * min(year, 5))
+    config = book.config("measurement")
+    config["IFRS17"]["Current_Curve"] = "reference_forward"
+    run(book.write("measurement", config), diagnostics=tmp_path / "diagnostics")
+    actual = pl.read_csv(tmp_path / "diagnostics/Base/ifrs17.csv", infer_schema_length=None)
+    rows = [
+        pl.DataFrame(
+            {
+                "Policy_Number": [number] * MONTHS,
+                "Projection_Step": list(range(MONTHS)),
+                FLOWS["maintenance"]: policy.values["maintenance"],
+            }
+        )
+        for number, policy in book.project(OPENING).items()
+    ]
+    agree(tmp_path, actual, pl.concat(rows), KEYS)
+
+
+@pytest.mark.parametrize("code", ["TERM", "CREDIT_LIFE", "CRITICAL_ILLNESS_RIDER"])
+@pytest.mark.xfail(
+    strict=True,
+    raises=AssertionError,
+    reason="The current curve is moved by the months left in the financial year plus one, and "
+    "the months before it carry no interest.",
+)
+def test_current_curve_discounts_from_the_first_month(tmp_path, code):
+    path = Book(tmp_path, code, 2).folder / "measurement.json"
+    assert "Current_Curve" not in json.loads(path.read_text())["IFRS17"]
+    current = check(path).scenarios.variables["ifrs_current"][0]
+    assert (current[1:13] > 0).all()
+
+
+UNUSED = pytest.mark.xfail(
+    strict=True,
+    raises=AssertionError,
+    reason="Term asks for the setting, then neither uses it nor says that it does not.",
+)
+
+
+@pytest.mark.parametrize(
+    "setting",
+    [
+        "Inflation",
+        pytest.param("Use Male Mortality for Female", marks=UNUSED),
+        pytest.param("Setback in years", marks=UNUSED),
+        pytest.param("Reinsurance Retention Limit proportion", marks=UNUSED),
+    ],
+)
+def test_a_setting_moves_a_figure_or_is_reported(tmp_path, setting):
+    path = Book(tmp_path, "TERM", 6).folder / "valuation.json"
+    before = [f.read_bytes() for f in run(path, output=tmp_path / "before").files]
+    table = tmp_path / "basis" / "product_parameters.csv"
+    chosen = (pl.col("product") == "TERM") & (pl.col("parameter") == setting)
+    moved = pl.when(chosen).then(pl.col("value") * 0.5 + 1).otherwise(pl.col("value"))
+    if "proportion" in setting:
+        moved = pl.when(chosen).then(0.25).otherwise(pl.col("value"))
+    pl.read_csv(table).with_columns(moved.alias("value")).write_csv(table)
+    report = check(path)
+    told = [str(item) for item in (*report.findings, *report.notes)]
+    after = [f.read_bytes() for f in run(path, output=tmp_path / "after").files]
+    assert before != after or any(setting in text for text in told)

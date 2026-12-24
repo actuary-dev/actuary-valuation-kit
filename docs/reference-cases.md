@@ -24,8 +24,8 @@ table, the calculator reads the changed table, and AVK applies the shock while i
 - That a product or a basis suits your company. All policies and rates here are invented.
 - That a method meets a regulation or a company's own rules. Nobody has signed these cases.
 - Anything marked **open**. Do not rely on an open figure before it has a case.
-- Products that are not on this page. See the [Term validation scope](term-validation-scope.md) for
-  Term.
+- Products and runs that are not on this page. The [validation report](validation-report.md) shows
+  every product, run and basis with the checks behind it, and the faults that are open.
 
 ## Points to know
 
