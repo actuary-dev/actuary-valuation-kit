@@ -47,8 +47,27 @@ bookmark of the plain address works until that browser is closed. The key is kep
 1. On **Home**, press **Try the demo**. The studio makes an invented book and values it.
 2. Read the answer at the top of **Results**: the headline figure, what changed since the run
    before, and why.
-3. Go back to **Home** and choose another question. The questions come from the run files and the
-   finished runs of the open book.
+3. Go back to **Home** and choose another question, or type what you want.
+
+### What Home understands
+
+**Home** answers these requests without a language model. Your own wording works, as long as the
+subject is in it.
+
+| You type | What happens |
+|---|---|
+| what if deaths go up by 10% | One case runs beside the base. Deaths, lapses, expenses, inflation and interest work, up or down. |
+| which policies drive the change | The policies with the largest change in the open run |
+| compare this month with last month | The two latest valuation dates side by side |
+| show the reserve of policy DEMO78 and why | The results of that policy, and the way to its calculation in Excel |
+| IFRS 17 opening to closing | The roll-forward run, with each balance step by step |
+| capital under stress | The stress run, with the capital of each stress |
+| give me an Excel I can check by hand | A workbook of live formulas |
+| send it to a colleague | A review pack to download |
+
+A percentage moves deaths, lapses and expenses by a share of the rate. It moves interest and
+inflation by percentage points: 1% lower turns 4% into 3%. Without an amount, a what-if uses 10%,
+or one percentage point. A follow-up question is about the run you opened last.
 
 **Value my own policies** takes a list from Excel or CSV through **Import policies**. **Link it** opens a folder that already holds AVK run files.
 
@@ -65,8 +84,7 @@ book and runs you are looking at. It is served by AVK Agents, not by `avk-studio
 avk-agents serve
 ```
 
-Without it, everything else in the studio works, and **Home** finds a matching question from the
-words you type.
+Without it, everything else in the studio works, and **Home** answers the requests listed above.
 
 - An answer shows its figures as cards with a chart or a table. **Open** on a card goes to the run
   and the table the figure came from.
@@ -127,7 +145,7 @@ keeps your changes on screen. They are saved when the studio answers again.
 | **Product** | Each product's parameters and keyed feature tables, grouped by subject, with each field's rule; values outside a rule turn red. Also the output dictionary: every output column, the formula and basis it comes from, and its definition. |
 | **Assumptions** | Every table the run reads, grouped as mortality and morbidity, persistency, expenses and commission, interest and economic, factors and scales, reinsurance and analysis. Edit cells, paste or upload a CSV, or scale a selection with **Adjust values**. Keyed tables can be edited as a grid. |
 | **Policies** | Browse, filter and summarise the policy data. Select policies to value a subset, or to take into an audit workbook. |
-| **Results** | The answer of each run first: one headline figure, what changed since the run before and why. Then the measures at the reporting step, case impacts, IFRS 17 groups or roll-forward, charts by projection step, every output table and the run record with the SHA-256 of every input. **Edit and rerun** reloads a run's changes into the setup. |
+| **Results** | The answer of each run first: one headline figure, what changed since the run before and why. Then the measures at the reporting step, what each case or stress does and the policies behind it, one policy by number, IFRS 17 balances from opening to closing, charts by projection step, every output table and the run record with the SHA-256 of every input. **Edit and rerun** reloads a run's changes into the setup. |
 | **Compare** | Two runs side by side, starting with the two latest of one kind: the change in the headline figure and what was changed, then headline and column differences, and the policies that moved most. |
 | **Audit workbook** | Writes and lists the formula-driven Excel workbooks of a completed run. |
 | **Review pack** | Writes a self-contained pack of a finished run, or of a run read against an earlier one, to hand to a reviewer: what needs attention, control totals, results, differences and open decisions. It records no approval. See [review packs](review-packs.md). |
@@ -139,6 +157,9 @@ The number of changes to the base run file shows in the top bar, with **Discard*
 them. Every run stores the list in `changes.json`.
 
 ## Reading results
+
+The best estimate liability counts income as positive. Above zero, the policies are expected to
+bring in more than they pay out, so a rise is good for the insurer.
 
 **Results** shows the product's reporting step. A single path gives its own value.
 For multiple economic paths, Studio matches the scenario IDs in the aggregate file
