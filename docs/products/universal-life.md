@@ -58,6 +58,7 @@ discounting are on each basis. In one month, in this order:
 
     The account pays the charges due up to the account after the deposit, and never falls
     below zero. A charge it cannot pay is a **shortfall**, never collected later.
+
 3. **Crediting.** Interest is credited on the account after the deposit and charges:
 
     ```text
@@ -74,6 +75,7 @@ discounting are on each basis. In one month, in this order:
     included, down to the technical bound of -99% a year (never reached on the demo bases).
     `CONTRACT_FLOOR_CREDIT` is the interest the floor adds: the account before crediting
     times the monthly rate in excess of the unfloored rate.
+
 4. **Deaths** come from the opening lives during the month and are paid the death benefit
     at its end: the larger of the face amount and the closing account (level option), or the
     face amount plus the closing account (increasing option).

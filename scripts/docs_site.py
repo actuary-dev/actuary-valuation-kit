@@ -6,6 +6,7 @@ from typing import Any
 
 DOCS = Path(__file__).resolve().parents[1] / "docs"
 LINK = re.compile(r"(\]\()(?![a-z]+:)([^)#\s]+)((?:#[^)\s]*)?\))")
+LISTED_CODE = re.compile(r"^( {2,4})```\w*\n(.*?)^\1```$", flags=re.S | re.M)
 PAGE = re.compile(r"\]\((?!\.\./|[a-z]+:)([^)#\s]+\.md)\)")
 
 
@@ -29,7 +30,8 @@ def on_config(config: Any) -> Any:
 
 
 def on_page_markdown(markdown: str, *, page: Any, config: Any, **_: Any) -> str:
-    """A link to a folder, or to a file outside docs/, opens it on GitHub."""
+    """A link to a folder, or to a file outside docs/, opens it on GitHub. A code block in a list
+    is indented instead of fenced, because MkDocs reads no fence there."""
 
     def on_github(match: re.Match[str]) -> str:
         target = (DOCS / page.file.src_uri).parent.joinpath(match[2]).resolve()
@@ -38,4 +40,7 @@ def on_page_markdown(markdown: str, *, page: Any, config: Any, **_: Any) -> str:
         path = target.relative_to(DOCS.parent).as_posix()
         return f"{match[1]}{config['repo_url'].rstrip('/')}/blob/main/{path}{match[3]}"
 
-    return LINK.sub(on_github, markdown)
+    def indented(match: re.Match[str]) -> str:
+        return "\n" + re.sub(f"^{match[1]}", " " * 8, match[2], flags=re.M)
+
+    return LISTED_CODE.sub(indented, LINK.sub(on_github, markdown))
