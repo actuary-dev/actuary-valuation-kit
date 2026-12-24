@@ -119,6 +119,10 @@ describe("the questions on the home page", () => {
     expect(answer("show the reserve of policy KL-100007 and why")).toMatchObject({ id: "policy", deed: { policy: "KL-100007" } });
     expect(answer("policy number 12")).toMatchObject({ deed: { policy: "12" } });
   });
+  it("follow the run that is open", () => {
+    const pack = (open: string | null) => matching("send it", questionsFor(files, [newest, before], "w", shocks, "send it", open))[0].deed;
+    expect([pack("a"), pack(null), pack("gone")]).toMatchObject([{ run: "a" }, { run: "b" }, { run: "b" }]);
+  });
   it("say so when nothing fits", () => expect(answer("football")).toBeUndefined());
   it("compare with an earlier month wherever it was valued", () => {
     const november = run("n", "2026-01-03", { workspace: "other", valuation_date: "2025-11-30" });

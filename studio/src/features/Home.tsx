@@ -45,7 +45,7 @@ export function HomeScreen() {
 }
 
 function Asking({ book, runs }: { book?: string; runs: RunMeta[] }) {
-  const { workspace, setOpenRun, setCompare, setPart, setAuditRun, setAuditPolicy } = useStudio();
+  const { workspace, openRun, setOpenRun, setCompare, setPart, setAuditRun, setAuditPolicy } = useStudio();
   const catalog = useCatalog();
   const files = useRunFiles(workspace);
   const status = useAssistantStatus();
@@ -60,7 +60,7 @@ function Asking({ book, runs }: { book?: string; runs: RunMeta[] }) {
   const list = files.data?.run_files ?? [];
   const shocks = [...new Set(list.flatMap((f) => f.products).flatMap((code) => catalog.data?.[code]?.supported_shocks ?? []))];
   const live = answers && status.mode !== "offline";
-  const questions = questionsFor(list, runs, workspace, shocks, text);
+  const questions = questionsFor(list, runs, workspace, shocks, text, openRun);
   // A connected model reads any sentence. Without one, the questions the sentence fits are shown.
   const fits = matching(live ? "" : text, questions);
   const shown = answers && !fits.length ? matching("", questions) : fits;

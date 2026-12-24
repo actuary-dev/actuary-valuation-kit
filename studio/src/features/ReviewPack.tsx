@@ -5,7 +5,7 @@ import { request, useRuns } from "@/api/client";
 import type { RunMeta } from "@/api/types";
 import { confirmed } from "@/components/confirm";
 import { Button, Card, Empty, Field, Input, Notice, Num, PageHeader, Select, Spinner, StatusChip, Unread } from "@/components/ui";
-import { cn, fmtPct } from "@/lib/format";
+import { cn, fmtPct, fmtTime } from "@/lib/format";
 import { columnLabel, productLabel, variableHint } from "@/lib/labels";
 import { useStudio } from "@/store/studio";
 
@@ -41,7 +41,6 @@ interface NewPack { run: string; reference: string | null; title: string; prepar
 const base = "/api/packs/";
 const post = <T,>(path: string, body: unknown = {}) => request<T>(path, { method: "POST", body: JSON.stringify(body) });
 const errorText = (error: unknown) => error instanceof Error ? error.message : "Try that action again.";
-const when = (iso: string) => iso.slice(0, 16).replace("T", " ") + " UTC";
 const figures = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 6 });
 const figure = (value: number | string | null) => typeof value === "string"
   ? <span title={value}>{value.slice(0, 16) + (value.length > 16 ? "…" : "")}</span>
@@ -65,7 +64,7 @@ export function controlSummary(controls: ControlTotal[]) {
 
 export function runOptions(runs: RunMeta[], without = ""): [string, string][] {
   return runs.filter((run) => run.status === "completed" && run.id !== without)
-    .map((run) => [run.id, `${run.label} · ${run.valuation_date} · ${when(run.created)}`]);
+    .map((run) => [run.id, `${run.label} · ${run.valuation_date} · ${fmtTime(run.created)}`]);
 }
 
 /** The latest earlier pack of the same products: the one a reviewer most likely read last. */
@@ -163,7 +162,7 @@ function ChangesCard({ pack, packs }: { pack: PackDetail; packs: PackSummary[] }
   const data = changes.data;
   return <Card title="Since an earlier pack" subtitle="What someone who read the earlier pack still has to look at.">
     <Field label="Earlier pack" className="max-w-xl"><Select value={prior} onChange={setChosen} options={[["", "Choose a pack"],
-      ...others.map((item): [string, string] => [item.id, `${item.title} · ${when(item.created)}`])]} /></Field>
+      ...others.map((item): [string, string] => [item.id, `${item.title} · ${fmtTime(item.created)}`])]} /></Field>
     {prior && changes.isLoading && <Spinner label="Comparing the packs" />}
     <div className="mt-3 space-y-3"><Problem error={changes.error} />
       {data && <>
@@ -210,7 +209,7 @@ function AskCard({ pack, onAsked }: { pack: PackDetail; onAsked: () => void }) {
   return <Card title="Corrections" subtitle="Ask for something to be corrected or explained. The pack itself never changes: a correction is a new pack.">
     {pack.corrections.length > 0 && <ul className="mb-3 space-y-2">{pack.corrections.map((item) => <li key={item.id} className="rounded-md bg-surface-2 p-3">
       <p><strong>{item.id}</strong>{item.decision ? ` on ${item.decision}` : ""} · {item.text}</p>
-      <p className="type-small text-text-2">Asked by {item.by}, {when(item.at)}</p>
+      <p className="type-small text-text-2">Asked by {item.by}, {fmtTime(item.at)}</p>
       {item.answer != null ? <p className="mt-1">Answer by {item.answered_by}: {item.answer}{item.corrected_digest && <span className="identifier block break-all">Corrected pack {item.corrected_digest}</span>}</p>
         : <p className="mt-1 type-small text-warn">Waiting for an answer</p>}
     </li>)}</ul>}
@@ -232,14 +231,14 @@ function WaitingCard({ waiting, packs, open, onAnswered }: {
       const pack = packs.find((entry) => entry.digest === item.pack_digest);
       return <li key={item.id} className="space-y-2">
         <p><strong>{item.id}</strong>{item.decision ? ` on ${item.decision}` : ""} · {item.text}</p>
-        <p className="type-small text-text-2">Asked by {item.by}, {when(item.at)}, about {pack
+        <p className="type-small text-text-2">Asked by {item.by}, {fmtTime(item.at)}, about {pack
           ? <button type="button" className="text-accent-text underline" onClick={() => open(pack.id)}>{pack.title}</button> : "a pack that is no longer here"}</p>
         <details><summary>Answer</summary><div className="mt-2">
           <NoteForm label="Answer" action="Send the answer" onDone={onAnswered}
             send={(by, text) => post(`${base}requests/${item.id}/answer`, { by, text, corrected: corrected[item.id] || null })}>
             <Field label="Corrected pack (if you made one)" className="max-w-xl"><Select value={corrected[item.id] ?? ""}
               onChange={(value) => setCorrected({ ...corrected, [item.id]: value })} options={[["", "No new pack"],
-                ...packs.filter((entry) => entry.digest !== item.pack_digest).map((entry): [string, string] => [entry.id, `${entry.title} · ${when(entry.created)}`])]} /></Field>
+                ...packs.filter((entry) => entry.digest !== item.pack_digest).map((entry): [string, string] => [entry.id, `${entry.title} · ${fmtTime(entry.created)}`])]} /></Field>
           </NoteForm></div></details>
       </li>;
     })}</ul>
@@ -266,7 +265,7 @@ function PackView({ pack, packs, onDeleted, onAsked }: {
   });
   const link = "inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-surface px-3.5 font-medium text-text no-underline hover:bg-surface-2";
   return <div className="space-y-4">
-    <Card title={pack.title} subtitle={`${when(pack.created)} · ${pack.run_label ?? "run"}${pack.reference_label ? ` against ${pack.reference_label}` : ""}`}
+    <Card title={pack.title} subtitle={`${fmtTime(pack.created)} · ${pack.run_label ?? "run"}${pack.reference_label ? ` against ${pack.reference_label}` : ""}`}
       actions={<Button size="sm" variant="ghost" icon={<Trash2 size={14} />} busy={remove.isPending}
         onClick={() => void askRemove()}>Delete</Button>}>
       <p className="type-subhead" role="status">
@@ -274,8 +273,8 @@ function PackView({ pack, packs, onDeleted, onAsked }: {
         {" "}Control totals: {controlSummary(pack.controls)}. {plural(pack.decisions.length, "decision")} {pack.decisions.length === 1 ? "is" : "are"} open.
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
+        <a className={"inline-flex h-9 items-center gap-1.5 rounded-md bg-accent px-3.5 font-medium text-on-accent no-underline hover:brightness-110"} href={base + pack.id + "/download"}><Download size={15} aria-hidden="true" />Download the zip to send</a>
         <a className={link} href={base + pack.id + "/report"} target="_blank" rel="noreferrer"><FileText size={15} aria-hidden="true" />Open report</a>
-        <a className={link} href={base + pack.id + "/download"}><Download size={15} aria-hidden="true" />Download zip</a>
         <Button icon={<ShieldCheck size={15} aria-hidden="true" />} busy={verify.isPending} onClick={() => verify.mutate()}>Check the files</Button>
       </div>
       <Problem error={verify.error ?? remove.error} />
@@ -375,7 +374,7 @@ export function ReviewPackScreen() {
         {packs.map((item) => <tr key={item.id} className={cn(item.id === open && "bg-accent-soft")} aria-current={item.id === open || undefined}>
           <th scope="row"><button type="button" className="text-left text-accent-text underline" onClick={() => setOpen(item.id)}>{item.title}</button></th>
           <td><span className="whitespace-normal">{item.run_label}{item.reference_label ? ` against ${item.reference_label}` : ""}</span></td>
-          <td>{when(item.created)}</td><td className="num">{item.attention || "–"}</td><td className="num">{item.open_decisions || "–"}</td>
+          <td>{fmtTime(item.created)}</td><td className="num">{item.attention || "–"}</td><td className="num">{item.open_decisions || "–"}</td>
         </tr>)}
       </Table>}
     </Card>

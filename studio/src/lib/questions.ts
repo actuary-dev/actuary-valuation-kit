@@ -72,7 +72,7 @@ const STANDARD = ([["mortality", 10, false], ["lapse", 10, false], ["lapse", 10,
 
 /** What the open book can answer, from its run files and the finished runs. The first ones are
  * offered; the others answer what is typed. `shocks` are the assumptions its products can move. */
-export function questionsFor(files: RunFileInfo[], every: RunMeta[], workspace: string | null, shocks: string[], typed = ""): Question[] {
+export function questionsFor(files: RunFileInfo[], every: RunMeta[], workspace: string | null, shocks: string[], typed = "", openRun: string | null = null): Question[] {
   const runs = every.filter((r) => r.workspace === workspace);
   const done = runs.filter((r) => r.status === "completed");
   const found: Question[] = [];
@@ -108,12 +108,13 @@ export function questionsFor(files: RunFileInfo[], every: RunMeta[], workspace: 
     const months = /month|quarter|year|compare.*(last|previous|before)/i;
     if (month) more("months", `Compare ${day(last.valuation_date)} with ${day(month.valuation_date)}`, `${month.label} and ${last.label}`, months, { is: "compare", a: month.id, b: last.id });
     else more("months", "Compare this month with last month", "Needs a run at an earlier date: import last month's list and value it", months, { is: "page", screen: "import" });
-    const cased = done.find((r) => r.id === last.id || r.run_type === last.run_type)!;
-    more("policies", "Which policies drive the change?", cased.label, /(which|what) polic|polic\w* .*(change|drive|move)/i, { is: "read", run: cased.id, part: "policies" });
+    // A follow-up is about the run last looked at, else the newest.
+    const open = done.find((r) => r.id === openRun) ?? last;
+    more("policies", "Which policies drive the change?", open.label, /(which|what) polic|polic\w* .*(change|drive|move)/i, { is: "read", run: open.id, part: "policies" });
     const policy = /polic(?:y|ies)\s+(?:(?:number|no)\b\.?\s*)?([\w./-]*\d[\w/-]*)/i.exec(typed)?.[1];
-    more("policy", policy ? `Show policy ${policy} and how it is calculated` : "Show one policy and how it is calculated", last.label, policy ? /./ : /(one|single|a) policy|policy (number|no)\b/i, { is: "read", run: last.id, part: "policy", policy });
-    more("workbook", "Make an Excel workbook I can check by hand", `Live formulas, from ${last.label}`, /excel|workbook|spreadsheet|by hand|xlsx/i, { is: "page", screen: "audit", run: last.id });
-    more("pack", "Make a file a colleague can open", `A review pack of ${last.label}`, /send|share|colleague|hand over|\bpack\b|e-?mail|print/i, { is: "page", screen: "packs", run: last.id });
+    more("policy", policy ? `Show policy ${policy} and how it is calculated` : "Show one policy and how it is calculated", open.label, policy ? /./ : /(one|single|a) policy|policy (number|no)\b/i, { is: "read", run: open.id, part: "policy", policy });
+    more("workbook", "Make an Excel workbook I can check by hand", `Live formulas, from ${open.label}`, /excel|workbook|spreadsheet|by hand|xlsx/i, { is: "page", screen: "audit", run: open.id });
+    more("pack", "Make a file a colleague can open", `A review pack of ${open.label}`, /send|share|colleague|hand over|\bpack\b|e-?mail|print/i, { is: "page", screen: "packs", run: open.id });
   }
   more("import", "Value my own list of policies", "From Excel or CSV, in three steps", /\b(my|own|import|upload)\b.*(polic|file|list|data|extract)|import/i, { is: "page", screen: "import" });
   const missing = (type: string) => usable.length > 0 && !usable.some((f) => f.run_type === type);
