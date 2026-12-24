@@ -95,6 +95,10 @@ class Reader:
             raise NotFound("There are no finished runs yet. Ask me to run a book first.")
         words = (words or fallback or "").strip()
         lowered = words.lower()
+        if re.fullmatch(r"(?:it|this|that|current|open)(?: (?:run|one))?", lowered):
+            lowered = words = context.run_id or ""
+        if re.fullmatch(r"(?:the )?(?:previous|one before|run before)(?: (?:run|one))?", lowered):
+            lowered = "previous"
         if lowered in ("", "latest", "last", "newest"):
             return str(done[0]["id"])
         if lowered == "previous":

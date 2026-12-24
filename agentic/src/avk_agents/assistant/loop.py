@@ -12,7 +12,8 @@ from pathlib import Path
 from typing import Any
 
 from .cards import Json, NotFound
-from .language import EXAMPLES, understand
+from .hearing import hear
+from .language import EXAMPLES, Ask
 from .llm import ChatModel, HttpModel, ModelError, Reply, Tool
 from .prose import Prose, Shown
 from .providers import Connection, Providers
@@ -23,6 +24,7 @@ from .tools import Changed, Toolbox
 
 log = logging.getLogger(__name__)
 ROUNDS = 8
+ASKED_BEFORE = "You have this result already. Use it to answer the person now."
 KEEP_ALIVE_SECONDS = 15.0
 Emit = Callable[[str, Json], Awaitable[None]]
 Event = tuple[str, Json]
@@ -37,7 +39,8 @@ work out new figures. A sentence with any other figure is removed before the per
 - The cards already show the numbers, so do not repeat tables. Say what they mean in two or \
 three short sentences, in plain English, and what the person could look at next.
 - To run or change anything, make a proposal. The person approves it on screen. Never say that \
-something ran before you are told that it did.
+something ran before you are told that it did. If the person approves in words, point them to \
+the buttons on the proposal.
 - Read and compare without asking. Ask a question only when a wrong guess would waste a run.
 - Watch the signs. Where a figure is marked "income positive", a higher value is better for the \
 company, even if it is called a liability.
@@ -200,7 +203,8 @@ class Assistant:
         try:
             await self._live(thread, connection, context, emit)
         except ModelError as error:
-            if error_after_output(thread) or understand(text, await self.studio.products()) is None:
+            products = await self.studio.products()
+            if error_after_output(thread) or not hear(text, products, None).asks:
                 raise
             await emit(
                 "text", {"delta": f"{error.message} I worked this out without the model.\n\n"}
@@ -209,25 +213,51 @@ class Assistant:
             self._tell_model(thread, "The program answered this one itself.")
 
     async def _offline(self, thread: Json, text: str, context: Context, emit: Emit) -> None:
-        asked = understand(text, await self.studio.products())
-        if asked is None:
+        last = thread.get("last")
+        heard = hear(text, await self.studio.products(), (last[0], last[1]) if last else None)
+        thread["next"] = []
+        if not heard.asks:
             await emit(
                 "text",
                 {
-                    "delta": "I did not understand that. No AI model is connected, so I know a "
+                    "delta": heard.question
+                    or "I did not understand that. No AI model is connected, so I know a "
                     "fixed set of requests. Try one of these, or connect a model on the AI page."
                 },
             )
             await emit("suggestions", {"items": list(EXAMPLES)})
             return
-        name, arguments = asked
-        result, message = await self._use(thread, f"offline-{name}", name, arguments, context, emit)
-        await emit("text", {"delta": message if result is None else result.say})
+        if heard.note:
+            await emit("text", {"delta": heard.note})
+        await self._do(thread, heard.asks, context, emit)
+
+    async def _do(self, thread: Json, asks: list[Ask], context: Context, emit: Emit) -> None:
+        """Requests one after another. What follows a proposal waits until it is approved."""
+        name, result = "", None
+        for place, (name, arguments) in enumerate(asks):
+            call_id = f"offline-{name}"
+            result, message = await self._use(thread, call_id, name, arguments, context, emit)
+            say = message if result is None else result.say
+            if result is not None:
+                thread["last"] = [name, arguments]
+            if result is not None and result.proposal is not None:
+                thread["next"] = [list(ask) for ask in asks[place + 1 :]]
+                if thread["next"]:
+                    say += " Once it is approved and done, I go on with the rest of your request."
+            await emit("text", {"delta": ("\n\n" if place else "") + say})
+            if result is None or result.proposal is not None:
+                break
         if result is None or result.proposal is None:
             await self._suggest(name if result else "", emit)
 
     async def _live(
-        self, thread: Json, connection: Connection, context: Context, emit: Emit
+        self,
+        thread: Json,
+        connection: Connection,
+        context: Context,
+        emit: Emit,
+        *,
+        approved: bool = False,
     ) -> None:
         """The model's turn: it may use tools for several rounds, and stops at a proposal."""
         if thread["prompt"] is None:  # fixed for the thread: models check that it has not changed
@@ -236,8 +266,8 @@ class Assistant:
         system = thread["prompt"]["system"]
         tools = [Tool(**tool) for tool in thread["prompt"]["tools"]]
         model = self._model(connection)
-        prose = Prose(self._shown(thread))
-        last = ""
+        prose = Prose(self._shown(thread), approved=approved)
+        last, asked = "", set()
         for _ in range(ROUNDS):
             reply = Reply()
             async for piece in model.stream(system, thread["history"], tools):
@@ -250,10 +280,23 @@ class Assistant:
             if not getattr(model, "tools", True) and connection.tools:
                 self.providers.without_tools(connection)
             thread["history"].append(reply.record())
+            if reply.cut:
+                await emit("text", {"delta": "\n\nThe answer was cut short. Ask me to go on."})
             if not reply.calls:
+                if not (reply.text.strip() or last or reply.cut):
+                    raise ModelError(
+                        "The model gave no answer.", "Word it differently, or choose another model."
+                    )
                 break
             results, waiting = [], False
             for call in reply.calls:
+                same = json.dumps([call.name, call.arguments], sort_keys=True)
+                if same in asked:  # nothing changed since, and the person has it on screen
+                    results.append(
+                        {"id": call.id, "name": call.name, "content": ASKED_BEFORE, "error": False}
+                    )
+                    continue
+                asked.add(same)
                 result, message = await self._use(
                     thread, call.id, call.name, call.arguments, context, emit
                 )
@@ -388,6 +431,8 @@ class Assistant:
         """A new proposal in place of one that was edited or went out of date."""
         call_id = f"again-{sum(len(m.get('events', ())) for m in thread['messages'])}"
         result, message = await self._use(thread, call_id, tool, arguments, Context(), emit)
+        if result is not None:
+            thread["last"] = [tool, arguments]
         self._tell_model(
             thread,
             message if result is None else f"The proposal was replaced. {result.content()}",
@@ -443,12 +488,18 @@ class Assistant:
         connection = self.providers.connection()
         if connection is None or thread["prompt"] is None:
             await emit("text", {"delta": result.say})
-            await self._suggest(plan["tool"], emit)
+            waiting = [(name, arguments) for name, arguments in thread.pop("next", None) or []]
+            if waiting:
+                await emit("text", {"delta": "\n\n"})
+                made = Context(run_id=(result.now or {}).get("run"), product=plan.get("product"))
+                await self._do(thread, waiting, made, emit)
+            else:
+                await self._suggest(plan["tool"], emit)
             return
         self._tell_model(thread, f'The person approved "{proposal["title"]}". {result.content()}')
         context = Context(run_id=(result.now or {}).get("run"), product=plan.get("product"))
         try:
-            await self._live(thread, connection, context, emit)
+            await self._live(thread, connection, context, emit, approved=True)
         except ModelError:  # the results are already on screen; say them without the model
             await emit("text", {"delta": result.say})
             await self._suggest(plan["tool"], emit)

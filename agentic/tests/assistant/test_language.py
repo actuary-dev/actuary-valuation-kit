@@ -129,7 +129,7 @@ def test_the_examples_offered_are_understood() -> None:
     assert all(understand(text, PRODUCTS) for text in EXAMPLES)
 
 
-@pytest.mark.parametrize("text", ["write me a poem", "15%", "hello there", "?"])
+@pytest.mark.parametrize("text", ["write me a poem", "hello there", "?"])
 def test_what_is_not_understood_is_said(text: str, talk: Talk) -> None:
     events = talk.say(text)
     assert "did not understand" in said(events)

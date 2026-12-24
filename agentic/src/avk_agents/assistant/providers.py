@@ -57,6 +57,12 @@ class Provider:
         return self.kind != "local" and self.id != "custom"
 
 
+# Anthropic serves these models only where it may keep what is sent and answered for 30 days, so the
+# name says so wherever a person picks one, and the first model of the list is one without that.
+KEPT = "Anthropic keeps your requests for 30 days"
+KEEPS = re.compile(r"claude-(opus-5-6|fable|mythos)")
+
+
 def _models(*items: tuple[str, str], free: bool = False) -> tuple[ModelInfo, ...]:
     return tuple(ModelInfo(id, label, free=free) for id, label in items)
 
@@ -112,7 +118,8 @@ PROVIDERS: tuple[Provider, ...] = (
         "https://api.anthropic.com/v1",
         "https://platform.claude.com/settings/keys",
         _models(
-            ("claude-opus-5-6", "Claude Opus 5.6"),
+            ("claude-opus-5-5", "Claude Opus 5.5"),
+            ("claude-opus-5-6", f"Claude Opus 5.6 ({KEPT})"),
             ("claude-sonnet-5-6", "Claude Sonnet 5.6"),
             ("claude-haiku-5-5", "Claude Haiku 5.5"),
         ),
@@ -572,4 +579,8 @@ async def _list_models(
         if not re.search(r"embed|whisper|tts|image|audio|moderation|realtime|guard|rerank", name)
     ]
     first = [known[name] for name in known if name in chat]
-    return tuple(first + [ModelInfo(name, name) for name in sorted(chat) if name not in known])
+    others = [name for name in sorted(chat) if name not in known]
+    kept = provider.kind == "anthropic"
+    return tuple(
+        first + [ModelInfo(n, f"{n} ({KEPT})" if kept and KEEPS.match(n) else n) for n in others]
+    )

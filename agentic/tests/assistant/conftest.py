@@ -112,6 +112,7 @@ class FakeStudio(Studio):
             "headline": lines,
             "files": files,
             "changes": ["x"] * changes,
+            "setup": {"workspace": "book", "run_file": "valuation.json"},
             "drift": [],
             "run_file": {"Cases": [{"Name": case} for case in cases]},
         }

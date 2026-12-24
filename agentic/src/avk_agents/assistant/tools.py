@@ -13,6 +13,7 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
+from avk import api
 from pydantic import ValidationError
 
 from . import cards, changes, steps
@@ -152,7 +153,9 @@ class Toolbox(Comparer):
                 setups = steps.setups(first, product, label, found, in_one_run=in_one_run)
                 checks = await self._check(setups)
                 break
-            except (StudioError, OSError, ValueError) as error:
+            except OSError:
+                raise NotFound("The files of these runs cannot be read any more.") from None
+            except (StudioError, api.AvkError, ValueError) as error:
                 refused = error
         else:
             raise NotFound(f"{str(refused).rstrip('.')}.")

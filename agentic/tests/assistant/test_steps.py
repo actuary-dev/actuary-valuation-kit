@@ -116,8 +116,6 @@ def test_steps_wait_for_approval_and_the_rest_is_shown(
         [{"Name": name, "Overrides": {}} for name in labels], labels, ["the scenario files"]
     )
     monkeypatch.setattr(steps, "between", lambda *_, **__: found)
-    for run in studio.held.values():
-        run["setup"] = {"workspace": "book", "run_file": "valuation.json"}
     events = talk.say("What moved?")
     (held,) = of(events, "proposal")
     assert studio.started == [] and of(events, "card")  # the policies are shown meanwhile
