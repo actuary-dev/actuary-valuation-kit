@@ -11,7 +11,7 @@ from collections import deque
 from collections.abc import Collection, Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import BinaryIO
+from typing import BinaryIO, cast
 
 import polars as pl
 
@@ -115,7 +115,8 @@ def policy_spool() -> BinaryIO:
 
     It has no name on POSIX. On Windows it is deleted with its last handle. Either way no
     policy data stays on disk when the process is stopped or still holds the rows at exit."""
-    return tempfile.TemporaryFile(prefix="avk-policies-")  # type: ignore[return-value]
+    # Its type is a wrapper of the file on Windows and the file itself elsewhere.
+    return cast(BinaryIO, tempfile.TemporaryFile(prefix="avk-policies-"))
 
 
 def map_spool(spool: BinaryIO) -> mmap.mmap:
