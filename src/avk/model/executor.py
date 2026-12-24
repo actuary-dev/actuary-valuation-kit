@@ -27,8 +27,8 @@ from avk.model.emit.common import BLOCK
 from avk.model.kernel import Kernel
 
 Array = npt.NDArray[np.float64]
-# Scratch per thread that sizes the default scenario tile: the scenario-dependent columns
-# and the work item's aggregate buffer of one tile, small enough to stay in a core's cache.
+# The aggregate buffer of one work item, which sizes the default scenario tile: small enough
+# to stay in a core's cache.
 TILE_BYTES = 2 * 1024 * 1024
 # The earlier default (scenario-dependent columns only), kept by `reference_project`.
 REFERENCE_TILE_BYTES = 4 * 1024 * 1024
@@ -284,18 +284,15 @@ def _pack(kernel: Kernel, inputs: KernelInputs) -> tuple[object, ...]:
 
 
 def default_scenario_tile(kernel: Kernel, paths: int, outputs: int, months: int) -> int:
-    """Scenarios per tile when `project` is given none: as many as `TILE_BYTES` of
-    scenario-dependent scratch and aggregate buffer hold, at least one, at most `paths`.
+    """Scenarios per tile when `project` is given none: as many as `TILE_BYTES` of aggregate
+    buffer hold, at least one, at most `paths`.
 
-    Every scenario of a tile shares one computation of the scenario-independent columns,
-    so a larger tile repeats less work, but past the cache it waits on memory: on the
-    reference laptop a 10,000-policy, 100-path Term projection took 26 s with tiles of 18
-    scenarios (4 MiB of dependent scratch alone) and 12 s with tiles of 4. The tile never
-    changes a number.
+    Every scenario of a tile shares one computation of the scenario-independent columns, so a
+    larger tile repeats less work, but each lane of policies adds to the buffer of every
+    scenario of its tile, so past the cache it waits on memory. The tile never changes a
+    number.
     """
-    dependent = len(kernel.columns) - kernel.layout.independent
-    per_scenario = max(1, (dependent + outputs) * months * 8)
-    return min(paths, max(1, TILE_BYTES // per_scenario))
+    return min(paths, max(1, TILE_BYTES // max(1, outputs * months * 8)))
 
 
 def _check_aggregate(aggregate: Array | None, shape: tuple[int, int, int]) -> None:
