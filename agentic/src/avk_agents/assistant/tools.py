@@ -19,6 +19,7 @@ from . import cards, changes
 from .cards import Json, NotFound
 from .changes import Change
 from .comparing import Comparer
+from .outside import Outside, called, edited, shown_arguments
 from .reading import listed
 from .specs import (
     SPECS,
@@ -47,12 +48,18 @@ STANDARD = (
 
 
 class Changed(Exception):
-    """The book or its tables changed after the person saw the proposal."""
+    """What the proposal rests on changed after the person saw it. The text says what."""
+
+    def __init__(
+        self, why: str = "The book changed after I showed you this, so I checked it again. "
+    ) -> None:
+        super().__init__(why)
 
 
 class Toolbox(Comparer):
     def __init__(self, studio: Studio, folder: Path) -> None:
         super().__init__(studio)
+        self.outside = Outside(folder)
         self.folder = folder / "proposals"
         self.folder.mkdir(parents=True, exist_ok=True)
         self._checks: dict[str, list[tuple[Session, Json]]] = {}
@@ -63,10 +70,10 @@ class Toolbox(Comparer):
     async def call(self, name: str, arguments: Json | None, context: Context) -> Result:
         """Run one tool. A refusal is raised as NotFound or StudioError, in plain English."""
         spec = SPECS.get(name)
-        if spec is None:
-            raise NotFound(f"There is no tool called {name}.")
         if arguments is None:
             raise NotFound("The arguments could not be read. Send them as one JSON object.")
+        if spec is None:
+            return await self._own_tool(name, arguments)
         try:
             given = spec[0].model_validate(arguments)
         except ValidationError as error:
@@ -75,6 +82,21 @@ class Toolbox(Comparer):
             raise NotFound(f"{place}: {first['msg']}") from error
         result: Result = await getattr(self, name)(given, context)
         return result
+
+    async def _own_tool(self, name: str, arguments: Json) -> Result:
+        """A tool of the person's own servers: at once if it only reads, else a proposal."""
+        tool = await self.outside.tool(name)
+        if tool.read_only:
+            return await self.outside.use(tool, arguments)
+        return self._propose(
+            "change",
+            f"Use {called(tool)} from {tool.server}",
+            f"This may change something in {tool.server}, outside AVK. Check what is sent.",
+            {"mode": "outside", "tool": name, "args": arguments, "server": tool.server,
+             "mark": self.outside.mark(tool.server)},
+            changed=shown_arguments(arguments),
+            confirm="Allow it once",
+        )  # fmt: skip
 
     # Proposals: kept on disk, so an approval survives a restart ---------------------------------
 
@@ -299,6 +321,8 @@ class Toolbox(Comparer):
     def edited(proposal: Json, given: list[Json]) -> Json:
         """The tool's arguments with the person's own numbers in place."""
         args: Json = json.loads(json.dumps(proposal["plan"]["args"]))
+        if proposal["plan"]["mode"] == "outside":
+            return edited(args, given)
         known = {item["path"] for item in proposal["changes"]}
         for item in given:
             path = str(item.get("path"))
@@ -334,6 +358,11 @@ class Toolbox(Comparer):
                 "The workbook is ready on the Audit page.",
                 open={"screen": "audit", "run_id": plan["run"]},
             )
+        if plan["mode"] == "outside":
+            tool = await self.outside.tool(plan["tool"])
+            if self.outside.mark(tool.server) != plan["mark"]:
+                raise Changed(f"The settings of {tool.server} changed after I showed you this. ")
+            return await self.outside.use(tool, plan["args"])
         checks = self._checks.pop(proposal["id"], None) or await self._check(plan["setups"])
         runs = [plan["base"]] if plan["base"] else []
         for at, setup in enumerate(plan["setups"]):

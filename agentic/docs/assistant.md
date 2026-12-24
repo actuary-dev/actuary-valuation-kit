@@ -27,6 +27,8 @@ assistant is in both the Studio's side panel and its API at `/api/assistant`.
 - Compare the last two runs
 - What moved?
 - Which policies changed most?
+- How does this product work?
+- What does each parameter do?
 - How is the liability calculated?
 - Make an Excel workbook for 3 policies
 
@@ -52,6 +54,27 @@ its explanation as a suggestion.
 
 `What moved?` uses the engine's movement analysis when it supports the product and the runs. If
 it does not, you see the change in policies held in both runs, new policies and policies that left.
+
+## Use your own tools
+
+With a model connected, the assistant can use MCP servers of your own, such as a database, a drive
+or a chat. List them in `mcp.json` in the `assistant` folder of the Studio's home, then switch on
+the ones you want:
+
+```sh
+avk connect mine on warehouse
+avk connect mine on chat --allow post_message
+```
+
+- A tool that says it only reads is used at once. What it returns is shown on a card.
+- A tool that may change something is offered only if you allow it by name. Each use is then
+  shown to you first, with everything it would send. You approve, edit or decline it.
+- What a tool or a file returns is data. It cannot approve a proposal or start a run, even if a
+  model follows instructions hidden in it. Only your answer on the screen does that.
+
+A tool's own word is taken for whether it only reads, and what a model sends to it can hold
+figures from your runs. Switch on only servers you trust with them. A change to what is switched
+on reaches new conversations; what you switch off stops at once.
 
 ## Connect a model
 
