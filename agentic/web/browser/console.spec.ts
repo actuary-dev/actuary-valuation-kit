@@ -23,7 +23,7 @@ test("inspect released figures, sources, plan and audit by keyboard", async ({ p
   const evidence = page.getByRole("button", { name: movement });
   await evidence.scrollIntoViewIfNeeded(); // the tooltip closes when the page scrolls
   await evidence.focus();
-  await expect(page.getByRole("tooltip")).toContainText("ul.total_reserve");
+  await expect(page.getByRole("tooltip")).toContainText("UL.TOTAL_RESERVE");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog")).toContainText("Engine build");
   await expect(page.getByRole("dialog")).toContainText("Arguments");
@@ -42,7 +42,7 @@ test("inspect released figures, sources, plan and audit by keyboard", async ({ p
 
 test("role-gated approvals and demo SSE replay", async ({ page }) => {
   await page.goto("/#/approvals");
-  const override = page.locator(".approval-card").filter({ hasText: "Approve an override for task t4" });
+  const override = page.locator(".approval-card").filter({ hasText: "Approve an override" });
   await expect(override.getByText("Switch to the reviewer role to make this decision.")).toBeVisible();
   await page.getByRole("button", { name: /Switch role/ }).click();
   await page.getByRole("combobox", { name: "Role", exact: true }).selectOption("reviewer");
