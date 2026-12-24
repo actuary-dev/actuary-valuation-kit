@@ -43,13 +43,15 @@ YES = re.compile(
     r"(?:[ ,]+(?:please|go ahead|do it|run it|then|thanks))*$"
 )
 LEANING = re.compile(
-    r"^(?:and|actually|no|what about|how about|same|now|also|but|make it|try|only|just|instead|again|or)\b"
+    r"^(?:and|actually|no|what about|how about|same|now|also|but|make it|try|only|just|instead"
+    r"|again|or)\b"
     r"|\b(?:instead|it again|same again)$"
 )
 ANOTHER = re.compile(r"^(?:run|do|try|value|repeat)?\s*(?:it|that|this|the same)?\s*again$|^repeat")
 UP = re.compile(r"\b(?:up|higher|more|increas\w*|rais\w*|rise|plus|heavier)\b|\+")
 COURTESY = re.compile(
-    r"^(?:(?:pls|please|hi|hey|hello|ok|so|well|now(?= (?:run|show|compare|open)\b))[, ]+)+(?=\w+ \w)"
+    r"^(?:(?:pls|please|hi|hey|hello|ok|so|well|now(?= (?:run|show|compare|open)\b))[, ]+)+"
+    r"(?=\w+ \w)"
 )
 NARROWER = re.compile(
     r"\b(?:(?:non[- ]?)?smokers?|(?:new|existing) (?:business|policies)|channel \w+"
