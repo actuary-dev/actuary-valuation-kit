@@ -9,6 +9,7 @@ export type Picks = Record<string, string>;
 export type Changes = Record<string, unknown>;
 export type Answers = { field: string; changes: Changes }[];
 
+const CURRENCIES = ["USD", "EUR", "GBP", "INR", "JPY", "CHF", "AUD", "CAD", "SGD", "HKD"];
 const ABSENT = "-";
 const FIXED = "=";
 const NAME = "avk-studio-name";
@@ -37,7 +38,7 @@ function start(q: Question): string {
 /** The changes that settle one question about a column, or null while something is not chosen. */
 export function settle(q: Question, item: FieldMapping, field: PolicyField | undefined, picks: Picks, columns: string[]): Changes | null {
   const pick = (part = "") => (picks[keyOf(q, part)] ?? "").trim();
-  if (item.source == null && item.constant == null) return q.kind === "currency" ? { absent: true } : null;
+  if (item.source == null && item.constant == null) return null;
   if (item.source != null && !columns.includes(item.source)) return null;
   const chosen = pick() || start(q);
   switch (q.kind) {
@@ -90,7 +91,7 @@ export function settled(session: ImportSession, fields: PolicyField[], picks: Pi
   return { answers: [...answers].filter(([field]) => !missing.has(field)).map(([field, changes]) => ({ field, changes })), missing: [...missing] };
 }
 
-const LABEL: Partial<Record<Question["kind"], string>> = { scale: "One unit is worth", number_format: "Numbers look like", date_format: "Dates look like" };
+const LABEL: Partial<Record<Question["kind"], string>> = { scale: "Amounts are in", number_format: "Numbers look like", date_format: "Dates look like" };
 const plainDate = (label: string) => label.replace(/ \([^)]*%[^)]*\)$/, "");
 
 /** How the cells of a column are to be read: only what the file does not show by itself. */
@@ -139,6 +140,9 @@ function Reading({ q, item, field, picks, put }: { q: Question; item: FieldMappi
   </>;
 }
 
+/** A stored number such as 311.03999999999996 as the person knows it. */
+const short = (value: string) => (/^-?\d+\.\d{7,}$|^-?\d+\.0$/.test(value) ? String(Number(Number(value).toPrecision(12))) : value);
+
 /** How the column was read, once that is settled. */
 function read(item: FieldMapping, field?: PolicyField): string {
   const codes = Object.entries(item.codes).filter(([code, value]) => code !== String(value) || field?.values[code] !== undefined && field.values[code] !== code)
@@ -152,12 +156,14 @@ function Row({ field, item, questions, picks, put, change, session, open }: {
 }) {
   const { columns = [], samples = {} } = session.source ?? {};
   const [typing, setTyping] = useState<string>();
-  const known = distinctValues(field.values);
+  const currency = field.name === "Currency";
+  const known = currency ? CURRENCIES.map((code): [string, string] => [code, code]) : distinctValues(field.values);
+  const needed = field.required || currency;
   const absent = item.source == null && item.constant == null;
   const lost = item.source != null && !columns.includes(item.source);
   const fits = questions.find((q) => ["column", "status", "currency"].includes(q.kind))?.options.map((o) => String(o.value)) ?? [];
   const others = columns.filter((column) => !fits.includes(column));
-  const value = typing !== undefined ? FIXED : lost ? "" : item.source ?? (item.constant != null ? FIXED + item.constant : !field.required && (item.absent || !open) ? ABSENT : "");
+  const value = typing !== undefined ? FIXED : lost ? "" : item.source ?? (item.constant != null ? FIXED + item.constant : !needed && (item.absent || !open) ? ABSENT : "");
   const pick = (next: string) => {
     setTyping(next === FIXED ? "" : undefined);
     if (next === ABSENT) change({ source: null, constant: null, absent: true });
@@ -165,27 +171,27 @@ function Row({ field, item, questions, picks, put, change, session, open }: {
     else if (next) change({ source: next, constant: null, absent: false, confirmed: false });
   };
   return <tr data-open={open || undefined} className={cn(open && "bg-warn-soft/60")}>
-    <th scope="row" className="min-w-36 !whitespace-normal align-top" title={variableHint(field.name)}>{readable(field.name)}
-      <span className="mt-0.5 block max-w-64 type-caption font-normal text-text-2">{field.meaning}</span></th>
-    <td className="min-w-52 align-top">
+    <th scope="row" className="min-w-44 !whitespace-normal align-top" title={variableHint(field.name)}>{readable(field.name)}
+      <span className="mt-0.5 line-clamp-3 max-w-64 type-caption font-normal text-text-2" title={field.meaning}>{field.meaning}</span></th>
+    <td className="min-w-44 align-top">
       <Select label={`Column for ${inside(readable(field.name))}`} value={value} onChange={pick} disabled={!!session.written} options={[
-        ["", lost ? `${item.source} is not in this file` : "Choose a column"],
+        ["", lost ? `${item.source} is not in this file` : known.length ? "Choose a column or a value" : "Choose a column"],
         ...[...fits, ...others].map((column): [string, string] => [column, column]),
         ...(item.source && !lost && !columns.includes(item.source) ? [[item.source, item.source] as [string, string]] : []),
         ...known.map(([key, label]): [string, string] => [FIXED + key, `Every policy: ${label}`]),
         ...(item.constant != null && !known.some(([key]) => key === String(item.constant)) ? [[FIXED + item.constant, `Every policy: ${item.constant}`] as [string, string]] : []),
-        ...(!known.length && field.kind !== "identifier" ? [[FIXED, "The same value for every policy"] as [string, string]] : []),
-        ...(field.required ? [] : [[ABSENT, "Not in my file"] as [string, string]]),
+        ...((currency || !known.length) && field.kind !== "identifier" ? [[FIXED, currency ? "Another currency" : "The same value for every policy"] as [string, string]] : []),
+        ...(needed ? [] : [[ABSENT, "Not in my file"] as [string, string]]),
       ]} />
       {typing !== undefined && <div className="mt-2 flex gap-2">
-        <Input autoFocus aria-label={`Value of ${inside(readable(field.name))} for every policy`} placeholder={field.name === "Currency" ? "For example USD" : "Value"} value={typing}
+        <Input autoFocus aria-label={`Value of ${inside(readable(field.name))} for every policy`} placeholder={currency ? "Three letters" : "Value"} value={typing}
           onChange={(event) => setTyping(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); if (typing.trim()) pick(FIXED + typing.trim()); } }} />
         <Button type="button" className="h-9" disabled={!typing.trim()} onClick={() => pick(FIXED + typing.trim())}>Set</Button>
       </div>}
       {item.match === "likely" && !item.confirmed && <Chip tone="warn" className="mt-1.5" title={item.reason}>A guess: please check</Chip>}
     </td>
-    <td className="max-w-52 align-top !whitespace-normal text-text-2">{item.source && !lost ? (samples[item.source] ?? []).join(", ") : absent ? "" : "The same for every policy"}</td>
-    <td className="min-w-52 align-top !whitespace-normal"><div className="flex flex-col gap-2">
+    <td className="max-w-40 align-top !whitespace-normal text-text-2">{item.source && !lost ? [...new Set((samples[item.source] ?? []).map(short))].join(", ") : absent ? "" : "The same for every policy"}</td>
+    <td className="min-w-44 align-top !whitespace-normal"><div className="flex flex-col gap-2">
       {!lost && questions.map((q) => <Reading key={q.kind} q={q} item={item} field={field} picks={picks} put={put} />)}
       {!questions.length && <span className="text-text-2">{read(item, field)}</span>}
     </div></td>

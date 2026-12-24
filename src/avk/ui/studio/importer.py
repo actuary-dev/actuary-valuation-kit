@@ -523,7 +523,7 @@ def router(store: Store) -> APIRouter:
             target = _inside(book, "valuation.json")
             api.use_import(bundle, basis_file, target, body.allow_demo_basis)
             try:
-                workspace = store.add_workspace(book.name, book, origin="import")
+                workspace = store.add_workspace(state["mapping"]["name"], book, origin="import")
                 result = {"workspace": workspace.id, "run_file": target.name}
                 state.update(linked=result, basis=basis)
                 write_json(_state_path(folder), state)

@@ -9,7 +9,7 @@ import {
 } from "@/api/onboarding";
 import { confirmed } from "@/components/confirm";
 import { Button, Card, Chip, Field, Input, inputClass, Notice, Num, PageHeader, Select, Spinner, StatusChip, Unread } from "@/components/ui";
-import { cn, fmtDate } from "@/lib/format";
+import { cn, fmtDate, runTypeLabel } from "@/lib/format";
 import { readable, variableHint } from "@/lib/labels";
 import { navigate } from "@/shell/router";
 import { useStudio } from "@/store/studio";
@@ -298,7 +298,9 @@ function ValueStep({ session, product, run, save, error, busy }: {
   const studio = useStudio();
   const quick = useQuickRun();
   const review = useReview((state) => state.show);
-  const picked = sets.find((item) => nameOf(item) === (chosen ?? (sets.length === 1 ? nameOf(sets[0]) : "")));
+  // The only plain valuation is taken; the list still offers the others.
+  const plain = sets.filter((item) => item.run_type === "Valuation" && !item.cases);
+  const picked = sets.find((item) => nameOf(item) === (chosen ?? [sets, plain].filter((all) => all.length === 1).map((all) => nameOf(all[0]))[0]));
   const date = typed ?? picked?.valuation_date ?? "";
   const other = !!picked && !!date && picked.valuation_date !== date;
   const basis = useQuery({ queryKey: ["import-basis", picked?.workspace, picked?.file, product.product],
@@ -352,7 +354,7 @@ function ValueStep({ session, product, run, save, error, busy }: {
         <Field label="Assumptions">
           <Select value={picked ? nameOf(picked) : ""} disabled={bases.isLoading} onChange={(value) => { setChosen(value); accept(false); }}
             options={[["", bases.isLoading ? "Looking for assumptions" : sets.length ? "Choose assumptions" : "None yet"],
-              ...sets.map((item): [string, string] => [nameOf(item), [item.name, sets.filter((x) => x.workspace === item.workspace).length > 1 && item.file, item.valuation_date && fmtDate(item.valuation_date)].filter(Boolean).join(" · ")])]} />
+              ...sets.map((item): [string, string] => [nameOf(item), [item.name, sets.filter((x) => x.workspace === item.workspace).length > 1 && (item === plain[0] ? "Valuation" : `${runTypeLabel(item.run_type ?? "")} (${item.file})`), item.valuation_date && fmtDate(item.valuation_date)].filter(Boolean).join(" · ")])]} />
         </Field>
         <Field label="Valuation date">
           <Input type="date" value={date} onChange={(event) => setDate(event.target.value)} required disabled={written} />
@@ -365,10 +367,6 @@ function ValueStep({ session, product, run, save, error, busy }: {
         {other && <Notice tone="warn">These assumptions are for {fmtDate(picked!.valuation_date!)}. {written ? "Choose assumptions for the date of the policies." : <>
           Choose others, or <button type="button" className="underline" onClick={() => setDate(picked!.valuation_date!)}>value at that date</button>.</>}</Notice>}
         {basis.error && <Unread what="The assumptions" error={basis.error} retry={basis.refetch} busy={basis.isFetching} />}
-        {demonstration && <label className="flex items-start gap-2 rounded-md border border-warn/30 bg-warn-soft p-3">
-          <input type="checkbox" className="mt-1 accent-accent" checked={accepted} onChange={(event) => accept(event.target.checked)} />
-          I understand these are invented demonstration assumptions
-        </label>}
         {items.length > 0 && <details><summary>The {items.length} tables these assumptions hold</summary><div className="mt-2"><BasisChecklist items={items} /></div></details>}
       </div>
       <details className="mt-3" open={!written && !!session.check?.controls.length || undefined}>
@@ -395,14 +393,17 @@ function ValueStep({ session, product, run, save, error, busy }: {
       <p className="mt-2 break-all">{session.written.policy_file}</p>
       <p className="mt-1 break-all">Fingerprint (SHA-256): <span className="identifier">{session.written.fingerprint}</span></p>
     </details>}
+    {demonstration && !session.linked && <label className="flex items-start gap-2 rounded-md border border-warn/30 bg-warn-soft p-3">
+      <input type="checkbox" className="mt-1 accent-accent" checked={accepted} onChange={(event) => accept(event.target.checked)} />
+      I understand these are invented demonstration assumptions
+    </label>}
     <Problem error={error} />
     <div className="flex flex-wrap items-center gap-2">
       <Button variant="primary" busy={busy} disabled={!session.linked && (!date || (!!preview && (!ready || !picked || other || !items.length || (demonstration && !accepted))))}>
-        {session.linked || preview ? "Value these policies" : "Check the policies"}
+        {preview && busy ? "Saving, checking and starting" : session.linked || preview ? "Value these policies" : "Check the policies"}
       </Button>
       {preview && !written && <Button type="button" disabled={!ready || busy} onClick={() => void run(async () => void (await write()))}>Only save the policies</Button>}
       {preview && ready && !picked && <span className="type-small text-text-2">Choose the assumptions first.</span>}
-      {preview && ready && picked && demonstration && !accepted && <span className="type-small text-text-2">Tick the box about the invented assumptions first.</span>}
     </div>
   </form>;
 }
