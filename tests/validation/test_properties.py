@@ -111,8 +111,8 @@ PRODUCTS = {
     ),
     "UNIVERSAL_LIFE": Product(
         (with_exits(ACCOUNT, "DEPLETION_LAPSES"),),
-        ("Face Amount", "Planned Premium", "Account Value"),
-        ("PREMIUMS",),
+        (),  # a fixed monthly charge decides when a small account runs out
+        (),
         ledger=True,
         more_deaths_lower_it=False,
     ),
