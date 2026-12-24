@@ -3,9 +3,9 @@
 **Value life insurance books on your own computer, change an assumption, and see what moved and
 why, down to the formula and the policy.**
 
-![Valuation Studio after the first start: the reserves of an invented term book, and the effect of higher mortality](docs/images/studio-results.png)
+![A question to Valuation Studio, the approval of the run, the answer, and the results](docs/images/demo.gif)
 
-*The demo results of a new installation. The policies and rates are invented.*
+*An invented book, with the assistant installed and no AI model connected. Waiting times are cut.*
 
 ## Start
 
@@ -24,7 +24,7 @@ fails, see [getting started](docs/getting-started.md).
 ## Three things to try
 
 1. **See what an assumption does.** In **Results**, open *Demo valuation with higher mortality* and
-   read **Case impacts**: 15% more deaths raise the gross reserve per policy by 22%.
+   see how far 15% more deaths move each result: the gross reserve per policy rises by 22%.
 2. **Change something yourself.** Press **Edit and rerun**, change the valuation date or a rate,
    then **Check and run**. **Compare** shows both runs side by side.
 3. **Check it in Excel.** Open **Audit workbook** and choose a few policies. You get a workbook that

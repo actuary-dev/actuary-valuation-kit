@@ -40,14 +40,14 @@ of disk. The next start is quicker, because the packages and the compiled formul
 
 ## 3. Look around
 
-1. **Results**, *Demo valuation with higher mortality*, **Case impacts**: what 15% more deaths do to
+1. **Results**, *Demo valuation with higher mortality*, the table of cases: what 15% more deaths do to
    each headline figure. **Charts** shows the projection month by month.
 2. **Edit and rerun** opens the setup of that run. Change the valuation date, a case or a rate, then
    press **Check and run**. The original stays as it was.
 3. **Compare**: choose the two runs to see which settings, figures and policies differ.
 4. **Audit workbook**: choose a few policies and press **Generate audit workbook**. You
    get an Excel workbook that recalculates their projection in live formulas.
-5. **Workspaces** writes an invented book for every other product.
+5. **Books** writes an invented book for every other product.
 
 ## 4. Use your own data
 
