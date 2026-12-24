@@ -1,0 +1,70 @@
+table,name,kind,allowed,minimum,maximum,meaning
+variant,variant_id,int,,0,,Unique integer key of the variant; keys the year-keyed scales
+variant,regime_id,int,,0,,Regulatory regime (`regime_id` of `par_regulation`)
+variant,benefit_form,code,1,,,1 endowment: benefit on death in the term and on survival to it
+variant,min_entry_age,int,,0,,"Minimum age at entry, last birthday"
+variant,max_entry_age,int,,0,,"Maximum age at entry, last birthday"
+variant,max_maturity_age,int,,0,,Maximum age at maturity: entry age plus term at most this
+variant,min_term,int,,1,,"Minimum policy term, years"
+variant,max_term,int,,1,,"Maximum policy term, years"
+variant,limited_ppt_1,int,,0,,"A limited premium payment term offered, years; 0 when the slot is unused"
+variant,limited_ppt_2,int,,0,,"A limited premium payment term offered, years; 0 when the slot is unused"
+variant,limited_ppt_3,int,,0,,"A limited premium payment term offered, years; 0 when the slot is unused"
+variant,limited_ppt_4,int,,0,,"A limited premium payment term offered, years; 0 when the slot is unused"
+variant,min_sum_assured,amount,,0,,Minimum basic sum assured
+variant,min_premium_annual,amount,,0,,"Minimum annualised premium, annual mode"
+variant,min_premium_half_yearly,amount,,0,,"Minimum annualised premium, half-yearly mode"
+variant,min_premium_quarterly,amount,,0,,"Minimum annualised premium, quarterly mode"
+variant,min_premium_monthly,amount,,0,,"Minimum annualised premium, monthly mode"
+variant,modal_factor_annual,multiple,,>0,,"Modal factor of the annual mode, applied to the annualised premium before it is divided into instalments"
+variant,modal_factor_half_yearly,multiple,,>0,,"Modal factor of the half-yearly mode, applied to the annualised premium before it is divided into instalments"
+variant,modal_factor_quarterly,multiple,,>0,,"Modal factor of the quarterly mode, applied to the annualised premium before it is divided into instalments"
+variant,modal_factor_monthly,multiple,,>0,,"Modal factor of the monthly mode, applied to the annualised premium before it is divided into instalments"
+variant,interim_bonus_on,flag,0 1,,,1 an interim bonus is paid on death between declarations
+variant,terminal_bonus_first_year,int,,1,,First completed policy year at which terminal bonus is payable
+variant,bonus_sv_first_year,int,,1,,First completed policy year with a surrender value of bonus
+variant,bonus_sv_start_rate,rate,,0,1,Surrender value of vested bonus at its first completed year
+variant,bonus_sv_maturity_rate,rate,,0,1,Surrender value of vested bonus at maturity
+variant,ssv_basis,code,0 1 2,,,"Special surrender value: 0 asset share, 1 present value of paid-up benefits, 2 the greater of the two"
+bonus_rate,rate_reserving,rate,,0,<1,Reversionary bonus rate projected on the reserving basis (valuation bonus rate)
+bonus_rate,rate_be,rate,,0,<1,Reversionary bonus rate projected on the best-estimate basis (declared rate)
+bonus_rate,rate_mc,rate,,0,<1,Reversionary bonus rate projected on the market-consistent basis
+bonus_rate,payout_target,multiple,,>0,,Aimed-for payout at maturity as a multiple of the asset share then
+bonus_rate,bonus_mode,code,0 1,,,0 the declared rate (`rate_be`); 1 the derived supportable rate
+bonus_rate,estate_absorbs,code,0 1,,,"Who bears the cost of guarantee: 0 the shareholder, 1 the estate"
+bonus_rate,coverage_unit_basis,code,0 1,,,"IFRS 17 coverage units: 0 sum assured on death plus vested bonus, 1 maturity benefit"
+bonus_rate,dynamic_bonus,code,0 1,,,1 enables path-dependent best-estimate declarations
+bonus_rate,rule_sensitivity,multiple,,0,,Bonus rate response to investment experience
+bonus_rate,rule_max_cut,rate,,0,1,Maximum cut in the declared rate at an anniversary
+bonus_rate,rule_max_rise,rate,,0,1,Maximum increase in the declared rate at an anniversary
+bonus_rate,rule_rate_floor,rate,,0,1,Minimum rate the dynamic bonus rule can declare
+bonus_rate,rule_rate_cap,rate,,0,1,Maximum rate the dynamic bonus rule can declare
+bonus_rate,rule_rate_step,rate,,>0,1,Positive increment for rounding changes in the declared rate
+bonus_rate,dynamic_lapses,code,0 1,,,1 enables best-estimate lapses responding to bonus changes
+derived_bonus_rate,rate_be_derived,rate,,0,<1,Externally calculated best-estimate reversionary bonus rate for bonus mode 1
+regulation,regime_id,int,,0,,Unique integer key of the regime; keys `par_gsv_scales`
+regulation,death_multiple_1,multiple,,>0,,"Minimum death benefit multiple of AP, entry ages below band 2"
+regulation,death_multiple_age_2,int,,1,,Entry age from which band 2 applies
+regulation,death_multiple_2,multiple,,>0,,"Minimum death benefit multiple of AP, band 2"
+regulation,death_multiple_age_3,int,,1,,Entry age from which band 3 applies
+regulation,death_multiple_3,multiple,,>0,,"Minimum death benefit multiple of AP, band 3"
+regulation,death_premium_floor,multiple,,>0,,Minimum sum assured on death as a multiple of premiums paid
+regulation,paid_up_years,int,,0,,Years of premiums after which a policy acquires a paid-up value
+regulation,revival_years,int,,0,,Years from the first unpaid premium within which revival is allowed
+regulation,policyholder_share,rate,,>0,1,Policyholders' share of distributed surplus
+regulation,shareholder_fraction,rate,,0,1,Shareholder transfer as a fraction of the policyholder distribution
+regulation,solvency_factor_reserve,rate,,0,1,"Required solvency margin, factor on the reserve"
+regulation,solvency_factor_sum_at_risk,rate,,0,1,"Required solvency margin, factor on the sum at risk"
+regulation,control_level,multiple,,1,,"Control level of solvency, a multiple of the required margin"
+regulation,reserve_floor,amount,,0,,Floor under the policy reserve (zero: no negative reserves)
+regulation,gsv_prescribed_years,int,,1,,Policy years whose GSV premium rate the scale prescribes
+regulation,gsv_final_rate,rate,,0,1,GSV premium rate in the final policy years
+regulation,gsv_final_years,int,,1,,Number of final policy years at the final GSV rate
+fund_mix,weight,rate,,0,1,Weight of the asset class in the participating fund
+fund_mix,expected_return,rate,,>-1,,"Expected annual return of the asset class, gross of investment expense"
+fund_mix,volatility,amount,,0,,Annual volatility of the asset class (documentation; P3 reads it)
+fund_mix,is_equity,flag,0 1,,,1 equity: the equity stress and the scenario conversion use its weight
+bonus_scale,terminal_in_force,rate,,0,1,"Terminal bonus rate on vested bonus, in-force policies"
+bonus_scale,terminal_paid_up,rate,,0,1,"Terminal bonus rate on vested bonus, paid-up policies"
+gsv_scale,premium_rate,rate,,0,1,"GSV rate of total premiums paid, prescribed years"
+declared_rate,declared_rate,rate,,0,<1,Reversionary bonus rate declared for the calendar year
