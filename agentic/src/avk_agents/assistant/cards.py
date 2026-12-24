@@ -1,0 +1,171 @@
+"""Cards: the figures the assistant shows. Every value comes from a result file through code."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+from avk import api
+
+Card = dict[str, Any]
+Json = dict[str, Any]
+
+# The person's word -> part of an output's name, tried in order on the product's headline figures.
+WORDS = (
+    (r"(ifrs|csm)", ("IFRS_BEL", "CSM")),
+    (r"(future profit|pvfp|profit|embedded value|value of new|vif)", ("PVFP", "VIF")),
+    (r"(solvency|capital)", ("SOLVENCY_CAPITAL",)),
+    (r"(frictional|fcc)", ("FCC",)),
+    (r"premium", ("PREMIUM",)),
+    (r"net reserve", ("NET_RESERVE",)),
+    (r"(gross reserve|statutory|reserves? per)", ("GROSS_RESERVE", "RESERVE_PP")),
+    (r"(best estimate reserve)", ("BE_RESERVES", "LIABILITY_PP")),
+    (r"(\bbel\b|liabilit|best estimate)", ("MCEV_BEL", "BEL_BE", "LIABILITY")),
+    (r"reserve", ("GROSS_RESERVE", "RESERVE_PP", "RESERVE")),
+)
+LEAD = ("PVFP", "VIF", "BEL_BE", "LIABILITY")
+
+
+class NotFound(Exception):
+    """What the person named is not there; the message says what is."""
+
+
+@dataclass(frozen=True)
+class Measure:
+    """One output, as a person reads it."""
+
+    name: str
+    label: str
+    money: bool
+    summable: bool
+    description: str
+    formula: str
+
+    def unit(self, currency: str | None) -> str:
+        return (currency or "") if self.money else ""
+
+
+def measures(product: str, run_type: str = "Valuation") -> dict[str, Measure]:
+    found: dict[str, Measure] = {}
+    for row in api.output_dictionary([product], run_type=run_type).to_dicts():
+        name = str(row["Output"])
+        if name in found:
+            continue
+        about = str(row["Description"] or "")
+        label = api.column_label(name)
+        # A sign that differs from the word "liability" is said wherever the figure is shown.
+        if "income positive" in about:
+            label += " (income positive)"
+        found[name] = Measure(
+            name,
+            label,
+            "$" in str(row["Units"] or ""),
+            bool(row["Summable"]),
+            about,
+            str(row["Formula"] or ""),
+        )
+    return found
+
+
+def pick(words: str | None, headline: Sequence[str], known: dict[str, Measure]) -> Measure:
+    """The output a person means, from its exact name, its label or an everyday word."""
+
+    def held(name: str) -> Measure:
+        plain = Measure(name, api.column_label(name), True, False, "", "")
+        return known.get(name, plain)
+
+    if not words:
+        for part in LEAD:
+            for name in headline:
+                if part in name:
+                    return held(name)
+        return held(headline[0])
+    text = words.strip()
+    if text.upper() in known or text.upper() in headline:
+        return held(text.upper())
+    lowered = text.lower()
+    for name in (*headline, *known):
+        if held(name).label.lower() == lowered:
+            return held(name)
+    for pattern, parts in WORDS:
+        if re.search(pattern, lowered):
+            for part in parts:
+                for name in headline:
+                    if part in name:
+                        return held(name)
+    raise NotFound(
+        f'No result here is called "{text}". The main ones are: '
+        + "; ".join(held(name).label for name in headline)
+        + "."
+    )
+
+
+def source(
+    run_id: str, table: str, column: str | None = None, step: int | None = None, case: str = ""
+) -> Json:
+    return {"run_id": run_id, "table": table, "column": column, "step": step, "case": case or None}
+
+
+def card(kind: str, title: str, unit: str, data: Json, sources: Iterable[Json]) -> Card:
+    return {"kind": kind, "title": title, "unit": unit, "data": data, "sources": list(sources)}
+
+
+def row(label: str, a: float | None, b: float | None) -> Json:
+    """One compared figure. The percentage is of the size of A, as on the Compare screen."""
+    if a is None or b is None:
+        return {"label": label, "a": a, "b": b, "change": None, "change_pct": None}
+    change = b - a
+    return {
+        "label": label,
+        "a": a,
+        "b": b,
+        "change": change,
+        "change_pct": change / abs(a) * 100 if a else None,
+    }
+
+
+def table(title: str, columns: Sequence[tuple[str, str, str]], rows: list[Json]) -> Card:
+    """A table that is not from one result file: `columns` are (key, label, format)."""
+    heads = [{"key": key, "label": label, "format": form} for key, label, form in columns]
+    return card("table", title, "", {"columns": heads, "rows": rows}, [])
+
+
+def money(value: float | None, unit: str = "") -> str:
+    """A figure as it is written in a sentence."""
+    if value is None:
+        return "nothing recorded"
+    digits = 0 if abs(value) >= 1000 else 2
+    text = f"{value:,.{digits}f}"
+    if float(text.replace(",", "")) == 0:
+        text = "0"
+    return f"{unit} {text}".strip()
+
+
+def moved(label: str, line: Json, unit: str = "") -> str:
+    """One sentence for one compared figure."""
+    a, b, change = line["a"], line["b"], line["change"]
+    if change is None:
+        return f"{label} is missing from one of the runs."
+    if abs(change) <= 1e-9 * max(abs(a), abs(b), 1.0):
+        return f"{label} did not change: {money(b, unit)}."
+    share = line["change_pct"]
+    pct = f" ({abs(share):.1f}%)" if share is not None and abs(share) >= 0.05 else ""
+    return (
+        f"{label} {'rose' if change > 0 else 'fell'} by {money(abs(change), unit)}{pct}, "
+        f"from {money(a, unit)} to {money(b, unit)}."
+    )
+
+
+def figures(value: Any) -> list[float]:
+    """Every number a card or a proposal shows."""
+    if isinstance(value, bool) or value is None:
+        return []
+    if isinstance(value, int | float):
+        return [float(value)]
+    if isinstance(value, dict):
+        return [n for key, item in value.items() if key != "sources" for n in figures(item)]
+    if isinstance(value, list | tuple):
+        return [n for item in value for n in figures(item)]
+    return []

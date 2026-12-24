@@ -1,0 +1,160 @@
+"""The assistant's HTTP API, under /api/assistant."""
+
+from __future__ import annotations
+
+import time
+from collections.abc import AsyncIterator
+from typing import Any, Literal
+
+from fastapi import APIRouter, HTTPException
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
+
+from .cards import Json, NotFound
+from .llm import HttpModel, ModelError, test_connection
+from .loop import Assistant, Busy, Event, encode
+from .providers import ProviderError
+from .specs import Context
+
+STILL_ANSWERING = "The last message is still being answered. Wait for it to finish."
+
+
+class Body(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class ProviderChoice(Body):
+    model: str = Field(min_length=1, max_length=200)
+    base_url: str | None = Field(None, max_length=500)
+    api_key: SecretStr | None = None
+
+
+class OpenPage(BaseModel):
+    """What the person has open. The screen may send more than is used here."""
+
+    screen: str | None = None
+    workspace_id: str | None = None
+    run_id: str | None = None
+    other_run_id: str | None = None
+    product: str | None = None
+
+
+class Message(Body):
+    text: str = Field(min_length=1, max_length=8000)
+    context: OpenPage | None = None
+
+
+class ProposedChange(BaseModel):
+    label: str = ""
+    path: str
+    before: Any = None
+    after: Any = None
+
+
+class Decision(Body):
+    decision: Literal["approve", "edit", "decline"]
+    changes: list[ProposedChange] | None = None
+
+
+def router(assistant: Assistant) -> APIRouter:
+    routes = APIRouter(prefix="/api/assistant")
+    threads, providers = assistant.threads, assistant.providers
+
+    def thread(thread_id: str) -> Json:
+        held = threads.load(thread_id)
+        if held is None:
+            raise HTTPException(404, "That conversation is no longer here. Start a new one.")
+        return held
+
+    async def lines(events: AsyncIterator[Event | None]) -> AsyncIterator[str]:
+        async for item in events:
+            yield encode(item)
+
+    def stream(events: AsyncIterator[Event | None]) -> StreamingResponse:
+        headers = {"Cache-Control": "no-store", "X-Accel-Buffering": "no"}
+        return StreamingResponse(lines(events), media_type="text/event-stream", headers=headers)
+
+    @routes.get("/status")
+    async def status() -> Json:
+        return assistant.status()
+
+    # Providers. A key goes in and is never sent back. -------------------------------------------
+
+    @routes.get("/providers")
+    async def listing() -> list[Json]:
+        return await providers.listing()
+
+    @routes.put("/providers/{provider_id}")
+    async def choose(provider_id: str, body: ProviderChoice) -> Json:
+        key = body.api_key.get_secret_value() if body.api_key else None
+        try:
+            providers.save(provider_id, body.model, body.base_url, key)
+        except ProviderError as error:
+            raise HTTPException(422, str(error)) from error
+        return assistant.status()
+
+    @routes.post("/providers/{provider_id}/test")
+    async def test(provider_id: str) -> Json:
+        started = time.perf_counter()
+        try:
+            connection = providers.connection(provider_id)
+            if connection is None:
+                raise ProviderError("Choose a model for this provider first.")
+            await test_connection(HttpModel(connection, providers.transport))
+        except (ProviderError, ModelError) as error:
+            action = getattr(error, "action", "")
+            action = "" if action == "retry" else f" {action}".rstrip()
+            return {"ok": False, "message": f"{error}{action}", "latency_ms": None}
+        took = round((time.perf_counter() - started) * 1000)
+        message = "It answered."
+        if not connection.tools:
+            message += " This model has no tool calls, so the assistant asks it in plain text."
+        return {"ok": True, "message": message, "latency_ms": took}
+
+    @routes.delete("/providers/{provider_id}")
+    async def forget(provider_id: str) -> Json:
+        try:
+            providers.forget(provider_id)
+        except ProviderError as error:
+            raise HTTPException(404, str(error)) from error
+        return assistant.status()
+
+    # Conversations -----------------------------------------------------------------------------
+
+    @routes.post("/threads")
+    async def create() -> Json:
+        return {"thread_id": threads.create()["thread_id"]}
+
+    @routes.get("/threads")
+    async def all_threads() -> list[Json]:
+        return threads.listing()
+
+    @routes.get("/threads/{thread_id}")
+    async def replay(thread_id: str) -> Json:
+        return {"messages": thread(thread_id)["messages"]}
+
+    @routes.post("/threads/{thread_id}/messages")
+    async def send(thread_id: str, body: Message) -> StreamingResponse:
+        page = body.context.model_dump() if body.context else {}
+        try:
+            return stream(assistant.send(thread(thread_id), body.text.strip(), Context(**page)))
+        except Busy as error:
+            raise HTTPException(409, STILL_ANSWERING) from error
+
+    @routes.post("/proposals/{proposal_id}")
+    async def decide(proposal_id: str, body: Decision) -> StreamingResponse:
+        proposal = assistant.tools.load(proposal_id)
+        if proposal is None:
+            raise HTTPException(404, "That proposal is no longer here. Ask for it again.")
+        if proposal["state"] != "open":
+            raise HTTPException(409, f"This was already {proposal['state']}. Ask for a new one.")
+        changes = [item.model_dump() for item in body.changes] if body.changes else None
+        try:
+            held = thread(proposal["thread_id"])
+            return stream(assistant.decide(proposal, held, body.decision, changes))
+        except NotFound as error:
+            raise HTTPException(422, str(error)) from error
+        except Busy as error:
+            raise HTTPException(409, STILL_ANSWERING) from error
+
+    return routes

@@ -1,0 +1,370 @@
+"""Tools that read: books, runs, products, tables, terms and figures."""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from avk import api
+
+from . import cards, changes
+from .cards import Json, Measure, NotFound
+from .specs import (
+    Context,
+    FigureArgs,
+    ListRuns,
+    NoArgs,
+    OneRun,
+    ProductArgs,
+    Result,
+    RunArgs,
+    ScreenArgs,
+    TableArgs,
+    TermArgs,
+)
+from .studio import Studio
+
+MODELS = {"GMM": "general measurement model", "VFA": "variable fee approach"}
+
+
+def listed(items: list[str]) -> str:
+    """ "a, b and c"."""
+    return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
+
+
+class Reader:
+    def __init__(self, studio: Studio) -> None:
+        self.studio = studio
+
+    # Finding what is meant ------------------------------------------------------------------
+
+    async def _product(self, words: str | None) -> Json:
+        known = await self.studio.products()
+        if words:
+            plain = re.sub(r"[^a-z]+", " ", words.lower()).strip()
+            for code, info in known.items():
+                if plain in (code.lower().replace("_", " "), info["label"].lower()):
+                    return info
+            near = [i for c, i in known.items() if plain and plain in c.lower().replace("_", " ")]
+            if len(near) == 1:
+                return near[0]
+        names = ", ".join(info["label"] for info in known.values())
+        raise NotFound(f"Which product? The Studio has: {names}.")
+
+    async def _run_id(self, words: str | None, context: Context, fallback: str | None) -> str:
+        runs = await self.studio.runs()
+        done = [run for run in runs if run["status"] == "completed"]
+        if not done:
+            raise NotFound("There are no finished runs yet. Ask me to run a book first.")
+        words = (words or fallback or "").strip()
+        lowered = words.lower()
+        if lowered in ("", "latest", "last", "newest"):
+            return str(done[0]["id"])
+        if lowered == "previous":
+            if len(done) < 2:
+                raise NotFound("There is only one finished run. Make a second one to compare.")
+            return str(done[1]["id"])
+        for run in runs:
+            if words == run["id"] or lowered == run["label"].lower():
+                if run["status"] != "completed":
+                    raise NotFound(f"That run has not finished: it is {run['status']}.")
+                return str(run["id"])
+        near = [run for run in done if lowered in run["label"].lower()]
+        if near:
+            return str(near[0]["id"])
+        raise NotFound(f'There is no run called "{words}". Ask me to list your runs.')
+
+    async def _book(self, args: Any, context: Context) -> tuple[str, str, Json]:
+        """The book, run file and product a run is about."""
+        books = await self.studio.books()
+        if not books:
+            raise NotFound("There is no book of policies yet. Ask me to make a demo book.")
+        wanted = args.product
+        if wanted:
+            wanted = (await self._product(wanted))["code"]
+        named = args.book or None
+        if named:
+            books = [b for b in books if named.lower() in (b["id"].lower(), b["name"].lower())]
+            if not books:
+                raise NotFound(f'There is no book called "{named}". Ask me to list your books.')
+        order: list[tuple[str, str | None]] = []
+        if context.run_id and not named:
+            meta = next((r for r in await self.studio.runs() if r["id"] == context.run_id), None)
+            if meta is not None and any(b["id"] == meta["workspace"] for b in books):
+                order.append((meta["workspace"], meta["run_file"]))
+        order += [(context.workspace_id, None)] if context.workspace_id and not named else []
+        order += [(b["id"], None) for b in sorted(books, key=lambda b: b["created"], reverse=True)]
+        for book, file in order:
+            files = [f for f in await self.studio.run_files(book) if not f["problem"]]
+            if args.run_file:
+                files = [f for f in files if f["file"] == args.run_file]
+            else:
+                files = [
+                    f
+                    for f in files
+                    if f["run_type"] in ("Valuation", "Sensitivities")
+                    and not f["cases"]
+                    and not f["roll_forward"]
+                ]
+                files.sort(key=lambda f: (f["file"] != file, f["run_type"] != "Valuation"))
+            for item in files:
+                if wanted and wanted not in item["products"]:
+                    continue
+                held = item["products"]
+                code = wanted or (context.product if context.product in held else held[0])
+                return book, item["file"], (await self.studio.products())[str(code)]
+        name = (await self._product(wanted))["label"] if wanted else "that"
+        raise NotFound(f"No book has a valuation of {name}. Ask me to make a demo book of it.")
+
+    async def _name(self, run_id: str) -> str:
+        return next((r["label"] for r in await self.studio.runs() if r["id"] == run_id), run_id)
+
+    # Reading --------------------------------------------------------------------------------
+
+    async def list_books(self, args: NoArgs, context: Context) -> Result:
+        rows = []
+        for book in await self.studio.books():
+            files = await self.studio.run_files(book["id"])
+            codes = sorted({code for item in files for code in item["products"]})
+            rows.append(
+                {
+                    "book": book["name"],
+                    "id": book["id"],
+                    "products": ", ".join(api.product_label(code) for code in codes),
+                    "run_files": len(files),
+                }
+            )
+        if not rows:
+            return Result("You have no books of policies yet. I can make one with invented data.")
+        columns = (
+            ("book", "Book", "text"),
+            ("products", "Products", "text"),
+            ("run_files", "Run files", "integer"),
+            ("id", "Id", "text"),
+        )
+        count = f"{len(rows)} book{'s' if len(rows) > 1 else ''}"
+        return Result(f"You have {count}.", [cards.table("Your books", columns, rows)])
+
+    async def list_runs(self, args: ListRuns, context: Context) -> Result:
+        runs = (await self.studio.runs())[: args.count]
+        if not runs:
+            return Result("There are no runs yet. Ask me to run a book.")
+        rows = [
+            {
+                "run": run["label"],
+                "products": ", ".join(api.product_label(code) for code in run["products"]),
+                "type": api.run_type_label(run["run_type"]),
+                "date": run["valuation_date"],
+                "status": run["status"],
+                "id": run["id"],
+            }
+            for run in runs
+        ]
+        columns = (
+            ("run", "Run", "text"),
+            ("products", "Products", "text"),
+            ("type", "Type", "text"),
+            ("date", "Valuation date", "date"),
+            ("status", "Status", "text"),
+            ("id", "Id", "text"),
+        )
+        say = "Here are your latest runs, newest first."
+        return Result(say, [cards.table("Your runs", columns, rows)])
+
+    async def describe_run(self, args: OneRun, context: Context) -> Result:
+        run_id = await self._run_id(args.run, context, context.run_id)
+        detail = await self.studio.run(run_id)
+        meta = detail["run"]
+        shown_cards = []
+        for line in detail["headline"]:
+            known = cards.measures(line["product"], meta["run_type"])
+            rows = [
+                {"figure": known[n].label if n in known else api.column_label(n), "value": value}
+                for n, value in line["values"].items()
+            ]
+            case = "" if line["case"] in (None, "Base") else f": {line['case']}"
+            held = cards.table(
+                f"{api.product_label(line['product'])}{case}",
+                (("figure", "Result", "text"), ("value", "Value", "number")),
+                rows,
+            )
+            held["unit"] = meta["currency"] or ""
+            held["sources"] = [
+                cards.source(run_id, line["file"], None, line["step"], line["case"] or "")
+            ]
+            shown_cards.append(held)
+        say = (
+            f"{meta['label']} is a {api.run_type_label(meta['run_type']).lower()} run "
+            f"at {meta['valuation_date']}. "
+            + (
+                "It changed nothing in the book."
+                if not detail["changes"]
+                else "It changed the book's inputs."
+            )
+        )
+        return Result(say, shown_cards[:4])
+
+    async def describe_product(self, args: ProductArgs, context: Context) -> Result:
+        info = await self._product(args.product)
+        known = cards.measures(info["code"])
+        rows = [
+            {"name": item["name"], "about": item["category"]}
+            for item in sorted(info["tables"], key=lambda item: item["category"])
+        ]
+        names = [
+            known[n].label if n in known else api.column_label(n) for n in info["headline_metrics"]
+        ]
+        say = (
+            f"{info['label']} is a {info['family']} product. IFRS 17 measures it with the "
+            f"{MODELS.get(info['measurement_model'], info['measurement_model'])}. "
+            f"You can change {listed(info['supported_shocks'])}. "
+            f"Its main results are: {'; '.join(names)}."
+        )
+        columns = (("name", "Input table", "text"), ("about", "Holds", "text"))
+        return Result(say, [cards.table(f"{info['label']}: input tables", columns, rows)])
+
+    async def show_table(self, args: TableArgs, context: Context) -> Result:
+        book, run_file, info = await self._book(
+            RunArgs(product=args.product, book=args.book), context
+        )
+        table = changes.table_for(args.table, info)
+        if table is None:
+            names = ", ".join(item["name"] for item in info["tables"])
+            raise NotFound(f'{info["label"]} has no table called "{args.table}". It has: {names}.')
+        held = await self.studio.get(
+            f"/api/workspaces/{book}/table", file=run_file, name=table, limit=2000
+        )
+        columns, rows = held["columns"], held["rows"]
+        where = f"{table} in {book}, {run_file}"
+        axis = next((name for name in ("age", "year") if name in columns), None)
+        if axis and set(columns) - {axis, "value"} and "value" in columns and len(rows) > 12:
+            key = next(name for name in columns if name not in (axis, "value"))
+            x = sorted({line[columns.index(axis)] for line in rows})
+            lines: dict[str, dict[Any, Any]] = {}
+            for line in rows:
+                lines.setdefault(str(line[columns.index(key)]), {})[line[columns.index(axis)]] = (
+                    line[columns.index("value")]
+                )
+            data = {
+                "x": x,
+                "lines": [
+                    {
+                        "label": name if not name.isdigit() else f"{key} {name}",
+                        "values": [v.get(i) for i in x],
+                    }
+                    for name, v in lines.items()
+                ],
+            }
+            title = f"{table.replace('_', ' ').capitalize()} by {axis}"
+            return Result(f"This is {where}.", [cards.card("series", title, "", data, [])])
+        heads = [
+            (
+                n,
+                n.replace("_", " ").capitalize(),
+                "number" if held["dtypes"].get(n) == "float" else "text",
+            )
+            for n in columns
+        ]
+        body = [dict(zip(columns, line, strict=True)) for line in rows[:50]]
+        more = f" It has more rows than the {len(body)} shown." if held["total"] > len(body) else ""
+        return Result(f"This is {where}.{more}", [cards.table(table, heads, body)])
+
+    async def explain_term(self, args: TermArgs, context: Context) -> Result:
+        code = context.product
+        if args.product:
+            code = (await self._product(args.product))["code"]
+        elif code is None and context.run_id:
+            code = (await self.studio.run(context.run_id))["run"]["products"][0]
+        info = (await self.studio.products())[code or "TERM"]
+        known = cards.measures(info["code"])
+        measure = cards.pick(args.term, info["headline_metrics"], known)
+        formula = f" Its formula in the engine is `{measure.formula}`." if measure.formula else ""
+        return Result(f"{measure.label}: {measure.description}{formula}")
+
+    async def trace_figure(self, args: FigureArgs, context: Context) -> Result:
+        run_id, line, measure, currency = await self._figure(args, context)
+        seen = await self.studio.get(
+            f"/api/runs/{run_id}/trace",
+            product=line["product"],
+            measure=measure.name,
+            step=line["step"],
+            case=None if line["case"] in (None, "Base") else line["case"],
+        )
+        case = line["case"] or ""
+        at = cards.source(run_id, line["file"], measure.name, line["step"], case)
+        unit = measure.unit(currency)
+        shown_cards = [
+            cards.card(
+                "metric",
+                measure.label,
+                unit,
+                {"value": seen["amount"], "note": f"Projection month {line['step']}"},
+                [at],
+            )
+        ]
+        rows = [
+            {
+                "part": item.get("description") or item["name"],
+                "name": item["name"],
+                "amount": item.get("amount"),
+            }
+            for item in seen["components"]
+        ]
+        if rows:
+            columns = (
+                ("part", "Made from", "text"),
+                ("name", "Formula name", "text"),
+                ("amount", "Amount", "number"),
+            )
+            held = cards.table("What it is made from", columns, rows)
+            held["unit"], held["sources"] = unit, [at]
+            shown_cards.append(held)
+        inputs = [item["name"] for item in seen["tables"]]
+        say = f"{measure.label} is {cards.money(seen['amount'], unit)}. "
+        say += f"Its formula is `{seen['expression']}`, in the model part {seen['owner']}."
+        if inputs:
+            say += f" It uses these input tables: {listed(inputs)}."
+        return Result(say, shown_cards)
+
+    async def show_series(self, args: FigureArgs, context: Context) -> Result:
+        run_id, line, measure, currency = await self._figure(args, context)
+        held = await self.studio.get(
+            f"/api/runs/{run_id}/series", path=line["file"], columns=measure.name
+        )
+        values = held[measure.name]
+        years = values[::12]
+        data = {
+            "x": [year * 12 for year in range(len(years))],
+            "lines": [{"label": measure.label, "values": years}],
+        }
+        at = cards.source(run_id, line["file"], measure.name, None, line["case"] or "")
+        title = f"{measure.label} by projection month"
+        say = f"This is {measure.label} at the start of each projection year."
+        return Result(say, [cards.card("series", title, measure.unit(currency), data, [at])])
+
+    async def _figure(
+        self, args: FigureArgs, context: Context
+    ) -> tuple[str, Json, Measure, str | None]:
+        run_id = await self._run_id(args.run, context, context.run_id)
+        detail = await self.studio.run(run_id)
+        lines = [item for item in detail["headline"] if item["values"]]
+        if not lines:
+            raise NotFound("That run has no headline results to read.")
+        if args.case:
+            lines = [i for i in lines if (i["case"] or "").lower() == args.case.lower()] or lines
+        line = next((i for i in lines if i["product"] == context.product), lines[0])
+        known = cards.measures(line["product"], detail["run"]["run_type"])
+        measure = cards.pick(args.measure, list(line["values"]), known)
+        return run_id, line, measure, detail["run"]["currency"]
+
+    async def open_screen(self, args: ScreenArgs, context: Context) -> Result:
+        target: Json = {"screen": args.screen}
+        if args.screen in ("results", "compare", "audit"):
+            fallback = context.other_run_id if args.screen == "compare" else None
+            target["run_id"] = await self._run_id(args.run, context, context.run_id)
+            if args.screen == "compare":
+                other = args.other_run or fallback
+                if other is None:
+                    target["run_id"] = await self._run_id("previous", context, None)
+                target["other_run_id"] = await self._run_id(other, context, None)
+        return Result("Opening it now.", open=target)
