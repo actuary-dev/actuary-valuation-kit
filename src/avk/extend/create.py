@@ -43,7 +43,7 @@ class {class_name}({parts}):
     LABEL = "{name}"
 {held}'''
 
-FACTORY = '''"""What a run needs to know about {name}; everything else is inherited."""
+FACTORY = '''"""What a run needs to know about {name}; the rest is inherited."""
 
 {imports}
 

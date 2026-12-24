@@ -13,6 +13,7 @@ from pydantic import Field, ValidationError
 
 from avk_agents.assistant import cards
 from avk_agents.assistant.cards import Json, NotFound
+from avk_agents.assistant.comparing import Point
 from avk_agents.assistant.llm import ChatModel, HttpModel, Tool
 from avk_agents.assistant.loop import SYSTEM, Assistant, Emit
 from avk_agents.assistant.providers import Connection, Providers
@@ -40,9 +41,11 @@ class ProductArgs(Args):
 class PairOfProducts(Args):
     product: str = Field(description="The new product, by code or name")
     other: str = Field(description="The product to compare it with, by code or name")
-    run: str | None = Field(None, description="The run that valued the new product. " + RUN)
+    run: str | None = Field(
+        None, description="Leave empty for the latest run of the new product, or name one. " + RUN
+    )
     other_run: str | None = Field(
-        None, description="The run that valued the other product, when it was another one. " + RUN
+        None, description="The same for the other product, when it has a run of its own. " + RUN
     )
 
 
@@ -144,16 +147,33 @@ class BuildingToolbox(Toolbox):
             [cards.table("New products", columns, rows)],
         )
 
+    async def _valued(
+        self, product: Json, named: str | None, context: Context, book: str | None = None
+    ) -> Point:
+        """The run of a product that was named, or its latest one, of one book when given."""
+        if named:
+            found = await self._run_id(named, context, None)
+        else:
+            runs = [
+                run["id"]
+                for run in await self.studio.runs()
+                if run["status"] == "completed"
+                and product["code"] in run["products"]
+                and book in (None, run["workspace"])
+            ]
+            if not runs:
+                raise NotFound(f"There is no finished run of {product['label']} on this book yet.")
+            found = runs[0]
+        return self._point(await self.studio.run(found), "Base")
+
     async def compare_products(self, args: PairOfProducts, context: Context) -> Result:
         """What the new product does to each main result, from one run or from one run each."""
         new, old = await self._product(args.product), await self._product(args.other)
-        point = self._point(
-            await self.studio.run(await self._run_id(args.run, context, "latest")), "Base"
-        )
-        usual = point
-        if args.other_run:
-            other = await self._run_id(args.other_run, context, None)
-            usual = self._point(await self.studio.run(other), "Base")
+        point = await self._valued(new, args.run, context)
+        meta = point.detail["run"]
+        beside = args.other_run or (meta["id"] if old["code"] in meta["products"] else None)
+        usual = await self._valued(old, beside, context, meta["workspace"])
+        same = usual.detail["run"]["workspace"] == meta["workspace"]
         before, after = usual.line(old["code"])["values"], point.line(new["code"])["values"]
         known = cards.measures(new["code"], point.detail["run"]["run_type"])
         rows = [
@@ -165,7 +185,7 @@ class BuildingToolbox(Toolbox):
             raise NotFound("The two products have no main result in common.")
         card = cards.card(
             "comparison",
-            f"{old['label']} and {new['label']}" + (", same policies" if usual is point else ""),
+            f"{old['label']} and {new['label']}" + (", same book" if same else ""),
             point.detail["run"]["currency"] or "",
             {"rows": rows, "a_label": old["label"], "b_label": new["label"]},
             [usual.source(old["code"], None), point.source(new["code"], None)],
