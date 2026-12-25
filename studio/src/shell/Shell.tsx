@@ -1,6 +1,6 @@
 import * as RadixDialog from "@radix-ui/react-dialog";
 import { Check, FolderOpen, Menu, MessageSquareText, Moon, Play, RotateCcw, Sun } from "lucide-react";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { create } from "zustand";
 import { useDescription, useHealth, useRunFiles, useRuns, useWorkspaces } from "@/api/client";
 import { usable, useRunScope } from "@/api/scopes";
@@ -157,7 +157,7 @@ const PREPARING = new Set<string>(["setup", "product", "assumptions", "policies"
 
 export function TopBar() {
   const screen = useScreen();
-  const { workspace, runFile, openRun, setWorkspace, setRunFile, theme, setTheme, resetDraft } = useStudio();
+  const { workspace, runFile, openRun, setWorkspace, setOpenRun, setRunFile, theme, setTheme, resetDraft } = useStudio();
   const workspaces = useWorkspaces();
   const files = useRunFiles(workspace);
   const draft = useDraft();
@@ -189,6 +189,15 @@ export function TopBar() {
     if (!workspace && latest && !runs.isPending) setWorkspace(latest);
   }, [workspace, latest, runs.isPending, setWorkspace]);
 
+  // A run opened from anywhere brings its book with it.
+  const followed = useRef(openRun);
+  const opened = runs.data?.runs.find((r) => r.id === openRun)?.workspace;
+  useEffect(() => {
+    if (openRun === followed.current || (openRun && !opened)) return;
+    followed.current = openRun;
+    if (opened && opened !== workspace && list.some((w) => w.id === opened)) setWorkspace(opened);
+  }, [openRun, opened, workspace, list, setWorkspace]);
+
   const online = useConnection((s) => s.state === "online");
   const loaded = useSaved();
   const ready = online && !!workspace && !!runFile && !description.isError && known(loaded) && loaded?.state !== "conflict";
@@ -210,7 +219,7 @@ export function TopBar() {
           className="min-w-0 flex-1"
           label="Book"
           value={workspace ?? ""}
-          onChange={(value) => setWorkspace(value || null)}
+          onChange={(value) => { setWorkspace(value || null); setOpenRun(null); }}
           options={[...(workspace ? [] : [["", workspaces.isPending ? "Loading…" : "No book yet"] as [string, string]]), ...list.map((w): [string, string] => [w.id, w.name])]}
         />
         <span className="text-text-3" aria-hidden="true">/</span>

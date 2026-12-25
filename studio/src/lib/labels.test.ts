@@ -9,7 +9,7 @@ describe("bases", () => {
 
 describe("output files", () => {
   it("are named by what they hold, with their case and folder", () => {
-    expect(outputLabel({ kind: "aggregate", path: "TERM_Base_aggregate_output.csv", case: "Base" })).toBe("Totals by step · Base");
+    expect(outputLabel({ kind: "aggregate", path: "TERM_Base_aggregate_output.csv", case: "Base" })).toBe("Totals by month · Base");
     expect(outputLabel({ kind: "rollforward", path: "IFRS17_rollforward.csv", case: null })).toBe("IFRS 17 roll-forward");
     expect(outputLabel({ kind: "seriatim", path: "Opening/TERM_Base_seriatim_output.csv", case: "Base" })).toBe("Policy results · Base · Opening");
     expect(outputLabel({ kind: "table", path: "stress_losses.csv" })).toBe("Stress losses");

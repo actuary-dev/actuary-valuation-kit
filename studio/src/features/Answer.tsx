@@ -8,7 +8,7 @@ import { Effects, Waterfall } from "@/components/Movement";
 import { Skeleton, Stat } from "@/components/ui";
 import { useReview } from "@/features/RunReview";
 import { TraceButton } from "@/features/Trace";
-import { cn, exact, fmtCell, fmtCompact, fmtPct, fmtTime } from "@/lib/format";
+import { cn, exact, fmtCell, fmtCompact, fmtDate, fmtPct, fmtStep, fmtTime } from "@/lib/format";
 import { caseLabel, columnLabel, productLabel, prose, readable, variableHint } from "@/lib/labels";
 import { whatIf } from "@/lib/questions";
 import { leadMeasure, signText, statisticLabel } from "@/lib/reporting";
@@ -16,11 +16,6 @@ import { navigate } from "@/shell/router";
 import { useAssistant } from "@/store/assistant";
 import { useQuickRun } from "@/store/quickRun";
 import { useStudio } from "@/store/studio";
-
-const day = (date: string) => {
-  const found = new Date(`${date}T00:00:00`);
-  return Number.isNaN(found.getTime()) ? date : found.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
-};
 
 /** The finished run of the same kind before this one: of the same run file where there is one. */
 export function runBefore(run: RunMeta, runs: RunMeta[]): RunMeta | undefined {
@@ -32,7 +27,7 @@ export function runBefore(run: RunMeta, runs: RunMeta[]): RunMeta | undefined {
 
 /** A later valuation date moves every figure: policies age, start and end in between. */
 export const moved = (from: RunMeta, to: RunMeta) => from.valuation_date === to.valuation_date ? []
-  : [`Valuation date: ${day(from.valuation_date)} → ${day(to.valuation_date)}, so policies aged, started or ended in between`];
+  : [`Valuation date: ${fmtDate(from.valuation_date, "long")} → ${fmtDate(to.valuation_date, "long")}, so policies aged, started or ended in between`];
 
 /** What one run changed that the other did not, in the words of the run's own list of changes. */
 export function reasons(now: Change[], before: Change[]): string[] {
@@ -92,13 +87,13 @@ export function Answer({ detail, items: every }: { detail: RunDetail; items: Hea
       label={columnLabel(lead)}
       value={amount}
       sign={signText(lead, amount)}
-      note={[amount !== null && Math.abs(amount) >= 1e4 && fmtCell(amount), run.currency, `${who} on ${day(run.valuation_date)}`, `projection step ${base.step}`, base.case !== "Base" && caseLabel(base.case), statistic !== "Single path" && statistic].filter(Boolean).join(" · ")}
+      note={[amount !== null && Math.abs(amount) >= 1e4 && fmtCell(amount), run.currency, `${who} on ${fmtStep(run.valuation_date, base.step, "long")}`, base.case !== "Base" && caseLabel(base.case), statistic !== "Single path" && statistic].filter(Boolean).join(" · ")}
       trace={(figure) => <TraceButton title={`${hint(lead)}\nPress to see how it is calculated`} target={target(lead)}>{figure}</TraceButton>}
       aside={stresses.length > 0 ? <Stresses values={stresses} /> : items.length > 1 ? <CaseEffects base={base} items={items} measure={lead} /> : before ? <Since key={before.id} detail={detail} before={before} now={base} measure={lead} /> : <Next first={runs.isSuccess} run={run} />}
     >
       {others.length > 0 && (
         <div className="border-t border-border px-5 py-4 @3xl/main:px-6">
-          <h3 className="type-overline mb-2.5 text-text-2">Also at this step</h3>
+          <h3 className="type-overline mb-2.5 text-text-2">Also on this date</h3>
           <div className="grid grid-cols-2 gap-2.5 @3xl/main:grid-cols-4">
             {others.map(([name, value]) => {
               const large = value !== null && Math.abs(value) >= 1e4;
@@ -256,7 +251,7 @@ export function Ifrs17Answer({ detail, file }: { detail: RunDetail; file: Output
     <Shell
       label={columnLabel(lead)}
       value={totals![lead].value}
-      note={[Math.abs(totals![lead].value!) >= 1e4 && fmtCell(totals![lead].value), detail.run.currency, `all ${table.data.total.toLocaleString("en-GB")} contract groups on ${day(detail.run.valuation_date)}`].filter(Boolean).join(" · ")}
+      note={[Math.abs(totals![lead].value!) >= 1e4 && fmtCell(totals![lead].value), detail.run.currency, `all ${table.data.total.toLocaleString("en-GB")} contract groups on ${fmtDate(detail.run.valuation_date, "long")}`].filter(Boolean).join(" · ")}
       aside={margin ? <><p className="type-subhead mb-1">From opening to closing</p>{margin}</> : figures}
     >
       {margin && (

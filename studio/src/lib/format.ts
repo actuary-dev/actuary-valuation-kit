@@ -84,10 +84,21 @@ export function fmtTime(stamp: string): string {
 }
 
 /** A day written as 31 Dec 2025, from its ISO form. */
-export function fmtDate(day: string): string {
+export function fmtDate(day: string, month: "short" | "long" = "short"): string {
   const date = new Date(day + "T00:00:00");
-  return Number.isNaN(date.getTime()) ? day : date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  return Number.isNaN(date.getTime()) ? day : date.toLocaleDateString("en-GB", { day: "numeric", month, year: "numeric" });
 }
+
+/** Months since year 0 at projection step 0. Step 1 is the first month after the valuation date. */
+export const monthZero = (valuation: string) => Number(valuation.slice(0, 4)) * 12 + Number(valuation.slice(5, 7)) - 1;
+
+export function fmtMonth(valuation: string, step: number): string {
+  const at = monthZero(valuation) + step;
+  return at > 12 * 100 && Number.isFinite(at) ? new Date(Math.floor(at / 12), at % 12, 1).toLocaleDateString("en-GB", { month: "short", year: "numeric" }) : `month ${step}`;
+}
+
+/** When a figure stands: steps 0 and 1 both report the valuation date. */
+export const fmtStep = (valuation: string, step: number, month?: "long") => (step <= 1 ? fmtDate(valuation, month) : fmtMonth(valuation, step));
 
 export function fmtSeconds(seconds: number): string {
   if (!seconds) return "";

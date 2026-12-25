@@ -400,6 +400,7 @@ function ImpactCard({ run, file }: { run: string; file: OutputFile }) {
   const rows = table.data.rows.filter((r) => !["StressCapital", "Opening", "Prior assumptions"].includes(String(r[ci])));
   if (rows.every((r) => r[ci] === "Base")) return null;
   const pi = cols.indexOf("Product");
+  const several = new Set(rows.map((r) => r[pi])).size > 1;
   const change = cols.indexOf(`${chosen}_CHANGE`);
   const pct = cols.indexOf(`${chosen}_CHANGE_PCT`);
   const value = cols.indexOf(chosen);
@@ -410,12 +411,12 @@ function ImpactCard({ run, file }: { run: string; file: OutputFile }) {
   const most = rows.filter((r) => r[ci] !== "Base" && based.has(r[pi]) && typeof r[change] === "number" && r[change] !== 0).sort((a, b) => Math.abs(b[change] as number) - Math.abs(a[change] as number))[0];
   const measure = columnLabel(chosen).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase());
   return (
-    <Card title={most ? `${caseLabel(String(most[ci])).replace(/^[a-z]/, (c) => c.toUpperCase())} moves the ${measure}${rows.length > 2 ? " most" : ""}: ${fmtCompact(most[change] as number)}${pct >= 0 && typeof most[pct] === "number" ? `, ${fmtPct(most[pct] as number, 1)}` : ""}` : "Case impacts"} subtitle={rows.length < table.data.total ? `Showing the first ${rows.length} of ${table.data.total} case rows. See Tables for all cases.` : "Each case against the base, at the product’s impact step"} actions={<Select label="Measure" className="h-8 w-72" value={chosen} onChange={setMetric} options={metrics.map((m): [string, string] => [m, columnLabel(m)])} />}>
+    <Card title={most ? `${caseLabel(String(most[ci])).replace(/^[a-z]/, (c) => c.toUpperCase())} moves the ${measure}${rows.length > 2 ? " most" : ""}: ${fmtCompact(most[change] as number)}${pct >= 0 && typeof most[pct] === "number" ? `, ${fmtPct(most[pct] as number, 1)}` : ""}` : "Case impacts"} subtitle={rows.length < table.data.total ? `Showing the first ${rows.length} of ${table.data.total} case rows. See Tables for all cases.` : "Each case against the base, on the valuation date"} actions={<Select label="Measure" className="h-8 w-72" value={chosen} onChange={setMetric} options={metrics.map((m): [string, string] => [m, columnLabel(m)])} />}>
       <div className="grid grid-cols-1 items-start gap-5 @7xl/main:grid-cols-2">
         <div className="scroll-thin max-h-[26rem] overflow-auto rounded-lg border border-border"><table className="grid-table w-full">
           <thead>
             <tr>
-              <th>Product</th>
+              {several && <th>Product</th>}
               <th>Case</th>
               <th className="num">Value</th>
               <th className="num">Change</th>
@@ -425,7 +426,7 @@ function ImpactCard({ run, file }: { run: string; file: OutputFile }) {
           <tbody>
             {rows.map((r, i) => (
               <tr key={i}>
-                <td>{productLabel(String(r[pi]))}</td>
+                {several && <td>{productLabel(String(r[pi]))}</td>}
                 <td className="font-medium" title={String(r[ci])}>{caseLabel(String(r[ci]))}</td>
                 <td className="num"><Num value={r[value]} format={amount} /></td>
                 <td className="num"><Num value={change >= 0 ? r[change] : null} format={moved} /></td>
@@ -436,7 +437,7 @@ function ImpactCard({ run, file }: { run: string; file: OutputFile }) {
         </table></div>
         <div>
           <p className="type-small mb-2 text-text-2">Change in {measure}</p>
-          <Bars items={rows.filter((r) => r[ci] !== "Base").map((r) => ({ label: `${productLabel(String(r[pi]))} · ${caseLabel(String(r[ci]))}`, value: change >= 0 ? (r[change] as number) : null }))} format={(v) => fmtCompact(v)} />
+          <Bars items={rows.filter((r) => r[ci] !== "Base").map((r) => ({ label: `${several ? `${productLabel(String(r[pi]))} · ` : ""}${caseLabel(String(r[ci]))}`, value: change >= 0 ? (r[change] as number) : null }))} format={(v) => fmtCompact(v)} />
         </div>
       </div>
     </Card>
@@ -547,7 +548,7 @@ function Charts({ detail }: { detail: RunDetail }) {
   const ready = !!page && !error && chosen.length > 0;
   const series = useSeries(detail.run.id, file?.path ?? null, ready ? ["Projection_Step", ...chosen] : [], scenario);
   const data = series.data && projection(series.data, chosen);
-  if (!aggregates.length) return <Notice>This run has no totals by projection step, so there is nothing to plot.</Notice>;
+  if (!aggregates.length) return <Notice>This run has no totals by month, so there is nothing to plot.</Notice>;
   const outputs = new Map((product?.outputs ?? []).map((o) => [o.name, o]));
   const toggle = (c: string) => setColumns(chosen.includes(c) ? chosen.filter((x) => x !== c) : [...chosen, c].slice(-8));
   const problem = head.error?.message ?? error ?? series.error?.message ?? (page && !chosen.length ? "This output has no numeric columns to plot." : null);
@@ -555,15 +556,15 @@ function Charts({ detail }: { detail: RunDetail }) {
     <div className="grid grid-cols-1 gap-4 @3xl/main:grid-cols-[minmax(0,1fr)_280px]">
       <Card
         title={outputLabel(file)}
-        subtitle={scenario ? `Path ${scenario} of ${paths.length}` : "By projection step"}
+        subtitle={scenario ? `Path ${scenario} of ${paths.length}` : "Month by month"}
         actions={<div className="flex flex-wrap gap-2">
           {aggregates.length > 1 && <label className="type-small flex items-center gap-2">Output <Select className="h-8 max-w-64" value={file.path} onChange={(v) => { setPath(v); setSelected(""); setColumns([]); setQuery(""); }} options={aggregates.map((f): [string, string] => [f.path, `${f.product ? `${productLabel(f.product)} · ` : ""}${outputLabel(f)}`])} /></label>}
           {paths.length > 0 && <label className="type-small flex items-center gap-2">Path <Select className="h-8 max-w-40" value={scenario} onChange={setSelected} options={paths} /></label>}
         </div>}
       >
         {problem ? <Notice tone="warn">{problem}</Notice> : !series.data ? <Spinner label="Loading the series" /> : !data ? (
-          <Notice tone="warn">Some projection steps are missing or appear twice, so the lines cannot be drawn.</Notice>
-        ) : <LineChart x={data.x} series={chosen.map((c, i) => ({ name: columnLabel(c), values: data.series[i] }))} height={340} />}
+          <Notice tone="warn">Some months are missing or appear twice, so the lines cannot be drawn.</Notice>
+        ) : <LineChart x={data.x} from={detail.run.valuation_date} series={chosen.map((c, i) => ({ name: columnLabel(c), values: data.series[i] }))} height={340} />}
       </Card>
       <Card title="Lines to draw" subtitle="Up to 8 at a time" padded={false}>
         <div className="border-b border-border p-2">

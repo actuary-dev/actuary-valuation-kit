@@ -6,7 +6,7 @@ import { LineChart } from "@/components/LineChart";
 import { Button, Card, Chip, Empty, InfoTip, NoRun, Notice, Num, PageHeader, Select, Spinner, Unread } from "@/components/ui";
 import { Effects } from "@/components/Movement";
 import { moved, reasons, runBefore } from "@/features/Answer";
-import { cn, columnFormat, fmtCell, fmtCompact, fmtNumber, fmtPct, fmtTime, NONE, runTypeLabel } from "@/lib/format";
+import { cn, columnFormat, fmtCell, fmtCompact, fmtNumber, fmtPct, fmtStep, fmtTime, NONE, runTypeLabel } from "@/lib/format";
 import { caseLabel, columnLabel, outputLabel, productLabel, readable, variableHint } from "@/lib/labels";
 import { commonPaths, leadMeasure, projection, statisticLabel } from "@/lib/reporting";
 import { useStudio } from "@/store/studio";
@@ -22,7 +22,7 @@ export function CompareScreen() {
   const right = useRun(b);
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Compare" subtitle="Two completed runs: what differs in their setup, their headline figures, each output by projection step, and the policies that moved most." />
+      <PageHeader title="Compare" subtitle="Two completed runs: what differs in their setup, their headline figures, each output month by month, and the policies that moved most." />
       <div className="grid items-center gap-2 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
         <div className="flex items-center gap-2">
           <Side name="A" />
@@ -98,6 +98,7 @@ function Comparison({ a, b }: { a: RunDetail; b: RunDetail }) {
   const blocked = pair.data?.blocked ?? false;
   const settings = settingsDiff(a.run_file, b.run_file);
   const inputs = inputDiff(a.run_file, b.run_file);
+  const sameDay = a.run.valuation_date === b.run.valuation_date;
   const pairs = a.headline
     .map((h) => ({ a: h, b: b.headline.find((x) => x.product === h.product && x.case === h.case && x.file === h.file) }))
     .filter((p) => p.b);
@@ -107,10 +108,10 @@ function Comparison({ a, b }: { a: RunDetail; b: RunDetail }) {
       {(!pair.data || !!pair.data.review || blocked) && <Comparability a={a.run.id} b={b.run.id} />}
       {!pair.data && !pair.error && <Spinner label="Checking whether the runs can be compared" />}
       {(pair.data || pair.error) && pairs.map(({ a: ha, b: hb }) => (
-        <Card key={ha.file} title={`${productLabel(ha.product)} at projection step ${ha.step}`}
+        <Card key={ha.file} title={`${productLabel(ha.product)} ${sameDay ? `on ${fmtStep(a.run.valuation_date, ha.step)}` : "at the valuation date of each run"}`}
           subtitle={[caseLabel(ha.case), statisticLabel(ha) === statisticLabel(hb!) ? statisticLabel(ha) : `A ${statisticLabel(ha)}, B ${statisticLabel(hb!)}`].join(" · ")} padded={false}>
           {(ha.measure !== hb!.measure || ha.statistic !== hb!.statistic || ha.step !== hb!.step) && (
-            <Notice tone="warn" className="m-3">A and B show another statistic, measure or step here, so no differences are shown.</Notice>
+            <Notice tone="warn" className="m-3">A and B show another statistic, measure or month here, so no differences are shown.</Notice>
           )}
           <table className="grid-table w-full">
             <thead>
@@ -347,7 +348,7 @@ export function Overlay({ a, b, blocked = false }: { a: RunDetail; b: RunDetail;
   const data = sa.data && sb.data && projection(sa.data, [chosen], sb.data);
   return (
     <Card
-      title="Output by projection step"
+      title="Output month by month"
       subtitle={`${scenario ? `Path ${scenario} · ` : ""}A is solid and B is dashed. A gap is a missing value.`}
       actions={<div className="type-small flex flex-wrap items-center gap-2">
         {controls}
@@ -356,10 +357,11 @@ export function Overlay({ a, b, blocked = false }: { a: RunDetail; b: RunDetail;
     >
       {!!unmatched && <Notice tone="warn">{unmatched} {unmatched === 1 ? "path is" : "paths are"} in only one of the runs. Only paths in both can be shown.</Notice>}
       {issue ? <Notice tone="warn">{issue}</Notice> : !sa.data || !sb.data ? <div className="min-h-80"><Spinner label="Loading the series" /></div> : !data ? (
-        <Notice tone="warn">Some projection steps are missing or appear twice, so the lines cannot be drawn.</Notice>
+        <Notice tone="warn">Some months are missing or appear twice, so the lines cannot be drawn.</Notice>
       ) : (
         <LineChart
           x={data.x}
+          from={a.run.valuation_date === b.run.valuation_date ? a.run.valuation_date : null}
           height={320}
           colors={["var(--chart-1)", "var(--chart-3)", "var(--chart-5)"]}
           series={[
@@ -425,7 +427,7 @@ export function Movers({ a, b, pair }: { a: RunDetail; b: RunDetail; pair?: stri
       title="Largest policy movements"
       subtitle={<>
         Full book{m?.scenario ? ` · Path ${m.scenario}` : ""}
-        {m && <div>{m.step == null ? "Policy step not recorded" : `Policy step ${m.step}`} · Headline step {m.headline_step}</div>}
+        {m && m.step !== m.headline_step && <div>{m.step == null ? "The month of the policy figures is not recorded" : `The policy figures stand at month ${m.step}, the totals at month ${m.headline_step}`}</div>}
       </>}
       actions={<div className="type-small flex flex-wrap items-center gap-2">
         {controls}

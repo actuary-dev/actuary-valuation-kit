@@ -1,5 +1,5 @@
 import type { RunFileInfo, RunMeta } from "@/api/types";
-import { runTypeLabel } from "./format";
+import { fmtDate, runTypeLabel } from "./format";
 import { productLabel } from "./labels";
 import type { ScreenId } from "@/shell/router";
 
@@ -21,10 +21,7 @@ export interface Question {
   deed: Deed;
 }
 
-const day = (date: string | null) => {
-  const found = date ? new Date(`${date}T00:00:00`) : null;
-  return found && !Number.isNaN(found.getTime()) ? found.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : null;
-};
+const day = (date: string | null) => date && fmtDate(date, "long");
 
 const RUNS: Record<string, { text: (date: string | null) => string; words: string; asked?: RegExp }> = {
   Valuation: { text: (date) => `What are the liabilities of this book${date ? ` on ${date}` : ""}?`, words: "value worth reserve reserves valuation best estimate liability profit run" },

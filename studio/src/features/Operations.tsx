@@ -455,7 +455,7 @@ function CompareTab({ places, jobId, jobs }: { places: Places; jobId: string | n
           <Field label="Shock scenario">
             <Select value={shockCase} onChange={setShock} options={shocks.length ? shocks : [["", "No other scenario"]]} />
           </Field>
-          <Field label="Projection step" hint="1 is the valuation-date row">
+          <Field label="Projection step" hint="1 is the valuation date, 2 a month later">
             <NumberInput value={step} min={0} step={1} onChange={(v) => setStep(Math.max(0, Math.round(v ?? 0)))} />
           </Field>
         </div>

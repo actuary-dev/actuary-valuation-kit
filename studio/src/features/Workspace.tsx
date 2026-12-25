@@ -77,7 +77,7 @@ export function WorkspaceScreen() {
       {(list.length > 0 || recent.length > 0) && <div className="grid grid-cols-1 gap-4 @5xl/main:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
         <div className="grid content-start gap-2 md:grid-cols-2 @5xl/main:grid-cols-1">
           {list.map((item) => (
-            <WorkspaceCard key={item.id} item={item} active={item.id === workspace} onSelect={() => item.id !== workspace && setWorkspace(item.id)} onUnlink={() => void askUnlink(item)} />
+            <WorkspaceCard key={item.id} item={item} active={item.id === workspace} onSelect={() => { if (item.id !== workspace) { setWorkspace(item.id); setOpenRun(null); } }} onUnlink={() => void askUnlink(item)} />
           ))}
         </div>
         <div className="flex min-w-0 flex-col gap-4">

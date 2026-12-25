@@ -47,7 +47,7 @@ export function tableLabel(name: string): string {
 export const caseLabel = (name: string) => ({ StressCapital: "Stress capital", IFRS17: "IFRS 17" })[name] ?? name.replace(/_/g, " ").replace(/^[a-z](?=[a-z])/, (c) => c.toUpperCase());
 
 const OUTPUTS: Record<string, string> = {
-  aggregate: "Totals by step",
+  aggregate: "Totals by month",
   seriatim: "Policy results",
   policy_month: "Results by policy month",
   ifrs17_group: "IFRS 17 groups",
@@ -56,7 +56,7 @@ const OUTPUTS: Record<string, string> = {
   rollforward: "IFRS 17 roll-forward",
 };
 
-/** An output file by what it holds: `TERM_Base_aggregate_output.csv` is Totals by step · Base. */
+/** An output file by what it holds: `TERM_Base_aggregate_output.csv` is Totals by month · Base. */
 export function outputLabel(file: { kind: string; path: string; case?: string | null }): string {
   const what = OUTPUTS[file.kind] ?? readable(file.path.split("/").at(-1)!.replace(/\.[^.]+$/, ""));
   const folder = file.path.split("/").slice(0, -1).join(" / ");
