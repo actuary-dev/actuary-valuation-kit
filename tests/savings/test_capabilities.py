@@ -126,8 +126,8 @@ def test_cases_report_the_basis(books, product, mode, basis, run_type):
 
 
 @pytest.mark.parametrize("product", PRODUCTS)
-@pytest.mark.parametrize(("mode", "basis"), [c for c in CELLS if c[0] not in SUPPORTED])
-def test_unsupported_mode_fails_in_preflight(books, tmp_path, product, mode, basis):
+@pytest.mark.parametrize("mode", [mode for mode in RUN_MODES if mode not in SUPPORTED])
+def test_unsupported_mode_fails_in_preflight(books, tmp_path, product, mode):
     """Rejected before any input is read: the policy table does not even exist."""
     folder = tmp_path / product
     shutil.copytree(books.folder(product), folder, ignore=shutil.ignore_patterns("output"))
