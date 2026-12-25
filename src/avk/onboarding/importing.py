@@ -682,8 +682,9 @@ def use_import(
             raise InputError(f"The run file must include import product {product}.")
         if not allow_other_date and cfg.valuation_date.isoformat() != manifest["valuation_date"]:
             raise InputError("The run file valuation date differs from the import valuation date.")
-        invented = any(item.origin == "demonstration" for item in basis_checklist(source, product))
-        if invented and not allow_demo_basis:
+        if not allow_demo_basis and any(
+            item.origin == "demonstration" for item in basis_checklist(source, product)
+        ):
             raise InputError(
                 "The run file uses a demonstration basis. Supply the valuation basis "
                 "or explicitly allow demonstration inputs."
@@ -704,8 +705,6 @@ def use_import(
             )
         data = cfg.model_dump(mode="json", by_alias=True, exclude_none=True)
         data["Valuation_Date"] = manifest["valuation_date"]
-        if invented:
-            data.pop("Currency", None)  # of the invented book, not of these policies
         inputs = data.setdefault("Inputs", {})
         for name, file in files.items():
             inputs.setdefault("Replace", {})[name] = {

@@ -12,6 +12,7 @@ import numpy as np
 import polars as pl
 
 from avk.demo.common import (
+    CURRENCY,
     MORTALITY_BY_SEX,
     Locations,
     Put,
@@ -179,7 +180,7 @@ def generate_universal_life(
     """Write the universal life's own tables, the book and the Valuation, Cases and
     stochastic guarantee run files."""
     locations = own_tables(folder, locations, universal_life_basis, CODE, PARAMETERS)
-    universal_life_book(count, seed).write_csv(folder / "policies.csv")
+    universal_life_book(count, seed).with_columns(CURRENCY).write_csv(folder / "policies.csv")
     books = {POLICY_TABLE: "policies.csv"}
     config = valuation_config(folder, CODE, horizon, locations, **books)
     # Risk-neutral Hull-White paths for the paired guarantee cost (avk guarantee-cost).

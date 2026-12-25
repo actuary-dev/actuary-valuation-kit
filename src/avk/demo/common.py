@@ -17,6 +17,7 @@ type Put = Callable[[str, Rows, str], None]
 type Locations = dict[str, dict[str, str]]
 
 VALUATION = date(2025, 12, 31)
+CURRENCY = pl.lit("USD").alias("Currency")  # a label of the invented amounts, in no formula
 CHANNELS = (0, 1)
 # Instalment per unit of annual premium: modal loadings for more frequent payment.
 MODAL_FACTORS = {1: 1.0, 2: 0.51, 4: 0.2575, 12: 0.0875}

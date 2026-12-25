@@ -1,7 +1,8 @@
 # Invented demo basis and books
 
-These examples are invented teaching inputs, without experience calibration or
-currency-specific meaning. The generator uses the formulas below and reads the
+These examples are invented teaching inputs, without experience calibration.
+Their amounts are labelled USD, or INR for unit-linked and participating, so that runs
+can be compared; the label has no meaning for the level of a figure. The generator uses the formulas below and reads the
 packaged stress presets. The same seed and product give identical books.
 
 Run from the project folder:

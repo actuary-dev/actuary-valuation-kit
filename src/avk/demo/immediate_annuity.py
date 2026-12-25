@@ -11,6 +11,7 @@ import numpy as np
 import polars as pl
 
 from avk.demo.common import (
+    CURRENCY,
     Locations,
     Put,
     Rows,
@@ -91,7 +92,7 @@ def generate_annuity(
     """Write the annuity tables, the book and the valuation and cases run files."""
     tables = own_tables(folder, locations, annuity_basis, CODE, PARAMETERS, modal_factors=False)
     used = {n: tables[n] for n in (MORTALITY_TABLE, "interest_rates", "product_parameters")}
-    book(count, seed).write_csv(folder / "policies.csv")
+    book(count, seed).with_columns(CURRENCY).write_csv(folder / "policies.csv")
     books = {POLICY_TABLE: "policies.csv"}
     return save_valuation_and_cases(
         folder,
