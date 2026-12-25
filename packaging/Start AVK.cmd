@@ -1,5 +1,5 @@
 @echo off
-rem Double-click to open Valuation Studio on a ready demonstration. Nothing is installed for the
+rem Double-click to open Valuation Studio, with its assistant, on a ready demonstration. Nothing is installed for the
 rem whole computer: uv keeps Python and AVK in your own user folder.
 setlocal
 title Actuary Valuation Kit
@@ -29,7 +29,7 @@ goto failed
 :start
 echo The first start downloads AVK and takes a few minutes. Later starts take seconds.
 echo.
-"%UV%" tool run --from "actuary-valuation-kit[ui] @ %SOURCE%" avk start %*
+"%UV%" tool run --from "actuary-valuation-kit[ui] @ %SOURCE%" --with "avk-agents @ %SOURCE%#subdirectory=agentic" avk start %*
 if not errorlevel 1 exit /b 0
 echo.
 echo AVK did not start. The reason is above. If it says that a download failed, check your

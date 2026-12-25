@@ -30,7 +30,8 @@ uvx --from "actuary-valuation-kit[ui] @ https://github.com/actuary-dev/actuary-v
 ```
 
 On Windows you can download [`Start AVK.cmd`](../packaging/Start%20AVK.cmd) and double-click it
-instead. It runs the first command.
+instead. It runs the second command. [Ten minutes without programming](tutorials/ten-minutes.md)
+goes on from there.
 
 AVK says what it is doing at each step:
 

@@ -18,7 +18,8 @@ beyond [AVK itself](docs/getting-started.md).
 
 **To check a figure**
 
-1. Start AVK. Under **Audit workbook**, press **Make the workbook** and open it in Excel.
+1. Follow [ten minutes without programming](docs/tutorials/ten-minutes.md), or start AVK. Under
+   **Audit workbook**, press **Make the workbook** and open it in Excel.
 2. Choose one policy. Work out one figure for it your own way: on paper, in Excel or in your present
    system.
 3. Open an issue with [**A figure looks wrong**](https://github.com/actuary-dev/actuary-valuation-kit/issues/new?template=wrong-figure.yml)

@@ -5,6 +5,8 @@ New here? Start with [getting started](getting-started.md).
 ## Use AVK
 
 - [Getting started](getting-started.md): install, first result, and what to do when a step fails.
+- [Your first ten minutes, without programming](tutorials/ten-minutes.md): a value, a change, the reason
+  and an Excel file.
 - Your first hour, if you [work in Excel](first-hour/excel.md), [write Python](first-hour/python.md) or
   [come from Prophet or AXIS](first-hour/prophet-axis.md).
 - [Valuation Studio](studio.md): set up, run, compare and audit runs in the browser.
