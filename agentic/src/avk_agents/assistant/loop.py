@@ -22,7 +22,7 @@ from .llm import ChatModel, HttpModel, ModelError, Reply, Tool
 from .prose import LEFT_OUT, Prose, Shown
 from .providers import Connection, Providers
 from .report import Words
-from .specs import SPECS, Context, Result, as_tools
+from .specs import Context, Result, as_tools
 from .studio import Studio, StudioError
 from .threads import Threads, record, title_of
 from .tools import Changed, Toolbox
@@ -374,7 +374,7 @@ class Assistant:
             results, waiting = [], False
             left = await self._left_out(thread, reply)
             for call in reply.calls:
-                if left and call.name.startswith("propose_"):
+                if left and call.name.startswith("propose_") and call.name in self.tools.specs:
                     about = {
                         "id": f"{len(thread['messages'])}-{call.id}",
                         "label": self.tools.specs[call.name][1],
@@ -425,9 +425,10 @@ class Assistant:
         """What the proposals in a reply leave out of the person's message, with the question."""
         made = []
         for call in reply.calls:
-            if call.name in SPECS and call.name.startswith("propose_"):
+            spec = self.tools.specs.get(call.name)
+            if spec is not None and call.name.startswith("propose_"):
                 try:
-                    given = SPECS[call.name][0].model_validate(call.arguments or {})
+                    given = spec[0].model_validate(call.arguments or {})
                 except ValidationError:
                     continue  # the tool says what is wrong with it
                 made.append((call.name, given.model_dump(exclude_none=True)))

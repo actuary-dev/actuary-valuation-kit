@@ -35,7 +35,7 @@ from .language import (
     understand,
 )
 from .specs import SPECS
-from .unused import RANGE, SMALL, Left, in_words, left_out
+from .unused import RANGE, SMALL, Left, in_words, left_out, untold
 
 VERBS = (
     "add ask build change chart compare create decrease display double explain find give halve "
@@ -429,6 +429,21 @@ def held_back(
     said = re.sub(r"\s+", " ", marked.lower().replace("’", "'")).strip(" ?!.")
     said, _ = set_aside(said, names, products)
     said = COURTESY.sub("", said) or said
+    others = [ask for ask in asks if ask[0] not in SPECS]
+    asks = [ask for ask in asks if ask[0] in SPECS]
+    if others:  # what one of them holds is not left out by the other
+        left = untold(said, others, products)
+        if asks and left:
+            rest = left_out(said, asks, products, by_model=True, follows=follows).words
+            left.words = [words for words in left.words if words in rest]
+        if not left:
+            return None
+        return (
+            left,
+            f"I did not use {quoted(left.words)}. Say in a few words how it should count, "
+            "or leave it out.",
+            [f"Leave out {' and '.join(left.words)}"],
+        )
     left = left_out(said, asks, products, by_model=True, follows=follows)
     if left:  # a typing mistake is no unused word
         left = min(
