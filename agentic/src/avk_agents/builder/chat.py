@@ -7,19 +7,18 @@ import asyncio
 import contextlib
 import tomllib
 from collections.abc import Callable
-from dataclasses import asdict
 from pathlib import Path
-from typing import Any
+from typing import Any, override
 
-from pydantic import Field, ValidationError
+from pydantic import Field
 
 from avk_agents.assistant import cards
 from avk_agents.assistant.cards import Json, NotFound
 from avk_agents.assistant.comparing import Point
-from avk_agents.assistant.llm import ChatModel, HttpModel, Tool
+from avk_agents.assistant.llm import ChatModel, HttpModel
 from avk_agents.assistant.loop import SYSTEM, Assistant, Emit
 from avk_agents.assistant.providers import Connection, Providers
-from avk_agents.assistant.specs import RUN, TOOLS, Args, Context, NoArgs, Result, RunArgs
+from avk_agents.assistant.specs import RUN, Args, Context, NoArgs, Result, RunArgs, Spec
 from avk_agents.assistant.studio import Studio
 from avk_agents.assistant.tools import Toolbox
 from avk_agents.builder import engine
@@ -70,7 +69,7 @@ class BasesArgs(Args):
     run: str | None = Field(None, description="A finished run of that product. " + RUN)
 
 
-SPECS: dict[str, tuple[type[Args], str, str]] = {
+SPECS: dict[str, Spec] = {
     "propose_product": (
         ProductArgs,
         "Preparing a new product",
@@ -99,26 +98,14 @@ SPECS: dict[str, tuple[type[Args], str, str]] = {
         "Compare the results of two products that were valued on the same policies.",
     ),
 }
-BUILD_TOOLS = tuple(
-    Tool(name, spec[2], spec[0].model_json_schema()) for name, spec in SPECS.items()
-)
 
 
 class BuildingToolbox(Toolbox):
+    specs = {**Toolbox.specs, **SPECS}
+
     def __init__(self, studio: Studio, folder: Path, builds: Builds) -> None:
         super().__init__(studio, folder)
         self.builds = builds
-
-    async def call(self, name: str, arguments: Json | None, context: Context) -> Result:
-        if name not in SPECS or arguments is None:
-            return await super().call(name, arguments, context)
-        try:
-            given = SPECS[name][0].model_validate(arguments)
-        except ValidationError as error:
-            first = error.errors()[0]
-            raise NotFound(f"{'.'.join(map(str, first['loc']))}: {first['msg']}") from error
-        result: Result = await getattr(self, name)(given, context)
-        return result
 
     async def propose_product(self, args: ProductArgs, context: Context) -> Result:
         state = await asyncio.to_thread(self.builds.available)
@@ -241,6 +228,7 @@ class BuildingToolbox(Toolbox):
                 return book, file
         raise NotFound(f"No book has a valuation of {BASES[base]}. Ask me to make a demo book.")
 
+    @override
     async def _outcome(self, plan: Json, runs: list[str]) -> Result:
         if plan["tool"] == "compare_bases":
             return await self._bases(runs[-1], plan["product"])
@@ -306,6 +294,7 @@ class BuildingToolbox(Toolbox):
         )
 
     @staticmethod
+    @override
     def edited(proposal: Json, given: list[Json]) -> Json:
         if proposal["plan"]["mode"] != "build":
             return Toolbox.edited(proposal, given)
@@ -384,6 +373,8 @@ class BuildingToolbox(Toolbox):
 class BuildingAssistant(Assistant):
     """The assistant with the product builder beside it."""
 
+    system = SYSTEM + MORE
+
     def __init__(
         self,
         studio: Studio,
@@ -393,43 +384,15 @@ class BuildingAssistant(Assistant):
         providers: Providers | None = None,
         model: Callable[[Connection], ChatModel] = HttpModel,
     ) -> None:
-        super().__init__(studio, folder, providers=providers, model=model)
+        tools = BuildingToolbox(studio, folder, builds)
+        super().__init__(studio, folder, providers=providers, model=model, tools=tools)
         self.builds = builds
-        self.tools = BuildingToolbox(studio, folder, builds)
 
+    @override
     def status(self) -> Json:
         return super().status() | {"builder": self.builds.available()}
 
-    async def _live(
-        self,
-        thread: Json,
-        connection: Connection,
-        context: Context,
-        emit: Emit,
-        *,
-        approved: bool = False,
-    ) -> None:
-        if thread["prompt"] is None:
-            tools = [asdict(tool) for tool in (*TOOLS, *BUILD_TOOLS)]
-            thread["prompt"] = {"system": SYSTEM + MORE, "tools": tools}
-        await super()._live(thread, connection, context, emit, approved=approved)
-
-    async def _use(
-        self,
-        thread: Json,
-        call_id: str,
-        name: str,
-        arguments: Json | None,
-        context: Context,
-        emit: Emit,
-    ) -> tuple[Result | None, str]:
-        async def named(event: str, data: Json) -> None:
-            if event == "tool" and name in SPECS:
-                data = data | {"label": SPECS[name][1]}
-            await emit(event, data)
-
-        return await super()._use(thread, call_id, name, arguments, context, named)
-
+    @override
     async def _approved(self, thread: Json, proposal: Json, emit: Emit) -> None:
         if proposal["plan"]["mode"] not in ("build", "basis"):
             await super()._approved(thread, proposal, emit)

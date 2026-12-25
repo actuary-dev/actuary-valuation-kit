@@ -22,7 +22,7 @@ from .llm import ChatModel, HttpModel, ModelError, Reply, Tool
 from .prose import LEFT_OUT, Prose, Shown
 from .providers import Connection, Providers
 from .report import Words
-from .specs import SPECS, TOOLS, Context, Result
+from .specs import Context, Result, as_tools
 from .studio import Studio, StudioError
 from .threads import Threads, record, title_of
 from .tools import Changed, Toolbox
@@ -116,6 +116,11 @@ class Busy(Exception):
 
 
 class Assistant:
+    """One conversation loop. A subclass may bring its own `tools` and `system`, and carry out
+    what its own proposals ask for in `_approved`; the turns themselves stay as they are."""
+
+    system = SYSTEM
+
     def __init__(
         self,
         studio: Studio,
@@ -123,11 +128,12 @@ class Assistant:
         *,
         providers: Providers | None = None,
         model: Callable[[Connection], ChatModel] = HttpModel,
+        tools: Toolbox | None = None,
     ) -> None:
         self.studio = studio
         self.threads = Threads(folder)
         self.providers = providers or Providers(folder)
-        self.tools = Toolbox(studio, folder)
+        self.tools = tools or Toolbox(studio, folder)
         self._model = model
         self._running: dict[str, asyncio.Task[None]] = {}
         self._warming: asyncio.Task[None] | None = None
@@ -337,8 +343,8 @@ class Assistant:
     ) -> None:
         """The model's turn: it may use tools for several rounds, and stops at a proposal."""
         if thread["prompt"] is None:  # fixed for the thread: models check that it has not changed
-            offered = [*TOOLS, *await self._own_tools(emit)]
-            thread["prompt"] = {"system": SYSTEM, "tools": [asdict(tool) for tool in offered]}
+            offered = [*as_tools(self.tools.specs), *await self._own_tools(emit)]
+            thread["prompt"] = {"system": self.system, "tools": [asdict(tool) for tool in offered]}
         system = thread["prompt"]["system"]
         tools = [Tool(**tool) for tool in thread["prompt"]["tools"]]
         model = self._model(connection)
@@ -484,7 +490,8 @@ class Assistant:
     ) -> tuple[Result | None, str]:
         """Run one tool and show what it made. The message is the reason when it refused."""
         call_id = f"{len(thread['messages'])}-{call_id}"
-        label = SPECS[name][1] if name in SPECS else name.replace("__", ": ")
+        known = self.tools.specs.get(name)
+        label = known[1] if known else name.replace("__", ": ")
         about = {"id": call_id, "label": label}
         await emit("tool", about | {"status": "running", "summary": ""})
         try:

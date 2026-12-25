@@ -144,20 +144,23 @@ class DuckDBLedger(LedgerStore):
         with self._lock:
             self._db.begin()
             try:
-                if table == "events":
-                    existing = self._read(table, entries[0].thread_id)
+                if table == "events":  # the same event, or a later one of its thread
+                    wanted = "thread_id = ? AND CAST(record_id AS BIGINT) >= ?"
+                    given = [entries[0].thread_id, min(int(entry.key) for entry in entries)]
                 else:
-                    prior = self._db.execute(
-                        f"SELECT thread_id, record_id, payload, node, agent FROM {table} "
-                        "WHERE record_id IN (SELECT unnest(?))",
-                        [list({entry.key for entry in entries})],
-                    ).fetchall()
-                    existing = [_Entry(*row) for row in prior]
-                pending = _pending(table, entries, existing)
+                    wanted = "record_id IN (SELECT unnest(?))"
+                    given = [list({entry.key for entry in entries})]
+                prior = self._db.execute(
+                    f"SELECT thread_id, record_id, payload, node, agent FROM {table} "
+                    f"WHERE {wanted}",
+                    given,
+                ).fetchall()
+                pending = _pending(table, entries, [_Entry(*row) for row in prior])
                 if pending:
-                    tail = self._db.execute(
-                        f"SELECT seq, row_hash FROM {table} ORDER BY seq DESC LIMIT 1"
+                    last = self._db.execute(
+                        f"SELECT max(seq), arg_max(row_hash, seq) FROM {table}"
                     ).fetchone()
+                    tail = last if last and last[0] is not None else None
                     rows = _chain(table, tail, pending)
                     self._db.executemany(
                         f"INSERT INTO {table} VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows

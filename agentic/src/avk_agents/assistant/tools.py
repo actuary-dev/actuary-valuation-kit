@@ -10,7 +10,7 @@ import asyncio
 import json
 import re
 import secrets
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -39,6 +39,7 @@ from .specs import (
     Result,
     RunArgs,
     SensitivityArgs,
+    Spec,
     WorkbookArgs,
 )
 from .studio import Session, Studio, StudioError
@@ -70,6 +71,10 @@ class Changed(Exception):
 
 
 class Toolbox(Checker):
+    """Every tool in `specs` is a method of the same name. A subclass adds tools with both."""
+
+    specs: Mapping[str, Spec] = SPECS
+
     def __init__(self, studio: Studio, folder: Path) -> None:
         super().__init__(studio)
         self.outside = Outside(folder)
@@ -84,7 +89,7 @@ class Toolbox(Checker):
 
     async def call(self, name: str, arguments: Json | None, context: Context) -> Result:
         """Run one tool. A refusal is raised as NotFound or StudioError, in plain English."""
-        spec = SPECS.get(name)
+        spec = self.specs.get(name)
         if arguments is None:
             raise NotFound("The arguments could not be read. Send them as one JSON object.")
         if spec is None:

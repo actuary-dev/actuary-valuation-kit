@@ -416,7 +416,6 @@ def _with(tool: str, **given: Any) -> Ask:
 # hint. `needs` is what must also be in the sentence: a measure, an assumption or a product.
 SURE, LIKELY, HINT = 4, 3, 1
 CHANGING = ("propose_run", "propose_sensitivities", "propose_impacts")
-PEOPLE = r"(?:my|our|the|your|these|those|this|that)"
 LOOK = (
     r"\b(?:show|see|what|which|display|view|list|inspect|look|pull|check|open|give|read|find"
     r"|is|are)\b"
