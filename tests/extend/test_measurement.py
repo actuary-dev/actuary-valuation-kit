@@ -19,12 +19,11 @@ def book(tmp_path) -> Path:
     return tmp_path / "book"
 
 
-def tables(book, run_file, code, **changes):
+def tables(book, run_file, code):
     """Every table of one run of the book, with the product's code taken out."""
     settings = json.loads((book / run_file).read_text(encoding="utf-8"))
     output = book / f"{code}-{run_file}-output"
     settings.update(Products_to_run=[code], Output_path=str(output), Output_seriatim_cf_flag=1)
-    settings.update(changes)
     path = book / f"{code}-{run_file}"
     path.write_text(json.dumps(settings), encoding="utf-8")
     api.run(path)
@@ -71,21 +70,16 @@ def test_without_illness_the_cover_is_term_and_illness_adds_to_the_liability(boo
     source = EXAMPLES / "critical-illness-term"
     shutil.copytree(source, folder, ignore=shutil.ignore_patterns(".build"))
     trial(folder)
-    none = [{"Name": "no illness", "Shocks": {"morbidity": {"Multiplicative": 0}}}]
-    mine, term = (
-        tables(book, "measurement.json", code, Cases=none)
-        for code in ("CRITICAL_ILLNESS_TERM", "TERM")
-    )
-    compared = 0
+    code = "CRITICAL_ILLNESS_TERM"
+    ill, term = (tables(book, "measurement.json", name) for name in (code, "TERM"))
+    rates = book / "basis" / "morbidity.csv"
+    pl.read_csv(rates).with_columns(value=pl.lit(0.0)).write_csv(rates)
+    healthy = tables(book, "measurement.json", code)
+    assert healthy.keys() == term.keys()
     for name, table in term.items():
-        if "no illness" in name:
-            assert mine[name].select(table.columns).equals(table), name
-            compared += 1
-    assert compared
+        assert healthy[name].select(table.columns).equals(table), name
 
     def liability(run):
-        impact = run["cases_impact.csv"]
-        return dict(zip(impact["Case"], impact["BEL_CURRENT"].cast(pl.Float64), strict=True))
+        return float(run["cases_impact.csv"]["BEL_CURRENT"][0])
 
-    ill, usual = liability(mine), liability(term)
-    assert ill["no illness"] == usual["no illness"] == usual["Base"] < ill["Base"]
+    assert liability(ill) > liability(healthy) == liability(term)

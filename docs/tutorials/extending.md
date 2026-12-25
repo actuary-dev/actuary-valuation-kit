@@ -70,7 +70,8 @@ net premium and the reserve for one policy.
 - **Critical illness**: the claim pays the whole sum assured and ends the policy. Paying a part and
   continuing with the rest needs a second group of lives, which the term formulas do not have. The
   death rates are not lowered for deaths after a diagnosis, so claims are on the high side.
-  Reinsurance covers deaths only.
+  Reinsurance covers deaths only. A `morbidity` shock is refused unless the run also holds a rider;
+  to test higher rates, change `morbidity.csv`.
 - **Limited-pay term**: the reserve is not raised to the surrender value.
 - **Unit-linked bonus**: the second calculation covers policies past their lock-in with every
   premium paid. Add a case of your own before you use it for policies that still pay.
