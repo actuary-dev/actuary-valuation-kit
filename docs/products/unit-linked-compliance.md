@@ -13,10 +13,10 @@ All three read the same run file as `avk check`: the book passes the normal inpu
 first, and the caps come from `ul_riy_caps` by the variant's regime and policy year. The
 numbers are projections of a single life, so they run in seconds and need no kernel build.
 
-```powershell
-uv run avk ul compliance "$HOME\avk-work\demo-ul\valuation.json" --output "$HOME\avk-work\compliance"
-uv run avk ul additions "$HOME\avk-work\demo-ul\valuation.json" --output "$HOME\avk-work\compliance"
-uv run avk ul illustration "$HOME\avk-work\demo-ul\valuation.json" --policy UL0000001 --output "$HOME\avk-work\compliance"
+```sh
+uv run avk ul compliance "$HOME/avk-work/demo-ul/valuation.json" --output "$HOME/avk-work/compliance"
+uv run avk ul additions "$HOME/avk-work/demo-ul/valuation.json" --output "$HOME/avk-work/compliance"
+uv run avk ul illustration "$HOME/avk-work/demo-ul/valuation.json" --policy UL0000001 --output "$HOME/avk-work/compliance"
 ```
 
 The Python entry points are `avk.api.ul_compliance`, `ul_residual_additions` and

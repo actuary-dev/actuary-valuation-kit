@@ -55,4 +55,6 @@ def test_the_pages_for_a_first_hour_hold_no_windows_path():
     ]
     drive = re.compile(r"\b[A-Za-z]:[\\/](?!/)|%[A-Z]+%|\$env:")
     found = {p.name for p in pages if drive.search(p.read_text(encoding="utf-8"))}
+    products = (ROOT / "docs" / "products").glob("*.md")
+    found |= {p.name for p in products if "$HOME\\" in p.read_text(encoding="utf-8")}
     assert found <= {"WINDOWS.md", "gpu.md"}  # both are about Windows

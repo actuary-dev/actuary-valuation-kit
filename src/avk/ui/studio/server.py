@@ -8,6 +8,7 @@ the studio printed (`avk.ui.studio.drafts`).
 
 import argparse
 import itertools
+import os
 import shutil
 import threading
 import time
@@ -930,7 +931,8 @@ def main(argv: list[str] | None = None) -> int:
     app = create_app(args.home, access_key=key, idle=timedelta(minutes=args.idle_minutes))
     # The key follows "#", which a browser never sends to a server or writes to its log.
     url = f"http://127.0.0.1:{args.port}/#key={key}"
-    print(f"AVK Valuation Studio {api.version()} at {url} (home {args.home.resolve()})")
+    shown = url.partition("#")[0] if os.environ.get("AVK_HIDE_KEY") else url
+    print(f"AVK Valuation Studio {api.version()} at {shown} (home {args.home.resolve()})")
     if not args.no_browser:
         threading.Timer(1.5, lambda: webbrowser.open(url)).start()
     uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")

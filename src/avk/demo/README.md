@@ -10,8 +10,8 @@ uv run python -m avk.demo.generate /tmp/demo-term --product TERM --count 10000 -
 
 PowerShell, after the environment setup in the [README](../../../README.md):
 
-```powershell
-uv run python -m avk.demo.generate "$HOME\avk-work\demo-term" --product TERM --count 10000 --seed 209
+```sh
+uv run python -m avk.demo.generate "$HOME/avk-work/demo-term" --product TERM --count 10000 --seed 209
 ```
 
 Counts 10000, 100000 and 1000000 are supported for each of the five protection product codes.

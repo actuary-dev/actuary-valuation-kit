@@ -1,5 +1,5 @@
-name: An idea or a missing product
-description: A product, run type, input format, output or screen you need
+name: A wish or an idea
+description: A product, a method, a file format, a report or a screen that you miss
 labels: [enhancement]
 body:
   - type: markdown

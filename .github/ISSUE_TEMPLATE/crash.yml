@@ -1,0 +1,45 @@
+name: Something stopped or does not work
+description: An error, a crash, an installation that fails, or a screen that does not work
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        [When a step fails](https://github.com/actuary-dev/actuary-valuation-kit/blob/main/docs/getting-started.md#when-a-step-fails)
+        has the answer to the common ones.
+
+        **Invented data only.** Issues are public. Leave out real policies, assumption tables and
+        company results, and the address that AVK prints: the part after `#` is the key to your Studio.
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you do?
+      description: The clicks or commands, in order.
+      placeholder: |
+        1. Started AVK with the command in the README
+        2. Opened Assumptions, Mortality, and pressed Adjust values
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened?
+      description: The whole error text, or a picture of the screen. If AVK did not start, add the end of `avk-studio/logs/start.log` in your home folder. Remove names of people and folders.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: AVK version
+      description: It is in the first line that `avk start` prints, and under the name in the top left corner of the Studio. Write "not installed" if it did not get that far.
+      placeholder: AVK 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Computer
+      description: Windows, Linux or macOS with its version. For a screen, also the browser.
+      placeholder: Windows 11, Edge
+    validations:
+      required: true

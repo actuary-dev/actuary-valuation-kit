@@ -18,10 +18,10 @@ and TVOG.
 
 Run the invented demo:
 
-```powershell
-uv run avk demo generate "$HOME\avk-work\demo-par" --product PARTICIPATING --count 10000 --seed 209
-uv run avk check "$HOME\avk-work\demo-par\valuation.json"
-uv run avk run "$HOME\avk-work\demo-par\valuation.json"
+```sh
+uv run avk demo generate "$HOME/avk-work/demo-par" --product PARTICIPATING --count 10000 --seed 209
+uv run avk check "$HOME/avk-work/demo-par/valuation.json"
+uv run avk run "$HOME/avk-work/demo-par/valuation.json"
 ```
 
 The demo folder also holds `measurement.json` (`IFRS17`) and `capital.json`
