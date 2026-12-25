@@ -152,5 +152,5 @@ it("a written report shows its page, and opens, prints and downloads", async () 
   await press("Print");
   expect(print).toHaveBeenCalledOnce();
   expect([...document.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(expect.arrayContaining([url, `${url}?download=1`]));
-  expect(page()).toContain("It names no policy.");
+  expect(page()).toContain("No policy numbers in it.");
 });

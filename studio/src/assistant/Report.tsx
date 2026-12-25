@@ -55,7 +55,7 @@ export function Report({ title, data }: { title: string; data: Written }) {
         </div>
       )}
       <p className="type-caption mt-2.5 font-normal text-text-2">
-        {data.policies_named ? "It names policies, so think before you send it on." : "It names no policy."}
+        {data.policies_named ? "It names policies, so think before you send it on." : "No policy numbers in it."}
         {data.worded_by_model && " The AI model worded the opening; the figures come from the runs."}
         {data.pack_id && <> <button className="font-medium text-accent-text hover:underline" onClick={() => navigate("packs")}>The review pack behind it</button></>}
       </p>
