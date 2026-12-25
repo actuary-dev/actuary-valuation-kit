@@ -114,8 +114,7 @@ class DuckDBLedger(LedgerStore):
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         with self._lock:
-            # Every statement touches a few rows: more threads only wait for each other.
-            self._db = duckdb.connect(str(path), config={"threads": 1})
+            self._db = duckdb.connect(str(path))
             try:
                 for table in _TABLES:
                     self._db.execute(f"""
