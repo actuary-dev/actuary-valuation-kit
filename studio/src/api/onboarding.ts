@@ -94,6 +94,8 @@ export interface ImportSession {
   name: string;
   source?: Source;
   reused?: string | null;
+  /** The book of last month, when its columns are reused. */
+  follows?: string | null;
   mapping?: Mapping;
   questions?: Question[];
   confirmed?: boolean;
@@ -157,8 +159,8 @@ export const onboarding = {
   bases: (product: string) => call<{ bases: Basis[] }>("/bases" + qs({ product })),
   basis: (workspace: string, file: string, product: string) =>
     call<{ items: BasisItem[] }>("/basis" + qs({ workspace, file, product })),
-  use: (id: string, workspace: string, run_file: string, allow_demo_basis: boolean) =>
-    json<Linked>(session(id) + "/use", { workspace, run_file, allow_demo_basis }),
+  use: (id: string, workspace: string, run_file: string, allow_demo_basis: boolean, allow_other_date: boolean) =>
+    json<Linked>(session(id) + "/use", { workspace, run_file, allow_demo_basis, allow_other_date }),
   remove: (id: string) => call<void>(session(id), { method: "DELETE" }),
   rejected: (id: string) => base + session(id) + "/rejected",
 };

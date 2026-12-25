@@ -67,6 +67,8 @@ export interface Workspace {
   created: string;
   origin: string;
   note: string;
+  /** The imported book this one continues, such as the list of the month before. */
+  follows?: string;
 }
 
 export interface RunFileInfo {

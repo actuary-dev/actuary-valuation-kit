@@ -1,4 +1,4 @@
-import type { RunFileInfo, RunMeta } from "@/api/types";
+import type { RunFileInfo, RunMeta, Workspace } from "@/api/types";
 import { fmtDate, runTypeLabel } from "./format";
 import { productLabel } from "./labels";
 import type { ScreenId } from "@/shell/router";
@@ -67,9 +67,16 @@ export function whatIf(typed: string): { risk: string; label: string; case: Case
 const STANDARD = ([["mortality", 10, false], ["lapse", 10, false], ["lapse", 10, true], ["expense", 10, false], ["interest", 1, false], ["interest", 1, true]] as const)
   .map(([risk, amount, down]) => ({ risk, case: shock(risk, RISKS.find(([r]) => r === risk)![2], amount, down).case }));
 
+/** The books an imported one continues, newest first: the list of the month before, and those before it. */
+export function monthsOf(workspace: string, books: Workspace[]): string[] {
+  const found: string[] = [];
+  for (let id = books.find((b) => b.id === workspace)?.follows; id && !found.includes(id); id = books.find((b) => b.id === id)?.follows) found.push(id);
+  return found;
+}
+
 /** What the open book can answer, from its run files and the finished runs. The first ones are
  * offered; the others answer what is typed. `shocks` are the assumptions its products can move. */
-export function questionsFor(files: RunFileInfo[], every: RunMeta[], workspace: string | null, shocks: string[], typed = "", openRun: string | null = null): Question[] {
+export function questionsFor(files: RunFileInfo[], every: RunMeta[], workspace: string | null, shocks: string[], typed = "", openRun: string | null = null, books: Workspace[] = []): Question[] {
   const runs = every.filter((r) => r.workspace === workspace);
   const done = runs.filter((r) => r.status === "completed");
   const found: Question[] = [];
@@ -103,7 +110,10 @@ export function questionsFor(files: RunFileInfo[], every: RunMeta[], workspace: 
     const alike = every.filter((r) => r.status === "completed" && r.run_type === last.run_type && r.products.join() === last.products.join())
       .sort((a, b) => b.valuation_date.localeCompare(a.valuation_date) || b.created.localeCompare(a.created));
     const now = alike.find((r) => r.workspace === workspace) ?? last;
-    const month = alike.find((r) => r.valuation_date < now.valuation_date);
+    // The book of the month before goes ahead of an unrelated one of the same product.
+    const older = alike.filter((r) => r.valuation_date < now.valuation_date);
+    const line = [now.workspace, ...monthsOf(now.workspace, books)];
+    const month = older.find((r) => line.includes(r.workspace)) ?? older[0];
     const months = /month|quarter|year|compare.*(last|previous|before)/i;
     if (month) more("months", `Compare ${day(now.valuation_date)} with ${day(month.valuation_date)}`, `${month.label} and ${now.label}`, months, { is: "compare", a: month.id, b: now.id });
     else more("months", "Compare this month with last month", "Needs a run at an earlier date: import last month's list and value it", months, { is: "page", screen: "import" });

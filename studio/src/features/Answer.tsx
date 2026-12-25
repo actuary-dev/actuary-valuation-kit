@@ -2,32 +2,36 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, TrendingDown, TrendingUp } from "lucide-react";
 import type { ReactNode } from "react";
 import { useAssistantStatus } from "@/api/assistant";
-import { useCatalog, useOutput, usePair, useRun, useRuns } from "@/api/client";
-import type { Change, Headline, OutputFile, RunDetail, RunMeta } from "@/api/types";
-import { Effects, Waterfall } from "@/components/Movement";
+import { useCatalog, useOutput, usePair, useRun, useRuns, useWorkspaces } from "@/api/client";
+import type { Change, Headline, OutputFile, RunDetail, RunMeta, Workspace } from "@/api/types";
+import { Effects, Waterfall, type MovementBar } from "@/components/Movement";
 import { Skeleton, Stat } from "@/components/ui";
 import { useReview } from "@/features/RunReview";
 import { TraceButton } from "@/features/Trace";
+import { Present, PresentAnswer } from "@/features/Slide";
 import { cn, exact, fmtCell, fmtCompact, fmtDate, fmtPct, fmtStep, fmtTime } from "@/lib/format";
 import { caseLabel, columnLabel, productLabel, prose, readable, variableHint } from "@/lib/labels";
-import { whatIf } from "@/lib/questions";
+import { monthsOf, whatIf } from "@/lib/questions";
 import { leadMeasure, signText, statisticLabel } from "@/lib/reporting";
 import { navigate } from "@/shell/router";
 import { useAssistant } from "@/store/assistant";
 import { useQuickRun } from "@/store/quickRun";
 import { useStudio } from "@/store/studio";
 
-/** The finished run of the same kind before this one: of the same run file where there is one. */
-export function runBefore(run: RunMeta, runs: RunMeta[]): RunMeta | undefined {
+/** The finished run of the same kind before this one: of the same run file where there is one,
+ *  and for the first run of an imported list the one of the month before. */
+export function runBefore(run: RunMeta, runs: RunMeta[], books: Workspace[] = []): RunMeta | undefined {
   const earlier = runs
-    .filter((r) => r.id !== run.id && r.status === "completed" && r.workspace === run.workspace && r.run_type === run.run_type && r.created < run.created)
+    .filter((r) => r.id !== run.id && r.status === "completed" && r.run_type === run.run_type && r.created < run.created)
     .sort((a, b) => b.created.localeCompare(a.created));
-  return earlier.find((r) => r.run_file === run.run_file) ?? earlier[0];
+  const own = earlier.filter((r) => r.workspace === run.workspace);
+  return own.find((r) => r.run_file === run.run_file) ?? own[0]
+    ?? monthsOf(run.workspace, books).map((id) => earlier.find((r) => r.workspace === id && r.valuation_date <= run.valuation_date)).find(Boolean);
 }
 
 /** A later valuation date moves every figure: policies age, start and end in between. */
 export const moved = (from: RunMeta, to: RunMeta) => from.valuation_date === to.valuation_date ? []
-  : [`Valuation date: ${fmtDate(from.valuation_date, "long")} → ${fmtDate(to.valuation_date, "long")}, so policies aged, started or ended in between`];
+  : [`Valuation date: ${fmtDate(from.valuation_date)} → ${fmtDate(to.valuation_date)}, so policies aged, started or ended`];
 
 /** What one run changed that the other did not, in the words of the run's own list of changes. */
 export function reasons(now: Change[], before: Change[]): string[] {
@@ -41,7 +45,7 @@ export function reasons(now: Change[], before: Change[]): string[] {
   ];
 }
 
-function Shell({ label, value, note, sign, trace, aside, children }: { label: string; value: number | null; note: string; sign?: string; trace?: (figure: ReactNode) => ReactNode; aside?: ReactNode; children?: ReactNode }) {
+function Shell({ label, value, note, sign, trace, aside, present, children }: { present?: ReactNode; label: string; value: number | null; note: string; sign?: string; trace?: (figure: ReactNode) => ReactNode; aside?: ReactNode; children?: ReactNode }) {
   const figure = (
     <span className="block px-1">
       <span className="type-figure block text-[44px] leading-[1.1] tracking-[-0.02em] @3xl/main:text-[56px]" title={exact(value)}>{value !== null && Math.abs(value) >= 1e4 ? fmtCompact(value) : fmtCell(value)}</span>
@@ -55,6 +59,7 @@ function Shell({ label, value, note, sign, trace, aside, children }: { label: st
           <div className="-ml-1 mt-1 w-fit max-w-full">{trace ? trace(figure) : figure}</div>
           <p className="type-small mt-1.5 text-text-2">{note}</p>
           {sign && <p className="type-small mt-1">{sign}</p>}
+          {present && <div className="mt-4">{present}</div>}
         </div>
         {aside && <div className="min-w-0 @3xl/main:border-l @3xl/main:border-border @3xl/main:pl-8">{aside}</div>}
       </div>
@@ -75,19 +80,22 @@ export function Answer({ detail, items: every }: { detail: RunDetail; items: Hea
   const outputs = new Map((catalog.data?.[base.product]?.outputs ?? []).map((o) => [o.name, o]));
   const hint = (name: string) => [columnLabel(name), prose(outputs.get(name)?.definition), variableHint(name)].filter(Boolean).join("\n");
   const target = (measure: string) => ({ run: run.id, product: base.product, case: base.case, paths: base.scenarios, measure, step: base.step });
-  const before = runBefore(run, runs.data?.runs ?? []);
+  const books = useWorkspaces();
+  const before = runBefore(run, runs.data?.runs ?? [], books.data?.workspaces);
   if (!lead) return null;
   const who = run.products.length === 1 && run.policies ? `${run.policies.toLocaleString("en-GB")} ${productLabel(base.product)} policies` : productLabel(base.product);
   const amount = base.values[lead];
   const stresses = Object.entries(base.values).filter(([name]) => name.startsWith("CAPITAL_"));
   const others = Object.entries(base.values).filter(([name]) => name !== lead && !name.startsWith("CAPITAL_"));
   const statistic = statisticLabel(base);
+  const note = [run.currency, `${who} on ${fmtStep(run.valuation_date, base.step, "long")}`, base.case !== "Base" && caseLabel(base.case), statistic !== "Single path" && statistic].filter(Boolean).join(" · ");
   return (
     <Shell
       label={columnLabel(lead)}
       value={amount}
       sign={signText(lead, amount)}
-      note={[amount !== null && Math.abs(amount) >= 1e4 && fmtCell(amount), run.currency, `${who} on ${fmtStep(run.valuation_date, base.step, "long")}`, base.case !== "Base" && caseLabel(base.case), statistic !== "Single path" && statistic].filter(Boolean).join(" · ")}
+      note={[amount !== null && Math.abs(amount) >= 1e4 && fmtCell(amount), note].filter(Boolean).join(" · ")}
+      present={<PresentAnswer detail={detail} base={base} items={items} measure={lead} note={note} before={before} />}
       trace={(figure) => <TraceButton title={`${hint(lead)}\nPress to see how it is calculated`} target={target(lead)}>{figure}</TraceButton>}
       aside={stresses.length > 0 ? <Stresses values={stresses} /> : items.length > 1 ? <CaseEffects base={base} items={items} measure={lead} /> : before ? <Since key={before.id} detail={detail} before={before} now={base} measure={lead} /> : <Next first={runs.isSuccess} run={run} />}
     >
@@ -155,7 +163,9 @@ function Since({ detail, before, now, measure }: { detail: RunDetail; before: Ru
     navigate("compare");
   };
   const link = <button className="type-small mt-3 inline-flex items-center gap-1 font-medium text-accent-text hover:underline" onClick={compare}>Compare the two runs <ArrowRight size={14} aria-hidden="true" /></button>;
-  const title = <p className="type-small text-text-2">Since “<span className="font-medium text-text">{before.label}</span>”, {fmtTime(before.created)}</p>;
+  const title = <p className="type-small text-text-2">{before.valuation_date === detail.run.valuation_date
+    ? <>Since “<span className="font-medium text-text">{before.label}</span>”, {fmtTime(before.created)}</>
+    : <>Since <span className="font-medium text-text">{fmtDate(before.valuation_date, "long")}</span>, in “{before.label}”</>}</p>;
   if (!other.data || (!pair.data && !pair.error)) return other.error ? title : <div>{title}<Skeleton className="mt-2 h-8 w-40" /><Skeleton className="mt-3 h-4 w-64" /></div>;
   const was = other.data.headline.find((h) => h.product === now.product && h.case === now.case);
   const same = !!was && !pair.data?.blocked && !!pair.data && was.statistic === now.statistic && was.measure === now.measure && was.step === now.step;
@@ -247,11 +257,23 @@ export function Ifrs17Answer({ detail, file }: { detail: RunDetail; file: Output
       ))}
     </dl>
   );
+  const at = (name: string) => totals![name]?.value ?? null;
+  const steps: MovementBar[] = STEPS.flatMap(([step, label]) => { const value = at(`CSM_${step}`); return value ? [{ label, value }] : []; });
+  const [start, end] = [at("CSM_OPENING"), at("CSM_CLOSING")];
+  const gap = (end ?? 0) - (start ?? 0) - steps.reduce((sum, s) => sum + s.value, 0);
+  if (Math.abs(gap) > Math.max(Math.abs(end ?? 0), ...steps.map((s) => Math.abs(s.value))) * 1e-6) steps.push({ label: "Not explained", value: gap });
+  const groups = `all ${table.data.total.toLocaleString("en-GB")} contract groups on ${fmtDate(detail.run.valuation_date, "long")}`;
+  const amounts = [lead, ...beside].flatMap((n) => { const value = totals![n].value; return value === null ? [] : [{ label: columnLabel(n), value }]; });
   return (
     <Shell
+      present={<Present data={{
+        title: columnLabel(lead), figure: totals![lead].value, note: [Math.abs(totals![lead].value!) >= 1e4 && fmtCell(totals![lead].value), detail.run.currency, groups].filter(Boolean).join(" · "),
+        chart: margin && start !== null && end !== null ? { kind: "steps", title: "The service margin from opening to closing", start, end, bars: steps } : { kind: "bars", title: "Beside the service margin", bars: amounts },
+        table: [[detail.run.currency ? `Amounts in ${detail.run.currency}` : "", fmtDate(detail.run.valuation_date, "long")], ...(margin ? [["Opening", start], ...steps.map((s) => [s.label, s.value]), ["Closing", end]] : amounts.map((a) => [a.label, a.value]))],
+      }} />}
       label={columnLabel(lead)}
       value={totals![lead].value}
-      note={[Math.abs(totals![lead].value!) >= 1e4 && fmtCell(totals![lead].value), detail.run.currency, `all ${table.data.total.toLocaleString("en-GB")} contract groups on ${fmtDate(detail.run.valuation_date, "long")}`].filter(Boolean).join(" · ")}
+      note={[Math.abs(totals![lead].value!) >= 1e4 && fmtCell(totals![lead].value), detail.run.currency, groups].filter(Boolean).join(" · ")}
       aside={margin ? <><p className="type-subhead mb-1">From opening to closing</p>{margin}</> : figures}
     >
       {margin && (

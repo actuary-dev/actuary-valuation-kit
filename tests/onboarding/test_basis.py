@@ -31,6 +31,11 @@ def test_use_demo_basis_is_explicit_and_run_checks(tmp_path, monkeypatch):
     imported = write_import(source, mapping, tmp_path / "import", DATE)
     with pytest.raises(InputError, match="valuation date"):
         use_import(imported.folder, run, out, allow_demo_basis=True)
+    carried = use_import(imported.folder, run, tmp_path / "carried.json", True, True)
+    values = json.loads(carried.read_bytes())
+    assert values["Valuation_Date"] == "2021-01-01"  # of the policies, not of the assumptions
+    assert "Currency" in json.loads(original) and "Currency" not in values
+    assert check(carried).ok
     run.write_bytes(original.replace(b"2025-12-31", b"2021-01-01"))
     assert any(row.origin == "demonstration" for row in basis_checklist(run, "TERM"))
     with pytest.raises(InputError, match="demonstration"):

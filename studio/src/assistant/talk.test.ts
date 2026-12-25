@@ -174,6 +174,10 @@ describe("what a result is read against", () => {
     const runs = [now, run("later", "2026-01-06"), run("failed", "2026-01-04", { status: "failed" }), run("other", "2026-01-03", { run_file: "b.json" }), run("same", "2026-01-02"), run("ifrs", "2026-01-04", { run_type: "IFRS17" })];
     expect(runBefore(now, runs)?.id).toBe("same");
     expect(runBefore(runs[4], runs)).toBeUndefined();
+    const book = (id: string, follows = "") => ({ id, name: id, folder: "", created: "", origin: "import", note: "", follows });
+    const jan = run("jan", "2026-02-01", { workspace: "jan", valuation_date: "2026-01-31" }), dec = run("dec", "2026-01-01", { workspace: "dec", valuation_date: "2025-12-31" });
+    expect(runBefore(jan, [jan, dec, now], [book("dec"), book("jan", "dec")])?.id).toBe("dec");
+    expect(runBefore(jan, [jan, dec, now], [book("dec"), book("jan")])).toBeUndefined();
   });
   it("says nothing when the edits are the same", () => {
     expect(reasons([], [])).toEqual([]);

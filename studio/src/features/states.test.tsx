@@ -390,7 +390,7 @@ describe("an audit workbook", () => {
     expect(page()).toContain("Generate it again");
   });
 
-  it("of a stress run names no case, and one policy brings a second for the check", async () => {
+  it("of a stress run names no case, and one policy is enough", async () => {
     const sent: unknown[] = [];
     routes["/api/runs"] = { runs: [run("a1", { run_type: "StressCapital" })] };
     routes["/api/runs/a1"] = { ...detail(run("a1", { run_type: "StressCapital" })), files: [{ path: "TERM_StressCapital_seriatim_output.csv", kind: "seriatim", product: "TERM", case: "StressCapital" }] };
@@ -398,9 +398,9 @@ describe("an audit workbook", () => {
     routes["POST /api/runs/a1/audit"] = (init: RequestInit | undefined) => (sent.push(JSON.parse(String(init?.body))), book("running"));
     useStudio.setState({ auditPolicy: "P2" });
     await show(<AuditScreen />);
-    await until(() => expect(page()).toContain("P1 is added"));
+    await until(() => expect(page()).toContain("P2."));
     await press("Make the workbook");
-    await until(() => expect(sent).toMatchObject([{ case: null, policies: ["P2", "P1"] }]));
+    await until(() => expect(sent).toMatchObject([{ case: null, policies: ["P2"] }]));
   });
 });
 

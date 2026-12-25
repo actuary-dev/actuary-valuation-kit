@@ -364,7 +364,8 @@ def _lift(fn: Callable[..., Value], *args: _Any) -> Arr:
     w = max(s[1] for s in shapes)
     if len(args) == 1 and type(args[0]) is Arr:
         return Arr([[fn(x) for x in row] for row in args[0].rows])
-    if len(args) == 2 and shapes[0] == shapes[1] == (h, w):
+    # A one-cell area has the shape of a scalar, so the shape alone does not make both arrays.
+    if len(args) == 2 and shapes[0] == shapes[1] and all(type(a) is Arr for a in args):
         a, b = args
         return Arr(
             [

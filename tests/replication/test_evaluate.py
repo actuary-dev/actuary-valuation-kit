@@ -484,6 +484,21 @@ def test_term_verify_offline(term: tuple[object, object, Workbook]) -> None:
     assert [r.workbook_status for r in report.results] == ["PASS"] * 3
 
 
+@pytest.mark.parametrize("formula", ["=SUM(A1:A1*2)", "=SUM(2*A1:A1)", "=SUM(A1:A1*A1:A1)-6"])
+def test_a_one_cell_area_beside_a_number(tmp_path: Path, formula: str) -> None:
+    assert calc(tmp_path, formula, {"A1": 3.0 if "-" not in formula else 12**0.5}) == (
+        pytest.approx(6)
+    )
+
+
+def test_a_testbed_of_one_policy_verifies_offline(tmp_path: Path) -> None:
+    config = generate(tmp_path / "book", "TERM", 5, 209)
+    cap = capture(config, policies=["DEMO3"])
+    report = verify_offline(cap, write_workbook(cap, tmp_path / "one.xlsx").path)
+    assert report.ok, report.to_markdown()
+    assert [r.policy for r in report.results] == ["DEMO3"]
+
+
 def _letters(col: int) -> str:
     letters = ""
     col += 1
