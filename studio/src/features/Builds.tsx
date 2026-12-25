@@ -136,7 +136,7 @@ function BuildView({ id, known, back }: { id: string; known?: BuildSummary; back
   const b = { ...known, ...build.data };
   const failed = b.checks.filter((c) => statusOf(c.status).tone === "bad");
   const askDiscard = async () => {
-    if (await confirmed({ title: `Discard ${b.title ? `“${b.title}”` : "this product"}?`, body: `You can no longer run it. Its files are not deleted: they move to the folder builds/${id}. Runs made with it stay, but cannot be repeated.`, action: "Discard", danger: true })) does.mutate({ what: "discard" });
+    if (await confirmed({ title: `Discard ${b.title ? `“${b.title}”` : "this product"}?`, body: `You can no longer run it. Its files are not deleted: they move to the folder builds/${id}/discarded, beside your books and runs. Runs made with it stay, but cannot be repeated.`, action: "Discard", danger: true })) does.mutate({ what: "discard" });
   };
   return (
     <div className="flex flex-col gap-4">

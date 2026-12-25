@@ -84,6 +84,9 @@ export async function fetchFile(path: string, name: string): Promise<void> {
   download(name, await response.blob());
 }
 
+/** The figures and tables of a run as one Excel workbook. */
+export const exportRun = (id: string, name: string) => fetchFile(`/api/runs/${id}/workbook`, `${name.replace(/[\\/:*?"<>|]+/g, " ")}.xlsx`);
+
 export const post = <T>(path: string, body: unknown) =>
   request<T>(path, { method: "POST", body: JSON.stringify(body) });
 

@@ -5,7 +5,7 @@ import { post, qs, refused, request, useWorkspaces } from "@/api/client";
 import { submitScope, usable, useRunScope } from "@/api/scopes";
 import { confirmed } from "@/components/confirm";
 import { Button, Card, Chip, Empty, Field, Input, Notice, Num, NumberInput, PageHeader, radioKeys, Segmented, Select, Spinner, StatusChip, Toggle, Unread } from "@/components/ui";
-import { cn, columnFormat, download, fmtCell, fmtNumber, fmtPct, fmtTime } from "@/lib/format";
+import { cn, columnFormat, download, fmtAfter, fmtCell, fmtNumber, fmtPct, fmtTime } from "@/lib/format";
 import { BASIS_OPTIONS, caseLabel, columnLabel, inCurrency, productLabel, prose, readable, tableLabel, variableHint } from "@/lib/labels";
 import { active, statusOf, TONE_CLASS } from "@/lib/status";
 import { useConnection } from "@/store/connection";
@@ -576,7 +576,7 @@ function TracedAmount({ trace }: { trace: Trace["trace"] }) {
   const missing = trace.policies_missing ?? 0;
   const left = trace.reproduced === null || trace.value === null ? null : residual(trace.value - trace.reproduced, trace.value);
   return (
-    <Card title={<span title={variableHint(trace.measure)}>{columnLabel(trace.measure)}</span>} subtitle={`${productLabel(trace.product)}, ${caseLabel(trace.side.scenario)}, step ${trace.step}`} icon={<Sigma size={16} />}>
+    <Card title={<span title={variableHint(trace.measure)}>{columnLabel(trace.measure)}</span>} subtitle={`${productLabel(trace.product)}, ${caseLabel(trace.side.scenario)}, ${fmtAfter(trace.step)}`} icon={<Sigma size={16} />}>
       <div className="flex flex-col gap-4">
         <div>
           <div className="type-figure text-[26px] leading-8">{trace.value === null ? "Blank" : fmtNumber(trace.value)}</div>

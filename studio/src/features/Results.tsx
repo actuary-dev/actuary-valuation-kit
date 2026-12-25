@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BarChart3, Check, Copy, Download, FileSpreadsheet, GitCompare, Pencil, RotateCw, Search, Square, Trash2 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import { fetchFile, request, useCatalog, useMovers, useOutput, useRun, useRuns, useSeries } from "@/api/client";
+import { exportRun, request, useCatalog, useMovers, useOutput, useRun, useRuns, useSeries } from "@/api/client";
 import { rerun, type ScopeBody } from "@/api/scopes";
 import type { OutputFile, RunDetail, RunMeta } from "@/api/types";
 import { confirmed } from "@/components/confirm";
@@ -138,7 +138,7 @@ function RunView({ id }: { id: string }) {
       return client.invalidateQueries({ queryKey: ["runs"] });
     },
   });
-  const excel = useMutation({ mutationFn: () => fetchFile(`/api/runs/${id}/workbook`, `${(detail.data?.run.label ?? id).replace(/[\\/:*?"<>|]+/g, " ")}.xlsx`) });
+  const excel = useMutation({ mutationFn: () => exportRun(id, detail.data?.run.label ?? id) });
   const again = useMutation({
     mutationFn: () => rerun(id),
     onSuccess: (started) => {
