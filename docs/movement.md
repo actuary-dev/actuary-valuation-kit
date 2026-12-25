@@ -10,7 +10,8 @@ avk movement opening.json closing.json --measure MCEV_BEL_BE --interactions
 
 Both files are Valuation run files of the same product, each with its own valuation date,
 policy file and assumption tables. The same analysis is `avk.api.explain_movement`. It covers
-TERM; other products are refused.
+TERM and [products made from it](extending.md), with their added reserving basis if they have one;
+other products are refused.
 
 | Option | Meaning | Default |
 |---|---|---|

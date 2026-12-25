@@ -84,6 +84,9 @@ export async function fetchFile(path: string, name: string): Promise<void> {
   download(name, await response.blob());
 }
 
+/** The figures and tables of a run as one Excel workbook. */
+export const exportRun = (id: string, name: string) => fetchFile(`/api/runs/${id}/workbook`, `${name.replace(/[\\/:*?"<>|]+/g, " ")}.xlsx`);
+
 export const post = <T>(path: string, body: unknown) =>
   request<T>(path, { method: "POST", body: JSON.stringify(body) });
 
@@ -141,22 +144,15 @@ export interface TableQuery {
   filters?: [string, string][];
 }
 
+/** What to show of a table, as the server reads it. */
+const page = ({ offset, limit, q, sort, desc, filters }: TableQuery) => ({ offset, limit, q, sort, desc, column: filters?.map((f) => f[0]), value: filters?.map((f) => f[1]) });
+
 export const useInputTable = (workspace: string | null, file: string | null, name: string | null, query: TableQuery = {}) =>
   useQuery({
     queryKey: ["table", workspace, file, name, query],
     queryFn: () =>
       request<TablePage>(
-        `/api/workspaces/${workspace}/table${qs({
-          file,
-          name,
-          offset: query.offset,
-          limit: query.limit,
-          q: query.q,
-          sort: query.sort,
-          desc: query.desc,
-          column: query.filters?.map((f) => f[0]),
-          value: query.filters?.map((f) => f[1]),
-        })}`,
+        `/api/workspaces/${workspace}/table${qs({ file, name, ...page(query) })}`,
       ),
     enabled: !!workspace && !!file && !!name,
     staleTime: 30_000,
@@ -227,17 +223,7 @@ export const useOutput = (run: string | null, path: string | null, query: TableQ
     queryKey: ["output", run, path, query],
     queryFn: () =>
       request<TablePage & { text?: string }>(
-        `/api/runs/${run}/output${qs({
-          path,
-          offset: query.offset,
-          limit: query.limit,
-          q: query.q,
-          sort: query.sort,
-          desc: query.desc,
-          columns: query.columns,
-          column: query.filters?.map((f) => f[0]),
-          value: query.filters?.map((f) => f[1]),
-        })}`,
+        `/api/runs/${run}/output${qs({ path, columns: query.columns, ...page(query) })}`,
       ),
     enabled: !!run && !!path,
     placeholderData: (previous) => previous,

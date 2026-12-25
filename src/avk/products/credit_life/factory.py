@@ -68,6 +68,7 @@ class CreditLifeFactory(DefinedProductFactory):
     }
 
     code, policy_table = "CREDIT_LIFE", "policies_credit_life"
+    parameter_column = "CREDIT_LIFE"
     definition_class = CreditLife
     measurement = False
 
@@ -93,11 +94,14 @@ class CreditLifeFactory(DefinedProductFactory):
         tables.ifrs17_renewal("ifrs17_renewal_expenses_credit_life")
         tables.ifrs17_curve()
         return AssumptionSpec(
-            self.code, tables, SCENARIOS if self.measurement else SCENARIOS[:3] + SCENARIOS[4:]
+            self.code,
+            tables,
+            SCENARIOS if self.measurement else SCENARIOS[:3] + SCENARIOS[4:],
+            parameter_column=self.parameter_column,
         )
 
     def model_point_adapter(self, tables: Mapping[str, Table]) -> ModelPointAdapter:
-        return CreditLifeModelPointAdapter(tables, CreditLife.FIELDS)
+        return CreditLifeModelPointAdapter(self.code, tables, self.definition_class.FIELDS)
 
     def validator(self) -> CreditLifePolicyValidator:
         return CreditLifePolicyValidator()

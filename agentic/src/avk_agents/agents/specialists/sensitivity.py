@@ -40,9 +40,9 @@ def ladder_for(shock: str) -> tuple[tuple[float, ...], str]:
     return FACTOR_LADDER, "multiplicative"
 
 
-async def base_template(work: Work, base_role: str = "base") -> str | None:
+async def base_template(work: Work) -> str | None:
     templates: list[TemplateRef] = await work.engine("list_templates", product=work.product)
-    run_id = work.role(base_role)
+    run_id = work.role("base")
     for template in templates:
         if (
             run_id

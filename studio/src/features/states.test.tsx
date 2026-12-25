@@ -291,10 +291,10 @@ describe("the operator", () => {
     await until(() => expect(page()).toContain("Policy number"));
     const trace = [...host.querySelectorAll("button")].filter((b) => b.textContent === "Trace").at(-1)!;
     await act(async () => trace.click());
-    await until(() => expect(page()).toContain("Term, Base, step 1"));
+    await until(() => expect(page()).toContain("Term, Base, at the valuation date"));
     expect(page()).toContain("The 2 policy values add up to 42");
     await typeIn("Policy number", "7");
-    expect(page()).not.toContain("Term, Base, step 1");
+    expect(page()).not.toContain("Term, Base, at the valuation date");
     expect(page()).toContain("have changed since the last trace");
   });
 
@@ -309,7 +309,7 @@ describe("the operator", () => {
     await press("Trace");
     await until(() => expect(page()).toContain("Policy number"));
     await act(async () => [...host.querySelectorAll("button")].filter((b) => b.textContent === "Trace").at(-1)!.click());
-    await until(() => expect(page()).toContain("Term, Base, step 1"));
+    await until(() => expect(page()).toContain("Term, Base, at the valuation date"));
   };
   const ticked = () => host.querySelector(".lucide-circle-check, .lucide-check-circle-2, .lucide-circle-check-big") !== null;
 

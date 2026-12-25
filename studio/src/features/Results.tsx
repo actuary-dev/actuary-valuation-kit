@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BarChart3, Check, Copy, Download, FileSpreadsheet, GitCompare, Pencil, RotateCw, Search, Square, Trash2 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import { fetchFile, request, useCatalog, useMovers, useOutput, useRun, useRuns, useSeries } from "@/api/client";
+import { exportRun, request, useCatalog, useMovers, useOutput, useRun, useRuns, useSeries } from "@/api/client";
 import { rerun, type ScopeBody } from "@/api/scopes";
 import type { OutputFile, RunDetail, RunMeta } from "@/api/types";
 import { confirmed } from "@/components/confirm";
@@ -16,7 +16,7 @@ import { cn, columnFormat, fmtBytes, fmtCell, fmtCompact, fmtDate, fmtNumber, fm
 import { caseLabel, columnLabel, outputLabel, productLabel, prose, readable, summaryText, variableHint } from "@/lib/labels";
 import type { Part } from "@/lib/questions";
 import { commonPaths, leadMeasure, projection } from "@/lib/reporting";
-import { active, stageLabel } from "@/lib/status";
+import { active, stageLabel, statusOf } from "@/lib/status";
 import { navigate } from "@/shell/router";
 import { loadDraft as loadStored } from "@/store/drafts";
 import { draftChanges, draftKey, fromSetup, known, useStudio } from "@/store/studio";
@@ -138,7 +138,7 @@ function RunView({ id }: { id: string }) {
       return client.invalidateQueries({ queryKey: ["runs"] });
     },
   });
-  const excel = useMutation({ mutationFn: () => fetchFile(`/api/runs/${id}/workbook`, `${(detail.data?.run.label ?? id).replace(/[\\/:*?"<>|]+/g, " ")}.xlsx`) });
+  const excel = useMutation({ mutationFn: () => exportRun(id, detail.data?.run.label ?? id) });
   const again = useMutation({
     mutationFn: () => rerun(id),
     onSuccess: (started) => {
@@ -179,6 +179,7 @@ function RunView({ id }: { id: string }) {
   };
   return (
     <div className="flex flex-col gap-4">
+      <span role="status" className="sr-only">{`${run.label}: ${statusOf(run.status).label}`}</span>
       <PageHeader
         title={
           <span className="inline-flex max-w-full flex-wrap items-center gap-x-2.5 gap-y-1">
@@ -192,7 +193,7 @@ function RunView({ id }: { id: string }) {
         subtitle={[runTypeLabel(run.run_type), run.products.map(productLabel).join(", "), `valued ${fmtDate(run.valuation_date)}`, recordedCurrency(detail.data), fmtTime(run.created), fmtSeconds(run.seconds)].filter(Boolean).join(" · ")}
         actions={
           // On a phone the buttons are one line that slides, so the answer stays in sight.
-          <div className="scroll-thin -m-1 flex max-w-full items-center gap-2 overflow-x-auto p-1 *:shrink-0 @3xl/main:flex-wrap">
+          <div className="scroll-thin -m-1 flex max-w-[calc(100%+0.5rem)] items-center gap-2 overflow-x-auto p-1 *:shrink-0 @3xl/main:flex-wrap">
             {busy && (
               <Button variant="danger" icon={<Square size={13} />} onClick={() => stop.mutate()} busy={stop.isPending}>
                 Stop
@@ -756,7 +757,7 @@ function Provenance({ detail }: { detail: RunDetail }) {
         </Card>
       </div>
       <Card title={`Input fingerprints (${inputs.length})`} subtitle="The SHA-256 of every file this run read. The read-me sheet of the audit workbook records the same." padded={false}>
-        <div className="scroll-thin max-h-[40vh] overflow-auto">
+        <div className="scroll-thin max-h-[40vh] overflow-auto" tabIndex={0} role="region" aria-label="Input fingerprints">
           <table className="grid-table w-full">
             <thead>
               <tr>

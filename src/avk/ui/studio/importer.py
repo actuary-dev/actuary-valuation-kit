@@ -282,6 +282,16 @@ def router(store: Store) -> APIRouter:
             raise KeyError("This import is no longer here. Press Start again and choose the file.")
         return folder, state
 
+    def open_session(session_id: str) -> tuple[Path, dict[str, Any]]:
+        """A session whose columns can still change."""
+        folder, state = session(session_id)
+        if state.get("written"):
+            raise api.InputError(
+                "This book is already written, so its columns are fixed. Press Start again to "
+                "import the file with other columns."
+            )
+        return folder, state
+
     def create(name: str) -> tuple[Path, dict[str, Any]]:
         session_id = new_id()
         folder = _inside(imports, session_id)
@@ -367,12 +377,7 @@ def router(store: Store) -> APIRouter:
     @routes.post("/sessions/{session_id}/propose")
     def propose(session_id: str, body: Proposal) -> dict[str, Any]:
         with store.lock:
-            folder, state = session(session_id)
-            if state.get("written"):
-                raise api.InputError(
-                    "This book is already written, so its columns are fixed. Press Start again to "
-                    "import the file with other columns."
-                )
+            folder, state = open_session(session_id)
             api.import_fields(body.product)
             entries = _versions(mappings, body.product)
             choice = None
@@ -443,12 +448,7 @@ def router(store: Store) -> APIRouter:
     def answer(session_id: str, body: Answers) -> dict[str, Any]:
         """Apply one or more answers together; an invalid one leaves all of them out."""
         with store.lock:
-            folder, state = session(session_id)
-            if state.get("written"):
-                raise api.InputError(
-                    "This book is already written, so its columns are fixed. Press Start again to "
-                    "import the file with other columns."
-                )
+            folder, state = open_session(session_id)
             mapping, source = _load_review(folder, state)
             for item in body.answers:
                 if item.field == "unused" and item.changes == {"confirmed": True}:
@@ -465,12 +465,7 @@ def router(store: Store) -> APIRouter:
     @routes.post("/sessions/{session_id}/confirm")
     def confirm(session_id: str, body: Confirmation) -> dict[str, Any]:
         with store.lock:
-            folder, state = session(session_id)
-            if state.get("written"):
-                raise api.InputError(
-                    "This book is already written, so its columns are fixed. Press Start again to "
-                    "import the file with other columns."
-                )
+            folder, state = open_session(session_id)
             mapping, source = _load_review(folder, state)
             name = body.name.strip()
             mapping_folder = re.sub(r"[\W_]+", "-", name.casefold()).strip("-")
