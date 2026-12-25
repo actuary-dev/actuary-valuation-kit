@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from avk.cli import main
 from avk.extend.basis_checks import HAND, write_basis_checks
 from avk.extend.checks import check_package
 from avk.extend.child import rows_of
@@ -113,3 +114,17 @@ def test_own_benefit_formulas_need_own_checks(tmp_path: Path) -> None:
     text = GROSS + LEVEL + '[benefits]\ndeath = "self.policy.Sum_Assured * 2"\n'
     with pytest.raises(ConfigError, match="its own checks"):
         write_basis_checks(described(tmp_path, "own", "TERM", text))
+
+
+@pytest.mark.parametrize("own", [False, True])
+def test_the_command_writes_both_proofs(own: bool, tmp_path: Path, capsys) -> None:
+    file = tmp_path / "basis.toml"
+    benefits = '[benefits]\ndeath = "self.policy.Sum_Assured"\n' if own else ""
+    file.write_text(GROSS + LEVEL + "[lapse]\n" + benefits, encoding="utf-8")
+    command = ["extend", "new", "mine", "--from", "TERM", "--basis", str(file)]
+    assert main([*command, "--workspace", str(tmp_path)]) == 0
+    told = capsys.readouterr().out
+    checks = tmp_path / "extensions" / "mine" / "checks"
+    assert all((checks / name).is_file() for name in ("hand.csv", "independent.py")) != own
+    assert ("avk extend test mine" in told) != own
+    assert ("needs its own checks" in told) == own

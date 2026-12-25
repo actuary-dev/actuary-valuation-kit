@@ -61,6 +61,17 @@ def extend_command(args: argparse.Namespace) -> int:
             basis=args.basis,
         )
         print(f"Product package written: {made}")
+        if args.basis is not None:
+            from avk.extend.basis_checks import write_basis_checks
+
+            try:
+                write_basis_checks(made)
+            except ConfigError as error:  # the package itself is good
+                print(f"No figures to compare were written. {error}. Add them to checks/.")
+            else:
+                print("The hand figure and the second calculation of the basis are in checks/.")
+                print(f"Next: run avk extend test {args.name}")
+                return 0
         print(f"Next: change src/, then run avk extend check {args.name}")
         return 0
     if args.action in ("check", "test"):

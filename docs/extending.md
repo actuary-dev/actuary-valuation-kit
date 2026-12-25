@@ -98,8 +98,9 @@ basis, the reserve per policy and in total, and for a net premium also the premi
 | Critical illness rider | no | the same, and a claimant needs a value of their own |
 | Disability rider | no | the same, and a claimant needs a value of their own |
 
-`new` writes the formulas of the basis. The hand figures and `checks/independent.py` are yours to add
-before `test` can pass; only a basis from the chat comes with both.
+`new` writes the formulas of the basis, a reserve worked out by hand and a second calculation, so you can
+run `avk extend test` at once. Two cases need your own figures in `checks/` first: a basis with its own
+`[benefits]`, and a product whose other formulas you change too.
 
 ### Ask for a basis in the chat
 

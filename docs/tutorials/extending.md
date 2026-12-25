@@ -71,8 +71,7 @@ net premium and the reserve for one policy.
 - **Critical illness**: the claim pays the whole sum assured and ends the policy. Paying a part and
   continuing with the rest needs a second group of lives, which the term formulas do not have. The
   death rates are not lowered for deaths after a diagnosis, so claims are on the high side.
-  Reinsurance covers deaths only. A `morbidity` shock is refused unless the run also holds a rider;
-  to test higher rates, change `morbidity.csv`.
+  Reinsurance covers deaths only.
 - **Family income plan**: a death counts the whole value of the income at once, because a reserve is
   held for policies in force only. Families that already receive an income at the valuation date are
   not in the policy file, so reserve for them separately.
