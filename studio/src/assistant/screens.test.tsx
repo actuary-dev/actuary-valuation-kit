@@ -37,6 +37,7 @@ beforeEach(() => {
     if (method !== "GET") sent.push({ call: `${method} ${url}`, body: init?.body ? JSON.parse(String(init.body)) : null });
     const found = routes[`${method} ${url}`] ?? (method === "GET" ? routes[url] : {});
     if (found instanceof ReadableStream) return new Response(found, { status: 200, headers: { "Content-Type": "text/event-stream" } });
+    if (typeof found === "string") return new Response(found);
     return new Response(JSON.stringify(found ?? { detail: "Not Found" }), { status: found === undefined ? 404 : 200 });
   });
   useConnection.setState({ state: "online", verified: Date.now() });
@@ -135,4 +136,21 @@ it("an answer arrives in pieces, with its proposal and the reply to it", async (
   await act(async () => useAssistant.getState().decide("p1", "decline"));
   await until(() => expect(page()).toContain("Left as it was."));
   expect(button("Run it")).toBeUndefined();
+});
+
+it("a written report shows its page, and opens, prints and downloads", async () => {
+  const url = "/api/assistant/reports/r1";
+  routes[url] = "<h1>What moved the liability</h1>";
+  const card = { kind: "report", title: "What moved the liability", data: { url, download_url: `${url}?download=1`, file_name: "What-moved.html", summary: "It fell by 214.3k.", policies_named: 0, pack_id: "p" }, sources: [] };
+  await show(<AssistantPanel docked />);
+  await until(() => expect(page()).toContain("small-model"));
+  act(() => useAssistant.setState({ items: [{ is: "card", card: card as never }] }));
+  await until(() => expect(document.querySelector("iframe")?.srcdoc).toContain("What moved the liability"));
+  expect(document.querySelector("iframe")!.getAttribute("sandbox")).not.toContain("allow-scripts");
+  const print = vi.fn();
+  Object.assign(document.querySelector("iframe")!.contentWindow!, { print });
+  await press("Print");
+  expect(print).toHaveBeenCalledOnce();
+  expect([...document.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(expect.arrayContaining([url, `${url}?download=1`]));
+  expect(page()).toContain("It names no policy.");
 });

@@ -7,6 +7,7 @@ import { Effects, Waterfall } from "@/components/Movement";
 import { cn, columnFormat, exact, fmtCell, fmtCompact, fmtMonth, fmtPct, fmtStep, NONE } from "@/lib/format";
 import { columnLabel, variableHint } from "@/lib/labels";
 import { show } from "@/store/assistant";
+import { Report } from "./Report";
 import { useStudio } from "@/store/studio";
 
 const money = (value: number | null | undefined) => <span title={exact(value)}>{value === 0 ? "–" : fmtCompact(value)}</span>;
@@ -59,6 +60,8 @@ function body(card: AnswerCard, from?: string): ReactNode {
       );
     case "table":
       return <Figures columns={card.data.columns} rows={card.data.rows} />;
+    case "report":
+      return <Report title={card.title} data={card.data} />;
     default:
       return <p className="type-small text-text-2">This version of the studio cannot draw this card. Open its source to see the figures.</p>;
   }

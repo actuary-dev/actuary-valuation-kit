@@ -32,7 +32,7 @@ export function axisLabels(values: number[]): string[] {
 }
 
 /** The drawn width follows the page, so that labels keep their size on a narrow screen. */
-function useWidth(fallback: number) {
+export function useWidth(fallback: number) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(fallback);
   useEffect(() => {
@@ -44,8 +44,8 @@ function useWidth(fallback: number) {
   return [box, width] as const;
 }
 
-/** Lines over a shared x axis (projection step, year…), with a hover read-out. */
-/** With `from`, the valuation date, x counts months after it and the axis shows them as dates. */
+/** Lines over a shared x axis, with a hover read-out. With `from`, the valuation date, x counts
+ * months after it and the axis shows them as dates. */
 export function LineChart({ x, series, height = 260, xLabel = "Month of the projection", from, colors }: { x: (number | string)[]; series: Series[]; height?: number; xLabel?: string; from?: string | null; colors?: string[] }) {
   const box = useRef<SVGSVGElement>(null);
   const [hover, setHover] = useState<number | null>(null);

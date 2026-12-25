@@ -54,11 +54,20 @@ describe("the page behind the assistant", () => {
 });
 
 describe("the first steps", () => {
+  it("leave out whoever has worked here before", async () => {
+    act(() => root.render(null));
+    localStorage.clear();
+    client.clear();
+    routes["/api/runs"] = { runs: ["a", "b", "c"].map(run) };
+    await act(async () => root.render(<QueryClientProvider client={client}><App /></QueryClientProvider>));
+    await until(() => expect(localStorage.getItem("avk-studio-first-steps")).toBe("-1"));
+    expect(steps()).toBe("");
+  });
   it("follow what the person has done, and once closed never return", async () => {
-    await until(() => expect(steps()).toContain("Step 1 of 5"));
+    await until(() => expect(steps()).toContain("Value a demo book"));
     routes["/api/runs"] = { runs: [run("a")] };
     await act(() => client.invalidateQueries());
-    await until(() => expect(steps()).toContain("Step 2 of 5"));
+    await until(() => expect(steps()).toContain("go on where you left them"));
     act(() => navigate("policies"));
     expect(steps()).toBe("");
     act(() => navigate("home"));

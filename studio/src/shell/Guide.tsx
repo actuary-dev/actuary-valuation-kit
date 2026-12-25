@@ -9,7 +9,7 @@ import { navigate, useScreen, type ScreenId } from "./router";
 const WAY: { on: ScreenId; see: string; press?: string; to?: ScreenId; button?: string }[] = [
   { on: "home", see: "A book is a list of policies with the assumptions that value it.", press: "Press “Value a demo book”. Its result opens by itself." },
   { on: "results", see: "The large figure is the value of the whole book.", press: "Press one of the ideas beside it to see what moves it." },
-  { on: "results", see: "The new run stands beside the first, with what your change does to the value.", to: "compare", button: "Compare the two runs" },
+  { on: "results", see: "The large figure is the value of the whole book. Beside it is what one change does to it.", to: "compare", button: "Compare the two runs" },
   { on: "compare", see: "A is the earlier run and B the later one. Every difference is B less A.", to: "audit", button: "See it calculated in Excel" },
   { on: "audit", see: "“Make the workbook” writes every formula for a few policies and checks it against the run.", to: "import", button: "Value my own policies" },
 ];
@@ -31,8 +31,8 @@ export function Guide() {
   const done = runs?.filter((r) => r.status === "completed").length;
   useEffect(() => {
     if (done === undefined || at === GONE) return;
-    // Whoever has results already knows the way.
-    if (at === null) return move(done ? GONE : 0);
+    // Whoever has more than the two runs of a prepared demo already knows the way.
+    if (at === null) return move(done > 2 ? GONE : 0);
     const reached = Math.max(at, Math.min(done, 2), done > 1 && screen === "compare" ? 3 : 0, done && screen === "audit" ? 4 : 0);
     if (reached !== at) move(reached);
   }, [at, done, screen]);
@@ -51,7 +51,7 @@ export function Guide() {
   return (
     <aside aria-label="First steps" className="mx-auto mb-4 flex max-w-[1680px] items-center gap-3 rounded-xl border border-accent/30 bg-accent-soft py-2 pr-2 pl-4">
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1.5">
-        <span className="type-caption text-accent-text">Step {at! + 1} of {WAY.length}</span>
+        <span className="type-caption text-accent-text">First steps</span>
         <p className="min-w-0 flex-1 basis-60">{here ? <>{step.see}{step.press && <> <span className="font-medium">{step.press}</span></>}</> : "Your first steps go on where you left them."}</p>
         {(!here || step.to) && <Button size="sm" icon={<ArrowRight size={14} />} onClick={go}>{here ? step.button : "Carry on"}</Button>}
       </div>
