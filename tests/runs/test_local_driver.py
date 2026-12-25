@@ -247,16 +247,20 @@ def test_valuation_files_are_byte_identical(tmp_path, monkeypatch):
         "Path": str(scenarios),
         "Settings": {"Measure": "real_world"},
     }
+    used: list[dict[str, str]] = []
     settings["Scenario_Summary"] = {"Percentiles": [0.5], "CTE_Levels": [0.9], "Tail": "upper"}
     outputs = {}
     for driver in ("reference", "lanes"):
         monkeypatch.setattr(
             compile_module, "compile_product", partial(compile_product, driver=driver)
         )
+        monkeypatch.setattr(compile_module, "_KERNELS", {})  # a process keeps its kernels
         settings["Output_path"] = str(tmp_path / driver)
         file = tmp_path / f"{driver}.json"
         file.write_text(json.dumps(settings))
         result = run(file)
+        assert dict(result.kernels) not in used
+        used.append(dict(result.kernels))
         outputs[driver] = {path.name: path.read_bytes() for path in result.files}
     assert outputs["reference"] == outputs["lanes"]
     assert len(outputs["lanes"]) >= 3
