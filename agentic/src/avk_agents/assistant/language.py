@@ -1,8 +1,9 @@
 """Requests in plain English, understood without a model.
 
 The parser covers what people ask most: a run, a run with changed assumptions, sensitivities,
-comparisons, what moved, the policies behind it, and looking things up. It answers None when it
-is not sure, so the assistant can say so instead of guessing.
+comparisons, what moved, the policies behind it, and looking things up. Words point to tools with
+a weight (`CUES`). Where none is sure, `guesses` gives the likely ones, so that the assistant can
+ask instead of guessing.
 """
 
 from __future__ import annotations
@@ -39,38 +40,101 @@ AMOUNT = re.compile(
 TIMES = re.compile(
     r"(?:\btimes|\bx|×|multipl\w+ by|factor of)\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:x\b|times)"
 )
+# "+10" and "up 10": without a unit it is a percentage, except for interest and inflation.
+BARE = re.compile(
+    r"(?:(?<![\w.])(?P<sign>[+-])|\b(?:up|down)(?: by)? )(?P<n>\d+(?:\.\d+)?)(?![\w.%-])"
+)
+# "to 90% of current", "at 110%": the new level, not the change.
+LEVEL = re.compile(
+    r"\b(?:to|at|equals?|=)\s+(\d+(?:\.\d+)?)\s*(?:%|percent|per cent|pct)"
+    r"|(\d+(?:\.\d+)?)\s*(?:%|percent|per cent|pct) of\b(?! (?:policyholders|customers|people))"
+)
 DOWN = re.compile(
-    r"\b(down|lower\w*|less|fewer|decreas\w*|reduc\w*|cut\w*|drop\w*|fall\w*|fell|minus|smaller|off)\b"
+    r"\b(down|lower\w*|less|fewer|decreas\w*|reduc\w*|cut\w*|drop\w*|fall\w*|fell|minus|smaller|off"
+    r"|lighter|lighten\w*|cheaper|better|improv\w*|declin\w*|slower)\b"
+)
+UP = re.compile(
+    r"\b(?:up|higher|more|increas\w*|rais\w*|ris(?:e|es|ing)|plus|heavier|worse\w*|dearer|bump\w*"
+    r"|grow\w*|jump\w*|climb\w*|faster|extra|add\w*|go(?:es)? up)\b|\+"
 )
 BOTH = re.compile(r"up and down|down and up|both ways|plus (?:or|and) minus|\+/-|±|either way")
 AGES = re.compile(
-    r"\b(?:age[ds]?|people|lives|policyholders)?\s*(?:between|from|age[ds]?)\s+(\d{1,3})\s*(?:to|and|-|–)\s*(\d{1,3})"
+    r"\b(?:age[ds]?|people|lives|policyholders)?\s*(?:between|from|age[ds]?)\s+(\d{1,3})\s*(?:to"
+    r"|and|-|–)\s*(\d{1,3})"
     r"(?!\s*(?:%|percent|points?))"
 )
 AGE_SIDE = re.compile(
     r"\b(?:age[ds]?\s+)?(over|above|older than|under|below|younger than)"
     r"\s+(?:age\s+)?(\d{1,3})\b(?!\s*%)"
 )
+# "ages 60+", "60 and over", "aged 40 or younger": the age itself is included.
+AGE_OPEN = re.compile(
+    r"\bage[ds]?\s+(\d{1,3})\s*(?:\+|plus\b|onwards?\b|upwards?\b)"
+    r"|\b(?:age[ds]?\s+)?(\d{1,3})\s+(?:and|or)\s+(over|above|older|upwards?|under|below|younger)\b"
+)
 ONE_AGE = re.compile(r"\bage[ds]?\s+(\d{1,3})\b")
 YEARS = re.compile(r"\b(?:policy\s+)?years?\s+(\d{1,2})\s*(?:to|and|-|–)\s*(\d{1,2})\b")
-FIRST_YEARS = re.compile(r"\bfirst\s+(\d{1,2}|two|three|four|five|ten)?\s*(?:policy\s+)?years?\b")
+FIRST_YEARS = re.compile(r"\bfirst\s+(\d{1,2})?\s*(?:policy\s+)?years?\b")
 FROM_YEAR = re.compile(r"\b(?:from|after)\s+(?:policy\s+)?year\s+(\d{1,2})\b")
 ONE_YEAR = re.compile(r"\b(?:policy\s+)?year\s+(\d{1,2})\b")
-COUNTS = {"two": 2, "three": 3, "four": 4, "five": 5, "ten": 10}
+NUMBERS = {
+    word: str(n)
+    for n, word in enumerate(
+        "two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen "
+        "sixteen seventeen eighteen nineteen twenty".split(),
+        2,
+    )
+} | {"thirty": "30", "forty": "40", "fifty": "50", "sixty": "60", "seventy": "70"}
+PARTS = {"half": "50", "third": "33.3333", "quarter": "25", "fifth": "20", "tenth": "10"}
 SEX = re.compile(r"\b(female|male|transgender|women|men)s?\b")
 RUN_ID = re.compile(r"\b\d{8}-\d{6}-[0-9a-f]{4}\b")
+_MONTH = (
+    r"(?:january|february|march|april|may|june|july|august|september|october|november|december"
+    r"|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)"
+)
+DATE = re.compile(
+    r"\b\d{4}-\d{1,2}-\d{1,2}\b|\b\d{1,2}[/.]\d{1,2}[/.]\d{4}\b"
+    rf"|\b\d{{1,2}}(?:st|nd|rd|th)? (?:of )?{_MONTH}\b(?:,? \d{{4}})?"
+    rf"|\b{_MONTH} \d{{1,2}}(?:st|nd|rd|th)?\b,?(?: \d{{4}})?|\b{_MONTH} \d{{4}}\b"
+    rf"|(?<=\bfor ){_MONTH}\b|(?<=\bof ){_MONTH}\b|(?<=\bin ){_MONTH}\b|(?<=\bat ){_MONTH}\b"
+)
 READER = re.compile(
     r"\b(?:to|for|tell|show|brief|send) (?:(?:my|our|the|an?) )?"
-    r"(cfo|ceo|cro|board|auditors?|regulator|management|boss|manager|chief actuary|committee"
-    r"|colleagues?|team|client|reviewers?|finance team|directors?)\b"
+    r"(cfo|ceo|cro|coo|board|auditors?|regulators?|management|boss|manager|chief actuary"
+    r"|(?:audit |risk |executive )?committee|audit file|investors?|shareholders?"
+    r"|colleagues?|(?:finance |audit |pricing )?team|client|reviewers?"
+    r"|(?:finance |managing |board )?directors?)\b"
 )
 SCREENS = {
     "home": "home", "workspace": "workspace", "books": "workspace", "setup": "setup",
     "product": "product", "assumptions": "assumptions", "policies": "policies",
     "import": "import", "results": "results", "compare": "compare", "audit": "audit",
     "packs": "packs", "builds": "builds", "builder": "builds", "operations": "operations",
-    "ai": "ai", "ai settings": "ai", "providers": "ai",
+    "ai": "ai", "ai settings": "ai", "providers": "ai", "run setup": "setup",
+    "review packs": "packs", "review pack": "packs", "audit workbook": "audit",
 }  # fmt: skip
+
+
+def plain(text: str) -> str:
+    """Lower case, with the numbers people write as words written as figures."""
+    said = re.sub(r"\s+", " ", text.lower().replace("’", "'").replace("–", "-")).strip(" ?!.")
+    said = re.sub(rf"\b(?:{'|'.join(NUMBERS)})\b", lambda m: NUMBERS[m[0]], said)
+    said = re.sub(r"\bone(?= (?:%|percent|per cent|percentage|basis|points?\b))", "1", said)
+    # "half a percent", "a quarter point", "half of one percent"
+    said = re.sub(
+        r"\b(?:a )?(half|quarter|tenth)(?: of)?(?: an?| 1)? (percent\w*(?: points?)?|per cent"
+        r"|points?)\b",
+        lambda m: f"{float(PARTS[m[1]]) / 100:g} {m[2]}",
+        said,
+    )
+    # "up a quarter", "by half", "a third more"; "last quarter" is a time.
+    return re.sub(
+        r"\b((?:by|up|down) (?:a |one )?)(half|third|quarter|fifth|tenth)\b"
+        r"|\b(?:a |one )(third|quarter|fifth|tenth)(?= (?:more|fewer|less|higher|lower|heavier"
+        r"|lighter)\b)",
+        lambda m: f"{'' if m[3] else m[1].split()[0] + ' '}{PARTS[m[2] or m[3]]}%",
+        said,
+    )
 
 
 def _ranges(text: str) -> tuple[str, list[Json]]:
@@ -88,70 +152,107 @@ def _ranges(text: str) -> tuple[str, list[Json]]:
         return mark({"from_age": age + 1} if inside else {"to_age": age - 1})
 
     def first(match: re.Match[str]) -> str:
-        word = match[1] or "1"
-        return mark({"from_year": 1, "to_year": COUNTS.get(word) or int(word)})
+        return mark({"from_year": 1, "to_year": int(match[1] or 1)})
+
+    def beyond(match: re.Match[str]) -> str:
+        younger = (match[3] or "") in ("under", "below", "younger")
+        return mark({"to_age" if younger else "from_age": int(match[1] or match[2])})
 
     text = YEARS.sub(lambda m: mark({"from_year": int(m[1]), "to_year": int(m[2])}), text)
     text = FIRST_YEARS.sub(first, text)
     text = FROM_YEAR.sub(lambda m: mark({"from_year": int(m[1]) + m[0].startswith("after")}), text)
     text = ONE_YEAR.sub(lambda m: mark({"from_year": int(m[1]), "to_year": int(m[1])}), text)
     text = AGES.sub(lambda m: mark({"from_age": int(m[1]), "to_age": int(m[2])}), text)
+    text = AGE_OPEN.sub(beyond, text)
     text = AGE_SIDE.sub(side, text)
     text = ONE_AGE.sub(lambda m: mark({"from_age": int(m[1]), "to_age": int(m[1])}), text)
     return text, found
 
 
-def _amount(text: str, name: str) -> Json | None:
-    """How much, as the change model writes it."""
-    down = DOWN.search(text) is not None
+def _falls(text: str, spot: int) -> bool | None:
+    """Whether the direction word nearest to a place in the text points down."""
+    near = [
+        (min(abs(match.start() - spot), abs(match.end() - spot)), down)
+        for words, down in ((UP, False), (DOWN, True))
+        for match in words.finditer(text)
+    ]
+    return min(near)[1] if near else None
+
+
+def _amount(text: str, name: str, before: str = "") -> Json | None:
+    """How much, as the change model writes it. `before` holds the words that named it."""
     if re.search(r"\b(doubl\w*|twice)\b", text):
         return {"multiply_by": 2.0}
+    if re.search(r"\b(tripl\w*|treb\w*)\b", text):
+        return {"multiply_by": 3.0}
     if re.search(r"\bhal(f|v\w+)\b", text):
         return {"multiply_by": 0.5}
     times = TIMES.search(text)
     if times:
         return {"multiply_by": float(times[1] or times[2])}
+    points = name in ("interest", "inflation")
+    level = LEVEL.search(text)
+    if level:
+        size = float(level[1] or level[2])
+        # "Lapses to 5%" may be the rate itself or a change: the person is asked.
+        sure = not points and (50 <= size <= 500 or level[2] or " of " in text[level.end() - 1 :])
+        return {"multiply_by": round(size / 100, 10)} if sure and size else None
     match = AMOUNT.search(text)
     if match is None:
-        return None
+        match = None if points else BARE.search(text)
+        if match is None:
+            return None
+        unit = "%"
+    else:
+        unit = match["unit"]
     size = float(match["n"])
-    if match["sign"] == "-":
-        down = True
-    unit = match["unit"]
+    down = _falls(text, match.start("n"))
+    if down is None:
+        down = _falls(before, len(before))
+    if match["sign"]:
+        down = match["sign"] == "-"
     if unit.startswith(("bp", "basis")):
         return {"add": round((-size if down else size) / 10_000, 10)}
     if unit.startswith(("point", "percentage", "pp")) or (
         # "Interest rates up 1%" means one point on the rate; the proposal says so.
-        name in ("interest", "inflation") and size <= 5
+        points and size <= 5
     ):
         return {"add": round((-size if down else size) / 100, 10)}
     factor = round(1 + (-size if down else size) / 100, 10)
     return {"multiply_by": factor} if factor > 0 else None
 
 
-def parse_changes(text: str) -> list[Json]:
-    """Every assumption change in a sentence: "15% more deaths and lapses down 10%"."""
-    text = text.lower()
+def read_changes(text: str) -> tuple[list[Json], list[str]]:
+    """Every assumption change in a sentence, and the parts with an amount that fit none."""
+    text = plain(text)
     both = BOTH.search(text) is not None
     text = BOTH.sub(" up ", text)
     text, ranges = _ranges(text)
     found: list[Json] = []
+    loose: list[str] = []
     waiting: list[tuple[str, str]] = []
-    for part in re.split(r"\band\b|\bthen\b|\bplus\b|\bwith\b|,|;|\.(?!\d)", text):
+    for part in re.split(r"\band\b|\bor\b|\bthen\b|\bplus\b|\bwith\b|,|;|:|\.(?!\d)", text):
         name = changes.family(part)
         amount = _amount(part, name or "")
         if name is None and amount is not None and re.search(r"\brates?\b|\bbps?\b", part):
             name, amount = "interest", _amount(part, "interest")  # "rates +50bps"
-        if name is None:
-            continue
-        if amount is None:  # "lapses and expenses up 10%"
+        if "persisten" in part:  # fewer lapses, by an amount that does not carry over
+            amount = None
+        sized = amount is not None or AMOUNT.search(part) is not None
+        if name is not None and amount is None and not sized:  # "lapses and expenses up 10%"
             waiting.append((name, part))
             continue
-        for each, words in [*waiting, (name, part)]:
-            size = _amount(part, each)
-            assert size is not None
+        if amount is None or (name is None and not waiting):
+            if sized:
+                loose.append(part.strip())
+            continue
+        for each, words in [*waiting, *([(name, part)] if name else [])]:
+            size = _amount(part, each, words)
+            if size is None:
+                loose.append(part.strip())
+                continue
             change: Json = {"assumption": each, **size}
-            for marker in re.findall(r"§(\d+)§", words):
+            for marker in re.findall(r"§(\d+)§", words if name else words + part):
                 change |= ranges[int(marker)]
             sex = SEX.search(words)
             if sex:
@@ -164,7 +265,12 @@ def parse_changes(text: str) -> list[Json]:
                 elif size["multiply_by"] < 2:
                     found.append(other | {"multiply_by": round(2 - size["multiply_by"], 10)})
         waiting = []
-    return found
+    return found, loose
+
+
+def parse_changes(text: str) -> list[Json]:
+    """Every assumption change in a sentence: "15% more deaths and lapses down 10%"."""
+    return read_changes(text)[0]
 
 
 def _product(text: str, products: Mapping[str, Json]) -> str | None:
@@ -204,7 +310,7 @@ def _runs(text: str) -> Json:
     ids = RUN_ID.findall(text)
     if len(ids) == 2:
         return {"run_a": ids[0], "run_b": ids[1]}
-    if re.search(r"\b(last|latest|previous) (two|2|pair)\b|\btwo runs\b", text):
+    if re.search(r"\b(last|latest|previous|most recent) (2|pair)\b|\b2 runs\b", text):
         return {"run_a": "previous", "run_b": "latest"}
     match = re.search(
         r"(?:compare|between|put)\s+(.+?)\s+(?:with|to|and|against|versus|vs\.?)\s+(.+?)"
@@ -219,6 +325,8 @@ def _runs(text: str) -> Json:
         if part in ("latest", "last", "newest", "this"):
             part = "latest"
         named.append(part.removeprefix("run ").strip())
+    if any(len(name.split()) > 6 for name in named):  # a sentence, not a name
+        return {"run_b": ids[0]} if ids else {}
     if named[0] in ("latest", "last") and named[1] in ("previous", "one before", "it", "before"):
         named = ["previous", "latest"]
     return {"run_a": named[0], "run_b": named[1]}
@@ -228,166 +336,348 @@ def _with(tool: str, **given: Any) -> Ask:
     return tool, {key: value for key, value in given.items() if value not in (None, [], {})}
 
 
-def _report(said: str, measure: str | None) -> Ask | None:
-    """Something to send to a person who was not there."""
+# (tool, weight, needs, words). 4 is sure, 3 is enough when nothing else is as likely, less is a
+# hint. `needs` is what must also be in the sentence: a measure, an assumption or a product.
+SURE, LIKELY, HINT = 4, 3, 1
+PEOPLE = r"(?:my|our|the|your|these|those|this|that)"
+LOOK = (
+    r"\b(?:show|see|what|which|display|view|list|inspect|look|pull|check|open|give|read|find"
+    r"|is|are)\b"
+)
+CUES: tuple[tuple[str, int, str, str], ...] = (
+    ("builds", SURE, "", r"\b(?:build|create|design|make|add|write)\b.*\b(?:new|own"
+     r"|a) .*\bproduct\b"
+     r"|\b(?:build|create|design|make|add)\b.*\bproduct\b"),
+    ("import", SURE, "", r"\b(?:import|upload|load|bring in)\b.*\b(?:policies|data|file|list"
+     r"|extract)\b"
+     r"|\buse\b.*\b(?:my|our) .*\b(?:policies|data|file|list|extract)\b"),
+    ("propose_repeat", SURE, "", r"\b(?:same|repeat|redo|again|run|value|use|with)\b.*\bfile#\d"
+     r"|^(?:repeat|redo) (?:the |my )?(?:last|latest|previous) (?:run|valuation)\b"
+     r"|^repeat \d{8}-\d{6}|\b(?:repeat|redo|same as|again)\b.*\bbook#\d|"
+     r"\b(?:same|repeat|again|redo|re-?run|roll\w*)\b.*\b(?:last|previous|prior|this|next)"
+     r" (?:month|quarter|year|period|close|closing|valuation|time)(?:'s|s)?\b|\broll(?:ed"
+     r"|ing)?[- ]?forward\b"
+     r"|\b(?:repeat|redo|re-?run|run|value|valuation|same|again)\b.*\b(?:new|updated|latest|fresh"
+     r"|different"
+     r"|this month's|this quarter's|january|february|march|april|may|june|july|august|september"
+     r"|october|november|december) (?:\w+ )?(?:polic(?:y|ies)|extract|in-?force|data|file|list"
+     r"|date|month end)\b"
+     r"|\bas (?:we|i) did (?:last|in)\b|\bmonth[- ]end run\b"),
+    ("check_run", SURE, "", r"\b(?:odd|oddit\w+|strange|unusual|weird|suspicious|anomal\w+"
+     r"|outliers?|sanity|implausible"
+     r"|plausib\w+|red flags?|fishy|peculiar|abnormal|unexpected)\b|\bsense[- ]?check"
+     r"|\breasonable\b"
+     r"|\b(?:look|looks|looking|seem|seems) (?:\w+ )?(?:right|ok|okay|off|wrong|sensible|fine"
+     r"|good)\b"),
+    ("check_run", LIKELY, "", r"\b(?:wrong|mistakes?|errors?|problems?|issues?|warnings?"
+     r"|concerns?|worr\w+|trust"
+     r"|missing|data quality|quality check|gone wrong)\b"),
+    ("propose_workbook", SURE, "", r"workbook|excel|spreadsheet|\bxlsx?\b"
+     r"|\bre-?calculate\b.*\b(?:myself|polic)"
+     r"|\bby hand\b|\blive formulas?\b"),
+    ("propose_demo", SURE, "", r"\b(?:make|create|generate|start|try|use|value|run|need|want"
+     r"|set up|load|with)\b"
+     r".*\b(?:demo|sample|example|invented|dummy|test) ?(?:data|book|policies|portfolio)?\b(?!-\d)"
+     r"|\b(?:show|see|give)(?: me)? (?:an?|some|the) (?:demo|sample|example)\b"
+     r"|^(?:demo|sample|example|test|dummy)(?: \w+)?(?: (?:book|data|policies|portfolio))?$"
+     r"|\b(?:don't|do not|haven't|have no|no|without|not) (?:have |got )*(?:any |my |our |own "
+     r"|real )*"
+     r"(?:data|policies|book|portfolio|files?)\b.*\b(?:see|try|show|play|start|how|works?)\b"),
+    ("propose_report", SURE, "", r"\bwrit\w+ (?:\w+ )?up\b|\bwrite[- ]?up\b|\breport\b|\bmemo\b"
+     r"|\bone[- ]pager\b"
+     r"|\bdocument (?:this|the|it|that|my|our)\b|\bfile note\b|\bput (?:something|it|this|that"
+     r"|\w+ words) together\b"
+     r"|\b(?:briefing|board paper|presentation|hand-?out)\b"),
+    ("propose_report", LIKELY, "", r"\b(?:board|committee) (?:meeting|pack|paper)"
+     r"|\b(?:draft|prepare|write)\b.*\b(?:runs?|results?|numbers|figures|changes?|movement"
+     r"|valuation|something|this|that|it|summary|note|for)\b"),
+    ("propose_sensitivities", SURE, "", r"\bsensi|tornado|stress test|what if .*\beach\b"
+     r"|one at a time|separately"),
+    ("propose_sensitivities", LIKELY, "", r"\b(?:biggest|main|key|top|largest"
+     r"|greatest) (?:\w+ )?(?:risks?|exposures?)\b"
+     r"|\brisks?\b.*\b(?:biggest|main|most|worst)\b|\bmost exposed\b"
+     r"|\bwhich assumptions? (?:matter|drive|hurt)"
+     r"|\bmatters? (?:the )?most\b|\bstress(?:es|ed|ing)?\b|\bhurts? (?:us )?(?:the )?most\b"),
+    ("largest_policies", SURE, "", r"\b(?:which|largest|biggest|top|name|worst"
+     r"|most)\b.*\bpolic(?:y|ies)\b"
+     r"|\bpolicies (?:are |were |that are )?(?:behind|driving|drove|changed|moved)|\bmovers\b"
+     r"|\bcontributors?\b"
+     r"|\bindividual policies\b"),
+    ("explain_movement", SURE, "", r"\bmove[ds]?\b|movement|\bhow (?:did|has|have) .*\bchanged?\b"
+     r"|\bwhat(?:'s| is| was| were| has| have| did)?(?: been)? changed|\bwhy\b|what (?:drove"
+     r"|caused|made|pushed)"
+     r"|attribut|\breconcil|\bdriv(?:ers?|ing)\b|\bwalk\b|\bbridge|explain the (?:change"
+     r"|difference|rise|fall|increase"
+     r"|decrease|drop|jump)|\banaly\w+ of (?:the )?(?:change|movement|surplus)|\b(?:reasons?"
+     r"|causes?) (?:for|of|behind)\b"
+     r"|\bwhat happened to\b|\bbreak ?down (?:of )?the (?:change|movement|difference)"),
+    ("explain_movement", LIKELY, "", r"\b(?:up|down|higher|lower|worse|better|more|less"
+     r"|increas\w*|decreas\w*|fell|rose"
+     r"|dropp\w+|jump\w*)\b.*\b(?:last|before|previous|prior|since)\b|\bwhat happened\b"
+     r"|\bchanges? since\b"
+     r"|\bwhat's different\b"),
+    ("explain_parameters", SURE, "", r"\bparameters?\b"),
+    ("explain_term", SURE, "", r"\bmean(?:s|ing)?\b|\bdefin(?:e|ition)|\bstands? for\b"),
+    ("describe_product", SURE, "", r"\bwhat is this product\b|\babout this product\b"
+     r"|\b(?:which|what) (?:\w+ )?(?:assumptions?|inputs?|basis) (?:went|go|goes|are used"
+     r"|were used|was used|does|do|did"
+     r"|have been|is used|feed)\b|\bhow (?:does|do) (?:this|the|it"
+     r"|these)\b.*\bproducts?\b.*\bwork"),
+    ("describe_product", LIKELY, "", r"\bpays? out\b|\bpays? (?:the )?(?:customer|policyholder)"
+     r"|\bbenefits?\b"
+     r"|\b(?:does|do|is) (?:this|the|it)\b.*\bcover(?:s|ed)?\b|\bcontract\b"),
+    ("describe_product", SURE, "product", r"\bhow (?:does|do)\b.*\bworks?\b|\bin (?:simple"
+     r"|plain) (?:terms|words|english)\b"),
+    ("describe_product", LIKELY, "product", r"^(?:what (?:is|are|does)|define|explain"
+     r"|tell me about|describe)\b"
+     r"|\bassumptions?\b"),
+    ("compare_runs", SURE, "", r"\bcompar|\bdiff\b|side by side|next to each other|\balongside\b"
+     r"|\bversus\b|\bvs\b"
+     r"|\bdifferences? between\b|\bagainst\b|\bdifferen(?:ce|t)\b"),
+    ("trace_figure", SURE, "", r"\btrace\b|comes? from|\bformulas?\b|made (?:of|from|up)"
+     r"|\bderiv\w+|\bbuild-?up\b"
+     r"|how do (?:we|you|i) (?:get|arrive)\b|how (?:is|was|do you|are|were) .*(?:calculated"
+     r"|worked out|computed|get|built)"
+     r"|\bgoes into\b|\bgo into\b"),
+    ("show_series", SURE, "measure", r"over (?:time|the (?:years|term|life|projection))"
+     r"|by (?:month|year)|each (?:month|year)"
+     r"|projection|\bchart\b|\bplot\b|\bgraph\b|\brun-?off\b|\bemerg\w*|\bprofile\b|\bpattern\b"
+     r"|\btiming\b"
+     r"|\bdevelop\w*|\bper year\b|\byear by year\b|\bfuture path\b|^when\b"),
+    ("show_table", SURE, "family", LOOK + r".*\b(?:rates?|table|curve|assumptions?|basis)\b"
+     r"|^[a-z ]{3,30} (?:rates|table|curve|assumptions)$|\bby (?:age|policy year|duration)\b"),
+    ("show_table", LIKELY, "family", r"\b(?:show|see|display|view|inspect|look at|pull up)\b"),
+    ("show_table", SURE, "", LOOK + r".*\b[a-z0-9]+(?:_[a-z0-9]+)+\b"),
+    ("propose_run", SURE, "", r"^(?:please |can you |could you |i (?:want|need|would like) to "
+     r"|let's |now )?"
+     r"(?:run|value|revalue|rerun|re-run|start|do an? (?:run|valuation))\b(?!-)"),
+    ("list_runs", SURE, "", r"^(?:runs|history)$|\b(?:my|recent|latest|last|all|list|past|which"
+     r"|what|every|previous|earlier)\b"
+     r".*\b(?:runs|valuations)\b|\bwhat (?:did|have) (?:i|we) (?:already )?(?:run|ran|valued?"
+     r"|done)\b"
+     r"|\b(?:runs|valuations?) (?:so far|done|performed|to date|history)\b"),
+    ("list_books", SURE, "", r"^(?:my |our |the )?(?:books?|workspaces?|portfolios?)$"
+     r"|\b(?:list|show|which|what|my|our|all)\b.*\b(?:books|workspaces|portfolios)\b"),
+    ("list_books", HINT, "", r"\b(?:books?|workspaces?|portfolios?)\b"),
+    ("describe_run", SURE, "measure", r"^what(?:'?s| is| are| were) (?:the|our|my) .*\b(?:now"
+     r"|today|currently|at present)$"
+     r"|^how (?:much|big|high|large|low)\b|^what(?:'s| are| were) (?:the|our|my) [\w ]{3,40}$"),
+    ("describe_run", LIKELY, "", r"\b(?:results?|figures|summar\w+|headlines?|key numbers"
+     r"|bottom line|outcome"
+     r"|the numbers)\b|\bmak(?:e|ing) (?:any )?money\b|\bprofitable\b|\bhow (?:did|are"
+     r"|have) (?:we|it) (?:do|doing|done|go)\b"
+     r"|\b(?:did|has|was)\b.*\b(?:alter|chang|adjust|edit|touch)\w*\b.*\b(?:this|last"
+     r"|latest) (?:run|valuation)\b"),
+    ("describe_run", SURE, "", r"^(?:the |my |show )*(?:last|latest) (?:run|valuation)$"),
+    ("describe_run", 2, "", r"\b(?:last|latest|this|that|the) (?:run|valuation)\b"
+     r"|\d{8}-\d{6}-[0-9a-f]{4}"),
+)  # fmt: skip
+# How each tool is asked for in words that the cues above are sure of. {m} is the measure.
+OFFERS = {
+    "propose_repeat": "Repeat the last run with a new policy file",
+    "check_run": "Is anything odd in this run?",
+    "propose_demo": "Make a demo book",
+    "propose_workbook": "Make a workbook for 5 policies",
+    "propose_report": "Write this up",
+    "propose_sensitivities": "Try the standard sensitivities",
+    "largest_policies": "Which policies changed most?",
+    "explain_movement": "What moved {m}?",
+    "describe_product": "How does this product work?",
+    "compare_runs": "Compare the last two runs",
+    "trace_figure": "How is {m} calculated?",
+    "show_series": "Show {m} over time",
+    "show_table": "Show the {f} rates",
+    "propose_run": "Run the book as it is",
+    "list_runs": "List my runs",
+    "list_books": "List my books",
+    "describe_run": "Show the results of the last run",
+    "import": "Import my policies",
+    "builds": "Build a new product",
+}
+
+
+def _weights(said: str, products: Mapping[str, Json]) -> dict[str, int]:
+    there = {
+        "": True,
+        "measure": _measure(said) is not None,
+        "family": changes.family(said) is not None,
+        "product": _product(said, products) is not None,
+    }
+    found: dict[str, int] = {}
+    for tool, weight, needs, words in CUES:
+        if there[needs] and weight > found.get(tool, 0) and re.search(words, said):
+            found[tool] = weight
+    if _reader(said):
+        spoken = re.search(
+            r"\b(?:explain|tell|write|say|show|summar\w+|send|brief|prepare|need|draft"
+            r"|give)\b",
+            said,
+        )
+        found["propose_report"] = max(found.get("propose_report", 0), SURE if spoken else 2)
+    return found
+
+
+def guesses(text: str, products: Mapping[str, Json]) -> list[str]:
+    """What a sentence may mean, likeliest first, each in words that are understood."""
+    said = plain(text)
+    found = _weights(said, products)
+    measure, family = _measure(said), changes.family(said)
+    if measure:
+        for tool in ("explain_movement", "show_series", "trace_figure"):
+            found.setdefault(tool, 1)
+    if family in ("mortality", "morbidity", "lapse", "interest"):
+        found.setdefault("show_table", 1)
+    order = sorted(found, key=lambda tool: -found[tool])
+    figure = f"the {measure}" if measure else "the result"
+    return [OFFERS[tool].format(m=figure, f=family or "mortality") for tool in order][:3]
+
+
+def _reader(said: str) -> str:
+    match = READER.search(said)
+    if match is None:
+        return ""
+    who = match[1]
+    return who if who == "management" else f"the {who.upper() if len(who) == 3 else who}"
+
+
+def _count(said: str) -> int | None:
+    match = re.search(r"(?<![\w.-])(\d{1,2})(?![\w.%-])(?! (?:runs|months|years))", said)
+    return int(match[1]) if match and int(match[1]) else None
+
+
+def _filled(tool: str, said: str, products: Mapping[str, Json]) -> Ask | None:
+    """The arguments a sentence gives a tool. None if it lacks one the tool needs."""
 
     def has(pattern: str) -> bool:
         return re.search(pattern, said) is not None
 
-    reader = READER.search(said)
-    if not has(
-        r"\bwrit\w+ (?:\w+ )?up\b|\bwrite[- ]?up\b|\breport\b|\bmemo\b|\bone[- ]pager\b"
-    ) and not (reader and has(r"\b(?:explain|tell|write|say|show|summar\w+|send|brief|prepare)\b")):
-        return None
-    who = reader[1] if reader else ""
-    if who != "management":
-        who = who and f"the {who.upper() if len(who) == 3 else who}"
-    named = has(r"\bpolicy (?:numbers?|ids?)\b|\bname the policies\b|\bwith .*\bpolicies\b")
-    size = re.search(r"\b(\d{1,2}) (?:\w+ )?policies\b", said)
-    if has(r"\b(?:without|no) (?:any )?polic"):
-        named = False
-    runs = _runs(said)
-    moved = has(r"\bchang|\bmove|differ|increas|decreas|\bfell\b|\brose\b|\bris(?:e|en)\b|\bfall")
-    return _with(
-        "propose_report",
-        about="change" if moved or runs else None,
-        audience=who or None,
-        measure=measure,
-        policies=(int(size[1]) if size else 10) if named else None,
-        **runs,
-    )
-
-
-def understand(text: str, products: Mapping[str, Json]) -> Ask | None:
-    """The tool a request means, or None."""
-    said = re.sub(r"\s+", " ", text.lower().replace("’", "'")).strip(" ?!.")
-    if not said:
-        return None
-    product, measure = _product(said, products), _measure(said)
-
-    def has(pattern: str) -> bool:
-        return re.search(pattern, said) is not None
-
-    if has(r"\b(build|create|design|make|add)\b.*\bproduct\b"):
-        return "open_screen", {"screen": "builds"}
-    if has(r"\b(?:import|upload|load|bring in|use)\b.*\b(?:policies|data|file|list|extract)\b"):
-        return "open_screen", {"screen": "import"}
-    if has(r"\b(demo|sample|example|invented|dummy|test data)\b"):
+    product, measure, family = _product(said, products), _measure(said), changes.family(said)
+    if tool in ("builds", "import"):
+        return "open_screen", {"screen": tool}
+    if tool == "propose_demo":
         size = re.search(r"\b(\d{2,4})\b", said.replace(",", ""))
-        return _with(
-            "propose_demo", product=product or "TERM", policies=int(size[1]) if size else None
-        )
-    if has(r"workbook|excel|spreadsheet|\bxlsx\b"):
-        size = re.search(r"\b(\d{1,2}) (?:policies|policy)\b", said)
-        named = re.search(r"\bpolic(?:y|ies) ((?:[a-z]*[-_]?\d+(?:, ?| and |\b))+)", said)
-        ids = re.findall(r"[a-z]*[-_]?\d+", named[1]) if named else []
-        first = int(size[1]) if size and not ids else None
-        return _with("propose_workbook", policies=ids, first=first, product=product)
-    asked = parse_changes(said)
-    report = None if asked else _report(said, measure)
-    if report:
-        return report
-    match = re.search(
-        r"^(?:open|go to|take me to|show me)(?: the)? ([a-z ]+?)(?: page| screen)?$", said
-    )
-    if has(r"^(?:open|go to|show me) (?:it|that|this|(?:that|this|the) run)$"):
-        return "open_screen", {"screen": "results"}
-    if match and match[1] in SCREENS:
-        return "open_screen", {"screen": SCREENS[match[1]]}
-    asked = parse_changes(said)
-    combined = has(r"\btogether\b|\bcombined\b|\binteract|\bat once\b|\bjoint")
-    if (
-        (len(asked) > 1 and has(r"\b(?:impacts?|effects?)\b|\btable\b"))
-        or (len(asked) > 1 and combined and has(r"\beach\b|\balone\b|\bown\b|separate|interact"))
-        or (
-            not asked
-            and has(
-                r"\b(?:impacts?|effects?)\b.*\bassumptions?\b|\bassumptions?\b.*\b(?:impacts?|effects?)\b"
-            )
-        )
-    ):
-        return _with(
-            "propose_impacts", changes=asked, products=_products(said, products), measure=measure
-        )
-    if has(r"\bsensi|tornado|stress test|what if .*\beach\b|one at a time|separately"):
-        return _with("propose_sensitivities", changes=asked, product=product, measure=measure)
-    if asked:
-        if BOTH.search(said):
-            return _with("propose_sensitivities", changes=asked, product=product, measure=measure)
-        return _with("propose_run", changes=asked, product=product, measure=measure)
-    if has(
-        r"\b(which|largest|biggest|top)\b.*\bpolic(y|ies)\b|policies behind|\bmovers\b"
-        r"|\bcontributors?\b"
-    ):
-        size = re.search(
-            r"\b(?:top|which) (\d{1,2}|\w+)\b|\b(\d{1,2}|\w+) (?:largest|biggest|policies)", said
-        )
-        word = next((w for w in (size.groups() if size else ()) if w), "")
-        count = int(word) if word.isdigit() else COUNTS.get(word)
-        return _with("largest_policies", count=count, measure=measure, **_runs(said))
-    if has(
-        r"\bmove[ds]?\b|movement|\bhow (?:did|has|have) .*\bchanged?\b"
-        r"|\bwhat (?:has )?changed|\bwhy\b|what (?:drove|caused)"
-        r"|attribut|\breconcil|\bdriv(?:ers?|ing)\b|\bwalk\b"
-        r"|bridge|explain the (?:change|difference)"
-    ):
-        return _with("explain_movement", measure=measure, **_runs(said))
-    if has(r"\bparameters?\b"):
+        return _with(tool, product=product or "TERM", policies=int(size[1]) if size else None)
+    if tool == "propose_workbook":
         named = re.search(
+            r"\bpolic(?:y|ies) (?:numbers? )?((?:[a-z]*[-_]?\d+(?:, ?| and |\b))+)", said
+        ) or re.search(r"\bfor ((?:[a-z]+[-_]?\d+(?:, ?| and |\b))+)", said)
+        ids = re.findall(r"[a-z]*[-_]?\d+", named[1]) if named else []
+        return _with(tool, policies=ids, first=None if ids else _count(said), product=product)
+    if tool == "propose_report":
+        named = re.search(
+            r"\bpolicy (?:numbers?|ids?)\b|\bname the policies\b|\bwith .*\bpolicies\b", said
+        )
+        if has(r"\b(?:without|no) (?:any )?polic"):
+            named = None
+        runs = _runs(said)
+        moved = has(
+            r"\bchang|\bmove|differ|increas|decreas|\bfell\b|\brose\b|\bris(?:e|en)\b|\bfall"
+        )
+        return _with(
+            tool,
+            about="change" if moved or runs else None,
+            audience=_reader(said) or None,
+            measure=measure,
+            policies=(_count(said) or 10) if named else None,
+            **runs,
+        )
+    if tool == "propose_repeat":
+        day = DATE.search(said)
+        return _with(tool, date=day[0].strip() if day else None)
+    if tool == "largest_policies":
+        return _with(tool, count=_count(said), measure=measure, **_runs(said))
+    if tool in ("explain_movement", "compare_runs"):
+        return _with(tool, measure=measure, **_runs(said))
+    if tool == "explain_parameters":
+        match = re.search(
             r"(?:does|is|explain|about)(?: the)? (?:parameter )?(.+?)"
-            r" (?:parameter )?(?:do|for|mean)$",
+            r" (?:parameter )?(?:do|for|mean|affect|change|control)$",
             said,
         )
         every = re.compile(r"\b(?:each|every|all|these|those|parameters?)\b")
-        one = named[1] if named and not every.search(named[1]) else None
-        return _with("explain_parameters", product=product, parameter=one)
-    if has(r"\bhow (?:does|do)\b.*\bwork|\bwhat is this product\b|\babout this product\b"):
-        if product or has(r"\b(?:product|this|it)\b"):
-            return _with("describe_product", product=product)
-    if has(r"\bcompare\b|comparison|\bdiff\b|side by side|\bdifferen(?:ce|t)\b|\bversus\b|\bvs\b"):
-        return _with("compare_runs", measure=measure, **_runs(said))
-    if has(
-        r"\btrace\b|come from|formula|made (?:of|from|up)"
-        r"|how do (?:we|you|i) (?:get|arrive)\b|how (?:is|was|do you|are) "
-        r".*(?:calculated|worked out|computed|get)"
-    ):
-        return _with("trace_figure", measure=measure)
-    if measure and has(
-        r"over time|by (?:month|year)|each (?:month|year)|projection|\bchart\b|\bplot\b|\bgraph\b"
-    ):
-        return _with("show_series", measure=measure)
-    if has(
-        r"\b(show|see|what|display|view|list)\b.*\b(rates?|table|curve|assumptions?)\b"
-        r"|^[a-z ]{3,30} (?:rates|table|curve|assumptions)$"
-    ):
-        name = changes.family(said)
+        one = match[1] if match and not every.search(match[1]) else None
+        return _with(tool, product=product, parameter=one)
+    if tool == "explain_term":
+        match = re.search(
+            r"^(?:what (?:is|are|does|do)|what's|define|explain|(?:the )?meaning of|tell me about"
+            r"|describe)"
+            r"(?: an?| the)? [\"']?(.+?)[\"']?(?: means?| stands? for| product)?$",
+            said,
+        )
+        return (tool, {"term": match[1]}) if match else None
+    if tool == "show_table":
         table = re.search(r"\b([a-z0-9]+(?:_[a-z0-9]+)+)\b", said)
-        if table or name:
-            return _with("show_table", table=table[1] if table else name, product=product)
-        if product:
-            return "describe_product", {"product": product}
-    if has(
-        r"^(please |can you |could you )?(run|value|revalue|rerun|start|do a (?:run|valuation))\b"
-    ):
-        return _with("propose_run", product=product, measure=measure)
-    if has(r"\b(my|recent|latest|last|all|list|past|which|what)\b.*\bruns\b|^runs$"):
-        return "list_runs", {}
-    if has(r"\b(books?|workspaces?|portfolios?)\b"):
-        return "list_books", {}
-    if measure and has(
-        r"^what(?:'?s| is| are| were) (?:the|our|my) .*\b(?:now|today|currently|at present)$"
-    ):
-        return "describe_run", {}
-    if has(r"\b(results?|figures|summar\w+|last run|latest run|this run)\b"):
-        found = RUN_ID.search(said)
-        return _with("describe_run", run=found[0] if found else None)
+        name = table[1] if table else family
+        return _with(tool, table=name, product=product) if name else None
+    if tool in ("trace_figure", "show_series"):
+        return _with(tool, measure=measure)
+    if tool in ("propose_run", "propose_sensitivities"):
+        return _with(tool, product=product, measure=measure)
+    if tool == "describe_product":
+        return _with(tool, product=product)
+    return tool, {}
+
+
+def understand(text: str, products: Mapping[str, Json]) -> Ask | None:
+    """The tool a request means, or None when it is not sure."""
+    said = plain(text)
+    if not said:
+        return None
+
+    def has(pattern: str) -> bool:
+        return re.search(pattern, said) is not None
+
+    if has(r"^(?:open|go to|show me) (?:it|that|this|(?:that|this|the) run)$"):
+        return "open_screen", {"screen": "results"}
     match = re.search(
-        r"^(?:what (?:is|are|does)|define|explain|meaning of|tell me about|describe)"
-        r"(?: an?| the)? (.+?)(?: mean| product)?$",
+        r"^(?:open|go to|take me to|bring up|show me|where (?:is|are|do i find|can i find))"
+        r"(?: the| my)? ([a-z ]+?)(?: page| screen)?$",
         said,
     )
-    if match:
-        if product and not measure:
-            return "describe_product", {"product": product}
-        return "explain_term", {"term": match[1]}
-    return None
+    if match and match[1] in SCREENS:
+        return "open_screen", {"screen": SCREENS[match[1]]}
+    if has(r"\b(?:connect|add|set up|use|choose)\b.*\b(?:ai|model|api key|provider)\b"):
+        return "open_screen", {"screen": "ai"}
+    found = _weights(said, products)
+    asked, loose = read_changes(said)
+    if loose:
+        return None  # half of a request is not the request
+    measure, product = _measure(said), _product(said, products)
+    combined = has(r"\btogether\b|\bcombined\b|\binteract|\bat once\b|\bjoint")
+    each = has(r"\beach\b|\balone\b|\bown\b|separate|interact|\bitself\b")
+    effect = r"\b(?:impacts?|effects?)\b"
+    if (
+        len(asked) > 1
+        and (
+            (combined and each)
+            or (
+                has(
+                    effect + r""
+                    r"|\btable\b"
+                )
+                and not combined
+            )
+        )
+    ) or (not asked and has(rf"{effect}.*\bassumptions?\b|\bassumptions?\b.*{effect}")):
+        return _with(
+            "propose_impacts", changes=asked, products=_products(said, products), measure=measure
+        )
+    if asked:
+        choice = len(asked) > 1 and has(r"\bor\b|\bworse\b.*[,:]")
+        several = choice or found.get("propose_sensitivities") == SURE or BOTH.search(said)
+        tool = "propose_sensitivities" if several else "propose_run"
+        return _with(tool, changes=asked, product=product, measure=measure)
+    if "explain_term" not in found and has(
+        r"^(?:what (?:is|are|does)|what's|define|explain|tell me about|describe)"
+        r"(?: an?| the)? (?:[\w-]+ ?){1,5}$"
+    ):
+        found["explain_term"] = 2 if found else LIKELY
+    if found.get("propose_sensitivities") == LIKELY and changes.family(said):
+        return None  # "lapse stress": by how much?
+    best = max(found.values(), default=0)
+    if best < LIKELY:
+        return None
+    first = [tool for tool, *_ in CUES if found.get(tool) == best]  # the order settles sure ones
+    if best < SURE and len(set(first)) > 1:
+        return None
+    return _filled(first[0], said, products)

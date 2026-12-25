@@ -33,6 +33,7 @@ class Result:
     proposal: Json | None = None
     open: Json | None = None
     now: Json | None = None  # what later messages mean by "it"
+    buttons: list[str] = field(default_factory=list)  # answers to a question in `say`
     outside: Json | None = None  # the server a result came from and what it returned
 
     def content(self) -> str:
@@ -167,6 +168,19 @@ class ReportArgs(Args):
     )
 
 
+class RepeatArgs(Args):
+    run: str | None = Field(None, description="The run to repeat. " + RUN)
+    policies: str | None = Field(
+        None,
+        max_length=400,
+        description="The new policies: a file's full path or name, or the name of a book. "
+        "Leave out to look for one that appeared after the last run",
+    )
+    date: str | None = Field(
+        None, max_length=40, description="The new valuation date, such as 2026-01-31"
+    )
+
+
 class DemoArgs(Args):
     product: str = "TERM"
     policies: int = Field(DEMO_POLICIES, ge=10, le=5000)
@@ -261,6 +275,18 @@ SPECS: dict[str, tuple[type[Args], str, str]] = {
         FigureArgs,
         "Reading the projection",
         "A result over the months of the projection.",
+    ),
+    "check_run": (
+        OneRun,
+        "Checking the run",
+        "Look for anything odd in a finished run: warnings of the engine, missing and extreme "
+        "values, few policies that carry much, and results that moved the wrong way.",
+    ),
+    "propose_repeat": (
+        RepeatArgs,
+        "Preparing the same run again",
+        "Prepare the last run again with a new policy file and valuation date, for the next month "
+        "or quarter, and show what differs from the last time. Needs approval.",
     ),
     "propose_workbook": (
         WorkbookArgs,

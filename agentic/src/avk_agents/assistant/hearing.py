@@ -14,7 +14,24 @@ from typing import Any
 
 from . import changes
 from .cards import Json
-from .language import AMOUNT, DOWN, NICKNAMES, SEX, Ask, _amount, _measure, _ranges, understand
+from .language import (
+    AMOUNT,
+    DOWN,
+    LEVEL,
+    NICKNAMES,
+    SEX,
+    UP,
+    Ask,
+    _amount,
+    _measure,
+    _ranges,
+    guesses,
+    parse_changes,
+    plain,
+    read_changes,
+    understand,
+)
+from .specs import SPECS
 
 VERBS = (
     "add ask build change chart compare create decrease display double explain find give halve "
@@ -48,11 +65,11 @@ LEANING = re.compile(
     r"|\b(?:instead|it again|same again)$"
 )
 ANOTHER = re.compile(r"^(?:run|do|try|value|repeat)?\s*(?:it|that|this|the same)?\s*again$|^repeat")
-UP = re.compile(r"\b(?:up|higher|more|increas\w*|rais\w*|rise|plus|heavier)\b|\+")
 WELCOME = (
     "I value life policies, change assumptions such as deaths, lapses or interest, and "
     "show what moved a result. You see each run before it starts, and approve it."
 )
+UNSURE = "What would you like to do?"
 HELP = re.compile(
     r"^(?:help(?: me)?|hi|hey|hello|start|get started|good (?:morning|afternoon|evening))$"
     r"|^(?:and )?what (?:can|do|could) (?:you|i|we|this|it) (?:do|ask|say)\b"
@@ -78,7 +95,96 @@ class Heard:
     asks: list[Ask] = field(default_factory=list)
     note: str = ""  # which words were read as others
     question: str = ""  # what to ask back when there is nothing to do yet
+    buttons: list[str] = field(default_factory=list)  # answers to it, each a whole request
     lost: bool = False  # the person wants to know what the assistant is for
+
+
+# A name with one of these before it is spoken of, not asked for.
+SPOKEN_OF = re.compile(
+    r"\b(?:report|write|wrote|explain|compare|versus|vs|against|between|results?|about|open|trace|why"
+    r"|moved|odd|wrong|document|workbook|summar\w+|called|named|delete|rename)\b"
+)
+FILE = re.compile(
+    r"[\"'“‘](?P<quoted>[^\"'“”‘’]+\.(?:csv|parquet|xlsx?|txt))[\"'”’]"
+    r"|(?P<path>(?:\b[a-z]:[\\/]|(?<!\S)/)[^\"'<>|*?]*?\.(?:csv|parquet|xlsx?|txt))\b"
+    r"|(?<!\S)(?P<name>[^\s\"'\\/]+\.(?:csv|parquet|xlsx?|txt))\b",
+    re.I,
+)
+MAKING = re.compile(r"\b(?:make|create|generate|build|new)\b")
+
+
+def _files(text: str) -> tuple[str, dict[str, Json]]:
+    """Replace the files a message names, as they were typed, by markers."""
+    held: dict[str, Json] = {}
+
+    def mark(match: re.Match[str]) -> str:
+        name = f"file#{len(held)}"
+        held[name] = {"file": match["quoted"] or match["path"] or match["name"]}
+        return name
+
+    return FILE.sub(mark, text), held
+
+
+def set_aside(
+    said: str, names: Mapping[str, Json], products: Mapping[str, Json]
+) -> tuple[str, dict[str, Json]]:
+    """Replace the names of runs and books, so that no word in a name is read as a request.
+
+    A run is replaced by its id and a book by a marker. A name that is also a request, such as
+    "Deaths up 10%", or a plain word stays unless it is quoted or clearly spoken of."""
+    codes = {info["label"].lower() for info in products.values()}
+    codes |= {code.lower().replace("_", " ") for code in products} | set(NICKNAMES)
+    held: dict[str, Json] = {}
+    for label in sorted(names, key=len, reverse=True):
+        name, meant = label.lower().strip(), names[label]
+        quoted = rf"[\"'“‘]{re.escape(name)}[\"'”’]"
+        bare = rf"(?<![\w-])(?<![\d%] ){re.escape(name)}(?![\w%-])"  # not in "10% more deaths"
+        if not name or not re.search(rf"{quoted}|{bare}", said):
+            continue
+        if not re.search(quoted, said):
+            request = changes.family(name) or _measure(name) or understand(name, products)
+            is_book = not meant.get("named_run")
+            if len(name) < 3 or name in codes or (is_book and MAKING.search(said)):
+                continue
+            if request and not is_book and not SPOKEN_OF.search(re.sub(bare, " ", said)):
+                continue
+            if " " not in name and not re.search(
+                rf"\brun {re.escape(name)}\b|\b{re.escape(name)} run\b", said
+            ):
+                continue
+        mark = meant["run"] if meant.get("named_run") else f"book#{len(held)}"
+        held[mark] = meant | {"name": label}
+        said = re.sub(rf"{quoted}|{bare}", mark, said)
+    return said, held
+
+
+def _settled(asks: list[Ask], held: Mapping[str, Json], said: str) -> list[Ask]:
+    """Give each request the runs, books and files that were set aside."""
+    if not held:
+        return asks
+    done = []
+    files = [meant["file"] for meant in held.values() if "file" in meant]
+    source = re.search(r"\b(?:with|from|using|use|on|to) (?:\w+ ){0,4}(book#\d+)", said)
+    held = {mark: meant for mark, meant in held.items() if "file" not in meant}
+    for tool, given in asks:
+        takes = SPECS[tool][0].model_fields
+        given = {k: v for k, v in given.items() if not (isinstance(v, str) and v in held)} | {
+            k: held[v]["run"] for k, v in given.items() if isinstance(v, str) and v in held
+        }
+        if tool == "propose_repeat":
+            if files or source:
+                given["policies"] = files[0] if files else held[source[1]]["name"]  # type: ignore[index]
+            held = {k: v for k, v in held.items() if source is None or k != source[1]}
+        meant = next(iter(held.values()), {})
+        run = meant.get("run")
+        if "book" in takes and meant:
+            given.setdefault("book", meant["book"])
+        elif "run_b" in takes and run and not {"run_a", "run_b"} & given.keys():
+            given["run_b"] = run
+        elif "run" in takes and run:
+            given.setdefault("run", run)
+        done.append((tool, {key: value for key, value in given.items() if value is not None}))
+    return done
 
 
 def _corrected(text: str, products: Mapping[str, Json]) -> tuple[str, dict[str, str]]:
@@ -96,7 +202,7 @@ def _corrected(text: str, products: Mapping[str, Json]) -> tuple[str, dict[str, 
         found[typed] = near[0]
         return near[0]
 
-    return re.sub(r"(?<![\w-])[a-z]{4,}(?![\w-])", word, text), found
+    return re.sub(r"(?<![\w-])[a-z]{4,}(?![\w#-])", word, text), found
 
 
 def _follow(text: str, last: Ask | None) -> Ask | None:
@@ -142,28 +248,76 @@ def _follow(text: str, last: Ask | None) -> Ask | None:
     return None
 
 
-def _missing(text: str, last: Ask | None) -> str:
-    """The question that would complete a request."""
+def _plural(family: str) -> str:
+    """An assumption as a person says it."""
+    words = {"interest": "interest rates", "mortality": "deaths", "morbidity": "illness"}
+    return words.get(family) or {"lapse": "lapses", "expense": "expenses"}.get(family, family)
+
+
+def _sizes(family: str, text: str, size: str = "") -> list[str]:
+    """Whole requests that say how much one assumption changes."""
+    label = _plural(family).capitalize()
+    down, up = bool(DOWN.search(text)), bool(UP.search(text))
+    if family == "lapse" and "persisten" in text:  # more people stay when fewer lapse
+        down, up = up, down
+        if re.search(r"\b(?:worse\w*|better|improv\w*)\b", text):
+            down, up = "worse" not in text, "worse" in text
+    way, other = ("down", "up") if down and not up else ("up", "down")
+    if size:
+        options = [f"{way} {size}", f"{other} {size}"]
+    elif family in ("interest", "inflation"):
+        options = ["up 1%", "down 1%"] if not (down or up) else [f"{way} 0.5%", f"{way} 1%"]
+    elif family == "equity":
+        options = ["down 20%", "down 40%"]
+    else:
+        options = [f"{way} 10%", f"{way} 20%", f"{way} 50%"]
+    measure = _measure(text)
+    return [f"{label} {option}{f', on {measure}' if measure else ''}" for option in options]
+
+
+def _missing(text: str, last: Ask | None, products: Mapping[str, Json]) -> tuple[str, list[str]]:
+    """The one question that would complete a request, and answers to choose from."""
     if YES.search(text) or re.search(r"^(?:no|cancel|stop|decline)\b", text):
         return (
             "Use the buttons on the proposal to approve, change or decline it. "
             "Words in the chat never start anything."
-        )
-    if re.search(r"\bclaims?\b", text):
-        return "Do you mean deaths or illness? For example: deaths up 10%, or illness up 10%."
-    if re.search(r"\bpersistency\b", text):
-        return "Persistency is set through the lapse rates. For example: lapses down 10%."
+        ), []
+    text = plain(text)
+    _, loose = read_changes(text)
+    if re.search(r"\bclaims?\b", text) and (loose or UP.search(text) or DOWN.search(text)):
+        both = [re.sub(r"\bclaims?\b", word, text) for word in ("deaths", "illness")]
+        if all(parse_changes(each) and not read_changes(each)[1] for each in both):
+            return "Do you mean deaths or illness?", [each.capitalize() for each in both]
+        return "Do you mean deaths or illness?", ["Deaths up 10%", "Illness up 10%"]
     family = changes.family(text)
-    if family and re.search(r"chang|adjust|shock|stress|flex|what if|\bup\b|\bdown\b", text):
-        return f"By how much should {family} change? For example: {family} up 10%."
-    if family or _measure(text):
-        about = family or _measure(text)
-        return f'What would you like to do with {about}? For example: "show {about}".'
-    if AMOUNT.search(text):
-        return "Which assumption should change by that? For example: lapses up 10%."
-    if re.search(r"\b(?:it|this|that|these|them)\b", text):
-        return "What should I do with it? You can run it, compare it or ask what moved."
-    return ""
+    amount = AMOUNT.search(text)
+    size = f"{amount['n']}{amount['unit']}" if amount else ""
+    if family == "lapse" and "persisten" in text:
+        return "Persistency is set through the lapse rates. Which change do you mean?", _sizes(
+            family, text, size
+        )
+    if family and loose and LEVEL.search(text):
+        return f"Do you mean a change of {size}?", _sizes(family, text, size)
+    about = r"chang|adjust|shock|stress|flex|what if|what happens|suppose|assume|imagine|\blot\b"
+    if (
+        family
+        and not amount
+        and (re.search(about, text) or UP.search(text) or DOWN.search(text) or "demic" in text)
+    ):
+        return f"By how much should {_plural(family)} change?", _sizes(family, text)
+    if amount and not family:
+        up = "down" if DOWN.search(text) else "up"
+        return "Which assumption should change by that?", [
+            f"{name} {up} {size}" for name in ("Deaths", "Lapses", "Expenses")
+        ]
+    likely = guesses(text, products)
+    if likely:
+        ask = "Which of these do you mean?" if len(likely) > 1 else "Do you mean this?"
+        return ask, likely
+    if last and last[0] in RUNS and last[1].get("changes"):
+        name = changes.family(last[1]["changes"][0]["assumption"]) or "mortality"
+        return f"By how much should {_plural(name)} change?", _sizes(name, text)
+    return UNSURE, []
 
 
 def _ignored(text: str, asks: list[Ask]) -> str:
@@ -201,14 +355,28 @@ def _asks(text: str, products: Mapping[str, Json], last: Ask | None) -> list[Ask
     return [whole] if whole else []
 
 
-def hear(text: str, products: Mapping[str, Json], last: Ask | None = None) -> Heard:
-    """The requests in a message. `last` is the request before it in the conversation."""
-    said = re.sub(r"\s+", " ", text.lower().replace("’", "'")).strip(" ?!.")
+def hear(
+    text: str,
+    products: Mapping[str, Json],
+    last: Ask | None = None,
+    names: Mapping[str, Json] | None = None,
+) -> Heard:
+    """The requests in a message. `last` is the request before it in the conversation, `names`
+    the runs and books there are: `{"run": id, "book": id, "named_run": whether it is a run}`."""
+    marked, files = _files(text)
+    said = re.sub(r"\s+", " ", marked.lower().replace("’", "'")).strip(" ?!.")
+    said, held = set_aside(said, names or {}, products)
+    heard = _heard(text, said, products, last)
+    heard.asks = _settled(heard.asks, held | files, said)
+    return heard
+
+
+def _heard(typed: str, said: str, products: Mapping[str, Json], last: Ask | None) -> Heard:
     said = COURTESY.sub("", said) or said
     if HELP.search(said):
         return Heard(question=WELCOME, lost=True)
     if YES.search(said):
-        return Heard(question=_missing(said, last))
+        return Heard(question=_missing(said, last, products)[0])
     asks = _asks(said, products, last)
     corrected, words = _corrected(said, products)
     if words:
@@ -229,13 +397,14 @@ def hear(text: str, products: Mapping[str, Json], last: Ask | None = None) -> He
                 if key in ("run_a", "run_b")
             }
             asks = [(tool, given | (named if "run_a" in given else {})) for tool, given in better]
-            read = ", ".join(f'"{typed}" as "{meant}"' for typed, meant in words.items())
+            read = ", ".join(f'"{wrong}" as "{meant}"' for wrong, meant in words.items())
             return Heard(asks, note=f"I read {read}. " + _ignored(said, asks))
     if asks:
         for tool, given in asks:  # a policy's name keeps the letters as they were typed
             if tool == "propose_workbook" and "policies" in given:
-                typed = {word.lower(): word for word in re.findall(r"[\w-]+", text)}
-                given["policies"] = [typed.get(name, name) for name in given["policies"]]
+                spelled = {word.lower(): word for word in re.findall(r"[\w-]+", typed)}
+                given["policies"] = [spelled.get(name, name) for name in given["policies"]]
         return Heard(asks, note=_ignored(said, asks))
     clear = words and (changes.family(corrected) or _measure(corrected))
-    return Heard(question=_missing(corrected if clear else said, last))
+    question, buttons = _missing(corrected if clear else said, last, products)
+    return Heard(question=question, buttons=buttons)

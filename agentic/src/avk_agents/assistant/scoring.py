@@ -27,7 +27,8 @@ from .language import Ask
 from .llm import HttpModel, ModelError, Reply, Tool
 from .loop import SYSTEM
 from .providers import Providers
-from .specs import TOOLS
+from .repeating import valuation_date
+from .specs import SPECS, TOOLS
 
 REQUESTS = Path(__file__).resolve().parents[3] / "evals" / "assistant" / "requests.yaml"
 LOOKING = {"list_runs", "list_books", "describe_run", "describe_product"}
@@ -69,6 +70,8 @@ def _agrees(name: str, wanted: Any, given: Any) -> bool:
         return False
     if name == "measure":
         return _figure(str(given)) == _figure(str(wanted))
+    if name == "date":
+        return valuation_date(str(given), "2025-12-31") == str(wanted)
     if name in ("run_a", "run_b"):
         latest = {"latest": "more deaths", "previous": "base"}
         first, second = (
@@ -87,8 +90,12 @@ def verdict(case: Json, calls: Sequence[Ask], words: str) -> str:
     wanted = [(case["tool"], case.get("with", {})), *((tool, {}) for tool in case.get("then", ()))]
     if not calls:
         return "called no tool"
+    whole = {name: SPECS[name][0].model_construct().model_dump() for name, _ in calls}
+    calls = [(name, whole[name] | dict(held)) for name, held in calls]  # what is left out counts
     for tool, given in wanted[:1]:
-        if not any(name == tool and _agrees("", given, held) for name, held in calls):
+        if not any(
+            name in (tool, case.get("or")) and _agrees("", given, held) for name, held in calls
+        ):
             return f"called {json.dumps(list(calls))[:200]}"
     # A second wish may wait for the approval of the first, if the answer keeps it.
     missing = [tool for tool, _ in wanted[1:] if tool not in {name for name, _ in calls}]
