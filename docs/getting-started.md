@@ -36,10 +36,11 @@ AVK says what it is doing at each step:
 3. It values the book and opens the result in your browser.
 4. It values the book again with 15% more deaths, so that you have something to compare.
 
-On a laptop with uv and Python installed and nothing else cached, this took 63 seconds: 29 to
-install and 34 to start, compile the formulas and value the book. That excludes the 33 MB download
-of AVK itself. A slower computer or connection takes longer. AVK and its packages use about 570 MB
-of disk. The next start is quicker, because the packages and the compiled formulas are kept.
+On a laptop with only uv installed, the first result was there after about a minute and a half. That
+includes Python, the packages and compiling the formulas, but not the 36 MB download of AVK itself. A
+slower computer or connection takes longer. Everything together uses about 640 MB of disk. The
+assistant adds about half a minute and 240 MB. The next start is quicker, because the packages and
+the compiled formulas are kept.
 
 **Keep the terminal window open while you work.** Ctrl+C stops AVK. Your work is kept in the
 `avk-studio` folder in your home folder, and the same command brings it back.
@@ -51,8 +52,8 @@ of disk. The next start is quicker, because the packages and the compiled formul
 2. **Edit and rerun** opens the setup of that run. Change the valuation date, a case or a rate, then
    press **Check and run**. The original stays as it was.
 3. **Compare**: choose the two runs to see which settings, figures and policies differ.
-4. **Audit workbook**: choose a few policies and press **Generate audit workbook**. You
-   get an Excel workbook that recalculates their projection in live formulas.
+4. **Audit workbook**: choose a few policies and press **Make the workbook**. You get an Excel
+   workbook that recalculates their projection in live formulas.
 5. **Books** writes an invented book for every other product.
 
 Then spend an hour on the page that fits you: [you work in Excel](first-hour/excel.md),

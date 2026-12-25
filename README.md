@@ -16,7 +16,8 @@ uvx --from "actuary-valuation-kit[ui] @ https://github.com/actuary-dev/actuary-v
 ```
 
 It fetches AVK, writes an invented book of 1,000 term policies, values it and opens the result in
-your browser. It runs on your computer only: no account, no cloud service.
+your browser. The first start takes a minute or two. It runs on your computer only: no account, no
+cloud service.
 
 To add the assistant, which works through longer requests with you, put
 `--with "avk-agents @ https://github.com/actuary-dev/actuary-valuation-kit/archive/refs/heads/main.zip#subdirectory=agentic"`
