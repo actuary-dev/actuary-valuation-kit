@@ -143,7 +143,7 @@ function StepMark({ number, step, current }: { number: number; step: Step; curre
         "grid h-5 min-w-5 place-items-center rounded-full border px-1 text-[10px] font-semibold",
         step.state === "done" && "border-transparent bg-accent-2 text-white dark:text-[#04201d]",
         step.state === "edited" && "border-transparent bg-signal text-[#0f1f1e]",
-        step.state === "open" && (current ? "border-signal text-signal" : "border-rail-muted/40 text-rail-muted"),
+        step.state === "open" && (current ? "border-signal text-white" : "border-rail-muted/40 text-rail-muted"),
       )}
     >
       {step.state === "done" ? <Check size={11} strokeWidth={3} aria-hidden="true" /> : step.state === "edited" ? step.changes : number}
