@@ -37,6 +37,9 @@ and the [saved demo guide](docs/developer/saved-demo.md).
 Run the [project checks](CLAUDE.md#checks) and include their results when you
 submit your change. Regenerate reference pages with
 `uv run python scripts/generate_reference.py` when a documented contract changes.
+`python scripts/check_links.py` follows every link between the Markdown files, and
+`uvx mkdocs@1.6.1 serve` shows the documentation as a site on your computer. If a screen in the
+README changes, remake its recording with [`scripts/record_demo.py`](scripts/record_demo.py).
 GitHub checks a pull request on Linux only, with every test except the heavy
 ones listed in `tests/heavy_tests.txt` (`uv run pytest -m heavy` runs just those).
 The complete suite, the installed-wheel check and Windows run when a maintainer

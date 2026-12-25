@@ -11,10 +11,12 @@ import pytest
 from fastmcp import Client
 from fastmcp.exceptions import ToolError
 
+from avk_agents.catalog import engine_build
 from avk_agents.config import Settings
 from avk_agents.connect import server as combined
 from avk_agents.jobs.engine_identity import current_engine_build
 from avk_agents.mcp_servers.scopes import TOOL_ACCESS
+from avk_agents.service.cli import ensure_docs_index
 
 EVERY_TOOL = {tool for tools in TOOL_ACCESS.values() for tool in tools}
 Build = Callable[..., Any]
@@ -139,15 +141,20 @@ def test_documents_are_searched_only_in_an_avk_checkout(
     assert EVERY_TOOL - set(tools) == set(combined.NEEDS_DOCS)
 
 
-def test_an_installed_engine_is_identified_without_a_checkout(
+def test_an_installed_engine_is_identified_and_no_other_project_is_built_or_indexed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    def built(*_: Any) -> None:
+        raise AssertionError("the folder AVK was started in is not AVK's source")
+
+    monkeypatch.setattr(engine_build, "build_wheel", built)
     monkeypatch.setenv("AVK_AGENTS_REPO", str(tmp_path))
     settings = Settings.from_env(tmp_path / "home")
     assert not settings.in_checkout
     build = current_engine_build(settings)
     assert build.version and len(build.wheel_sha256) == 64
     assert build == current_engine_build(settings)
+    assert ensure_docs_index(settings) is None
     monkeypatch.undo()
     assert Settings.from_env(tmp_path / "other").in_checkout
 

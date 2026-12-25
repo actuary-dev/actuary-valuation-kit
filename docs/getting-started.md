@@ -20,8 +20,14 @@ On Linux or macOS, use the command on uv's installation page. Then open a new te
 uvx --from "actuary-valuation-kit[ui] @ https://github.com/actuary-dev/actuary-valuation-kit/archive/refs/heads/main.zip" avk start
 ```
 
+To add [the assistant](studio.md#ask-the-assistant), which works through longer requests with you, use:
+
+```sh
+uvx --from "actuary-valuation-kit[ui] @ https://github.com/actuary-dev/actuary-valuation-kit/archive/refs/heads/main.zip" --with "avk-agents @ https://github.com/actuary-dev/actuary-valuation-kit/archive/refs/heads/main.zip#subdirectory=agentic" avk start
+```
+
 On Windows you can download [`Start AVK.cmd`](../packaging/Start%20AVK.cmd) and double-click it
-instead. It runs the same command.
+instead. It runs the first command.
 
 AVK says what it is doing at each step:
 
@@ -40,14 +46,17 @@ of disk. The next start is quicker, because the packages and the compiled formul
 
 ## 3. Look around
 
-1. **Results**, *Demo valuation with higher mortality*, **Case impacts**: what 15% more deaths do to
-   each headline figure. **Charts** shows the projection month by month.
+1. **Home**: type *what if interest falls by 1%* and press **Go**. AVK runs that case and opens the
+   answer in **Results**. [What Home understands](studio.md#what-home-understands) lists more.
 2. **Edit and rerun** opens the setup of that run. Change the valuation date, a case or a rate, then
    press **Check and run**. The original stays as it was.
 3. **Compare**: choose the two runs to see which settings, figures and policies differ.
 4. **Audit workbook**: choose a few policies and press **Generate audit workbook**. You
    get an Excel workbook that recalculates their projection in live formulas.
-5. **Workspaces** writes an invented book for every other product.
+5. **Books** writes an invented book for every other product.
+
+Then spend an hour on the page that fits you: [you work in Excel](first-hour/excel.md),
+[you write Python](first-hour/python.md), or [you come from Prophet or AXIS](first-hour/prophet-axis.md).
 
 ## 4. Use your own data
 

@@ -5,11 +5,14 @@ New here? Start with [getting started](getting-started.md).
 ## Use AVK
 
 - [Getting started](getting-started.md): install, first result, and what to do when a step fails.
+- Your first hour, if you [work in Excel](first-hour/excel.md), [write Python](first-hour/python.md) or
+  [come from Prophet or AXIS](first-hour/prophet-axis.md).
 - [Valuation Studio](studio.md): set up, run, compare and audit runs in the browser.
 - [How to run analyses](how-tos.md): valuations, cases, capital, IFRS 17 and the Python API.
 - [Use AVK from the tools you already have](connect.md): Claude, Cursor, VS Code, OpenCode, Gemini CLI.
 - [Ask the assistant](../agentic/docs/assistant.md): runs, comparisons and movements in plain words.
 - [Add a product or a reserving basis](extending.md): by hand, or from a description.
+- [AVK beside other tools](comparison.md): open models and commercial systems.
 - [Notebooks](../notebooks/README.md): a valuation, capital and an IFRS 17 roll-forward.
 
 ## Understand it
@@ -70,6 +73,7 @@ New here? Start with [getting started](getting-started.md).
 - [Developer reference](developer/README.md) and [adding a product](developer/adding-a-product.md).
 - Tutorials: [Term](tutorials/term.md), [premium refund](tutorials/return_of_premium.md),
   [table format](tutorials/table_format.md), [job replay](tutorials/job_replay.md),
+  [three products made as packages](tutorials/extending.md),
   [sharded job](tutorials/sharded_job.md).
 - [Checking a product](developer/checking-a-product.md),
   [comparing models](developer/comparing-models.md),

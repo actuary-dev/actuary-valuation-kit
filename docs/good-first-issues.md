@@ -31,30 +31,32 @@ proves it yet: it is marked **open** for each product in [reference cases](refer
 - **Done when:** `docs/products/credit-life.md` exists, its commands run as written, and
   [the documentation index](index.md) links to it.
 
-## 3. Check documentation links automatically
+## 3. Say which Term settings change nothing
 
 *For a Python developer.*
 
-Nothing checks the links between pages. One is broken now: `agentic/docs/operations.md` points to
-`interfaces.md#tuning-experiments-wp15`, and that heading has another address.
+Term asks for `Setback in years` and `Use Male Mortality for Female` and does not use them. A user
+who changes one sees the same results and no message. This is one of the open faults in the
+[validation report](validation-report.md).
 
-- **Where:** a small script in `scripts/` that uses the standard library only, and a test.
-- **What:** for every Markdown file in the repository, check that each relative link names a file
-  that exists and, after a `#`, a heading in it.
-- **Done when:** the script reports the broken link above, you have repaired it, and the test
-  fails if a link breaks again.
+- **Where:** the input check of Term in `src/avk/products/term/`, and
+  `test_a_setting_moves_a_figure_or_is_reported` in `tests/validation/test_known_faults.py`.
+- **What:** when either setting is not zero, `avk check` says that Term does not use it.
+- **Done when:** the test passes for both settings without its "known fault" mark, and no saved
+  result changes.
 
-## 4. Import both packages on Python 3.13 in the checks
+## 4. Add a published example to the validation
 
-*For someone who knows GitHub Actions.*
+*For an actuarial student. A little Python.*
 
-The packages accept Python 3.13 and 3.14, but the checks run on 3.14 only. Code that 3.14 accepts
-can fail on 3.13 as soon as it is imported.
+AVK is compared with two published sources so far: an example of the IFRS 17 standard and a life
+table of the Society of Actuaries.
 
-- **Where:** `.github/workflows/ci.yml`.
-- **What:** one short Linux job that installs on Python 3.13, imports every module and runs
-  `avk --help`. It needs no compiled formulas.
-- **Done when:** the job takes a few minutes at most and fails if a module cannot be imported.
+- **Where:** `tests/validation/test_published_examples.py`, and the table in the
+  [validation report](validation-report.md).
+- **What:** another value from a public source that a Term run can reproduce, such as the premium of
+  a term assurance from the same life table.
+- **Done when:** the test names the document and the page, passes, and has its row in the report.
 
 ## 5. Try the first five minutes on a Mac
 

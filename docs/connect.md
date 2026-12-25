@@ -33,6 +33,11 @@ old file is kept beside the new one, and the rest of your settings stay as they 
 
 Start the tool again afterwards.
 
+**Claude Desktop without a terminal.** Releases that carry an `actuary-valuation-kit-….mcpb` file
+can be installed from it: in Claude Desktop, open **Settings**, **Extensions** and choose the file.
+It needs neither step 1 nor step 2. The first start downloads the Python packages, which can take
+several minutes. Use the file or the command, not both.
+
 ## 3. Ask
 
 - "Which AVK runs do I have?"

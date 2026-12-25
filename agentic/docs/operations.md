@@ -772,7 +772,7 @@ exercise prompt and model overrides, and check the narrative with a reviewer. To
 resource caps, select a CLI engine target and set `AVK_AGENTS_ENGINE_LOCK` to the shared lock
 file. Keep the kernel cache outside the checkout as for other engine runs.
 
-See [Tuning experiments](interfaces.md#tuning-experiments-wp15) for the YAML schema, supported
+See [Tuning experiments](interfaces.md#10-tuning-experiments-wp15-plan-11-m3-14-and-15-r11) for the YAML schema, supported
 overrides and report fields.
 
 ## Online evaluation

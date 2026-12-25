@@ -3,28 +3,9 @@
 **Value life insurance books on your own computer, change an assumption, and see what moved and
 why, down to the formula and the policy.**
 
-Say what you want to know:
+![A question to Valuation Studio, the answer, the policies behind it, and the way to an Excel workbook](docs/images/demo.gif)
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/studio-home-dark.png">
-  <img src="docs/images/studio-home-light.png" alt="The home page of Valuation Studio with the question: what if deaths go up by 10%?">
-</picture>
-
-The answer comes first, then the policies behind it:
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/studio-what-if-dark.png">
-  <img src="docs/images/studio-what-if-light.png" alt="The answer: the best estimate liability of the book and its fall of 3.7% with 10% more deaths">
-</picture>
-
-Ask for IFRS 17 and see each step from the opening to the closing balance:
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/studio-ifrs17-dark.png">
-  <img src="docs/images/studio-ifrs17-light.png" alt="The contractual service margin from opening to closing, with new business, interest, experience and release">
-</picture>
-
-*The demo book of a new installation. The policies and rates are invented.*
+*An invented book, straight after the command below. No AI model is involved. Waiting times are cut.*
 
 ## Start
 
@@ -37,17 +18,28 @@ uvx --from "actuary-valuation-kit[ui] @ https://github.com/actuary-dev/actuary-v
 It fetches AVK, writes an invented book of 1,000 term policies, values it and opens the result in
 your browser. It runs on your computer only: no account, no cloud service.
 
+To add the assistant, which works through longer requests with you, put
+`--with "avk-agents @ https://github.com/actuary-dev/actuary-valuation-kit/archive/refs/heads/main.zip#subdirectory=agentic"`
+before `avk start`.
+
 On Windows you can double-click [`Start AVK.cmd`](packaging/Start%20AVK.cmd) instead. If a step
 fails, see [getting started](docs/getting-started.md).
 
 ## Three things to try
 
-1. **See what an assumption does.** In **Results**, open *Demo valuation with higher mortality* and
-   read **Case impacts**: 15% more deaths raise the gross reserve per policy by 22%.
+1. **Ask a question.** On **Home**, type *what if deaths go up by 15%* and press **Go**. AVK values
+   the book again and shows what changed. **See which policies drive it** goes down to the policy.
 2. **Change something yourself.** Press **Edit and rerun**, change the valuation date or a rate,
    then **Check and run**. **Compare** shows both runs side by side.
 3. **Check it in Excel.** Open **Audit workbook** and choose a few policies. You get a workbook that
    recalculates their projection in live formulas and compares every month with AVK.
+
+A result opens with the answer, then shows the policies behind it:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/studio-what-if-dark.png">
+  <img src="docs/images/studio-what-if-light.png" alt="The answer: the best estimate liability of the book and its fall of 3.7% with 10% more deaths">
+</picture>
 
 ## What it does
 
@@ -59,6 +51,13 @@ fails, see [getting started](docs/getting-started.md).
 | Savings endowment, immediate and deferred annuity, universal life | Valuation, cases |
 
 The [capability manifest](docs/capability-manifest.md) lists the conditions.
+
+An IFRS 17 run shows each step from the opening to the closing balance:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/studio-ifrs17-dark.png">
+  <img src="docs/images/studio-ifrs17-light.png" alt="The contractual service margin from opening to closing, with new business, interest, experience and release">
+</picture>
 
 - **Every figure can be explained.** Trace an amount to its formula, its assumptions and the
   policies that make it up.
@@ -79,19 +78,6 @@ avk connect claude-desktop
 
 It shows the change to your settings before it writes, and can undo it.
 [Install and connect](docs/connect.md) takes two steps. A skill for coding agents is included.
-
-## How fast it is
-
-| Measured | Time |
-|---|---:|
-| From the command above to the first result, nothing cached | 63 s |
-| 100,000 term policies over 372 months, formulas already compiled | 3.7 s |
-| 100,000 term policies on 1,000 economic paths | 18.5 min |
-
-All on one laptop (Intel Core i7-13620H, 16 threads). The first row had uv and Python installed and
-excludes the 33 MB download of AVK itself. The second ran on Linux under Windows. Your computer will
-differ: [performance](docs/performance.md) lists more runs, with their memory, and how to measure
-your own.
 
 ## What it is not
 
