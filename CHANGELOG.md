@@ -15,9 +15,16 @@
 - The assistant checks a run for anything odd, repeats it for a new month, writes a report and shows
   what each change does alone and together. It takes several requests in one message and asks when
   it did not use one of your words.
-- A reserving basis can be described in the chat. In a description file it can also be after
-  reinsurance and show the capital that it would require.
-- `avk extend`: eight finished example products. A product made from term also runs IFRS 17.
+- A reserving basis can be described in the chat or in a file. It can be after reinsurance, show the
+  capital that it would require, or become the reserve that is held. Before that last step, AVK lists
+  every result that moves. `avk extend new --basis` also writes the reserve by hand and the second
+  calculation. See [which products can take a basis](docs/extending.md#which-products-can-take-a-basis).
+- `avk extend`: nine finished example products, the newest a family income plan that pays every month
+  after a death. By hand you can start from every built-in product, now also credit life and the riders.
+- A product made from term also runs stress capital, IFRS 17 and its roll-forward, and the movement
+  between two valuations is explained for it.
+- A page for people who do not program: [ten minutes](docs/tutorials/ten-minutes.md) from a
+  double-click to an Excel file. `Start AVK.cmd` now brings the assistant too.
 - An illness shock works for every product that reads illness rates, not only for riders.
 - IFRS 17, stress capital and large valuations run faster: see [run times](docs/run-times.md).
 - A policy without a `Currency` stops the run, and the message names it. Every invented book is now
