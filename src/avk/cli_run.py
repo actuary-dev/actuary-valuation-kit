@@ -1,7 +1,7 @@
 """`avk run` and `avk check`, and the `avk` command's entry point.
 
-These two commands need only the engine, so they start without loading the rest of the
-command line. Every other command, and every usage error, goes to `avk.cli`.
+These two commands need only the engine, and `avk start` not even that, so they load only
+what they use. Every other command, and every usage error, goes to `avk.cli`.
 """
 
 import argparse
@@ -11,8 +11,6 @@ from collections.abc import Callable, Sequence
 from typing import NoReturn
 
 from avk.cli_text import counted, shown_path
-from avk.runs.check import check, diagnose
-from avk.runs.registry import run
 from avk.runtime.errors import AvkError
 
 
@@ -48,6 +46,8 @@ def kernel_status(seconds: float, cache_hit: object) -> str:
 
 
 def run_command(args: argparse.Namespace) -> int:
+    from avk.runs.registry import run
+
     result = run(
         args.config,
         root=args.root,
@@ -72,6 +72,8 @@ def run_command(args: argparse.Namespace) -> int:
 
 
 def check_command(args: argparse.Namespace) -> int:
+    from avk.runs.check import check, diagnose
+
     if args.show_values and not args.json:
         args.usage_error("--show-values requires --json")
     if args.json:
@@ -88,6 +90,18 @@ def check_command(args: argparse.Namespace) -> int:
     return 0
 
 
+def _start_arguments(parser: argparse.ArgumentParser) -> None:
+    from avk.start import add_start_arguments
+
+    add_start_arguments(parser)
+
+
+def _start_command(args: argparse.Namespace) -> int:
+    from avk.start import start_command
+
+    return start_command(args)
+
+
 class _Incomplete(Exception):
     """The arguments need the whole command line: help, or a usage error to explain."""
 
@@ -100,7 +114,11 @@ class _QuickParser(argparse.ArgumentParser):
 QUICK: dict[
     str,
     tuple[Callable[[argparse.ArgumentParser], None], Callable[[argparse.Namespace], int]],
-] = {"run": (add_run_arguments, run_command), "check": (add_check_arguments, check_command)}
+] = {
+    "run": (add_run_arguments, run_command),
+    "check": (add_check_arguments, check_command),
+    "start": (_start_arguments, _start_command),
+}
 
 
 def main(argv: Sequence[str] | None = None) -> int:
