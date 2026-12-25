@@ -11,22 +11,23 @@ from avk.demo.generate import PRODUCTS, generate
 from avk.testing.demo import MODES
 
 
-def parquet_config(path: Path, suffix: str = "-parquet") -> Path:
+def parquet_config(path: Path, suffix: str = "-parquet", own: str = "") -> Path:
     """A copy of the run file reading its policy books from Parquet, writing to the output
-    folder and run file named with `suffix`."""
+    folder and run file named with `suffix`. `own` keeps the Parquet books of tests that
+    share the folder apart."""
     cfg = json.loads(path.read_text())
     for name, location in cfg["Inputs"]["Replace"].items():
         if "polic" not in name:
             continue
         source = Path(location["Path"])
-        target = source.with_suffix(".parquet")
+        target = source.with_name(f"{source.stem}{own}.parquet")
         pl.read_csv(source, infer_schema_length=None).write_parquet(target, row_group_size=1703)
         cfg["Inputs"]["Replace"][name] = {**location, "Path": str(target), "Source": "parquet"}
     # Opening books are independent policy inputs for the roll-forward.
     opening = cfg.get("IFRS17", {}).get("Roll_Forward", {}).get("Opening", {})
     for name, source in opening.get("Policy_Data", {}).items():
         source = Path(source)
-        target = source.with_suffix(".parquet")
+        target = source.with_name(f"{source.stem}{own}.parquet")
         pl.read_csv(source, infer_schema_length=None).write_parquet(target, row_group_size=1703)
         opening["Policy_Data"][name] = {"Path": str(target), "Source": "parquet"}
     cfg["Output_path"] += suffix
@@ -44,7 +45,7 @@ def test_parquet_product_bytes(demo_runs, product, batch_size):
     for mode in MODES:
         left = demo_runs.output(product, mode)
         suffix = f"-parquet-{batch_size}"
-        alternate = parquet_config(book / f"{mode}.json", suffix)
+        alternate = parquet_config(book / f"{mode}.json", suffix, own=f"-{batch_size}")
         cfg = json.loads(alternate.read_text())
         cfg["Batch_Size"] = batch_size
         alternate.write_text(json.dumps(cfg))
