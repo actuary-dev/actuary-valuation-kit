@@ -28,9 +28,6 @@ PRODUCT = "AVKValuationStudio"
 SCHEMA = "avk.windows-payload/1"
 PYTHON = "3.14"
 SCRIPTS = ("Install.cmd", "install.ps1", "uninstall.ps1", "rollback.ps1", "common.ps1")
-# Plotly (with Narwhals, which only Plotly needs) draws notebook charts; the Studio never
-# imports it.
-NOTEBOOK_ONLY = ("plotly", "narwhals")
 EPOCH = (2020, 1, 1, 0, 0, 0)  # one time stamp for every file: equal content, equal bytes
 
 # Parts of the standalone Python that a running Studio never reads. tkinter stays: the
@@ -52,7 +49,7 @@ _UNUSED_FILES = re.compile(r"^(DLLs/_(test|ctypes_test)[^/]*\.pyd|Lib/EXTERNALLY
 # Test suites and headers inside installed packages, by the package that owns them.
 _PACKAGE_EXTRAS = re.compile(
     r"^(bin|numba/tests|llvmlite/tests|pyarrow/(tests|include)|numpy/(.+/)?tests|"
-    r"numpy/_core/include|psutil/tests)(/|$)"
+    r"numpy/_core/include)(/|$)"
 )
 # Records of where the build ran; they would name a folder on the maintainer's computer.
 _BUILD_RECORDS = frozenset({"direct_url.json", "uv_cache.json", "REQUESTED", ".lock"})
@@ -251,7 +248,6 @@ def install_packages(work: Path, python: Path, offline: bool) -> Path:
         if "avk/ui/studio/static/index.html" not in archive.namelist():
             raise SystemExit("The wheel has no Studio front end. Build `studio/` first.")
     requirements = work / "requirements.txt"
-    skipped = [part for name in NOTEBOOK_ONLY for part in ("--no-emit-package", name)]
     requirements.write_text(
         run(
             "uv",
@@ -265,7 +261,6 @@ def install_packages(work: Path, python: Path, offline: bool) -> Path:
             "--no-annotate",
             "--format",
             "requirements.txt",
-            *skipped,
             capture=True,
         )
         + "\n",
