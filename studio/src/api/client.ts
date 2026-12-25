@@ -35,7 +35,7 @@ function detail(body: unknown): string {
       return value
         .map((item) => {
           const entry = item as { loc?: unknown[]; msg?: string };
-          return `${(entry.loc ?? []).slice(1).join(".")}: ${entry.msg ?? ""}`;
+          return `${(entry.loc ?? []).slice(1).join(", ").replaceAll("_", " ")}: ${(entry.msg ?? "").replace(/^Input should be/, "this should be")}. Correct it and try again`;
         })
         .join("; ");
   }
@@ -58,7 +58,7 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") throw error;
     connection.silent();
-    throw new ApiError("The studio is not answering.", OFFLINE);
+    throw new ApiError("The studio is not answering. Check that it is still running, then try again.", OFFLINE);
   }
   let body: unknown = null;
   try {
@@ -66,7 +66,7 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   } catch {
     // Only a proxy in front of a stopped studio answers without JSON.
     connection.silent();
-    throw new ApiError("The studio is not answering.", OFFLINE);
+    throw new ApiError("The studio is not answering. Check that it is still running, then try again.", OFFLINE);
   }
   if (response.status === 401) connection.locked();
   else connection.answered();

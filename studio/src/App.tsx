@@ -2,6 +2,7 @@ import * as Tooltip from "@radix-ui/react-tooltip";
 import { useQueryClient } from "@tanstack/react-query";
 import { Suspense, useEffect, useRef, type ComponentType } from "react";
 import { ConfirmHost } from "@/components/confirm";
+import { ReasonHost } from "@/features/Trace";
 import { HomeScreen } from "@/features/Home";
 import { DOCKED, useMedia } from "@/hooks/useMedia";
 import { Guide } from "@/shell/Guide";
@@ -122,6 +123,7 @@ export function App() {
         )}
       </div>
       <ConfirmHost />
+      <ReasonHost />
     </Tooltip.Provider>
   );
 }

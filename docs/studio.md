@@ -247,14 +247,19 @@ Raw data remains available on **Tables**.
 
 ### Where an amount comes from
 
-On a run's overview, select a headline amount to trace it. The window shows the source file,
-the formula, the columns it adds up from or reads, the largest policies, the tables it looks
-up with their recorded SHA-256, and a command that rebuilds the listed policies in Excel.
-Select a column to trace it in turn.
+Press a figure on **Results** or **Compare**, or an amount in **Tables**. One window shows the
+formula in words, the columns it reads or adds up from, the policies that weigh most, the
+tables it looks up with their recorded SHA-256, and the run it came from. A command rebuilds
+the listed policies in Excel when the run wrote them. Press a column to trace it in turn.
+
+A change opens its two figures and the policies that moved it. The combined capital of the
+stresses and the IFRS 17 tables have no trace: the window says so, and shows the policies or
+the contract groups that weigh most where the run wrote them.
 
 "Other policies" are known and only not listed. "Unresolved" is a difference that nothing
-explains, and a sound run shows 0. Policies appear only when the run wrote them: turn on the
-policy-month output to see them for every step. `AVK_OPERATOR_VISIBILITY=aggregate`, set when
+explains, and a sound run shows 0. Where the run did not write the values by policy for that
+date, AVK calculates them from the inputs of the run and shows them only when they add up to the
+figure. That covers valuation and sensitivity runs of up to 100,000 policies. `AVK_OPERATOR_VISIBILITY=aggregate`, set when
 the studio starts, keeps policies out of this window. A figure over several economic paths asks for
 one path first.
 

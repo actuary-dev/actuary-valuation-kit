@@ -81,7 +81,7 @@ def test_an_edit_of_a_file_the_run_does_not_name_is_refused(store: Store, tmp_pa
     for folder in (book.folder, book.root):
         (folder / "cases.csv").write_text(CASES.format(1.1), encoding="utf-8")
     edit = TableEdit(columns=["Name", "mortality.Multiplicative"], rows=[["up", 1.5]])
-    with pytest.raises(ComposeError, match="is not a file that close/"):
+    with pytest.raises(ComposeError, match="no longer uses the edited file cases.csv"):
         book.compose(files={str(book.root / "cases.csv"): edit})
     # The case list was taken out of the run afterwards: its edited table is not used.
     own = str(book.folder / "cases.csv")

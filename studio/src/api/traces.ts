@@ -10,7 +10,11 @@ export interface TraceTarget {
   measure: string;
   step: number;
   path?: string;
+  /** One policy instead of the whole book. */
+  policy?: string;
 }
+/** The largest parts of one figure, or of its change from `other`. */
+export interface Weights { reason?: string; policies?: number; total?: number | null; other?: number | null; rows?: { id: string; value: number | null }[] }
 export interface TraceComponent { name: string; step: number; output: string | null; amount: number | null; description: string }
 export interface TraceTerm { sign: number; output: string; amount: number | null }
 export interface TraceEvidence {
@@ -54,6 +58,20 @@ export function useTrace(target: TraceTarget | null) {
     queryFn: () => {
       const { run, ...asked } = target!;
       return request<Trace>(`/api/runs/${run}/trace${qs({ ...asked, path: asked.path || undefined })}`);
+    },
+  });
+}
+
+/** What each policy adds. It can take some seconds for a large book, so it is asked apart. */
+export function useWeights(target: TraceTarget | null, against?: TraceTarget) {
+  return useQuery({
+    queryKey: ["weights", target, against],
+    enabled: target !== null,
+    retry: false,
+    staleTime: Infinity,
+    queryFn: () => {
+      const { run, product, measure, step, case: of } = target!;
+      return request<Weights>(`/api/runs/${run}/weights${qs({ product, measure, step, case: of, other: against?.run, other_case: against?.case })}`);
     },
   });
 }

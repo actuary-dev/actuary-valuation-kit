@@ -39,7 +39,10 @@ _END_OF_INTEGER_FORMAT = re.compile(r"[.eE/]")
 
 
 def _no_data(path: Path) -> InputError:
-    return InputError(f"{path.name}: no data rows. Check the header row and include the extract.")
+    return InputError(
+        f"{path.name}: no policies under the headings. Check the row "
+        "that holds the headings, or export the file again."
+    )
 
 
 def _label(text: str) -> str:
@@ -86,7 +89,8 @@ def _encoding(
         return payload.decode(encoding), encoding
     except (UnicodeError, LookupError) as exc:
         raise InputError(
-            f"{path.name}: cannot decode the CSV as {encoding}. Set encoding or re-export as UTF-8."
+            f"{path.name}: this is not readable text ({encoding}). Export it "
+            "again as CSV UTF-8 or .xlsx, or set encoding."
         ) from exc
 
 
@@ -124,7 +128,10 @@ def _delimiter(stream: io.StringIO, path: Path, header_row: int) -> str:
         )
     if not evidence and single:
         return single[0]
-    raise InputError(f"{path.name}: cannot choose a CSV delimiter from the sample. Set delimiter.")
+    raise InputError(
+        f"{path.name}: it is not clear what separates the columns. Export it "
+        "again with commas, or set delimiter."
+    )
 
 
 def _internal_columns(width: int) -> list[str]:
@@ -233,7 +240,8 @@ def _read_csv(
     if long.any():
         first = int(long.arg_max() or 0) + 1
         raise InputError(
-            f"{path.name}: ragged-rows. {int(long.sum())} rows have extra cells, first at "
+            f"{path.name}: ragged-rows. {int(long.sum())} rows have more cells than "
+            f"there are headings, first at "
             f"data row {first}. Check the delimiter and make each row match the header."
         )
     _row_finding(
@@ -569,10 +577,12 @@ def read_source(path: str | Path, options: SourceOptions = SourceOptions()) -> S
     path = Path(path)
     suffix = path.suffix.lower()
     if suffix in {".xls", ".xlsb"}:
-        raise InputError(f"{path.name}: unsupported Excel format. Please save as .xlsx or CSV.")
+        raise InputError(f"{path.name}: this Excel format cannot be read. Save it as .xlsx or CSV.")
     source_format = _FORMATS.get(suffix)
     if source_format is None:
-        raise InputError(f"{path.name}: unsupported file suffix. Use CSV, Excel or Parquet.")
+        raise InputError(
+            f"{path.name}: this kind of file cannot be read. Save it as CSV, Excel or Parquet."
+        )
     if not isinstance(options.header_row, int) or options.header_row < 1:
         raise ConfigError(f"{path.name}: header_row must be a positive whole number.")
     if options.delimiter is not None and options.delimiter not in _DELIMITERS:

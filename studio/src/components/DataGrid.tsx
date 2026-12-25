@@ -29,6 +29,7 @@ export function DataGrid({
   toolbar,
   what = "rows",
   columnTitle,
+  onFigure,
 }: {
   page: TablePage | undefined;
   state: GridState;
@@ -43,6 +44,8 @@ export function DataGrid({
   /** What a row is, for the count and the empty state. */
   what?: string;
   columnTitle?: (column: string) => string | undefined;
+  /** Makes every amount a button that opens where it comes from. */
+  onFigure?: (column: string, row: unknown[]) => void;
 }) {
   const columns = page?.columns ?? [];
   const keyIndex = keyColumn ? columns.indexOf(keyColumn) : -1;
@@ -119,7 +122,7 @@ export function DataGrid({
                     const numeric = typeof value === "number";
                     return (
                       <td key={columns[i]} className={cn(numeric && "num")} title={value === null ? "No value" : numeric ? undefined : String(value)}>
-                        {numeric && page?.dtypes[columns[i]] === "int" ? formats[i](value) : numeric ? <Num value={value} format={formats[i]} /> : value === null || value === "" ? <span className="text-text-3" aria-label="No value" /> : String(value)}
+                        {numeric && page?.dtypes[columns[i]] === "int" ? formats[i](value) : numeric && onFigure ? <button type="button" aria-haspopup="dialog" aria-label={`Why: ${columnLabel(columns[i])}`} tabIndex={-1} onClick={() => onFigure(columns[i], row)} className="cursor-pointer decoration-dotted underline-offset-4 hover:underline"><Num value={value} format={formats[i]} /></button> : numeric ? <Num value={value} format={formats[i]} /> : value === null || value === "" ? <span className="text-text-3" aria-label="No value" /> : String(value)}
                       </td>
                     );
                   })}
