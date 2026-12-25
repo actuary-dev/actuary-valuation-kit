@@ -13,6 +13,7 @@ import numpy as np
 import polars as pl
 
 from avk.demo.common import (
+    CURRENCY,
     Locations,
     Put,
     channel_rows,
@@ -175,7 +176,7 @@ def generate_deferred(
 ) -> Path:
     """Write the deferred annuity's tables, the book and the Valuation and Cases run files."""
     locations = own_tables(folder, locations, deferred_basis, DEFERRED, PARAMETERS)
-    book(count, seed).write_csv(folder / "policies.csv")
+    book(count, seed).with_columns(CURRENCY).write_csv(folder / "policies.csv")
     books = {DEFERRED_POLICY_TABLE: "policies.csv"}
     return save_valuation_and_cases(
         folder,

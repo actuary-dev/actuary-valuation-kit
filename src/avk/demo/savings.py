@@ -12,6 +12,7 @@ import numpy as np
 import polars as pl
 
 from avk.demo.common import (
+    CURRENCY,
     Locations,
     Put,
     channel_rows,
@@ -146,7 +147,7 @@ def generate_endowment(
 ) -> Path:
     """Write the endowment's tables, the book and the Valuation and Cases run files."""
     locations = own_tables(folder, locations, savings_basis, ENDOWMENT, PARAMETERS)
-    endowment_book(count, seed).write_csv(folder / "policies.csv")
+    endowment_book(count, seed).with_columns(CURRENCY).write_csv(folder / "policies.csv")
     books = {ENDOWMENT_POLICY_TABLE: "policies.csv"}
     return save_valuation_and_cases(
         folder,
