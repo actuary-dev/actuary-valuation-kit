@@ -192,7 +192,7 @@ function RunView({ id }: { id: string }) {
         subtitle={[runTypeLabel(run.run_type), run.products.map(productLabel).join(", "), `valued ${fmtDate(run.valuation_date)}`, recordedCurrency(detail.data), fmtTime(run.created), fmtSeconds(run.seconds)].filter(Boolean).join(" · ")}
         actions={
           // On a phone the buttons are one line that slides, so the answer stays in sight.
-          <div className="scroll-thin -m-1 flex max-w-full items-center gap-2 overflow-x-auto p-1 *:shrink-0 @3xl/main:flex-wrap">
+          <div className="scroll-thin -m-1 flex max-w-[calc(100%+0.5rem)] items-center gap-2 overflow-x-auto p-1 *:shrink-0 @3xl/main:flex-wrap">
             {busy && (
               <Button variant="danger" icon={<Square size={13} />} onClick={() => stop.mutate()} busy={stop.isPending}>
                 Stop

@@ -1,9 +1,9 @@
-"""Record the demo in the README: a question, the answer, the policies behind it and the workbook.
+"""Make the pictures of the README: the film of a question and its answer, and an IFRS 17 result.
 
     uv run --extra ui --with playwright==1.66.1 --with pillow python scripts/record_demo.py
 
 It starts AVK on an invented book in a temporary folder, uses the Studio in an installed Chrome
-or Edge, and writes docs/images/demo.gif. No language model is used and nothing outside the
+or Edge, and writes into docs/images. No language model is used and nothing outside the
 temporary folder is read. Waiting times are cut.
 """
 
@@ -13,7 +13,7 @@ import tempfile
 from pathlib import Path
 
 from PIL import Image
-from playwright.sync_api import Locator, Page, sync_playwright
+from playwright.sync_api import Browser, Locator, Page, sync_playwright
 
 from avk.start import free_port, prepare_demo, studio
 
@@ -79,13 +79,14 @@ def record(page: Page, home: str, key: str, out: Path) -> None:
     for end in (*range(6, len(QUESTION), 6), len(QUESTION)):
         box.fill(QUESTION[:end])
         film.shot(0.25, "Ask in plain words")
+    page.get_by_text("A new run beside the base").wait_for()
     film.press(page.get_by_role("button", name="Go", exact=True), "AVK values the book again")
     drivers = page.get_by_role("button", name="See which policies drive it")
     drivers.wait_for(timeout=3 * MINUTES)
     page.wait_for_timeout(1500)
     film.shot(4.5, "The answer comes first")
     film.press(drivers, "Go deeper")
-    page.get_by_text("Policies that drive the change").wait_for()
+    page.get_by_text("policies that changed most").wait_for()
     page.wait_for_timeout(2500)
     film.shot(4.5, "Down to the policy")
     page.mouse.wheel(0, -9999)
@@ -97,8 +98,32 @@ def record(page: Page, home: str, key: str, out: Path) -> None:
     film.save(out / "demo.gif")
 
 
+def ifrs17(browser: Browser, home: str, key: str, out: Path) -> None:
+    """The step from the opening to the closing margin, on a light and on a dark screen."""
+    for scheme in ("light", "dark"):
+        page = browser.new_page(viewport={"width": 1440, "height": 900}, color_scheme=scheme)
+        page.goto(f"{home}/#key={key}")
+        box = page.get_by_role("textbox").first
+        box.wait_for()
+        if scheme == "light":
+            box.fill("IFRS 17 opening to closing")
+            box.press("Enter")
+        else:
+            page.goto(f"{home}/results#key={key}")
+        title = page.get_by_text("From opening to closing", exact=True)
+        title.wait_for(timeout=3 * MINUTES)
+        close = page.get_by_role("button", name="Close the first steps for good")
+        if close.count():
+            close.click()
+        page.wait_for_timeout(1500)
+        picture = Image.open(io.BytesIO(page.screenshot())).convert("RGB")
+        picture = picture.quantize(256, dither=Image.Dither.NONE)
+        picture.save(out / f"studio-ifrs17-{scheme}.png", optimize=True)
+        page.close()
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Record the demo in the README.")
+    parser = argparse.ArgumentParser(description="Make the pictures of the README.")
     parser.add_argument("--out", type=Path, default=IMAGES)
     parser.add_argument("--browser", default="chrome", help="chrome or msedge")
     args = parser.parse_args()
@@ -111,9 +136,10 @@ def main() -> int:
             with studio(home, free_port(None), assistant=False, say=print) as (_, client):
                 prepare_demo(client, 1000, print)
                 record(page, client.base, client.key(), args.out)
+                ifrs17(browser, client.base, client.key(), args.out)
             browser.close()
-    film = args.out / "demo.gif"
-    print(f"{film}: {film.stat().st_size / 1e6:.2f} MB")
+    for name in ("demo.gif", "studio-ifrs17-light.png", "studio-ifrs17-dark.png"):
+        print(f"{args.out / name}: {(args.out / name).stat().st_size / 1e6:.2f} MB")
     return 0
 
 

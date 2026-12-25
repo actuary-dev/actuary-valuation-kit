@@ -21,9 +21,10 @@ cloud service.
 
 It is tested on Windows and Linux. A Mac needs an Apple chip (M1 or later) and nobody has tested one yet:
 [tell us how it went](docs/good-first-issues.md#1-try-the-first-five-minutes-on-a-mac). On Windows you can double-click
-[`Start AVK.cmd`](packaging/Start%20AVK.cmd) instead.
+[`Start AVK.cmd`](packaging/Start%20AVK.cmd) instead, which adds the assistant.
 [Getting started](docs/getting-started.md) helps if a step fails and shows how to add the assistant.
-Then spend an hour on the page for you: [Excel](docs/first-hour/excel.md),
+Never programmed? [Ten minutes with clicks and plain sentences](docs/tutorials/ten-minutes.md).
+Or spend an hour on the page for you: [Excel](docs/first-hour/excel.md),
 [Python](docs/first-hour/python.md), or [Prophet and AXIS](docs/first-hour/prophet-axis.md).
 
 ## What it does
