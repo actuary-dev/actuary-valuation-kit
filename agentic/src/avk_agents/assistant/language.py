@@ -339,7 +339,6 @@ def _with(tool: str, **given: Any) -> Ask:
 # (tool, weight, needs, words). 4 is sure, 3 is enough when nothing else is as likely, less is a
 # hint. `needs` is what must also be in the sentence: a measure, an assumption or a product.
 SURE, LIKELY, HINT = 4, 3, 1
-PEOPLE = r"(?:my|our|the|your|these|those|this|that)"
 LOOK = (
     r"\b(?:show|see|what|which|display|view|list|inspect|look|pull|check|open|give|read|find"
     r"|is|are)\b"

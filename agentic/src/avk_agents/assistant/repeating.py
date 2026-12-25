@@ -33,7 +33,6 @@ class Source:
 
     name: str  # as the person knows it
     files: dict[str, Path]
-    settings_from: str = ""
 
 
 @dataclass
