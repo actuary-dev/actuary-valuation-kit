@@ -40,7 +40,8 @@ and change later. This is the death rate:
 def gpr_mortality(self, t):
     """The annual death rate of the table with the margin, never above 1."""
     return min(
-        self.mortality[self.age(t), self.policy.Gender_Code] * self.policy.EMR
+        self.mortality[self.age(t), self.policy.Gender_Code]
+        * self.policy.EMR
         * (1 + self.gpr_mortality_margin),
         1.0,
     )
