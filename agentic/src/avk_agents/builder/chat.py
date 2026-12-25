@@ -261,7 +261,9 @@ class BuildingToolbox(Toolbox):
             ("Best estimate liability", "MCEV_BEL_BE", -1),
         )
         held = await self.studio.get(
-            f"/api/runs/{run_id}/series", path=at["file"], columns=[name for _, name, _ in wanted]
+            f"/api/runs/{run_id}/series",
+            path=point.line(code)["file"],
+            columns=[name for _, name, _ in wanted],
         )
         lines = {
             label: [None if v is None else sign * v for v in held[name]]
