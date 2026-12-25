@@ -110,7 +110,10 @@ def _engine(job: dict[str, Any]) -> Work:
         try:
             package = read_package(folder)
             factory = trial.enter_context(on_trial(package))
-            checks.append(check(stage, PASSED, f"{package.code} is built on {package.base}."))
+            told = f"{package.code} is built on {package.base}."
+            if factory.capabilities is not None:
+                told += f" It runs in {', '.join(factory.capabilities.modes)}."
+            checks.append(check(stage, PASSED, told))
 
             stage = "Every column has one owner, and every replacement is marked"
             base = ProductRegistry.default(extensions=False).for_code(package.base)

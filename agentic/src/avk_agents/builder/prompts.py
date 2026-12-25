@@ -80,7 +80,8 @@ How formulas are written:
 - Month 0 carries no cash flow: multiply by `(t > 0)`. `policy_month(t)` and `policy_year(t)` are
   below 1 before a policy starts; guard with `max(..., 1)`.
 - Import only from avk.model.lang, avk.products.* formulas and the package itself. The factory may
-  also import what the examples below import. Keep CODE, class names and pyproject as they are.
+  also import what the examples below import. Keep CODE, class names, capabilities
+  and pyproject as they are.
 - New results are entries (NAME, column, basis) added in the factory's `output_schema`; basis is
   "be", "reserving", or None for a column that is the same on both.
 - example/policies.csv holds four to six invented policies with the same columns, and the same

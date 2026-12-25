@@ -380,7 +380,7 @@ def report_text(state: State, spec: Spec, folder: Path, report: engine.Report) -
         "## Not covered",
         "",
         "- The example policies and rates are invented. Test your own data and basis before use.",
-        f"- It runs in {engine.run_types(spec.base)}, and in no other kind of run.",
+        "- It runs only in the kinds of run that the checks name.",
         "",
         (folder / "checks" / "hand.md").read_text(encoding="utf-8").replace("# ", "## ", 1),
     ]
