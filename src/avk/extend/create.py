@@ -121,7 +121,7 @@ def new_package(
     if folder.exists():
         raise ConfigError(f"{folder} exists already. Choose another name")
 
-    added = None if basis is None else described.read_basis(basis)
+    added = None if basis is None else described.read_basis(basis, base)
     basis_source = "" if added is None else described.formulas(added, base)
 
     definition, kind = factory.definition(), type(factory)
@@ -240,6 +240,7 @@ def _added(basis: described.Basis, base: str) -> str:
     again = described.start_tables(basis, base)
     more = f"\n        tables={json.dumps(again)}," if again else ""
     more += "\n        reinsurance=True," if basis.reinsurance else ""
+    more += '\n        lives="in_force_end",' if base == described.ANNUITY else ""
     more += "\n        capital=True," if basis.capital else ""
     return ADDED.format(key=basis.key, parameters=rows, net=basis.net, more=more)
 

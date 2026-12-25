@@ -28,6 +28,7 @@ class AddedBasis:
     tables: Mapping[str, str] = field(default_factory=dict)  # second binding -> table
     reinsurance: bool = False  # the reserve before reinsurance is a result too
     capital: bool = False  # the required capital on this basis is a result too
+    lives: str = "eligible_reserve_lives"  # what a book's reserve is divided by
 
     @property
     def results(self) -> tuple[tuple[str, str], ...]:
@@ -71,7 +72,7 @@ class WithAddedBasis(ProductFactory):
         for name, column in self.added_basis.results:
             if column.endswith("_pp"):
                 numerator = column.removesuffix("_pp")
-                ratios[name] = (numerator, "eligible_reserve_lives", "be", 1.0)
+                ratios[name] = (numerator, self.added_basis.lives, "be", 1.0)
         return ratios
 
     def decrement_issues(
@@ -82,9 +83,10 @@ class WithAddedBasis(ProductFactory):
         months: int,
     ) -> list[Issue]:
         issues = super().decrement_issues(contexts, points, parameters, months)
-        longest = points["Policy_Term"] * 12
-        short = longest >= months
-        if self.added_basis.net_premium and short.any():
+        if not self.added_basis.net_premium:
+            return issues
+        short = points["Policy_Term"] * 12 >= months
+        if short.any():
             years = int(points["Policy_Term"].cast(pl.Float64).max()) + 1  # type: ignore[arg-type]
             issues.append(
                 row_finding(

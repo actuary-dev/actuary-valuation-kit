@@ -10,7 +10,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from avk.extend.bases import Basis, formulas, parse_basis, read_basis
+from avk.extend.bases import Basis, fitted, formulas, parse_basis, read_basis
 from avk.extend.basis_checks import write_basis_checks
 from avk.extend.checks import Report, check_package, last_report
 from avk.extend.commands import require_proof
@@ -39,6 +39,7 @@ __all__ = [
     "enable",
     "enabled_packages",
     "find_packages",
+    "fitted",
     "formulas",
     "last_report",
     "module_name",
@@ -171,5 +172,5 @@ def added_basis(code: str) -> tuple[Basis, str, str] | None:
             path = package.folder / "basis.toml"
             if not path.is_file():
                 return None
-            return read_basis(path), package.base, path.read_text(encoding="utf-8")
+            return read_basis(path, package.base), package.base, path.read_text(encoding="utf-8")
     return None

@@ -52,6 +52,8 @@ key = "npr"
 method = "net premium"      # or "gross premium"
 floor = "zero"              # or "surrender value", "none"
 held = false                # true: this basis is the reserve that is held
+reinsurance = false         # true: after reinsurance, with the cover the product cedes
+capital = false             # true: also the capital this basis would require
 
 [interest]
 rate = 0.03                 # or curve = "vroi" with margin and minimum
@@ -68,8 +70,30 @@ uv run avk extend new my-term --from TERM --basis net-premium.toml
 ```
 
 `[lapse]`, `[expenses]` and `[benefits]` are optional. The product then has two more results per
-basis, the reserve per policy and in total, and for a net premium also the premium itself. Bases
-can be described for term assurance and for the non-participating savings endowment.
+basis, the reserve per policy and in total, and for a net premium also the premium itself.
+
+- **After reinsurance.** The cover above the product's retention is ceded, at the reinsurer's own
+  death rates. The reserve before reinsurance stays a result, `..._GROSS_RESERVE_...`.
+- **Capital.** `CASHFLOWS_REQUIRED_CAPITAL_<KEY>` is the product's own capital rule with this basis
+  in the place of the reserve held.
+- **Held.** The basis replaces the reserve held. Profit, capital and, for term assurance, the cover
+  ceded and the best estimate liability move with it.
+
+### Which products can take a basis
+
+| Product | Today | Why |
+|---|---|---|
+| Term assurance | gross and net premium, reinsurance, capital, held | |
+| Non-participating savings endowment | gross and net premium, capital, held | it has no reinsurance |
+| Immediate annuity | gross premium only | the one premium is already paid, and no other result reads its reserve |
+| Deferred annuity | no | premiums build an account that becomes an income: a basis needs a rule for the account and for the change to income |
+| Universal life | no | benefits follow an account: a basis needs a rule for the rate credited to it |
+| Unit-linked | no | benefits follow unit funds: a basis needs a rule for fund growth and charges |
+| Participating endowment | no | benefits depend on bonuses not yet declared: a basis needs a rule for them |
+| Credit life | no | a product package cannot start from it yet |
+| Accidental death rider | no | a product package cannot start from it yet |
+| Critical illness rider | no | the same, and a claimant needs a value of their own |
+| Disability rider | no | the same, and a claimant needs a value of their own |
 
 ### Ask for a basis in the chat
 
@@ -86,8 +110,17 @@ curve less half a point, 20% more deaths, 20% fewer lapses and 10% more expenses
    new basis beside the reserve held and the best estimate, as a table and by month. Your files
    stay as they are.
 
-The product you started from does not change. The new basis is before reinsurance, and it is never
-the reserve that is held; for that, use a description file with `held = true`.
+The product you started from does not change. For term assurance, say "after reinsurance" if you
+want that. Say "show the capital too" to see the capital the basis would require.
+
+### Make it the reserve held
+
+Once the basis is in use, ask "Make it the reserve held".
+
+1. The chat lists every result that will move, before anything is built.
+2. After you approve, AVK builds one more product and compares it with the one you started from.
+   The build stops if a result moves that was not in the list.
+3. Read the report and press **Use this product**. Both earlier products stay as they are.
 
 ## Describe it and let a model build it
 

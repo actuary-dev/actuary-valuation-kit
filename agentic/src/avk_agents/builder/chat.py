@@ -26,6 +26,7 @@ from avk_agents.assistant.tools import Toolbox
 from avk_agents.builder import engine
 from avk_agents.builder.builds import BuildError, Builds
 from avk_agents.builder.described import (
+    CARRIERS,
     PERCENT,
     BasisArgs,
     as_toml,
@@ -38,12 +39,12 @@ from avk_agents.builder.shapes import BASES
 PAUSE = 0.5  # seconds between two looks at a running build
 
 MORE = """
-- For a new reserving basis of term assurance or the savings endowment, use propose_basis. Fill \
-in only what the person said, and tell them which settings keep their usual value. If they did not \
-say what the interest is, or whether the premium is gross or net, ask. When the basis is in use, \
-compare_bases shows it beside the reserve held and the best estimate on their own book. Only \
-when they ask for it to become the reserve held, use propose_held_basis, which lists every result \
-that moves.
+- For a new reserving basis of term assurance, the savings endowment or the immediate annuity, \
+use propose_basis. Fill in only what the person said, and tell them which settings keep their \
+usual value. If they did not say what the interest is, or whether the premium is gross or net, \
+ask. When the basis is in use, compare_bases shows it beside the reserve held and the best \
+estimate on their own book. Only when they ask for it to become the reserve held, use \
+propose_held_basis, which lists every result that moves.
 - For a new product, a changed product feature or any other basis, use propose_product. \
 Put everything the person said about it in the brief, in their words, and add nothing they did \
 not say. When a build has questions, put the person's answers in the brief and name the build.
@@ -87,7 +88,7 @@ SPECS: dict[str, tuple[type[Args], str, str]] = {
         BasisArgs,
         "Preparing a reserving basis",
         "Add a gross or net premium reserving basis, with its own interest and margins, to term "
-        "assurance or the savings endowment. Needs approval.",
+        "assurance, the savings endowment or the immediate annuity. Needs approval.",
     ),
     "propose_held_basis": (
         HeldArgs,
@@ -165,7 +166,7 @@ class BuildingToolbox(Toolbox):
     async def propose_basis(self, args: BasisArgs, context: Context) -> Result:
         try:
             text = as_toml(args)
-            basis = engine.parse_basis(tomllib.loads(text))
+            basis = engine.fitted(engine.parse_basis(tomllib.loads(text)), args.product)
             engine.formulas(basis, args.product)
         except (engine.AvkError, ValueError) as error:
             raise NotFound(f"{error}. Change that setting.") from error
@@ -173,7 +174,7 @@ class BuildingToolbox(Toolbox):
             "build",
             f"Add the basis {basis.name}",
             f"{in_words(basis, args.product)} It becomes a new product beside "
-            f"{BASES[args.product].lower()}, which does not change. It is checked against a "
+            f"{CARRIERS[args.product].lower()}, which does not change. It is checked against a "
             "second calculation, and nothing is sent to a model.",
             {
                 "mode": "basis",
@@ -199,6 +200,11 @@ class BuildingToolbox(Toolbox):
         basis, base, text = added
         if basis.held:
             raise NotFound(f"In {info['label']}, the {basis.name} is the reserve held already.")
+        text = f"held = true\n{text}"
+        try:
+            engine.fitted(engine.parse_basis(tomllib.loads(text)), base)
+        except engine.AvkError as error:
+            raise NotFound(f"{error}.") from error
         moves = await asyncio.to_thread(engine.results_that_move, base)
         title = f"Make the {basis.name} the reserve held"
         ceded = ""
@@ -207,8 +213,8 @@ class BuildingToolbox(Toolbox):
         result = self._propose(
             "build",
             title,
-            f"{len(moves)} results of {BASES[base].lower()} move, and the table lists every one. "
-            f"{ceded}It becomes one more product: {info['label']} and {BASES[base].lower()} "
+            f"{len(moves)} results of {CARRIERS[base].lower()} move. The table lists every one. "
+            f"{ceded}It becomes one more product: {info['label']} and {CARRIERS[base].lower()} "
             "stay as they are. The build stops if any other result moves.",
             {
                 "mode": "basis",
@@ -217,7 +223,7 @@ class BuildingToolbox(Toolbox):
                 "build": {
                     "base": base,
                     "name": f"{info['label']} as the reserve held",
-                    "basis": f"held = true\n{text}",
+                    "basis": text,
                     "moves": moves,
                 },
             },
@@ -298,7 +304,7 @@ class BuildingToolbox(Toolbox):
             with contextlib.suppress(NotFound):
                 _, file, _ = await self._book(RunArgs(product=base, book=book["id"]), context)
                 return book, file
-        raise NotFound(f"No book has a valuation of {BASES[base]}. Ask me to make a demo book.")
+        raise NotFound(f"No book has a valuation of {CARRIERS[base]}. Ask me to make a demo book.")
 
     async def _outcome(self, plan: Json, runs: list[str]) -> Result:
         if plan["tool"] == "compare_bases":
@@ -319,6 +325,12 @@ class BuildingToolbox(Toolbox):
             *([] if basis.held else [("Reserve held", "CASHFLOWS_BE_RESERVES_BE", 1)]),
             ("Best estimate liability", "MCEV_BEL_BE", -1),
         )
+        if added[1] == "IMMEDIATE_ANNUITY":  # it reports both as reserves of the contracts
+            wanted = (
+                wanted[0],
+                ("Reserve held", "CASHFLOWS_RESERVE_RESERVING", 1),
+                ("Best estimate liability", "CASHFLOWS_RESERVE_BE", 1),
+            )
         capital = {}
         if basis.capital and not basis.held:
             capital = {

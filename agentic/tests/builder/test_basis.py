@@ -82,6 +82,33 @@ def test_settings_that_do_not_fit_are_told_before_anything_is_built(
         assert told in str(of(events, "tool"))
 
 
+def test_an_annuity_gets_a_basis_that_cannot_be_the_reserve_held(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(engine, "check_package", Checks())
+    monkeypatch.setattr(engine, "require_proof", lambda _: {"changed": []})
+    wanted = {
+        "product": "IMMEDIATE_ANNUITY",
+        "name": "Annuity reserve",
+        "key": "stat",
+        "method": "gross premium",
+        "interest_rate": 3,
+        "mortality_margin": -20,
+    }
+    hold = ("propose_held_basis", {"product": "ANNUITY_STAT"})
+    with opened(tmp_path, Chat(("propose_basis", wanted), hold, "It cannot."), None) as client:
+        app = App(client)
+        [proposal] = of(app.say("Add a reserve to the annuity"), "proposal")
+        assert "the guarantee lasts, with the expense" in proposal["summary"]
+        assert "lapse_margin" not in {item["path"] for item in proposal["changes"]}
+        app.decide(proposal, "approve")
+        [build] = client.get("/api/assistant/builds").json()["builds"]
+        assert build["title"] == "Immediate annuity with annuity reserve"
+        client.post(f"/api/assistant/builds/{build['build_id']}/enable", json={}).raise_for_status()
+        events = app.say("Make it the reserve held")
+        assert not of(events, "proposal") and "no other result" in str(of(events, "tool"))
+
+
 def test_the_reserve_held_changes_only_after_its_own_approval(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
