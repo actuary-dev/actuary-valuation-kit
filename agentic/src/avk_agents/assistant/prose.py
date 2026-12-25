@@ -17,7 +17,7 @@ SCALES = {
     "lakh": 1e5, "lakhs": 1e5, "crore": 1e7, "crores": 1e7, "hundred": 1e2,
 }  # fmt: skip
 FIGURE = re.compile(
-    r"(?<![\w.,])(?P<n>\d[\d,]*(?:\.\d+)?|\.\d+)\s*"
+    r"(?<![\w.,])(?P<n>(?:\d[\d,]*(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?)\s*"
     r"(?P<unit>%|(?:per ?cent|percentage points?|pct|points?|thousand|million|billion|lakhs?"
     r"|crores?|hundred|bn|mn|k|m)\b)?",
     re.IGNORECASE,
@@ -35,8 +35,28 @@ WORDED = re.compile(
     r"(?P<unit>per ?cent|percentage points?|hundred|thousand|million|billion|lakhs?|crores?)\b",
     re.IGNORECASE,
 )
+# A larger number in words without a unit: "forty-two". Small ones, as in "two runs", are speech.
+BARE = re.compile(
+    r"\b(?P<words>(?:" + "|".join(SMALL[13:]) + r"|(?:" + "|".join(TENS) + r")(?:[ -](?:"
+    + "|".join(SMALL[1:10]) + r"))?))\b(?![\s-]*(?:per ?cent|percent|hundred|thousand|million"
+    r"|billion|lakh|crore))",
+    re.IGNORECASE,
+)  # fmt: skip
 # Text whose digits are names, not figures.
-NAMES = re.compile(r"\bIFRS \d+|\b\d{8}-\d{6}-[0-9a-f]{4}\b|^\s*\d{1,2}[.)]\s", re.MULTILINE)
+NAMES = re.compile(r"\bIFRS \d{1,2}\b(?![.,]?\d)|^\s*\d{1,2}[.)]\s", re.MULTILINE)
+# Digits written against letters: a name such as P12 or a run id, or a figure such as INR900.
+GLUED = re.compile(r"(?<![\w.,])(?=[\w.-]*\d)(?:[^\W\d]|_)[\w-]*(?:[.,]\w+)*|\b\d{8}-\d{6}-\w{4}\b")
+# A change in words, and the percentages that mean the same.
+CHANGES = (
+    (r"doubl(?:e|ed|es|ing)|twice|twofold", (100.0, 200.0, 2.0)),
+    (r"tripl(?:e|ed|es|ing)|threefold", (200.0, 300.0, 3.0)),
+    (r"halv(?:e|ed|es|ing)|by half", (50.0, 0.5)),
+    (r"two[ -]thirds", (66.7,)),
+    (r"(?:a|one)[ -]third", (33.3,)),
+    (r"three[ -]quarters", (75.0,)),
+    (r"(?:a|one)[ -]quarter", (25.0,)),
+)
+WORDED_CHANGE = tuple((re.compile(rf"\b(?:{words})\b", re.I), held) for words, held in CHANGES)
 DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
 LOOSE = re.compile(
     r"\b(about|around|roughly|nearly|almost|approximately|some|over|under)\s*$", re.I
@@ -110,11 +130,26 @@ class Shown:
             for seen in self.values
         )
 
+    def _named(self, token: str) -> bool:
+        whole = re.compile(rf"(?<![\w-]){re.escape(token)}(?![\w-])")
+        return any(whole.search(text) for text in self.texts)
+
     def supports(self, sentence: str) -> bool:
+        if any(letter.isnumeric() and not letter.isdecimal() for letter in sentence):
+            return False  # a figure in a sign such as one half or a circled number
         for date in DATE.findall(sentence):
             if not any(date in text for text in self.texts):
                 return False
         rest = NAMES.sub(" ", DATE.sub(" ", sentence))
+        # A name must be on screen as it is written. Any other one is read as the figure in it.
+        rest = GLUED.sub(
+            lambda m: " " if self._named(m[0]) else re.sub(r"^\D+", " ", m[0].strip("_")), rest
+        )
+        for pattern, held in WORDED_CHANGE:
+            if pattern.search(rest) and not any(
+                self.holds(value, value / 10, percent=True) for value in held
+            ):
+                return False
         for match in WORDED.finditer(rest):
             said = _spoken(match["words"])
             unit = match["unit"].lower()
@@ -123,6 +158,10 @@ class Shown:
             if said is not None and LOOSE.search(rest[: match.start()]):
                 step = _rounded(said)
             if said is None or not self.holds(said * scale, step * scale, percent="cent" in unit):
+                return False
+        for match in BARE.finditer(rest):
+            said = _spoken(match["words"])
+            if said is None or not self.holds(said, 1.0, percent=False):
                 return False
         for match in FIGURE.finditer(rest):
             digits = match["n"].replace(",", "")
