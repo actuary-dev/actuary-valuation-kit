@@ -175,6 +175,7 @@ def test_each_change_alone_all_together_and_the_difference(talk: Talk, studio: F
     assert of(again, "card")[0]["data"]["rows"] == card["data"]["rows"]
     _, page = written(talk, talk.say("Write this up", run_id=max(studio.held)))
     assert "The changes acting on each other" in words(page)
+    assert "It tried these changes, and the files stay as they are: Deaths up 10%" in words(page)
 
 
 def test_a_part_of_a_table_and_a_product_that_is_left_out(talk: Talk, studio: FakeStudio) -> None:

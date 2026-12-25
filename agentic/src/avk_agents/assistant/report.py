@@ -322,12 +322,6 @@ class Reporter(Comparer):
             top = math.fsum(row["diff"] or 0 for row in seen["rows"][:10])
             if whole and 0 < top / whole <= 1 and seen["matched"] > 20:
                 text += f" The 10 that changed most carry {top / whole:.0%} of the change."
-        info = (await self.studio.products())[product]
-        if info["seriatim_steps"].get(lead.name, 0) != info["headline_step"]:
-            text += (
-                " Values by policy are at the valuation date and the main results one month "
-                "later, so their totals differ."
-            )
         if count:
             pair = PoliciesArgs(
                 run_a=story.a.run, run_b=story.b.run, measure=lead.name, count=count
@@ -341,15 +335,23 @@ class Reporter(Comparer):
                     left = "" if row["status"] == "In both" else f", {row['status'].lower()}"
                     named.append((f"{row['policy']}{left}", row["a"], row["b"], row["change"]))
                 blocks += _table(("Policy", "Before", "After", "Change"), named, (1, 2, 3))
+        info = (await self.studio.products())[product]
+        if blocks and info["seriatim_steps"].get(lead.name, 0) != info["headline_step"]:
+            text += (
+                " Values by policy are at the valuation date and the main results one month "
+                "later, so their totals differ."
+            )
         return text, blocks, ids
 
     def _assumptions(self, story: Story, pack: Path) -> tuple[str, str]:
         with (pack / "inputs.csv").open(encoding="utf-8", newline="") as file:
             rows = [row for row in csv.DictReader(file) if row["role"] != "run file"]
         made: list[tuple[str, str]] = []
-        for bar in story.bars if story.a.run == story.b.run else ():
-            if bar["label"] != "The changes acting on each other":
-                made.append((bar["label"], "Tried in this run; the files stay as they are"))
+        tried = [
+            bar["label"]
+            for bar in (story.bars if story.a.run == story.b.run else ())
+            if bar["label"] != "The changes acting on each other"
+        ]
         for item in story.b.detail["changes"]:
             if not isinstance(item, dict) or item["name"] in ("Cases", "Run_Type"):
                 continue
@@ -367,7 +369,9 @@ class Reporter(Comparer):
         text = f"The run read {len(rows)} input files."
         if story.a.run != story.b.run:
             text = f"{same} of {len(rows)} input files are the same in both runs."
-        if not made:
+        if tried:
+            text += f" It tried these changes, and the files stay as they are: {listed(tried)}."
+        elif not made:
             text += " No assumption was changed."
         table = _table(("Changed", "How"), made) if made else ""
         if story.alone:
@@ -513,7 +517,7 @@ class Reporter(Comparer):
             f"page was written, and they agree.{steps}</p>",
             _table(("", "Run", "Run id", "Result file", "Step"), where),
             f"<p>The review pack <code>{made['id']}</code> holds these results without policy "
-            "numbers, and the Packs page of the Studio downloads it. Its fingerprint is "
+            "numbers, and the Review pack page of the Studio downloads it. Its fingerprint is "
             f"<code>{made['digest']}</code>. <code>avk pack verify</code> checks it.</p>",
         ]
         if opening:
