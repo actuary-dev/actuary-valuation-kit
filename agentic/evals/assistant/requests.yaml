@@ -91,7 +91,7 @@
 - {say: "excel for policy P3", tool: propose_workbook, with: {policies: [P3]}}
 - {after: ["deaths up 10%"], say: "now do 5% down", tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 0.95}]}}
 - {after: ["compare the last two runs"], say: "why the difference?", tool: explain_movement}
-- {after: ["lapses up 10%"], say: "and expenses too", tool: propose_run, with: {changes: [{assumption: expense, multiply_by: 1.1}]}}
+- {after: ["lapses up 10%"], say: "and expenses too", tool: propose_run, with: {changes: [{assumption: lapse, multiply_by: 1.1}, {assumption: expense, multiply_by: 1.1}]}}
 - {say: "do the sensitivities then show which policies moved", tool: propose_sensitivities, then: [largest_policies]}
 - {say: "lapse stress", ask: "how much"}
 - {say: "is this right?", ask: ""}
