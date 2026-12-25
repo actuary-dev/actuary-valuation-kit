@@ -764,7 +764,8 @@ def understand(text: str, products: Mapping[str, Json]) -> Ask | None:
         r"^(?:what (?:is|are|does)|what's|define|explain|tell me about|describe)"
         r"(?: an?| the)? (?:[\w-]+ ?){1,5}$"
     ):
-        found["explain_term"] = 2 if found else LIKELY
+        # "What is a discount rate": the word, not the rates in the table.
+        found["explain_term"] = SURE if has(r"^what(?: is|'s) an? ") else 2 if found else LIKELY
     if found.get("propose_sensitivities") == LIKELY and changes.family(said):
         return None  # "lapse stress": by how much?
     if found.get("show_series") == SURE and has(r"\bover (?:time|the (?:years|term|life))\b"):

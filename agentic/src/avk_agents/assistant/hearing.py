@@ -14,9 +14,10 @@ from typing import Any
 
 from . import changes
 from .cards import Json
-from .following import agrees, follow, forgotten, leaning
+from .following import agrees, drifted, follow, forgotten, leaning
 from .language import (
     AMOUNT,
+    CHANGING,
     DOWN,
     EXAMPLES,
     LEVEL,
@@ -65,10 +66,13 @@ YES = re.compile(
 NO = re.compile(
     r"^(?:no|nope|cancel|stop|decline)\b(?:[ ,]+(?:it|that|this|please|thanks|thank you|now))*$"
 )
-CLOSING = re.compile(
-    r"^(?:(?:ok|okay|great|good|nice|perfect|fine|many|no)[, ]+)*"
-    r"(?:thanks|thank you|thx|cheers|forget (?:it|that)|never ?mind|leave it|stop(?: it)?"
-    r"|cancel(?: it| that)?|that is all|that's all|great|good|nice|perfect)$"
+_CLOSED = (
+    r"thanks|thank you|thx|cheers|forget (?:it|that)|never ?mind|leave it|stop(?: it)?"
+    r"|cancel(?: it| that)?|that is all|that's all"
+)
+CLOSING = re.compile(  # "great, thanks" ends a subject; "ok" alone may answer a question
+    rf"^(?=.*\b(?:{_CLOSED})\b)"
+    rf"(?:(?:{_CLOSED}|ok|okay|great|good|nice|perfect|fine|many|no)\b[, ]*)+$"
 )
 LEANING = re.compile(
     r"^(?:and|actually|no|what about|how about|same|now|also|but|make it|try|only|just|instead"
@@ -466,6 +470,10 @@ def held_back(
         )
     if not left and (word := forgotten(said, asks, past, products)):
         left.words.append(word)
+    if not left and drifted(said, asks, past, products):
+        before = next(ask for ask in reversed(past) if ask[0] in CHANGING)
+        buttons = [in_words(ask, products) for ask in (*asks, before)]
+        return Left([said]), "Which of these do you mean?", list(dict.fromkeys(buttons))[:3]
     if not left:
         strange, unsized = added(said, asks, earlier)
         if strange:

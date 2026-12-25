@@ -34,7 +34,8 @@ from .unused import in_words, left_out
 Json = dict[str, Any]
 SIZES = ("multiply_by", "add")
 UNDO = re.compile(
-    r"\b(?:undo|revert|take (?:that|it|this) back|go back(?: (?:one|1|a) step)?"
+    r"\b(?:go back to (?:what|how) (?:i|we|it) (?:had|was)(?: before)?"
+    r"|undo|revert|take (?:that|it|this) back|go back(?: (?:one|1|a) step)?"
     r"|roll (?:it|that) back)\b"
 )
 ADDED = re.compile(
@@ -42,10 +43,11 @@ ADDED = re.compile(
     r"|besides that|plus)\b"
 )
 TAKEN = re.compile(
-    r"^(?:without|drop|remove|leave out|take out|take off|skip|forget|lose|no)\b(?! \d)"
+    r"^(?:(?:show|run|give|value) (?:it|that|this)(?: to me| again)? (?=without))?"
+    r"(?:without|drop|remove|leave out|take out|take off|skip|forget|lose|nothing on|no)\b(?! \d)"
 )
 KEPT = re.compile(r"^(?:just|only)\b")
-SET = re.compile(r"^(?:make|set|change|put|have|let)\b")
+SET = re.compile(r"^(?:make|set|change|put|have|let|with)\b")
 SAME = re.compile(r"\b(?:same|all of them|those|that|them|it)\b")
 RUN_IT = re.compile(r"^(?:run|do|value|start|try) (?:it|that|this|them)(?: now| then)?$")
 FLIPPED = re.compile(r"\b(?:the )?(?:other way(?: round| around)?|opposite|reverse|inverse)\b")
@@ -57,18 +59,31 @@ WHICH = re.compile(
     r"^which (?:(?:one|1|run|of them|of the 2) )?(?:is|was|looks) "
     r"(?:better|worse|higher|lower|more profitable)$"
 )
-OVER_TIME = re.compile(r"^(?:over time|by year|per year|year by year|over the years)$")
+OVER_TIME = re.compile(
+    r"^(?:show (?:it|that|this) )?(?:over time|by year|per year|year by year|over the years)$"
+)
+TOGETHER = re.compile(
+    r"^(?:run |do |try )?(?:(?:all|both)(?: of (?:it|them))? )?"
+    r"(?:together|combined|at once|at the same time)$"
+)
+APART = re.compile(
+    r"^(?:run |do |try )?(?:each |them |all )*"
+    r"(?:separately|one (?:at a time|by one)|on (?:its|their) own)$"
+)
+BARE_SIZE = re.compile(r"^\d+(?:\.\d+)?$")
+WHOLE = re.compile(r"\b(?:all|every\w*|any|whole|both|unchanged|no|without|fresh|over)\b")
 LEAD = re.compile(
-    r"^(?:(?:and|now|then|ok|okay|so|but|please|sorry|actually|well|right|no|yes|hmm)\b[, ]*)+"
+    r"^(?:(?:and|now|then|ok|okay|so|but|please|sorry|actually|well|right|no|yes|hmm"
+    r"|fine|great|thanks)\b[, ]*)+"
 )
 TAIL = re.compile(r"[, ]+(?:please|now|then|instead|again|thanks|though)$")
 FILLER = set(
-    "a about above actually again all amount an and apply as at back be both but by change changes "
-    "could cases do for from go going have how i if in instead is it its just keep let make mean "
-    "meant now of off on one 1 only onward onwards or please policy policies product products book "
-    "books portfolio rather rate rates run same say should so sorry switch take than that the them "
-    "then these they this those to try use value was we were what will with would year years "
-    "amounts".split()
+    "1 a about above actually again all amount amounts an and apply as at back be book books "
+    "both but by cases change changes could do does for from go going have how i if in instead "
+    "is it its just keep let like list look make me mean meant now of off on one only onward "
+    "onwards or please policies policy portfolio product products rate rates rather run same "
+    "say should show so sorry switch take than that the them then these they thing this those "
+    "to try use value was we were what will with would year years".split()
 )
 
 
@@ -222,6 +237,11 @@ def follow(text: str, past: Sequence[Ask], products: Mapping[str, Json]) -> Foll
     if ADDED.search(said):
         return _more(said, before, products)
     ends = TAIL.sub("", said)
+    if len(kept) > 1 and (TOGETHER.search(ends) or APART.search(ends)):
+        other = "propose_run" if TOGETHER.search(ends) else "propose_sensitivities"
+        return Follow((other, held))
+    if past[-1] == before and BARE_SIZE.search(ends):  # "20 then"
+        ends = f"{ends}%"
     marked, ranges = _ranges(affirmed(ends) if not TAKEN.search(ends) else ends)
     numbers = bool(AMOUNT.search(marked) or BARE.search(marked) or TIMES.search(marked))
     named = _named(marked)
@@ -251,6 +271,12 @@ def follow(text: str, past: Sequence[Ask], products: Mapping[str, Json]) -> Foll
         if len(kept) > 1 or not _only(ends, INSTEAD, *_names(named)):
             return None
         return Follow((tool, held | {"changes": _sized(named, _size(kept[0]))}))
+
+    # "What would that look like in the reserve?"
+    measure = _measure(ends)
+    if measure and not numbers and SAME.search(ends) and past[-1] == before:
+        if _only(ends, re.compile(rf"\b{re.escape(measure)}\w*")):
+            return Follow((tool, held | {"measure": measure}))
 
     if KEPT.search(ends) and mine and not numbers and not ranges and not SEX.search(ends):
         return Follow((tool, held | {"changes": mine})) if _only(ends, *_names(named)) else None
@@ -340,6 +366,46 @@ def forgotten(
         return ""
     lost = {_key(change) for change in before.get("changes") or ()} - made
     return word[0].strip() if lost else ""
+
+
+def drifted(
+    text: str, asks: Sequence[Ask], past: Sequence[Ask], products: Mapping[str, Json]
+) -> bool:
+    """Whether a model's run loses or turns a change of the request before it, although nothing
+    in the message asks for that."""
+    before = next((args for tool, args in reversed(past) if tool in CHANGING), {})
+    kept = list(before.get("changes") or ())
+    made = [change for _, args in asks for change in args.get("changes") or ()]
+    said = plain(text)
+    if not kept or {_key(change) for change in made} == {_key(change) for change in kept}:
+        return False
+    alone = understand(said, products)
+    read = (alone[1].get("changes") or []) if alone and alone[0] in CHANGING else []
+    if read and {_key(change) for change in read} == {_key(change) for change in made}:
+        return False
+    named, limits = _named(said), bool(_ranges(said)[1] or SEX.search(said))
+    turning = UP.search(said) or DOWN.search(said) or FLIPPED.search(said)
+    if not named and not limits and len(kept) > 1:
+        return not WHOLE.search(said) or bool(made)
+    for change in kept:
+        name = _key(change)[0]
+        new = [one for one in made if _key(one)[0] == name]
+        if not new:
+            if not named and not WHOLE.search(said):
+                return True
+            continue
+        sizes = [(_key(change)[1], _key(one)[1]) for one in new]
+        if not turning and all(_falling(a) != _falling(b) for a, b in sizes):
+            return True
+        narrower = _key(change)[2]
+        if narrower and not any(_key(one)[2] for one in new) and not WHOLE.search(said):
+            return True
+    return False
+
+
+def _falling(sizes: tuple[float, ...]) -> bool:
+    factor, add = sizes
+    return add < 0 or 0 < factor < 1
 
 
 def agrees(asks: Sequence[Ask], meant: Ask) -> bool:

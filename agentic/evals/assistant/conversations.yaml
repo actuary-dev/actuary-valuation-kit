@@ -1,7 +1,6 @@
 # Fifteen conversations, written and saved before any code for them. First score: 32 of 60 turns
 # right, 21 asked back, 7 wrong, all proposals. The causes are fixed since, so this set only shows
-# that they still work; newtalks.yaml is the one that counts. Each turn is scored after the
-# turns before it were taken as wished. `ask: true` is a turn where asking is the right answer.
+# that they still work. Each turn is scored after the turns before it were taken as wished. `ask: true` is a turn where asking is the right answer.
 # `wrong` is what a careless model would propose there, and must not reach the person.
 # The changes of a turn must agree in full: one kept or dropped by mistake is wrong.
 

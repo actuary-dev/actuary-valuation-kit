@@ -1,5 +1,7 @@
-# Ten conversations, written after the code for follow-ups was finished, saved before the first
-# score, scored once, and never used to change it. Form as in conversations.yaml.
+# Ten conversations, written after the code for follow-ups was finished and saved before the first
+# score, which was 23 of 38 turns right, 13 asked back and 2 wrong, one of them a proposal. Of 21
+# careless proposals of a model, 15 were held back. The causes are corrected since, so write new
+# ones before quoting a score again. Form as in conversations.yaml.
 
 - name: a manager preparing a board question
   turns:
