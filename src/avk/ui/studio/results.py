@@ -429,7 +429,12 @@ def headline(
 # A sheet Excel opens without a long wait; a larger table stays a CSV file.
 MOST_CELLS = 1_000_000
 MOST_ROWS = 1_048_576 - 2
-SHEETS = {"impact": "cases", "aggregate": "by month", "seriatim": "by policy"}
+SHEETS = {
+    "impact": "cases",
+    "aggregate": "by month",
+    "seriatim": "by policy",
+    "policy_month": "policy months",
+}
 
 
 def workbook(
@@ -488,14 +493,15 @@ def workbook(
                 why = f"{height:,} rows are too many for a sheet. Download the file under Tables."
                 summary.write_row(row, 0, ["Not in this workbook", item["path"], why])
                 continue
-            base = " ".join(
-                part
-                for part in (item.get("product"), item.get("case"), SHEETS.get(item["kind"]))
-                if part
-            )
-            sheet_name = _sheet_name(
-                base if item["kind"] in SHEETS else Path(item["path"]).stem, taken
-            )
+            code, case = item.get("product"), item.get("case")
+            what = " ".join(part for part in (code and product_label(code), case) if part)
+            if item["kind"] in SHEETS:
+                ending = SHEETS[item["kind"]]
+                if case and len(what) + len(ending) > 30:
+                    what = case  # the product is in the name of the file beside it
+                sheet_name = _sheet_name(what, taken, ending)
+            else:
+                sheet_name = _sheet_name(Path(item["path"]).stem, taken)
             summary.write_row(row, 0, [sheet_name, item["path"], f"{height:,} rows"])
             sheet = book.add_worksheet(sheet_name)
             sheet.write_row(0, 0, [column_label(name) for name in names], bold)
@@ -507,12 +513,13 @@ def workbook(
     return out.getvalue()
 
 
-def _sheet_name(name: str, taken: set[str]) -> str:
-    """A name Excel accepts: at most 31 characters, none of []:*?/\\, and not used yet."""
+def _sheet_name(name: str, taken: set[str], ending: str = "") -> str:
+    """A name Excel accepts: at most 31 characters, none of []:*?/\\, and not used yet.
+    A long name is cut before its ending, which says what the sheet holds."""
     plain = "".join("-" if letter in "[]:*?/\\" else letter for letter in name).strip("' ")
-    chosen, count = plain[:31], 1
+    chosen, count = f"{plain[: 30 - len(ending)].strip()} {ending}".strip(), 1
     while chosen.casefold() in taken or not chosen:
         count += 1
-        chosen = f"{plain[:27]} {count}"
+        chosen = f"{plain[: 27 - len(ending)].strip()} {count} {ending}".strip()
     taken.add(chosen.casefold())
     return chosen

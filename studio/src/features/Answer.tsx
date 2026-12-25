@@ -107,7 +107,7 @@ export function Answer({ detail, items: every }: { detail: RunDetail; items: Hea
               const large = value !== null && Math.abs(value) >= 1e4;
               return (
                 <TraceButton key={name} title={hint(name)} measure={name} figure={figureOf(name)}>
-                  <Stat hint={hint(name)} label={columnLabel(name)} value={large ? fmtCompact(value) : fmtCell(value)} sub={large ? fmtCell(value) : undefined} />
+                  <Stat hint={hint(name)} label={columnLabel(name)} value={large || value === 0 ? fmtCompact(value) : fmtCell(value)} sub={large ? fmtCell(value) : undefined} />
                 </TraceButton>
               );
             })}

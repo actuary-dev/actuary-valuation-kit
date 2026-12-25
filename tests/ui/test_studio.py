@@ -186,8 +186,8 @@ def test_unchanged_run_matches_the_engine(client: TestClient, book: Path, tmp_pa
         )
     assert re.findall('<sheet name="([^"]+)"', contents) == [
         "Results",
-        "TERM Base by month",
-        "TERM Base by policy",
+        "Term Base by month",
+        "Term Base by policy",
     ]
     written = {float(value) for value in re.findall("<c[^>]*><v>([^<]+)</v>", summary)}
     for value in detail["headline"][0]["values"].values():

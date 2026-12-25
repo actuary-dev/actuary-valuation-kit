@@ -12,6 +12,7 @@ import { TableEditor } from "@/components/TableEditor";
 import { AssumptionsScreen } from "./Assumptions";
 import { AuditScreen } from "./Audit";
 import { CompareScreen } from "./Compare";
+import { HomeScreen } from "./Home";
 import { OperationsScreen } from "./Operations";
 import { ResultsScreen } from "./Results";
 import { ReviewPackScreen } from "./ReviewPack";
@@ -462,5 +463,18 @@ describe("the screens under Prepare", () => {
     useStudio.setState({ workspace: "a", runFile: "valuation.json", saved: { "a::valuation.json": { state: "saved", revision: 1 } } });
     await show(<AssumptionsScreen />);
     await until(() => expect(page()).toContain("valuation.json is not valid JSON"));
+  });
+});
+
+describe("the first page", () => {
+  it("asks about a book as soon as it is added", async () => {
+    useStudio.setState({ workspace: "a" });
+    await show(<HomeScreen />);
+    await until(() => expect(button("Add another book: my own list, or a demo")).toBeDefined());
+    await press("Add another book: my own list, or a demo");
+    expect(page()).toContain("Try the demo");
+    await act(async () => useStudio.setState({ workspace: "b" }));
+    await until(() => expect(page()).toContain("About Book b"));
+    expect(page()).not.toContain("Try the demo");
   });
 });

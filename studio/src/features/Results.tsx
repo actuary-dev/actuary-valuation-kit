@@ -378,12 +378,15 @@ function OnePolicy({ detail }: { detail: RunDetail }) {
   const found = row.data?.rows.find((r) => String(r[at]).toLowerCase() === policy.toLowerCase());
   const product = files.find((f) => f.path === path)?.product ?? "";
   const steps = catalog.data?.[product]?.seriatim_steps ?? {};
+  const headline = catalog.data?.[product]?.headline_step ?? 1;
+  const early = row.data?.columns.map((c) => steps[c]).find((step) => step !== undefined && step !== headline);
+  const opening = early === undefined ? null : { step: early, headline_step: headline, additive: true };
   const policyFigure = (measure: string): Figure | null => (steps[measure] === undefined ? null
     : { is: "traced", target: { run: detail.run.id, product, case: "Base", measure, step: steps[measure], policy: String(found![at]) } });
   const show = () => { setAuditRun(detail.run.id); setAuditPolicy(String(found![at])); navigate("audit"); };
   return (
     <div ref={card} tabIndex={-1} className="scroll-mt-4 focus:outline-none">
-      <Card title="One policy" subtitle="Its results in this run, and the calculation behind them">
+      <Card title="One policy" subtitle={`Its results in this run, and the calculation behind them.${opening ? ` ${policyDate(opening)}` : ""}`}>
         <div className="flex flex-wrap items-end gap-3">
           {files.length > 1 && <Field label="Product"><Select className="w-48" value={path!} onChange={(v) => { setPath(v); setTyped(undefined); }} options={files.map((f): [string, string] => [f.path, productLabel(f.product!)])} /></Field>}
           <Field label="Policy number"><Input list={list} className="w-56" value={typed ?? names[0] ?? ""} onFocus={(e) => e.target.select()} onChange={(e) => setTyped(e.target.value)} /></Field>

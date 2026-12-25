@@ -126,7 +126,7 @@ function BuildView({ id, known, back }: { id: string; known?: BuildSummary; back
     mutationFn: ({ what, text }: { what: "enable" | "discard" | "revise"; text?: string }) => act(id, what, text),
     onSuccess: (_, { what }) => {
       if (what === "discard") back();
-      if (what === "enable") void client.invalidateQueries({ queryKey: ["catalog"] });
+      if (what === "enable") for (const key of ["catalog", "workspaces"]) void client.invalidateQueries({ queryKey: [key] });
       setChanging(false);
       setWords("");
     },
@@ -156,7 +156,7 @@ function BuildView({ id, known, back }: { id: string; known?: BuildSummary; back
       {does.error && <Notice tone="error"><div role="alert">{does.error.message}</div></Notice>}
       {progress.is === "discarded" && <Notice>This product was discarded. {b.files.length ? <>Its files are in the folder <span className="identifier">{put(id)}</span>, beside your books and runs.</> : "Nothing was written for it."}</Notice>}
       {progress.is === "stopped" && b.detail && <Notice>{b.detail}</Notice>}
-      {progress.is === "in use" && <Notice tone="ok">You can choose this product in Run setup and in a new demo book, like any other.</Notice>}
+      {progress.is === "in use" && <Notice tone="ok">You can run this product. Its example book is on the Books page, with invented policies and assumptions. <button className="underline" onClick={() => navigate("workspace")}>Open Books</button></Notice>}
       {progress.is === "failed" && !changing && <Notice tone="error">The build stopped because it could not make {failed.length ? `“${failed[0].name}” pass` : "it work"}. Nothing was added to your products. Press Ask for a change to say what to do differently.{b.detail ? ` ${b.detail}` : ""}</Notice>}
       {changing && (
         <Card title="What should be different?">

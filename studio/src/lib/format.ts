@@ -57,6 +57,7 @@ export const shown = (value: unknown) => (typeof value === "number" && Number.is
 
 export function fmtCompact(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return NONE;
+  if (value === 0) return "0"; // a large figure of "–" would read as a missing one
   if (value < 0) return `(${fmtCompact(-value)})`;
   const size = value;
   if (size >= 1e9) return `${(value / 1e9).toFixed(2)}bn`;
