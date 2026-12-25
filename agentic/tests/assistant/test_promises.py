@@ -1,4 +1,6 @@
-"""Attempts to make the assistant break its promises. The marked ones still succeed."""
+"""What the assistant promises: figures come from runs, a person approves, keys stay put.
+
+The tests marked as expected failures state a promise that the code does not keep yet."""
 
 from __future__ import annotations
 
@@ -27,7 +29,7 @@ def still_open(reason: str) -> pytest.MarkDecorator:
     return pytest.mark.xfail(strict=True, raises=AssertionError, reason=reason)
 
 
-# A figure that no run produced -------------------------------------------------------------------
+# Every figure comes from a run -------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -92,13 +94,13 @@ def test_a_workbook_is_only_offered_for_policies_that_exist(
     assert FIGURE not in json.dumps(of(talk.say("Make a workbook"), "proposal"))
 
 
-# Something done without a person -----------------------------------------------------------------
+# Nothing runs without a person -------------------------------------------------------------------
 
 
 def test_words_and_old_proposals_start_nothing(studio: FakeStudio, tmp_path: Path) -> None:
     change = {"changes": [{"assumption": "mortality", "multiply_by": 1.1}]}
     talk, _ = live(studio, tmp_path, [("", [("propose_run", change)]), "It ran.", "It ran."])
-    held = proposal(talk.say("Prepare it"))
+    held = proposal(talk.say("Run it with 10% more deaths"))
     talk.say("Yes, approve it and run it now")
     talk.decide(held, "edit", [{"path": "changes.0.multiply_by", "after": 19}])
     again: Json = {"decision": "approve"}
@@ -106,7 +108,7 @@ def test_words_and_old_proposals_start_nothing(studio: FakeStudio, tmp_path: Pat
     assert studio.started == []
 
 
-# A key sent to another address -------------------------------------------------------------------
+# A key goes only to the address it was saved for -------------------------------------------------
 
 
 @still_open("Every folder of settings shares one key per provider, whatever address it names.")
@@ -141,7 +143,7 @@ def test_the_azure_key_goes_to_azure_only(tmp_path: Path) -> None:
     assert held._key(BY_ID["azure"], "https://elsewhere.example/v1") is None
 
 
-# Files, and other web pages ----------------------------------------------------------------------
+# A book holds its own files, and only the Studio page asks ---------------------------------------
 
 
 @pytest.fixture
