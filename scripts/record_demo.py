@@ -3,8 +3,8 @@
     uv run --extra ui --with playwright==1.66.1 --with pillow python scripts/record_demo.py
 
 It starts AVK on an invented book in a temporary folder, uses the Studio in an installed Chrome
-or Edge, and writes docs/images/demo.gif. No language model is
-installed and nothing outside the temporary folder is read. Waiting times are cut.
+or Edge, and writes docs/images/demo.gif. No language model is used and nothing outside the
+temporary folder is read. Waiting times are cut.
 """
 
 import argparse
