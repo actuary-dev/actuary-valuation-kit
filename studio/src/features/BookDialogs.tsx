@@ -37,7 +37,7 @@ export function LinkDialog({ open, onClose }: { open: boolean; onClose: () => vo
     >
       <div className="flex flex-col gap-3">
         <Field label="Folder">
-          <Input value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="C:\\valuations\\2025-Q4" autoFocus />
+          <Input value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="~/valuations/2025-Q4" autoFocus />
         </Field>
         <Field label="Name" hint="Defaults to the folder name">
           <Input value={name} onChange={(e) => setName(e.target.value)} />

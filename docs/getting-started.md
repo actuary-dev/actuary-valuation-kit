@@ -42,7 +42,7 @@ slower computer or connection takes longer. Everything together uses about 640 M
 assistant adds about half a minute and 240 MB. The next start is quicker, because the packages and
 the compiled formulas are kept.
 
-**Keep the terminal window open while you work.** Ctrl+C stops AVK. Your work is kept in the
+**Keep the terminal window open while you work.** Ctrl+C in it stops AVK (on a Mac also Control, not Command). Your work is kept in the
 `avk-studio` folder in your home folder, and the same command brings it back.
 
 ## 3. Look around
@@ -92,9 +92,10 @@ To change AVK itself, install from a copy of the project: [Windows](WINDOWS.md),
 
 | What you see | What to do |
 |---|---|
-| `uvx` is not recognised | Open a new terminal. If that does not help, install uv again |
+| `uvx` is not recognised, or the command is not found | Open a new terminal. If that does not help, install uv again |
 | The download fails in an office network | Ask your IT team for the proxy setting and set `HTTPS_PROXY`. Uv also needs `UV_SYSTEM_CERTS=true` when the network inspects secure connections |
 | No browser opens | Copy the address from the terminal into your browser, including the part after `#` |
+| AVK runs on another computer, over SSH | On your own computer, run `ssh -L 8765:127.0.0.1:8765 USER@COMPUTER`, with the port that AVK names. Then open the address in your own browser |
 | The browser asks for a key, or refuses the address | Use the full address from the terminal. A bookmark without the key works only until the browser closes |
 | The demo was not prepared | The Studio still works: read the reason in the terminal, or generate a demo book on the first page |
 | Something else | Open an [issue](https://github.com/actuary-dev/actuary-valuation-kit/issues/new/choose) with the text from the terminal, without the address |

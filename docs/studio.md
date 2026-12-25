@@ -78,7 +78,7 @@ what will be valued, and the run starts when you approve it.
 
 ## Ask the assistant
 
-**Ask** in the top bar, or `Ctrl+K`, opens the assistant on any screen. It knows which screen,
+**Ask** in the top bar, or `Ctrl+K` (`⌘K` on a Mac), opens the assistant on any screen. It knows which screen,
 book and runs you are looking at. It is served by AVK Agents, not by `avk-studio` alone:
 
 ```sh

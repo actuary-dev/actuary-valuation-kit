@@ -11,6 +11,7 @@ import importlib
 import importlib.util
 import json
 import os
+import signal
 import socket
 import subprocess
 import sys
@@ -22,7 +23,8 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from http.cookiejar import CookieJar
 from pathlib import Path
-from typing import Any
+from types import FrameType
+from typing import Any, NoReturn
 
 from avk.api import AvkError, version
 
@@ -107,6 +109,8 @@ def free_port(requested: int | None) -> int:
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
             if sys.platform == "win32":  # otherwise a port in use can look free
                 probe.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            else:  # otherwise a port looks in use for a minute after the last Studio on it
+                probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             try:
                 probe.bind((HOST, port))
             except OSError:
@@ -171,6 +175,25 @@ def _launch(
         _stop(process)
         raise
     return process, None
+
+
+@contextmanager
+def _ends_as_on_ctrl_c() -> Iterator[None]:
+    """On Linux and macOS, a closed terminal or a `kill` also stops the server and tidies up.
+    A signal that is ignored stays so: `nohup avk start` goes on."""
+
+    def stop(number: int, frame: FrameType | None) -> NoReturn:
+        raise KeyboardInterrupt
+
+    numbers = [getattr(signal, name) for name in ("SIGHUP", "SIGTERM") if hasattr(signal, name)]
+    before = {n: signal.getsignal(n) for n in numbers if signal.getsignal(n) == signal.SIG_DFL}
+    for number in before:
+        signal.signal(number, stop)
+    try:
+        yield
+    finally:
+        for number, handler in before.items():
+            signal.signal(number, handler)
 
 
 @contextmanager
@@ -246,6 +269,15 @@ def prepare_demo(client: StudioClient, policies: int, say: Callable[[str], None]
     return "/results"
 
 
+def _open(url: str) -> bool:
+    """Open the address in a browser window. A Linux terminal without a screen, as over SSH, may
+    have a text browser only, which would take the terminal over: there the address is enough."""
+    screen = ("DISPLAY", "WAYLAND_DISPLAY", "BROWSER")
+    if sys.platform == "linux" and not any(os.environ.get(name) for name in screen):
+        return False
+    return webbrowser.open(url)
+
+
 def _reason(error: Exception) -> str:
     if isinstance(error, urllib.error.HTTPError):
         try:
@@ -296,7 +328,7 @@ def start_command(args: argparse.Namespace) -> int:
         print(f"[{time.monotonic() - began:4.0f} s] {text}", flush=True)
 
     def show(client: StudioClient, path: str) -> None:
-        opened = not args.no_browser and webbrowser.open(client.url(path))
+        opened = not args.no_browser and _open(client.url(path))
         say("Opened in your browser:" if opened else "Open this address in your browser:")
         print(f"\n    {client.url(path)}\n", flush=True)
 
@@ -319,7 +351,8 @@ def start_command(args: argparse.Namespace) -> int:
         return 0
     port = free_port(args.port)
     say(f"AVK {version()} is starting on port {port}. Your work is kept in {home}")
-    with studio(home, port, assistant=not args.no_assistant, say=say) as (process, client):
+    serving = studio(home, port, assistant=not args.no_assistant, say=say)
+    with _ends_as_on_ctrl_c(), serving as (process, client):
         path = "/"
         try:
             if not args.no_demo:

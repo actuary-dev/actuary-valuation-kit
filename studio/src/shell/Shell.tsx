@@ -8,7 +8,7 @@ import { confirmed } from "@/components/confirm";
 import { Button, Chip, Empty, PageHeader, Select, Spinner, Unread } from "@/components/ui";
 import { RunReview, ScopeState, useReview } from "@/features/RunReview";
 import { useMedia } from "@/hooks/useMedia";
-import { cn, runTypeLabel } from "@/lib/format";
+import { cn, keys, runTypeLabel } from "@/lib/format";
 import { active } from "@/lib/status";
 import { prepareSteps, type PrepareScreen, type Step } from "@/lib/steps";
 import { useAssistant } from "@/store/assistant";
@@ -252,12 +252,12 @@ export function TopBar() {
         </Button>
         {!assistant.open && <Button
           icon={<MessageSquareText size={15} className="text-accent-text" aria-hidden="true" />}
-          aria-keyshortcuts="Control+K"
-          title="Ask in your own words (Ctrl+K)"
+          aria-keyshortcuts="Control+K Meta+K"
+          title={`Ask in your own words (${keys("K")})`}
           onClick={() => assistant.show()}
         >
           Ask
-          <kbd className="hidden rounded border border-border-strong/50 px-1 font-sans text-[11px] leading-4 text-text-2 lg:inline">Ctrl K</kbd>
+          <kbd className="hidden rounded border border-border-strong/50 px-1 font-sans text-[11px] leading-4 text-text-2 lg:inline">{keys("K")}</kbd>
         </Button>}
         <button className="rounded-md p-2 text-text-2 hover:bg-surface-2" onClick={() => setTheme(theme === "light" ? "dark" : "light")} aria-label={`Use the ${theme === "light" ? "dark" : "light"} theme`} title={`Use the ${theme === "light" ? "dark" : "light"} theme`}>
           {theme === "light" ? <Moon size={17} /> : <Sun size={17} />}
