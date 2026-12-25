@@ -381,6 +381,8 @@ def drifted(
         return False
     alone = understand(said, products)
     read = (alone[1].get("changes") or []) if alone and alone[0] in CHANGING else []
+    if alone and alone[0] == "propose_run" and alone[1].get("product") and not (read or made):
+        return False  # "value term" is a request of its own
     if read and {_key(change) for change in read} == {_key(change) for change in made}:
         return False
     named, limits = _named(said), bool(_ranges(said)[1] or SEX.search(said))

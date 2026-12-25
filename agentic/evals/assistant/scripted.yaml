@@ -1,4 +1,6 @@
-# Ten conversations with a scripted model, saved before the first score. `model` is what the model
+# Ten conversations with a scripted model, saved before the first score, which was 26 of 28 turns
+# right, 2 asked back without need, 0 wrong and 0 left without an answer. Both causes are corrected
+# since, so write new ones before quoting a score again. `model` is what the model
 # answers in turn: text, or a tool with its arguments. Good, careless, silent and failing models
 # are mixed. `want` is what the person must end up with: the changes of the one proposal shown
 # ({} is a run without changes), `ask` (no proposal, a reason and answers to press), or `answer`

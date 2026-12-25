@@ -63,7 +63,7 @@ def test_the_program_does_the_rest_when_the_model_forgets_it(
 
 
 def test_a_later_part_that_needs_approval_waits_again(studio: FakeStudio, tmp_path: Path) -> None:
-    report = ("propose_report", {})
+    report: tuple[str, Json] = ("propose_report", {})
     turns = [("", [PLAIN]), ("", [COMPARE, report]), "Written."]
     talk, _ = live(studio, tmp_path, turns)
     (held,) = of(talk.say("Value term, then compare the two, then write it up"), "proposal")

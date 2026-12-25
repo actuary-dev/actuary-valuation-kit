@@ -76,6 +76,16 @@ connected model, which gets one more try before you are asked.
 The check also works the other way: a model cannot propose a change to an assumption you did not
 name, or a size nobody gave.
 
+When a proposal is not shown, the chat says why and offers answers to press. If the model only talks
+about a run, you get a button that prepares it.
+
+### Several things in one message
+
+Write "value term, then compare the two", use two sentences, or paste a list. The first part is
+proposed, and the chat names what waits for it. Once you approve and it is done, the rest follows. A
+part that also needs your approval asks for it. If you decline, the rest does not start, and you get
+a button for it. A number that no part uses still stops the proposal.
+
 ### Before a run: what was understood
 
 Above every proposal to run something stands one line, written by the program from what the engine
@@ -264,7 +274,11 @@ causes are corrected since, so a new score needs new requests.
 Conversations are scored turn by turn, and a wrong proposal counts double. The ten in
 `newtalks.yaml` were written after the code was finished and scored once: 23 of 38 turns right, 13
 asked back and 2 wrong, one of them a proposal. Their causes are corrected too. The fifteen in
-`conversations.yaml` only show that what was fixed still works. Connect a model to speak freely.
+`conversations.yaml` only show that what was fixed still works.
+
+The ten in `scripted.yaml` use a scripted model that is careful, careless, silent or failing in turn.
+Scored once: 26 of 28 messages right, 2 asked back without need, none wrong and none left without an
+answer. No live model was measured. Connect a model to speak freely.
 
 ### What leaves this computer
 

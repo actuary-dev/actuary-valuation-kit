@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -10,6 +11,7 @@ import yaml
 
 from avk_agents.assistant import scoring
 from avk_agents.assistant.llm import ModelError
+from avk_agents.assistant.specs import SPECS
 
 from .conftest import FakeStudio, Json, of, said
 from .test_conversation import live
@@ -66,7 +68,7 @@ def play(talk_: Json, studio: FakeStudio, folder: Path) -> list[tuple[str, str]]
                     break
                 waiting = new[-1]
             labels = {data["label"] for data in of(after, "tool")}
-            used += [name for name, spec in scoring.SPECS.items() if spec[1] in labels]
+            used += [name for name, spec in SPECS.items() if spec[1] in labels]
             if missing := [tool for tool in turn.get("then", ()) if tool not in used]:
                 how = SILENT if "Still open" not in said(after) else ASKED
                 found.append((how, f"{turn['say']} -> {missing} missing: {said(after)[-150:]}"))
@@ -76,8 +78,6 @@ def play(talk_: Json, studio: FakeStudio, folder: Path) -> list[tuple[str, str]]
 
 
 def _plan(folder: Path, proposal: str) -> Json:
-    import json
-
     (path,) = folder.rglob(f"{proposal}.json")
     return dict(json.loads(path.read_text(encoding="utf-8"))["plan"])
 
