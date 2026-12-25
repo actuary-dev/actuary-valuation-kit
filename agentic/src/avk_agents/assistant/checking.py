@@ -29,6 +29,7 @@ FAR = 10.0  # a value this many times above or below the middle one is extreme
 SPREADS = 10.0  # with values on both sides of zero: this many times the middle half's width
 FEW = 20  # below this number of policies, no value is extreme and every one carries a lot
 ONE, TOP = 0.10, 0.25  # one policy, or the largest 1%, carries more than this share
+SHARE = 5.0  # and more than this many times an equal share
 JUMP, STEADY = 0.25, 0.05  # a result moved over 25% while the number of policies hardly did
 STILL = 1e-9  # a relative change below this is no change
 # A higher rate lowers future profits: always for costs, and for these where they pay claims.
@@ -149,7 +150,7 @@ class Checker(Reporter):
         largest = float(sizes[order[0]])
         top = order.head(max(math.ceil(frame.height / 100), 1))
         carried = math.fsum(sizes[top]) / whole
-        if largest / whole > ONE:
+        if largest / whole > max(ONE, SHARE / frame.height):  # in a small book each one counts
             top, carried = order.head(1), largest / whole
         elif not (top.len() > 1 and carried > TOP):
             return

@@ -69,6 +69,7 @@ WELCOME = (
     "I value life policies, change assumptions such as deaths, lapses or interest, and "
     "show what moved a result. You see each run before it starts, and approve it."
 )
+UNSURE = "What would you like to do?"
 HELP = re.compile(
     r"^(?:help(?: me)?|hi|hey|hello|start|get started|good (?:morning|afternoon|evening))$"
     r"|^(?:and )?what (?:can|do|could) (?:you|i|we|this|it) (?:do|ask|say)\b"
@@ -137,11 +138,11 @@ def set_aside(
     for label in sorted(names, key=len, reverse=True):
         name, meant = label.lower().strip(), names[label]
         quoted = rf"[\"'“‘]{re.escape(name)}[\"'”’]"
-        bare = rf"(?<![\w-]){re.escape(name)}(?![\w%-])"
+        bare = rf"(?<![\w-])(?<![\d%] ){re.escape(name)}(?![\w%-])"  # not in "10% more deaths"
         if not name or not re.search(rf"{quoted}|{bare}", said):
             continue
         if not re.search(quoted, said):
-            request = parse_changes(name) or understand(name, products)
+            request = changes.family(name) or _measure(name) or understand(name, products)
             is_book = not meant.get("named_run")
             if len(name) < 3 or name in codes or (is_book and MAKING.search(said)):
                 continue
@@ -312,11 +313,7 @@ def _missing(text: str, last: Ask | None, products: Mapping[str, Json]) -> tuple
     if last and last[0] in RUNS and last[1].get("changes"):
         name = changes.family(last[1]["changes"][0]["assumption"]) or "mortality"
         return f"By how much should {name} change?", _sizes(name, text)
-    return "What would you like to do?", [
-        "Show the results of the last run",
-        "What moved the result?",
-        "Try the standard sensitivities",
-    ]
+    return UNSURE, []
 
 
 def _ignored(text: str, asks: list[Ask]) -> str:

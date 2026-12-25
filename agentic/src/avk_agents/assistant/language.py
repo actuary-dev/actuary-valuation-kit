@@ -388,8 +388,9 @@ CUES: tuple[tuple[str, int, str, str], ...] = (
      r"|\bdocument (?:this|the|it|that|my|our)\b|\bfile note\b|\bput (?:something|it|this|that"
      r"|\w+ words) together\b"
      r"|\b(?:briefing|board paper|presentation|hand-?out)\b"),
-    ("propose_report", LIKELY, "", r"\b(?:board|committee) (?:meeting|pack|paper)|\b(?:draft"
-     r"|prepare|write)\b"),
+    ("propose_report", LIKELY, "", r"\b(?:board|committee) (?:meeting|pack|paper)"
+     r"|\b(?:draft|prepare|write)\b.*\b(?:runs?|results?|numbers|figures|changes?|movement"
+     r"|valuation|something|this|that|it|summary|note|for)\b"),
     ("propose_sensitivities", SURE, "", r"\bsensi|tornado|stress test|what if .*\beach\b"
      r"|one at a time|separately"),
     ("propose_sensitivities", LIKELY, "", r"\b(?:biggest|main|key|top|largest"

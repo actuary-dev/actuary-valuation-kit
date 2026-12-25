@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from .cards import Json, NotFound
-from .hearing import hear
+from .hearing import UNSURE, hear
 from .language import EXAMPLES, Ask
 from .llm import ChatModel, HttpModel, ModelError, Reply, Tool
 from .prose import LEFT_OUT, Prose, Shown
@@ -280,6 +280,8 @@ class Assistant:
             await emit("text", {"delta": heard.question})
             if heard.buttons:
                 await emit("suggestions", {"items": heard.buttons})
+            elif heard.question == UNSURE:
+                await self._suggest("", emit, most=3)
             return
         if heard.note:
             await emit("text", {"delta": heard.note})
@@ -456,7 +458,7 @@ class Assistant:
         if result.open is not None:
             await emit("open", result.open)
 
-    async def _suggest(self, name: str, emit: Emit) -> None:
+    async def _suggest(self, name: str, emit: Emit, most: int | None = None) -> None:
         """What to ask next. Nothing is offered that the books and runs here cannot answer."""
         runs = [run for run in await self.studio.runs() if run["status"] == "completed"]
         items = NEXT.get(name, EXAMPLES)
@@ -467,7 +469,7 @@ class Assistant:
             if runs[0]["run_type"] != "Sensitivities":
                 pair |= {"What moved?", "Which policies changed most?"}
             items = tuple(item for item in items if item not in pair) or FIRST
-        await emit("suggestions", {"items": list(items)})
+        await emit("suggestions", {"items": list(items)[:most]})
 
     async def _welcome(self, say: str, emit: Emit) -> None:
         if not await self.studio.books():
