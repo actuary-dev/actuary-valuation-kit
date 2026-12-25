@@ -37,18 +37,6 @@ function PoliciesBody() {
   const [problem, setProblem] = useState<string | null>(null);
   const selected = new Set(s.draft.selected);
 
-  const toggle = (key: string, rows?: string[]) =>
-    s.updateDraft((d) => {
-      const next = new Set(d.selected);
-      for (const item of rows ?? [key]) {
-        if (item.startsWith("-")) next.delete(item.slice(1));
-        else if (rows) next.add(item);
-        else if (next.has(item)) next.delete(item);
-        else next.add(item);
-      }
-      return { ...d, selected: Array.from(next) };
-    });
-
   // The server matches over the whole table: the rows on screen are only one page of it.
   const selectMatching = async (sample?: number) => {
     if (!name || !s.workspace || !s.runFile) return;
@@ -152,7 +140,7 @@ function PoliciesBody() {
         {page.error && !page.data ? (
           <div className="p-3"><Unread what="This table" error={page.error} retry={page.refetch} busy={page.isFetching} /></div>
         ) : (
-          <DataGrid what="policies" page={page.data} state={grid} onState={setGrid} loading={page.isFetching} selectable={!!keyColumn} selected={selected} onToggle={toggle} keyColumn={keyColumn} height="max(20rem, calc(100vh - 470px))" />
+          <DataGrid what="policies" page={page.data} state={grid} onState={setGrid} loading={page.isFetching} selectable={!!keyColumn} selected={selected} onSelect={(keys) => s.updateDraft((d) => ({ ...d, selected: keys }))} keyColumn={keyColumn} height="max(20rem, calc(100vh - 470px))" />
         )}
       </div>
       </>}

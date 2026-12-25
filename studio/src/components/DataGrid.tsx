@@ -23,7 +23,7 @@ export function DataGrid({
   loading,
   selectable,
   selected,
-  onToggle,
+  onSelect,
   keyColumn,
   height = "60vh",
   toolbar,
@@ -37,7 +37,7 @@ export function DataGrid({
   loading?: boolean;
   selectable?: boolean;
   selected?: Set<string>;
-  onToggle?: (key: string, rows?: string[]) => void;
+  onSelect?: (keys: string[]) => void;
   keyColumn?: string;
   height?: string;
   toolbar?: ReactNode;
@@ -59,6 +59,12 @@ export function DataGrid({
     if (page?.dtypes[column] === "int") return isCode(column) ? String : fmtNumber;
     return columnFormat((page?.rows ?? []).map((row) => row[i]));
   });
+
+  const pick = (keys: string[], on: boolean) => {
+    const next = new Set(selected);
+    for (const key of keys) if (on) next.add(key); else next.delete(key);
+    onSelect?.([...next]);
+  };
 
   return (
     <div className="flex min-h-0 flex-col">
@@ -89,7 +95,7 @@ export function DataGrid({
             <tr>
               {selectable && (
                 <th className="w-8">
-                  <input type="checkbox" checked={allOnPage} onChange={() => onToggle?.("", allOnPage ? pageKeys.map((k) => `-${k}`) : pageKeys)} aria-label="Select page" />
+                  <input type="checkbox" checked={allOnPage} onChange={() => pick(pageKeys, !allOnPage)} aria-label="Select page" />
                 </th>
               )}
               {columns.map((column) => {
@@ -115,7 +121,7 @@ export function DataGrid({
                 <tr key={`${key}-${index}`} className={on ? "bg-accent-soft" : undefined}>
                   {selectable && (
                     <td>
-                      <input type="checkbox" checked={!!on} onChange={() => onToggle?.(key)} aria-label={`Select ${key}`} />
+                      <input type="checkbox" checked={!!on} onChange={() => pick([key], !on)} aria-label={`Select ${key}`} />
                     </td>
                   )}
                   {row.map((value, i) => {
