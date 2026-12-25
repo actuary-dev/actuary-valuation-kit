@@ -76,9 +76,10 @@ def record(page: Page, home: str, key: str, out: Path) -> None:
     box.wait_for()
     page.wait_for_timeout(1500)
     film.shot(1.8, "An invented book of 1,000 policies is ready")
-    for end in (*range(6, len(QUESTION), 6), len(QUESTION)):
-        box.fill(QUESTION[:end])
-        film.shot(0.25, "Ask in plain words")
+    for typed in ("What if deaths are 15%", QUESTION):
+        box.fill(typed)
+        page.wait_for_timeout(300)
+        film.shot(0.6, "Ask in plain words")
     page.get_by_text("A new run beside the base").wait_for()
     film.press(page.get_by_role("button", name="Go", exact=True), "AVK values the book again")
     drivers = page.get_by_role("button", name="See which policies drive it")
@@ -107,6 +108,7 @@ def ifrs17(browser: Browser, home: str, key: str, out: Path) -> None:
         box.wait_for()
         if scheme == "light":
             box.fill("IFRS 17 opening to closing")
+            page.get_by_text("What moved since the last IFRS 17 closing?").wait_for()
             box.press("Enter")
         else:
             page.goto(f"{home}/results#key={key}")

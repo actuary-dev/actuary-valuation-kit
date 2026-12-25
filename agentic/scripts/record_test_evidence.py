@@ -91,10 +91,14 @@ CRITERIA = (
         "Cancellation and timeout",
         (
             "tests/valuation_engine/test_jobs.py::test_timeouts",
-            "tests/valuation_engine/test_jobs.py::test_cancel_before_and_after_claim",
+            "tests/storage/test_queue_contract.py::test_cancel_before_and_after_claim[sqlite]",
         ),
         False,
-        ("tests/valuation_engine/test_jobs.py", "src/avk_agents/jobs"),
+        (
+            "tests/valuation_engine/test_jobs.py",
+            "tests/storage/test_queue_contract.py",
+            "src/avk_agents/jobs",
+        ),
     ),
     Criterion(
         "trace_redaction",
