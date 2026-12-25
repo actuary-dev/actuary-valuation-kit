@@ -256,7 +256,7 @@ class Reporter(Comparer):
         with tempfile.TemporaryDirectory(prefix="avk-report-") as folder:
             target = Path(folder) / f"result{Path(line['file']).suffix}"
             await self.studio.download(point.run, line["file"], target)
-            held = results._scan(target)
+            held = results.scan(target)
             rows = held.filter(pl.col("Projection_Step") == line["step"]).collect()
         sets = (point.detail.get("record") or {}).get("scenario_sets") or {}
         paths = sets.get(product) or {}
@@ -565,7 +565,7 @@ class Reporter(Comparer):
                 with tempfile.TemporaryDirectory(prefix="avk-report-") as folder:
                     target = Path(folder) / f"policies{Path(item['path']).suffix}"
                     await self.studio.download(point.run, item["path"], target)
-                    held = results._scan(target).select(pl.col("Policy_Number").cast(pl.String))
+                    held = results.scan(target).select(pl.col("Policy_Number").cast(pl.String))
                     found |= set(held.collect().to_series().drop_nulls())
                 break
         return found
