@@ -8,6 +8,8 @@ Two ways lead to the same package and the same checks:
 - **By hand**, with `avk extend`. See the [worked examples](tutorials/extending.md).
 - **From a description**, with the [builder](#describe-it-and-let-a-model-build-it).
 
+Read [one worked example](describe-a-product.md) first, if you want to see what you get.
+
 ## By hand
 
 Run these from your workspace folder:

@@ -24,7 +24,8 @@ The names on the left are common words among users of such systems. Your company
 
 - The projection is monthly, policy by policy, with a reserving and a best estimate basis.
 - Formulas depend on each other, and AVK works out the order.
-- A new product starts from an existing one and changes only what differs.
+- A new product starts from an existing one and changes only what differs. You can also
+  [describe a reserving basis](../describe-a-product.md) and compare it with the reserve held.
 - A run can be repeated from its record, and two runs can be compared figure by figure.
 
 ## What is different
