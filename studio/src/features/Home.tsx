@@ -101,7 +101,7 @@ function Asking({ book, runs }: { book?: string; runs: RunMeta[] }) {
     }
   };
   const submit = () => {
-    const asked = questions.find((q) => q.text.toLowerCase() === text.trim().toLowerCase()) ?? (live || !fits[0]?.asked?.test(text) && answers ? undefined : fits[0]);
+    const asked = questions.find((q) => q.text.toLowerCase() === text.trim().toLowerCase()) ?? (answers && (live || fits[0]?.talk || !fits[0]?.asked?.test(text)) ? undefined : fits[0]);
     if (asked) void choose(asked);
     else if (answers) put(text);
   };

@@ -1,12 +1,57 @@
 """Compare the complete policy population on one path of two seriatim outputs."""
 
 import math
+import tempfile
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 import polars as pl
 
+from avk import api
 from avk.ui.studio import results
+
+# Values by policy at the headline step are calculated for books up to this size.
+MOST_POLICIES = 100_000
+
+
+def at_headline(
+    run: Path, output: Path, product: str, case: str | None, column: str
+) -> Path | None:
+    """One measure of the policies in `output`, at the step of the headline figures.
+
+    A policy output holds the opening values, and most headline figures stand one step later.
+    The values are calculated from the run's own inputs, and kept beside the run only when
+    they add up to its published figure exactly. Otherwise, and for a run this cannot be done
+    for (several economic paths, a case with its own policies, a ratio), the answer is None.
+    """
+    kept = run / "by_policy" / f"{output.stem}-{column}.parquet"
+    if kept.is_file():
+        return kept
+    if results._scan(output).select(pl.len()).collect().item() > MOST_POLICIES:
+        return None
+    try:
+        with tempfile.TemporaryDirectory() as folder:
+            found = api.policy_contributions(
+                run / "run.json",
+                output=folder,
+                case=case,
+                measures=(column,),
+                published=run / "output",
+            )
+            name = column if case is None else f"{column}__case"
+            wanted = f"{product}_{case or 'Base'}_contributions.parquet"
+            file = next((f for f in found.files if f.name == wanted), None)
+            if file is None or not found.reconciled or name not in pl.read_parquet_schema(file):
+                return None
+            values = pl.read_parquet(file, columns=["Policy_Number", name])
+            kept.parent.mkdir(exist_ok=True)
+            partial = kept.with_name(f"{uuid4().hex}.partial")
+            values.rename({name: column}).write_parquet(partial)
+            partial.replace(kept)
+    except (api.AvkError, OSError, pl.exceptions.PolarsError):
+        return None
+    return kept
 
 
 def _paths(frame: pl.LazyFrame, column: str) -> set[str] | None:

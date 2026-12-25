@@ -9,7 +9,7 @@ import { DataGrid, initialGrid, type GridState } from "@/components/DataGrid";
 import { Bars, LineChart } from "@/components/LineChart";
 import { Button, Card, Chip, Dialog, Field, Input, NoRun, Notice, Num, PageHeader, Segmented, Select, Spinner, StatusChip, Unread } from "@/components/ui";
 import { Answer, Ifrs17Answer } from "@/features/Answer";
-import { MoverTable } from "@/features/Compare";
+import { MoverTable, policyDate } from "@/features/Compare";
 import { currencyText } from "@/features/RunReview";
 import { cn, columnFormat, fmtBytes, fmtCell, fmtCompact, fmtDate, fmtNumber, fmtPct, fmtSeconds, fmtTime, runTypeLabel } from "@/lib/format";
 import { caseLabel, columnLabel, outputLabel, productLabel, prose, readable, summaryText, variableHint } from "@/lib/labels";
@@ -342,7 +342,7 @@ function CaseMovers({ detail }: { detail: RunDetail }) {
   return (
     <div ref={card} tabIndex={-1} className="scroll-mt-4 focus:outline-none">
       <Card title="Policies that drive the change" padded={false}
-        subtitle={`${columnLabel(measure)}, policy by policy.${report.data && report.data.step !== null && report.data.step !== report.data.headline_step ? ` The policy table holds projection step ${report.data.step} and the figure at the top step ${report.data.headline_step}, so the totals differ.` : ""}`}
+        subtitle={`${columnLabel(measure)}, policy by policy.${report.data ? ` ${policyDate(report.data)}` : ""}`}
         actions={cases.length > 1 && <Select label="Case" className="w-64" value={file.path} onChange={setPicked} options={cases.map((f): [string, string] => [f.path, [many && productLabel(f.product!), caseLabel(f.case!)].filter(Boolean).join(" · ")])} />}>
         {report.error ? <Notice tone="warn" className="m-3">{report.error.message}</Notice> : report.data ? <MoverTable report={report.data} sides={["Base", caseLabel(file.case!)]} /> : <Spinner label="Comparing the policies" />}
       </Card>
