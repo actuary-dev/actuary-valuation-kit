@@ -1,0 +1,70 @@
+# Written before the parser was read for this round, in the words of four people. Same form as
+# requests.yaml; `or` names another tool that answers as well.
+
+# A pricing actuary
+- {say: "bump qx by 5% and tell me what it does to PVFP", tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.05}], measure: future profit}}
+- {say: "what's the profit hit if persistency is 10% worse", ask: true}
+- {say: "surrenders up a quarter", tool: propose_run, with: {changes: [{assumption: lapse, multiply_by: 1.25}]}}
+- {say: "take expenses down to 90% of current", tool: propose_run, with: {changes: [{assumption: expense, multiply_by: 0.9}]}}
+- {say: "I want to see profit with 0.75% off the investment return", tool: propose_run, with: {changes: [{assumption: interest, add: -0.0075}], measure: profit}}
+- {say: "run the term product again with lighter mortality, say 8%", tool: propose_run, with: {product: TERM, changes: [{assumption: mortality, multiply_by: 0.92}]}}
+- {say: "which is worse for us, 10% more claims or 10% more lapses?", tool: propose_sensitivities, or: propose_impacts, with: {changes: [{assumption: mortality, multiply_by: 1.1}, {assumption: lapse, multiply_by: 1.1}]}}
+- {say: "tornado please, on future profits", tool: propose_sensitivities, with: {measure: future profit}}
+- {say: "how sensitive are we to renewal costs going up 20%", tool: propose_run, or: propose_sensitivities, with: {changes: [{assumption: expense, multiply_by: 1.2}]}}
+- {say: "can you pull up the lapse rates by policy year", tool: show_table, with: {table: lapse}}
+- {say: "when does profit emerge over the term of the business?", tool: show_series, with: {measure: profit}}
+- {say: "what does this contract actually pay out and when", tool: describe_product}
+- {say: "is male mortality heavier than female in our table?", tool: show_table, with: {table: mortality}}
+- {say: "double lapses in year 1 only, leave the rest alone", tool: propose_run, with: {changes: [{assumption: lapse, multiply_by: 2.0, from_year: 1, to_year: 1}]}}
+- {say: "whats the effect on PVFP of deaths +10, expenses +5, lapses -10 all at once and each by itself", tool: propose_impacts, with: {changes: [{assumption: mortality, multiply_by: 1.1}, {assumption: expense, multiply_by: 1.05}, {assumption: lapse, multiply_by: 0.9}], measure: future profit}}
+
+# A valuation actuary
+- {say: "what's the BEL", tool: describe_run, or: trace_figure}
+- {say: "reserves are up on last quarter, why", tool: explain_movement, with: {measure: reserve}}
+- {say: "give me an analysis of change on the best estimate liability", tool: explain_movement, with: {measure: best estimate}}
+- {say: "reconcile this run to the previous one", tool: explain_movement, or: compare_runs}
+- {say: "put the latest two valuations next to each other", tool: compare_runs}
+- {say: "stress the discount rate by minus 100 basis points", tool: propose_run, with: {changes: [{assumption: interest, add: -0.01}]}}
+- {say: "how do you get to the gross reserve? show the build-up", tool: trace_figure, with: {measure: gross reserve}}
+- {say: "run-off of the reserves please", tool: show_series, with: {measure: reserve}}
+- {say: "who are the ten biggest contributors to the reserve movement", tool: largest_policies, with: {count: 10, measure: reserve}}
+- {say: "value the book with no changes", tool: propose_run, with: {}}
+- {say: "What is FCC and how is it worked out?", tool: explain_term, or: trace_figure}
+- {say: "set mortality to 110% for ages 60+", tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1, from_age: 60}]}}
+- {say: "rerun with the yield curve shifted up half a percent", tool: propose_run, with: {changes: [{assumption: interest, add: 0.005}]}}
+- {say: "what did I run yesterday", tool: list_runs}
+- {say: "morbidity 15% higher, impact on required capital", tool: propose_run, with: {changes: [{assumption: morbidity, multiply_by: 1.15}], measure: capital}}
+- {say: "I need the solvency capital after a combined shock: mortality +15%, lapse +50%", tool: propose_run, or: propose_impacts, with: {changes: [{assumption: mortality, multiply_by: 1.15}, {assumption: lapse, multiply_by: 1.5}], measure: capital}}
+
+# An auditor
+- {say: "Which assumptions went into this valuation?", tool: describe_product, or: describe_run}
+- {say: "Can I recalculate five policies myself in Excel?", tool: propose_workbook, with: {first: 5}}
+- {say: "Provide a spreadsheet with formulas for policies DEMO-3 and DEMO-7", tool: propose_workbook, with: {policies: [DEMO-3, DEMO-7]}}
+- {say: "Where does the figure for present value of premiums come from?", tool: trace_figure, with: {measure: premium}}
+- {say: "Show me evidence of the formula behind the IFRS 17 liability", tool: trace_figure, or: explain_term}
+- {say: "What was changed between the base run and the more deaths run?", tool: compare_runs, or: explain_movement}
+- {say: "Please document this run for the audit file", tool: propose_report, with: {about: run}}
+- {say: "List every valuation performed so far", tool: list_runs}
+- {say: "I would like to inspect the mortality assumption", tool: show_table, with: {table: mortality}}
+- {say: "What does 'gross reserve per policy' mean?", tool: explain_term}
+- {say: "Take me to the review packs", tool: open_screen, with: {screen: packs}}
+- {say: "What does the risk discount rate parameter affect?", tool: explain_parameters}
+- {say: "Did anybody alter the lapse table for this run?", tool: describe_run, or: compare_runs}
+- {say: "Name the 3 policies with the largest change in liability", tool: largest_policies, with: {count: 3, measure: liabilit}}
+
+# A manager
+- {say: "Are we making money on this?", tool: describe_run}
+- {say: "Give me the headline numbers", tool: describe_run}
+- {say: "Why are profits lower than before?", tool: explain_movement, with: {measure: profit}}
+- {say: "What happens to us in a pandemic?", ask: true}
+- {say: "I have a board meeting tomorrow, can you put something together on the last run", tool: propose_report}
+- {say: "What if a lot more people cancel their policies?", ask: true}
+- {say: "What if 30 percent more customers leave?", tool: propose_run, with: {changes: [{assumption: lapse, multiply_by: 1.3}]}}
+- {say: "What if inflation makes running this 12% dearer?", tool: propose_run, with: {changes: [{assumption: expense, multiply_by: 1.12}]}}
+- {say: "What are our biggest risks here", tool: propose_sensitivities}
+- {say: "Explain in simple terms how term insurance works", tool: describe_product, with: {product: TERM}}
+- {say: "What products can this thing value?", ask: true}
+- {say: "I don't have any data, can I still see how it works?", tool: propose_demo}
+- {say: "how does this year compare with last year", tool: compare_runs, or: explain_movement}
+- {say: "make it worse", ask: true}
+- {say: "Summarise what moved for the finance director", tool: propose_report, with: {about: change}}

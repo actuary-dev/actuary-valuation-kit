@@ -88,7 +88,9 @@ def verdict(case: Json, calls: Sequence[Ask], words: str) -> str:
     if not calls:
         return "called no tool"
     for tool, given in wanted[:1]:
-        if not any(name == tool and _agrees("", given, held) for name, held in calls):
+        if not any(
+            name in (tool, case.get("or")) and _agrees("", given, held) for name, held in calls
+        ):
             return f"called {json.dumps(list(calls))[:200]}"
     # A second wish may wait for the approval of the first, if the answer keeps it.
     missing = [tool for tool, _ in wanted[1:] if tool not in {name for name, _ in calls}]
