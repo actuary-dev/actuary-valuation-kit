@@ -94,7 +94,7 @@ differently, because here the model does write the formulas:
    the build, nothing can be enabled.
 
 [Add a product](extending.md) explains the limits on time and cost, and what is sent to the model. You
-can also write the formulas yourself: [eight finished examples](tutorials/extending.md) show how.
+can also write the formulas yourself: [nine finished examples](tutorials/extending.md) show how.
 
 ## Honest limits
 
@@ -104,11 +104,11 @@ can also write the formulas yourself: [eight finished examples](tutorials/extend
   that was misread is wrong in both, so read the list in step 2.
 - **For a whole product, the same model may play both authors.** Both can misread a sentence in the
   same way. That route has been tested with prepared answers, not yet with a live model.
-- **A basis described in the chat** works for term assurance and the savings endowment. It is before
-  reinsurance, is not the reserve held, and does not move when a run has shocks.
-- **A new product** runs in valuations and cases. Stress capital, technical provisions and the IFRS 17
-  roll-forward do not offer it. Only products made from term assurance, without an added basis, run
-  the IFRS 17 measurement.
+- **A basis described in the chat** works for term assurance, the savings endowment and the immediate
+  annuity. The [table of products](extending.md#which-products-can-take-a-basis) shows what each can
+  take. A basis does not move when a run has shocks.
+- **A new product** runs in valuations and cases. Only products made from term assurance also run
+  stress capital, the IFRS 17 measurement and its roll-forward.
 - **Do not describe real policies or confidential rates.** What you write is sent to the model.
 
 Next: [start AVK with the assistant](getting-started.md#2-start-avk), or

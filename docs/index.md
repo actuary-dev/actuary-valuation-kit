@@ -75,7 +75,7 @@ New here? Start with [getting started](getting-started.md).
 - [Developer reference](developer/README.md) and [adding a product](developer/adding-a-product.md).
 - Tutorials: [Term](tutorials/term.md), [premium refund](tutorials/return_of_premium.md),
   [table format](tutorials/table_format.md), [job replay](tutorials/job_replay.md),
-  [eight products made as packages](tutorials/extending.md),
+  [nine products made as packages](tutorials/extending.md),
   [sharded job](tutorials/sharded_job.md).
 - [Checking a product](developer/checking-a-product.md),
   [comparing models](developer/comparing-models.md),

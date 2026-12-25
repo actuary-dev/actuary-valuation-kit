@@ -54,7 +54,7 @@ key = "npr"
 method = "net premium"      # or "gross premium"
 floor = "zero"              # or "surrender value", "none"
 held = false                # true: this basis is the reserve that is held
-reinsurance = false         # true: after reinsurance, with the cover the product cedes
+reinsurance = false         # true: after reinsurance, for term assurance only
 capital = false             # true: also the capital this basis would require
 
 [interest]
@@ -76,6 +76,7 @@ basis, the reserve per policy and in total, and for a net premium also the premi
 
 - **After reinsurance.** The cover above the product's retention is ceded, at the reinsurer's own
   death rates. The reserve before reinsurance stays a result, `..._GROSS_RESERVE_...`.
+  The savings endowment has no reinsurance and refuses the setting.
 - **Capital.** `CASHFLOWS_REQUIRED_CAPITAL_<KEY>` is the product's own capital rule with this basis
   in the place of the reserve held.
 - **Held.** The basis replaces the reserve held. Profit, capital and, for term assurance, the cover
@@ -96,6 +97,9 @@ basis, the reserve per policy and in total, and for a net premium also the premi
 | Accidental death rider | no | a product package cannot start from it yet |
 | Critical illness rider | no | the same, and a claimant needs a value of their own |
 | Disability rider | no | the same, and a claimant needs a value of their own |
+
+`new` writes the formulas of the basis. The hand figures and `checks/independent.py` are yours to add
+before `test` can pass; only a basis from the chat comes with both.
 
 ### Ask for a basis in the chat
 
