@@ -4,6 +4,7 @@ A claim that is reworded fails here until its proof is looked at again. Counts a
 read from the engine."""
 
 import re
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -106,3 +107,13 @@ def test_counts_are_the_counts() -> None:
         assert re.search(
             rf"\b{WORDS[examples]} (finished examples|products made)", words(page), re.I
         ), page
+
+
+@pytest.mark.skipif(not (ROOT / ".git").exists(), reason="needs the Git repository")
+def test_the_download_stays_as_small_as_the_page_says() -> None:
+    command = ["git", "archive", "--format=zip", "HEAD"]
+    archive = subprocess.run(command, cwd=ROOT, capture_output=True, check=True).stdout
+    said = re.search(
+        r"download of AVK itself, which is under (\d+) MB", words("docs/getting-started.md")
+    )
+    assert said is not None and len(archive) < int(said[1]) * 1_000_000
