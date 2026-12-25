@@ -66,6 +66,7 @@ New here? Start with [getting started](getting-started.md).
 - [Local jobs](jobs.md), [job queue](job-queue.md), [scheduled runs](scheduled-runs.md) and
   [sharded jobs](sharded-jobs.md).
 - [Performance](performance.md): the largest runs measured, and how to measure your own.
+- [Run times](run-times.md): how long each kind of run takes, before and now.
 - [Journey times](journey-times.md): how long each step of your process takes.
 - [GPU benchmark](gpu.md) (experimental).
 
