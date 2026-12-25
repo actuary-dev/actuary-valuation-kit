@@ -100,6 +100,7 @@ class Studio(Session):
         super().__init__(app, access_key)
         self.app, self.home, self.access_key = app, home, access_key
         self._products: dict[str, Json] = {}
+        self._listing = asyncio.Lock()
 
     def session(self) -> Session:
         return Session(self.app, self.access_key)
@@ -108,9 +109,10 @@ class Studio(Session):
         return self.home / "runs" / run_id
 
     async def products(self) -> dict[str, Json]:
-        if not self._products:
-            listed = await self.get("/api/catalog")
-            self._products = {item["code"]: item for item in listed["products"]}
+        async with self._listing:  # the first list takes seconds, so it is asked for once
+            if not self._products:
+                listed = await self.get("/api/catalog")
+                self._products = {item["code"]: item for item in listed["products"]}
         return self._products
 
     async def books(self) -> list[Json]:

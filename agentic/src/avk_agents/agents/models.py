@@ -16,14 +16,19 @@ import json
 import re
 import time
 from collections.abc import Mapping, Sequence
-from typing import Literal, TypeVar
+from typing import TYPE_CHECKING, Any, Literal, TypeVar
 
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
+from langchain_core.output_parsers import PydanticToolsParser
+from langchain_core.runnables import Runnable
 from pydantic import BaseModel, ValidationError
 
 from avk_agents.agents.runtime import Budget
 from avk_agents.config import ModelProvider, Settings
+
+if TYPE_CHECKING:
+    from langchain.agents.structured_output import ProviderStrategy
 
 Tier = Literal["strong", "mid", "small"]
 TIERS: tuple[Tier, ...] = ("strong", "mid", "small")
@@ -41,8 +46,7 @@ ROLE_TIERS: dict[str, Tier] = {
     "synthesiser": "strong",
     "critic": "strong",
 }
-TEMPERATURE = 0.0
-MAX_TOKENS = 4096
+MAX_TOKENS = 16_000  # current models think before they answer, and the thinking counts
 
 
 class StructuredOutputError(ValueError):
@@ -98,7 +102,7 @@ class ModelFactory:
         """Temperature and output-token limit without constructing a model (plan 8.3)."""
         provider = self.provider_for_role(role)
         if provider == "anthropic":
-            return TEMPERATURE, MAX_TOKENS
+            return None, MAX_TOKENS  # current models refuse a temperature
         if provider == "scripted":
             model = self._models[ROLE_TIERS[role]]
             temperature = getattr(model, "temperature", None)
@@ -124,9 +128,7 @@ class ModelFactory:
     def _chat_model(model_id: str) -> BaseChatModel:
         from langchain_anthropic import ChatAnthropic
 
-        return ChatAnthropic.model_validate(
-            {"model": model_id, "temperature": TEMPERATURE, "max_tokens": MAX_TOKENS}
-        )
+        return ChatAnthropic.model_validate({"model": model_id, "max_tokens": MAX_TOKENS})
 
     def for_role(self, role: str) -> BaseChatModel:
         if self.provider_for_role(role) != "anthropic" or role not in self._role_ids:
@@ -134,6 +136,15 @@ class ModelFactory:
         if role not in self._role_models:
             self._role_models[role] = self._chat_model(self._role_ids[role])
         return self._role_models[role]
+
+    def answer_format(self, role: str, schema: type[M]) -> type[M] | ProviderStrategy[M]:
+        """How an agent is asked for its last answer. Left to choose, the library forces a tool
+        call on a model it does not know, and current models refuse that."""
+        if self.provider_for_role(role) == "anthropic":
+            from langchain.agents.structured_output import ProviderStrategy
+
+            return ProviderStrategy(schema)
+        return schema
 
     def model_ids(self) -> dict[str, str]:
         """For the AnswerRecord: tier -> model id, or "offline"."""
@@ -177,9 +188,19 @@ class ModelFactory:
         budget.check_model_time(thread_id)
         model = self.for_role(role)
         started = time.monotonic()
+        messages = list(messages)
+        runnable: Runnable[Any, Any] | None
         try:
             try:
-                runnable = model.with_structured_output(schema)
+                if self.provider_for_role(role) == "anthropic":
+                    # Current models refuse a forced tool call, so the call is asked for in words.
+                    parser = PydanticToolsParser(tools=[schema], first_tool_only=True)
+                    runnable = model.bind_tools([schema]) | parser
+                    messages.append(
+                        HumanMessage(content=f"Answer with one call of the {schema.__name__} tool.")
+                    )
+                else:
+                    runnable = model.with_structured_output(schema)
             except NotImplementedError:
                 runnable = None
             if runnable is not None:

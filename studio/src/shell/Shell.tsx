@@ -5,7 +5,7 @@ import { create } from "zustand";
 import { useDescription, useHealth, useRunFiles, useRuns, useWorkspaces } from "@/api/client";
 import { usable, useRunScope } from "@/api/scopes";
 import { confirmed } from "@/components/confirm";
-import { Button, Chip, Empty, Select, Spinner, Unread } from "@/components/ui";
+import { Button, Chip, Empty, PageHeader, Select, Spinner, Unread } from "@/components/ui";
 import { RunReview, ScopeState, useReview } from "@/features/RunReview";
 import { useMedia } from "@/hooks/useMedia";
 import { cn, runTypeLabel } from "@/lib/format";
@@ -14,7 +14,7 @@ import { prepareSteps, type PrepareScreen, type Step } from "@/lib/steps";
 import { useAssistant } from "@/store/assistant";
 import { useConnection } from "@/store/connection";
 import { draftChanges, known, useDraft, useSaved, useStudio } from "@/store/studio";
-import { GROUPS, navigate, SCREENS, useScreen } from "./router";
+import { GROUPS, navigate, SCREENS, titleOf, useScreen } from "./router";
 import { EndSession, SaveState } from "./SessionBar";
 
 /** The studio's mark: a run-off curve stepping down through projection months, with the
@@ -143,7 +143,7 @@ function StepMark({ number, step, current }: { number: number; step: Step; curre
         "grid h-5 min-w-5 place-items-center rounded-full border px-1 text-[10px] font-semibold",
         step.state === "done" && "border-transparent bg-accent-2 text-white dark:text-[#04201d]",
         step.state === "edited" && "border-transparent bg-signal text-[#0f1f1e]",
-        step.state === "open" && (current ? "border-signal text-signal" : "border-rail-muted/40 text-rail-muted"),
+        step.state === "open" && (current ? "border-signal text-white" : "border-rail-muted/40 text-rail-muted"),
       )}
     >
       {step.state === "done" ? <Check size={11} strokeWidth={3} aria-hidden="true" /> : step.state === "edited" ? step.changes : number}
@@ -152,7 +152,11 @@ function StepMark({ number, step, current }: { number: number; step: Step; curre
   );
 }
 
+/** The screens where a run is put together: running it is their main action. */
+const PREPARING = new Set<string>(["setup", "product", "assumptions", "policies"]);
+
 export function TopBar() {
+  const screen = useScreen();
   const { workspace, runFile, openRun, setWorkspace, setRunFile, theme, setTheme, resetDraft } = useStudio();
   const workspaces = useWorkspaces();
   const files = useRunFiles(workspace);
@@ -234,18 +238,17 @@ export function TopBar() {
       )}
       <div className="ml-auto flex items-center gap-2">
         {workspace && runFile && scope.data && <span className="hidden 2xl:inline-flex"><ScopeState scope={scope.data.scope} /></span>}
-        <Button icon={<Play size={15} />} disabled={!ready} onClick={review} title="Check the run and its inputs without projecting, then approve and start it">
+        <Button variant={PREPARING.has(screen) ? "primary" : "secondary"} icon={<Play size={15} />} disabled={!ready} onClick={review} title="Check the run and its inputs without projecting, then approve and start it">
           Check and run
         </Button>
         {!assistant.open && <Button
-          variant="primary"
-          icon={<MessageSquareText size={15} aria-hidden="true" />}
+          icon={<MessageSquareText size={15} className="text-accent-text" aria-hidden="true" />}
           aria-keyshortcuts="Control+K"
           title="Ask in your own words (Ctrl+K)"
           onClick={() => assistant.show()}
         >
           Ask
-          <kbd className="hidden rounded border border-on-accent/35 px-1 font-sans text-[11px] leading-4 opacity-85 lg:inline">Ctrl K</kbd>
+          <kbd className="hidden rounded border border-border-strong/50 px-1 font-sans text-[11px] leading-4 text-text-2 lg:inline">Ctrl K</kbd>
         </Button>}
         <button className="rounded-md p-2 text-text-2 hover:bg-surface-2" onClick={() => setTheme(theme === "light" ? "dark" : "light")} aria-label={`Use the ${theme === "light" ? "dark" : "light"} theme`} title={`Use the ${theme === "light" ? "dark" : "light"} theme`}>
           {theme === "light" ? <Moon size={17} /> : <Sun size={17} />}
@@ -260,6 +263,7 @@ export function NeedRunFile({ children }: { children: ReactNode }) {
   const { workspace, runFile } = useStudio();
   const saved = useSaved();
   const described = useDescription(workspace, runFile);
+  const screen = useScreen();
   // An edit made before the stored changes arrive would replace them.
   if (workspace && runFile) {
     if (!known(saved)) return saved?.state === "unread" ? null : <Spinner label="Loading your changes" />;
@@ -267,7 +271,8 @@ export function NeedRunFile({ children }: { children: ReactNode }) {
     return described.error ? <Unread what={runFile} error={described.error} retry={described.refetch} busy={described.isFetching} /> : <Spinner label={`Reading ${runFile}`} />;
   }
   return (
-    <div className="mx-auto max-w-xl pt-10">
+    <div className="flex flex-col gap-4">
+      <PageHeader title={titleOf(screen)} />
       <div className="rounded-2xl border border-border bg-surface shadow-[var(--shadow-1)]">
         <Empty
           title={workspace ? "Choose a run file" : "Choose the book to work on"}

@@ -20,8 +20,14 @@ On Linux or macOS, use the command on uv's installation page. Then open a new te
 uvx --from "actuary-valuation-kit[ui] @ https://github.com/actuary-dev/actuary-valuation-kit/archive/refs/heads/main.zip" avk start
 ```
 
+To add [the assistant](studio.md#ask-the-assistant), which works through longer requests with you, use:
+
+```sh
+uvx --from "actuary-valuation-kit[ui] @ https://github.com/actuary-dev/actuary-valuation-kit/archive/refs/heads/main.zip" --with "avk-agents @ https://github.com/actuary-dev/actuary-valuation-kit/archive/refs/heads/main.zip#subdirectory=agentic" avk start
+```
+
 On Windows you can download [`Start AVK.cmd`](../packaging/Start%20AVK.cmd) and double-click it
-instead. It runs the same command.
+instead. It runs the first command.
 
 AVK says what it is doing at each step:
 

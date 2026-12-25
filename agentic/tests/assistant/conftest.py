@@ -24,6 +24,7 @@ PROFIT, RESERVE, BEL = (
     "MCEV_BEL_BE",
 )
 TERM: Json = {
+    "policy_table": "policies_term",
     "code": "TERM",
     "label": "Term",
     "family": "protection",
@@ -43,6 +44,8 @@ TERM: Json = {
             "units": ["probability"],
         },
     ],
+    "parameters": ["Inflation", "Reserving Method"],
+    "outputs": [{"source": "renewal_expenses"}],
     "headline_metrics": [RESERVE, BEL, PROFIT],
     "headline_step": 1,
     "seriatim": [PROFIT, BEL],
@@ -70,6 +73,8 @@ class FakeStudio(Studio):
         self.started: list[Json] = []
         self.checked: list[Json] = []
         self.digest = "d1"
+        self.takes_cases = True
+        self.outcome = "completed"  # how a run ends
         self.workspaces = [{"id": "book", "name": "Demo Term", "created": "2026-01-01"}]
         self._add(BASE, "Base", [], scale=1.0)
         self._add(WORSE, "More deaths", [], scale=1.25, changes=1)
@@ -85,8 +90,8 @@ class FakeStudio(Studio):
             "run_type": "Sensitivities" if cases else "Valuation",
             "products": ["TERM"],
             "valuation_date": "2025-12-31",
-            "status": "completed",
-            "stage": "completed",
+            "status": self.outcome,
+            "stage": self.outcome,
             "changes": changes,
             "currency": "INR",
             "error": "",
@@ -108,6 +113,7 @@ class FakeStudio(Studio):
             "headline": lines,
             "files": files,
             "changes": ["x"] * changes,
+            "setup": {"workspace": "book", "run_file": "valuation.json"},
             "drift": [],
             "run_file": {"Cases": [{"Name": case} for case in cases]},
         }
@@ -182,6 +188,9 @@ class FakeStudio(Studio):
 
     async def check(self, setup: Json) -> Json:
         self.checked.append(setup)
+        settings = setup.get("settings") or {}
+        if settings.get("Run_Type") == "Sensitivities" and not self.takes_cases:
+            raise StudioError("TERM supports the Valuation run type only")
         return {
             "id": "scope",
             "digest": self.digest,
@@ -191,9 +200,10 @@ class FakeStudio(Studio):
 
     async def start(self, scope: str, digest: str, setup: Json) -> Json:
         self.started.append(setup)
-        cases = [case["Name"] for case in (setup.get("settings") or {}).get("Cases", ())]
+        cases = [case["Name"] for case in (setup.get("settings") or {}).get("Cases") or ()]
         run_id = f"2026020{len(self.started)}-100000-cccc"
-        return self._add(run_id, setup["label"], cases, scale=1.0, changes=len(cases))
+        scale = 1.0 if self.takes_cases else 1.0 + 0.05 * len(self.started)
+        return self._add(run_id, setup["label"], cases, scale=scale, changes=len(cases))
 
     async def download(self, run_id: str, path: str, target: Path) -> Path:
         size = self.held[run_id]["headline"][0]["values"][PROFIT]
@@ -231,6 +241,8 @@ def read(text: str) -> Events:
     """A server-sent stream as its events."""
     found = []
     for part in text.strip().split("\n\n"):
+        if part.startswith(":"):  # sent now and then, so that the connection stays open
+            continue
         event, _, data = part.partition("\n")
         assert event.startswith("event: ") and data.startswith("data: ")
         found.append((event.removeprefix("event: "), json.loads(data.removeprefix("data: "))))

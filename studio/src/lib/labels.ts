@@ -44,7 +44,7 @@ export function tableLabel(name: string): string {
 }
 
 /** A case of a run. The engine names the single case of some run types after the type. */
-export const caseLabel = (name: string) => ({ StressCapital: "Stress capital", IFRS17: "IFRS 17" })[name] ?? name.replace(/_/g, " ");
+export const caseLabel = (name: string) => ({ StressCapital: "Stress capital", IFRS17: "IFRS 17" })[name] ?? name.replace(/_/g, " ").replace(/^[a-z](?=[a-z])/, (c) => c.toUpperCase());
 
 const OUTPUTS: Record<string, string> = {
   aggregate: "Totals by step",

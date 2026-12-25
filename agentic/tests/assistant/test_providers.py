@@ -236,6 +236,31 @@ def test_addresses() -> None:
             checked_url(bad)
 
 
+def test_a_slow_program_does_not_hold_the_list(
+    make: Callable[..., Providers], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("avk_agents.assistant.providers.LOOK_FOR", 0.02)
+    ready = asyncio.Event()
+
+    async def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.port != 11434:
+            raise httpx.ConnectError("nothing there")
+        await ready.wait()
+        return httpx.Response(200, json={"models": [{"name": "a"}]})
+
+    async def look() -> list[bool]:
+        providers = make(transport=httpx.MockTransport(answer))
+        first = await providers.listing()
+        ready.set()
+        await asyncio.sleep(0.01)
+        second = await providers.listing()
+        return [
+            row["configured"] for rows in (first, second) for row in rows if row["id"] == "ollama"
+        ]
+
+    assert asyncio.run(look()) == [False, True]
+
+
 def test_local_models_are_found_with_their_tools(make: Callable[..., Providers]) -> None:
     def answer(request: httpx.Request) -> httpx.Response:
         if request.url.port == 11434 and request.url.path == "/api/tags":
@@ -252,3 +277,27 @@ def test_local_models_are_found_with_their_tools(make: Callable[..., Providers])
     assert [(m["id"], m["tools"]) for m in found["ollama"]["models"]] == [("a", True), ("b", False)]
     assert found["ollama"]["configured"] and not found["llamacpp"]["configured"]
     assert not found["lmstudio"]["configured"] and not found["anthropic"]["configured"]
+
+
+def test_a_model_whose_requests_are_kept_says_so_and_is_not_the_default(tmp_path: Path) -> None:
+    names = ["claude-fable-5-2", "claude-opus-5-6", "claude-opus-5-5", "claude-sonnet-5-6"]
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.host != "api.anthropic.com":
+            raise httpx.ConnectError("off")
+        return httpx.Response(200, json={"data": [{"id": name} for name in names]})
+
+    held = Providers(
+        tmp_path,
+        keys=FileKeys(tmp_path / "k.json"),
+        environment={},
+        transport=httpx.MockTransport(answer),
+    )
+    held.save("anthropic", "claude-opus-5-5", None, "sk-invented")
+    for _ in range(2):  # the built-in list and the one the service gives
+        (shown,) = [p for p in asyncio.run(held.listing()) if p["id"] == "anthropic"]
+        labels = {model["id"]: model["label"] for model in shown["models"]}
+        assert shown["models"][0]["id"] == "claude-opus-5-5"
+        assert "30 days" not in labels["claude-opus-5-5"]
+        kept = [name for name in names[:2] if name in labels]
+        assert kept and all("30 days" in labels[name] for name in kept)

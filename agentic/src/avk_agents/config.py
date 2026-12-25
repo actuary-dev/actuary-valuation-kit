@@ -37,9 +37,11 @@ def tuning_defaults(repo: Path) -> tuple[Override, ...]:
     return items
 
 
+# Used unless `AVK_AGENTS_MODEL_STRONG`, `_MID` or `_SMALL` names another. claude-opus-5-6 can be
+# named too: Anthropic then keeps the requests for 30 days, which claude-opus-5-5 does not need.
 DEFAULT_MODELS: dict[str, str] = {
     "strong": "claude-opus-5-5",  # planner, synthesiser, cross-basis agent, critic
-    "mid": "claude-sonnet-5-5",  # AoC, sensitivity and data-analyst agents
+    "mid": "claude-sonnet-5-6",  # AoC, sensitivity and data-analyst agents
     "small": "claude-haiku-5-5",  # intake classification, methodology researcher
 }
 
@@ -191,11 +193,6 @@ class Settings:
 
     # Fixed layout inside the home folder.
     @property
-    def in_checkout(self) -> bool:
-        """Whether `repo_root` is AVK's source. An installed AVK may run in any other folder."""
-        return (self.repo_root / "src" / "avk").is_dir()
-
-    @property
     def runstore(self) -> Path:
         return self.home / "runstore"
 
@@ -226,6 +223,12 @@ class Settings:
     @property
     def checkpoints_db(self) -> Path:
         return self.home / "checkpoints.sqlite"
+
+    @property
+    def in_checkout(self) -> bool:
+        """Whether `repo_root` is AVK's own source. An installed copy has none, and the folder it
+        is started in may be another repository."""
+        return (self.repo_root / "src" / "avk").is_dir()
 
     @property
     def docs_index(self) -> Path:

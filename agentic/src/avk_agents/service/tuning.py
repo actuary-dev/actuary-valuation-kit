@@ -14,7 +14,7 @@ from avk.testing.parity import CHANGE_PCT_ABSOLUTE_FLOOR, CLASS_RULES, VALUE_ABS
 
 from avk_agents.agents import gateway, interrupts, prompts, runtime
 from avk_agents.agents.graph import build_graph
-from avk_agents.agents.models import MAX_TOKENS, ROLE_TIERS, TEMPERATURE, TIERS, ModelFactory
+from avk_agents.agents.models import MAX_TOKENS, ROLE_TIERS, TIERS, ModelFactory
 from avk_agents.agents.nodes import intake, planning
 from avk_agents.analytics.crossbasis import mapping_registry
 from avk_agents.analytics.registry import ANALYTICS
@@ -61,7 +61,6 @@ def _models(factory: ModelFactory) -> tuple[TuningItem, ...]:
     items = [
         _listed("Default provider", factory.provider),
         _listed("Anthropic API key", _presence(bool(os.getenv("ANTHROPIC_API_KEY")))),
-        _listed("Anthropic temperature", TEMPERATURE),
         _listed("Anthropic output token limit", MAX_TOKENS),
     ]
     items.extend(

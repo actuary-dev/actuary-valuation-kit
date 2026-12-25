@@ -28,7 +28,7 @@ export function AiSettingsScreen() {
   const active = list.find((p) => p.id === status?.provider?.id);
   const open = list.find((p) => p.id === chosen) ?? active ?? null;
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <PageHeader title="AI settings" subtitle="The assistant answers with the model you choose here. The figures always come from your runs, never from the model." />
       {status === undefined ? <Spinner label="Asking whether the assistant is here" /> : status === null ? <HowToSwitchOn /> : (
         <>

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 
 import pytest
@@ -12,6 +13,7 @@ from fastapi.testclient import TestClient
 from avk_agents.assistant.providers import FileKeys, Providers
 from avk_agents.assistant.site import create_site, opened_site
 from avk_agents.service import cli
+from avk_agents.service.later import later
 
 from .conftest import Talk, of, said
 
@@ -71,6 +73,25 @@ def test_only_this_computer_gets_the_studio(
     assert (tmp_path / "books" / "access.key").is_file()
 
 
+def test_the_console_is_prepared_behind_the_studio(tmp_path: Path) -> None:
+    loaded = threading.Event()
+    site = create_site(tmp_path, later(loaded.wait, console))
+    page = {"Referer": "http://127.0.0.1/console/"}
+    with TestClient(site, base_url="http://127.0.0.1") as client:
+        assert client.get("/api/health").status_code == 200  # the Console is not there yet
+        threading.Timer(0.2, loaded.set).start()
+        assert client.get("/api/runs", headers=page).json() == "console runs"
+
+
+def test_a_console_that_cannot_start_says_so(tmp_path: Path) -> None:
+    def fail() -> None:
+        raise RuntimeError("no engine")
+
+    with TestClient(create_site(tmp_path, later(fail, console)), base_url="http://127.0.0.1") as c:
+        assert c.get("/console/").status_code == 503
+        assert c.get("/api/assistant/status").status_code == 200
+
+
 @pytest.mark.engine
 def test_a_real_book_from_nothing_to_what_moved(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -88,8 +109,11 @@ def test_a_real_book_from_nothing_to_what_moved(
             assert not of(events, "error"), of(events, "error")
             return events
 
-        approved("Make a demo book of 50 term policies")
-        approved("Run it")
+        # An empty Studio: one approval leads from "Value my policies" to a valued book.
+        (held,) = of(talk.say("Value my policies"), "proposal")
+        events = talk.decide(held, "approve")
+        (table,) = of(events, "card")
+        assert table["kind"] == "table" and "is made and valued. Present value" in said(events)
         cards = of(approved("Run it with 15% more deaths and 10% more lapses"), "card")
         assert [card["kind"] for card in cards] == ["comparison", "waterfall"]
         assert of(talk.say("Which policies changed most?"), "card")

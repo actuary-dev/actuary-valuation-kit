@@ -1,7 +1,6 @@
 name,source,affects,section
 Default provider,AVK_AGENTS_MODEL_PROVIDER,Selects the model factory's default execution mode.,12
 Anthropic API key,ANTHROPIC_API_KEY,Supplies credentials for Anthropic model calls.,12
-Anthropic temperature,src/avk_agents/agents/models.py#TEMPERATURE,Controls sampling for roles using the Anthropic defaults.,8.3
 Anthropic output token limit,src/avk_agents/agents/models.py#MAX_TOKENS,Caps generated tokens per Anthropic call.,8.3
 Nodes,src/avk_agents/agents/graph.py#build_graph,"Registration order. Branches, parallel specialists and retries affect execution order.",8.1
 Specialists,src/avk_agents/agents/nodes/planning.py#AGENTS,Agents available to the planner and dispatcher.,8.3

@@ -40,7 +40,7 @@ TIMES = re.compile(
     r"(?:\btimes|\bx|×|multipl\w+ by|factor of)\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:x\b|times)"
 )
 DOWN = re.compile(
-    r"\b(down|lower\w*|less|fewer|decreas\w*|reduc\w*|cut\w*|drop\w*|fall\w*|fell|minus|smaller)\b"
+    r"\b(down|lower\w*|less|fewer|decreas\w*|reduc\w*|cut\w*|drop\w*|fall\w*|fell|minus|smaller|off)\b"
 )
 BOTH = re.compile(r"up and down|down and up|both ways|plus (?:or|and) minus|\+/-|±|either way")
 AGES = re.compile(
@@ -135,6 +135,8 @@ def parse_changes(text: str) -> list[Json]:
     for part in re.split(r"\band\b|\bthen\b|\bplus\b|\bwith\b|,|;|\.(?!\d)", text):
         name = changes.family(part)
         amount = _amount(part, name or "")
+        if name is None and amount is not None and re.search(r"\brates?\b|\bbps?\b", part):
+            name, amount = "interest", _amount(part, "interest")  # "rates +50bps"
         if name is None:
             continue
         if amount is None:  # "lapses and expenses up 10%"
@@ -165,7 +167,7 @@ def _product(text: str, products: Mapping[str, Json]) -> str | None:
     names |= {info["label"].lower(): code for code, info in products.items()}
     names |= {name: code for name, code in NICKNAMES.items() if code in products}
     plain = re.sub(r"[-_]", " ", text)
-    plain = re.sub(r"\bthe term\b|\bterms\b", " ", plain)
+    plain = re.sub(r"\bthe term\b(?! (?:book|product|life|policies|run)\b)|\bterms\b", " ", plain)
     for name in sorted(names, key=len, reverse=True):
         if re.search(rf"\b{re.escape(name)}\b", plain):
             return names[name]
@@ -188,7 +190,9 @@ def _runs(text: str) -> Json:
     if re.search(r"\b(last|latest|previous) (two|2|pair)\b|\btwo runs\b", text):
         return {"run_a": "previous", "run_b": "latest"}
     match = re.search(
-        r"(?:compare|between)\s+(.+?)\s+(?:with|to|and|against|versus|vs\.?)\s+(.+?)[?.]*$", text
+        r"(?:compare|between|put)\s+(.+?)\s+(?:with|to|and|against|versus|vs\.?)\s+(.+?)"
+        r"(?: side by side)?[?.]*$",
+        text,
     )
     if not match:
         return {}
@@ -219,47 +223,78 @@ def understand(text: str, products: Mapping[str, Json]) -> Ask | None:
 
     if has(r"\b(build|create|design|make|add)\b.*\bproduct\b"):
         return "open_screen", {"screen": "builds"}
-    if has(r"\b(demo|sample|example|invented)\b"):
+    if has(r"\b(?:import|upload|load|bring in|use)\b.*\b(?:policies|data|file|list|extract)\b"):
+        return "open_screen", {"screen": "import"}
+    if has(r"\b(demo|sample|example|invented|dummy|test data)\b"):
         size = re.search(r"\b(\d{2,4})\b", said.replace(",", ""))
         return _with(
             "propose_demo", product=product or "TERM", policies=int(size[1]) if size else None
         )
     if has(r"workbook|excel|spreadsheet|\bxlsx\b"):
         size = re.search(r"\b(\d{1,2}) (?:policies|policy)\b", said)
-        return _with("propose_workbook", first=int(size[1]) if size else None, product=product)
+        named = re.search(r"\bpolic(?:y|ies) ((?:[a-z]*[-_]?\d+(?:, ?| and |\b))+)", said)
+        ids = re.findall(r"[a-z]*[-_]?\d+", named[1]) if named else []
+        first = int(size[1]) if size and not ids else None
+        return _with("propose_workbook", policies=ids, first=first, product=product)
     match = re.search(
         r"^(?:open|go to|take me to|show me)(?: the)? ([a-z ]+?)(?: page| screen)?$", said
     )
+    if has(r"^(?:open|go to|show me) (?:it|that|this|(?:that|this|the) run)$"):
+        return "open_screen", {"screen": "results"}
     if match and match[1] in SCREENS:
         return "open_screen", {"screen": SCREENS[match[1]]}
     asked = parse_changes(said)
-    if has(r"sensitiv|tornado|stress test|what if .*\beach\b|one at a time|separately"):
+    if has(r"\bsensi|tornado|stress test|what if .*\beach\b|one at a time|separately"):
         return _with("propose_sensitivities", changes=asked, product=product, measure=measure)
     if asked:
         if BOTH.search(said):
             return _with("propose_sensitivities", changes=asked, product=product, measure=measure)
         return _with("propose_run", changes=asked, product=product, measure=measure)
-    if has(r"\b(which|largest|biggest|top)\b.*\bpolic(y|ies)\b|policies behind|\bmovers\b"):
-        size = re.search(r"\btop (\d{1,2})\b|\b(\d{1,2}) (?:largest|biggest|policies)", said)
-        count = int(size[1] or size[2]) if size else None
+    if has(
+        r"\b(which|largest|biggest|top)\b.*\bpolic(y|ies)\b|policies behind|\bmovers\b"
+        r"|\bcontributors?\b"
+    ):
+        size = re.search(
+            r"\b(?:top|which) (\d{1,2}|\w+)\b|\b(\d{1,2}|\w+) (?:largest|biggest|policies)", said
+        )
+        word = next((w for w in (size.groups() if size else ()) if w), "")
+        count = int(word) if word.isdigit() else COUNTS.get(word)
         return _with("largest_policies", count=count, measure=measure, **_runs(said))
     if has(
-        r"\bmove[ds]?\b|movement|\bwhat (?:has )?changed|\bwhy\b|what (?:drove|caused)"
-        r"|attribut|\bwalk\b|bridge|explain the (?:change|difference)"
+        r"\bmove[ds]?\b|movement|\bhow (?:did|has|have) .*\bchanged?\b"
+        r"|\bwhat (?:has )?changed|\bwhy\b|what (?:drove|caused)"
+        r"|attribut|\breconcil|\bdriv(?:ers?|ing)\b|\bwalk\b"
+        r"|bridge|explain the (?:change|difference)"
     ):
         return _with("explain_movement", measure=measure, **_runs(said))
-    if has(r"\bcompare\b|comparison|\bdifferen(?:ce|t)\b|\bversus\b|\bvs\b"):
+    if has(r"\bparameters?\b"):
+        named = re.search(
+            r"(?:does|is|explain|about)(?: the)? (?:parameter )?(.+?)"
+            r" (?:parameter )?(?:do|for|mean)$",
+            said,
+        )
+        every = re.compile(r"\b(?:each|every|all|these|those|parameters?)\b")
+        one = named[1] if named and not every.search(named[1]) else None
+        return _with("explain_parameters", product=product, parameter=one)
+    if has(r"\bhow (?:does|do)\b.*\bwork|\bwhat is this product\b|\babout this product\b"):
+        if product or has(r"\b(?:product|this|it)\b"):
+            return _with("describe_product", product=product)
+    if has(r"\bcompare\b|comparison|\bdiff\b|side by side|\bdifferen(?:ce|t)\b|\bversus\b|\bvs\b"):
         return _with("compare_runs", measure=measure, **_runs(said))
     if has(
         r"\btrace\b|come from|formula|made (?:of|from|up)"
-        r"|how (?:is|was|do you|are) .*(?:calculated|worked out|computed|get)"
+        r"|how do (?:we|you|i) (?:get|arrive)\b|how (?:is|was|do you|are) "
+        r".*(?:calculated|worked out|computed|get)"
     ):
         return _with("trace_figure", measure=measure)
     if measure and has(
         r"over time|by (?:month|year)|each (?:month|year)|projection|\bchart\b|\bplot\b|\bgraph\b"
     ):
         return _with("show_series", measure=measure)
-    if has(r"\b(show|see|what|display|view|list)\b.*\b(rates?|table|curve|assumptions?)\b"):
+    if has(
+        r"\b(show|see|what|display|view|list)\b.*\b(rates?|table|curve|assumptions?)\b"
+        r"|^[a-z ]{3,30} (?:rates|table|curve|assumptions)$"
+    ):
         name = changes.family(said)
         table = re.search(r"\b([a-z0-9]+(?:_[a-z0-9]+)+)\b", said)
         if table or name:
@@ -274,6 +309,10 @@ def understand(text: str, products: Mapping[str, Json]) -> Ask | None:
         return "list_runs", {}
     if has(r"\b(books?|workspaces?|portfolios?)\b"):
         return "list_books", {}
+    if measure and has(
+        r"^what(?:'?s| is| are| were) (?:the|our|my) .*\b(?:now|today|currently|at present)$"
+    ):
+        return "describe_run", {}
     if has(r"\b(results?|figures|summar\w+|last run|latest run|this run)\b"):
         found = RUN_ID.search(said)
         return _with("describe_run", run=found[0] if found else None)

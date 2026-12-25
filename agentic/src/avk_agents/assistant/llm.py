@@ -20,11 +20,12 @@ from typing import Any, Protocol
 
 import httpx
 
-from avk_agents.assistant.providers import Connection, headers
+from avk_agents.assistant.providers import Connection, headers, trust
 
 MAX_TOKENS = 16_000
 TRIES = 3
-FALLBACK_MODELS = ("claude-opus-5-6", "claude-sonnet-5-6")
+FALLBACK_MODELS = ("claude-opus-5-6", "claude-opus-5-5", "claude-sonnet-5-6")
+DONE = {"finished": True}  # the end mark of the chat format, passed on as an event
 NO_TOOLS = re.compile(r"tool|function", re.IGNORECASE)
 Record = dict[str, Any]
 
@@ -57,6 +58,7 @@ class Reply:
     calls: list[Call] = field(default_factory=list)
     raw: Any = None
     by: str = ""
+    cut: bool = False  # the service stopped it at its length limit
 
     def record(self) -> Record:
         calls = [{"id": c.id, "name": c.name, "arguments": c.arguments} for c in self.calls]
@@ -114,7 +116,9 @@ class HttpModel:
         make, read = (_anthropic, _read_anthropic) if anthropic else (_openai, _read_openai)
         path, extra, body = make(self.connection, system, history, tools, by)
         async with httpx.AsyncClient(
-            transport=self.transport, timeout=httpx.Timeout(300.0, connect=10.0)
+            transport=self.transport,
+            timeout=httpx.Timeout(300.0, connect=10.0),
+            verify=await trust(self.connection.base_url),
         ) as client:
             async for piece in read(self._events(client, path, extra, body, bool(tools))):
                 if isinstance(piece, Reply):
@@ -142,7 +146,9 @@ class HttpModel:
                         raise self._refused(response, tools)
                     async for line in response.aiter_lines():
                         data = line[5:].strip() if line.startswith("data:") else ""
-                        if data and data != "[DONE]":
+                        if data == "[DONE]":
+                            yield DONE
+                        elif data:
                             event = json.loads(data)
                             if isinstance(event, dict):
                                 self._stopped(event)
@@ -304,7 +310,7 @@ async def _read_anthropic(
         raise ModelError("The model declined to answer this.", "Word it differently.")
     if stop is None:
         raise ModelError("The answer broke off.", "retry")
-    reply = Reply()
+    reply = Reply(cut=stop in ("max_tokens", "model_context_window_exceeded"))
     for index, block in sorted(blocks.items()):
         if block["type"] == "tool_use":
             given = _arguments(inputs.get(index, "")) if index in inputs else block.get("input")
@@ -395,7 +401,9 @@ async def _read_openai(events: AsyncIterator[dict[str, Any]]) -> AsyncIterator[s
     places: dict[Any, dict[str, Any]] = {}
     finish = None
     visible = _Visible()
+    ended = False
     async for event in events:
+        ended = ended or event is DONE
         for choice in (event.get("choices") or [])[:1]:
             delta = choice.get("delta") or {}
             finish = choice.get("finish_reason") or finish
@@ -432,6 +440,8 @@ async def _read_openai(events: AsyncIterator[dict[str, Any]]) -> AsyncIterator[s
         yield rest
     if finish is None and not text and not calls:
         raise ModelError("The answer was empty.", "Ask again, or choose another model.")
+    if finish is None and not ended:  # the line closed in the middle, without saying so
+        raise ModelError("The answer broke off.", "retry")
     for number, call in enumerate(calls):
         call["id"] = call["id"] or f"call{number}"
         call["function"]["arguments"] = call["function"]["arguments"] or "{}"
@@ -454,6 +464,7 @@ async def _read_openai(events: AsyncIterator[dict[str, Any]]) -> AsyncIterator[s
             for c in calls
         ],
         raw,
+        cut=finish == "length",
     )
 
 

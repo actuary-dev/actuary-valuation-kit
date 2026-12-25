@@ -13,18 +13,21 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
+from avk import api
 from pydantic import ValidationError
 
-from . import cards, changes
+from . import cards, changes, steps
 from .cards import Json, NotFound
 from .changes import Change
-from .comparing import Comparer
-from .reading import listed
+from .comparing import Comparer, Point
+from .outside import Outside, called, edited, shown_arguments
+from .reading import NoBook, listed
 from .specs import (
     SPECS,
     Context,
     DemoArgs,
     OneRun,
+    PairArgs,
     Result,
     RunArgs,
     SensitivityArgs,
@@ -47,26 +50,33 @@ STANDARD = (
 
 
 class Changed(Exception):
-    """The book or its tables changed after the person saw the proposal."""
+    """What the proposal rests on changed after the person saw it. The text says what."""
+
+    def __init__(
+        self, why: str = "The book changed after I showed you this, so I checked it again. "
+    ) -> None:
+        super().__init__(why)
 
 
 class Toolbox(Comparer):
     def __init__(self, studio: Studio, folder: Path) -> None:
         super().__init__(studio)
+        self.outside = Outside(folder)
         self.folder = folder / "proposals"
         self.folder.mkdir(parents=True, exist_ok=True)
         self._checks: dict[str, list[tuple[Session, Json]]] = {}
         self._built_on: set[str] = set()  # runs whose cases build on each other
+        self._walks: dict[str, Json] = {}  # runs that split a change into steps, with their plans
         for path in self.folder.glob("*.json"):
             self._remember(json.loads(path.read_text(encoding="utf-8")))
 
     async def call(self, name: str, arguments: Json | None, context: Context) -> Result:
         """Run one tool. A refusal is raised as NotFound or StudioError, in plain English."""
         spec = SPECS.get(name)
-        if spec is None:
-            raise NotFound(f"There is no tool called {name}.")
         if arguments is None:
             raise NotFound("The arguments could not be read. Send them as one JSON object.")
+        if spec is None:
+            return await self._own_tool(name, arguments)
         try:
             given = spec[0].model_validate(arguments)
         except ValidationError as error:
@@ -76,15 +86,100 @@ class Toolbox(Comparer):
         result: Result = await getattr(self, name)(given, context)
         return result
 
+    async def _own_tool(self, name: str, arguments: Json) -> Result:
+        """A tool of the person's own servers: at once if it only reads, else a proposal."""
+        tool = await self.outside.tool(name)
+        if tool.read_only:
+            return await self.outside.use(tool, arguments)
+        return self._propose(
+            "change",
+            f"Use {called(tool)} from {tool.server}",
+            f"This may change something in {tool.server}, outside AVK. Check what is sent.",
+            {"mode": "outside", "tool": name, "args": arguments, "server": tool.server,
+             "mark": self.outside.mark(tool.server)},
+            changed=shown_arguments(arguments),
+            confirm="Allow it once",
+        )  # fmt: skip
+
     # Proposals: kept on disk, so an approval survives a restart ---------------------------------
 
     def _remember(self, proposal: Json) -> None:
         plan = proposal["plan"]
-        if plan["mode"] == "run" and proposal.get("runs"):
-            self._built_on.add(proposal["runs"][-1])
+        runs = proposal.get("runs") or []
+        if runs and (plan["mode"] == "run" or (plan["mode"] == "steps" and plan["in_one_run"])):
+            self._built_on.add(runs[-1])
+        if plan["mode"] == "steps":
+            walk = {key: value for key, value in plan.items() if key != "setups"}
+            walk |= {"runs": runs, "finished": bool(proposal.get("finished"))}
+            self._walks.update(dict.fromkeys(runs, walk))
 
     def in_order(self, run_id: str) -> bool:
         return run_id in self._built_on
+
+    def steps_ends(self, run_id: str | None) -> Json | None:
+        return self._walks.get(run_id or "")
+
+    def steps_done(self, opening: str, closing: str, product: str) -> Json | None:
+        wanted = (opening, closing, product)
+        for plan in reversed(self._walks.values()):
+            held = (plan["opening"], plan["closing"], plan["product"])
+            if plan["finished"] and held == wanted:
+                return plan
+        return None
+
+    async def offer_steps(self, a: Point, b: Point, product: str, words: str | None) -> Result:
+        """Propose the runs that lead from `a` to `b`: one with cases, or one for each step."""
+        info = (await self.studio.products())[product]
+        first = a.detail["setup"]
+        label = f"Steps from {a.label} to {b.label}"
+        # Some products are valued without cases, and some refuse a policy that starts after the
+        # valuation date: then each step is a run of its own, or the date is the first step.
+        ways = [(one, early) for one in (True, False) for early in (False, True)]
+        if first.get("policies"):  # a selection does not cut the policy file of a case
+            ways = ways[2:]
+        refused: Exception | None = None
+        for in_one_run, date_first in ways:
+            folder = self.folder.parent / "steps" / f"{a.run}-{b.run}-{product}-{date_first:d}"
+            try:
+                found = await asyncio.to_thread(
+                    steps.between,
+                    self.studio.run_folder(a.run) / "run.json",
+                    self.studio.run_folder(b.run) / "run.json",
+                    product, info["policy_table"], folder, date_first=date_first,
+                )  # fmt: skip
+                if not found.cases:
+                    why = f"They differ only in {listed(found.left)}." if found.left else ""
+                    raise NotFound(f"The two runs read the same inputs. {why}".strip())
+                setups = steps.setups(first, product, label, found, in_one_run=in_one_run)
+                checks = await self._check(setups)
+                break
+            except OSError:
+                raise NotFound("The files of these runs cannot be read any more.") from None
+            except (StudioError, api.AvkError, ValueError) as error:
+                refused = error
+        else:
+            raise NotFound(f"{str(refused).rstrip('.')}.")
+        times = [seen["timing"] for _, seen in checks]
+        count = len(found.cases)
+        result = self._propose(
+            "run",
+            "Split the change into steps",
+            f"Values {a.label} again with {count} {'change' if count == 1 else 'changes'} made one "
+            f"after another: {'; '.join(found.labels.values())}. What they leave is shown as "
+            "unexplained.",
+            {"mode": "steps", "tool": "explain_movement", "setups": setups, "base": None,
+             "in_one_run": in_one_run, "digests": [seen["digest"] for _, seen in checks],
+             "opening": a.run, "closing": b.run, "product": product,
+             "labels": found.labels, "left": found.left, "measure": words,
+             "args": {"run_a": a.run, "run_b": b.run, "measure": words}},
+            estimate={
+                "seconds": round(sum(time["high"] for time in times), 1) if all(times) else None,
+                "policies": (checks[-1][1]["work"] or {}).get("policies"),
+            },
+        )  # fmt: skip
+        assert result.proposal is not None
+        self._checks[result.proposal["id"]] = checks
+        return result
 
     def save(self, proposal: Json) -> None:
         path = self.folder / f"{proposal['id']}.json"
@@ -125,6 +220,7 @@ class Toolbox(Comparer):
 
     async def _check(self, setups: list[Json]) -> list[tuple[Session, Json]]:
         """Have the engine check each setup, each in a session of its own."""
+        setups = [await asyncio.to_thread(steps.filled, setup) for setup in setups]
         sessions = [self.studio.session() for _ in setups]
         seen = await asyncio.gather(
             *(session.check(setup) for session, setup in zip(sessions, setups, strict=True))
@@ -143,7 +239,15 @@ class Toolbox(Comparer):
         return None
 
     async def _propose_checked(self, args: Any, context: Context, *, together: bool) -> Result:
-        book, run_file, info = await self._book(args, context)
+        try:
+            book, run_file, info = await self._book(args, context)
+        except NoBook as none:
+            result = await self.propose_demo(DemoArgs(product=none.product or "TERM"), context)
+            result.say = (
+                f"{none} To value your own, open Import policies and choose your Excel or CSV "
+                f"list. To see a result first, approve the invented book. {result.say}"
+            )
+            return result
         wanted = args.changes
         if not together and not wanted:
             wanted = [
@@ -285,12 +389,13 @@ class Toolbox(Comparer):
         body = {"product": info["code"], "count": args.policies}
         return self._propose(
             "run",
-            f"Make a demo book of {info['label']}",
-            f"Makes a book of {args.policies:,} invented {info['label']} policies and rates.",
-            {"mode": "demo", "tool": "propose_demo", "body": body,
+            f"Value an invented {info['label']} book",
+            f"Makes a book of {args.policies:,} invented {info['label']} policies with every "
+            "assumption filled in, and values it.",
+            {"mode": "demo", "tool": "propose_demo", "body": body, "product": info["code"],
              "args": args.model_dump() | {"product": info["code"]}},
             changed=[_count("Policies", "policies", args.policies)],
-            confirm="Make it",
+            confirm="Make and value it",
         )  # fmt: skip
 
     # Carrying out an approval ---------------------------------------------------------------------
@@ -299,6 +404,8 @@ class Toolbox(Comparer):
     def edited(proposal: Json, given: list[Json]) -> Json:
         """The tool's arguments with the person's own numbers in place."""
         args: Json = json.loads(json.dumps(proposal["plan"]["args"]))
+        if proposal["plan"]["mode"] == "outside":
+            return edited(args, given)
         known = {item["path"] for item in proposal["changes"]}
         for item in given:
             path = str(item.get("path"))
@@ -325,7 +432,7 @@ class Toolbox(Comparer):
             done = await self.studio.finish_job(job["id"])
             _succeeded(done["status"], done.get("error") or done.get("message"))
             made = max(await self.studio.books(), key=lambda book: str(book["created"]))
-            return Result("The demo book is ready. You can run it now.", now={"book": made["id"]})
+            return await self._first_value(made, plan["product"], tell)
         if plan["mode"] == "workbook":
             started = await self.studio.post(f"/api/runs/{plan['run']}/audit", plan["body"])
             done = await self.studio.finish_job(started["job"]["id"])
@@ -334,9 +441,15 @@ class Toolbox(Comparer):
                 "The workbook is ready on the Audit page.",
                 open={"screen": "audit", "run_id": plan["run"]},
             )
+        if plan["mode"] == "outside":
+            tool = await self.outside.tool(plan["tool"])
+            if self.outside.mark(tool.server) != plan["mark"]:
+                raise Changed(f"The settings of {tool.server} changed after I showed you this. ")
+            return await self.outside.use(tool, plan["args"])
         checks = self._checks.pop(proposal["id"], None) or await self._check(plan["setups"])
         runs = [plan["base"]] if plan["base"] else []
-        for at, setup in enumerate(plan["setups"]):
+        for at, kept in enumerate(plan["setups"]):
+            setup = await asyncio.to_thread(steps.filled, kept)
             session, seen = checks[at]
             if seen["digest"] != plan["digests"][at]:
                 raise Changed
@@ -356,8 +469,35 @@ class Toolbox(Comparer):
             self.save(proposal)
             ended = await self.studio.finish_run(run["id"], tell)
             _succeeded(ended["status"], ended["error"])
+        if plan["mode"] == "steps":
+            proposal["finished"] = True
+            self._remember(proposal)
+            self.save(proposal)
+            result = await self.explain_movement(
+                PairArgs(**plan["args"]), Context(product=plan["product"])
+            )
+            result.now = {"run": plan["closing"]}
+            return result
         result = await self._outcome(plan, runs)
         result.now = {"run": runs[-1]}
+        return result
+
+    async def _first_value(self, book: Json, product: str, tell: Tell) -> Result:
+        """The run that belongs to the approval of a demo book."""
+        try:
+            first = (
+                await self.propose_run(RunArgs(book=book["id"], product=product), Context())
+            ).proposal
+            assert first is not None
+            first["state"] = "approved"
+            self.save(first)
+            result = await self.approve(first, tell)
+        except (Changed, NotFound, StudioError) as error:
+            say = f'The book "{book["name"]}" is made, but valuing it did not finish. {error}'
+            return Result(say, now={"book": book["id"]})
+        assert result.now is not None
+        main = self._main(await self.studio.run(result.now["run"]))
+        result.say = f'The book "{book["name"]}" is made and valued. {main}'
         return result
 
     async def _outcome(self, plan: Json, runs: list[str]) -> Result:

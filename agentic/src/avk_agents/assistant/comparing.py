@@ -18,6 +18,7 @@ from . import cards
 from .cards import Card, Json, Measure, NotFound
 from .reading import Reader, listed
 from .specs import Context, PairArgs, PoliciesArgs, Result
+from .studio import StudioError
 
 MOVEMENT_MINUTES = 30
 RUN_AVK = "import sys; from avk.cli import main; sys.exit(main())"
@@ -66,6 +67,13 @@ class Comparer(Reader):
     def in_order(self, run_id: str) -> bool:
         """Whether a run's cases build on each other. The assistant's own runs say so."""
         return False
+
+    def steps_done(self, opening: str, closing: str, product: str) -> Json | None:
+        """The plan of the finished steps from one run to another."""
+        return None
+
+    async def offer_steps(self, a: Point, b: Point, product: str, words: str | None) -> Result:
+        raise NotFound("The steps cannot be run here.")
 
     def _point(self, detail: Json, case: str | None = None) -> Point:
         meta, names = detail["run"], _cases(detail)
@@ -170,7 +178,11 @@ class Comparer(Reader):
 
     async def explain_movement(self, args: PairArgs, context: Context) -> Result:
         named = args.run_a or args.run_b or (context.run_id and context.other_run_id)
-        if not named:  # a run that holds its own before and after explains itself
+        walk = self.steps_ends(context.run_id) if not named else None
+        if walk:
+            args = PairArgs(run_a=walk["opening"], run_b=walk["closing"], measure=args.measure)
+            context = Context(product=walk["product"])
+        elif not named:  # a run that holds its own before and after explains itself
             detail = await self.studio.run(await self._run_id(None, context, context.run_id))
             if _cases(detail):
                 return self.case_effects(detail, context.product, args.measure)
@@ -195,19 +207,31 @@ class Comparer(Reader):
             raise NotFound(f"{lead.label} is missing from one of the runs.")
         assert before is not None and after is not None
         moved = abs(after - before) > SAME * max(abs(before), abs(after), 1.0)
+        proposal: Json | None = None
+        sources: list[Json] = []
+        last = ""
         types = {a.detail["run"]["run_type"], b.detail["run"]["run_type"]}
         if moved:
             causes: list[Json] | None = None
             why = "Only valuations and sensitivities can be split into causes"
-            if types <= set(FULL_RUNS):
+            done = self.steps_done(a.run, b.run, product)
+            if done:
+                causes, sources, last = await self._walked(
+                    done, base_a, before, after, product, lead
+                )
+                note = ""
+            elif types <= set(FULL_RUNS):
                 causes, why = await self._causes(a.run, b.run, product, lead.name)
                 note = note if causes is None else ""
             if causes is None:
                 causes, extra = await self._policy_bridge(base_a, base_b, product, lead)
-                note += (
-                    f" {why}, so this shows policies in both runs, new ones and "
-                    f"those that left.{extra}"
-                )
+                note += f" {why}, so {extra}"
+                if types <= set(FULL_RUNS):
+                    try:
+                        offer = await self.offer_steps(a, b, product, args.measure)
+                        proposal, last = offer.proposal, f" {offer.say}"
+                    except (NotFound, StudioError) as error:
+                        last = f" A split by separate runs is not possible either: {error}"
             bars += causes
         bars += self._case_bars(b, product, lead.name)
         unit = lead.unit(b.detail["run"]["currency"])
@@ -228,9 +252,44 @@ class Comparer(Reader):
                 "end": {"label": b.label, "value": end},
                 "bars": bars,
             },
-            [a.source(product, lead.name), b.source(product, lead.name)],
+            [a.source(product, lead.name), b.source(product, lead.name), *sources],
         )
-        return Result(say + note, [held] if bars else [self._side_by_side(a, b, product)])
+        shown = [held] if bars else [self._side_by_side(a, b, product)]
+        return Result(say + note + last, shown, proposal)
+
+    async def _walked(
+        self, plan: Json, first: Point, before: float, after: float, product: str, lead: Measure
+    ) -> tuple[list[Json], list[Json], str]:
+        """The effect of each step of a finished walk, and what they leave unexplained."""
+        details = [await self.studio.run(run) for run in plan["runs"]]
+        if plan["in_one_run"]:
+            points = [self._point(details[0], case) for case in ("Base", *plan["labels"])]
+        else:
+            points = [first, *(self._point(detail, "Base") for detail in details)]
+        values = [point.value(product, lead.name) for point in points]
+        if any(value is None for value in values):
+            raise NotFound(f"{lead.label} is missing from one of the steps.")
+        size = SAME * max(abs(before), abs(after), 1.0)
+        bars, still = [], []
+        for label, held, now in zip(plan["labels"].values(), values, values[1:], strict=False):
+            effect = float(now or 0) - float(held or 0)
+            if abs(effect) > size:
+                bars.append({"label": label, "value": effect})
+            else:
+                still.append(label)
+        rest = after - before - sum(bar["value"] for bar in bars)
+        words = f" These changed nothing: {'; '.join(still)}." if still else ""
+        if abs(rest) <= size:
+            words += " Nothing is left unexplained."
+        else:
+            bars.append({"label": "Unexplained", "value": rest})
+            unit = lead.unit(first.detail["run"]["currency"])
+            words += f" {cards.money(rest, unit)} is unexplained."
+            if plan["left"]:
+                words += f" No step can switch {listed(plan['left'])}."
+            if abs(float(values[0] or 0) - before) > size:
+                words += " The first run no longer gives its old figure: its files changed since."
+        return bars, [point.source(product, lead.name) for point in points[1:]], words
 
     def _case_bars(self, point: Point, product: str, name: str) -> list[Json]:
         """The steps from a run's base to the case a comparison uses."""
@@ -342,9 +401,14 @@ class Comparer(Reader):
         change = (b.value(product, lead.name) or 0) - (a.value(product, lead.name) or 0)
         if not lead.summable:
             return [{"label": "All changes together", "value": change}], (
-                f" {lead.label} is an average, so it does not split by policy."
+                f"it is shown whole: {lead.label} is an average, which does not split by policy."
             )
-        seen, _ = await self._by_policy(a, b, product, lead)
+        try:
+            seen, _ = await self._by_policy(a, b, product, lead)
+        except NotFound:
+            return [{"label": "All changes together", "value": change}], (
+                f"it is shown whole: the runs do not keep {lead.label} by policy."
+            )
         bridge = seen["bridge"]
         bars = [
             {"label": f"Policies in both runs ({seen['matched']:,})", "value": bridge["matched"]},
@@ -355,7 +419,7 @@ class Comparer(Reader):
         rest = change - sum(bar["value"] for bar in bars)
         if abs(rest) > SAME * max(abs(change), 1.0):
             bars.append({"label": "First month of the projection", "value": rest})
-        return bars, ""
+        return bars, "this shows policies in both runs, new ones and those that left."
 
     # The policies behind it -------------------------------------------------------------------
 

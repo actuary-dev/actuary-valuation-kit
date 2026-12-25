@@ -125,33 +125,22 @@ async def asym_existing(work: Work) -> None:
             return
         values.append(found[0])
     ids = [item.evidence_id for item in values]
+    await describe_asymmetry(work, headline, shock, ids, source="the existing sensitivities run")
+
+
+async def describe_asymmetry(
+    work: Work, measure: str, shock: str, ids: list[str], *, source: str
+) -> None:
+    """Compare the downward and upward changes; `ids` are the values down, at base and up."""
     directional: AnalyticResult = await work.data(
         "run_analytic", function="sensitivity.directional", evidence_ids=ids, params={}
     )
-    ratio: AnalyticResult = await work.data(
+    asymmetry: AnalyticResult = await work.data(
         "run_analytic", function="sensitivity.asymmetry_ratio", evidence_ids=ids, params={}
     )
-    describe_asymmetry(
-        work,
-        headline,
-        shock,
-        analytic_one(directional, stress="down"),
-        analytic_one(directional, stress="up"),
-        scalar(analytic_one(ratio)),
-        source="the existing sensitivities run",
-    )
-
-
-def describe_asymmetry(
-    work: Work,
-    measure: str,
-    shock: str,
-    down: EvidenceItem | None,
-    up: EvidenceItem | None,
-    ratio: EvidenceItem | None,
-    *,
-    source: str,
-) -> None:
+    down = analytic_one(directional, stress="down")
+    up = analytic_one(directional, stress="up")
+    ratio = scalar(analytic_one(asymmetry))
     if down is None or up is None or ratio is None or ratio.value is None:
         work.caveat(f"The directional changes could not be derived from {source}.")
         return

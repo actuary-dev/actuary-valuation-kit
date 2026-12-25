@@ -6,6 +6,10 @@ import { gunzipSync } from "node:zlib";
 const recordings = new URL("../src/mocks/recordings/", import.meta.url);
 const fixtures = new URL("../src/mocks/fixtures/", import.meta.url);
 
+if (!existsSync(recordings)) {
+  console.error("The recorded sample is missing. Restore it: git checkout -- agentic/web/src/mocks/recordings");
+  process.exit(1);
+}
 mkdirSync(fixtures, { recursive: true });
 for (const name of readdirSync(recordings).filter((name) => name.endsWith(".json.gz"))) {
   const target = new URL(name.slice(0, -3), fixtures);

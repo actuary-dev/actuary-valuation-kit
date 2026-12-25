@@ -1,0 +1,123 @@
+# What a working actuary types to the assistant, and what it should do. `tool` and `with` are the
+# call and the arguments that matter; a list under `then` is a second wish in the same message.
+# `ask` marks a request that needs a question back. `after` holds the messages before it.
+# Score with: uv run python -m avk_agents.assistant.scoring [--offline]
+
+# Short and plain
+- {say: "run term", tool: propose_run, with: {product: TERM}}
+- {say: "deaths +10%", tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- {say: "lapses down 15%", tool: propose_run, with: {changes: [{assumption: lapse, multiply_by: 0.85}]}}
+- {say: "rates +50bps", tool: propose_run, with: {changes: [{assumption: interest, add: 0.005}]}}
+- {say: "10% off expenses", tool: propose_run, with: {changes: [{assumption: expense, multiply_by: 0.9}]}}
+- {say: "standard sensis", tool: propose_sensitivities}
+- {say: "sensitivities on ulip", tool: propose_sensitivities, with: {product: UNIT_LINKED}}
+- {say: "what moved", tool: explain_movement}
+- {say: "why?", tool: explain_movement}
+- {say: "top 10 movers", tool: largest_policies, with: {count: 10}}
+- {say: "runs", tool: list_runs}
+- {say: "my books", tool: list_books}
+- {say: "mortality table", tool: show_table, with: {table: mortality}}
+- {say: "trace the BEL", tool: trace_figure, with: {measure: bel}}
+- {say: "results", tool: describe_run}
+
+# Whole sentences
+- {say: "Could you rerun the term book with mortality 20% heavier for smokers aged 50 to 65?", tool: propose_run, with: {product: TERM, changes: [{assumption: mortality, multiply_by: 1.2, from_age: 50, to_age: 65}]}}
+- {say: "What would our reserves look like if lapse rates halved?", tool: propose_run, with: {changes: [{assumption: lapse, multiply_by: 0.5}], measure: reserve}}
+- {say: "I need the impact of a 100bp parallel fall in the discount curve", tool: propose_run, with: {changes: [{assumption: interest, add: -0.01}]}}
+- {say: "Shock mortality up 15% and lapses down 10% together", tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.15}, {assumption: lapse, multiply_by: 0.9}]}}
+- {say: "Show me separately what 10% on deaths and 10% on expenses would do", tool: propose_sensitivities, with: {changes: [{assumption: mortality, multiply_by: 1.1}, {assumption: expense, multiply_by: 1.1}]}}
+- {say: "How did the best estimate liability change since the previous run?", tool: explain_movement, with: {measure: best estimate}}
+- {say: "What drove the increase in capital?", tool: explain_movement, with: {measure: capital}}
+- {say: "Which five policies contribute most to the fall in profit?", tool: largest_policies, with: {count: 5, measure: profit}}
+- {say: "Put Base and More deaths side by side", tool: compare_runs, with: {run_a: base, run_b: more deaths}}
+- {say: "Give me the profit signature by year", tool: show_series, with: {measure: profit}}
+- {say: "How is the CSM worked out?", tool: trace_figure, with: {measure: csm}}
+- {say: "What does the inflation parameter do?", tool: explain_parameters, with: {parameter: inflation}}
+- {say: "What lapse assumptions are we using for term?", tool: show_table, with: {table: lapse, product: TERM}}
+- {say: "I want an Excel file I can audit for 3 policies", tool: propose_workbook, with: {first: 3}}
+- {say: "Set me up with a sample book of 1,000 unit linked policies", tool: propose_demo, with: {product: UNIT_LINKED, policies: 1000}}
+- {say: "Take me to the audit page", tool: open_screen, with: {screen: audit}}
+- {say: "What is PVFP?", tool: explain_term, with: {term: pvfp}}
+
+# Misspelt
+- {say: "run trem with 10% more deaths", tool: propose_run, with: {product: TERM, changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- {say: "increse mortalty by 5%", tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.05}]}}
+- {say: "laspes up 20 pct", tool: propose_run, with: {changes: [{assumption: lapse, multiply_by: 1.2}]}}
+- {say: "comapre the last two runs", tool: compare_runs, with: {run_a: previous, run_b: latest}}
+- {say: "standrad sensitivites pls", tool: propose_sensitivities}
+- {say: "wich polices changed most", tool: largest_policies}
+- {say: "show intrest rate curve", tool: show_table, with: {table: interest}}
+- {say: "what movd the resreve", tool: explain_movement, with: {measure: reserve}}
+- {say: "expences down 5 precent", tool: propose_run, with: {changes: [{assumption: expense, multiply_by: 0.95}]}}
+
+# Two wishes at once
+- {say: "Run term with 10% more deaths and show me what moved", tool: propose_run, with: {product: TERM, changes: [{assumption: mortality, multiply_by: 1.1}]}, then: [explain_movement]}
+- {say: "Compare the last two runs and tell me which policies changed most", tool: compare_runs, then: [largest_policies]}
+- {say: "List my runs, then show the lapse rates", tool: list_runs, then: [show_table]}
+- {say: "What moved? And make an Excel workbook for 5 policies", tool: explain_movement, then: [propose_workbook]}
+- {say: "raise lapses 10% then plot profit by year", tool: propose_run, with: {changes: [{assumption: lapse, multiply_by: 1.1}]}, then: [show_series]}
+
+# Follow-ups
+- {after: ["run term with 10% more deaths"], say: "make it 20%", tool: propose_run, with: {product: TERM, changes: [{assumption: mortality, multiply_by: 1.2}]}}
+- {after: ["lapses down 10%"], say: "try 25 percent instead", tool: propose_run, with: {changes: [{assumption: lapse, multiply_by: 0.75}]}}
+- {after: ["deaths up 10%"], say: "same for lapses", tool: propose_run, with: {changes: [{assumption: lapse, multiply_by: 1.1}]}}
+- {after: ["deaths up 10%"], say: "only for ages 40 to 60", tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1, from_age: 40, to_age: 60}]}}
+- {after: ["run term with 10% more deaths"], say: "run it again", tool: propose_run, with: {product: TERM, changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- {after: ["what moved the profit?"], say: "and the reserve?", tool: explain_movement, with: {measure: reserve}}
+- {after: ["show the mortality rates"], say: "and lapses?", tool: show_table, with: {table: lapse}}
+- {after: ["run term"], say: "which policies moved it most?", tool: largest_policies}
+- {after: ["list my runs"], say: "compare that run with the previous one", tool: compare_runs, with: {run_b: previous}}
+- {after: ["run term"], say: "open it", tool: open_screen, with: {screen: results}}
+
+# Too little to go on
+- {say: "change the lapses", ask: "how much"}
+- {say: "15% up", ask: "which assumption"}
+- {say: "make it better", ask: "what"}
+- {after: ["run term with 10% more deaths"], say: "yes go ahead", ask: "button"}
+
+# A second round, written after the parser was adjusted to the first
+- {say: "bump up mortality 5%", tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.05}]}}
+- {say: "pls value the ulip book", tool: propose_run, with: {product: UNIT_LINKED}}
+- {say: "claims 25% higher", ask: "deaths or illness"}
+- {say: "persistency 10% better", ask: "lapse"}
+- {say: "yield curve shifted down by 1 percentage point", tool: propose_run, with: {changes: [{assumption: interest, add: -0.01}]}}
+- {say: "whats the reserve now", tool: describe_run}
+- {say: "reconcile the two runs", tool: explain_movement}
+- {say: "diff last two", tool: compare_runs}
+- {say: "biggest contributors to the change", tool: largest_policies}
+- {say: "show surrender rates", tool: show_table, with: {table: lapse}}
+- {say: "inflaton up 1%", tool: propose_run, with: {changes: [{assumption: inflation, add: 0.01}]}}
+- {say: "how do we get to the net premium reserve", tool: trace_figure}
+- {say: "excel for policy P3", tool: propose_workbook, with: {policies: [P3]}}
+- {after: ["deaths up 10%"], say: "now do 5% down", tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 0.95}]}}
+- {after: ["compare the last two runs"], say: "why the difference?", tool: explain_movement}
+- {after: ["lapses up 10%"], say: "and expenses too", tool: propose_run, with: {changes: [{assumption: expense, multiply_by: 1.1}]}}
+- {say: "do the sensitivities then show which policies moved", tool: propose_sensitivities, then: [largest_policies]}
+- {say: "lapse stress", ask: "how much"}
+- {say: "is this right?", ask: ""}
+- {say: "undo that", ask: ""}
+- {say: "stress lapses by 25%", tool: propose_run, with: {changes: [{assumption: lapse, multiply_by: 1.25}]}}
+- {say: "I'd like to see the effect of 5% lower expenses on term", tool: propose_run, with: {product: TERM, changes: [{assumption: expense, multiply_by: 0.95}]}}
+- {say: "discount rate minus 25bp", tool: propose_run, with: {changes: [{assumption: interest, add: -0.0025}]}}
+- {say: "morbidty x1.5", tool: propose_run, with: {changes: [{assumption: morbidity, multiply_by: 1.5}]}}
+- {say: "what's driving the change in bel", tool: explain_movement, with: {measure: bel}}
+- {say: "last run", tool: describe_run}
+- {say: "show me the expense table", tool: show_table, with: {table: expense}}
+- {say: "expected premiums per year chart", tool: show_series, with: {measure: premium}}
+- {say: "how do unit linked products work", tool: describe_product, with: {product: UNIT_LINKED}}
+- {say: "create test data for term", tool: propose_demo, with: {product: TERM}}
+- {say: "whch 3 polices are worst", tool: largest_policies}
+- {after: ["deaths up 10%"], say: "actually 15%", tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.15}]}}
+- {after: ["run term"], say: "how does that compare to the previous run", tool: compare_runs}
+- {after: ["what moved?"], say: "which policies?", tool: largest_policies}
+- {say: "rerun and compare with last time", tool: propose_run, then: [compare_runs]}
+
+# The first thing a person types
+- {say: "What can you do?", ask: ""}
+- {say: "hi", ask: ""}
+- {say: "how do I start", ask: ""}
+- {say: "Value my policies", tool: propose_run}
+- {say: "Value 200 invented term policies", tool: propose_demo, with: {product: TERM, policies: 200}}
+- {say: "Import my own policies", tool: open_screen, with: {screen: import}}
+- {say: "How does term insurance work?", tool: describe_product, with: {product: TERM}}
+- {say: "I want to use my own data", tool: open_screen, with: {screen: import}}
