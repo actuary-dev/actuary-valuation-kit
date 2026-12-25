@@ -82,6 +82,54 @@ def test_settings_that_do_not_fit_are_told_before_anything_is_built(
         assert told in str(of(events, "tool"))
 
 
+def test_the_reserve_held_changes_only_after_its_own_approval(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(engine, "check_package", Checks())
+    monkeypatch.setattr(engine, "require_proof", lambda _: {"changed": []})
+    hold = ("propose_held_basis", {"product": "TERM_GPR"})
+    wanted = GROSS | {"reinsurance": True, "capital": True}
+    chat = Chat(("propose_basis", wanted), hold, "Use it first.", hold)
+    with opened(tmp_path, chat, None) as client:
+        app = App(client)
+        [first] = of(app.say("Add a gross premium reserve after reinsurance"), "proposal")
+        assert "It is after reinsurance" in first["summary"]
+        assert "capital it would require" in first["summary"]
+        app.decide(first, "approve")
+        assert not of(app.say("Make it the reserve held"), "proposal")  # it is not in use yet
+        [build] = client.get("/api/assistant/builds").json()["builds"]
+        client.post(f"/api/assistant/builds/{build['build_id']}/enable", json={}).raise_for_status()
+        events = app.say("Make it the reserve held")
+        [table], [proposal] = of(events, "card"), of(events, "proposal")
+        names = [row["name"] for row in table["data"]["rows"]]
+        assert "MCEV_BEL_BE" in names  # the cover ceded follows the reserve held
+        assert proposal["summary"].startswith(f"{len(names)} results")
+        assert len(client.get("/api/assistant/builds").json()["builds"]) == 1
+        assert "press Use this product" in said(app.decide(proposal, "approve"))
+        held, usual = client.get("/api/assistant/builds").json()["builds"]
+        assert (held["enabled"], usual["enabled"]) == (False, True)
+        assert held["title"] == "Term assurance with gross premium reserve as the reserve held"
+
+
+def test_a_result_that_was_not_in_the_list_stops_the_build(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checked = Checks()
+
+    def moved(*args: Any, **given: Any) -> engine.Report:
+        report = checked(*args, **given)
+        report.changed = [{"column": "MCEV_BEL_BE", "sum_of_changes": 1.0}]
+        return report
+
+    monkeypatch.setattr(engine, "check_package", moved)
+    builds = Builds(tmp_path)
+    text = "held = true\n" + as_toml(BasisArgs.model_validate(GROSS))
+    made = builds.describe("TERM", "Gross", "", text, moves=("CASHFLOWS_BE_RESERVES_BE",))
+    builds.wait()
+    shown = builds.shown(made)
+    assert shown["status"] == "stopped" and "not in the list" in shown["detail"]
+
+
 def test_a_failed_check_leaves_nothing_to_enable(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -15,6 +15,7 @@ from avk.extend.basis_checks import write_basis_checks
 from avk.extend.checks import Report, check_package, last_report
 from avk.extend.commands import require_proof
 from avk.extend.create import base_factory, for_product, new_package
+from avk.extend.held import results_that_move
 from avk.extend.packages import (
     disable,
     enable,
@@ -47,6 +48,7 @@ __all__ = [
     "read_basis",
     "read_package",
     "require_proof",
+    "results_that_move",
     "write_basis_checks",
 ]
 
@@ -162,10 +164,12 @@ def approve(folder: Path) -> None:
     enable(package)
 
 
-def added_basis(code: str) -> tuple[Basis, str] | None:
-    """The basis that an enabled product adds, and the product it is added to."""
+def added_basis(code: str) -> tuple[Basis, str, str] | None:
+    """The basis that an enabled product adds, the product it is added to and its description."""
     for _, package in enabled_packages():
         if package is not None and package.code == code:
             path = package.folder / "basis.toml"
-            return (read_basis(path), package.base) if path.is_file() else None
+            if not path.is_file():
+                return None
+            return read_basis(path), package.base, path.read_text(encoding="utf-8")
     return None

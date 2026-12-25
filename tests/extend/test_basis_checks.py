@@ -12,6 +12,7 @@ from avk.extend.checks import check_package
 from avk.extend.child import rows_of
 from avk.extend.code_rules import breaches
 from avk.extend.create import new_package
+from avk.extend.held import results_that_move
 from avk.runtime.errors import ConfigError
 
 GROSS = 'name = "Gross premium reserve"\nkey = "gpr"\nmethod = "gross premium"\n'
@@ -77,6 +78,9 @@ def test_the_engine_agrees_with_both(name: str, tmp_path: Path) -> None:
     write_basis_checks(folder)
     report = check_package(folder, compare=True)
     assert report.proven, report.checks
+    base, text = CASES[name]
+    moved = {item["column"] for item in report.changed}
+    assert moved == (set(results_that_move(base)) if "held = true" in text else set())
 
 
 def test_a_product_without_reinsurance_refuses_it(tmp_path: Path) -> None:
