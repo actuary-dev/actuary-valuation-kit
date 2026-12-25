@@ -253,6 +253,13 @@ class Toolbox(Checker):
             ) from error
         return list(zip(sessions, seen, strict=True))
 
+    async def _in_rates(self, book: str, run_file: str, info: Json, wanted: list[Change]) -> str:
+        """Every change in its other form, with one of the book's own rates before and after."""
+        each = [
+            await changes.in_rates(self.studio, book, run_file, info, change) for change in wanted
+        ]
+        return f"In rates: {'; '.join(each)}."
+
     async def _unchanged(self, book: str, run_file: str) -> str | None:
         """A finished run of the book as it is now, to compare a changed one with."""
         for run in await self.studio.runs():
@@ -366,6 +373,8 @@ class Toolbox(Checker):
             title = f"Try {len(words)} changes on {name}"
             summary = f"Values {name} once for each change: {'; '.join(words)}."
         summary = " ".join([summary, *notes])
+        if words:
+            summary += " " + await self._in_rates(book, run_file, info, wanted)
         if len(setups) > 1:
             summary += " It also runs the book with no changes, to compare with."
         result = self._propose(
@@ -433,6 +442,8 @@ class Toolbox(Checker):
         if not setups:
             raise NotFound(" ".join(notes))
         words = [changes.describe(change) for change in used]
+        first, info = setups[0], await self._product(codes[0])
+        rates = await self._in_rates(first["workspace"], first["run_file"], info, used)
         names = listed([api.product_label(code) for code in codes])
         times = [seen["timing"] for _, seen in checks]
         result = self._propose(
@@ -442,6 +453,7 @@ class Toolbox(Checker):
                 [
                     f"Values {names} with each change alone and with all together: "
                     f"{'; '.join(words)}. Your files stay as they are.",
+                    rates,
                     *notes,
                 ]
             ),

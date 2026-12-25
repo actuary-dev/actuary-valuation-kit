@@ -21,7 +21,7 @@
 - {say: "results", tool: describe_run}
 
 # Whole sentences
-- {say: "Could you rerun the term book with mortality 20% heavier for smokers aged 50 to 65?", tool: propose_run, with: {product: TERM, changes: [{assumption: mortality, multiply_by: 1.2, from_age: 50, to_age: 65}]}}
+- {say: "Could you rerun the term book with mortality 20% heavier for ages 50 to 65?", tool: propose_run, with: {product: TERM, changes: [{assumption: mortality, multiply_by: 1.2, from_age: 50, to_age: 65}]}}
 - {say: "What would our reserves look like if lapse rates halved?", tool: propose_run, with: {changes: [{assumption: lapse, multiply_by: 0.5}], measure: reserve}}
 - {say: "I need the impact of a 100bp parallel fall in the discount curve", tool: propose_run, with: {changes: [{assumption: interest, add: -0.01}]}}
 - {say: "Shock mortality up 15% and lapses down 10% together", tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.15}, {assumption: lapse, multiply_by: 0.9}]}}

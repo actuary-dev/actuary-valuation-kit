@@ -60,8 +60,7 @@ UP = re.compile(
 BOTH = re.compile(r"up and down|down and up|both ways|plus (?:or|and) minus|\+/-|±|either way")
 AGES = re.compile(
     r"\b(?:age[ds]?|people|lives|policyholders)?\s*(?:between|from|age[ds]?)\s+(\d{1,3})\s*(?:to"
-    r"|and|-|–)\s*(\d{1,3})"
-    r"(?!\s*(?:%|percent|points?))"
+    r"|and|-|–)\s*(\d{1,3})(?!\d)(?!\s*(?:%|percent|points?))"
 )
 AGE_SIDE = re.compile(
     r"\b(?:age[ds]?\s+)?(over|above|older than|under|below|younger than)"
@@ -86,6 +85,28 @@ NUMBERS = {
     )
 } | {"thirty": "30", "forty": "40", "fifty": "50", "sixty": "60", "seventy": "70"}
 PARTS = {"half": "50", "third": "33.3333", "quarter": "25", "fifth": "20", "tenth": "10"}
+_PART = "|".join(PARTS)
+AGAIN = re.compile(
+    rf"\b(?:by |up )?(?:(?:an? |one )?(?:({_PART})) )?as (?:many|much|high)((?: \w+){{0,2}})"
+    r" again\b"
+    rf"|\b(?:by |up )?({_PART}) again as (?:many|much|high)\b"
+)
+# What a person rules out: "but not lapses", "leave expenses alone", "except for women".
+_END = (
+    r"(?=$|[,;:]|\.(?!\d)|\bbut\b|\bjust\b"
+    r"|\band (?:then |also )?(?:raise|increase|lower|reduce|cut|run|show|value|deaths?|mortality"
+    r"|lapses?|expenses?|interest|\d))"
+)
+RULED_OUT = re.compile(
+    r"\b(?:but |and )?(?:(?:do|does|did|should|would|must|please do) not|\w+n't|never|not"
+    r"|without|no|except(?:ing)?(?: for)?|excluding|exclude|apart from|other than|rather than"
+    r"|instead of"
+    r"|unless"
+    r"|(?:leav(?:e|ing)|keep(?:ing)?|hold(?:ing)?)(?= .*\b(?:alone|unchanged|constant|fixed|flat"
+    r"|the same|as (?:is|it|they|before))\b)"
+    r"|ignor(?:e|ing)|skip(?:ping)?|nothing|none|neither|nor)"
+    rf"\b.*?{_END}"
+)
 SEX = re.compile(r"\b(female|male|transgender|women|men)s?\b")
 RUN_ID = re.compile(r"\b\d{8}-\d{6}-[0-9a-f]{4}\b")
 _MONTH = (
@@ -119,6 +140,18 @@ def plain(text: str) -> str:
     """Lower case, with the numbers people write as words written as figures."""
     said = re.sub(r"\s+", " ", text.lower().replace("’", "'").replace("–", "-")).strip(" ?!.")
     said = re.sub(rf"\b(?:{'|'.join(NUMBERS)})\b", lambda m: NUMBERS[m[0]], said)
+    # "Half as many again" is one and a half times as many; "as many again" is twice as many.
+    said = re.sub(
+        rf"\b([2-9]) ({_PART})s\b", lambda m: f"{float(PARTS[m[2]]) * int(m[1]):.6g}%", said
+    )
+    said = AGAIN.sub(
+        lambda m: (
+            f"{1 + float(PARTS[m[1] or m[3]]) / 100 if m[1] or m[3] else 2:.6g} times{m[2] or ''}"
+        ),
+        said,
+    )
+    said = re.sub(r"\b(?:one|1|(\d+)) and a half times\b", lambda m: f"{m[1] or 1}.5 times", said)
+    said = re.sub(r"\b(\d+)-?fold\b", r"\1 times", said)
     said = re.sub(r"\bone(?= (?:%|percent|per cent|percentage|basis|points?\b))", "1", said)
     # "half a percent", "a quarter point", "half of one percent"
     said = re.sub(
@@ -135,6 +168,11 @@ def plain(text: str) -> str:
         lambda m: f"{'' if m[3] else m[1].split()[0] + ' '}{PARTS[m[2] or m[3]]}%",
         said,
     )
+
+
+def affirmed(said: str) -> str:
+    """A sentence without what the person rules out."""
+    return RULED_OUT.sub(" , ", said)
 
 
 def _ranges(text: str) -> tuple[str, list[Json]]:
@@ -188,6 +226,8 @@ def _amount(text: str, name: str, before: str = "") -> Json | None:
     if re.search(r"\bhal(f|v\w+)\b", text):
         return {"multiply_by": 0.5}
     times = TIMES.search(text)
+    if re.search(r"\btimes (?:more|higher|greater|less|lower|fewer)\b", text):
+        return None  # three times more: three or four times as many?
     if times:
         return {"multiply_by": float(times[1] or times[2])}
     points = name in ("interest", "inflation")
@@ -200,7 +240,7 @@ def _amount(text: str, name: str, before: str = "") -> Json | None:
     match = AMOUNT.search(text)
     if match is None:
         match = None if points else BARE.search(text)
-        if match is None:
+        if match is None or float(match["n"]) > 100:
             return None
         unit = "%"
     else:
@@ -224,7 +264,7 @@ def _amount(text: str, name: str, before: str = "") -> Json | None:
 
 def read_changes(text: str) -> tuple[list[Json], list[str]]:
     """Every assumption change in a sentence, and the parts with an amount that fit none."""
-    text = plain(text)
+    text = affirmed(plain(text))
     both = BOTH.search(text) is not None
     text = BOTH.sub(" up ", text)
     text, ranges = _ranges(text)
@@ -238,7 +278,7 @@ def read_changes(text: str) -> tuple[list[Json], list[str]]:
             name, amount = "interest", _amount(part, "interest")  # "rates +50bps"
         if "persisten" in part:  # fewer lapses, by an amount that does not carry over
             amount = None
-        sized = amount is not None or AMOUNT.search(part) is not None
+        sized = amount is not None or bool(AMOUNT.search(part) or TIMES.search(part))
         if name is not None and amount is None and not sized:  # "lapses and expenses up 10%"
             waiting.append((name, part))
             continue
@@ -278,6 +318,11 @@ def _product(text: str, products: Mapping[str, Json]) -> str | None:
     names |= {info["label"].lower(): code for code, info in products.items()}
     names |= {name: code for name, code in NICKNAMES.items() if code in products}
     plain = re.sub(r"[-_]", " ", text)
+    plain = re.sub(
+        r"\b(?:policy|premium|payment|benefit|long|short|medium|remaining|whole|full) term\b",
+        " ",
+        plain,
+    )
     plain = re.sub(r"\bthe term\b(?! (?:book|product|life|policies|run)\b)|\bterms\b", " ", plain)
     for name in sorted(names, key=len, reverse=True):
         if re.search(rf"\b{re.escape(name)}\b", plain):
@@ -339,6 +384,7 @@ def _with(tool: str, **given: Any) -> Ask:
 # (tool, weight, needs, words). 4 is sure, 3 is enough when nothing else is as likely, less is a
 # hint. `needs` is what must also be in the sentence: a measure, an assumption or a product.
 SURE, LIKELY, HINT = 4, 3, 1
+CHANGING = ("propose_run", "propose_sensitivities", "propose_impacts")
 PEOPLE = r"(?:my|our|the|your|these|those|this|that)"
 LOOK = (
     r"\b(?:show|see|what|which|display|view|list|inspect|look|pull|check|open|give|read|find"
@@ -366,11 +412,11 @@ CUES: tuple[tuple[str, int, str, str], ...] = (
     ("check_run", SURE, "", r"\b(?:odd|oddit\w+|strange|unusual|weird|suspicious|anomal\w+"
      r"|outliers?|sanity|implausible"
      r"|plausib\w+|red flags?|fishy|peculiar|abnormal|unexpected)\b|\bsense[- ]?check"
-     r"|\breasonable\b"
+     r"|\breasonable\b|\b(?:rely on|trust|believe|confident in) (?:it|this|that|these|those|the)\b"
      r"|\b(?:look|looks|looking|seem|seems) (?:\w+ )?(?:right|ok|okay|off|wrong|sensible|fine"
      r"|good)\b"),
     ("check_run", LIKELY, "", r"\b(?:wrong|mistakes?|errors?|problems?|issues?|warnings?"
-     r"|concerns?|worr\w+|trust"
+     r"|concerns?|worr\w+|trust|reliable"
      r"|missing|data quality|quality check|gone wrong)\b"),
     ("propose_workbook", SURE, "", r"workbook|excel|spreadsheet|\bxlsx?\b"
      r"|\bre-?calculate\b.*\b(?:myself|polic)"
@@ -611,7 +657,7 @@ def _filled(tool: str, said: str, products: Mapping[str, Json]) -> Ask | None:
         return _with(tool, table=name, product=product) if name else None
     if tool in ("trace_figure", "show_series"):
         return _with(tool, measure=measure)
-    if tool in ("propose_run", "propose_sensitivities"):
+    if tool in CHANGING:
         return _with(tool, product=product, measure=measure)
     if tool == "describe_product":
         return _with(tool, product=product)
@@ -642,9 +688,13 @@ def understand(text: str, products: Mapping[str, Json]) -> Ask | None:
     asked, loose = read_changes(said)
     if loose:
         return None  # half of a request is not the request
-    measure, product = _measure(said), _product(said, products)
+    kept = affirmed(said)
+    measure, product = _measure(kept), _product(kept, products)
     combined = has(r"\btogether\b|\bcombined\b|\binteract|\bat once\b|\bjoint")
-    each = has(r"\beach\b|\balone\b|\bown\b|separate|interact|\bitself\b")
+    combined |= has(r"\bas well\b|\btoo$|\balso\b") and has(r"\beach\b|\bown\b|separate")
+    each = has(r"\beach\b|\bown\b|separate|interact|\bitself\b") or (
+        re.search(r"\balone\b", kept) is not None
+    )
     effect = r"\b(?:impacts?|effects?)\b"
     if (
         len(asked) > 1
@@ -680,4 +730,5 @@ def understand(text: str, products: Mapping[str, Json]) -> Ask | None:
     first = [tool for tool, *_ in CUES if found.get(tool) == best]  # the order settles sure ones
     if best < SURE and len(set(first)) > 1:
         return None
-    return _filled(first[0], said, products)
+    whole = first[0] in ("propose_report", "propose_demo", "propose_workbook")
+    return _filled(first[0], said if whole else kept, products)

@@ -81,6 +81,9 @@ def _agrees(name: str, wanted: Any, given: Any) -> bool:
     return str(wanted).lower() in str(given).lower()
 
 
+NO_TOOL = "called no tool"  # it asked back: not what was wished for, but nothing wrong is shown
+
+
 def verdict(case: Json, calls: Sequence[Ask], words: str) -> str:
     """Empty when the answer is right, else what was wrong with it."""
     if "ask" in case:
@@ -89,7 +92,7 @@ def verdict(case: Json, calls: Sequence[Ask], words: str) -> str:
         return "" if words.strip() else "said nothing"
     wanted = [(case["tool"], case.get("with", {})), *((tool, {}) for tool in case.get("then", ()))]
     if not calls:
-        return "called no tool"
+        return NO_TOOL
     whole = {name: SPECS[name][0].model_construct().model_dump() for name, _ in calls}
     calls = [(name, whole[name] | dict(held)) for name, held in calls]  # what is left out counts
     for tool, given in wanted[:1]:
@@ -186,7 +189,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     for case, why in zip(cases, wrong, strict=True):
         if why:
             print(f"{case['say']}\n    {why}")
-    print(f"{wrong.count('')} of {len(cases)} right")
+    asked = sum(why == NO_TOOL for why in wrong)
+    right = wrong.count("")
+    print(f"{right} of {len(cases)} right, {asked} asked back, {len(cases) - right - asked} wrong")
     return 0 if not any(wrong) else 1
 
 
