@@ -16,7 +16,7 @@ import { cn, columnFormat, fmtBytes, fmtCell, fmtCompact, fmtDate, fmtNumber, fm
 import { caseLabel, columnLabel, outputLabel, productLabel, prose, readable, summaryText, variableHint } from "@/lib/labels";
 import type { Part } from "@/lib/questions";
 import { commonPaths, leadMeasure, projection } from "@/lib/reporting";
-import { active, stageLabel } from "@/lib/status";
+import { active, stageLabel, statusOf } from "@/lib/status";
 import { navigate } from "@/shell/router";
 import { loadDraft as loadStored } from "@/store/drafts";
 import { draftChanges, draftKey, fromSetup, known, useStudio } from "@/store/studio";
@@ -179,6 +179,7 @@ function RunView({ id }: { id: string }) {
   };
   return (
     <div className="flex flex-col gap-4">
+      <span role="status" className="sr-only">{`${run.label}: ${statusOf(run.status).label}`}</span>
       <PageHeader
         title={
           <span className="inline-flex max-w-full flex-wrap items-center gap-x-2.5 gap-y-1">
@@ -756,7 +757,7 @@ function Provenance({ detail }: { detail: RunDetail }) {
         </Card>
       </div>
       <Card title={`Input fingerprints (${inputs.length})`} subtitle="The SHA-256 of every file this run read. The read-me sheet of the audit workbook records the same." padded={false}>
-        <div className="scroll-thin max-h-[40vh] overflow-auto">
+        <div className="scroll-thin max-h-[40vh] overflow-auto" tabIndex={0} role="region" aria-label="Input fingerprints">
           <table className="grid-table w-full">
             <thead>
               <tr>

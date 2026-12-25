@@ -1,4 +1,3 @@
-import { useQueryClient } from "@tanstack/react-query";
 import * as RadixDialog from "@radix-ui/react-dialog";
 import { Check, FolderOpen, Menu, MessageSquareText, Moon, Play, RotateCcw, Sun } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
@@ -189,17 +188,6 @@ export function TopBar() {
   useEffect(() => {
     if (!workspace && latest && !runs.isPending) setWorkspace(latest);
   }, [workspace, latest, runs.isPending, setWorkspace]);
-
-  // The assistant makes books, runs and products too: what it made is in the lists at once.
-  const client = useQueryClient();
-  const asking = useAssistant((s) => s.state === "asking");
-  const news = `${asking} ${openRun}`;
-  const heard = useRef(news);
-  useEffect(() => {
-    if (heard.current === news) return;
-    heard.current = news;
-    for (const key of ["workspaces", "runs", "catalog", "builds"]) void client.invalidateQueries({ queryKey: [key] });
-  }, [news, client]);
 
   // A run opened from anywhere brings its book with it.
   const followed = useRef(openRun);

@@ -425,6 +425,7 @@ function ValueStep({ session, product, run, save, error, busy }: {
         </div>
       </details>
     </Card>}
+    <span role="status" className="sr-only">{preview && !written && `The policies are checked. ${number(preview.rows.written)} can be valued, ${number(preview.rows.rejected)} rejected.${sound ? "" : " Some rows or totals do not agree."}`}</span>
     {preview && <>
       <Reconciliation preview={preview} />
       <ReviewDetails session={session} preview={preview} />

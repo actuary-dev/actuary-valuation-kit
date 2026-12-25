@@ -15,6 +15,7 @@ const EXAMPLES = [
   "Term cover that pays back every premium at the end",
   "Whole life cover with premiums for 20 years",
 ];
+const put = (id: string) => `builds/${id}/discarded`;
 const name = (b: BuildSummary) => b.title || b.brief || "New product";
 
 export function BuildsScreen() {
@@ -136,7 +137,7 @@ function BuildView({ id, known, back }: { id: string; known?: BuildSummary; back
   const b = { ...known, ...build.data };
   const failed = b.checks.filter((c) => statusOf(c.status).tone === "bad");
   const askDiscard = async () => {
-    if (await confirmed({ title: `Discard ${b.title ? `“${b.title}”` : "this product"}?`, body: `You can no longer run it. Its files are not deleted: they move to the folder builds/${id}/discarded, beside your books and runs. Runs made with it stay, but cannot be repeated.`, action: "Discard", danger: true })) does.mutate({ what: "discard" });
+    if (await confirmed({ title: `Discard ${b.title ? `“${b.title}”` : "this product"}?`, body: `You can no longer run it. ${b.files.length ? `Its files are not deleted: they move to the folder ${put(id)}, beside your books and runs.` : "Nothing was written for it yet."} Runs made with it stay, but cannot be repeated.`, action: "Discard", danger: true })) does.mutate({ what: "discard" });
   };
   return (
     <div className="flex flex-col gap-4">
@@ -153,6 +154,8 @@ function BuildView({ id, known, back }: { id: string; known?: BuildSummary; back
         }
       />
       {does.error && <Notice tone="error"><div role="alert">{does.error.message}</div></Notice>}
+      {progress.is === "discarded" && <Notice>This product was discarded. {b.files.length ? <>Its files are in the folder <span className="identifier">{put(id)}</span>, beside your books and runs.</> : "Nothing was written for it."}</Notice>}
+      {progress.is === "stopped" && b.detail && <Notice>{b.detail}</Notice>}
       {progress.is === "in use" && <Notice tone="ok">You can choose this product in Run setup and in a new demo book, like any other.</Notice>}
       {progress.is === "failed" && !changing && <Notice tone="error">The build stopped because it could not make {failed.length ? `“${failed[0].name}” pass` : "it work"}. Nothing was added to your products. Press Ask for a change to say what to do differently.{b.detail ? ` ${b.detail}` : ""}</Notice>}
       {changing && (

@@ -3,6 +3,7 @@ import * as Tooltip from "@radix-ui/react-tooltip";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ConfirmHost } from "@/components/confirm";
 import { AiSettingsScreen } from "@/features/AiSettings";
 import { BuildsScreen } from "@/features/Builds";
 import { useAssistant } from "@/store/assistant";
@@ -100,6 +101,22 @@ describe("new products", () => {
     await fill(document.querySelector("textarea")!, " Cover for 20 years ");
     await press("Build it");
     expect(sent[0]).toEqual({ call: "POST /api/assistant/builds", body: { brief: "Cover for 20 years" } });
+  });
+  it("says where the files of a discarded one go", async () => {
+    await show(<><button>Before</button><BuildsScreen /><ConfirmHost /></>);
+    await until(() => expect(button(/^Decreasing term/)).toBeDefined());
+    await press(/^Decreasing term/);
+    await until(() => expect(button("Discard")).toBeDefined());
+    button("Discard")!.focus();
+    await press("Discard");
+    await until(() => expect(page()).toContain("they move to the folder builds/b1/discarded"));
+    await press("Cancel");
+    // Closing the question returns to the button that asked it.
+    await until(() => expect(document.activeElement).toBe(button("Discard")));
+    expect(sent).toEqual([]);
+    routes["/api/assistant/builds/b1"] = { ...BUILD, stage: "discarded", status: "stopped", enabled: false };
+    await act(async () => client.invalidateQueries());
+    await until(() => expect(page()).toContain("Its files are in the folder builds/b1/discarded"));
   });
   it("asks its questions, and takes the usual answer for an empty one", async () => {
     const waiting = { ...BUILD, title: "", stage: "stopped", status: "waiting", files: [], checks: [], questions: [
