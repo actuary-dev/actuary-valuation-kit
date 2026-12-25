@@ -248,11 +248,15 @@ def _follow(text: str, last: Ask | None) -> Ask | None:
     return None
 
 
+def _plural(family: str) -> str:
+    """An assumption as a person says it."""
+    words = {"interest": "interest rates", "mortality": "deaths", "morbidity": "illness"}
+    return words.get(family) or {"lapse": "lapses", "expense": "expenses"}.get(family, family)
+
+
 def _sizes(family: str, text: str, size: str = "") -> list[str]:
     """Whole requests that say how much one assumption changes."""
-    label = {"interest": "Interest rates", "mortality": "Deaths", "morbidity": "Illness"}.get(
-        family, {"lapse": "Lapses", "expense": "Expenses"}.get(family, family.capitalize())
-    )
+    label = _plural(family).capitalize()
     down, up = bool(DOWN.search(text)), bool(UP.search(text))
     if family == "lapse" and "persisten" in text:  # more people stay when fewer lapse
         down, up = up, down
@@ -300,7 +304,7 @@ def _missing(text: str, last: Ask | None, products: Mapping[str, Json]) -> tuple
         and not amount
         and (re.search(about, text) or UP.search(text) or DOWN.search(text) or "demic" in text)
     ):
-        return f"By how much should {family} change?", _sizes(family, text)
+        return f"By how much should {_plural(family)} change?", _sizes(family, text)
     if amount and not family:
         up = "down" if DOWN.search(text) else "up"
         return "Which assumption should change by that?", [
@@ -312,7 +316,7 @@ def _missing(text: str, last: Ask | None, products: Mapping[str, Json]) -> tuple
         return ask, likely
     if last and last[0] in RUNS and last[1].get("changes"):
         name = changes.family(last[1]["changes"][0]["assumption"]) or "mortality"
-        return f"By how much should {name} change?", _sizes(name, text)
+        return f"By how much should {_plural(name)} change?", _sizes(name, text)
     return UNSURE, []
 
 

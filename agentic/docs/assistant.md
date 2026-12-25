@@ -39,10 +39,16 @@ documentation from the Console does need one, because the pages come from it.
 - Make an Excel workbook for 3 policies
 - Impact of 10% more deaths and 10% more lapses on reserves
 - Explain the change in reserves to my CFO
+- Is anything odd in this run?
+- Do the same as last month
 
 You can ask for two things in one message, and lean on the one before: "make it 20%", "same for
 lapses", "open it". If a run has to be approved first, the second thing follows once it is done.
 Writing "yes" does not approve anything. Only the button on the proposal does.
+
+When the assistant is not sure what you mean, it asks one short question with up to three buttons.
+Press one, or answer in your own words. A name of a run or a book is read as a name when you put it
+in quotes, or when you clearly speak of it, as in "write a report on Demo Term, no changes".
 
 With no book yet, any request to run one offers an invented book first. One approval makes it and
 values it, and your request goes on from there. Its policies and rates are invented. To value your
@@ -94,6 +100,39 @@ each change alone, the sum of those, all changes together, and the difference be
 difference is there because the changes act on each other. Name several products, or say "for all
 products", to get a column for each. Your files are not changed. Unit-linked is left out, because
 the engine does not value it with changed assumptions in one run.
+
+### Is anything odd?
+
+`Is anything odd in this run?` looks at a finished run at once. It needs no approval and changes
+nothing. Each finding has its figure, the number of policies and what to look at:
+
+- Warnings the engine gave about the inputs
+- Missing values, and values over ten times above or below the middle one, in the policy data
+- Results by policy that have no value
+- One policy with over 10% of the main result, or the largest 1% of policies with over 25%
+- Changes that moved profit the wrong way, that moved it the same way up and down, or that did
+  nothing at all
+- A main result over 25% away from the run before, with about the same number of policies
+
+With fewer than 20 policies, no value is called extreme. The answer says what was looked at and what
+could not be. These are simple checks with fixed limits. If they find nothing, that does not
+show that the run is right.
+
+### The same again
+
+`Do the same as last month` values the last run again with new policies and a new date. Name the
+file and the date, as in `Repeat the last run with "policies_january.csv" at 31 January 2026`. A name
+without a folder is looked for beside the last policy file.
+
+- Without a file, it takes a new one that appeared beside the last policy file, or a book you
+  imported since. If there are several, it asks which.
+- Without a date, it takes the date in the policy file, or else the next month end.
+- Before you approve, a table shows the date, the file, the number of policies, those that are new,
+  left or changed, and every setting and assumption that differs from the last time.
+- After the run, you see it beside the last one.
+
+The file needs the same columns as the last one. Import a file that is written differently, then name
+that book. It works for one product at a time and up to 100,000 policies.
 
 ### A report for somebody else
 
@@ -175,7 +214,11 @@ uv run python -m avk_agents.assistant.scoring
 
 This sends the worded requests in `evals/assistant/requests.yaml` to the connected model
 and compares the tools it asks for with the expected ones. Nothing is run. Your provider may charge
-for it. `--offline` scores the built-in parser instead.
+for it. `--offline` scores the built-in parser instead, and `--file` takes another set.
+
+The parser was adjusted to the requests in `requests.yaml` and `varied.yaml`, so its scores there say
+only that they still work. On the 30 requests in `heldout.yaml`, which were written afterwards and
+never used to change it, it did 16 as expected. Connect a model to speak freely.
 
 ### What leaves this computer
 

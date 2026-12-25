@@ -159,7 +159,8 @@ class Checker(Reporter):
             f"{lead.label}",
             f"{carried:.0%} of the total of all policies, without their signs",
             top.len(),
-            f"{_named(ids[top])}. An error in one of them moves the whole result.",
+            f"{_named(ids[top])}. An error in {'it' if top.len() == 1 else 'one of them'} moves "
+            "the whole result.",
         )
 
     def _directions(self, detail: Json, product: str, lead: cards.Measure) -> Iterator[Odd]:

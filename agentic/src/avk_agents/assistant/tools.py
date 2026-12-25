@@ -667,9 +667,9 @@ class Toolbox(Checker):
             {"what": "Valuation date", "last": last, "now": day},
             {"what": "Policy file", "last": old[table].name, "now": new.name},
             {"what": "Policies", "last": f"{seen.before:,}", "now": f"{seen.after:,}"},
-            {"what": "New policies", "last": "", "now": f"{seen.joined:,}"},
-            {"what": "Policies that left", "last": "", "now": f"{seen.left:,}"},
-            {"what": "Policies with changed data", "last": "", "now": f"{seen.changed:,}"},
+            {"what": "New policies", "last": "-", "now": f"{seen.joined:,}"},
+            {"what": "Policies that left", "last": "-", "now": f"{seen.left:,}"},
+            {"what": "Policies with changed data", "last": "-", "now": f"{seen.changed:,}"},
         ]
         scope = (detail.get("record") or {}).get("scope") or {}
         other = list(repeating.differences(scope, checked.get("scope") or scope))
@@ -691,6 +691,8 @@ class Toolbox(Checker):
         )
         shown["sources"] = [self._point(detail).source(product, None)]
         timing = checked["timing"]
+        path = new.files[table]  # beside the last file, the name alone says which
+        source = args.policies or (path.name if path.parent == old[table].parent else str(path))
         result = self._propose(
             "run",
             f"Repeat {meta['label']} at {day}",
@@ -699,11 +701,11 @@ class Toolbox(Checker):
             {"mode": "repeat", "tool": "propose_repeat", "setups": [setup], "base": None,
              "digests": [checked["digest"]], "opening": run_id, "product": product,
              "args": {"run": run_id, "date": day,
-                      "policies": args.policies or str(new.files[table])}},
+                      "policies": source}},
             changed=[
                 {"label": "Valuation date", "path": "date", "before": last, "after": day},
                 {"label": "Policies from", "path": "policies", "before": old[table].name,
-                 "after": args.policies or str(new.files[table])},
+                 "after": source},
             ],
             estimate={
                 "seconds": round(timing["high"], 1) if timing else None,
