@@ -13,8 +13,10 @@ from importlib.util import find_spec
 from pathlib import Path
 from typing import Any
 
+from pydantic import ValidationError
+
 from .cards import Json, NotFound
-from .hearing import UNSURE, hear
+from .hearing import UNSURE, hear, held_back, quoted
 from .language import EXAMPLES, Ask
 from .llm import ChatModel, HttpModel, ModelError, Reply, Tool
 from .prose import LEFT_OUT, Prose, Shown
@@ -24,10 +26,17 @@ from .specs import SPECS, TOOLS, Context, Result
 from .studio import Studio, StudioError
 from .threads import Threads, record, title_of
 from .tools import Changed, Toolbox
+from .unused import Left
 
 log = logging.getLogger(__name__)
 ROUNDS = 8
 ASKED_BEFORE = "You have this result already. Use it to answer the person now."
+HELD_BACK = (
+    "The person has not seen this proposal: it does not use these words of theirs: {words}. "
+    "Propose again with everything they said, or ask them one short question. Do not leave the "
+    "words out without asking."
+)
+ASKED_THEM = "The person was asked about the words you did not use: {words}. Wait for the answer."
 KEEP_ALIVE_SECONDS = 15.0
 Emit = Callable[[str, Json], Awaitable[None]]
 Event = tuple[str, Json]
@@ -243,6 +252,7 @@ class Assistant:
         page = ", ".join(f"{key}: {value}" for key, value in asdict(context).items() if value)
         note = f"\n\n[Open in the Studio: {page}]" if page else ""
         thread["history"].append({"role": "user", "text": text + note})
+        thread["request"] = {"text": text, "made": []}
         try:
             await self._live(thread, connection, context, emit)
         except ModelError as error:
@@ -333,7 +343,7 @@ class Assistant:
         tools = [Tool(**tool) for tool in thread["prompt"]["tools"]]
         model = self._model(connection)
         prose = Prose(self._shown(thread), approved=approved)
-        last, asked = "", set()
+        last, asked, held = "", set(), False
         buttons: list[str] = []
         for _ in range(ROUNDS):
             reply = Reply()
@@ -356,7 +366,22 @@ class Assistant:
                     )
                 break
             results, waiting = [], False
+            left = await self._left_out(thread, reply)
             for call in reply.calls:
+                if left and call.name.startswith("propose_"):
+                    about = {
+                        "id": f"{len(thread['messages'])}-{call.id}",
+                        "label": SPECS[call.name][1],
+                    }
+                    said = "Not proposed: it did not use everything you said"
+                    await emit("tool", about | {"status": "failed", "summary": said})
+                    content = (ASKED_THEM if held else HELD_BACK).format(
+                        words=quoted(left[0].words)
+                    )
+                    results.append(
+                        {"id": call.id, "name": call.name, "content": content, "error": True}
+                    )
+                    continue
                 same = json.dumps([call.name, call.arguments], sort_keys=True)
                 if same in asked:  # nothing changed since, and the person has it on screen
                     results.append(
@@ -378,12 +403,43 @@ class Assistant:
             thread["history"].append({"role": "tools", "results": results})
             if waiting:
                 return
+            if left and held:  # the model had its second try, so the person decides
+                await emit("text", {"delta": left[1]})
+                await emit("suggestions", {"items": left[2]})
+                return
+            held = held or bool(left)
         else:
             await emit("text", {"delta": "I stopped here after many steps. Ask me to go on."})
         if buttons:
             await emit("suggestions", {"items": buttons})
         else:
             await self._suggest(last, emit)
+
+    async def _left_out(self, thread: Json, reply: Reply) -> tuple[Left, str, list[str]] | None:
+        """What the proposals in a reply leave out of the person's message, with the question."""
+        made = []
+        for call in reply.calls:
+            if call.name in SPECS and call.name.startswith("propose_"):
+                try:
+                    given = SPECS[call.name][0].model_validate(call.arguments or {})
+                except ValidationError:
+                    continue  # the tool says what is wrong with it
+                made.append((call.name, given.model_dump(exclude_none=True)))
+        request = thread.get("request")
+        if not made or not request:
+            return None
+        before = [(tool, given) for tool, given in request["made"]]
+        products = await self.studio.products()
+        left = held_back(
+            request["text"],
+            [*before, *made],
+            products,
+            await self._names(),
+            follows=sum(m["role"] == "user" for m in thread["messages"]) > 1,
+        )
+        if left is None:
+            request["made"] += [list(ask) for ask in made]
+        return left
 
     async def _own_tools(self, emit: Emit) -> list[Tool]:
         """The tools of the person's own servers. One that fails is named, and the rest work."""

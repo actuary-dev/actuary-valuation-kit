@@ -17,14 +17,17 @@ from .cards import Json
 from .language import (
     AMOUNT,
     DOWN,
+    EXAMPLES,
     LEVEL,
     NICKNAMES,
     SEX,
+    SOME_OF,
     UP,
     Ask,
     _amount,
     _measure,
     _ranges,
+    affirmed,
     guesses,
     parse_changes,
     plain,
@@ -32,6 +35,7 @@ from .language import (
     understand,
 )
 from .specs import SPECS
+from .unused import RANGE, SMALL, Left, in_words, left_out
 
 VERBS = (
     "add ask build change chart compare create decrease display double explain find give halve "
@@ -81,11 +85,6 @@ COURTESY = re.compile(
     r"^(?:(?:pls|please|hi|hey|hello|ok|so|well|now(?= (?:run|show|compare|open)\b))[, ]+)+"
     r"(?=\w+ \w)"
 )
-NARROWER = re.compile(
-    r"\b(?:(?:non[- ]?)?smokers?|(?:new|existing) (?:business|policies)|channel \w+"
-    r"|(?:agency|broker|bancassurance|direct|online) (?:channel|business|policies)"
-    r"|policies (?:over|above|under|below) \S+)"
-)
 RUNS = ("propose_run", "propose_sensitivities")
 LOOKED = ("compare_runs", "explain_movement", "largest_policies")
 
@@ -96,6 +95,7 @@ class Heard:
     note: str = ""  # which words were read as others
     question: str = ""  # what to ask back when there is nothing to do yet
     buttons: list[str] = field(default_factory=list)  # answers to it, each a whole request
+    read: str = ""  # the message with typing mistakes read as other words
     lost: bool = False  # the person wants to know what the assistant is for
 
 
@@ -187,16 +187,24 @@ def _settled(asks: list[Ask], held: Mapping[str, Json], said: str) -> list[Ask]:
     return done
 
 
-def _corrected(text: str, products: Mapping[str, Json]) -> tuple[str, dict[str, str]]:
+def _corrected(
+    text: str, products: Mapping[str, Json], alike: float = 0.74
+) -> tuple[str, dict[str, str]]:
     names = {word for info in products.values() for word in info["label"].lower().split()}
     known = [*KNOWN, *names, *(word for name in NICKNAMES for word in name.split())]
     found: dict[str, str] = {}
 
     def word(match: re.Match[str]) -> str:
         typed = match[0]
-        if typed in known or changes.family(typed) or _measure(typed):
+        if (
+            {typed, typed.removesuffix("s")} & {*known, *SMALL}
+            or changes.family(typed)
+            or _measure(typed)
+        ):
             return typed
-        near: list[str] = difflib.get_close_matches(typed, known, n=1, cutoff=0.74)
+        if UP.fullmatch(typed) or DOWN.fullmatch(typed):
+            return typed
+        near: list[str] = difflib.get_close_matches(typed, known, n=1, cutoff=alike)
         if not near or near[0][0] != typed[0]:
             return typed
         found[typed] = near[0]
@@ -218,16 +226,16 @@ def _follow(text: str, last: Ask | None) -> Ask | None:
     before = list(held.get("changes") or [])
     marked, ranges = _ranges(text)
     if tool in RUNS and before:
-        size = _amount(marked, family or before[0]["assumption"])
+        said_way = UP.search(text) or DOWN.search(text)
+        size = _amount(f"{marked}{'' if said_way else ' more'}", family or before[0]["assumption"])
         if family and size:
             return None  # a whole request of its own
         if size:
             new = []
             for change in before:
-                own = _amount(marked, change["assumption"]) or size
                 fell = change.get("multiply_by", 1) < 1 or change.get("add", 0) < 0
-                if fell and not DOWN.search(text) and not UP.search(text):
-                    own = _amount(f"{marked} less", change["assumption"]) or own
+                way = "" if said_way else " less" if fell else " more"
+                own = _amount(f"{marked}{way}", change["assumption"]) or size
                 kept = {k: v for k, v in change.items() if k not in ("multiply_by", "add")}
                 new.append(kept | own)
             return tool, held | {"changes": new}
@@ -296,6 +304,39 @@ def _missing(text: str, last: Ask | None, products: Mapping[str, Json]) -> tuple
         return "Persistency is set through the lapse rates. Which change do you mean?", _sizes(
             family, text, size
         )
+    span = RANGE.search(text)
+    if family and span and float(span[1]) > 0:  # a new level, which can be reached in two ways
+        low, high = float(span[1]), float(span[2])
+        way = "up" if high > low else "down"
+        points = f"{way} {changes.number(abs(high - low))} percentage points"
+        share = f"{way} {changes.number(abs(high / low - 1) * 100)}%"
+        options = [points] if family in ("interest", "inflation") else [share, points]
+        return "I change rates by an amount. Is this the one you mean?", [
+            f"{_plural(family).capitalize()} {option}" for option in options
+        ]
+    more = re.search(r"(\d+(?:\.\d+)?) times (?:more|higher|greater)", text)
+    if family and more:
+        both = [
+            f"{_plural(family).capitalize()} times {n:g}"
+            for n in (float(more[1]), float(more[1]) + 1)
+        ]
+        return f"Is that {more[1]} times as many, or {float(more[1]) + 1:g} times as many?", both
+    if family in ("interest", "inflation") and loose and amount and LEVEL.search(text):
+        way = "down" if DOWN.search(text) else "up"
+        part = float(amount["n"]) / 100 * (-1 if way == "down" else 1)
+        name = _plural(family).capitalize()
+        return f"Is that {size} of the rate, or {amount['n']} percentage points?", [
+            f"{name} times {1 + part:g}",
+            f"{name} {way} {amount['n']} percentage points",
+        ]
+    if family and loose and amount and not (UP.search(text) or DOWN.search(text)):
+        if re.search(r"%|percent|half", text) and re.search(SOME_OF, text):
+            return (
+                "I change how often it happens, not how many people it happens to. "
+                "Which change do you mean?"
+            ), _sizes(family, text)
+        if not LEVEL.search(text):
+            return f"Up or down by {size}?", _sizes(family, text, size)
     if family and loose and LEVEL.search(text):
         return f"Do you mean a change of {size}?", _sizes(family, text, size)
     about = r"chang|adjust|shock|stress|flex|what if|what happens|suppose|assume|imagine|\blot\b"
@@ -318,14 +359,6 @@ def _missing(text: str, last: Ask | None, products: Mapping[str, Json]) -> tuple
         name = changes.family(last[1]["changes"][0]["assumption"]) or "mortality"
         return f"By how much should {_plural(name)} change?", _sizes(name, text)
     return UNSURE, []
-
-
-def _ignored(text: str, asks: list[Ask]) -> str:
-    """A limit in the request that the parser cannot carry over is said, never dropped."""
-    limit = NARROWER.search(text)
-    if limit is None or not any(tool in RUNS and given.get("changes") for tool, given in asks):
-        return ""
-    return f'The change below is not limited to "{limit[0]}": I cannot do that without a model. '
 
 
 def _one(text: str, products: Mapping[str, Json], last: Ask | None) -> Ask | None:
@@ -367,8 +400,86 @@ def hear(
     said = re.sub(r"\s+", " ", marked.lower().replace("’", "'")).strip(" ?!.")
     said, held = set_aside(said, names or {}, products)
     heard = _heard(text, said, products, last)
+    if heard.asks:
+        left = left_out(heard.read or said, heard.asks, products, follows=last is not None)
+        if left and not heard.read:  # a typing mistake is no unused word
+            corrected, words = _corrected(said, products, 0.85)
+            again = _asks(COURTESY.sub("", corrected), products, last)
+            if again and not left_out(corrected, again, products, follows=last is not None):
+                heard, left = Heard(again, note=_read_as(words)), Left()
+        if left:
+            question, buttons = ask_about(left, heard.asks, products, heard.read or said)
+            return Heard(question=question, buttons=buttons)
+        if left.noted:
+            heard.note += f"I did not use {quoted(left.noted)}. "
     heard.asks = _settled(heard.asks, held | files, said)
     return heard
+
+
+def held_back(
+    text: str,
+    asks: list[Ask],
+    products: Mapping[str, Json],
+    names: Mapping[str, Json],
+    follows: bool = False,
+) -> tuple[Left, str, list[str]] | None:
+    """The check of `hear` on requests that a model made of a message: what they leave out, the
+    question to the person, and its buttons."""
+    marked, _ = _files(text)
+    said = re.sub(r"\s+", " ", marked.lower().replace("’", "'")).strip(" ?!.")
+    said, _ = set_aside(said, names, products)
+    said = COURTESY.sub("", said) or said
+    left = left_out(said, asks, products, by_model=True, follows=follows)
+    if left:  # a typing mistake is no unused word
+        left = min(
+            left,
+            left_out(_corrected(said, products)[0], asks, products, by_model=True, follows=follows),
+            key=_count,
+        )
+    return (left, *ask_about(left, asks, products, said)) if left else None
+
+
+def _read_as(words: Mapping[str, str]) -> str:
+    read = ", ".join(f'"{wrong}" as "{meant}"' for wrong, meant in words.items())
+    return f"I read {read}. "
+
+
+def _count(left: Left) -> int:
+    return len(left.words)
+
+
+def quoted(words: list[str]) -> str:
+    return " and ".join(f'"{word}"' for word in words[:4])
+
+
+def ask_about(
+    left: Left, asks: list[Ask], products: Mapping[str, Json], said: str
+) -> tuple[str, list[str]]:
+    """One question about the words a reading did not use, and requests that would answer it."""
+    whole = [in_words(ask, products) for ask in asks]
+    held = [change for _, given in asks for change in given.get("changes") or ()]
+    options = whole if len(whole) == 1 and not left.mixed else []
+    if left.day and not held:
+        options = [f"Run the same as last time at {left.day}"]
+    if left.way and len(held) == 1 and held[0].get("multiply_by") is not None:
+        factor = 2 - held[0]["multiply_by"]
+        if factor > 0:  # the same size the other way
+            tool, given = asks[0]
+            other = given | {"changes": [held[0] | {"multiply_by": round(factor, 10)}]}
+            options = [*options, in_words((tool, other), products)]
+    sure = []
+    for option in options:  # a button is only offered when it is understood in full
+        again = _asks(option.lower(), products, None) if option else []
+        if again and not left_out(option.lower(), again, products):
+            sure.append(option)
+    if not sure:
+        sure = guesses(affirmed(plain(said)), products) or list(EXAMPLES[:2])
+        return f"I did not use {quoted(left.words)}. What would you like instead?", sure
+    if left.day and not held:
+        return f"What is on screen is not for {left.day}. Do you want a new run for it?", sure
+    if len(sure) > 1:
+        return f"I am not sure how to read {quoted(left.words)}. Which do you mean?", sure
+    return f"I cannot use {quoted(left.words)}. Do you want this without it?", sure
 
 
 def _heard(typed: str, said: str, products: Mapping[str, Json], last: Ask | None) -> Heard:
@@ -397,14 +508,13 @@ def _heard(typed: str, said: str, products: Mapping[str, Json], last: Ask | None
                 if key in ("run_a", "run_b")
             }
             asks = [(tool, given | (named if "run_a" in given else {})) for tool, given in better]
-            read = ", ".join(f'"{wrong}" as "{meant}"' for wrong, meant in words.items())
-            return Heard(asks, note=f"I read {read}. " + _ignored(said, asks))
+            return Heard(asks, read=corrected, note=_read_as(words))
     if asks:
         for tool, given in asks:  # a policy's name keeps the letters as they were typed
             if tool == "propose_workbook" and "policies" in given:
                 spelled = {word.lower(): word for word in re.findall(r"[\w-]+", typed)}
                 given["policies"] = [spelled.get(name, name) for name in given["policies"]]
-        return Heard(asks, note=_ignored(said, asks))
+        return Heard(asks)
     clear = words and (changes.family(corrected) or _measure(corrected))
     question, buttons = _missing(corrected if clear else said, last, products)
     return Heard(question=question, buttons=buttons)

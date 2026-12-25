@@ -65,6 +65,17 @@ A change to a whole assumption is a case in one run, so the run holds the result
 after. A change to some ages, some policy years or one column is made in a copy of the table for
 that run. Your own files are not changed.
 
+### When a word was not used
+
+The assistant compares every proposal with your own words before you see it. If an amount, a
+direction, a product, a date, an exception or a limit such as "smokers" was not used, it proposes
+nothing. It asks one question, with buttons that say what it can do. It never assumes a direction:
+"a 10% change in lapses" is answered with "Up or down by 10%?". The same check applies to a
+connected model, which gets one more try before you are asked.
+
+A change is shown in two forms, with one of the rates in your own tables: "Lapses up 50%" and
+"Lapses × 1.5, so 6.5% becomes 9.75% (year 1, channel 0)".
+
 ## Where the figures come from
 
 Every figure on a card is read from a result file by code, and names the run and the file. A
@@ -216,9 +227,12 @@ This sends the worded requests in `evals/assistant/requests.yaml` to the connect
 and compares the tools it asks for with the expected ones. Nothing is run. Your provider may charge
 for it. `--offline` scores the built-in parser instead, and `--file` takes another set.
 
-The parser was adjusted to the requests in `requests.yaml` and `varied.yaml`, so its scores there say
-only that they still work. On the 30 requests in `heldout.yaml`, which were written afterwards and
-never used to change it, it did 16 as expected. Connect a model to speak freely.
+An answer is right, asked back or wrong. Asking back is not what was wished for, but it shows and
+starts nothing. The parser was adjusted to the requests in `requests.yaml`, `varied.yaml`,
+`heldout.yaml` and `traps.yaml`, so its scores there say only that they still work. The 40 requests in
+`unseen.yaml` were written after it was finished and scored once: 26 right, 11 asked back and 3
+wrong. The three showed another screen than the one meant, and none proposed a wrong change. Their
+causes are corrected since, so a new score needs new requests. Connect a model to speak freely.
 
 ### What leaves this computer
 

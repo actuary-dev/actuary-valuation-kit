@@ -72,7 +72,7 @@ def test_a_model_may_look_first_and_must_ask_when_it_should() -> None:
 def test_the_command(capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch,
                      tmp_path: Path) -> None:  # fmt: skip
     assert scoring.main(["--offline"]) == 0
-    assert f"{len(CASES)} of {len(CASES)} right" in capsys.readouterr().out
+    assert f"{len(CASES)} of {len(CASES)} right, 0 asked back, 0 wrong" in capsys.readouterr().out
 
 
 def test_a_second_wish_waits_for_the_first(talk: Talk, studio: FakeStudio) -> None:
@@ -100,7 +100,9 @@ def test_it_follows_the_conversation(talk: Talk, studio: FakeStudio) -> None:
 
 def test_what_was_read_or_left_out_is_said(talk: Talk) -> None:
     assert 'I read "mortalty" as "mortality".' in said(talk.say("mortalty up 10%"))
-    assert 'not limited to "smokers"' in said(talk.say("mortality up 10% for smokers"))
+    events = talk.say("mortality up 10% for smokers")
+    assert 'I cannot use "smokers"' in said(events) and not of(events, "proposal")
+    assert of(events, "suggestions")[0]["items"] == ["Deaths up 10%"]
 
 
 @pytest.mark.parametrize("text", ["Compare Bas with More deaths", "Compare Exposure with Base"])
