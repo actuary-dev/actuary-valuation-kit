@@ -124,7 +124,8 @@ def write_book(folder: Path, books: Path) -> Path:
     (book / "valuation.json").write_text(run, encoding="utf-8", newline="\n")
     if proof["changed"]:
         usual = json.dumps(for_product(settings, book, package.base, book), indent=2) + "\n"
-        path = book / f"valuation-{package.base.lower()}.json"
+        # The app offers the first run file by name: this one has to sort after valuation.json.
+        path = book / f"valuation_{package.base.lower()}.json"
         path.write_text(usual, encoding="utf-8", newline="\n")
     return book
 
