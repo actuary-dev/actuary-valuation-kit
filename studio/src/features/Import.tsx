@@ -127,7 +127,13 @@ function FileStep({ session, save, advance, run, error, busy, products, unavaila
   const [file, setFile] = useState<File>();
   const [mode, setMode] = useState<"file" | "path" | "current">(session ? "current" : "file");
   const [path, setPath] = useState("");
-  const [product, setProduct] = useState(session?.mapping?.product ?? "");
+  // Most lists are the next month of the last one, so its product is chosen already.
+  const books = useWorkspaces();
+  const runs = useRuns();
+  const own = new Set(books.data?.workspaces.filter((book) => book.origin === "import").map((book) => book.id));
+  const usual = runs.data?.runs.filter((item) => own.has(item.workspace)).sort((a, b) => b.created.localeCompare(a.created))[0]?.products[0];
+  const [named, setProduct] = useState(session?.mapping?.product);
+  const product = named ?? (products?.some((item) => item.product === usual) ? usual! : "");
   const [version, setVersion] = useState<string>();
   const [options, setOptions] = useState<SourceOptions>(session?.mapping?.reader ?? {});
   const [over, setOver] = useState(false);

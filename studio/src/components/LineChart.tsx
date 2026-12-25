@@ -10,7 +10,7 @@ export interface Series {
 const SLOTS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)", "var(--chart-6)", "var(--chart-7)", "var(--chart-8)"];
 export const slot = (index: number) => SLOTS[index % SLOTS.length];
 
-function ticks(low: number, high: number, count = 5): number[] {
+export function ticks(low: number, high: number, count = 5): number[] {
   if (low === high) return [low];
   const span = high - low;
   const raw = span / count;

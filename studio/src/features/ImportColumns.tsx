@@ -221,7 +221,7 @@ export function ColumnsStep({ session, product, change, accept, error, busy }: {
   const mapping = session.mapping!;
   const questions = session.questions ?? [];
   const [picks, setPicks] = useState<Picks>({});
-  const [name, setName] = useState(session.confirmed || session.written ? mapping.name : session.name.replace(/\.[^.]+$/, "") || mapping.name); // this month's file, not last month's
+  const [name, setName] = useState(session.confirmed || session.written ? mapping.name : session.name.replace(/\.[^.]+$/, "").replace(/_+/g, " ") || mapping.name); // this month's file, not last month's
   const [by, setBy] = useState(mapping.confirmed_by ?? localStorage.getItem(NAME) ?? "");
   const [pressed, setPressed] = useState(false);
   const table = useRef<HTMLDivElement>(null);
