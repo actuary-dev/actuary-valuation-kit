@@ -101,9 +101,9 @@ function PoliciesBody() {
                         setGrid({ ...grid, offset: 0 });
                         setFilters(on ? filters.filter(([fc, fv]) => !(fc === c.name && fv === value)) : [...filters.filter(([fc]) => fc !== c.name), [c.name, String(value)]]);
                       }}
-                      className={on ? "type-caption rounded-full bg-accent px-2 py-0.5 text-on-accent" : "type-caption rounded-full bg-surface-2 px-2 py-0.5 font-normal text-text-2 hover:bg-accent-soft"}
+                      className={on ? "type-caption rounded-full bg-accent px-2 py-0.5 text-on-accent" : "type-caption rounded-full bg-surface-2 px-2 py-0.5 text-text-2 hover:bg-accent-soft"}
                     >
-                      {value === null || value === "" ? "Blank" : typeof value !== "string" || Number.isNaN(Number(value)) || /^0\d/.test(value) ? value : isCode(c.name) ? String(Number(value)) : fmtNumber(Number(value))} <span className="ml-1 opacity-75">{count.toLocaleString("en-GB")}</span>
+                      {value === null || value === "" ? "Blank" : typeof value !== "string" || Number.isNaN(Number(value)) || /^0\d/.test(value) ? value : isCode(c.name) ? String(Number(value)) : fmtNumber(Number(value))} <span className="ml-1 font-normal">{count.toLocaleString("en-GB")}</span>
                     </button>
                   );
                 })}
@@ -126,8 +126,8 @@ function PoliciesBody() {
         <Button size="sm" variant="ghost" icon={<X size={13} />} disabled={!selected.size} onClick={() => { setPicked(null); s.updateDraft((d) => ({ ...d, selected: [] })); }}>
           Clear
         </Button>
-        <span className="mx-2 hidden h-5 w-px bg-border @5xl/main:block" />
-        <Segmented label="Policies to value" value={s.draft.scope} onChange={(scope) => s.updateDraft((d) => ({ ...d, scope }))} options={[["all", "Value the whole book"], ["selected", "Value the selection only"]]} />
+        <span className="type-small ml-2 text-text-2">Value</span>
+        <Segmented label="Policies to value" value={s.draft.scope} onChange={(scope) => s.updateDraft((d) => ({ ...d, scope }))} options={[["all", "Whole book"], ["selected", "Selection only"]]} />
         <Button size="sm" icon={<FileSpreadsheet size={13} />} className="ml-auto" disabled={!selected.size} onClick={() => navigate("audit")}>
           Audit workbook
         </Button>

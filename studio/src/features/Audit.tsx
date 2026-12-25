@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { post, useCatalog, useOutput, useRun, useRuns } from "@/api/client";
 import type { AuditRecord, RunDetail } from "@/api/types";
 import { DataGrid, initialGrid, type GridState } from "@/components/DataGrid";
-import { Button, Card, Chip, Empty, Field, Input, Notice, NumberInput, PageHeader, Segmented, Select, Spinner, Stat, StatusChip, Unread } from "@/components/ui";
+import { Button, Card, Chip, Field, Input, NoRun, Notice, NumberInput, PageHeader, Segmented, Select, Spinner, Stat, StatusChip, Unread } from "@/components/ui";
 import { cn, fmtSeconds, fmtTime, NONE, runTypeLabel } from "@/lib/format";
 import { basisLabel, caseLabel, productLabel } from "@/lib/labels";
 import { active, stageLabel } from "@/lib/status";
@@ -39,11 +39,7 @@ export function AuditScreen() {
       {!runs.data ? (
         runs.error ? <Unread what="The list of runs" error={runs.error} retry={runs.refetch} busy={runs.isFetching} /> : <Spinner label="Loading the runs" />
       ) : !id ? (
-        <Card>
-          <Empty icon={<FileSpreadsheet size={30} />} title="No completed run yet">
-            The workbook is written from a completed run, so that it reconciles with exactly the results of that run. Press Check and run in the top bar first.
-          </Empty>
-        </Card>
+        <NoRun icon={<FileSpreadsheet size={30} />}>The workbook recalculates a finished run, so value something first.</NoRun>
       ) : !detail.data ? (
         detail.error ? <Unread what="This run" error={detail.error} retry={detail.refetch} busy={detail.isFetching} /> : <Spinner label="Loading the run" />
       ) : (

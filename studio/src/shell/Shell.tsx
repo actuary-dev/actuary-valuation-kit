@@ -5,7 +5,7 @@ import { create } from "zustand";
 import { useDescription, useHealth, useRunFiles, useRuns, useWorkspaces } from "@/api/client";
 import { usable, useRunScope } from "@/api/scopes";
 import { confirmed } from "@/components/confirm";
-import { Button, Chip, Empty, Select, Spinner, Unread } from "@/components/ui";
+import { Button, Chip, Empty, PageHeader, Select, Spinner, Unread } from "@/components/ui";
 import { RunReview, ScopeState, useReview } from "@/features/RunReview";
 import { useMedia } from "@/hooks/useMedia";
 import { cn, runTypeLabel } from "@/lib/format";
@@ -14,7 +14,7 @@ import { prepareSteps, type PrepareScreen, type Step } from "@/lib/steps";
 import { useAssistant } from "@/store/assistant";
 import { useConnection } from "@/store/connection";
 import { draftChanges, known, useDraft, useSaved, useStudio } from "@/store/studio";
-import { GROUPS, navigate, SCREENS, useScreen } from "./router";
+import { GROUPS, navigate, SCREENS, titleOf, useScreen } from "./router";
 import { EndSession, SaveState } from "./SessionBar";
 
 /** The studio's mark: a run-off curve stepping down through projection months, with the
@@ -263,6 +263,7 @@ export function NeedRunFile({ children }: { children: ReactNode }) {
   const { workspace, runFile } = useStudio();
   const saved = useSaved();
   const described = useDescription(workspace, runFile);
+  const screen = useScreen();
   // An edit made before the stored changes arrive would replace them.
   if (workspace && runFile) {
     if (!known(saved)) return saved?.state === "unread" ? null : <Spinner label="Loading your changes" />;
@@ -270,7 +271,8 @@ export function NeedRunFile({ children }: { children: ReactNode }) {
     return described.error ? <Unread what={runFile} error={described.error} retry={described.refetch} busy={described.isFetching} /> : <Spinner label={`Reading ${runFile}`} />;
   }
   return (
-    <div className="mx-auto max-w-xl pt-10">
+    <div className="flex flex-col gap-4">
+      <PageHeader title={titleOf(screen)} />
       <div className="rounded-2xl border border-border bg-surface shadow-[var(--shadow-1)]">
         <Empty
           title={workspace ? "Choose a run file" : "Choose the book to work on"}
