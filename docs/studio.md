@@ -59,6 +59,7 @@ subject is in it.
 | what if deaths go up by 10% | One case runs beside the base. Deaths, lapses, expenses, inflation and interest work, up or down. |
 | which policies drive the change | The policies with the largest change in the open run |
 | compare this month with last month | The two latest valuation dates side by side |
+| do the same as last month | The assistant sets it up and asks for the new list. Without the assistant, **Import policies** opens |
 | show the reserve of policy DEMO78 and why | The results of that policy, and the way to its calculation in Excel |
 | IFRS 17 opening to closing | The roll-forward run, with each balance step by step |
 | capital under stress | The stress run, with the capital of each stress |
@@ -77,7 +78,7 @@ what will be valued, and the run starts when you approve it.
 
 ## Ask the assistant
 
-**Ask** in the top bar, or `Ctrl+K`, opens the assistant on any screen. It knows which screen,
+**Ask** in the top bar, or `Ctrl+K` (`⌘K` on a Mac), opens the assistant on any screen. It knows which screen,
 book and runs you are looking at. It is served by AVK Agents, not by `avk-studio` alone:
 
 ```sh
@@ -100,9 +101,11 @@ the computer with the model you chose.
 ## Build a new product
 
 **New products** takes a description in your own words, for example "a term product whose sum
-assured falls evenly to zero over the term". It then shows each stage, the checks, the files it
+assured falls evenly to zero over the term". It first asks
+what it must know: leave a question empty to take the usual answer. It then shows each stage, the checks, the files it
 wrote and a report of what was and was not checked. **Use this product** adds it to the products
-you can run, and stays off while a check fails. **Ask for a change** builds it again. The files go
+you can run, and stays off while a check fails. **Ask for a change** builds it again. **Discard** takes the product
+out of use and moves its files to the folder of the build. The files go
 into your own folder: AVK itself is not changed. This screen needs the assistant and a model that
 can write formulas.
 
@@ -179,6 +182,13 @@ both runs. A missing observation leaves a gap. The policy table has its own path
 selector. Confirm that the two runs use the same economics, currency, reporting
 basis and policy population before interpreting changes.
 
+The policy table of a run holds opening values, one step before the headline figures of most
+products. For **Policies that drive the change** and **Largest policy movements**, Studio calculates
+the values by policy at the step of the headline and keeps them only when they add up to the
+published figure exactly. Where that is not possible, it shows the opening values and says that they
+do not add up to the result: with several economic paths, a case with its own policies, inputs that
+have changed since the run, or more than 100,000 policies.
+
 The IFRS 17 overview shows ten groups at a time. The first row totals every group
 in the displayed file, including groups on later pages. A count of missing or
 non-finite values replaces any affected total. Releases keep their exported sign.
@@ -237,14 +247,19 @@ Raw data remains available on **Tables**.
 
 ### Where an amount comes from
 
-On a run's overview, select a headline amount to trace it. The window shows the source file,
-the formula, the columns it adds up from or reads, the largest policies, the tables it looks
-up with their recorded SHA-256, and a command that rebuilds the listed policies in Excel.
-Select a column to trace it in turn.
+Press a figure on **Results** or **Compare**, or an amount in **Tables**. One window shows the
+formula in words, the columns it reads or adds up from, the policies that weigh most, the
+tables it looks up with their recorded SHA-256, and the run it came from. A command rebuilds
+the listed policies in Excel when the run wrote them. Press a column to trace it in turn.
+
+A change opens its two figures and the policies that moved it. The combined capital of the
+stresses and the IFRS 17 tables have no trace: the window says so, and shows the policies or
+the contract groups that weigh most where the run wrote them.
 
 "Other policies" are known and only not listed. "Unresolved" is a difference that nothing
-explains, and a sound run shows 0. Policies appear only when the run wrote them: turn on the
-policy-month output to see them for every step. `AVK_OPERATOR_VISIBILITY=aggregate`, set when
+explains, and a sound run shows 0. Where the run did not write the values by policy for that
+date, AVK calculates them from the inputs of the run and shows them only when they add up to the
+figure. That covers valuation and sensitivity runs of up to 100,000 policies. `AVK_OPERATOR_VISIBILITY=aggregate`, set when
 the studio starts, keeps policies out of this window. A figure over several economic paths asks for
 one path first.
 

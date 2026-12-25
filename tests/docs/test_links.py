@@ -1,6 +1,9 @@
 """The link check itself, and the links of this repository."""
 
 import importlib.util
+import re
+import subprocess
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -25,3 +28,31 @@ def test_a_missing_file_and_a_missing_heading_are_reported(tmp_path):
         "a.md: b.md (no such file)",
         "a.md: a.md#nowhere (no such heading)",
     ]
+
+
+def test_a_link_with_other_capitals_is_reported_on_every_system(tmp_path):
+    (tmp_path / "Guide.md").write_text("# Guide\n", encoding="utf-8")
+    page = tmp_path / "a.md"
+    page.write_text("[ok](Guide.md) [wrong](guide.md)\n", encoding="utf-8")
+    (problem,) = check_links.broken(tmp_path, [page])
+    assert problem.startswith("a.md: guide.md (")
+
+
+def test_no_two_files_differ_only_in_capitals():
+    listed = subprocess.run(
+        ["git", "ls-files", "-z"], cwd=ROOT, check=True, capture_output=True, encoding="utf-8"
+    ).stdout
+    names = Counter(name.lower() for name in listed.split("\0") if name)
+    assert [name for name, count in names.items() if count > 1] == []
+
+
+def test_the_pages_for_a_first_hour_hold_no_windows_path():
+    """A path like C:\\books means nothing on macOS or Linux; ~/books works everywhere."""
+    pages = [
+        ROOT / "README.md",
+        *(ROOT / "docs").glob("*.md"),
+        *(ROOT / "docs/first-hour").glob("*.md"),
+    ]
+    drive = re.compile(r"\b[A-Za-z]:[\\/](?!/)|%[A-Z]+%|\$env:")
+    found = {p.name for p in pages if drive.search(p.read_text(encoding="utf-8"))}
+    assert found <= {"WINDOWS.md", "gpu.md"}  # both are about Windows

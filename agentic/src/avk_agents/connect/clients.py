@@ -122,7 +122,9 @@ CLIENTS: dict[str, Client] = {
     ),
     "gemini-cli": Client(
         "Gemini CLI",
-        lambda machine: machine.home / ".gemini" / "settings.json",
+        lambda machine: (
+            machine.folder("GEMINI_CLI_HOME", machine.home) / ".gemini" / "settings.json"
+        ),
         _plain,
         "Start Gemini CLI again; /mcp shows the server.",
     ),

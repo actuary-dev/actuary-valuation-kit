@@ -4,6 +4,7 @@ Every relative link must name a file in the repository and, after a "#", a headi
 addresses are not opened.
 """
 
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -38,10 +39,13 @@ def broken(root: Path, pages: list[Path]) -> list[str]:
             if re.match(r"[a-zA-Z][a-zA-Z+.-]*:|//", link):
                 continue
             name, _, anchor = link.partition("#")
-            target = (page.parent / unquote(name)).resolve() if name else page
+            asked = Path(os.path.normpath(page.parent.resolve() / unquote(name))) if name else page
+            target = asked.resolve()  # on Windows, with capitals as they are on the disk
             where = page.relative_to(root).as_posix()
             if not target.exists():
                 problems.append(f"{where}: {link} (no such file)")
+            elif asked.parts != target.parts and str(asked).lower() == str(target).lower():
+                problems.append(f"{where}: {link} (capitals differ from {target.name})")
             elif anchor and target.suffix == ".md":
                 if anchor not in anchors(target.read_text(encoding="utf-8")):
                     problems.append(f"{where}: {link} (no such heading)")

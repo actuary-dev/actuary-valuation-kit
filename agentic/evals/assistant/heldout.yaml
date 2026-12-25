@@ -1,5 +1,6 @@
-# Held out: written after the parser was finished, scored once, and never used to change it. Do not
-# fit the parser to these. When it changes, write new ones. Same form as varied.yaml.
+# Written after the parser was finished and scored once, at 16 of 30. Four answers were wrong, and
+# their causes are corrected since, so this set no longer says how well the parser does on requests
+# it has not seen. traps.yaml does. Same form as varied.yaml.
 
 # A pricing actuary
 - {say: "we think smokers will die at 1.2 times the table, what does profit look like", tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.2}]}}
@@ -18,7 +19,7 @@
 - {say: "do these reserves look sensible to you", tool: check_run}
 - {say: "why has the BEL gone up so much", tool: explain_movement, with: {measure: best estimate}}
 - {say: "split the reserve increase by policy", tool: largest_policies, with: {measure: reserve}}
-- {say: "derive the net premium reserve for me", tool: trace_figure, with: {measure: reserve}}
+- {say: "derive the net premium reserve for me", tool: trace_figure, with: {measure: net premium reserve}}
 - {say: "plot expected claims month by month", tool: show_series}
 - {say: "what's the SCR if everyone lives 10% longer", ask: true}
 

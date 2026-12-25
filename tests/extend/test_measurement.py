@@ -9,6 +9,7 @@ import pytest
 
 from avk import api
 from avk.extend.create import new_package
+from avk.runtime.errors import ConfigError
 
 EXAMPLES = Path(__file__).parents[2] / "docs" / "tutorials" / "extending" / "extensions"
 
@@ -83,3 +84,25 @@ def test_without_illness_the_cover_is_term_and_illness_adds_to_the_liability(boo
         return float(run["cases_impact.csv"]["BEL_CURRENT"][0])
 
     assert liability(ill) > liability(healthy) == liability(term)
+
+
+def test_an_illness_shock_doubles_the_illness_rates_of_a_product_that_reads_them(
+    book, tmp_path, trial
+):
+    folder = tmp_path / "extensions" / "critical-illness-term"
+    source = EXAMPLES / "critical-illness-term"
+    shutil.copytree(source, folder, ignore=shutil.ignore_patterns(".build"))
+    trial(folder)
+    code = "CRITICAL_ILLNESS_TERM"
+    settings = json.loads((book / "cases.json").read_text(encoding="utf-8"))
+    settings["Cases"] = [{"Name": "twice", "Shocks": {"morbidity": {"Multiplicative": 2}}}]
+    (book / "cases.json").write_text(json.dumps(settings), encoding="utf-8")
+    with pytest.raises(ConfigError, match="morbidity is not used by this run"):
+        tables(book, "cases.json", "TERM")
+    shocked = tables(book, "cases.json", code)
+    rates = book / "basis" / "morbidity.csv"
+    pl.read_csv(rates).with_columns(pl.col("value") * 2).write_csv(rates)
+    doubled = tables(book, "valuation.json", code)
+    name = "X_{}_aggregate_output.csv"
+    assert shocked[name.format("twice")].equals(doubled[name.format("Base")])
+    assert not shocked[name.format("Base")].equals(doubled[name.format("Base")])

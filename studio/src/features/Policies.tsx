@@ -65,7 +65,7 @@ function PoliciesBody() {
     }
   };
 
-  if (!name) return <Notice tone="warn">This run file names no policy table.</Notice>;
+  if (!name) return <Notice tone="warn">This run file names no policy table. Choose another run file at the top, or import your policies.</Notice>;
   const categorical = (summary.data?.columns ?? []).filter((c) => c.values && c.distinct > 1 && c.distinct <= 25);
   const amounts = headlineAmounts(summary.data?.columns ?? []);
 

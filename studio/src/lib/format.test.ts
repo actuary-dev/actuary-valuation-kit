@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { axisLabels } from "@/components/LineChart";
-import { columnFormat, exact, fmtCell, fmtCompact, fmtMonth, fmtPct, fmtStep, isCode, parseCsv, shown, toCsv } from "./format";
+import { columnFormat, exact, fmtCell, fmtCompact, fmtMonth, fmtPct, fmtStep, isCode, keys, parseCsv, shown, toCsv } from "./format";
 
 describe("number display in editors", () => {
   it("shows 15 significant digits but keeps the exact value", () => {
@@ -57,6 +57,17 @@ describe("numbers on charts and tiles", () => {
   it("leave policy numbers, years and steps without separators", () => {
     for (const column of ["Policy_Number", "Projection_Step", "year", "cohort", "attained_age"]) expect(isCode(column)).toBe(true);
     for (const column of ["Sum_Assured", "Premium", "lives", "stage"]) expect(isCode(column)).toBe(false);
+  });
+});
+
+describe("shortcuts", () => {
+  it("are named as on this computer's keyboard", () => {
+    const agent = vi.spyOn(navigator, "userAgent", "get");
+    agent.mockReturnValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)");
+    expect(keys("K")).toBe("⌘K");
+    agent.mockReturnValue("Mozilla/5.0 (X11; Linux x86_64)");
+    expect(keys("K")).toBe("Ctrl K");
+    agent.mockRestore();
   });
 });
 

@@ -110,7 +110,7 @@ export async function stream(path: string, init: RequestInit, on: (event: Assist
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") throw error;
     connection.silent();
-    throw new ApiError("The studio is not answering.", OFFLINE);
+    throw new ApiError("The studio is not answering. Check that it is still running, then try again.", OFFLINE);
   }
   if (response.status === 401) connection.locked();
   else connection.answered();

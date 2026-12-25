@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
+from functools import cache
 from importlib.metadata import PackageNotFoundError, version
 from typing import Any
 
@@ -29,6 +30,7 @@ from avk_agents.schemas.provenance import (
 )
 
 
+@cache
 def package_version() -> str:
     try:
         return version("avk-agents")

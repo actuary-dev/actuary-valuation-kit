@@ -338,6 +338,7 @@ def test_resubmission_is_idempotent_until_a_terminal_failure(queues: Factory) ->
     first, created = submit(queue)
     again, created_again = submit(queues())  # another instance (another worker) sees it too
     assert created and not created_again and again.job_id == first.job_id
+    assert first.job_id == job_id_for(SPEC, 1) and first.attempt == 1
     queue.set_state(first.job_id, "completed")
     still, created_still = submit(queue)
     assert not created_still and still.job_id == first.job_id  # completed jobs are reused
@@ -348,6 +349,11 @@ def test_resubmission_is_idempotent_until_a_terminal_failure(queues: Factory) ->
         retry, created_retry = submit(queue)
         assert created_retry and retry.attempt == attempt
         assert retry.job_id == job_id_for(SPEC, attempt)
+        assert queue.latest_for_spec(SPEC) == retry
+        assert {run.run_id for run in queue.runs(retry.job_id)} == {
+            "run_0123456789abcdef",
+            "run_fedcba9876543210",
+        }
     assert queue.latest_for_spec(OTHER) is None
 
 
@@ -391,7 +397,9 @@ def test_cancel_before_and_after_claim(queues: Factory) -> None:
 def test_a_cancelled_queued_job_is_never_claimed(queues: Factory) -> None:
     queue = queues()
     job, _ = submit(queue)
-    queue.request_cancel(job.job_id)
+    cancelled = queue.request_cancel(job.job_id)
+    assert cancelled is not None and cancelled.state == "cancelled"
+    assert {r.state for r in queue.runs(job.job_id)} == {"cancelled"}
     assert queue.claim_next() is None
 
 
@@ -415,6 +423,7 @@ def test_approval_gates_the_claim(queues: Factory) -> None:
     assert queue.active_count("alice") == 1  # awaiting approval does not count (G-9)
     claimed = queue.claim_next()
     assert claimed is not None and claimed.job_id == queued.job_id
+    assert claimed.state == "validating" and claimed.started_at is not None
     assert queue.claim_next() is None
     assert queue.release(waiting.job_id) and not queue.release(waiting.job_id)
     released = queue.claim_next()

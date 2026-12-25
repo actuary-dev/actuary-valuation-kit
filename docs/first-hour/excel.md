@@ -30,7 +30,7 @@ from 4,758,967 to 4,706,447. Your change is kept with the run; the original tabl
 
 1. Open **Audit workbook** and choose the run.
 2. Press **Make the workbook**. It takes the first 5 policies; **Policies to include** lets you choose
-   others. Ten policies took about a minute here. Press **Download**.
+   others. It can take a minute. Press **Download**.
 3. In the workbook, open **Control** and choose a policy. Every sheet recalculates, because the cells
    hold formulas, not pasted values.
 4. **Checks** compares each figure with AVK's own.

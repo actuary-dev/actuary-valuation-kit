@@ -509,7 +509,7 @@ class ToolResultGuard:
             )
         for item in items:
             ctx.evidence.setdefault(item.evidence_id, item)
-        known = ledger.passages(ctx.thread_id)
+        known = ledger.passages(ctx.thread_id) if passages else {}
         new_passages = [
             passage
             for passage in passages

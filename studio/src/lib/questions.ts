@@ -18,6 +18,8 @@ export interface Question {
   asked?: RegExp;
   /** Offered only once something is typed. */
   typed?: true;
+  /** The assistant does this better than a page, so a sentence goes to it when there is one. */
+  talk?: true;
   deed: Deed;
 }
 
@@ -114,7 +116,9 @@ export function questionsFor(files: RunFileInfo[], every: RunMeta[], workspace: 
     const older = alike.filter((r) => r.valuation_date < now.valuation_date);
     const line = [now.workspace, ...monthsOf(now.workspace, books)];
     const month = older.find((r) => line.includes(r.workspace)) ?? older[0];
-    const months = /month|quarter|year|compare.*(last|previous|before)/i;
+    more("again", "Value the next month like the last one", "Import its list: the assumptions and the column answers are remembered", /\bsame as\b|\b(again|repeat|redo|re-?run)\b|\b(as|like) (we |i )?(did )?(in )?(the )?(last|previous)\b/i, { is: "page", screen: "import" });
+    found.at(-1)!.talk = true;
+    const months = /\b(compar\w*|differ\w*|chang\w*|mov(ed?|ing)|versus|vs)\b.*\b(month|quarter|year|last|previous|before)|\b(month|quarter|year)\b.*\b(compar\w*|differ\w*|chang\w*|mov(ed?|ing)|versus|vs)\b/i;
     if (month) more("months", `Compare ${day(now.valuation_date)} with ${day(month.valuation_date)}`, `${month.label} and ${now.label}`, months, { is: "compare", a: month.id, b: now.id });
     else more("months", "Compare this month with last month", "Needs a run at an earlier date: import last month's list and value it", months, { is: "page", screen: "import" });
     // A follow-up is about the run last looked at, else the newest.

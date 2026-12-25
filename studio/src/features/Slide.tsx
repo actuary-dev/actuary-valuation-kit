@@ -6,7 +6,7 @@ import type { Headline, RunDetail, RunMeta } from "@/api/types";
 import { axisLabels, ticks } from "@/components/LineChart";
 import type { MovementBar } from "@/components/Movement";
 import { Button } from "@/components/ui";
-import { cn, fmtCell, fmtCompact, fmtDate, fmtMonth, fmtPct, fmtStep } from "@/lib/format";
+import { cn, fmtCell, fmtCompact, fmtDate, fmtMonth, fmtPct, fmtStep, keys } from "@/lib/format";
 import { caseLabel, columnLabel } from "@/lib/labels";
 import { projection } from "@/lib/reporting";
 
@@ -185,7 +185,7 @@ export function Present({ data }: { data: SlideData }) {
     };
     try {
       await navigator.clipboard.write([new ClipboardItem(parts())]);
-      say({ what, text: "Copied. Paste it with Ctrl V" });
+      say({ what, text: `Copied. Paste it with ${keys("V")}` });
     } catch {
       say({ what, text: "The browser did not allow copying. Click the page and try again" });
     }

@@ -3,6 +3,7 @@
 import json
 from collections.abc import AsyncIterator, Iterator, Sequence
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -10,6 +11,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from avk_agents.assistant.llm import Call, Record, Reply, Tool
+from avk_agents.assistant.outside import Outside
 from avk_agents.assistant.providers import FileKeys, Providers
 from avk_agents.assistant.site import create_site
 from avk_agents.builder import engine
@@ -123,6 +125,25 @@ def test_a_product_is_built_only_after_the_person_approves(tmp_path: Path, chat:
         assert "press Use this product" in said(done)
         [build] = client.get("/api/assistant/builds").json()["builds"]
         assert (build["title"], build["enabled"]) == ("Decreasing term", False)
+
+
+def test_the_persons_own_tools_are_offered_beside_the_builders(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sales = SimpleNamespace(
+        name="office__sales", server="office", read_only=True, description="", parameters={}
+    )
+
+    async def ready(self: Outside) -> SimpleNamespace:
+        return SimpleNamespace(problems={}, tools=[sales])
+
+    monkeypatch.setattr(Outside, "wanted", lambda self: {"office": "on"})
+    monkeypatch.setattr(Outside, "ready", ready)
+    chat = Chat("Hello.")
+    with opened(tmp_path, chat, None) as client:
+        App(client).say("Hello")
+    assert {"propose_run", "propose_product", "office__sales"} <= set(chat.offered)
+    assert len(chat.offered) == len(set(chat.offered))
 
 
 def test_the_wording_can_be_changed_before_it_is_sent(tmp_path: Path, chat: Chat) -> None:

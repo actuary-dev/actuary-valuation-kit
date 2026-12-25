@@ -123,8 +123,8 @@ def test_cases_report_both_bases(book, demo_folder, run_type):
     assert impact["MCEV_BEL_BE_CHANGE"][1] < 0
 
 
-@pytest.mark.parametrize(("mode", "basis"), [c for c in CELLS if c[0] not in SUPPORTED])
-def test_unsupported_mode_fails_in_preflight(book, mode, basis):
+@pytest.mark.parametrize("mode", [mode for mode in RUN_MODES if mode not in SUPPORTED])
+def test_unsupported_mode_fails_in_preflight(book, mode):
     """Rejected before any input is read: the policy table does not even exist."""
     path = book.run_file(**REJECTED[mode])
     with pytest.raises(ConfigError, match=f"{CODE} does not support {mode}; it supports"):

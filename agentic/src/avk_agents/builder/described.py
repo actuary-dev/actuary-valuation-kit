@@ -48,7 +48,8 @@ class BasisArgs(Args):
         description="An annuity has gross premium only"
     )
     floor: Literal["zero", "surrender value", "none"] = Field(
-        "zero", description="The least a reserve can be. Term has no surrender value"
+        "zero",
+        description="The least a reserve can be, usually zero. Term has no surrender value",
     )
     interest_rate: float | None = Field(
         None, description="A level rate in percent: 3 means 3% a year. Give this or a curve"

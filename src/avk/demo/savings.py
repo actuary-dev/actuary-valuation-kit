@@ -34,6 +34,7 @@ from avk.products.savings.bindings import (
     SURRENDER_RATES,
     SURRENDER_VALUES,
 )
+from avk.products.savings.preparation import instalments_due
 
 YEARS = 32  # policy-year rows of the surrender, commission and surrender-value tables
 MAX_PAYMENT_TERM = 30  # surrender-value keys: every premium payment term from 1 year
@@ -89,15 +90,6 @@ def savings_basis(put: Put) -> None:
     put(EXPENSES, expense_rows(1000000.0, initial, renewal), "expenses")
 
 
-def instalments_paid(
-    duration: np.ndarray, frequency: np.ndarray, payment_term: np.ndarray
-) -> np.ndarray:
-    """Instalments paid from issue to the valuation month: every one that fell due."""
-    period = 12 // frequency
-    last = np.minimum(duration, payment_term * 12)
-    return np.where(last >= 1, (last - 1) // period + 1, 0)
-
-
 def endowment_book(count: int, seed: int) -> pl.DataFrame:
     """Prefix-stable independent random streams, with no loop over policies."""
     draws = streams(count, seed, 9, 9)
@@ -120,7 +112,7 @@ def endowment_book(count: int, seed: int) -> pl.DataFrame:
     growth = np.cumsum(np.concatenate([[0.0], MATURITY_ACCUMULATION ** np.arange(40.0)]))
     accumulation = growth[terms + 1] - growth[terms - payment_terms + 1]
     maturity = np.round(premium * accumulation, -1)
-    paid = instalments_paid(duration, frequency, payment_terms) * modal_instalment(
+    paid = instalments_due(duration, frequency, payment_terms) * modal_instalment(
         premium, frequency
     )
     ids = np.char.add("SAV", np.arange(count).astype(str))

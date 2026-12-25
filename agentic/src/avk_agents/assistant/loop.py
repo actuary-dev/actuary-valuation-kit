@@ -13,22 +13,32 @@ from importlib.util import find_spec
 from pathlib import Path
 from typing import Any
 
+from pydantic import ValidationError
+
 from .cards import Json, NotFound
-from .hearing import UNSURE, hear
-from .language import EXAMPLES, Ask
+from .hearing import UNSURE, hear, held_back, quoted
+from .language import CHANGING, EXAMPLES, Ask
 from .llm import ChatModel, HttpModel, ModelError, Reply, Tool
 from .prose import LEFT_OUT, Prose, Shown
 from .providers import Connection, Providers
 from .report import Words
-from .specs import SPECS, TOOLS, Context, Result
+from .specs import Context, Result, as_tools
 from .studio import Studio, StudioError
 from .threads import Threads, record, title_of
 from .tools import Changed, Toolbox
+from .unused import Left
 
 log = logging.getLogger(__name__)
 ROUNDS = 8
 ASKED_BEFORE = "You have this result already. Use it to answer the person now."
+HELD_BACK = (
+    "The person has not seen this proposal: it does not use these words of theirs: {words}. "
+    "Propose again with everything they said, or ask them one short question. Do not leave the "
+    "words out without asking."
+)
+ASKED_THEM = "The person was asked about the words you did not use: {words}. Wait for the answer."
 KEEP_ALIVE_SECONDS = 15.0
+LONGEST_PAST = 30  # requests a conversation is read against
 Emit = Callable[[str, Json], Awaitable[None]]
 Event = tuple[str, Json]
 
@@ -107,6 +117,11 @@ class Busy(Exception):
 
 
 class Assistant:
+    """One conversation loop. A subclass may bring its own `tools` and `system`, and carry out
+    what its own proposals ask for in `_approved`; the turns themselves stay as they are."""
+
+    system = SYSTEM
+
     def __init__(
         self,
         studio: Studio,
@@ -114,11 +129,12 @@ class Assistant:
         *,
         providers: Providers | None = None,
         model: Callable[[Connection], ChatModel] = HttpModel,
+        tools: Toolbox | None = None,
     ) -> None:
         self.studio = studio
         self.threads = Threads(folder)
         self.providers = providers or Providers(folder)
-        self.tools = Toolbox(studio, folder)
+        self.tools = tools or Toolbox(studio, folder)
         self._model = model
         self._running: dict[str, asyncio.Task[None]] = {}
         self._warming: asyncio.Task[None] | None = None
@@ -242,12 +258,14 @@ class Assistant:
             return
         page = ", ".join(f"{key}: {value}" for key, value in asdict(context).items() if value)
         note = f"\n\n[Open in the Studio: {page}]" if page else ""
+        earlier = " ; ".join(str(m["text"]) for m in thread["history"] if m.get("text"))
+        thread["request"] = {"text": text, "made": [], "earlier": earlier}
         thread["history"].append({"role": "user", "text": text + note})
         try:
             await self._live(thread, connection, context, emit)
         except ModelError as error:
             products = await self.studio.products()
-            heard = hear(text, products, None, await self._names())
+            heard = hear(text, products, _past(thread), await self._names())
             if error_after_output(thread) or not (heard.asks or heard.lost):
                 raise
             await emit(
@@ -269,10 +287,13 @@ class Assistant:
         return names
 
     async def _offline(self, thread: Json, text: str, context: Context, emit: Emit) -> None:
-        last = thread.get("last")
-        before = (last[0], last[1]) if last else None
-        heard = hear(text, await self.studio.products(), before, await self._names())
-        thread["next"] = []
+        heard = hear(
+            text, await self.studio.products(), _past(thread), await self._names(),
+            thread.get("open", ""),
+        )  # fmt: skip
+        thread["next"], thread["open"] = [], "" if heard.asks else text
+        if heard.back:  # "undo that"
+            del thread["past"][-heard.back :]
         if heard.lost:
             await self._welcome(heard.question, emit)
             return
@@ -294,8 +315,8 @@ class Assistant:
             call_id = f"offline-{name}"
             result, message = await self._use(thread, call_id, name, arguments, context, emit)
             say = message if result is None else _beside(result)
-            if result is not None:
-                thread["last"] = [name, arguments]
+            if result is not None or name in CHANGING:  # "no, on term" may follow a refusal
+                _remember(thread, name, arguments, refused=result is None)
             if result is not None and result.proposal is not None:
                 rest = asks[place + 1 :]
                 if result.proposal["plan"]["mode"] == "demo":  # it is valued as it is anyway
@@ -327,13 +348,13 @@ class Assistant:
     ) -> None:
         """The model's turn: it may use tools for several rounds, and stops at a proposal."""
         if thread["prompt"] is None:  # fixed for the thread: models check that it has not changed
-            offered = [*TOOLS, *await self._own_tools(emit)]
-            thread["prompt"] = {"system": SYSTEM, "tools": [asdict(tool) for tool in offered]}
+            offered = [*as_tools(self.tools.specs), *await self._own_tools(emit)]
+            thread["prompt"] = {"system": self.system, "tools": [asdict(tool) for tool in offered]}
         system = thread["prompt"]["system"]
         tools = [Tool(**tool) for tool in thread["prompt"]["tools"]]
         model = self._model(connection)
         prose = Prose(self._shown(thread), approved=approved)
-        last, asked = "", set()
+        last, asked, held = "", set(), False
         buttons: list[str] = []
         for _ in range(ROUNDS):
             reply = Reply()
@@ -356,7 +377,22 @@ class Assistant:
                     )
                 break
             results, waiting = [], False
+            left = await self._left_out(thread, reply)
             for call in reply.calls:
+                if left and call.name.startswith("propose_") and call.name in self.tools.specs:
+                    about = {
+                        "id": f"{len(thread['messages'])}-{call.id}",
+                        "label": self.tools.specs[call.name][1],
+                    }
+                    said = "Not proposed: it did not use everything you said"
+                    await emit("tool", about | {"status": "failed", "summary": said})
+                    content = (ASKED_THEM if held else HELD_BACK).format(
+                        words=quoted(left[0].words)
+                    )
+                    results.append(
+                        {"id": call.id, "name": call.name, "content": content, "error": True}
+                    )
+                    continue
                 same = json.dumps([call.name, call.arguments], sort_keys=True)
                 if same in asked:  # nothing changed since, and the person has it on screen
                     results.append(
@@ -372,18 +408,53 @@ class Assistant:
                     {"id": call.id, "name": call.name, "content": content, "error": result is None}
                 )
                 if result is not None:
+                    _remember(thread, call.name, call.arguments or {})
                     last, buttons = call.name, result.buttons
                     prose.shown.add(result.cards, result.say, _visible(result.proposal))
                     waiting = waiting or result.proposal is not None
             thread["history"].append({"role": "tools", "results": results})
             if waiting:
                 return
+            if left and held:  # the model had its second try, so the person decides
+                await emit("text", {"delta": left[1]})
+                await emit("suggestions", {"items": left[2]})
+                return
+            held = held or bool(left)
         else:
             await emit("text", {"delta": "I stopped here after many steps. Ask me to go on."})
         if buttons:
             await emit("suggestions", {"items": buttons})
         else:
             await self._suggest(last, emit)
+
+    async def _left_out(self, thread: Json, reply: Reply) -> tuple[Left, str, list[str]] | None:
+        """What the proposals in a reply leave out of the person's message, with the question."""
+        made = []
+        for call in reply.calls:
+            spec = self.tools.specs.get(call.name)
+            if spec is not None and call.name.startswith("propose_"):
+                try:
+                    given = spec[0].model_validate(call.arguments or {})
+                except ValidationError:
+                    continue  # the tool says what is wrong with it
+                made.append((call.name, given.model_dump(exclude_none=True)))
+        request = thread.get("request")
+        if not made or not request:
+            return None
+        before = [(tool, given) for tool, given in request["made"]]
+        products = await self.studio.products()
+        left = held_back(
+            request["text"],
+            [*before, *made],
+            products,
+            await self._names(),
+            _past(thread),
+            earlier=request["earlier"],
+            follows=sum(m["role"] == "user" for m in thread["messages"]) > 1,
+        )
+        if left is None:
+            request["made"] += [list(ask) for ask in made]
+        return left
 
     async def _own_tools(self, emit: Emit) -> list[Tool]:
         """The tools of the person's own servers. One that fails is named, and the rest work."""
@@ -428,7 +499,8 @@ class Assistant:
     ) -> tuple[Result | None, str]:
         """Run one tool and show what it made. The message is the reason when it refused."""
         call_id = f"{len(thread['messages'])}-{call_id}"
-        label = SPECS[name][1] if name in SPECS else name.replace("__", ": ")
+        known = self.tools.specs.get(name)
+        label = known[1] if known else name.replace("__", ": ")
         about = {"id": call_id, "label": label}
         await emit("tool", about | {"status": "running", "summary": ""})
         try:
@@ -452,6 +524,10 @@ class Assistant:
         for card in result.cards:
             await emit("card", card)
         if result.proposal is not None:
+            if result.proposal["understood"]:  # by code, from what the engine checked
+                events = thread["messages"][-1]["events"]
+                gap = "\n\n" if events and events[-1]["event"] == "text" else ""
+                await emit("text", {"delta": f"{gap}{result.proposal['understood']} "})
             result.proposal["thread_id"] = thread["thread_id"]
             self.tools.save(result.proposal)
             await emit("proposal", _visible(result.proposal))
@@ -520,7 +596,7 @@ class Assistant:
         call_id = f"again-{sum(len(m.get('events', ())) for m in thread['messages'])}"
         result, message = await self._use(thread, call_id, tool, arguments, Context(), emit)
         if result is not None:
-            thread["last"] = [tool, arguments]
+            _remember(thread, tool, arguments, instead=True)
         self._tell_model(
             thread,
             message if result is None else f"The proposal was replaced. {result.content()}",
@@ -625,6 +701,23 @@ def _visible(proposal: Json | None) -> Json:
     """A proposal as the screen gets it, without the plan behind it."""
     keys = ("id", "kind", "title", "summary", "changes", "estimate", "confirm_label")
     return {key: proposal[key] for key in keys} if proposal else {}
+
+
+def _past(thread: Json) -> list[Ask]:
+    return [(tool, arguments) for tool, arguments in thread.get("past", ())]
+
+
+def _remember(
+    thread: Json, tool: str, arguments: Json, *, instead: bool = False, refused: bool = False
+) -> None:
+    """Keep a request, so that "undo that" and "also lapses" can be read against it. One that
+    was refused is kept only until the next one."""
+    held = thread.setdefault("past", [])
+    if held and (thread.get("refused") or instead):
+        held.pop()
+    thread["refused"] = refused
+    held.append([tool, arguments])
+    del held[:-LONGEST_PAST]
 
 
 def _beside(result: Result) -> str:

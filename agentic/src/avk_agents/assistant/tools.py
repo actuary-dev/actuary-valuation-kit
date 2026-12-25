@@ -10,7 +10,7 @@ import asyncio
 import json
 import re
 import secrets
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -18,7 +18,7 @@ import polars as pl
 from avk import api
 from pydantic import ValidationError
 
-from . import cards, changes, repeating, steps
+from . import cards, changes, repeating, steps, understood
 from .cards import Json, NotFound
 from .changes import Change
 from .checking import Checker
@@ -39,6 +39,7 @@ from .specs import (
     Result,
     RunArgs,
     SensitivityArgs,
+    Spec,
     WorkbookArgs,
 )
 from .studio import Session, Studio, StudioError
@@ -70,6 +71,10 @@ class Changed(Exception):
 
 
 class Toolbox(Checker):
+    """Every tool in `specs` is a method of the same name. A subclass adds tools with both."""
+
+    specs: Mapping[str, Spec] = SPECS
+
     def __init__(self, studio: Studio, folder: Path) -> None:
         super().__init__(studio)
         self.outside = Outside(folder)
@@ -84,7 +89,7 @@ class Toolbox(Checker):
 
     async def call(self, name: str, arguments: Json | None, context: Context) -> Result:
         """Run one tool. A refusal is raised as NotFound or StudioError, in plain English."""
-        spec = SPECS.get(name)
+        spec = self.specs.get(name)
         if arguments is None:
             raise NotFound("The arguments could not be read. Send them as one JSON object.")
         if spec is None:
@@ -220,6 +225,7 @@ class Toolbox(Checker):
         changed: list[Json] | None = None,
         estimate: Json | None = None,
         confirm: str = "Run it",
+        understood: str = "",
     ) -> Result:
         proposal = {
             "id": secrets.token_hex(8),
@@ -230,6 +236,7 @@ class Toolbox(Checker):
             "estimate": estimate,
             "confirm_label": confirm,
             "state": "open",
+            "understood": understood,
             "plan": plan,
         }
         self.save(proposal)
@@ -252,6 +259,13 @@ class Toolbox(Checker):
                 "Change its tables on the Assumptions page, or name another product."
             ) from error
         return list(zip(sessions, seen, strict=True))
+
+    async def _in_rates(self, book: str, run_file: str, info: Json, wanted: list[Change]) -> str:
+        """Every change in its other form, with one of the book's own rates before and after."""
+        each = [
+            await changes.in_rates(self.studio, book, run_file, info, change) for change in wanted
+        ]
+        return f"In rates: {'; '.join(each)}."
 
     async def _unchanged(self, book: str, run_file: str) -> str | None:
         """A finished run of the book as it is now, to compare a changed one with."""
@@ -366,6 +380,8 @@ class Toolbox(Checker):
             title = f"Try {len(words)} changes on {name}"
             summary = f"Values {name} once for each change: {'; '.join(words)}."
         summary = " ".join([summary, *notes])
+        if words:
+            summary += " " + await self._in_rates(book, run_file, info, wanted)
         if len(setups) > 1:
             summary += " It also runs the book with no changes, to compare with."
         result = self._propose(
@@ -375,6 +391,14 @@ class Toolbox(Checker):
             plan,
             changed=changes.shown(wanted),
             estimate=estimate,
+            understood=understood.line(
+                [checks[-1][1]],
+                [f"{name} ({info['label']})"],
+                run_file,
+                words,
+                how="all at the same time" if together else "each on its own",
+                measure=args.measure,
+            ),
         )
         assert result.proposal is not None
         self._checks[result.proposal["id"]] = checks
@@ -433,6 +457,8 @@ class Toolbox(Checker):
         if not setups:
             raise NotFound(" ".join(notes))
         words = [changes.describe(change) for change in used]
+        first, info = setups[0], await self._product(codes[0])
+        rates = await self._in_rates(first["workspace"], first["run_file"], info, used)
         names = listed([api.product_label(code) for code in codes])
         times = [seen["timing"] for _, seen in checks]
         result = self._propose(
@@ -442,6 +468,7 @@ class Toolbox(Checker):
                 [
                     f"Values {names} with each change alone and with all together: "
                     f"{'; '.join(words)}. Your files stay as they are.",
+                    rates,
                     *notes,
                 ]
             ),
@@ -455,6 +482,14 @@ class Toolbox(Checker):
                 "seconds": round(sum(time["high"] for time in times), 1) if all(times) else None,
                 "policies": sum((seen["work"] or {}).get("policies") or 0 for _, seen in checks),
             },
+            understood=understood.line(
+                [seen for _, seen in checks],
+                [api.product_label(code) for code in codes],
+                listed(sorted({setup["run_file"] for setup in setups})),
+                words,
+                how="each on its own and all together",
+                measure=args.measure,
+            ),
         )  # fmt: skip
         assert result.proposal is not None
         self._checks[result.proposal["id"]] = checks
@@ -711,6 +746,12 @@ class Toolbox(Checker):
                 "seconds": round(timing["high"], 1) if timing else None,
                 "policies": (checked["work"] or {}).get("policies"),
             },
+            understood=understood.line(
+                [checked],
+                [f"{api.product_label(product)} from {new.name}"],
+                f"{meta['run_file']} as \"{meta['label']}\" used them",
+                besides=kept,
+            ),
         )  # fmt: skip
         assert result.proposal is not None
         self._checks[result.proposal["id"]] = checks

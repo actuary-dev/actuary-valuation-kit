@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, ArrowUp, BarChart3, FileInput, FolderOpen, GitCompare, Loader2, Play, Sparkles, type LucideIcon } from "lucide-react";
-import { lazy, Suspense, useRef, useState } from "react";
+import { Suspense, useRef, useState } from "react";
 import { useAssistantStatus } from "@/api/assistant";
 import { useCatalog, useRunFiles, useRuns, useWorkspaces } from "@/api/client";
 import type { RunMeta } from "@/api/types";
@@ -9,13 +9,14 @@ import { useReview } from "@/features/RunReview";
 import { cn, fmtTime, runTypeLabel } from "@/lib/format";
 import { productLabel } from "@/lib/labels";
 import { matching, questionsFor, type Question } from "@/lib/questions";
+import { late } from "@/shell/late";
 import { navigate } from "@/shell/router";
 import { useAssistant } from "@/store/assistant";
 import { useConnection } from "@/store/connection";
 import { makeDemo, useQuickRun } from "@/store/quickRun";
 import { useStudio } from "@/store/studio";
 
-const LinkDialog = lazy(() => import("@/features/BookDialogs").then((m) => ({ default: m.LinkDialog })));
+const LinkDialog = late(() => import("@/features/BookDialogs").then((m) => m.LinkDialog));
 const ICONS: Record<Question["deed"]["is"], LucideIcon> = { run: Play, read: BarChart3, compare: GitCompare, page: ArrowRight };
 
 /** The first page: one question, answered by a run, a comparison or the assistant. */
@@ -101,7 +102,7 @@ function Asking({ book, runs }: { book?: string; runs: RunMeta[] }) {
     }
   };
   const submit = () => {
-    const asked = questions.find((q) => q.text.toLowerCase() === text.trim().toLowerCase()) ?? (live || !fits[0]?.asked?.test(text) && answers ? undefined : fits[0]);
+    const asked = questions.find((q) => q.text.toLowerCase() === text.trim().toLowerCase()) ?? (answers && (live || fits[0]?.talk || !fits[0]?.asked?.test(text)) ? undefined : fits[0]);
     if (asked) void choose(asked);
     else if (answers) put(text);
   };

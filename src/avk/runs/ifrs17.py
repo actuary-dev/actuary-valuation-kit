@@ -247,13 +247,11 @@ def _ranges(first: int, stop: int, blocks: int = 1) -> list[tuple[int, int]]:
     return [(lo, min(lo + size, stop)) for lo in range(first, stop, size)]
 
 
-def _window_blocks(
-    names: Mapping[str, str], extra: int, months: int, capital: CheckReport | None
-) -> int:
+def _window_blocks(names: Mapping[str, str], months: int, capital: CheckReport | None) -> int:
     """Logical blocks projected together: one per thread, within the byte budget of a
     capital run for every grid held at once (the base projection, one stressed projection
-    and each stress's liability). The measurement still takes one block at a time."""
-    held = len(set(names.values())) + extra
+    and each stress's liability). Aggregate output columns hold no grid, only a block's sums."""
+    held = len(set(names.values()))
     if capital is not None:
         held += len(set(names.values())) + len(capital.stresses)
     return _blocks_per_call(held, months)
@@ -452,7 +450,7 @@ def _portfolio_ra(
         settings, points = report.measurement, report.points
         assert settings is not None and points is not None
         names = _measurement_names(kernel, run_factory(report.config))
-        blocks = _window_blocks(names, 0, months, capital)
+        blocks = _window_blocks(names, months, capital)
         for first, last in _ranges(0, points.frame.height, blocks):
             wide, _, _ = _project_window(report, kernel, names, first, last, parameters)
             stressed = _stressed_liabilities(
@@ -754,12 +752,13 @@ def _assess(
                 ):
                     record(lo, hi, grid, partial, slices[:, lo - first : hi - first], evaluated)
 
-        extra = len(totals.entries) if totals else 0
-        blocks = _window_blocks(names, extra, months, capital)
-        # A block in work holds its measures: about two grids for each projected source, and
-        # three for each stress.
+        blocks = _window_blocks(names, months, capital)
+        # A block in work holds the measures of the policies measured together: about two grids
+        # for each projected source, and three for each stress.
         stresses = len(capital.stresses) if capital is not None else 0
-        workers = _blocks_per_call(2 * len(risk_names) + 3 * stresses, months)
+        workers = _blocks_per_call(
+            2 * len(risk_names) + 3 * stresses, months, policies=BLOCK if whole else PART
+        )
         for first, last in _ranges(0, count, blocks):
             project_and_measure(first, last)
     with stage("writing"):

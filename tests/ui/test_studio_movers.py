@@ -1,11 +1,17 @@
 """Policy comparisons reconcile the complete selected path, including unmatched rows."""
 
+import json
+import math
+import shutil
 from pathlib import Path
 
 import polars as pl
 import pytest
 
-from avk.ui.studio.movers import compare
+from avk import api
+from avk.demo.generate import generate
+from avk.ui.studio import movers
+from avk.ui.studio.movers import by_policy, compare, heaviest
 
 pytestmark = pytest.mark.ui
 AMOUNT = "MCEV_BEL_BE"
@@ -54,7 +60,7 @@ def test_reordered_csv_paths_keep_exact_policy_and_scenario_keys(tmp_path: Path)
         {"id": "1", "a": 15, "b": 12, "diff": -3, "status": "matched"},
     ]
     assert compare(a, b, AMOUNT, "1", additive=True)["rows"][0]["diff"] == -10
-    with pytest.raises(ValueError, match="scenario"):
+    with pytest.raises(ValueError, match="path"):
         compare(a, b, AMOUNT, "2", additive=True)
 
 
@@ -112,14 +118,14 @@ def test_rejects_incompatible_path_sets_and_invalid_measures(tmp_path: Path) -> 
     for column in ("Policy_Number", "missing", "label", "*"):
         with pytest.raises(ValueError):
             compare(a, a, column, additive=True)
-    with pytest.raises(ValueError, match="scenario"):
+    with pytest.raises(ValueError, match="path"):
         compare(a, a, AMOUNT, "Central", additive=True)
     frame.with_columns(Scenario=pl.lit("Central")).write_parquet(b)
-    with pytest.raises(ValueError, match="scenario"):
+    with pytest.raises(ValueError, match="path"):
         compare(a, b, AMOUNT, additive=True)
     for scenario in (" ", "Down"):
         frame.with_columns(Scenario=pl.lit(scenario)).write_parquet(a)
-        with pytest.raises(ValueError, match="scenario"):
+        with pytest.raises(ValueError, match="path"):
             compare(a, b, AMOUNT, additive=True)
 
 
@@ -149,5 +155,47 @@ def test_nonfinite_output_cannot_reach_browser(
     ids = ["A", "B"][: len(left)]
     pl.DataFrame({"Policy_Number": ids, AMOUNT: left}).write_parquet(a)
     pl.DataFrame({"Policy_Number": ids, AMOUNT: right}).write_parquet(b)
-    with pytest.raises(ValueError, match="overflow"):
+    with pytest.raises(ValueError, match="too large"):
         compare(a, b, AMOUNT, additive=True)
+
+
+def test_policy_values_at_the_headline_step_add_up_to_the_published_figure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    book = generate(tmp_path / "book", "TERM", 6, 3)
+    settings = json.loads(book.with_name("cases.json").read_text(encoding="utf-8"))
+    run = tmp_path / "run"
+    run.mkdir()
+    settings["Output_path"] = str(run / "output")
+    (run / "run.json").write_text(json.dumps(settings), encoding="utf-8")
+    api.run(run / "run.json")
+    case = settings["Cases"][0]["Name"]
+    outputs = {
+        "Base": run / "output" / "TERM_Base_seriatim_output.csv",
+        case: run / "output" / case / f"TERM_{case}_seriatim_output.csv",
+    }
+    for name, output in outputs.items():
+        kept = by_policy(run, "TERM", None if name == "Base" else name, AMOUNT, 1)
+        assert kept.is_relative_to(run / "by_policy")
+        published = pl.read_csv(output.with_name(f"TERM_{name}_aggregate_output.csv"))
+        at_one = published.filter(pl.col("Projection_Step") == 1)[AMOUNT].item()
+        assert math.isclose(pl.read_parquet(kept)[AMOUNT].sum(), at_one, rel_tol=1e-12)
+        assert pl.read_csv(output)[AMOUNT].sum() != pytest.approx(at_one)
+        top = heaviest(kept, AMOUNT, 2)
+        assert top["policies"] == 6 and len(top["rows"]) == 2
+        assert math.isclose(
+            top["other"] + sum(row["value"] for row in top["rows"]), at_one, rel_tol=1e-12
+        )
+    with pytest.raises(ValueError, match="per policy or a ratio"):
+        by_policy(run, "TERM", None, "CASHFLOWS_GROSS_RESERVE_PP_RESERVING", 1)
+    monkeypatch.setattr(movers, "MOST_POLICIES", 5)
+    with pytest.raises(ValueError, match="more than 5 policies"):
+        by_policy(run, "TERM", None, AMOUNT, 2)
+    monkeypatch.undo()
+    # Inputs that changed since the run no longer give its figure, so nothing is shown for them.
+    shutil.rmtree(run / "by_policy")
+    policies = book.with_name("policies.csv")
+    policies.write_text("\n".join(policies.read_text().splitlines()[:-1]) + "\n")
+    with pytest.raises(ValueError, match="no longer add up"):
+        by_policy(run, "TERM", None, AMOUNT, 1)
+    assert not list(run.glob("by_policy/*"))

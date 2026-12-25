@@ -17,8 +17,9 @@ REPLACED = [
 ]
 
 
-def test_there_is_something_to_compare() -> None:
-    assert {name for *_, name in REPLACED} >= {"_live", "_use", "_approved", "call", "edited"}
+def test_the_builder_replaces_these_and_no_more() -> None:
+    """It names its tools in `specs` and its words in `system`; a turn is the assistant's own."""
+    assert {name for *_, name in REPLACED} == {"status", "_approved", "_outcome", "edited"}
 
 
 @pytest.mark.parametrize(

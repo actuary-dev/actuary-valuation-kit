@@ -19,28 +19,12 @@ It fetches AVK, writes an invented book of 1,000 term policies, values it and op
 your browser. The first start takes a minute or two. It runs on your computer only: no account, no
 cloud service.
 
-To add the assistant, which works through longer requests with you, put
-`--with "avk-agents @ https://github.com/actuary-dev/actuary-valuation-kit/archive/refs/heads/main.zip#subdirectory=agentic"`
-before `avk start`.
-
-On Windows you can double-click [`Start AVK.cmd`](packaging/Start%20AVK.cmd) instead. If a step
-fails, see [getting started](docs/getting-started.md).
-
-## Three things to try
-
-1. **Ask a question.** On **Home**, type *what if deaths go up by 15%* and press **Go**. AVK values
-   the book again and shows what changed. **See which policies drive it** goes down to the policy.
-2. **Change something yourself.** Press **Edit and rerun**, change the valuation date or a rate,
-   then **Check and run**. **Compare** shows both runs side by side.
-3. **Check it in Excel.** Open **Audit workbook** and choose a few policies. You get a workbook that
-   recalculates their projection in live formulas and compares every month with AVK.
-
-A result opens with the answer, then shows the policies behind it:
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/studio-what-if-dark.png">
-  <img src="docs/images/studio-what-if-light.png" alt="The answer: the best estimate liability of the book and its fall of 3.7% with 10% more deaths">
-</picture>
+It is tested on Windows and Linux. A Mac needs an Apple chip (M1 or later) and nobody has tested one yet:
+[tell us how it went](docs/good-first-issues.md#5-try-the-first-five-minutes-on-a-mac). On Windows you can double-click
+[`Start AVK.cmd`](packaging/Start%20AVK.cmd) instead.
+[Getting started](docs/getting-started.md) helps if a step fails and shows how to add the assistant.
+Then spend an hour on the page for you: [Excel](docs/first-hour/excel.md),
+[Python](docs/first-hour/python.md), or [Prophet and AXIS](docs/first-hour/prophet-axis.md).
 
 ## What it does
 
@@ -51,7 +35,8 @@ A result opens with the answer, then shows the policies behind it:
 | Unit-linked | Valuation, stress capital, IFRS 17 (variable fee approach) |
 | Savings endowment, immediate and deferred annuity, universal life | Valuation, cases |
 
-The [capability manifest](docs/capability-manifest.md) lists the conditions.
+**A product or basis of your own.** [Describe it](docs/describe-a-product.md), and AVK holds the formulas
+back until a second calculation gives the same figures.
 
 An IFRS 17 run shows each step from the opening to the closing balance:
 
@@ -60,52 +45,25 @@ An IFRS 17 run shows each step from the opening to the closing balance:
   <img src="docs/images/studio-ifrs17-light.png" alt="The contractual service margin from opening to closing, with new business, interest, experience and release">
 </picture>
 
-- **Every figure can be explained.** Trace an amount to its formula, its assumptions and the
-  policies that make it up.
-- **Runs can be repeated.** Each run records its settings and a fingerprint of every input.
-- **Products are Python.** Build one from formula components and replace a single formula without
-  copying the rest. See [build your own Term](docs/tutorials/term.md).
-- **It works three ways:** in the browser, as the `avk` command, and from
-  [Python](docs/how-tos.md#python-api).
+It also works from [Python](docs/how-tos.md#python-api), as the `avk` command, and
+[inside Claude, Cursor, VS Code and other AI tools](docs/connect.md). The language model never works
+out a figure itself.
 
-## Use it from your AI tools
+## Why trust it
 
-AVK connects to Claude Desktop, Claude Code, Cursor, VS Code, OpenCode and Gemini CLI. You ask in
-plain words, and AVK calculates: the language model never works out a figure itself.
+- **A second calculation.** A separate calculator that shares no code with the projection covers 68 of
+  the 71 combinations of product, run and basis. Some options inside them are still open.
+- **Published examples.** AVK reproduces an example of the IFRS 17 standard and a Society of
+  Actuaries life table.
+- **You can check it yourself.** Any policy becomes an Excel workbook of live formulas, compared with
+  AVK month by month. Every run records a fingerprint of each input.
+- **Known faults are public.** The [validation report](docs/validation-report.md) lists every check,
+  every gap and each open fault.
 
-```sh
-avk connect claude-desktop
-```
+**It is not a certified valuation.** Nobody has approved AVK for statutory reporting, the demo data
+is invented, and this is version 0.1. [Compare it with other tools](docs/comparison.md).
 
-It shows the change to your settings before it writes, and can undo it.
-[Install and connect](docs/connect.md) takes two steps. A skill for coding agents is included.
+## More
 
-## What it is not
-
-- **Not a certified valuation.** Nobody has approved AVK for statutory reporting. The demo rates are
-  invented, and the regulatory settings are examples to check against your own rules.
-- **Not fully proven.** A second, independent calculation confirms many options, and some are still
-  open. [Reference cases](docs/reference-cases.md) lists both.
-- **Not finished.** This is version 0.1. Annuities, savings and universal life have no capital or
-  IFRS 17 runs yet.
-
-## Learn more
-
-[Getting started](docs/getting-started.md) ·
-[All documentation](docs/index.md) ·
-[Valuation Studio](docs/studio.md) ·
-[How to run analyses](docs/how-tos.md) ·
-[Concepts](docs/concepts.md)
-
-## Contribute
-
-You do not have to write code: checking one policy by hand is a real contribution.
-[Good first issues](docs/good-first-issues.md) lists five small tasks, and
-[CONTRIBUTING](CONTRIBUTING.md) explains the rest. Please never share real policy data.
-
-To work on AVK itself, install from a copy of the project on [Windows](docs/WINDOWS.md) or
-[Linux](docs/LINUX.md).
-
-## Licence
-
-[Apache 2.0](LICENSE)
+[All documentation](docs/index.md) · [Contribute](CONTRIBUTING.md), also without code:
+[five small tasks](docs/good-first-issues.md) · [Apache 2.0](LICENSE)
