@@ -11,14 +11,17 @@ type Variant = "primary" | "secondary" | "ghost" | "danger" | "destroy";
 export const Button = forwardRef<
   HTMLButtonElement,
   ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: "sm" | "md"; busy?: boolean; icon?: ReactNode }
->(function Button({ variant = "secondary", size = "md", busy, icon, className, children, disabled, ...rest }, ref) {
+>(function Button({ variant = "secondary", size = "md", busy, icon, className, children, disabled, onClick, ...rest }, ref) {
   return (
     <button
       ref={ref}
-      disabled={disabled || busy}
+      disabled={disabled}
+      // A busy button keeps the focus, so the keyboard is not sent back to the top of the page.
+      aria-disabled={busy || undefined}
+      onClick={busy ? (event) => event.preventDefault() : onClick}
       aria-busy={busy || undefined}
       className={cn(
-        "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+        "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
         size === "sm" ? "h-7 px-2.5 text-[13px]" : "h-9 px-3.5",
         variant === "primary" && "bg-gradient-to-b from-accent-2 to-accent text-on-accent shadow-[inset_0_1px_0_rgba(255,255,255,0.18),var(--shadow-1)] enabled:hover:brightness-110",
         variant === "secondary" && "border border-border bg-surface text-text shadow-[var(--shadow-1)] enabled:hover:border-border-strong enabled:hover:bg-surface-2",
