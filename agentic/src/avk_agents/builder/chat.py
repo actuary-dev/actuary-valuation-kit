@@ -401,12 +401,18 @@ class BuildingAssistant(Assistant):
         return super().status() | {"builder": self.builds.available()}
 
     async def _live(
-        self, thread: Json, connection: Connection, context: Context, emit: Emit
+        self,
+        thread: Json,
+        connection: Connection,
+        context: Context,
+        emit: Emit,
+        *,
+        approved: bool = False,
     ) -> None:
         if thread["prompt"] is None:
             tools = [asdict(tool) for tool in (*TOOLS, *BUILD_TOOLS)]
             thread["prompt"] = {"system": SYSTEM + MORE, "tools": tools}
-        await super()._live(thread, connection, context, emit)
+        await super()._live(thread, connection, context, emit, approved=approved)
 
     async def _use(
         self,
