@@ -11,11 +11,13 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
+import polars as pl
 import yaml  # type: ignore[import-untyped]
 
 from avk.esg.deterministic import DeterministicCurveESG
 from avk.esg.registry import GENERATORS
 from avk.inputs.registry import BUILTIN_FORMATS
+from avk.inputs.validation import row_finding
 from avk.runs import build
 from avk.runs.check import CheckReport, check, run_factory
 from avk.runs.config import RunConfig, load_run_config
@@ -106,12 +108,29 @@ def book_currency(report: CheckReport) -> str | None:
     frame = report.points.frame
     if "Currency" not in frame.columns:
         return declared
-    values = frame["Currency"].unique()
-    if len(values) != 1 or values[0] is None:
-        raise ConfigError(
-            "Policy data must have one Currency per product. Split the book by Currency."
+    written = frame["Currency"].cast(pl.String).str.strip_chars()
+    blank = written.is_null() | (written == "")
+    values = written.filter(~blank).unique().sort().to_list()
+    if blank.any():
+        others = f"The others are in {' and '.join(values)}. " if values else ""
+        finding = row_finding(
+            "error",
+            "policy.currency_missing",
+            f"No Currency for {{count}} of {{total}} policies: {{ids}}. {others}"
+            "Write the Currency of every policy",
+            frame,
+            blank,
+            column="Currency",
+            action="Write the Currency of every policy",
+            identifier="Policy_Number",
         )
-    actual = str(values[0])
+        raise ConfigError(f"{finding.message}.", findings=[finding])
+    if len(values) != 1:
+        raise ConfigError(
+            f"Policy data must have one Currency per product, but has {' and '.join(values)}. "
+            "Split the book by Currency."
+        )
+    actual = values[0]
     if declared and actual != declared:
         key = "Technical_Provisions.Currency" if technical else "Currency"
         raise ConfigError(

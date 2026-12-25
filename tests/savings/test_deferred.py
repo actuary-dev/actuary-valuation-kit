@@ -87,6 +87,7 @@ def policy_row(number: str, duration: int, **values: float | int | str) -> dict[
         "Payment Timing": "Arrears",
         "Policy Status": "Deferred",
         "Monthly Income": 0.0,
+        "Currency": "INR",
     }
     row.update(values)
     return row
