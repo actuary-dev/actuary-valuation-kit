@@ -197,3 +197,5 @@ tests/validation/test_properties.py::test_the_order_of_the_policies_changes_no_f
 tests/validation/test_properties.py::test_two_halves_add_up_to_the_book
 tests/validation/test_properties.py::test_without_interest_a_present_value_is_a_plain_sum
 tests/validation/test_stress_capital.py::test_capital_of_each_policy_and_of_the_book
+tests/extend/test_run_types.py
+tests/extend/test_rider_and_loan_starts.py
