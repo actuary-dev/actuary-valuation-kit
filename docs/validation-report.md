@@ -32,7 +32,8 @@ through a complete Term run.
 ## Faults found
 
 These faults are open. Each has a test in `tests/validation/test_known_faults.py` that states the
-right behaviour. The effects are measured on the invented demo book of 10,000 policies.
+right behaviour. The effects were measured once, on the invented demo book of 10,000 policies, and no
+test repeats them.
 
 | Fault | Smallest case | Effect on the demo book |
 | --- | --- | --- |

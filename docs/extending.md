@@ -54,6 +54,8 @@ key = "npr"
 method = "net premium"      # or "gross premium"
 floor = "zero"              # or "surrender value", "none"
 held = false                # true: this basis is the reserve that is held
+reinsurance = false         # true: after reinsurance, for term assurance only
+capital = false             # true: also the capital that this basis would require
 
 [interest]
 rate = 0.03                 # or curve = "vroi" with margin and minimum
@@ -73,6 +75,20 @@ uv run avk extend new my-term --from TERM --basis net-premium.toml
 basis, the reserve per policy and in total, and for a net premium also the premium itself. Bases
 can be described for term assurance and for the non-participating savings endowment.
 
+**`reinsurance = true`** makes the reserve a net one. The cover ceded each month is the sum assured
+above the retention and above this basis's own reserve before reinsurance. The basis then counts the
+reinsurer's premiums less the claims it is expected to pay back. The floor applies before and after
+reinsurance. For the key `npr` there are two more results, `CASHFLOWS_GROSS_RESERVE_NPR` and
+`CASHFLOWS_GROSS_RESERVE_PP_NPR`, both before reinsurance. The savings endowment has no reinsurance
+and refuses the setting.
+
+**`capital = true`** adds `CASHFLOWS_REQUIRED_CAPITAL_NPR`: the capital of the product's own rule and
+factors, with this basis in the place of the reserve held. It is a figure to compare. The capital in
+the other results changes only with `held = true`.
+
+`new` writes the formulas of the basis. The hand figures and `checks/independent.py` are yours to add
+before `test` can pass; only a basis from the chat comes with both.
+
 ### Ask for a basis in the chat
 
 Say what you want, for example "Add a gross premium reserve to term assurance: the valuation
@@ -88,8 +104,8 @@ curve less half a point, 20% more deaths, 20% fewer lapses and 10% more expenses
    new basis beside the reserve held and the best estimate, as a table and by month. Your files
    stay as they are.
 
-The product you started from does not change. The new basis is before reinsurance, and it is never
-the reserve that is held; for that, use a description file with `held = true`.
+The product you started from does not change. A basis from the chat is before reinsurance, shows no
+capital, and is never the reserve that is held. For those, use a description file.
 
 ## Describe it and let a model build it
 
