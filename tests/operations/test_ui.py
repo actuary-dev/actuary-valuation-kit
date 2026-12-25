@@ -136,7 +136,13 @@ def test_amounts_of_a_job_are_in_its_recorded_currency(book, tmp_path, monkeypat
     store = str(tmp_path / "store")
     jobs = {}
     for name in ("GBP", "INR"):
-        path = with_settings(cases_book(book), f"{name}.json", Currency=name)
+        path = cases_book(book)
+        inputs = json.loads(path.read_text(encoding="utf-8"))["Inputs"]
+        policies = book.with_name(f"policies_{name}.csv")
+        text = book.with_name("policies.csv").read_text(encoding="utf-8")
+        policies.write_text(text.replace("INR", name), encoding="utf-8")
+        inputs["Replace"]["policies_term"]["Path"] = str(policies)
+        path = with_settings(path, f"{name}.json", Inputs=inputs)
         status = submit_job(path, store=store)
         assert status.state == "succeeded", status.error
         jobs[name] = status.job_id
