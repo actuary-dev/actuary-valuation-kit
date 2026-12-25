@@ -130,11 +130,12 @@ def _columns(kernel: Kernel, factory: ProductFactory, combined: bool) -> dict[st
     }
 
 
-def _blocks_per_call(grids: int, months: int) -> int:
+def _blocks_per_call(grids: int, months: int, policies: int = BLOCK) -> int:
     """Logical blocks projected per call: enough for the drivers to use every thread (they
-    run one block per thread), bounded by `CHUNK_BYTES` of policy grids. Never changes a
-    number: grids are per policy and every measure is still reduced block by block."""
-    per_block = max(1, grids) * BLOCK * months * 8
+    run one block per thread), bounded by `CHUNK_BYTES` of policy grids, each holding
+    `policies` of a block. Never changes a number: grids are per policy and every measure is
+    still reduced block by block."""
+    per_block = max(1, grids) * policies * months * 8
     threads = int(numba.get_num_threads())  # type: ignore[no-untyped-call]
     return max(1, min(threads, CHUNK_BYTES // per_block))
 
@@ -420,7 +421,8 @@ class StressCapital(RunType):
         chunk = BLOCK * (
             1 if recorders else _blocks_per_call(len(names) + len(revaluations), months)
         )
-        workers = _blocks_per_call(4 * len(risks) + len(names), months)
+        together = PART if diagnostic is None else BLOCK
+        workers = _blocks_per_call(4 * len(risks) + len(names), months, policies=together)
 
         def measure(
             grid: dict[str, Array], shocked: dict[str, Array]
@@ -476,7 +478,7 @@ class StressCapital(RunType):
             kept: list[tuple[dict[str, Array], dict[str, Array]]] = []
             by_month: list[Array | None] = []
             columns = 0
-            for lo, hi in parts(0, len(grid["lives_end"]), PART if diagnostic is None else BLOCK):
+            for lo, hi in parts(0, len(grid["lives_end"]), together):
                 capital, measured, portfolio = measure(
                     {name: values[lo:hi] for name, values in grid.items()},
                     {name: values[lo:hi] for name, values in shocked.items()},
