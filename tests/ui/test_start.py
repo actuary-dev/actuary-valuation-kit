@@ -118,6 +118,7 @@ def test_a_server_that_is_no_studio_is_replaced(
         yield "The third", ["-c", SERVER, str(port), str(home)]
 
     monkeypatch.setattr(start, "servers", servers)
+    monkeypatch.setattr(start, "PORT", 0)  # any free one: a Studio of the developer may use 8765
     said: list[str] = []
     port = start.free_port(None)
     with start.studio(tmp_path, port, assistant=True, say=said.append) as (process, client):
