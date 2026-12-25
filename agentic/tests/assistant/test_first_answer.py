@@ -6,6 +6,9 @@ from pathlib import Path
 
 import pytest
 
+from avk_agents.assistant import scoring
+from avk_agents.assistant.hearing import hear
+
 from .conftest import FakeStudio, Talk, of, said
 from .test_conversation import live
 
@@ -76,3 +79,29 @@ def test_a_model_that_runs_nothing_there_is_leads_to_the_same_approval(
     (held,) = of(talk.say("Value my policies"), "proposal")
     assert held["title"] == "Value an invented Term book" and empty.started == []
     assert "Here is the first result." in said(talk.decide(held, "approve"))
+
+
+def test_an_invented_book_says_what_was_understood(talk: Talk, empty: FakeStudio) -> None:
+    told = said(talk.say("Make 50 invented term policies"))
+    assert "I understood: make 50 invented Term policies" in told and "type what should" in told
+    assert "with deaths up 15% comes after it" in said(talk.say("Run term with 15% more deaths"))
+
+
+@pytest.mark.parametrize(
+    ("text", "tool", "given"),
+    [
+        ("Explain the change since last month", "explain_movement", {}),
+        ("Write the report for this month", "propose_report", {}),
+        ("Which policies drive the change?", "largest_policies", {}),
+        ("Export the results to Excel", "open_screen", {"screen": "results", "export": True}),
+        ("Value my own policy file", "open_screen", {"screen": "import"}),
+        ("Put 5 policies in Excel with the formulas", "propose_workbook", {"first": 5}),
+    ],
+)
+def test_the_sentences_of_a_month(text: str, tool: str, given: dict[str, object]) -> None:
+    heard = hear(text, scoring.products())
+    assert (heard.asks, heard.note) == ([(tool, given)], "")
+
+
+def test_a_month_that_is_not_the_last_is_said_to_be_unused() -> None:
+    assert "last year" in hear("Explain the change since last year", scoring.products()).note

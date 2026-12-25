@@ -62,3 +62,14 @@ def line(
     said += f". Then show the {measure}" if measure else ""
     rest = besides or ("Nothing else changes." if words else "Nothing is changed.")
     return f"{said}. {rest} {CORRECT}"
+
+
+def invented(label: str, policies: int, later: Sequence[str] = ()) -> str:
+    """The same line for a book that is made up first. `later` are changes that wait for it."""
+    rest = "Nothing in it is about your own policies."
+    if words := [f"{text[0].lower()}{text[1:]}" for text in later]:
+        rest = f"The run with {listed(words)} comes after it."
+    return (
+        f"I understood: make {policies:,} invented {label} policies, fill in every assumption with "
+        f"invented values, and value them as they are. {rest} {CORRECT}"
+    )

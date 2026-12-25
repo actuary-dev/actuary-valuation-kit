@@ -639,7 +639,7 @@ class Assistant:
         elif len(runs) == 1:
             pair = {"Compare the last two runs"}
             if runs[0]["run_type"] != "Sensitivities":
-                pair |= {"What moved?", "Which policies changed most?"}
+                pair |= {"Why?", "What moved?", "Which policies changed most?"}
             items = tuple(item for item in items if item not in pair) or FIRST
         await emit("suggestions", {"items": list(items)[:most]})
 

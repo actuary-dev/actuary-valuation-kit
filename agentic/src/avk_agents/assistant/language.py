@@ -478,7 +478,7 @@ CUES: tuple[tuple[str, int, str, str], ...] = (
      r"|\bmatters? (?:the )?most\b|\bstress(?:es|ed|ing)?\b|\bhurts? (?:us )?(?:the )?most\b"),
     ("largest_policies", SURE, "", r"\b(?:which|largest|biggest|top|name|worst"
      r"|most)\b.*\bpolic(?:y|ies)\b"
-     r"|\bpolicies (?:are |were |that are )?(?:behind|drives?|driving|drove|changed|moved)"
+     r"|\bpolicies (?:are |were |that are )?(?:behind|drive|drives|driving|drove|changed|moved)"
      r"|\bmovers\b"
      r"|\bcontributors?\b"
      r"|\bindividual policies\b"),

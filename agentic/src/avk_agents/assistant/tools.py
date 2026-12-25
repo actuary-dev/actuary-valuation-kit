@@ -283,6 +283,13 @@ class Toolbox(Checker):
             book, run_file, info = await self._book(args, context)
         except NoBook as none:
             result = await self.propose_demo(DemoArgs(product=none.product or "TERM"), context)
+            if args.changes and result.proposal is not None:
+                info = await self._product(result.proposal["plan"]["product"])
+                result.proposal["understood"] = understood.invented(
+                    info["label"],
+                    result.proposal["plan"]["body"]["count"],
+                    [changes.describe(one) for one in args.changes],
+                )
             result.say = (
                 f"{none} To value your own, open Import policies and choose your Excel or CSV "
                 f"list. To see a result first, approve the invented book. {result.say}"
@@ -770,6 +777,7 @@ class Toolbox(Checker):
              "args": args.model_dump() | {"product": info["code"]}},
             changed=[_count("Policies", "policies", args.policies)],
             confirm="Make and value it",
+            understood=understood.invented(info["label"], args.policies),
         )  # fmt: skip
 
     # Carrying out an approval ---------------------------------------------------------------------

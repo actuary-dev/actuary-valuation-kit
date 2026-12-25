@@ -20,6 +20,7 @@ from avk import api
 from . import cards, changes
 from .cards import NotFound
 from .comparing import SAME, TOGETHER, Point, _cases, plain_case
+from .reading import listed
 from .report import Reporter
 from .specs import Context, PairArgs, ReasonArgs, Result
 
@@ -257,15 +258,17 @@ class Reasoner(Reporter):
                 moved = [line for line in moved if line not in (one, two)]
 
         missing = parts.unseen or len(before) < len(wanted)
+        only_interest = all("interest" in line.label.lower() for line in moved)
+        if only_interest and not missing and written(code)[named].kind == "present value":
+            apart = ", apart from the interest on them" if moved else ""
+            return Result(
+                f"{about} The cash flows behind it are the same in both{apart}. It is a present "
+                "value, so the change comes from the interest rates that discount them."
+            )
         if not moved:
-            if not missing and written(code)[named].kind == "present value":
-                why = (
-                    "The cash flows behind it are the same in both. It is a present value, so the "
-                    "change comes from the interest rates that discount them."
-                )
-            else:
-                why = "No cash flow behind it changed in the result files, so I cannot say why."
-            return Result(f"{about} {why}")
+            return Result(
+                f"{about} No cash flow behind it changed in the result files, so I cannot say why."
+            )
         change = end - start
         explained = sum(line.effect for line in moved) * change > 0
         words = self._sentences(moved, change, behind, (before, after), unit)
@@ -334,14 +337,18 @@ class Reasoner(Reporter):
             pair.run_a = pair.run_b = detail["run"]["id"] if _cases(detail) else None
         a, b = await self._pair(pair, context)
         names = _cases(b.detail) if a.run == b.run else []
+        family = changes.family(args.change) if args.change else None
+        if family and names and family not in {changes.family(name.lower()) for name in names}:
+            tried = listed([f'"{plain_case(name)}"' for name in names if name != TOGETHER])
+            what = changes.FAMILIES[family][0].lower()
+            raise NotFound(f"This run did not change {what}. It tried {tried}.")
         if len(names) < 2 or self.in_order(b.run):
             return a, b, ""
         code = self._shared(a, b, context)
         base = self._point(b.detail, "Base")
         lead = self._lead(base, b, code, args.measure)
         points = [self._point(b.detail, name) for name in names if name != TOGETHER]
-        family = changes.family(args.change) if args.change else None
-        chosen = [p for p in points if family and changes.family(p.case) == family] or points
+        chosen = [p for p in points if family in (None, changes.family(p.case.lower()))]
         start = base.value(code, lead.name) or 0.0
         largest = max(chosen, key=lambda p: abs((p.value(code, lead.name) or 0.0) - start))
         return base, largest, plain_case(largest.case)

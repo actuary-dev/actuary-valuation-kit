@@ -167,7 +167,8 @@ SMALL = set(
 # Words of one tool that say nothing against another.
 SHARED = set(
     "age aged ages already behind bring brings build builds built curve curves explain file files "
-    "future gone investment movement movements since stress stresses stressed summarise summarize "
+    "come comes future "
+    "gone investment movement movements since stress stresses stressed summarise summarize "
     "table tables walk walks".split()
 )
 TOOL_WORDS = {
