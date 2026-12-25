@@ -78,6 +78,11 @@ def table_fault(table: str, message: str, column: str | None = None) -> Issue:
     )
 
 
+def table_rule(table: str, rule: str) -> Issue:
+    """A broken rule of a table, in a message that starts with the table's name."""
+    return table_fault(table, f"{table}: {rule}")
+
+
 def check_rules(frame: pl.DataFrame, rules: tuple[FieldRule, ...], table: str) -> list[str]:
     return [f.message for f in rule_findings(frame, rules, table)]
 

@@ -21,7 +21,6 @@ and diagnostics output are refused as capability violations (see `refusals`).
 from __future__ import annotations
 
 import json
-import os
 import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -33,6 +32,7 @@ from avk.api import ProductInfo
 from avk.api import catalog as product_catalog
 
 from avk_agents.catalog.artefacts import ArtefactError, ArtefactStore
+from avk_agents.catalog.run_specs import place_once
 from avk_agents.catalog.templates import TemplateError, TemplateRecord, TemplateRegistry
 from avk_agents.schemas.engine import (
     ArtefactRef,
@@ -199,15 +199,7 @@ def materialise(run: ResolvedRun, root: Path, engine_build: str) -> Materialised
         content = json.dumps(run.run_file(folder / "output"), indent=2, sort_keys=True) + "\n"
         pending = folder / f".{uuid.uuid4().hex}.partial"
         pending.write_bytes(content.encode("utf-8"))
-        try:
-            os.link(pending, path)  # exclusive: a concurrent first writer wins
-        except FileExistsError:
-            pass
-        except OSError:
-            if not path.exists():
-                os.replace(pending, path)
-        finally:
-            pending.unlink(missing_ok=True)
+        place_once(pending, path)
     return Materialised(run_id, spec_sha, path, sha256_hex(path.read_bytes()))
 
 

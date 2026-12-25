@@ -83,6 +83,12 @@ export function fmtTime(stamp: string): string {
   return Number.isNaN(date.getTime()) ? stamp : date.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
 }
 
+/** A day written as 31 Dec 2025, from its ISO form. */
+export function fmtDate(day: string): string {
+  const date = new Date(day + "T00:00:00");
+  return Number.isNaN(date.getTime()) ? day : date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+
 export function fmtSeconds(seconds: number): string {
   if (!seconds) return "";
   if (seconds < 1) return "under 1 s";

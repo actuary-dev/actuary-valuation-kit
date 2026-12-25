@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import "./scripts/unpack_recordings.mjs"; // some specs read the recorded sample
 
 // These specs use the live console and answer its API calls themselves, except live.spec.ts, which
 // needs a running service.

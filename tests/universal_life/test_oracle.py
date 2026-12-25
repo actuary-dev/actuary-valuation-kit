@@ -9,8 +9,7 @@ import polars as pl
 import pytest
 
 from avk.api import run
-from avk.testing.demo import column_class
-from avk.testing.parity import compare
+from tests.helpers import write_pair
 
 from .conftest import CODE, MONTHS, VALUATION, policy_row
 from .oracle import Basis, Policy, project
@@ -107,13 +106,6 @@ def frame_for(
                 data[f"CONTRACT_{name}".upper()] = values[name]
         frames.append(pl.DataFrame(data))
     return pl.concat(frames)
-
-
-def write_pair(tmp: Path, candidate: pl.DataFrame, golden: pl.DataFrame, stem: str):
-    candidate.write_csv(tmp / f"{stem}_engine.csv")
-    golden.write_csv(tmp / f"{stem}_oracle.csv")
-    classes = {name: column_class(name, dtype) for name, dtype in golden.schema.items()}
-    return compare(tmp / f"{stem}_engine.csv", tmp / f"{stem}_oracle.csv", classes=classes)
 
 
 def assert_agrees(folder: Path, engine: pl.DataFrame, expected: pl.DataFrame, stem: str) -> None:

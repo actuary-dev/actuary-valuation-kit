@@ -30,6 +30,7 @@ import json
 import os
 import sys
 from collections.abc import Sequence
+from importlib import import_module
 from pathlib import Path
 from typing import Any
 
@@ -404,34 +405,13 @@ def run_experiment(spec_path: Path, home: Path, *, live_model: bool) -> int:
 
 
 def mcp(name: str, transport: str, host: str, port: int | None, path: str = "/mcp") -> int:
+    module = import_module(f"avk_agents.mcp_servers.{name.replace('-', '_')}.server")
     if transport == "http":
         # The server's own entry point: bearer checks and a principal per request (WP19).
-        if name == "actuarial-data":
-            from avk_agents.mcp_servers.actuarial_data.server import main as server_main
-        elif name == "valuation-engine":
-            from avk_agents.mcp_servers.valuation_engine.server import main as server_main
-        else:
-            from avk_agents.mcp_servers.methodology_docs.server import main as server_main
-
         argv = ["--transport", "http", "--host", host, "--path", path]
-        server_main(argv + (["--port", str(port)] if port is not None else []))
-        return 0
-
-    settings = Settings.from_env()
-    server: Any
-    if name == "actuarial-data":
-        from avk_agents.mcp_servers.actuarial_data.server import build_server as data
-
-        server = data(settings)
-    elif name == "valuation-engine":
-        from avk_agents.mcp_servers.valuation_engine.server import build_server as engine
-
-        server = engine(settings)
+        module.main(argv + (["--port", str(port)] if port is not None else []))
     else:
-        from avk_agents.mcp_servers.methodology_docs.server import build_server as docs
-
-        server = docs(settings)
-    server.run(transport="stdio", show_banner=False)
+        module.build_server(Settings.from_env()).run(transport="stdio", show_banner=False)
     return 0
 
 

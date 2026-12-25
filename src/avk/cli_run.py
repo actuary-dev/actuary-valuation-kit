@@ -31,6 +31,7 @@ def add_run_arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def add_check_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.set_defaults(usage_error=parser.error)
     parser.add_argument("config")
     parser.add_argument("--root")
     parser.add_argument("--dump-inputs")
@@ -40,6 +41,10 @@ def add_check_arguments(parser: argparse.ArgumentParser) -> None:
         action="store_true",
         help="print policy numbers, values and full paths (requires --json)",
     )
+
+
+def kernel_status(seconds: float, cache_hit: object) -> str:
+    return f"{'cache hit, loaded' if cache_hit else 'compiled'} in {seconds:.2f} s"
 
 
 def run_command(args: argparse.Namespace) -> int:
@@ -52,12 +57,7 @@ def run_command(args: argparse.Namespace) -> int:
     )
     seconds = result.timings.get("compile", 0.0)
     kernels = ", ".join(
-        f"{code} {identity[:16]}; "
-        + (
-            f"cache hit, loaded in {seconds:.2f} s"
-            if result.cache_hits.get(code)
-            else f"compiled in {seconds:.2f} s"
-        )
+        f"{code} {identity[:16]}; {kernel_status(seconds, result.cache_hits.get(code))}"
         for code, identity in result.kernels.items()
     )
     print(
@@ -72,6 +72,8 @@ def run_command(args: argparse.Namespace) -> int:
 
 
 def check_command(args: argparse.Namespace) -> int:
+    if args.show_values and not args.json:
+        args.usage_error("--show-values requires --json")
     if args.json:
         diagnosis = diagnose(args.config, root=args.root, dump_inputs=args.dump_inputs)
         print(json.dumps(diagnosis.to_dict(reveal=args.show_values), indent=2))
@@ -109,17 +111,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser = _QuickParser(add_help=False)
         add_arguments(parser)
         try:
-            args = parser.parse_args(given[1:])
-            if given[0] == "check" and args.show_values and not args.json:
-                raise _Incomplete
+            return command(parser.parse_args(given[1:]))
         except _Incomplete:
             pass
-        else:
-            try:
-                return command(args)
-            except AvkError as error:
-                print(f"avk: {type(error).__name__}: {error}", file=sys.stderr)
-                return 1
+        except AvkError as error:
+            print(f"avk: {type(error).__name__}: {error}", file=sys.stderr)
+            return 1
     from avk.cli import main as complete
 
     return complete(given)

@@ -24,10 +24,10 @@ const SHEETS: [string, string][] = [
 ];
 
 export function AuditScreen() {
-  const { auditRun, setAuditRun, openRun } = useStudio();
+  const { auditRun, setAuditRun, openRun, workspace } = useStudio();
   const runs = useRuns();
   const done = (runs.data?.runs ?? []).filter((r) => r.status === "completed");
-  const id = auditRun && done.some((r) => r.id === auditRun) ? auditRun : openRun && done.some((r) => r.id === openRun) ? openRun : done[0]?.id ?? null;
+  const id = auditRun && done.some((r) => r.id === auditRun) ? auditRun : openRun && done.some((r) => r.id === openRun) ? openRun : (done.find((r) => r.workspace === workspace) ?? done[0])?.id ?? null;
   const detail = useRun(id);
   return (
     <div className="flex flex-col gap-4">
@@ -61,7 +61,9 @@ function AuditBody({ detail }: { detail: RunDetail }) {
   const [product, setProduct] = useState(products[0]);
   const info = catalog.data?.[product];
   const seriatimFiles = detail.files.filter((f) => f.kind === "seriatim" && f.product === product);
+  // A stress run names its one result after itself: that is no case of the run.
   const cases = Array.from(new Set(seriatimFiles.map((f) => f.case ?? "Base")));
+  const own = (name: string) => name === "Base" || name === detail.run.run_type;
   const [picks, setCaseName] = useState("Base");
   // Another product may not have the chosen case: the one shown is always the one written.
   const caseName = cases.includes(picks) ? picks : cases[0] ?? "Base";
@@ -70,9 +72,11 @@ function AuditBody({ detail }: { detail: RunDetail }) {
   const [scenario, setScenario] = useState("");
   const [reference, setReference] = useState("auto");
   const [verify, setVerify] = useState<"offline" | "excel" | "none">("offline");
-  const [mode, setMode] = useState<"pick" | "first">("pick");
-  const [first, setFirst] = useState<number | null>(10);
-  const [picked, setPicked] = useState<string[]>([]);
+  const asked = useStudio((s) => s.auditPolicy);
+  // Ready to press: the policy a question asked for, else the first few.
+  const [mode, setMode] = useState<"pick" | "first">(asked ? "pick" : "first");
+  const [first, setFirst] = useState<number | null>(5);
+  const [picked, setPicked] = useState<string[]>(asked ? [asked] : []);
   const [grid, setGrid] = useState<GridState>(initialGrid(100));
   const page = useOutput(detail.run.id, file?.path ?? null, { ...grid, columns: undefined });
   const all = useOutput(detail.run.id, file?.path ?? null, { limit: 20000, columns: ["Policy_Number"] });
@@ -92,15 +96,18 @@ function AuditBody({ detail }: { detail: RunDetail }) {
     setPicked(Array.from(next).slice(0, LIMIT));
   };
 
+  // The check of a written workbook needs two policies or more.
+  const beside = mode === "pick" && picked.length === 1 ? Array.from(valued).filter((p) => p !== picked[0]).slice(0, 1) : [];
+
   const generate = useMutation({
     mutationFn: () =>
       post<AuditRecord>(`/api/runs/${detail.run.id}/audit`, {
-        policies: mode === "pick" ? picked : [],
+        policies: mode === "pick" ? [...picked, ...beside] : [],
         first: mode === "first" ? first : null,
         product,
         scenario: scenario || null,
         basis: basis || null,
-        case: caseName === "Base" ? null : caseName,
+        case: own(caseName) ? null : caseName,
         reference,
         verify,
       }),
@@ -110,17 +117,70 @@ function AuditBody({ detail }: { detail: RunDetail }) {
   return (
     <div className="flex flex-col gap-4">
       {!valuation && <Notice tone="warn">This is a run of type {runTypeLabel(detail.run.run_type)}. The workbook projects its policies, but not how the run combines them (stresses, IFRS 17 groups), so it is not reconciled with the policy results of the run.</Notice>}
-      <div className="grid grid-cols-1 items-start gap-4 @5xl/main:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="grid grid-cols-1 items-start gap-4 @5xl/main:grid-cols-[360px_minmax(0,1fr)]">
+        <Card title="Workbook" subtitle="One product, one scenario and one case per workbook">
+          <div className="flex flex-col gap-3">
+            {products.length > 1 && (
+              <Field label="Product">
+                <Select value={product} onChange={(v) => { setProduct(v); setPicked([]); }} options={products.map((p): [string, string] => [p, productLabel(p)])} />
+              </Field>
+            )}
+            {cases.length > 1 && (
+              <Field label="Case" hint="The shocks of a case become the run parameters of the workbook">
+                <Select value={caseName} onChange={setCaseName} options={(cases.length ? cases : ["Base"]).map((c): [string, string] => [c, caseLabel(c)])} />
+              </Field>
+            )}
+            <p className="type-small text-text-2">
+              {mode === "first" ? `The first ${first ?? "few"} policies of the run. ` : picked.length ? `${picked.slice(0, 3).join(", ")}${picked.length > 3 ? ` and ${picked.length - 3} more` : ""}. ` : "Choose policies in the table. "}
+              {beside.length > 0 && `${beside[0]} is added, because the check needs two policies. `}
+              Every formula is checked against AVK. This can take a minute.
+            </p>
+            {generate.error && <Notice tone="error">{(generate.error as Error).message}</Notice>}
+            <Button variant="primary" icon={<FileSpreadsheet size={15} />} busy={generate.isPending} disabled={mode === "pick" ? !picked.length || (picked.length === 1 && all.isPending) : !first} onClick={() => generate.mutate()}>
+              Make the workbook
+            </Button>
+            <details>
+              <summary>Options</summary>
+              <div className="mt-3 flex flex-col gap-3">
+                <Field label="Basis" hint="One basis keeps the workbook smaller">
+                  <Select value={basis} onChange={setBasis} options={[["", "Every basis"], ...(info?.bases ?? []).map((b): [string, string] => [b, basisLabel(b)])]} />
+                </Field>
+                <Field label="Scenario path" hint="Leave empty for the first path of the run">
+                  <Input value={scenario} onChange={(e) => setScenario(e.target.value)} placeholder="First path" />
+                </Field>
+                <Field label="AVK values to store for the checks">
+                  <Select
+                    value={reference}
+                    onChange={setReference}
+                    options={[
+                      ["auto", "Every column while it fits"],
+                      ["all", "Every column"],
+                      ["outputs", "Output columns only"],
+                      ["none", "None, formulas only"],
+                    ]}
+                  />
+                </Field>
+                <div className="flex flex-col gap-1">
+                  <span className="type-caption text-text-2">Check after writing</span>
+                  <Segmented label="Check after writing" value={verify} onChange={setVerify} options={[["offline", "AVK"], ["excel", "Excel"], ["none", "None"]]} />
+                  <span className="type-caption font-normal text-text-2">
+                    {verify === "offline" ? "AVK recalculates every formula of the workbook for every chosen policy and compares each column with the engine." : verify === "excel" ? "Excel opens the workbook, selects each policy, recalculates and reads the Checks sheet. Needs Windows with Excel." : "The workbook is written and not checked."}
+                  </span>
+                </div>
+              </div>
+            </details>
+          </div>
+        </Card>
         <Card
           title="Policies to include"
           subtitle={`Up to ${LIMIT} policies valued in this run. The workbook projects one at a time, chosen with its selector, so more policies hardly make it larger.`}
-          actions={<Segmented label="How to choose policies" value={mode} onChange={setMode} options={[["pick", `Choose (${picked.length})`], ["first", "First ones"]]} />}
+          actions={<Segmented label="How to choose policies" value={mode} onChange={setMode} options={[["first", "The first ones"], ["pick", `Choose (${picked.length})`]]} />}
           padded={false}
         >
           {mode === "first" ? (
             <div className="flex items-end gap-3 p-4">
-              <Field label="How many, from the start of the run" hint={`1 to ${LIMIT}`}>
-                <NumberInput value={first} step={1} min={1} max={LIMIT} onChange={(v) => setFirst(v === null ? null : Math.min(LIMIT, Math.max(1, Math.round(v))))} />
+              <Field label="How many, from the start of the run" hint={`2 to ${LIMIT}`}>
+                <NumberInput value={first} step={1} min={2} max={LIMIT} onChange={(v) => setFirst(v === null ? null : Math.min(LIMIT, Math.max(2, Math.round(v))))} />
               </Field>
             </div>
           ) : (
@@ -141,47 +201,6 @@ function AuditBody({ detail }: { detail: RunDetail }) {
               {file ? <DataGrid what="policies" page={page.data} state={grid} onState={setGrid} loading={page.isFetching} selectable selected={selected} onToggle={toggle} keyColumn="Policy_Number" height="42vh" /> : <Notice className="m-3">This run wrote no policy results for {productLabel(product)}. Use First ones instead.</Notice>}
             </>
           )}
-        </Card>
-        <Card title="Workbook" subtitle="One product, one scenario and one case per workbook">
-          <div className="flex flex-col gap-3">
-            {products.length > 1 && (
-              <Field label="Product">
-                <Select value={product} onChange={(v) => { setProduct(v); setPicked([]); }} options={products.map((p): [string, string] => [p, productLabel(p)])} />
-              </Field>
-            )}
-            <Field label="Case" hint="The shocks of a case become the run parameters of the workbook">
-              <Select value={caseName} onChange={setCaseName} options={(cases.length ? cases : ["Base"]).map((c): [string, string] => [c, caseLabel(c)])} />
-            </Field>
-            <Field label="Basis" hint="One basis keeps the workbook smaller">
-              <Select value={basis} onChange={setBasis} options={[["", "Every basis"], ...(info?.bases ?? []).map((b): [string, string] => [b, basisLabel(b)])]} />
-            </Field>
-            <Field label="Scenario path" hint="Leave empty for the first path of the run">
-              <Input value={scenario} onChange={(e) => setScenario(e.target.value)} placeholder="First path" />
-            </Field>
-            <Field label="AVK values to store for the checks">
-              <Select
-                value={reference}
-                onChange={setReference}
-                options={[
-                  ["auto", "Every column while it fits"],
-                  ["all", "Every column"],
-                  ["outputs", "Output columns only"],
-                  ["none", "None, formulas only"],
-                ]}
-              />
-            </Field>
-            <div className="flex flex-col gap-1">
-              <span className="type-caption text-text-2">Check after writing</span>
-              <Segmented label="Check after writing" value={verify} onChange={setVerify} options={[["offline", "AVK"], ["excel", "Excel"], ["none", "None"]]} />
-              <span className="type-caption font-normal text-text-2">
-                {verify === "offline" ? "AVK recalculates every formula of the workbook for every chosen policy and compares each column with the engine." : verify === "excel" ? "Excel opens the workbook, selects each policy, recalculates and reads the Checks sheet. Needs Windows with Excel." : "The workbook is written and not checked."}
-              </span>
-            </div>
-            {generate.error && <Notice tone="error">{(generate.error as Error).message}</Notice>}
-            <Button variant="primary" icon={<FileSpreadsheet size={15} />} busy={generate.isPending} disabled={mode === "pick" ? !picked.length : !first} onClick={() => generate.mutate()}>
-              Generate audit workbook
-            </Button>
-          </div>
         </Card>
       </div>
       <History detail={detail} />

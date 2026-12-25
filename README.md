@@ -3,9 +3,28 @@
 **Value life insurance books on your own computer, change an assumption, and see what moved and
 why, down to the formula and the policy.**
 
-![Valuation Studio after the first start: the reserves of an invented term book, and the effect of higher mortality](docs/images/studio-results.png)
+Say what you want to know:
 
-*The demo results of a new installation. The policies and rates are invented.*
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/studio-home-dark.png">
+  <img src="docs/images/studio-home-light.png" alt="The home page of Valuation Studio with the question: what if deaths go up by 10%?">
+</picture>
+
+The answer comes first, then the policies behind it:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/studio-what-if-dark.png">
+  <img src="docs/images/studio-what-if-light.png" alt="The answer: the best estimate liability of the book and its fall of 3.7% with 10% more deaths">
+</picture>
+
+Ask for IFRS 17 and see each step from the opening to the closing balance:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/studio-ifrs17-dark.png">
+  <img src="docs/images/studio-ifrs17-light.png" alt="The contractual service margin from opening to closing, with new business, interest, experience and release">
+</picture>
+
+*The demo book of a new installation. The policies and rates are invented.*
 
 ## Start
 

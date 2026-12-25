@@ -187,14 +187,13 @@ export function Segmented<T extends string>({ value, onChange, options, classNam
   );
 }
 
-export function Toggle({ checked, onChange, label, disabled }: { checked: boolean; onChange: (value: boolean) => void; label?: ReactNode; disabled?: boolean }) {
+export function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (value: boolean) => void; label?: ReactNode }) {
   return (
-    <label className={cn("inline-flex items-center gap-2 select-none", disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer")}>
+    <label className="inline-flex cursor-pointer items-center gap-2 select-none">
       <button
         type="button"
         role="switch"
         aria-checked={checked}
-        disabled={disabled}
         onClick={() => onChange(!checked)}
         className={cn("relative h-5 w-9 rounded-full transition-colors", checked ? "bg-accent" : "bg-border-strong/50")}
       >
@@ -323,12 +322,12 @@ export function Unread({ what, error, retry, busy, children }: { what: string; e
 }
 
 /** `hint` is what the whole tile says on hover; without one, the label and note show their full text. */
-export function Stat({ label, value, sub, tone, hint }: { label: ReactNode; value: ReactNode; sub?: ReactNode; tone?: "pos" | "neg"; hint?: string }) {
+export function Stat({ label, value, sub, hint }: { label: ReactNode; value: ReactNode; sub?: ReactNode; hint?: string }) {
   return (
     <div className="relative min-w-0 overflow-hidden rounded-xl border border-border bg-surface px-4 py-3 shadow-[var(--shadow-1)]">
-      <span className={cn("absolute inset-x-0 top-0 h-[3px]", tone === "pos" ? "bg-pos" : tone === "neg" ? "bg-neg" : "bg-accent/70")} />
+      <span className="absolute inset-x-0 top-0 h-[3px] bg-accent/70" />
       <div className="type-caption line-clamp-2 text-text-2" title={hint ?? (typeof label === "string" ? label : undefined)}>{label}</div>
-      <div className={cn("type-figure mt-1 truncate text-[24px] leading-8", tone === "pos" && "text-pos", tone === "neg" && "text-neg")}>{value}</div>
+      <div className="type-figure mt-1 truncate text-[24px] leading-8">{value}</div>
       {sub && <div className="type-caption line-clamp-2 font-normal text-text-3" title={hint ?? (typeof sub === "string" ? sub : undefined)}>{sub}</div>}
     </div>
   );

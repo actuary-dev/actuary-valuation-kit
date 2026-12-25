@@ -33,7 +33,6 @@ export interface Trace {
   file: string;
   dictionary: Record<string, unknown>;
   formula: string | null;
-  owner: string | null;
   expression: string | null;
   description: string | null;
   components: TraceComponent[];
