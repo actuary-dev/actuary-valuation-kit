@@ -1,4 +1,4 @@
-"""The three products of the guide still pass every check, with their two sets of figures."""
+"""The products of the guide still pass every check, with their two sets of figures."""
 
 import shutil
 from pathlib import Path
@@ -16,7 +16,19 @@ def copy(slug, tmp_path):
     return target
 
 
-@pytest.mark.parametrize("slug", ["decreasing-term", "term-return-of-premium", "whole-life"])
+@pytest.mark.parametrize(
+    "slug",
+    [
+        "critical-illness-term",
+        "decreasing-term",
+        "double-endowment",
+        "endowment-additions",
+        "limited-pay-term",
+        "term-return-of-premium",
+        "unit-linked-bonus",
+        "whole-life",
+    ],
+)
 def test_an_example_is_proven(slug, tmp_path):
     report = check_package(copy(slug, tmp_path), compare=True)
     assert report.proven, report.text()

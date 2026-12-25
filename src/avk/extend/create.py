@@ -25,8 +25,11 @@ BASES = (
     "DEFERRED_ANNUITY",
     "IMMEDIATE_ANNUITY",
     "UNIVERSAL_LIFE",
+    "UNIT_LINKED",
+    "PARTICIPATING",
 )
 POLICIES = 6
+LABEL = "Product Code"  # some policy tables name the product on every row
 
 FORMULAS = '''"""{name}: {base_label} with changes."""
 
@@ -40,7 +43,7 @@ class {class_name}({parts}):
     LABEL = "{name}"
 {held}'''
 
-FACTORY = '''"""What a run needs to know about {name}; everything else is inherited."""
+FACTORY = '''"""What a run needs to know about {name}; the rest is inherited."""
 
 {imports}
 
@@ -51,9 +54,9 @@ class {class_name}Factory({factory_parts}):
 {added}{capabilities}'''
 
 CAPABILITIES = """    capabilities = Capabilities(
-        {{"Valuation": {bases}, "Cases": {bases}}},
+        {{"Valuation": {bases}, "Cases": {bases}{more}}},
         bases={bases},
-        note="a product package supports valuations and cases",
+        note="a product package supports {supported}",
     )
 """
 
@@ -149,7 +152,9 @@ def new_package(
         "factory_parts": ("WithAddedBasis, " if added is not None else "") + kind.__name__,
         "added": _added(added, base) if added is not None else "",
         "imports": "\n".join([*imports, own]),
-        "capabilities": CAPABILITIES.format(bases=_tuple(layers)) if declared else "",
+        "capabilities": _capabilities(layers, measured=base == "TERM" and added is None)
+        if declared
+        else "",
     }
     root = folder / "src" / module_name(slug)
     _write(root / "__init__.py", f'"""{name}."""\n')
@@ -187,7 +192,7 @@ def write_example(folder: Path, factory: ProductFactory, code: str, policies: in
         settings: dict[str, Any] = json.loads(run_file.read_text(encoding="utf-8"))
         inputs = settings["Inputs"]["Replace"]
         spec = factory.assumption_spec()
-        wanted = {factory.policy_table, "product_parameters"}
+        wanted = {factory.policy_table, "product_parameters", *factory.companion_tables}
         wanted |= {binding.logical_name or name for name, binding in spec.tables.items()}
         kept: dict[str, Any] = {}
         for name, place in inputs.items():
@@ -198,6 +203,8 @@ def write_example(folder: Path, factory: ProductFactory, code: str, policies: in
             table = pl.read_csv(source, infer_schema=False)
             if name == "product_parameters":
                 table = table.filter(pl.col("product") == spec.parameter_column)
+            if LABEL in table.columns:
+                table = table.with_columns(pl.lit(code).alias(LABEL))
             target = "policies.csv" if name == factory.policy_table else f"basis/{source.name}"
             _write(example / target, table.write_csv(line_terminator="\n"))
             kept[name] = {**place, "Path": target}
@@ -210,6 +217,22 @@ def write_example(folder: Path, factory: ProductFactory, code: str, policies: in
     _write(example / "run.json", json.dumps(settings, indent=2) + "\n")
 
 
+def for_product(settings: dict[str, Any], book: Path, code: str, target: Path) -> dict[str, Any]:
+    """The run settings of `book` for another product on the same policies. A table that names
+    the product on its rows is copied to `target` with the other code."""
+    tables = dict(settings["Inputs"]["Replace"])
+    for name, place in tables.items():
+        source = book / place["Path"]
+        table = pl.read_csv(source, infer_schema=False)
+        if LABEL in table.columns:
+            copy = target / f"{source.stem}-{code.lower()}.csv"
+            _write(copy, table.with_columns(pl.lit(code).alias(LABEL)).write_csv())
+            within = copy.is_relative_to(book)
+            path = copy.relative_to(book).as_posix() if within else str(copy.resolve())
+            tables[name] = {**place, "Path": path}
+    return {**settings, "Products_to_run": [code], "Inputs": {"Replace": tables}}
+
+
 def _added(basis: described.Basis, base: str) -> str:
     rows = "\n".join(
         f'            "{name}": {value!r},' for name, value in basis.parameters.items()
@@ -217,6 +240,15 @@ def _added(basis: described.Basis, base: str) -> str:
     again = described.start_tables(basis, base)
     tables = f"\n        tables={json.dumps(again)}," if again else ""
     return ADDED.format(key=basis.key, parameters=rows, net=basis.net, tables=tables)
+
+
+def _capabilities(layers: tuple[str, ...], *, measured: bool) -> str:
+    """The runs a package supports. One made from term is measured under IFRS 17 as term is."""
+    return CAPABILITIES.format(
+        bases=_tuple(layers),
+        more=', "IFRS17": ("be",)' if measured else "",
+        supported="valuations, cases and IFRS 17" if measured else "valuations and cases",
+    )
 
 
 def _tuple(items: tuple[str, ...]) -> str:

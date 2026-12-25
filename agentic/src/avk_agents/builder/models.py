@@ -73,7 +73,7 @@ class Model(Protocol):
         ...
 
 
-def _read[T: Shape](text: str, shape: type[T], cost: float) -> T:
+def read_answer[T: Shape](text: str, shape: type[T], cost: float) -> T:
     try:
         return shape.model_validate_json(text)
     except ValidationError as error:
@@ -151,7 +151,7 @@ class AnthropicModel:
             told = f"The model stopped before its answer was complete ({response.stop_reason})."
             raise ModelError(told, cost=cost, again=True)
         texts = [block.text for block in response.content if block.type == "text"]
-        answer = _read(texts[-1] if texts else "", shape, cost)
+        answer = read_answer(texts[-1] if texts else "", shape, cost)
         return Reply(answer, response.content, cost)
 
 
@@ -224,7 +224,7 @@ class CommandModel:
             raise ModelError(f"{self._program} gave no answer: {why}", cost=cost)
         start, end = text.find("{"), text.rfind("}")
         inner = text[start : end + 1]
-        return Reply(_read(inner, shape, cost), inner, cost)
+        return Reply(read_answer(inner, shape, cost), inner, cost)
 
 
 def find_model() -> Model:

@@ -2,9 +2,9 @@
 
 import re
 import shutil
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import date
-from functools import cache
+from functools import lru_cache
 from ntpath import isreserved
 from pathlib import Path, PureWindowsPath
 from tempfile import TemporaryDirectory
@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field, FiniteFloat
 from starlette.concurrency import run_in_threadpool
 
 from avk import api
+from avk.extend.packages import enabled_packages, in_use
 from avk.runtime.progress import replace_file
 from avk.ui.studio.compose import Setup, base_path
 from avk.ui.studio.store import Store, new_id, read_json, write_json
@@ -243,10 +244,15 @@ def _load_review(folder: Path, state: dict[str, Any]) -> tuple[api.Mapping, api.
     return mapping, source
 
 
-@cache
+@lru_cache(maxsize=1)
+def _catalog(_: tuple[tuple[str, str], ...]) -> tuple[api.ProductInfo, ...]:
+    names = {found.code: found.name for _, found in enabled_packages() if found}
+    return tuple(replace(info, label=names.get(info.code, info.label)) for info in api.catalog())
+
+
 def catalog() -> tuple[api.ProductInfo, ...]:
-    """The products, described once: that takes a second or two."""
-    return tuple(api.catalog())
+    """The products, described once for each set of enabled packages: it takes a second or two."""
+    return _catalog(in_use())
 
 
 def router(store: Store) -> APIRouter:

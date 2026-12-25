@@ -71,9 +71,40 @@ uv run avk extend new my-term --from TERM --basis net-premium.toml
 basis, the reserve per policy and in total, and for a net premium also the premium itself. Bases
 can be described for term assurance and for the non-participating savings endowment.
 
+### Ask for a basis in the chat
+
+Say what you want, for example "Add a gross premium reserve to term assurance: the valuation
+curve less half a point, 20% more deaths, 20% fewer lapses and 10% more expenses".
+
+1. The proposal shows every setting, also the ones you did not mention. Change a number, or press
+   **Build it**.
+2. AVK writes the formulas, a second calculation and one reserve worked out by hand, all from
+   those settings. No model writes formulas. The basis is ready only when all of them agree.
+3. Read the report on the **New products** page. Press **Use this product** if it is the basis you
+   meant.
+4. Ask "Show the bases on my book". After you approve, your book is valued once, and you see the
+   new basis beside the reserve held and the best estimate, as a table and by month. Your files
+   stay as they are.
+
+The product you started from does not change. The new basis is before reinsurance, and it is never
+the reserve that is held; for that, use a description file with `held = true`.
+
 ## Describe it and let a model build it
 
-The builder is part of the agent package. Write what you want in a text file and run:
+In the app, ask the assistant for the product you want, for example "Build a term product whose
+cover falls each year". The app uses the AI model you chose on the AI page.
+
+1. You see what will be sent. Change the wording, or press **Build it**.
+2. Answer its questions, if it has any, in the chat.
+3. Follow the build in the chat or on the **New products** page.
+4. Read the report there. Press **Use this product** if it is what you meant.
+5. The product comes with an invented book, "<name> example". Choose it on the home page and run
+   it, or ask the assistant to value the new product and compare it with the one it started from.
+   The book has a second run file for the starting product: run both, then compare.
+
+Without a model the page says so, and you can write the product yourself as described above.
+
+You can also build from the command line. Write what you want in a text file and run:
 
 ```sh
 uv run --project agentic python -m avk_agents.builder path/to/workspace path/to/description.txt
@@ -96,7 +127,7 @@ the product you meant.
 A build ends after 8 corrections, 45 minutes or an estimated 10 US dollars, whichever comes
 first. It then says what is still wrong, and nothing can be enabled.
 
-### Choose the model
+### Choose the model on the command line
 
 | You have | Do this |
 |---|---|
@@ -125,7 +156,10 @@ other people before you enable it.
 
 ## Limits
 
-- The builder starts from term assurance or the non-participating savings endowment. By hand
-  you can also start from the deferred annuity, the immediate annuity and universal life.
-- A new product runs in valuations and cases. IFRS 17 and other run types do not offer it yet.
+- The builder starts from term assurance, the non-participating savings endowment or the
+  participating endowment. By hand you can also start from the deferred annuity, the immediate
+  annuity, universal life and the unit-linked product.
+- A new product runs in valuations and cases. One made from term assurance, without an added
+  reserving basis, also runs the IFRS 17 measurement. The IFRS 17 roll-forward, stress capital and
+  technical provisions do not offer new products yet.
 - A new kind of run cannot be added this way.

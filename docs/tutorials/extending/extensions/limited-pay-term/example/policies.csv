@@ -1,0 +1,5 @@
+Policy Number,Policy Start Date,Policy Term (Years),Premium Payment Term,Age at Policy Start,Sum Assured,Premium Amount,Premium Frequency,Distribution Channel,Gender,Smoking Status,Policy Status,IFRS_Profitability
+HAND,2020-01-01,10,5,40,100000,800,1,0,M,NS,1,other
+MONTHLY,2022-07-01,25,10,35,200000,1100,12,1,F,S,1,other
+PAID_UP,2014-03-01,30,10,45,250000,3200,1,1,M,NS,1,other
+NOT_STARTED,2026-03-01,30,12,28,300000,900,4,0,F,NS,1,other

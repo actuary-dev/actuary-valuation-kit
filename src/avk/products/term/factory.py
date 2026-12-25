@@ -1,6 +1,8 @@
 """Term definition-layer factory: loading specification, preparation, validation."""
 
 from collections.abc import Mapping
+from copy import copy
+from typing import cast
 
 import numpy as np
 import numpy.typing as npt
@@ -25,6 +27,7 @@ from avk.products.authoring import (
     layered,
     monthly_schema,
 )
+from avk.products.common.ifrs17 import IfrsMeasurement
 from avk.products.shock_scope import ShockChannel
 from avk.products.term.bindings import SEX
 from avk.products.term.formulas import IfrsTerm, Term
@@ -150,3 +153,13 @@ class TermFactory(DefinedProductFactory):
 
 class IfrsTermFactory(TermFactory):
     definition_class = IfrsTerm
+
+
+def measured(factory: TermFactory) -> TermFactory:
+    """A product made from term with the same IFRS17 measurement ports over its own formulas."""
+    own = factory.definition_class
+    made = copy(factory)
+    made.definition_class = cast(
+        type[Term], type(f"Ifrs{own.__name__}", (IfrsMeasurement, own), {"__doc__": own.__doc__})
+    )
+    return made

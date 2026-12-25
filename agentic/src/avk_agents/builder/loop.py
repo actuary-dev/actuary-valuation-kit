@@ -36,7 +36,7 @@ class State:
     brief: str
     thread_id: str | None = None
     status: Status = "running"
-    stage: str = "spec"
+    stage: str = "specification"
     detail: str = "Reading the description"
     notes: list[str] = field(default_factory=list)  # answers and requests added later
     questions: list[dict[str, str]] = field(default_factory=list)
@@ -49,44 +49,89 @@ class State:
     spent: float = 0.0
     repairs: int = 0
     report: str = ""
+    basis: str = ""  # the description of a reserving basis that needs no model
     created: float = field(default_factory=time.time)
+    updated: float = field(default_factory=time.time)
 
 
 class Stopped(Exception):
     """The build ends here, with the reason for the person."""
 
 
-class Loop:
+class Cancelled(Stopped):
+    """The person ended it."""
+
+
+class Build:
+    """What every build does: it tells its steps, runs the checks and ends with a reason."""
+
     def __init__(
         self,
         state: State,
-        model: Model,
         workspace: Path,
         original: Path,
         told: Told,
         stop: threading.Event,
         limits: Limits,
     ) -> None:
-        self.state, self.model, self.workspace, self.original = state, model, workspace, original
+        self.state, self.workspace, self.original = state, workspace, original
         self.told, self.stop, self.limits = told, stop, limits
-        self.spent_before, self.repairs_before = state.spent, state.repairs
-        self.ends = time.monotonic() + limits.minutes * 60
-
-    # Steps of every build.
 
     def stage(self, name: str, detail: str) -> None:
         self.state.stage, self.state.detail = name, detail
+        self.state.updated = time.time()
         self.told("stage", {"stage": name, "status": self.state.status, "detail": detail})
 
     def end(self, status: Status, stage: str, detail: str) -> None:
+        # The status last: who sees that a build has ended then also sees where and why.
+        self.state.stage, self.state.detail = stage, detail
         self.state.status = status
         self.stage(stage, detail)
+
+    def check(self, folder: Path, *, compare: bool) -> engine.Report:
+        self.state.checks = []
+
+        def told(item: dict[str, str]) -> None:
+            self.state.checks.append(item)
+            self.told("check", item)
+
+        report = engine.check_package(
+            folder, compare=compare, seconds=self.limits.check_seconds, told=told, stop=self.stop
+        )
+        if self.stop.is_set():
+            raise Cancelled("You stopped this build.")
+        return report
+
+    def run(self) -> None:
+        try:
+            self._run()
+        except Cancelled as reason:
+            self.end("stopped", "stopped", str(reason))
+        except Stopped as reason:
+            self.end("stopped", "failed", str(reason))
+        except Exception as error:
+            LOG.exception("Build %s ended with an error", self.state.id)
+            told = f"The builder stopped with an error ({type(error).__name__}: {error})."
+            self.end("stopped", "failed", told[:600])
+
+    def _run(self) -> None:
+        raise NotImplementedError
+
+
+class Loop(Build):
+    """A build whose specification, formulas and second calculation a model writes."""
+
+    def __init__(self, state: State, model: Model, *given: Any) -> None:
+        super().__init__(state, *given)
+        self.model = model
+        self.spent_before, self.repairs_before = state.spent, state.repairs
+        self.ends = time.monotonic() + self.limits.minutes * 60
 
     def ask[T: Shape](self, system: str, talk: list[dict[str, Any]], shape: type[T]) -> T:
         """The next answer of a conversation, which is only ever added to."""
         for attempt in (1, 2):
             if self.stop.is_set():
-                raise Stopped("You stopped this build.")
+                raise Cancelled("You stopped this build.")
             if time.monotonic() > self.ends:
                 raise Stopped(f"The time limit of {self.limits.minutes:g} minutes is reached.")
             left = self.limits.dollars - (self.state.spent - self.spent_before)
@@ -111,32 +156,6 @@ class Loop:
         self.state.repairs += 1
         talk.append({"role": "user", "content": fault})
 
-    def check(self, folder: Path, *, compare: bool) -> engine.Report:
-        self.state.checks = []
-
-        def told(item: dict[str, str]) -> None:
-            self.state.checks.append(item)
-            self.told("check", item)
-
-        report = engine.check_package(
-            folder, compare=compare, seconds=self.limits.check_seconds, told=told, stop=self.stop
-        )
-        if self.stop.is_set():
-            raise Stopped("You stopped this build.")
-        return report
-
-    # The build.
-
-    def run(self) -> None:
-        try:
-            self._run()
-        except Stopped as reason:
-            self.end("stopped", "stopped", str(reason))
-        except Exception as error:
-            LOG.exception("Build %s ended with an error", self.state.id)
-            told = f"The builder stopped with an error ({type(error).__name__}: {error})."
-            self.end("stopped", "stopped", told[:600])
-
     def _run(self) -> None:
         spec, folder = self.specify()
         if spec is None or folder is None:
@@ -152,7 +171,7 @@ class Loop:
 
     def specify(self) -> tuple[Spec | None, Path | None]:
         state = self.state
-        self.stage("spec", "Writing the specification")
+        self.stage("specification", "Writing the specification")
         before = "" if state.spec is None else prompts.spec_text(Spec.model_validate(state.spec))
         first = prompts.spec_request(state.brief, state.notes, before)
         talk: list[dict[str, Any]] = [{"role": "user", "content": first}]
@@ -163,7 +182,9 @@ class Loop:
             if spec.questions and not state.asked:
                 state.asked = True
                 state.questions = [q.model_dump() for q in spec.questions[:4]]
-                self.end("waiting", "questions", "Answer the questions to go on.")
+                state.report = questions_text(state)
+                # The page offers "Ask for a change" on a build that has stopped: it takes answers.
+                self.end("waiting", "stopped", "It has questions. Answer them to go on.")
                 return None, None
             state.questions = []
             try:
@@ -208,7 +229,7 @@ class Loop:
         while True:
             fault = self.take_code(folder, self.ask(prompts.CODE, talk, Code))
             if not fault:
-                self.stage("check", "Checking and compiling the formulas")
+                self.stage("compile", "Checking and compiling the formulas")
                 fault = faults(self.check(folder, compare=False))
             if not fault:
                 return
@@ -251,20 +272,20 @@ class Loop:
     ) -> engine.Report:
         """Compare two sets of figures. A difference goes to the author of the product first and
         then to the other author, in turn; each sees figures only, never the other's work."""
-        self.stage("second", "Working out the figures a second time")
+        self.stage("second_calculation", "Working out the figures a second time")
         fault = self.take_second(folder, spec, self.ask(prompts.SECOND, second_talk, Second))
         product_next, stands = True, ""
         while True:
             own = bool(fault)  # the second calculation could not even be written down
             if not fault:
-                self.stage("compare", "Comparing the two sets of figures")
+                self.stage("comparison", "Comparing the two sets of figures")
                 report = self.check(folder, compare=True)
                 fault = faults(report) or missing(spec, report)
                 if not fault:
                     return report
                 own = second_is_wrong(report)
             if own or not product_next:
-                self.stage("repair", "Checking the second calculation")
+                self.stage("second_calculation", "Checking the second calculation")
                 told = "If the example changed, use it as it is now."
                 self.repair(second_talk, f"The figures are not proven yet:\n{fault}\n{told}")
                 second = self.ask(prompts.SECOND, second_talk, Second)
@@ -272,7 +293,7 @@ class Loop:
                 fault = "" if stood else self.take_second(folder, spec, second)
                 product_next = product_next if own else True
             else:
-                self.stage("repair", "The figures differ: checking the product")
+                self.stage("code", "The figures differ: checking the product")
                 self.repair(code_talk, f"The figures are not proven yet:\n{fault}")
                 code = self.ask(prompts.CODE, code_talk, Code)
                 note, stood = code.note, code.stands
@@ -287,6 +308,14 @@ class Loop:
                     f"One says: {stands} The other says: {note}"
                 )
             stands = note if stood else ""
+
+
+def questions_text(state: State) -> str:
+    lines = ["# Questions before this is built", "", "The answers change what the product does."]
+    for number, item in enumerate(state.questions, 1):
+        lines += ["", f"{number}. **{item['question']}** {item['why']} Usual: {item['usual']}"]
+    lines += ["", "Press Ask for a change to answer. Write `usual` to take the usual answers."]
+    return "\n".join(lines) + "\n"
 
 
 def failed(report: engine.Report) -> list[dict[str, str]]:
@@ -318,6 +347,10 @@ def _write(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8", newline="\n")
 
 
+def check_lines(report: engine.Report) -> list[str]:
+    return [f"- {item['status']}: {item['name']}. {item['detail']}" for item in report.checks]
+
+
 def report_text(state: State, spec: Spec, folder: Path, report: engine.Report) -> str:
     """The report, written from what happened and not by the model."""
     lines = [
@@ -330,12 +363,16 @@ def report_text(state: State, spec: Spec, folder: Path, report: engine.Report) -
         "## Checks",
         "",
     ]
-    lines += [f"- {item['status']}: {item['name']}. {item['detail']}" for item in report.checks]
+    lines += check_lines(report)
     lines += ["", "## How it was made", ""]
     lines += [f"- {line}" for line in state.log]
     lines += [
-        f"- Model: {state.model}. Corrections: {state.repairs}. Estimated cost: "
-        f"{state.spent:.2f} US dollars.",
+        f"- Model: {state.model}. Corrections: {state.repairs}. "
+        + (
+            f"Estimated cost: {state.spent:.2f} US dollars."
+            if state.spent
+            else "The model's provider does not tell what it cost."
+        ),
         "",
         "## Specification",
         "",

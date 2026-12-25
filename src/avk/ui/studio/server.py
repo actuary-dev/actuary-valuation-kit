@@ -121,6 +121,7 @@ def create_app(
     frozen = scopes.ScopeStore(store, draft_store, jobs)
     cache = TableCache()
     catalogue: dict[str, Any] = {}
+    described: tuple[api.ProductInfo, ...] | None = None  # what the catalogue was made from
     catalogue_lock = threading.Lock()
     app = FastAPI(title="AVK Valuation Studio", version=api.version())
     app.include_router(importer.router(store))
@@ -155,14 +156,19 @@ def create_app(
     async def missing(_: Request, error: KeyError) -> JSONResponse:
         return JSONResponse({"detail": str(error).strip("'\"")}, status_code=404)
 
-    def products() -> dict[str, Any]:
-        with catalogue_lock:
-            if not catalogue:
-                for info in api.catalog():
-                    catalogue[info.code] = asdict(info)
-            return catalogue
-
     seriatim_measures: dict[str, dict[str, dict[str, Any]]] = {}
+
+    def products() -> dict[str, Any]:
+        """The products by code, described again when a package is enabled or disabled."""
+        nonlocal described
+        with catalogue_lock:
+            infos = importer.catalog()
+            if infos is not described:
+                catalogue.clear()
+                catalogue.update((info.code, asdict(info)) for info in infos)
+                seriatim_measures.clear()
+                described = infos
+            return dict(catalogue)
 
     def seriatim_measure(product: str, column: str) -> dict[str, Any] | None:
         """The output dictionary row of one seriatim column, or None when unclassified."""

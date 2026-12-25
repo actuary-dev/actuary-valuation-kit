@@ -1,0 +1,72 @@
+"""The two proofs written with a described basis: they agree with each other, and the engine
+agrees with them."""
+
+import csv
+import json
+from pathlib import Path
+
+import pytest
+
+from avk.extend.basis_checks import HAND, write_basis_checks
+from avk.extend.checks import check_package
+from avk.extend.child import rows_of
+from avk.extend.code_rules import breaches
+from avk.extend.create import new_package
+from avk.runtime.errors import ConfigError
+
+GROSS = 'name = "Gross premium reserve"\nkey = "gpr"\nmethod = "gross premium"\n'
+NET = 'name = "Net premium reserve"\nkey = "npr"\nmethod = "net premium"\n'
+LEVEL = "[interest]\nrate = 0.03\n[mortality]\nmargin = 0.1\n"
+MARGINS = "[mortality]\nmargin = 0.2\n[lapse]\nmargin = -0.2\n[expenses]\nmargin = 0.1\n"
+CASES = {
+    "term-gross": ("TERM", GROSS + '[interest]\ncurve = "vroi"\nmargin = -0.005\n' + MARGINS),
+    "term-net": ("TERM", NET + LEVEL + "[zillmer]\nrate = 0.02\n"),
+    "savings-gross": (
+        "NONPAR_SAVINGS",
+        GROSS + 'floor = "surrender value"\n[interest]\ncurve = "roi"\n' + MARGINS,
+    ),
+    "savings-net": ("NONPAR_SAVINGS", NET + 'floor = "surrender value"\nheld = true\n' + LEVEL),
+}
+
+
+def described(tmp_path: Path, name: str, base: str, text: str) -> Path:
+    (tmp_path / "basis.toml").write_text(text, encoding="utf-8")
+    return new_package(tmp_path, name, base, basis=tmp_path / "basis.toml")
+
+
+@pytest.mark.parametrize("name", CASES)
+def test_the_second_calculation_gives_the_hand_figure(name: str, tmp_path: Path) -> None:
+    folder = described(tmp_path, name, *CASES[name])
+    write_basis_checks(folder)
+    source = (folder / "checks" / "independent.py").read_bytes()
+    assert not breaches("checks/independent.py", source, "independent")
+    space: dict[str, object] = {"__name__": "independent"}
+    exec(compile(source, "independent", "exec"), space)  # noqa: S102
+    run = json.loads((folder / "example" / "run.json").read_text(encoding="utf-8"))
+    places = run["Inputs"]["Replace"]
+    tables = {key: rows_of(folder / "example" / at["Path"]) for key, at in places.items()}
+    policies = tables.pop(next(key for key in tables if key.startswith("policies")))
+    found = {
+        (row["Policy"], row["Column"], row["Step"]): row["Value"]
+        for row in space["calculate"](policies, tables, run)  # type: ignore[operator]
+    }
+    with (folder / "checks" / "hand.csv").open(encoding="utf-8") as file:
+        [hand] = csv.DictReader(file)
+    second = found[HAND, hand["Column"], int(hand["Step"])]
+    assert second == pytest.approx(float(hand["Value"]), abs=1e-6) and second > 0
+    assert f"**{second:.4f}**" in (folder / "checks" / "hand.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("name", CASES)
+def test_the_engine_agrees_with_both(name: str, tmp_path: Path) -> None:
+    folder = described(tmp_path, name, *CASES[name])
+    write_basis_checks(folder)
+    report = check_package(folder, compare=True)
+    assert report.proven, report.checks
+
+
+def test_own_benefit_formulas_need_own_checks(tmp_path: Path) -> None:
+    text = GROSS + LEVEL + '[benefits]\ndeath = "self.policy.Sum_Assured * 2"\n'
+    with pytest.raises(ConfigError, match="its own checks"):
+        write_basis_checks(described(tmp_path, "own", "TERM", text))
