@@ -161,3 +161,6 @@ export function parseCsv(text: string): { columns: string[]; rows: string[][] } 
   const [columns = [], ...data] = rows;
   return { columns: columns.map((c) => c.trim()), rows: data };
 }
+
+/** A shortcut as this computer's keyboard names it: Command on a Mac, Ctrl elsewhere. */
+export const keys = (letter: string) => (/Mac|iPhone|iPad/.test(navigator.userAgent) ? `⌘${letter}` : `Ctrl ${letter}`);

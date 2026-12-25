@@ -41,7 +41,7 @@ several minutes. Use the file or the command, not both.
 ## 3. Ask
 
 - "Which AVK runs do I have?"
-- "Value the run file at `C:\books\valuation.json` and tell me the held reserve."
+- "Value the run file at `~/books/valuation.json` and tell me the held reserve."
 - "Compare the last two runs. Which policy groups explain the change?"
 - "How does AVK calculate the held reserve? Show the formula."
 
@@ -95,6 +95,6 @@ avk connect mine off warehouse
 | What you see | What to do |
 |---|---|
 | "AVK is running from uvx's temporary copy" | Do step 1, then connect again |
-| The tool does not show AVK | Close the tool completely, also from the system tray, and open it again |
+| The tool does not show AVK | Quit the tool completely and open it again. On Windows, also from the system tray; on a Mac, with Command and Q |
 | The tool says that the server did not start in time | Wait a minute and start the tool again. The first start on a computer is the slowest |
 | You moved or removed the installation | Run the `avk connect` command again |
