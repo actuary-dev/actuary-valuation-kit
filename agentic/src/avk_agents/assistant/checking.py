@@ -22,7 +22,7 @@ from . import cards, changes
 from .cards import Json
 from .comparing import Point, plain_case
 from .reading import listed
-from .report import Reporter
+from .reasons import Reasoner
 from .specs import Context, OneRun, Result
 
 FAR = 10.0  # a value this many times above or below the middle one is extreme
@@ -115,7 +115,7 @@ def _columns(frame: pl.DataFrame, ids: pl.Series, whose: str) -> Iterator[Odd]:
             )
 
 
-class Checker(Reporter):
+class Checker(Reasoner):
     async def _by_id(self, point: Point, product: str) -> pl.DataFrame | None:
         """The results by policy, where the run kept them. With scenarios, those of the first."""
         path = next(
@@ -310,7 +310,9 @@ class Checker(Reporter):
                 found += [*gone, *self._weight(rows, ids, lead)]
             if (detail["run_file"] or {}).get("Cases"):
                 looked.append("the direction of each change")
-                found += self._directions(detail, product, lead)
+                names = [name for name in line["values"] if "PVFP" in name]
+                profit = cards.measures(product, meta["run_type"])[names[0]] if names else lead
+                found += self._directions(detail, product, profit)  # its direction is known
             found += await self._since(detail, product, lead)
         return self._told(meta["label"], found, looked, left, sources)
 

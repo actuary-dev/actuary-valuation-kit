@@ -12,7 +12,6 @@ from typing import Any
 
 import anyio
 from avk import api
-from avk.ui.studio import movers
 
 from . import cards
 from .cards import Card, Json, Measure, NotFound
@@ -25,6 +24,12 @@ RUN_AVK = "import sys; from avk.cli import main; sys.exit(main())"
 FULL_RUNS = ("Valuation", "Sensitivities")
 TOGETHER = "All together"  # the case that holds every change of a table of impacts
 SAME = 1e-9  # differences below this share of the figure are rounding
+
+
+APART = (
+    " These values by policy are from one step before the main results, so they do not add up to "
+    "them."
+)
 
 
 @dataclass(frozen=True)
@@ -442,6 +447,7 @@ class Comparer(Reader):
             if not row["Effect"] or abs(float(row["Effect"])) <= SAME * max(size, 1.0):
                 continue
             label = re.sub(r"^(\S+) to the closing basis$", r"New assumptions: \1", row["Step"])
+            label = re.sub(r"\b1 months\b", "1 month", label)
             bars.append({"label": label.replace("_", " "), "value": float(row["Effect"])})
         return bars, ""
 
@@ -468,7 +474,7 @@ class Comparer(Reader):
         bars = [bar for bar in bars if bar["value"]]
         rest = change - sum(bar["value"] for bar in bars)
         if abs(rest) > SAME * max(abs(change), 1.0):
-            bars.append({"label": "First month of the projection", "value": rest})
+            bars.append({"label": "Not split by policy", "value": rest})
         return bars, "this shows policies in both runs, new ones and those that left."
 
     # The policies behind it -------------------------------------------------------------------
@@ -476,34 +482,38 @@ class Comparer(Reader):
     async def _by_policy(
         self, a: Point, b: Point, product: str, measure: Measure
     ) -> tuple[Json, list[Json]]:
-        found: list[Path] = []
-        sources: list[Json] = []
-        with tempfile.TemporaryDirectory(prefix="avk-policies-") as folder:
-            for side, point in enumerate((a, b)):
-                path = next(
-                    (
-                        item["path"]
-                        for item in point.detail["files"]
-                        if item["kind"] == "seriatim"
-                        and item["product"] == product
-                        and (item["case"] or "Base") == point.case
-                    ),
-                    None,
-                )
-                if path is None:
-                    raise NotFound(f"{point.label} kept no results by policy.")
-                target = Path(folder) / f"{side}{Path(path).suffix}"
-                found.append(await self.studio.download(point.run, path, target))
-                sources.append(cards.source(point.run, path, measure.name, None, point.case))
-            try:
-                seen: Json = await anyio.to_thread.run_sync(
-                    lambda: movers.compare(
-                        found[0], found[1], measure.name, None, additive=measure.summable
-                    )
-                )
-            except ValueError as error:
-                raise NotFound(f"The policies cannot be compared. {error}") from error
-        return seen, sources
+        """The Studio's comparison policy by policy, at the step of the main results where the
+        engine can work the values out there."""
+        paths: list[str] = []
+        for point in (a, b):
+            path = next(
+                (
+                    item["path"]
+                    for item in point.detail["files"]
+                    if item["kind"] == "seriatim"
+                    and item["product"] == product
+                    and (item["case"] or "Base") == point.case
+                ),
+                None,
+            )
+            if path is None:
+                raise NotFound(f"{point.label} kept no results by policy.")
+            paths.append(path)
+        try:
+            seen: Json = await self.studio.get(
+                f"/api/runs/{a.run}/movers",
+                other=b.run,
+                path=paths[0],
+                other_path=paths[1],
+                column=measure.name,
+                headline="true",
+            )
+        except StudioError as error:
+            raise NotFound(f"The policies cannot be compared. {error}") from error
+        return seen, [
+            cards.source(point.run, path, measure.name, None, point.case)
+            for point, path in zip((a, b), paths, strict=True)
+        ]
 
     async def largest_policies(self, args: PoliciesArgs, context: Context) -> Result:
         named = args.run_a or args.run_b or (context.run_id and context.other_run_id)
@@ -544,11 +554,7 @@ class Comparer(Reader):
         )
         card = cards.table(f"Largest changes: {measure.label}", columns, rows)
         card["unit"], card["sources"] = measure.unit(b.detail["run"]["currency"]), sources
-        step = info["seriatim_steps"][measure.name]
         say = f"Policy {rows[0]['policy']} changed most, by {cards.money(rows[0]['change'])}."
-        if step != info["headline_step"]:
-            say += (
-                " Policy values are at the valuation date; the main results are one month later, "
-                "so their totals differ."
-            )
+        if seen["step"] != seen["headline_step"]:
+            say += APART
         return Result(say, [card])

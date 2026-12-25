@@ -26,7 +26,12 @@ WORDS = (
     (r"(\bbel\b|liabilit|best estimate)", ("MCEV_BEL", "BEL_BE", "LIABILITY")),
     (r"reserve", ("GROSS_RESERVE", "RESERVE_PP", "RESERVE")),
 )
-LEAD = ("PVFP", "VIF", "BEL_BE", "LIABILITY")
+# What a run is read for first, in the order of the Studio's results page: its capital, else its
+# best estimate liability.
+LEAD = (
+    r"^TOTAL_CAPITAL$", r"^MCEV_BEL_BE$", r"^CASHFLOWS_RESERVE_BE$", r"LIABILITY.*_BE$",
+    r"BE_RESERVES", r"RESERVE",
+)  # fmt: skip
 
 
 class NotFound(Exception):
@@ -80,7 +85,7 @@ def pick(words: str | None, headline: Sequence[str], known: dict[str, Measure]) 
     if not words:
         for part in LEAD:
             for name in headline:
-                if part in name:
+                if re.search(part, name):
                     return held(name)
         return held(headline[0])
     text = words.strip()

@@ -47,7 +47,7 @@ def test_one_approval_makes_and_values_a_book(talk: Talk, empty: FakeStudio) -> 
     events = talk.decide(held, "approve")
     made, valued = empty.started
     assert made["path"] == "/api/workspaces/demo" and valued["workspace"] == "new"
-    assert 'The book "Demo" is made and valued. Present value' in said(events)
+    assert 'The book "Demo" is made and valued. Best estimate' in said(events)
     assert of(events, "card") and of(events, "run")
     # With one plain run there is nothing to compare or to explain.
     assert not {"Compare the last two runs", "What moved?"} & set(ideas(events))

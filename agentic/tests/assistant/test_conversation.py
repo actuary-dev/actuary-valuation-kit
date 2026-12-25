@@ -74,7 +74,7 @@ def test_a_comparison_streams_and_replays(talk: Talk) -> None:
     }  # fmt: skip
     assert [source["run_id"] for source in card["sources"]] == [BASE, WORSE]
     assert set(card["sources"][0]) == {"run_id", "table", "column", "step", "case"}
-    assert "fell by INR 160,000 (20.0%)" in said(events)
+    assert "fell by INR 200,000 (20.0%)" in said(events)
 
     asked, answered = talk.replay()
     assert asked == {"role": "user", "text": "Compare the last two runs"}

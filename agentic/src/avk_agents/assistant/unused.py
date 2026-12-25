@@ -44,7 +44,8 @@ ONLY = re.compile(
 YEARS = re.compile(
     r"(?<!by )(?<!by policy )(?<!per )(?<!over the )\b(?:(?:policy |calendar )?years?|months?)\b"
 )
-LOOKS_BACK = ("list_runs", "explain_movement", "compare_runs", "largest_policies", "propose_report")
+COMPARES = ("explain_movement", "explain_reason", "compare_runs", "largest_policies")
+LOOKS_BACK = ("list_runs", "propose_report", *COMPARES)
 CLAUSE = re.compile(
     r"\bwhile\b|\bwhereas\b|\band\b|\bor\b|\bthen\b|\bif\b|\bwhen\b|\bplus\b|\bwith\b|,|;|:|\.(?!\d)"
 )
@@ -178,6 +179,7 @@ TOOL_WORDS = {
     }
     for tool in {cue[0] for cue in CUES}
 }
+TOOL_WORDS["explain_reason"] = TOOL_WORDS["explain_movement"]
 
 
 SOURCES = (
@@ -361,6 +363,12 @@ def _dates(said: str, asks: Sequence[Ask]) -> Iterator[tuple[str, bool]]:
         ):
             yield match[0], back
     for match in RELATIVE.finditer(DATE.sub(" ", said)):
+        if match[0].startswith("this month") and all(tool in LOOKS_BACK for tool, _ in asks):
+            continue  # the latest run is what these tools read
+        if re.match(r"(?:last|previous|prior) month", match[0]) and all(
+            tool in COMPARES for tool, _ in asks
+        ):
+            continue  # and they compare it with the run before
         if not repeats:  # "this year" is what a result on screen is about
             now = not starts and match[0].startswith(("this", "coming"))
             yield match[0], back or now

@@ -25,7 +25,7 @@ from avk.ui.studio import results
 
 from . import cards
 from .cards import Card, Json, Measure, NotFound
-from .comparing import SAME, TOGETHER, Comparer, Point, plain_case
+from .comparing import APART, SAME, TOGETHER, Comparer, Point, plain_case
 from .reading import listed
 from .specs import Context, PairArgs, PoliciesArgs, Result
 
@@ -329,18 +329,15 @@ class Reporter(Comparer):
             where = Context(product=product, run_id=story.b.run)
             if story.a.run == story.b.run:
                 pair = PoliciesArgs(measure=lead.name, count=count)
-            for held in (await self.largest_policies(pair, where)).cards:
+            largest = await self.largest_policies(pair, where)
+            if APART in largest.say:
+                text += APART
+            for held in largest.cards:
                 named = []
                 for row in held["data"]["rows"]:
                     left = "" if row["status"] == "In both" else f", {row['status'].lower()}"
                     named.append((f"{row['policy']}{left}", row["a"], row["b"], row["change"]))
                 blocks += _table(("Policy", "Before", "After", "Change"), named, (1, 2, 3))
-        info = (await self.studio.products())[product]
-        if blocks and info["seriatim_steps"].get(lead.name, 0) != info["headline_step"]:
-            text += (
-                " Values by policy are at the valuation date and the main results one month "
-                "later, so their totals differ."
-            )
         return text, blocks, ids
 
     def _assumptions(self, story: Story, pack: Path) -> tuple[str, str]:

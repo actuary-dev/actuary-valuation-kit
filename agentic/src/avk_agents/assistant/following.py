@@ -336,9 +336,15 @@ def leaning(asks: list[Ask], text: str, past: Sequence[Ask]) -> list[Ask]:
             else (tool, given)
             for tool, given in asks
         ]
+    said = LEAD.sub("", plain(text))
+    if past and past[-1][0] in EXPLAINED and WHY.search(said) and not EARLIER.search(said):
+        measure = _measure(said) or past[-1][1].get("measure")
+        family = changes.family(re.sub(WHY, "", said))
+        given = {"measure": measure, "change": family}
+        reason: Ask = ("explain_reason", {key: value for key, value in given.items() if value})
+        asks = [reason if tool == "explain_movement" else (tool, args) for tool, args in asks]
     if not past or not (measure := past[-1][1].get("measure")):
         return asks
-    said = LEAD.sub("", plain(text))
     if not asks and OVER_TIME.search(said):
         return [("show_series", {"measure": measure})]
     if not re.search(r"\b(?:it|that|this)\b", said) or _measure(said):
@@ -351,7 +357,19 @@ def leaning(asks: list[Ask], text: str, past: Sequence[Ask]) -> list[Ask]:
     ]
 
 
-MEASURED = (*CHANGING, "trace_figure", "show_series", "explain_movement", "largest_policies")
+# "Why?" after one of these asks for the reason of the change that was shown. Before that it asks
+# what the change is made of.
+EXPLAINED = (*CHANGING, "explain_movement", "explain_reason", "compare_runs", "largest_policies")
+EARLIER = re.compile(r"\b(?:last|latest|previous|prior|before|since|between)\b")
+WHY = re.compile(r"\bwhy\b|\bhow come\b|\bthe reasons?\b")
+MEASURED = (
+    *CHANGING,
+    "trace_figure",
+    "show_series",
+    "explain_movement",
+    "explain_reason",
+    "largest_policies",
+)
 
 
 def forgotten(

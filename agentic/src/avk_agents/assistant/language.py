@@ -478,13 +478,15 @@ CUES: tuple[tuple[str, int, str, str], ...] = (
      r"|\bmatters? (?:the )?most\b|\bstress(?:es|ed|ing)?\b|\bhurts? (?:us )?(?:the )?most\b"),
     ("largest_policies", SURE, "", r"\b(?:which|largest|biggest|top|name|worst"
      r"|most)\b.*\bpolic(?:y|ies)\b"
-     r"|\bpolicies (?:are |were |that are )?(?:behind|driving|drove|changed|moved)|\bmovers\b"
+     r"|\bpolicies (?:are |were |that are )?(?:behind|drives?|driving|drove|changed|moved)"
+     r"|\bmovers\b"
      r"|\bcontributors?\b"
      r"|\bindividual policies\b"),
     ("explain_movement", SURE, "", r"\bmove[ds]?\b|movement|\bhow (?:did|has|have) .*\bchanged?\b"
      r"|\bwhat(?:'s| is| was| were| has| have| did)?(?: been)? changed|\bwhy\b|what (?:drove"
      r"|caused|made|pushed)"
-     r"|attribut|\breconcil|\bdriv(?:ers?|ing)\b|\bwalk\b|\bbridge|explain the (?:change"
+     r"|\bhow come\b|\bthe reasons?\b|attribut|\breconcil"
+     r"|\bdriv(?:ers?|ing)\b|\bwalk\b|\bbridge|explain the (?:change"
      r"|difference|rise|fall|increase"
      r"|decrease|drop|jump)|\banaly\w+ of (?:the )?(?:change|movement|surplus)|\b(?:reasons?"
      r"|causes?) (?:for|of|behind)\b"
@@ -700,6 +702,14 @@ def _filled(tool: str, said: str, products: Mapping[str, Json]) -> Ask | None:
     return tool, {}
 
 
+# The figures of a run as they are, or a workbook that works some policies out again.
+EXPORTED = (
+    r"\b(?:export|download|save|get|give|send|put|open)\b.*\b(?:results?|run|figures|numbers"
+    r"|tables?|outputs?)\b"
+)
+BY_HAND = r"polic|formula|calculat|\baudit|\bcheck\b|\bworkings?\b"
+
+
 def understand(text: str, products: Mapping[str, Json]) -> Ask | None:
     """The tool a request means, or None when it is not sure."""
     said = plain(text)
@@ -711,6 +721,10 @@ def understand(text: str, products: Mapping[str, Json]) -> Ask | None:
 
     if has(r"^(?:open|go to|show me) (?:it|that|this|(?:that|this|the) run)$"):
         return "open_screen", {"screen": "results"}
+    if has(r"\bexcel\b|\bspreadsheet\b") and has(EXPORTED) and not has(BY_HAND):
+        return "open_screen", {"screen": "results", "export": True}
+    if has(r"\bmy own (?:\w+ )?(?:file|list)\b"):
+        return "open_screen", {"screen": "import"}
     match = re.search(
         r"^(?:open|go to|take me to|bring up|show me|where (?:is|are|do i find|can i find))"
         r"(?: the| my)? ([a-z ]+?)(?: page| screen)?$",

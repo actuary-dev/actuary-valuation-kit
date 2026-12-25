@@ -111,7 +111,7 @@ COURTESY = re.compile(
 )
 RUNS = ("propose_run", "propose_sensitivities")
 SHORT = 4  # words in an answer to a question
-LOOKED = ("compare_runs", "explain_movement", "largest_policies")
+LOOKED = ("compare_runs", "explain_movement", "explain_reason", "largest_policies")
 
 
 @dataclass
