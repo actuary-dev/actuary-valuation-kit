@@ -329,7 +329,7 @@ def faults(report: engine.Report) -> str:
 def second_is_wrong(report: engine.Report) -> bool:
     """Whether the fault lies in the second author's files: the file cannot be used, or only the
     hand figures differ while the full second calculation agrees with the product."""
-    broken = ("checks/independent.py", "calculate ")
+    broken = ("checks/independent.py", "calculate ", "The second calculation ")
     if any(item["detail"].startswith(broken) for item in failed(report)):
         return True
     agrees = any(i["name"] == engine.SECOND and i["status"] == "passed" for i in report.checks)

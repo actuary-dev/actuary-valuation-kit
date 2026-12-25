@@ -110,8 +110,9 @@ Write two things.
    Column, Step and Value. `policies` and each `tables[name]` are lists of dictionaries with the
    CSV's column names; numbers are floats, dates are text. `run` holds Valuation_Date and
    Projection_Term. Only the modules math, datetime, itertools, functools and collections may be
-   imported; nothing may read a file. Give every result named in the specification, for every
-   policy and every step from 1 to 12 x Projection_Term - 1, and step 0 where it is not zero.
+   imported; nothing may read a file, or use a name with two underscores such as x.__getitem__.
+   Give every result named in the specification, for every policy and every step from 1 to
+   12 x Projection_Term - 1, and step 0 where it is not zero.
    Start from the calculation you are given and change what the specification changes.
 2. `hand`: a short calculation for the policy HAND that a person can follow on paper: inputs that
    name one table row each, then arithmetic steps, then the figures they prove. Do not work out
