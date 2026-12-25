@@ -126,7 +126,7 @@ def serve(
         home = studio_home or _studio_home()
         app, link = opened_site(home, later(load, make), host, port)
         print(f"AVK Studio with the assistant: {link}")
-        print("The Agent Console is at /console once that page is open.")
+        print("The Agent Console is at /console once that page is open.", flush=True)
     else:
         load()
         app = make()

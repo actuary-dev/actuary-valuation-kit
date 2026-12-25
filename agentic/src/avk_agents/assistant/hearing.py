@@ -49,6 +49,17 @@ LEANING = re.compile(
 )
 ANOTHER = re.compile(r"^(?:run|do|try|value|repeat)?\s*(?:it|that|this|the same)?\s*again$|^repeat")
 UP = re.compile(r"\b(?:up|higher|more|increas\w*|rais\w*|rise|plus|heavier)\b|\+")
+WELCOME = (
+    "I value life policies, change assumptions such as deaths, lapses or interest, and "
+    "show what moved a result. You see each run before it starts, and approve it."
+)
+HELP = re.compile(
+    r"^(?:help(?: me)?|hi|hey|hello|start|get started|good (?:morning|afternoon|evening))$"
+    r"|^(?:and )?what (?:can|do|could) (?:you|i|we|this|it) (?:do|ask|say)\b"
+    r"(?! (?:with|about|if)\b)"
+    r"|^what(?: is|'s) (?:this|avk)$|^who are you$|^how (?:do|can) (?:i|we) (?:start|begin|use)\b"
+    r"|^(?:where|how) (?:do|should) (?:i|we) (?:start|begin)\b|^how does (?:this|it) work$"
+)
 COURTESY = re.compile(
     r"^(?:(?:pls|please|hi|hey|hello|ok|so|well|now(?= (?:run|show|compare|open)\b))[, ]+)+"
     r"(?=\w+ \w)"
@@ -66,6 +77,7 @@ class Heard:
     asks: list[Ask] = field(default_factory=list)
     note: str = ""  # which words were read as others
     question: str = ""  # what to ask back when there is nothing to do yet
+    lost: bool = False  # the person wants to know what the assistant is for
 
 
 def _corrected(text: str, products: Mapping[str, Json]) -> tuple[str, dict[str, str]]:
@@ -185,6 +197,8 @@ def hear(text: str, products: Mapping[str, Json], last: Ask | None = None) -> He
     """The requests in a message. `last` is the request before it in the conversation."""
     said = re.sub(r"\s+", " ", text.lower().replace("’", "'")).strip(" ?!.")
     said = COURTESY.sub("", said) or said
+    if HELP.search(said):
+        return Heard(question=WELCOME, lost=True)
     if YES.search(said):
         return Heard(question=_missing(said, last))
     asks = _asks(said, products, last)

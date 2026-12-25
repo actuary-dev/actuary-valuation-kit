@@ -111,3 +111,13 @@
 - {after: ["run term"], say: "how does that compare to the previous run", tool: compare_runs}
 - {after: ["what moved?"], say: "which policies?", tool: largest_policies}
 - {say: "rerun and compare with last time", tool: propose_run, then: [compare_runs]}
+
+# The first thing a person types
+- {say: "What can you do?", ask: ""}
+- {say: "hi", ask: ""}
+- {say: "how do I start", ask: ""}
+- {say: "Value my policies", tool: propose_run}
+- {say: "Value 200 invented term policies", tool: propose_demo, with: {product: TERM, policies: 200}}
+- {say: "Import my own policies", tool: open_screen, with: {screen: import}}
+- {say: "How does term insurance work?", tool: describe_product, with: {product: TERM}}
+- {say: "I want to use my own data", tool: open_screen, with: {screen: import}}

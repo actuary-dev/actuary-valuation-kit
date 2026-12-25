@@ -24,6 +24,8 @@ documentation from the Console does need one, because the pages come from it.
 
 ## Ask
 
+- What can you do?
+- Value my policies
 - Run term with 15% more deaths
 - What if interest rates fall by 50 bps?
 - Raise mortality by 10% for women aged 40 to 60
@@ -40,7 +42,9 @@ You can ask for two things in one message, and lean on the one before: "make it 
 lapses", "open it". If a run has to be approved first, the second thing follows once it is done.
 Writing "yes" does not approve anything. Only the button on the proposal does.
 
-With no book of your own, ask for a demo book. Its policies and rates are invented.
+With no book yet, any request to run one offers an invented book first. One approval makes it and
+values it, and your request goes on from there. Its policies and rates are invented. To value your
+own list, choose Import policies.
 
 ## What it may do
 

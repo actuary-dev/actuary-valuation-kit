@@ -109,8 +109,11 @@ def test_a_real_book_from_nothing_to_what_moved(
             assert not of(events, "error"), of(events, "error")
             return events
 
-        approved("Make a demo book of 50 term policies")
-        approved("Run it")
+        # An empty Studio: one approval leads from "Value my policies" to a valued book.
+        (held,) = of(talk.say("Value my policies"), "proposal")
+        events = talk.decide(held, "approve")
+        (table,) = of(events, "card")
+        assert table["kind"] == "table" and "is made and valued. Present value" in said(events)
         cards = of(approved("Run it with 15% more deaths and 10% more lapses"), "card")
         assert [card["kind"] for card in cards] == ["comparison", "waterfall"]
         assert of(talk.say("Which policies changed most?"), "card")

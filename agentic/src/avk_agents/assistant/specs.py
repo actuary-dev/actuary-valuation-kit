@@ -235,7 +235,7 @@ SPECS: dict[str, tuple[type[Args], str, str]] = {
     "propose_demo": (
         DemoArgs,
         "Preparing a demo book",
-        "Prepare a book of invented policies, for a person who has none. Needs approval.",
+        "Make a book of invented policies and value it, for a person who has none. Needs approval.",
     ),
     "open_screen": (
         ScreenArgs,

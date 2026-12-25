@@ -74,6 +74,7 @@ class FakeStudio(Studio):
         self.checked: list[Json] = []
         self.digest = "d1"
         self.takes_cases = True
+        self.outcome = "completed"  # how a run ends
         self.workspaces = [{"id": "book", "name": "Demo Term", "created": "2026-01-01"}]
         self._add(BASE, "Base", [], scale=1.0)
         self._add(WORSE, "More deaths", [], scale=1.25, changes=1)
@@ -89,8 +90,8 @@ class FakeStudio(Studio):
             "run_type": "Sensitivities" if cases else "Valuation",
             "products": ["TERM"],
             "valuation_date": "2025-12-31",
-            "status": "completed",
-            "stage": "completed",
+            "status": self.outcome,
+            "stage": self.outcome,
             "changes": changes,
             "currency": "INR",
             "error": "",

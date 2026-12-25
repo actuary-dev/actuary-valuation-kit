@@ -50,6 +50,14 @@ def _some(names: list[str], most: int = 4) -> str:
     return "; ".join(names[:most]) + (f"; and {more} more" if more > 0 else "")
 
 
+class NoBook(NotFound):
+    """Nothing here can be valued yet, for this product or at all."""
+
+    def __init__(self, message: str, product: str | None) -> None:
+        super().__init__(message)
+        self.product = product
+
+
 class Reader:
     def __init__(self, studio: Studio) -> None:
         self.studio = studio
@@ -119,7 +127,7 @@ class Reader:
         """The book, run file and product a run is about."""
         books = await self.studio.books()
         if not books:
-            raise NotFound("There is no book of policies yet. Ask me to make a demo book.")
+            raise NoBook("You have no policies here yet.", args.product)
         wanted = args.product
         if wanted:
             wanted = (await self._product(wanted))["code"]
@@ -154,8 +162,10 @@ class Reader:
                 held = item["products"]
                 code = wanted or (context.product if context.product in held else held[0])
                 return book, item["file"], (await self.studio.products())[str(code)]
-        name = (await self._product(wanted))["label"] if wanted else "that"
-        raise NotFound(f"No book has a valuation of {name}. Ask me to make a demo book of it.")
+        name = (await self._product(wanted))["label"] if wanted else "these policies"
+        if named or args.run_file:
+            raise NotFound(f"I found no valuation of {name} there. Ask me to list your books.")
+        raise NoBook(f"None of your books has a valuation of {name}.", wanted)
 
     async def _name(self, run_id: str) -> str:
         return next((r["label"] for r in await self.studio.runs() if r["id"] == run_id), run_id)
@@ -234,16 +244,23 @@ class Reader:
                 cards.source(run_id, line["file"], None, line["step"], line["case"] or "")
             ]
             shown_cards.append(held)
-        say = (
-            f"{meta['label']} is a {api.run_type_label(meta['run_type']).lower()} run "
-            f"at {meta['valuation_date']}. "
-            + (
-                "It changed nothing in the book."
-                if not detail["changes"]
-                else "It changed the book's inputs."
-            )
-        )
+        say = f"{meta['label']}: {self._main(detail)}"
         return Result(say, shown_cards[:4])
+
+    @staticmethod
+    def _main(detail: Json) -> str:
+        """The leading result of a run in a sentence."""
+        meta, lines = detail["run"], detail["headline"]
+        if not lines:
+            return f"valued at {meta['valuation_date']}, with no summary figures."
+        line = lines[0]
+        known = cards.measures(line["product"], meta["run_type"])
+        lead = cards.pick(None, list(line["values"]), known)
+        whose = f" of {api.product_label(line['product'])}" if len(meta["products"]) > 1 else ""
+        case = f' in the case "{line["case"]}"' if line["case"] not in (None, "Base") else ""
+        value = cards.money(line["values"][lead.name], lead.unit(meta["currency"]))
+        changed = " This run used changed inputs." if detail["changes"] else ""
+        return f"{lead.label}{whose}{case} is {value} at {meta['valuation_date']}.{changed}"
 
     async def describe_product(self, args: ProductArgs, context: Context) -> Result:
         info = await self._open_product(args.product, context)
@@ -255,12 +272,13 @@ class Reader:
         names = [
             known[n].label if n in known else api.column_label(n) for n in info["headline_metrics"]
         ]
+        changed = listed([changes.FAMILIES[n][0].lower() for n in info["supported_shocks"]])
         say = (
             f"{info['label']} is a {info['family']} product. IFRS 17 measures it with the "
             f"{MODELS.get(info['measurement_model'], info['measurement_model'])}. "
             f"A run projects each policy month by month, with the rates in the input tables "
-            f"below and {len(info['parameters'])} parameters, and adds the policies up. "
-            f"You can change {listed(info['supported_shocks'])}. "
+            f"shown here and {len(info['parameters'])} parameters, and adds the policies up. "
+            f"You can change {changed}. "
             f"Its main results are: {'; '.join(names)}.\n\n{meaning.links(info['code'])}"
         )
         columns = (("name", "Input table", "text"), ("about", "Holds", "text"))

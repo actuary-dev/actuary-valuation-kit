@@ -223,6 +223,8 @@ def understand(text: str, products: Mapping[str, Json]) -> Ask | None:
 
     if has(r"\b(build|create|design|make|add)\b.*\bproduct\b"):
         return "open_screen", {"screen": "builds"}
+    if has(r"\b(?:import|upload|load|bring in|use)\b.*\b(?:policies|data|file|list|extract)\b"):
+        return "open_screen", {"screen": "import"}
     if has(r"\b(demo|sample|example|invented|dummy|test data)\b"):
         size = re.search(r"\b(\d{2,4})\b", said.replace(",", ""))
         return _with(

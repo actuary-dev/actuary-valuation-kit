@@ -21,7 +21,7 @@ from .cards import Json, NotFound
 from .changes import Change
 from .comparing import Comparer, Point
 from .outside import Outside, called, edited, shown_arguments
-from .reading import listed
+from .reading import NoBook, listed
 from .specs import (
     SPECS,
     Context,
@@ -239,7 +239,15 @@ class Toolbox(Comparer):
         return None
 
     async def _propose_checked(self, args: Any, context: Context, *, together: bool) -> Result:
-        book, run_file, info = await self._book(args, context)
+        try:
+            book, run_file, info = await self._book(args, context)
+        except NoBook as none:
+            result = await self.propose_demo(DemoArgs(product=none.product or "TERM"), context)
+            result.say = (
+                f"{none} To value your own, open Import policies and choose your Excel or CSV "
+                f"list. To see a result first, approve the invented book. {result.say}"
+            )
+            return result
         wanted = args.changes
         if not together and not wanted:
             wanted = [
@@ -381,12 +389,13 @@ class Toolbox(Comparer):
         body = {"product": info["code"], "count": args.policies}
         return self._propose(
             "run",
-            f"Make a demo book of {info['label']}",
-            f"Makes a book of {args.policies:,} invented {info['label']} policies and rates.",
-            {"mode": "demo", "tool": "propose_demo", "body": body,
+            f"Value an invented {info['label']} book",
+            f"Makes a book of {args.policies:,} invented {info['label']} policies with every "
+            "assumption filled in, and values it.",
+            {"mode": "demo", "tool": "propose_demo", "body": body, "product": info["code"],
              "args": args.model_dump() | {"product": info["code"]}},
             changed=[_count("Policies", "policies", args.policies)],
-            confirm="Make it",
+            confirm="Make and value it",
         )  # fmt: skip
 
     # Carrying out an approval ---------------------------------------------------------------------
@@ -423,7 +432,7 @@ class Toolbox(Comparer):
             done = await self.studio.finish_job(job["id"])
             _succeeded(done["status"], done.get("error") or done.get("message"))
             made = max(await self.studio.books(), key=lambda book: str(book["created"]))
-            return Result("The demo book is ready. You can run it now.", now={"book": made["id"]})
+            return await self._first_value(made, plan["product"], tell)
         if plan["mode"] == "workbook":
             started = await self.studio.post(f"/api/runs/{plan['run']}/audit", plan["body"])
             done = await self.studio.finish_job(started["job"]["id"])
@@ -471,6 +480,24 @@ class Toolbox(Comparer):
             return result
         result = await self._outcome(plan, runs)
         result.now = {"run": runs[-1]}
+        return result
+
+    async def _first_value(self, book: Json, product: str, tell: Tell) -> Result:
+        """The run that belongs to the approval of a demo book."""
+        try:
+            first = (
+                await self.propose_run(RunArgs(book=book["id"], product=product), Context())
+            ).proposal
+            assert first is not None
+            first["state"] = "approved"
+            self.save(first)
+            result = await self.approve(first, tell)
+        except (Changed, NotFound, StudioError) as error:
+            say = f'The book "{book["name"]}" is made, but valuing it did not finish. {error}'
+            return Result(say, now={"book": book["id"]})
+        assert result.now is not None
+        main = self._main(await self.studio.run(result.now["run"]))
+        result.say = f'The book "{book["name"]}" is made and valued. {main}'
         return result
 
     async def _outcome(self, plan: Json, runs: list[str]) -> Result:
