@@ -200,13 +200,6 @@ class FakeGateway:
         self.fail: dict[tuple[str, str], list[ToolError]] = {}
         self.crash_on: dict[tuple[str, str], int] = {}  # tool -> call number that crashes
 
-    @classmethod
-    def from_fixture(cls, *names: str) -> FakeGateway:
-        calls: list[FixtureCall] = []
-        for name in names:
-            calls.extend(load_fixture(name))
-        return cls(calls, name="+".join(names))
-
     def list_tools(self, server: str) -> list[str]:
         return sorted(self._tools.get(server, set()))
 
