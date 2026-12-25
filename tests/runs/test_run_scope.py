@@ -65,7 +65,7 @@ def test_run_records_checked_scope_before_projection(books: Path, tmp_path: Path
     assert saved["scope_digest"] == scope.digest
     assert saved["scope"] == scope.as_dict()
     assert saved["build"] == build.build_identity()
-    assert saved["currency"] is None
+    assert saved["currency"] == "INR"  # of the policy data
     assert saved["scope"]["products"] == read(path)["Products_to_run"]
     assert saved["scope"]["policies"] == dict.fromkeys(read(path)["Products_to_run"], 40)
     assert saved["scope"]["cases"] == saved["cases"]
@@ -195,7 +195,7 @@ def test_invalid_freeze_settings(book: Path, key: str, value: str):
 
 
 def test_file_and_caller_pins_must_agree(book: Path, tmp_path: Path):
-    data = read(book) | {"Currency": "GBP"}
+    data = read(book) | {"Currency": "INR"}
     digest = api.resolve_scope(write(book, data)).digest
     write(book, data | {"Scope_Digest": digest})
     target = book.with_name("approved.json")
@@ -211,7 +211,7 @@ def test_file_and_caller_pins_must_agree(book: Path, tmp_path: Path):
     with pytest.raises(InterruptedError):
         api.run(target, output=tmp_path, progress=stop, expected_scope=digest)
     record = read(tmp_path / "run_record.json")
-    assert record["currency"] == "GBP" and record["scope_digest"] == digest
+    assert record["currency"] == "INR" and record["scope_digest"] == digest
 
 
 @pytest.mark.parametrize("pin", ["file", "caller", "job"])
@@ -265,13 +265,13 @@ def test_technical_provisions_currency(books: Path, tmp_path: Path):
     data = read(books / "term" / "capital.json")
     data["Run_Type"] = "TechnicalProvisions"
     data["Technical_Provisions"] = {
-        "Currency": "GBP",
+        "Currency": "INR",
         "Basis_Version": "demo",
         "Current_Curve": "reference_forward",
     }
     path = write(tmp_path / "provisions.json", data)
-    assert api.resolve_scope(path).body["currency"] == "GBP"
-    with pytest.raises(api.ConfigError, match="USD.*GBP"):
+    assert api.resolve_scope(path).body["currency"] == "INR"
+    with pytest.raises(api.ConfigError, match="USD.*INR"):
         api.resolve_scope(write(path, data | {"Currency": "USD"}))
 
 

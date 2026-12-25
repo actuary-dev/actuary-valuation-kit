@@ -36,8 +36,7 @@ def test_only_what_changed_is_an_exception(packs: tuple[Path, Path]) -> None:
     changed = {item.name: item.change for item in changes.inputs}
     assert changed == dict.fromkeys(("run file", "policies_term", "lapse_rates_term"), "changed")
     assert changes.unchanged_inputs > 8
-    # The currency is still not recorded: known since December, and still open.
-    assert "currency" in {point.rule for point in changes.repeated_points}
+    assert "currency" not in {point.rule for point in changes.repeated_points}  # both record it
     assert not changes.new_points and not changes.failing_controls
     assert changes.exceptions == len(changes.changed_points)
     results = {row.measure: row for row in changes.results}
