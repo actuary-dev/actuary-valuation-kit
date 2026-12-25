@@ -48,9 +48,7 @@ class Chat:
 
 
 @pytest.fixture(autouse=True)
-def own_list(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("AVK_EXTENSIONS_FILE", str(tmp_path / "enabled.json"))
-    monkeypatch.delenv("AVK_BUILDER", raising=False)
+def checked(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(engine, "check_package", Checks())
 
 

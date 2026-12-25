@@ -37,12 +37,6 @@ ANNUITY: Json = {
 }
 
 
-@pytest.fixture(autouse=True)
-def own_list(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("AVK_EXTENSIONS_FILE", str(tmp_path / "enabled.json"))
-    monkeypatch.delenv("AVK_BUILDER", raising=False)
-
-
 def test_a_basis_is_proposed_changed_and_built_without_a_model(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

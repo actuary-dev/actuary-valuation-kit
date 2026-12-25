@@ -26,10 +26,8 @@ WEB = Path(os.environ.get("PLAYWRIGHT_FROM", REPOSITORY / "agentic" / "web"))
 
 
 @pytest.fixture
-def link(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
+def link(tmp_path: Path) -> Iterator[str]:
     """The running app, opened as a person does: with the key in the link."""
-    monkeypatch.setenv("AVK_EXTENSIONS_FILE", str(tmp_path / "enabled.json"))
-    monkeypatch.delenv("AVK_BUILDER", raising=False)
     home = tmp_path / "home"
     chat = Chat(
         ("propose_product", {"brief": BRIEF}),

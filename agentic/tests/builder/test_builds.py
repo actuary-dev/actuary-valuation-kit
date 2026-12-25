@@ -62,11 +62,6 @@ class Checks:
         return report
 
 
-@pytest.fixture(autouse=True)
-def own_list(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("AVK_EXTENSIONS_FILE", str(tmp_path / "enabled.json"))
-
-
 def build(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
