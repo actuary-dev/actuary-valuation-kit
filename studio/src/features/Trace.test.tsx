@@ -9,7 +9,7 @@ vi.mock("@/shell/router", () => ({ SCREENS: [], GROUPS: [], useScreen: () => "re
 
 const flow: Trace = {
   product: "TERM", case: "Base", path: null, measure: "net_cashflows", step: 1, amount: 120.5, currency: "INR",
-  file: "TERM_Base_aggregate_output.csv", dictionary: { units: "currency" }, formula: "net_cashflows@reserving", owner: "NetCashflows",
+  file: "TERM_Base_aggregate_output.csv", dictionary: { units: "currency" }, formula: "net_cashflows@reserving",
   expression: "benefits@reserving - premiums@reserving", description: "Outgo less income.",
   components: [{ name: "pv_next", step: 2, output: null, amount: null, description: "Next month's value." }],
   terms: [{ sign: 1, output: "benefits", amount: 200.5 }, { sign: -1, output: "premiums", amount: 80 }],

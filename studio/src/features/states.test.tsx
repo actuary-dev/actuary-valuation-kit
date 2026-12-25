@@ -175,12 +175,12 @@ describe("a demo book", () => {
 });
 
 describe("the selection", () => {
-  it("does not hold a workspace that no longer exists", async () => {
+  it("leaves a book that no longer exists for one that does", async () => {
     useStudio.setState({ workspace: "gone", runFile: "valuation.json", saved: { "gone::valuation.json": { revision: 0, state: "saved" } }, drafts: { "gone::valuation.json": emptyDraft() } });
     routes["/api/workspaces/gone/runfiles"] = refuse(404, "gone");
     routes["/api/workspaces/gone/describe"] = refuse(404, "gone");
     await show(<TopBar />);
-    await until(() => expect(useStudio.getState().workspace).toBeNull());
+    await until(() => expect(useStudio.getState().workspace).toBe("a"));
   });
 
   it("keeps its run file when the open workspace is chosen again", async () => {
@@ -388,6 +388,19 @@ describe("an audit workbook", () => {
     await show(<AuditScreen />);
     await until(() => expect(page()).toContain("Interrupted"));
     expect(page()).toContain("Generate it again");
+  });
+
+  it("of a stress run names no case, and one policy brings a second for the check", async () => {
+    const sent: unknown[] = [];
+    routes["/api/runs"] = { runs: [run("a1", { run_type: "StressCapital" })] };
+    routes["/api/runs/a1"] = { ...detail(run("a1", { run_type: "StressCapital" })), files: [{ path: "TERM_StressCapital_seriatim_output.csv", kind: "seriatim", product: "TERM", case: "StressCapital" }] };
+    routes["/api/runs/a1/output"] = { columns: ["Policy_Number"], all_columns: ["Policy_Number"], dtypes: { Policy_Number: "text" }, total: 3, offset: 0, rows: [["P1"], ["P2"], ["P3"]] };
+    routes["POST /api/runs/a1/audit"] = (init: RequestInit | undefined) => (sent.push(JSON.parse(String(init?.body))), book("running"));
+    useStudio.setState({ auditPolicy: "P2" });
+    await show(<AuditScreen />);
+    await until(() => expect(page()).toContain("P1 is added"));
+    await press("Make the workbook");
+    await until(() => expect(sent).toMatchObject([{ case: null, policies: ["P2", "P1"] }]));
   });
 });
 

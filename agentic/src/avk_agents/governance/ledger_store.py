@@ -10,7 +10,7 @@ gives the same hashes in either store.
 
 from __future__ import annotations
 
-from abc import abstractmethod
+from abc import ABC, abstractmethod
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 from threading import RLock
@@ -67,8 +67,16 @@ def _chain_valid(
     return True
 
 
-class LedgerStore(_Ledger):
-    """A stored, hash-chained ledger: closable, verifiable, usable as a context manager."""
+def selection(mark: str, thread_id: str | None, key: str | None) -> tuple[str, list[str]]:
+    """The WHERE clause and its parameters for a thread and a record; `mark` is the driver's."""
+    wanted = {"thread_id": thread_id, "record_id": key}
+    chosen = {column: value for column, value in wanted.items() if value is not None}
+    conditions = " AND ".join(f"{column} = {mark}" for column in chosen)
+    return f" WHERE {conditions}" if chosen else "", list(chosen.values())
+
+
+class ClosingStore(ABC):
+    """A store that closes when its `with` block ends."""
 
     def __enter__(self) -> Self:
         return self
@@ -83,6 +91,10 @@ class LedgerStore(_Ledger):
 
     @abstractmethod
     def close(self) -> None: ...
+
+
+class LedgerStore(ClosingStore, _Ledger):
+    """A stored, hash-chained ledger: closable, verifiable, usable as a context manager."""
 
     @abstractmethod
     def verify_chain(self) -> bool:
@@ -156,15 +168,7 @@ class DuckDBLedger(LedgerStore):
                 raise
 
     def _read(self, table: _Table, thread_id: str | None, key: str | None = None) -> list[_Entry]:
-        conditions: list[str] = []
-        parameters: list[str] = []
-        if thread_id is not None:
-            conditions.append("thread_id = ?")
-            parameters.append(thread_id)
-        if key is not None:
-            conditions.append("record_id = ?")
-            parameters.append(key)
-        where = " WHERE " + " AND ".join(conditions) if conditions else ""
+        where, parameters = selection("?", thread_id, key)
         with self._lock:
             rows = self._db.execute(
                 f"SELECT thread_id, record_id, payload, node, agent "

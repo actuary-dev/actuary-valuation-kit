@@ -1,15 +1,18 @@
 """Term model points: vectorized preparation from the run's validated tables."""
 
-from collections.abc import Mapping
-
 import numpy as np
 import polars as pl
 
-from avk.inputs.policies import ModelPointAdapter, PreparationConfig, dates, numeric
+from avk.inputs.policies import PreparationConfig, dates, numeric
 from avk.inputs.validation import Issue, Stage, row_finding
-from avk.model.data import ModelPoints, Table
-from avk.products.authoring import age_faults, key_faults, product_codes
-from avk.products.term.bindings import RENEWAL
+from avk.model.data import ModelPoints
+from avk.products.authoring import (
+    ProductModelPointAdapter,
+    age_faults,
+    initial_expense_rates,
+    key_faults,
+    renewal_expense_rates,
+)
 from avk.products.term.validation import GENDER_CODES, SMOKING_CODES
 from avk.runtime.errors import InputError
 
@@ -21,18 +24,7 @@ KEYED_LOOKUPS = (
 )
 
 
-class TermModelPointAdapter(ModelPointAdapter):
-    def __init__(
-        self, code: str, table: str, tables: Mapping[str, Table], fields: tuple[str, ...]
-    ) -> None:
-        self.code = code
-        self.table = table
-        self.tables = tables
-        self.fields = fields
-
-    def product_codes(self, frame: pl.DataFrame) -> pl.Series:
-        return product_codes(frame, self.code)
-
+class TermModelPointAdapter(ProductModelPointAdapter):
     def key_faults(self, frame: pl.DataFrame) -> list[Issue]:
         """Rows whose keyed lookups would miss their table, each for the first table it misses."""
         return key_faults(frame, self.tables, self.table, KEYED_LOOKUPS, prefix="")
@@ -150,23 +142,10 @@ class TermModelPointAdapter(ModelPointAdapter):
             ("expenses_term", "initial"),
             ("ifrs17_initial_expenses_term", "ifrs_initial"),
         ):
-            values = self.tables[name].values
-            for index, field in ((1, "percent_prem"), (2, "fixed"), (3, "percent_sa")):
-                additions.append(
-                    pl.Series(
-                        f"{prefix}_{field}_expense_rate",
-                        np.interp(sa, values[:, 0], values[:, index]),
-                    )
-                )
+            additions += initial_expense_rates(self.tables[name].values, sa, prefix)
         # Renewal expense categories are resolved here, like the initial-expense knots.
         renewal = self.tables["expenses_term/renewal"].values
-        for category, field in (
-            ("Fixed expenses", "renewal_fixed_expense"),
-            ("% of Prem", "renewal_percent_prem_expense_rate"),
-            ("Claim expenses", "claim_expense_percent"),
-        ):
-            value = float(renewal[RENEWAL.index(category)])
-            additions.append(pl.lit(value, dtype=pl.Float64).alias(field))
+        additions += renewal_expense_rates(renewal, "claim_expense_percent")
         faults += self.age_faults(frame, prepared, ("mortality", "reinsurance_mortality"))
         self.refuse(faults)
         return ModelPoints(prepared.with_columns(additions), self.fields)

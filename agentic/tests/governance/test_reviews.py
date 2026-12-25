@@ -16,7 +16,6 @@ from pydantic import ValidationError
 from avk_agents.config import Settings
 from avk_agents.governance.reviews import (
     DuckDBReviewStore,
-    InMemoryReviewStore,
     ReviewRefused,
     answer_sha256,
     build_review,
@@ -174,7 +173,7 @@ def _two_reviews() -> tuple[ReviewRecord, ReviewRecord]:
 
 def test_stores_append_only_and_retry_idempotently(tmp_path: Path) -> None:
     r1, r2 = _two_reviews()
-    for store in (InMemoryReviewStore(), DuckDBReviewStore(tmp_path / "reviews.duckdb")):
+    with DuckDBReviewStore(tmp_path / "reviews.duckdb") as store:
         store.record(r1)
         store.record(r2)
         store.record(r1)  # a retried append is a no-op

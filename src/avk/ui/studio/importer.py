@@ -10,6 +10,7 @@ from pathlib import Path, PureWindowsPath
 from tempfile import TemporaryDirectory
 from typing import Any
 
+import polars as pl
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat
@@ -194,6 +195,22 @@ def _fit(mapping: api.Mapping, source: api.SourceTable) -> bool:
     )
 
 
+def _samples(source: api.SourceTable, mapping: api.Mapping) -> dict[str, list[str]]:
+    """The first three different values of each column. Policy numbers stay masked, and so does
+    any unmatched column whose values are all different, since it can name a person."""
+    kinds = {f.name: f.kind for f in api.import_fields(mapping.product).fields}
+    shown = {f.source for name, f in mapping.fields.items() if kinds[name] != "identifier"}
+    used = {f.source for f in mapping.fields.values()}
+    found = {}
+    for column in source.columns:
+        values = source.frame[column].head(1000).cast(pl.String).str.strip_chars().drop_nulls()
+        values = values.filter(values != "")
+        masked = column not in shown and (column in used or values.n_unique() == len(values))
+        first = values.unique(maintain_order=True).head(3).to_list()
+        found[column] = [v[:3] + "…" if masked else v[:40] for v in first]
+    return found
+
+
 def _updated(
     folder: Path,
     state: dict[str, Any],
@@ -362,6 +379,7 @@ def router(store: Store) -> APIRouter:
                     "rows": source.physical_rows,
                     "blank_rows": source.blank_rows,
                     "columns": source.columns,
+                    "samples": _samples(source, mapping),
                     "findings": [asdict(finding) for finding in source.findings],
                     "fingerprint": source.sha256,
                 },
@@ -469,6 +487,19 @@ def router(store: Store) -> APIRouter:
             write_json(_state_path(folder), state)
             return _public(state)
 
+    @routes.get("/bases")
+    def bases(product: str) -> dict[str, Any]:
+        """The run files whose assumptions can value this product, with their valuation dates."""
+        found = []
+        for workspace in store.workspaces():
+            if workspace.path().is_dir():
+                found += [
+                    {"workspace": workspace.id, "name": workspace.name, **entry}
+                    for entry in store.run_files(workspace)
+                    if product in entry["products"] and not entry["problem"]
+                ]
+        return {"bases": found}
+
     @routes.get("/basis")
     def basis(workspace: str, file: str, product: str) -> dict[str, Any]:
         path = base_path(store, Setup(workspace=workspace, run_file=file))
@@ -492,7 +523,7 @@ def router(store: Store) -> APIRouter:
             target = _inside(book, "valuation.json")
             api.use_import(bundle, basis_file, target, body.allow_demo_basis)
             try:
-                workspace = store.add_workspace(book.name, book, origin="import")
+                workspace = store.add_workspace(state["mapping"]["name"], book, origin="import")
                 result = {"workspace": workspace.id, "run_file": target.name}
                 state.update(linked=result, basis=basis)
                 write_json(_state_path(folder), state)

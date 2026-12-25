@@ -19,7 +19,7 @@ from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any, Literal, TypeVar
 
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
+from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 from langchain_core.output_parsers import PydanticToolsParser
 from langchain_core.runnables import Runnable
 from pydantic import BaseModel, ValidationError
@@ -256,10 +256,3 @@ def parse_json_reply[T: BaseModel](reply: BaseMessage | str, schema: type[T]) ->
 
 def system_and_user(system: str, user: str) -> list[BaseMessage]:
     return [SystemMessage(content=system), HumanMessage(content=user)]
-
-
-def last_ai_text(messages: Sequence[Any]) -> str:
-    for message in reversed(messages):
-        if isinstance(message, AIMessage):
-            return message_text(message)
-    return ""

@@ -31,6 +31,12 @@ DATE_FORMATS = (
     "%d/%m/%y",
     "%m/%d/%y",
     "%d-%b-%y",
+    "%d-%m-%y",
+    "%d.%m.%y",
+    "%d %b %y",
+    "%d %B %Y",
+    "%d-%B-%Y",
+    "%B %d, %Y",
     "%b %d, %Y",
     "%Y-%m-%d %H:%M:%S",
     "%Y-%m-%dT%H:%M:%S",
@@ -96,7 +102,11 @@ def _date(text: pl.Expr, fmt: str, pivot: int | None) -> pl.Expr:
         )
     # Chrono accepts short years even for %Y. Keep the two year widths separate.
     pattern = (
-        re.escape(fmt).replace("%Y", r"\d{4}").replace("%y", r"\d{2}").replace("%b", "[a-zA-Z]{3}")
+        re.escape(fmt)
+        .replace("%Y", r"\d{4}")
+        .replace("%y", r"\d{2}")
+        .replace("%b", "[a-zA-Z]{3}")
+        .replace("%B", "[a-zA-Z]{4,9}")
     )
     digits = r"\d{2}" if fmt in ("%Y%m%d", "%d%m%Y") else r"\d{1,2}"
     pattern = re.sub("%[dmHMS]", lambda _: digits, pattern)

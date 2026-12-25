@@ -16,12 +16,12 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
-from types import TracebackType
-from typing import TYPE_CHECKING, Any, Self
+from typing import TYPE_CHECKING, Any
 
 from avk_agents.schemas.review import ReviewRecord
 from avk_agents.storage.postgres import APP_ROLE, SCHEMA, ensure_ready, identifier, pooled
 
+from .ledger_store import ClosingStore
 from .reviews import ReviewRow, _check_new, _next_row, review_chain_valid
 
 if TYPE_CHECKING:
@@ -66,24 +66,13 @@ def ddl(schema: str = SCHEMA) -> list[str]:
     ]
 
 
-class PostgresReviewStore:
+class PostgresReviewStore(ClosingStore):
     """Hash-chained, append-only review records in schema `schema` of the database at `url`."""
 
     def __init__(self, url: str, *, schema: str = SCHEMA) -> None:
         self.url = url
         self.schema = schema
         ensure_ready(url, schema, TABLES)
-
-    def __enter__(self) -> Self:
-        return self
-
-    def __exit__(
-        self,
-        exc_type: type[BaseException] | None,
-        exc: BaseException | None,
-        traceback: TracebackType | None,
-    ) -> None:
-        self.close()
 
     def close(self) -> None:
         """Nothing to release: connections belong to the process's pool (`storage.postgres`)."""

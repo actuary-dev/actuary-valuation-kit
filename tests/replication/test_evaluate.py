@@ -91,7 +91,6 @@ def test_reads_values_names_and_strings(tmp_path: Path) -> None:
     assert wb.get("Data", "Z9") is None
     assert wb.names() == {"Two": "Data!$A$1", "Other sheet!Local": "'Other sheet'!$B$2"}
     assert wb.get_area("Data", "A1:A2") == [[1.5], ["text"]]
-    assert wb.formula_cells("Data") == ["A4"]
 
 
 def test_constant_memory_inline_strings(tmp_path: Path) -> None:

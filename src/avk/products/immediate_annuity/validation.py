@@ -7,13 +7,13 @@ from datetime import date
 import polars as pl
 
 from avk.inputs.policies import numeric
-from avk.inputs.validation import Issue, MaturityRule, PolicyValidator, Stage
+from avk.inputs.validation import Issue, MaturityRule, Stage
 from avk.model.data import Table
 from avk.products.authoring import (
-    DUPLICATE_ID,
     ROW_COUNT,
     Number,
     PolicyChecks,
+    ProductPolicyValidator,
     months_in_force,
     parameter,
     product_labels,
@@ -44,7 +44,7 @@ NUMBERS = {
 }
 
 
-class ImmediateAnnuityPolicyValidator(PolicyValidator):
+class ImmediateAnnuityPolicyValidator(ProductPolicyValidator):
     def final_steps(self, points: pl.DataFrame, tables: Mapping[str, Table]) -> pl.Series:
         # Payout releases living annuitants at terminal age and certain lives at guarantee end.
         terminal = (parameter(tables, "annuity_terminal_age") - points["Age_at_Entry"]) * 12
@@ -56,16 +56,12 @@ class ImmediateAnnuityPolicyValidator(PolicyValidator):
         return (last - points["Duration_in_Months"]).cast(pl.Int64)
 
     def __init__(self, code: str = CODE) -> None:
-        self.code = code
-        self.prefix = f"[{code}] policy data"
+        super().__init__(code)
 
     @property
     def maturity_rule(self) -> MaturityRule:
         """An annuity in payment has no maturity; `validate_at` checks its end instead."""
         raise NotImplementedError("IMMEDIATE_ANNUITY policies have no maturity date")
-
-    def duplicate_template(self) -> str:
-        return f"{self.prefix}: {DUPLICATE_ID.format(column=self.identifier)}"
 
     def validate(self, frame: pl.DataFrame) -> list[Issue]:
         checks = PolicyChecks(self.prefix)
