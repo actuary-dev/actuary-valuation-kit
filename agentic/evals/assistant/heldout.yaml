@@ -1,0 +1,40 @@
+# Held out: written after the parser was finished, scored once, and never used to change it. Do not
+# fit the parser to these. When it changes, write new ones. Same form as varied.yaml.
+
+# A pricing actuary
+- {say: "we think smokers will die at 1.2 times the table, what does profit look like", tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.2}]}}
+- {say: "knock 15% off the per policy costs", tool: propose_run, with: {changes: [{assumption: expense, multiply_by: 0.85}]}}
+- {say: "how bad is it if half as many people again surrender", tool: propose_run, with: {changes: [{assumption: lapse, multiply_by: 1.5}]}}
+- {say: "assume we earn 50bps less on assets", tool: propose_run, with: {changes: [{assumption: interest, add: -0.005}]}}
+- {say: "run the usual set of sensitivities on PVFP", tool: propose_sensitivities, with: {measure: future profit}}
+- {say: "deaths up 5% and costs down 5%, show me each on its own as well", tool: propose_impacts, or: propose_sensitivities, with: {changes: [{assumption: mortality, multiply_by: 1.05}, {assumption: expense, multiply_by: 0.95}]}}
+- {say: "tweak the lapses a bit", ask: true}
+- {say: "what mortality are we using at age 45", tool: show_table, with: {table: mortality}}
+
+# A valuation actuary
+- {say: "January month end please, same basis as December", tool: propose_repeat, with: {date: "2026-01-31"}}
+- {say: "redo the valuation using inforce_jan.csv as at 31/01/2026", tool: propose_repeat, with: {policies: inforce_jan.csv, date: "2026-01-31"}}
+- {say: "the new extract is in, can we do the quarter end like last time", tool: propose_repeat}
+- {say: "do these reserves look sensible to you", tool: check_run}
+- {say: "why has the BEL gone up so much", tool: explain_movement, with: {measure: best estimate}}
+- {say: "split the reserve increase by policy", tool: largest_policies, with: {measure: reserve}}
+- {say: "derive the net premium reserve for me", tool: trace_figure, with: {measure: reserve}}
+- {say: "plot expected claims month by month", tool: show_series}
+- {say: "what's the SCR if everyone lives 10% longer", ask: true}
+
+# An auditor
+- {say: "Are there any policies with silly numbers in them?", tool: check_run}
+- {say: "Has anything been left blank in the data?", tool: check_run}
+- {say: "Give me ten policies I can recompute in a spreadsheet", tool: propose_workbook, with: {first: 10}}
+- {say: "Show me the calculation behind the gross reserve", tool: trace_figure, with: {measure: gross reserve}}
+- {say: "What was different between the last two valuations?", tool: compare_runs, or: explain_movement}
+- {say: "Which runs have been done on this book?", tool: list_runs}
+- {say: "What discount rates were applied?", tool: show_table, with: {table: interest}}
+
+# A manager
+- {say: "Are we making money on this?", tool: describe_run}
+- {say: "What keeps you up at night about this portfolio?", tool: propose_sensitivities}
+- {say: "I need something I can send to the board about the change since last quarter", tool: propose_report, with: {about: change}}
+- {say: "Suppose twice as many customers walk away", tool: propose_run, with: {changes: [{assumption: lapse, multiply_by: 2.0}]}}
+- {say: "Can I rely on these results?", tool: check_run}
+- {say: "What does best estimate mean?", tool: explain_term}

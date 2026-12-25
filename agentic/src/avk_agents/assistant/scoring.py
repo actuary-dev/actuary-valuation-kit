@@ -27,6 +27,7 @@ from .language import Ask
 from .llm import HttpModel, ModelError, Reply, Tool
 from .loop import SYSTEM
 from .providers import Providers
+from .repeating import valuation_date
 from .specs import SPECS, TOOLS
 
 REQUESTS = Path(__file__).resolve().parents[3] / "evals" / "assistant" / "requests.yaml"
@@ -69,6 +70,8 @@ def _agrees(name: str, wanted: Any, given: Any) -> bool:
         return False
     if name == "measure":
         return _figure(str(given)) == _figure(str(wanted))
+    if name == "date":
+        return valuation_date(str(given), "2025-12-31") == str(wanted)
     if name in ("run_a", "run_b"):
         latest = {"latest": "more deaths", "previous": "base"}
         first, second = (
