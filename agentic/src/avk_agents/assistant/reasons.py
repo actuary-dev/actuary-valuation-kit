@@ -11,14 +11,14 @@ import ast
 import functools
 import math
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
 from avk import api
 
 from . import cards, changes
-from .cards import NotFound
+from .cards import Card, Measure, NotFound
 from .comparing import SAME, TOGETHER, Point, cases, plain_case
 from .reading import listed
 from .report import Reporter
@@ -235,15 +235,45 @@ class Reasoner(Reporter):
         if start is None or end is None or abs(end - start) <= SAME * max(abs(start), abs(end), 1):
             return Result(about, pair=pair)
 
+        words, held = await self._reason(a, b, code, lead)
+        return Result(f"{about} {words}", [held] if held else [], pair=pair)
+
+    async def why(self, a: Point, b: Point, product: str, lead: Measure) -> str:
+        words, _ = await self._reason(a, b, product, lead)
+        return words.replace("so I cannot", "so this report cannot")
+
+    def opposite(self, product: str, lead: str, names: Sequence[str]) -> list[str]:
+        reading, flows = Reading(product), {}
+        for key, column in written(product).items():
+            if column.output in (lead, *names) and column.output not in flows:
+                source = reading.key(key, key.partition("@")[2])
+                signs = reading.parts(source).flows if source else {}
+                flows[column.output] = {name.partition("@")[0]: s for name, s in signs.items()}
+        first = flows.get(lead) or {}
+        turned = []
+        for name in names:
+            both = [
+                first[key] * sign for key, sign in (flows.get(name) or {}).items() if key in first
+            ]
+            if any(both) and max(both) <= 0:
+                turned.append(name)
+        return turned
+
+    async def _reason(
+        self, a: Point, b: Point, code: str, lead: Measure
+    ) -> tuple[str, Card | None]:
+        """What the formulas and the result files say about a change, and the cash flows of it."""
+        unit = lead.unit(b.detail["run"]["currency"])
+        change = (b.value(code, lead.name) or 0.0) - (a.value(code, lead.name) or 0.0)
         reading = Reading(code)
         named = next((k for k, c in written(code).items() if c.output == lead.name), "")
         source = reading.key(named, named.partition("@")[2])
         parts = reading.parts(source) if source else Parts()
         flows = {key: reading.columns[key] for key, sign in parts.flows.items() if sign}
         if not flows:
-            return Result(
-                f"{about} AVK has no description of the cash flows behind it, so I cannot say why.",
-                pair=pair,
+            return (
+                "AVK has no description of the cash flows behind it, so I cannot say why.",
+                None,
             )
         behind = {key: reading.behind(key) for key in flows}
         numbers = [column for held in behind.values() for column in held]
@@ -264,17 +294,13 @@ class Reasoner(Reporter):
         only_interest = all("interest" in line.label.lower() for line in moved)
         if only_interest and not missing and written(code)[named].kind == "present value":
             apart = ", apart from the interest on them" if moved else ""
-            return Result(
-                f"{about} The cash flows behind it are the same in both{apart}. It is a present "
+            return (
+                f"The cash flows behind it are the same in both{apart}. It is a present "
                 "value, so the change comes from the interest rates that discount them.",
-                pair=pair,
+                None,
             )
         if not moved:
-            return Result(
-                f"{about} No cash flow behind it changed in the result files, so I cannot say why.",
-                pair=pair,
-            )
-        change = end - start
+            return "No cash flow behind it changed in the result files, so I cannot say why.", None
         explained = sum(line.effect for line in moved) * change > 0
         words = self._sentences(moved, change, behind, (before, after), unit)
         if not explained:
@@ -304,7 +330,7 @@ class Reasoner(Reporter):
         )
         held = cards.table(f"The cash flows behind {lead.label}", columns, rows)
         held["unit"], held["sources"] = unit, [point.source(code, None) for point in (a, b)]
-        return Result(f"{about} {' '.join(words)}", [held], pair=pair)
+        return " ".join(words), held
 
     @staticmethod
     def _sentences(
