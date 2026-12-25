@@ -14,6 +14,9 @@ winget install --id astral-sh.uv -e
 
 On Linux or macOS, use the command on uv's installation page. Then open a new terminal.
 
+AVK is tested on Windows and Linux. Nobody has tested macOS yet. It needs an Apple chip (M1 or later) and
+macOS 12 or later, because the compiler that AVK uses has no package for Intel Macs.
+
 ## 2. Start AVK
 
 ```sh
@@ -94,6 +97,7 @@ To change AVK itself, install from a copy of the project: [Windows](WINDOWS.md),
 |---|---|
 | `uvx` is not recognised, or the command is not found | Open a new terminal. If that does not help, install uv again |
 | The download fails in an office network | Ask your IT team for the proxy setting and set `HTTPS_PROXY`. Uv also needs `UV_SYSTEM_CERTS=true` when the network inspects secure connections |
+| `numba` or `llvmlite` cannot be installed | There is no ready package for this computer: an Intel Mac, for example, or Alpine Linux. Use Windows, another Linux or a Mac with an Apple chip |
 | No browser opens | Copy the address from the terminal into your browser, including the part after `#` |
 | AVK runs on another computer, over SSH | On your own computer, run `ssh -L 8765:127.0.0.1:8765 USER@COMPUTER`, with the port that AVK names. Then open the address in your own browser |
 | The browser asks for a key, or refuses the address | Use the full address from the terminal. A bookmark without the key works only until the browser closes |
