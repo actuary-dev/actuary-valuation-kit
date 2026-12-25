@@ -40,14 +40,10 @@ def _key(settings: Settings) -> bytes:
     return key
 
 
-def pseudonymise_policy_number(policy_number: str, settings: Settings) -> str:
-    """Make an opaque identifier stable within a workspace (plan §15 R9)."""
-    digest = hmac.digest(_key(settings), policy_number.encode("utf-8"), "sha256")
-    return "pn_" + digest.hex()[:10]
-
-
 def pseudonymise(text: str, settings: Settings) -> str:
-    """Replace recognised policy numbers in a message without changing their context."""
+    """Replace recognised policy numbers in a message without changing their context.
+
+    A number's identifier is opaque and stable within a workspace (plan §15 R9)."""
     numbers = _find_policy_numbers(text)
     if not numbers:
         return text

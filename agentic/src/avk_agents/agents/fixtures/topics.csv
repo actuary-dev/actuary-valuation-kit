@@ -1,0 +1,9 @@
+words,document,heading,text
+floor|general-fund|days,docs/products/unit-linked/reserves.md,General-fund reserve floors,"The general-fund reserve held is the larger of the discounted non-unit reserve, zero and the days-based floor, applied policy by policy before aggregation."
+unit reserve|unit|fund,docs/products/unit-linked/reserves.md,Unit reserve,"The unit reserve is the value of units allocated to the policy at the valuation date, so it follows fund values and unit prices."
+total reserve|reserve|identity,docs/products/unit-linked/reserves.md,Total reserve,"The total reserve is the unit reserve plus the non-unit reserve, and the non-unit reserve is the general-fund reserve held plus the revival provision."
+chain|analysis of change|aoc|step,docs/engine/analysis-of-change.md,Chained analysis of change,Each step switches one input group from the opening to the closing basis and revalues; the step movement is the change in the measure at that step.
+capital|aggregation|diversif,docs/engine/capital.md,Capital aggregation,Module capital is aggregated with the correlation matrix and operational risk is added after diversification.
+csm|roll-forward|ifrs|release,docs/engine/ifrs17.md,CSM roll-forward,"The contractual service margin is rolled forward for new business, interest accretion, experience and assumption changes, then released by coverage units."
+stress|interest|maximum|per-policy|shock|asymmetr|convex,docs/engine/stress-capital.md,Interest-rate stress,"Interest-rate capital is the per-policy maximum of the up and down stress losses, floored at zero, so the official figure is one-sided."
+curve|discount|risk adjustment|basis,docs/engine/bases.md,Discount curves by basis,"IFRS 17 measurement uses the current curve while Solvency II uses the regulatory discount curve, so the two bases discount the same cash flows differently."

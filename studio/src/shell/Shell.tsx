@@ -153,7 +153,7 @@ function StepMark({ number, step, current }: { number: number; step: Step; curre
 }
 
 export function TopBar() {
-  const { workspace, runFile, setWorkspace, setRunFile, theme, setTheme, resetDraft } = useStudio();
+  const { workspace, runFile, openRun, setWorkspace, setRunFile, theme, setTheme, resetDraft } = useStudio();
   const workspaces = useWorkspaces();
   const files = useRunFiles(workspace);
   const draft = useDraft();
@@ -177,6 +177,13 @@ export function TopBar() {
   useEffect(() => {
     if (gone) setWorkspace(null);
   }, [gone, setWorkspace]);
+  // The book of the open run, else of the latest one, else the first: nobody has to choose it.
+  const runs = useRuns();
+  const list = workspaces.data?.workspaces ?? [];
+  const latest = [runs.data?.runs.find((r) => r.id === openRun), ...(runs.data?.runs ?? [])].find((r) => list.some((w) => w.id === r?.workspace))?.workspace ?? list[0]?.id;
+  useEffect(() => {
+    if (!workspace && latest && !runs.isPending) setWorkspace(latest);
+  }, [workspace, latest, runs.isPending, setWorkspace]);
 
   const online = useConnection((s) => s.state === "online");
   const loaded = useSaved();
@@ -200,7 +207,7 @@ export function TopBar() {
           label="Book"
           value={workspace ?? ""}
           onChange={(value) => setWorkspace(value || null)}
-          options={[["", workspaces.isPending ? "Loading…" : "Choose a book"], ...(workspaces.data?.workspaces ?? []).map((w): [string, string] => [w.id, w.name])]}
+          options={[...(workspace ? [] : [["", workspaces.isPending ? "Loading…" : "No book yet"] as [string, string]]), ...list.map((w): [string, string] => [w.id, w.name])]}
         />
         <span className="text-text-3" aria-hidden="true">/</span>
         <Select

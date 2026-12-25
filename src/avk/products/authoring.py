@@ -19,6 +19,8 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any, ClassVar
 
+import numpy as np
+import numpy.typing as npt
 import polars as pl
 
 from avk.assumptions.context import AssumptionBinding, declare
@@ -305,6 +307,58 @@ def product_codes(frame: pl.DataFrame, code: str) -> pl.Series:
         if name in frame.columns:
             return frame[name].cast(pl.String).rename("Product_Code")
     return pl.repeat(code, frame.height, dtype=pl.String, eager=True).alias("Product_Code")
+
+
+class ProductPolicyValidator(PolicyValidator):
+    """A validator whose messages start with the product code."""
+
+    def __init__(self, code: str) -> None:
+        self.code = code
+        self.prefix = f"[{code}] policy data"
+
+    def duplicate_template(self) -> str:
+        return f"{self.prefix}: {DUPLICATE_ID.format(column=self.identifier)}"
+
+
+class ProductModelPointAdapter(ModelPointAdapter):
+    """An adapter built from the run's validated tables; `fields` are the definition's."""
+
+    def __init__(
+        self, code: str, table: str, tables: Mapping[str, Table], fields: tuple[str, ...]
+    ) -> None:
+        self.code = code
+        self.table = table
+        self.tables = tables
+        self.fields = fields
+
+    def product_codes(self, frame: pl.DataFrame) -> pl.Series:
+        return product_codes(frame, self.code)
+
+
+def initial_expense_rates(
+    knots: npt.NDArray[np.float64], amounts: npt.NDArray[np.float64], prefix: str = "initial"
+) -> list[pl.Series | pl.Expr]:
+    """Each policy's initial expense rates, interpolated by its amount between the table's."""
+    return [
+        pl.Series(
+            f"{prefix}_{field}_expense_rate", np.interp(amounts, knots[:, 0], knots[:, index])
+        )
+        for index, field in ((1, "percent_prem"), (2, "fixed"), (3, "percent_sa"))
+    ]
+
+
+def renewal_expense_rates(
+    values: npt.NDArray[np.float64], claims: str
+) -> list[pl.Series | pl.Expr]:
+    """The renewal expense rates, the same on every policy; `claims` names the claim rate."""
+    return [
+        pl.lit(float(values[RENEWAL.index(category)]), dtype=pl.Float64).alias(field)
+        for category, field in (
+            ("Fixed expenses", "renewal_fixed_expense"),
+            ("% of Prem", "renewal_percent_prem_expense_rate"),
+            ("Claim expenses", claims),
+        )
+    ]
 
 
 def months_in_force(start: pl.Expr, valuation_date: date) -> pl.Expr:

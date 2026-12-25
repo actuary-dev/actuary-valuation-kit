@@ -4,9 +4,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ImportSession, Preview, Product, Question } from "@/api/onboarding";
 import { useStudio } from "@/store/studio";
-import {
-  checksTie, distinctValues, ImportScreen, matchingState, orderQuestions, splitQuestions, totalsRows,
-} from "./Import";
+import { checksTie, ImportScreen, totalsRows } from "./Import";
+import { distinctValues, settled } from "./ImportColumns";
 
 const field = {
   source: "PREM", constant: null, absent: false, reason: "Known alias",
@@ -17,7 +16,7 @@ const product: Product = {
   fields: [{ name: "Premium Amount", kind: "amount", meaning: "Annual premium", note: "", values: {} }],
 };
 const question: Question = {
-  kind: "unit", field: "Premium Amount", prompt: "Is PREM annual or one instalment?",
+  kind: "unit", field: "Premium Amount",
   reason: "The source header leaves the premium unit open.", suggested: null,
   options: [
     { value: "annual", label: "Full year", evidence: "One year of premium", suggested: null },
@@ -54,6 +53,12 @@ const requests = vi.fn();
 function respond(path: string, payload: Record<string, unknown> | ImportSession) {
   if (path === "/api/import/products") return { products: [product], unavailable: [] };
   if (path === "/api/import/sessions/test-book") return payload;
+  if (path === "/api/import/bases?product=TERM") return { bases: [
+    { workspace: "demo", name: "Term basis", file: "basis.json", products: ["TERM"], valuation_date: "2025-12-31", roll_forward: false }] };
+  if (path.startsWith("/api/import/basis?")) return { items: [{
+    name: "mortality_rates", category: "Mortality", meaning: "Review mortality", present: true,
+    origin: "demonstration", file: "mortality.csv",
+  }] };
   throw new Error("Unexpected request " + path);
 }
 function fetchMock(handler: (path: string, init?: RequestInit) => unknown) {
@@ -85,13 +90,6 @@ function select(label: string) {
   if (!element) throw new Error("Select missing: " + label);
   return element;
 }
-async function choose(label: string, value: string) {
-  const element = select(label);
-  await act(async () => {
-    element.value = value;
-    element.dispatchEvent(new Event("change", { bubbles: true }));
-  });
-}
 async function click(element: HTMLElement) {
   await act(async () => element.click());
 }
@@ -116,74 +114,86 @@ afterEach(async () => {
 });
 
 describe("Import policies", () => {
-  it("requires an explicit answer before confirming the column matching", async () => {
+  const list = (label: string) => host.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
+  async function pick(element: HTMLSelectElement, value: string) {
+    await act(async () => { element.value = value; element.dispatchEvent(new Event("change", { bubbles: true })); });
+  }
+
+  it("asks for what the file does not say, then confirms every column with one press", async () => {
+    const sent: [string, unknown][] = [];
     fetchMock((path, init) => {
-      if (path.endsWith("/answers")) {
-        expect(JSON.parse(String(init?.body))).toEqual({
-          answers: [{ field: "Premium Amount", changes: { unit: "annual", confirmed: true } }],
-        });
-        return { ...proposal, questions: [] };
-      }
-      return respond(path, proposal);
+      if (init?.method !== "POST") return respond(path, proposal);
+      sent.push([path.split("/").pop()!, JSON.parse(String(init.body))]);
+      return { ...proposal, questions: [], confirmed: path.endsWith("/confirm") };
     });
     await render();
-    await until(() => expect(host.textContent).toContain(question.prompt));
-    expect(host.textContent).toContain("One year of premium");
-    expect(host.textContent).toContain("One payment");
-    const radios = Array.from(host.querySelectorAll<HTMLInputElement>("input[type=radio]"));
-    expect(radios).toHaveLength(2);
-    expect(radios.every((radio) => !radio.checked)).toBe(true);
-    expect(button("Apply answer").disabled).toBe(true);
-    expect(button("Confirm column matching").disabled).toBe(true);
-    await click(radios[0]);
-    expect(button("Apply answer").disabled).toBe(false);
-    await click(button("Apply answer"));
-    await until(() => expect(button("Confirm column matching").disabled).toBe(false));
+    await until(() => expect(host.textContent).toContain("The marked line needs a choice from you."));
+    const premium = list("The premium is for: premium amount");
+    expect(premium.value).toBe("");
+    await click(button("Use these columns"));
+    expect(sent).toEqual([]);
+    expect(host.textContent).toContain("Choose a value for premium amount.");
+    expect(document.activeElement).toBe(premium);
+    await pick(premium, "annual");
+    await click(button("Use these columns"));
+    await until(() => expect(host.textContent).toContain("Assumptions and date"));
+    expect(sent).toEqual([
+      ["answers", { answers: [{ field: "Premium Amount", changes: { unit: "annual", confirmed: true } }] }],
+      ["confirm", { by: "Reviewer", name: "legacy" }],
+    ]);
   });
 
-  it("confirms the plain matches together and every code of a column together", async () => {
-    const codes: Question = {
-      kind: "codes", field: "Smoking Status", prompt: "What does each code in SMK mean?", reason: "", suggested: null,
-      options: [
-        { value: "N", label: "N", evidence: "32 rows", suggested: "NS" },
-        { value: "X", label: "X", evidence: "2 rows", suggested: null },
-      ],
-    };
-    const confirmation = (name: string): Question => ({ ...question, kind: "confirm", field: name, options: [] });
-    const smoking = { name: "Smoking Status", kind: "label", meaning: "Class", note: "",
-      values: { NS: "Non-smoker", S: "Smoker", "Non-Smoker": "Non-smoker" } };
+  it("saves a column chosen with the arrow keys once, and goes on to the next field", async () => {
     const sent: unknown[] = [];
-    const open = { ...proposal,
-      questions: [codes, confirmation("Smoking Status"), confirmation("Gender"), confirmation("Policy Number")],
-      mapping: { ...proposal.mapping!, fields: Object.fromEntries(
-        ["Smoking Status", "Gender", "Policy Number"].map((name) => [name, field])) } };
+    const wide = { ...proposal, source: { ...proposal.source!, columns: ["PREM", "FEE", "NET"] } };
     fetchMock((path, init) => {
-      if (path === "/api/import/products") return { products: [{ ...product, fields: [smoking] }], unavailable: [] };
-      if (path.endsWith("/answers")) {
-        sent.push(JSON.parse(String(init?.body)));
-        return sent.length === 1 ? { ...open, questions: [codes] } : { ...open, questions: [] };
-      }
-      return respond(path, open);
+      if (init?.method !== "POST") return respond(path, wide);
+      sent.push(JSON.parse(String(init.body)));
+      return { ...wide, mapping: { ...wide.mapping!, fields: { "Premium Amount": { ...field, source: "NET" } } } };
     });
     await render();
-    await until(() => expect(host.textContent).toContain("3 of 3 inputs have a column. 2 questions left."));
-    await click(button("Confirm all 2 matches"));
-    await until(() => expect(host.textContent).toContain("1 question left."));
-    expect(sent[0]).toEqual({ answers: ["Gender", "Policy Number"].map((name) => (
-      { field: name, changes: { confirmed: true } })) });
-    const decision = (code: string) => host.querySelector<HTMLSelectElement>(`select[aria-label="Decision for ${code}"]`)!;
-    expect([decision("N").value, decision("X").value]).toEqual(["", ""]);
-    await click(button("Fill in the suggestion"));
-    expect(decision("N").value).toBe("NS");
-    expect(button("Apply these 2 decisions").disabled).toBe(true);
-    await act(async () => {
-      decision("X").value = "S";
-      decision("X").dispatchEvent(new Event("change", { bubbles: true }));
+    await until(() => expect(list("Column for premium amount")).not.toBeNull());
+    const column = list("Column for premium amount");
+    column.focus();
+    await act(async () => { column.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })); });
+    await pick(column, "FEE");
+    await pick(column, "NET");
+    expect(sent).toEqual([]);
+    await act(async () => list("The premium is for: premium amount").focus());
+    await until(() => expect(sent).toMatchObject([{ answers: [{ field: "Premium Amount", changes: { source: "NET" } }] }]));
+    await until(() => expect(document.activeElement).toBe(list("The premium is for: premium amount")));
+  });
+
+  it("shows a question that an answer opened before anything is confirmed", async () => {
+    const factors: Question = { ...question, kind: "modal_factors", options: [{ value: "12", label: "12", evidence: "", suggested: null }] };
+    const paths: string[] = [];
+    fetchMock((path, init) => {
+      if (init?.method !== "POST") return respond(path, proposal);
+      paths.push(path.split("/").pop()!);
+      return { ...proposal, questions: [factors] };
     });
-    await click(button("Apply these 2 decisions"));
-    await until(() => expect(host.textContent).toContain("Every question is answered."));
-    expect(sent[1]).toEqual({ answers: [{ field: "Smoking Status",
-      changes: { codes: { N: "NS", X: "S" }, exclude: {}, confirmed: true } }] });
+    await render();
+    await until(() => expect(list("The premium is for: premium amount")).not.toBeNull());
+    await pick(list("The premium is for: premium amount"), "instalment");
+    await click(button("Use these columns"));
+    await until(() => expect(host.textContent).toContain("Factor for 12 payments a year"));
+    expect(paths).toEqual(["answers"]);
+  });
+
+  it("fills in suggestions and marks a guess, and leaves an unknown code open", () => {
+    const smoking = { name: "Smoking Status", kind: "label", meaning: "Class", note: "", required: true,
+      values: { NS: "Non-smoker", S: "Smoker", "Non-Smoker": "Non-smoker" } };
+    const codes: Question = { kind: "codes", field: "Smoking Status", reason: "", suggested: null, options: [
+      { value: "N", label: "N", evidence: "32 rows", suggested: "Non-Smoker" },
+      { value: "X", label: "X", evidence: "2 rows", suggested: null },
+    ] };
+    const confirm: Question = { ...codes, kind: "confirm", options: [] };
+    const open = { ...proposal, questions: [codes, confirm],
+      mapping: { ...proposal.mapping!, fields: { "Smoking Status": { ...field, match: "likely" } } } };
+    expect(settled(open, [smoking], {})).toEqual({ answers: [], missing: ["Smoking Status"] });
+    expect(settled(open, [smoking], { "Smoking Status/codes/X": "exclude" }).missing).toEqual(["Smoking Status"]);
+    expect(settled(open, [smoking], { "Smoking Status/codes/X": "S" })).toEqual({ missing: [], answers: [
+      { field: "Smoking Status", changes: { codes: { N: "NS", X: "S" }, exclude: {}, confirmed: true } }] });
   });
 
   it("shows ties and blocks writing when a source control fails", async () => {
@@ -193,41 +203,43 @@ describe("Import policies", () => {
     expect(host.textContent).toContain("1,250.25");
     expect(host.textContent).toContain("Ties");
     expect(host.textContent).toContain("Does not tie");
-    expect(button("Write the policy book").disabled).toBe(true);
+    expect(button("Value these policies").disabled).toBe(true);
+    expect(button("Only save the policies").disabled).toBe(true);
   });
 
-  it("names demonstration tables and requires explicit acceptance before creating the run", async () => {
+  it("takes the only assumptions there are, and values after the invented ones are accepted", async () => {
+    const sent: string[] = [];
     fetchMock((path, init) => {
-      if (path === "/api/workspaces") return { workspaces: [{ id: "demo", name: "Term basis" }] };
-      if (path === "/api/workspaces/demo/runfiles") return { run_files: [{ file: "basis.json" }] };
-      if (path.startsWith("/api/import/basis?")) return { items: [{
-        name: "mortality_rates", category: "Mortality", meaning: "Review mortality", present: true,
-        origin: "demonstration", file: "mortality.csv",
-      }] };
-      if (path.endsWith("/use")) {
-        expect(JSON.parse(String(init?.body))).toEqual({
-          workspace: "demo", run_file: "basis.json", allow_demo_basis: true,
-        });
+      if (init?.method === "POST" && path.startsWith("/api/import")) {
+        sent.push(path.split("/").pop()!);
+        if (path.endsWith("/write")) return { ...sound, written: { policy_file: "policies.parquet", fingerprint: "abc" } };
+        expect(JSON.parse(String(init.body))).toEqual({ workspace: "demo", run_file: "basis.json", allow_demo_basis: true });
         return { workspace: "imported", run_file: "valuation.json" };
       }
-      return respond(path, { ...checked, written: { policy_file: "policies.parquet", fingerprint: "abc" } });
+      return respond(path, sound);
     });
+    const sound = { ...checked, preview: { ...preview, controls: [] }, check: { valuation_date: "2025-12-31", controls: [] } };
     await render();
-    await until(() => expect(select("Basis workspace").textContent).toContain("Term basis"));
-    await choose("Basis workspace", "demo");
-    await until(() => expect(select("Basis run file").textContent).toContain("basis.json"));
-    await choose("Basis run file", "basis.json");
-    await until(() => expect(host.textContent).toContain("mortality_rates"));
-    expect(host.textContent).toContain("I understand these are invented demonstration assumptions");
-    expect(button("Create the run").disabled).toBe(true);
+    await until(() => expect(select("Assumptions").value).toBe("demo/basis.json"));
+    await until(() => expect(host.textContent).toContain("I understand these are invented demonstration assumptions"));
+    expect(host.textContent).toContain("Mortality rates");
+    expect(button("Value these policies").disabled).toBe(true);
     const tick = host.querySelector<HTMLInputElement>("input[type=checkbox]")!;
     expect(tick.checked).toBe(false);
     await click(tick);
-    expect(button("Create the run").disabled).toBe(false);
-    await click(button("Create the run"));
-    await until(() => expect(useStudio.getState().workspace).toBe("imported"));
+    await click(button("Value these policies"));
+    // The stubbed server cannot start a run, so the run file opens for review.
+    await until(() => expect(window.location.pathname).toBe("/setup"));
+    expect(sent).toEqual(["write", "use"]);
+    expect(useStudio.getState().workspace).toBe("imported");
     expect(useStudio.getState().runFile).toBe("valuation.json");
-    expect(window.location.pathname).toBe("/setup");
+  });
+
+  it("does not value at a date the assumptions are not for", async () => {
+    fetchMock((path) => respond(path, { ...checked, preview: { ...preview, controls: [] }, check: { valuation_date: "2026-01-31", controls: [] } }));
+    await render();
+    await until(() => expect(host.textContent).toContain("These assumptions are for 31 Dec 2025"));
+    expect(button("Value these policies").disabled).toBe(true);
   });
 
   it("starts a new import when the last one is no longer there", async () => {
@@ -237,7 +249,7 @@ describe("Import policies", () => {
       : new Response(JSON.stringify({ detail: "No such import" }), { status: 404 }));
     await render();
     await until(() => expect(host.textContent).toContain("The last import is no longer here"));
-    expect(host.textContent).toContain("Choose the policy extract");
+    expect(host.textContent).toContain("Your list of policies");
     expect(host.querySelector('[role="alert"]')).toBeNull();
   });
 
@@ -245,20 +257,20 @@ describe("Import policies", () => {
     localStorage.setItem("avk-studio-import", "test-book");
     fetchMock((path) => respond(path, checked));
     await render();
-    await until(() => expect(host.textContent).toContain("Write the policy book"));
+    await until(() => expect(host.textContent).toContain("Value these policies"));
     expect(host.querySelectorAll('nav [aria-label="Done"]')).toHaveLength(2);
     await click(button("Start again"));
     await settle();
     expect(requests.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(false);
-    expect(host.textContent).toContain("Write the policy book");
+    expect(host.textContent).toContain("Value these policies");
   });
 
   it("sends one request when a form is submitted twice at once", async () => {
     localStorage.setItem("avk-studio-import", "test-book");
     fetchMock((path, init) => (init?.method === "POST" ? { ...proposal, questions: [], confirmed: true } : respond(path, { ...proposal, questions: [] })));
     await render();
-    await until(() => expect(button("Confirm column matching").disabled).toBe(false));
-    const form = button("Confirm column matching").closest("form")!;
+    await until(() => expect(button("Use these columns").disabled).toBe(false));
+    const form = button("Use these columns").closest("form")!;
     await act(async () => {
       form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
       form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
@@ -267,15 +279,9 @@ describe("Import policies", () => {
     expect(requests.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(1);
   });
 
-  it("orders decisions and reports row and total reconciliation independently", () => {
-    const confirmation: Question = { ...question, kind: "confirm" };
-    expect(orderQuestions([confirmation, question])).toEqual([question, confirmation]);
-    expect(splitQuestions([confirmation, question])).toEqual({ matches: [], single: [question] });
-    expect(splitQuestions([confirmation])).toEqual({ matches: [confirmation], single: [] });
+  it("reports row and total reconciliation independently", () => {
     expect(distinctValues({ NS: "Non-smoker", S: "Smoker", "Non-Smoker": "Non-smoker" }))
       .toEqual([["NS", "Non-smoker"], ["S", "Smoker"]]);
-    expect(matchingState(field, true)).toBe("Needs an answer");
-    expect(matchingState({ ...field, confirmed: true }, false)).toBe("Matched");
     expect(totalsRows(preview.totals)[0].counts).toEqual([1250.25, 0, 0, 1250.25, 1250.25]);
     expect(checksTie(preview)).toBe(false);
     expect(checksTie({ ...preview, controls: [] })).toBe(true);

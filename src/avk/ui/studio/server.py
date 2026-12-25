@@ -622,8 +622,10 @@ def create_app(
         column: str,
         scenario: str | None = None,
         pair: str | None = None,
+        other_path: str | None = None,
     ) -> dict[str, Any]:
-        """Changes by policy. `pair` is the digest the comparison was opened with."""
+        """Changes by policy. `pair` is the digest the comparison was opened with. With
+        `other_path`, the output of one case is compared with that of another."""
         column = api.column_name(column)
         seen = run_pair(run_id, other)
         if pair is not None and pair != seen["digest"]:
@@ -631,15 +633,19 @@ def create_app(
         if seen["blocked"]:
             raise HTTPException(409, "Amounts in different currencies cannot be subtracted.")
         a = _output_file(store, run_id, path)
-        b = _output_file(store, other, path)
+        b = _output_file(store, other, other_path or path)
         info = results.classify(a.name, products())
-        if a.name != b.name or a.suffix not in (".csv", ".parquet") or info["kind"] != "seriatim":
+        second = results.classify(b.name, products())
+        same = (second["kind"], second["product"]) == ("seriatim", info["product"])
+        if other_path is None:
+            same = same and a.name == b.name
+        if not same or a.suffix not in (".csv", ".parquet") or a.suffix != b.suffix:
             raise HTTPException(422, "Choose a policy output that both runs have.")
         product = products()[info["product"]]
         measure = seriatim_measure(info["product"], column)
         held = [
-            api.currency_of(run_record(key), info["product"], info["case"] or "Base")
-            for key in (run_id, other)
+            api.currency_of(run_record(key), info["product"], found["case"] or "Base")
+            for key, found in ((run_id, info), (other, second))
         ]
         currency = api.pair_currency(held[0], held[1], ("A", "B"))
         try:

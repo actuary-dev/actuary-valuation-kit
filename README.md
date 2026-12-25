@@ -30,6 +30,13 @@ fails, see [getting started](docs/getting-started.md).
 3. **Check it in Excel.** Open **Audit workbook** and choose a few policies. You get a workbook that
    recalculates their projection in live formulas and compares every month with AVK.
 
+A result opens with the answer, then shows the policies behind it:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/studio-what-if-dark.png">
+  <img src="docs/images/studio-what-if-light.png" alt="The answer: the best estimate liability of the book and its fall of 3.7% with 10% more deaths">
+</picture>
+
 ## What it does
 
 | Products | Run types |
@@ -40,6 +47,13 @@ fails, see [getting started](docs/getting-started.md).
 | Savings endowment, immediate and deferred annuity, universal life | Valuation, cases |
 
 The [capability manifest](docs/capability-manifest.md) lists the conditions.
+
+An IFRS 17 run shows each step from the opening to the closing balance:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/studio-ifrs17-dark.png">
+  <img src="docs/images/studio-ifrs17-light.png" alt="The contractual service margin from opening to closing, with new business, interest, experience and release">
+</picture>
 
 - **Every figure can be explained.** Trace an amount to its formula, its assumptions and the
   policies that make it up.
@@ -60,19 +74,6 @@ avk connect claude-desktop
 
 It shows the change to your settings before it writes, and can undo it.
 [Install and connect](docs/connect.md) takes two steps. A skill for coding agents is included.
-
-## How fast it is
-
-| Measured | Time |
-|---|---:|
-| From the command above to the first result, nothing cached | 63 s |
-| 100,000 term policies over 372 months, formulas already compiled | 3.7 s |
-| 100,000 term policies on 1,000 economic paths | 18.5 min |
-
-All on one laptop (Intel Core i7-13620H, 16 threads). The first row had uv and Python installed and
-excludes the 33 MB download of AVK itself. The second ran on Linux under Windows. Your computer will
-differ: [performance](docs/performance.md) lists more runs, with their memory, and how to measure
-your own.
 
 ## What it is not
 

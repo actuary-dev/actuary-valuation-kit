@@ -444,6 +444,6 @@ def test_future_start_age_floor(policy_book, tmp_path, first_age, source, batch)
 
 
 def test_strategy_messages_without_active_strategies():
-    from avk.products.unit_linked.strategies import strategy_policy_messages
+    from avk.products.unit_linked.strategies import strategy_policy_findings
 
-    assert strategy_policy_messages(pl.DataFrame({"Strategy_Mode": [0]})) == []
+    assert strategy_policy_findings(pl.DataFrame({"Strategy_Mode": [0]})) == []

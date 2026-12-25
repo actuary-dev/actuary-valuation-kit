@@ -11,19 +11,9 @@ from avk.api import ConfigError, migrate_run_file, run_file_settings
 from avk.cli import main
 from avk.demo.generate import generate
 from avk.runs.run_file import file_version
+from tests.helpers import relative
 
 COMMENT = "# Reviewed basis for the year-end valuation\n"
-
-
-def relative(value, folder):
-    """`value` with every absolute path under `folder` written relative to it."""
-    if isinstance(value, dict):
-        return {key: relative(item, folder) for key, item in value.items()}
-    if isinstance(value, list):
-        return [relative(item, folder) for item in value]
-    if isinstance(value, str) and value.startswith(str(folder)):
-        return Path(os.path.relpath(value, folder)).as_posix()
-    return value
 
 
 def write(path, data):

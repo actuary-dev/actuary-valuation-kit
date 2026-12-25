@@ -36,7 +36,9 @@ the service's bound pair. Answer turns display the valuations recorded on the an
   styles, scripts and forced demo mode. Open it directly from disk. Run `npm run test:showcase`
   with installed Chrome after building it to check the walkthroughs, sandbox and themes.
 
-The fixtures are recordings of the live service. `web/scripts/record_fixtures.py`
+The fixtures are recordings of the live service, kept compressed in `src/mocks/recordings`.
+The npm scripts, Vite and Playwright unpack them into `src/mocks/fixtures`, which git ignores;
+`npm run unpack` does it alone. `web/scripts/record_fixtures.py`
 runs the service in process on the demo workspace that `avk-agents demo init`
 builds, asks the walkthroughs and the other threads through the HTTP API, and
 records the catalogue the same way (see the script for the labelled edits:

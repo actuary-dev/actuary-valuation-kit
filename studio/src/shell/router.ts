@@ -21,6 +21,7 @@ export const SCREENS = [
 export const GROUPS = ["", "Prepare", "Review", "Extend"] as const;
 
 export type ScreenId = (typeof SCREENS)[number]["id"];
+export const titleOf = (id: ScreenId) => SCREENS.find((s) => s.id === id)!.label;
 export const isScreen = (id: string): id is ScreenId => SCREENS.some((s) => s.id === id);
 
 const listeners = new Set<() => void>();

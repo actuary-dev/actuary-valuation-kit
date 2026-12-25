@@ -74,16 +74,23 @@ class RunSpecStore:
         try:
             if self.bucket.download(self.key(run_id), pending) != sha256:
                 return None
-            try:
-                os.link(pending, path)  # exclusive: a concurrent first writer wins
-            except FileExistsError:
-                pass
-            except OSError:
-                if not path.exists():
-                    os.replace(pending, path)
+            place_once(pending, path)
         finally:
             pending.unlink(missing_ok=True)
         return path if sha256_of(path) == sha256 else None
+
+
+def place_once(pending: Path, path: Path) -> None:
+    """Move a complete file to `path` unless one is there: a concurrent first writer wins."""
+    try:
+        os.link(pending, path)
+    except FileExistsError:
+        pass
+    except OSError:  # no hard links on this drive
+        if not path.exists():
+            os.replace(pending, path)
+    finally:
+        pending.unlink(missing_ok=True)
 
 
 def _strings(node: Any) -> Iterator[str]:

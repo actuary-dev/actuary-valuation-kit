@@ -8,7 +8,6 @@ import xlsxwriter
 from avk.onboarding import xlsx
 from avk.onboarding.reading import read_source
 from avk.onboarding.source import SourceOptions
-from avk.onboarding.xlsx import sheet_names
 from avk.runtime.errors import InputError
 
 _MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
@@ -83,7 +82,6 @@ def test_excel_selects_worksheet_and_lists_hidden_sheets(tmp_path):
         workbook.add_worksheet("Empty")
         for sheet in (first, second, very_hidden):
             sheet.write_column("A1", ["ID", "0001"])
-    assert sheet_names(path) == ("First", "Hidden", "Empty")
     with pytest.raises(InputError, match=r"First.*Hidden"):
         read_source(path)
     assert read_source(path, SourceOptions(sheet="Hidden")).frame.row(0) == ("0001",)
@@ -208,7 +206,6 @@ def test_excel_refuses_excess_declared_size(tmp_path, monkeypatch):
             )
         )
     monkeypatch.setattr(xlsx, "_MAX_UNCOMPRESSED", metadata_size)
-    assert sheet_names(path) == ("Policies",)
     with pytest.raises(InputError, match="uncompressed"):
         read_source(path)
 

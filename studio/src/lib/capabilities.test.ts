@@ -23,7 +23,7 @@ describe("what a run can do", () => {
 });
 
 describe("the amounts that describe a book", () => {
-  const numeric = (name: string): ColumnSummary => ({ name, dtype: "float", nulls: 0, distinct: 9, minimum: 1, maximum: 3, total: 4 });
+  const numeric = (name: string): ColumnSummary => ({ name, dtype: "float", distinct: 9, minimum: 1, maximum: 3, total: 4 });
   const names = (...columns: string[]) => headlineAmounts(columns.map(numeric)).map((c) => c.name);
 
   it("uses each product's own columns", () => {
@@ -37,6 +37,6 @@ describe("the amounts that describe a book", () => {
 
   it("shows nothing for a table without amounts", () => {
     expect(names("Policy Status", "Distribution Channel")).toEqual([]);
-    expect(headlineAmounts([{ name: "Sum Assured", dtype: "text", nulls: 0, distinct: 2 }])).toEqual([]);
+    expect(headlineAmounts([{ name: "Sum Assured", dtype: "text", distinct: 2 }])).toEqual([]);
   });
 });

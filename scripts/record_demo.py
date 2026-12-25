@@ -3,7 +3,7 @@
     uv run --project agentic --with playwright==1.66.1 --with pillow python scripts/record_demo.py
 
 It starts AVK on an invented book in a temporary folder, uses the Studio in an installed Chrome
-or Edge, and writes docs/images/demo.gif and docs/images/studio-results.png. No language model is
+or Edge, and writes docs/images/demo.gif. No language model is
 connected and nothing outside the temporary folder is read. Waiting times are cut.
 """
 
@@ -99,11 +99,6 @@ def record(page: Page, home: str, key: str, out: Path) -> None:
     page.wait_for_timeout(1500)
     film.shot(4, "All results, tables and charts are in the Studio")
     film.save(out / "demo.gif")
-    page.evaluate(OVERLAY, ["", None])
-    page.set_viewport_size({"width": 1440, "height": 1090})
-    page.wait_for_timeout(1000)
-    still = Image.open(io.BytesIO(page.screenshot())).convert("RGB")
-    still.quantize(192, dither=Image.Dither.NONE).save(out / "studio-results.png", optimize=True)
 
 
 def main() -> int:

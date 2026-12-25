@@ -45,7 +45,7 @@ from avk.products.common.decrements import LoadedRates
 from avk.products.common.ledger import AccountLedger
 from avk.products.common.lives import LivesAndExits
 from avk.products.common.mcev import MarketConsistentValue
-from avk.products.common.premiums import AccountCashflows, Instalments
+from avk.products.common.premiums import AccountCashflows, Instalments, YearlyRenewalExpense
 from avk.products.common.profit import OpeningReserveProfit, ProfitSignature
 from avk.products.common.reserves import PolicyReserves
 from avk.products.common.sharing import shares
@@ -184,7 +184,7 @@ class SavingsBenefits(Component):
         return self.maturity_benefit_pp(t) * self.maturities(t) * (t > 0)
 
 
-@shares(Instalments, AccountCashflows)
+@shares(Instalments, AccountCashflows, YearlyRenewalExpense)
 class SavingsCashflows(CaseShocks):
     """Premiums, commissions, expenses and the family's cashflow ports. Every item is an
     expected amount for the projected lives; month 0 carries none."""
@@ -224,29 +224,6 @@ class SavingsCashflows(CaseShocks):
             )
             * (self.policy_month(t) == 1)
             * self.lives_begin(t)
-            * (t > 0)
-        )
-
-    def renewal_expenses(self, t):
-        """The annual renewal expense spread monthly from policy year 2, inflated from the
-        valuation date and loaded by the expense margin on the reserving basis."""
-        return (
-            (
-                (self.policy.renewal_fixed_expense + self.expense_add[t]) * self.expense_mult[t]
-                + self.policy.renewal_percent_prem_expense_rate
-                * self.expense_mult[t]
-                * self.policy.Premium_Amount
-                * if_(
-                    self.renewal_premium_expense_after_payment_term,
-                    1.0,
-                    self.policy_month(t) <= self.policy.Premium_Payment_Term * 12,
-                )
-            )
-            / 12
-            * self.inflation_factor(t)
-            * (1 + self.mad_expense)
-            * self.lives_begin(t)
-            * (self.policy_year(t) > 1)
             * (t > 0)
         )
 

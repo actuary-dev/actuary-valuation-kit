@@ -8,6 +8,7 @@ called by the model-point adapter; both return messages that the caller raises t
 from collections.abc import Callable, Mapping
 from dataclasses import replace
 from datetime import date
+from typing import Any
 
 import numpy as np
 import polars as pl
@@ -49,7 +50,7 @@ from avk.products.unit_linked.bindings import (
     TOPUP_UNITS,
     VARIANTS_TABLE,
 )
-from avk.products.unit_linked.features import rule_findings, table_fault
+from avk.products.unit_linked.features import rule_findings, table_rule
 from avk.products.unit_linked.strategies import strategy_findings
 from avk.runtime.errors import keep_first_stage
 
@@ -826,39 +827,31 @@ def table_findings(tables: Mapping[str, Table]) -> list[Issue]:
     messages.extend(rule_findings(riy, features.RIY_FIELDS, RIY_CAPS_TABLE))
     if messages:
         return messages
+
+    def fault(table: str, rule: str) -> None:
+        messages.append(table_rule(table, rule))
+
     weights = funds.select(f"w_{a}" for a in ASSET_CLASSES).to_numpy().sum(axis=1)
     if (np.abs(weights - 1) > WEIGHT_TOLERANCE).any():
-        messages.append(
-            table_fault(FUNDS_TABLE, f"{FUNDS_TABLE}: asset weights of a fund must sum to 1")
-        )
+        fault(FUNDS_TABLE, "asset weights of a fund must sum to 1")
     dpf = funds.filter(pl.col("is_dpf") == 1)
     if dpf.height != 1 or (dpf["selectable"] != 0).any():
-        messages.append(
-            table_fault(
-                FUNDS_TABLE, f"{FUNDS_TABLE}: exactly one fund has is_dpf 1 and it has selectable 0"
-            )
-        )
+        fault(FUNDS_TABLE, "exactly one fund has is_dpf 1 and it has selectable 0")
     for frame, name, field in (
         (variants, VARIANTS_TABLE, "variant_id"),
         (caps, CAPS_TABLE, "regime_id"),
     ):
         if frame[field].is_duplicated().any():
-            messages.append(table_fault(name, f"{name}: {field} must be unique"))
+            fault(name, f"{field} must be unique")
     regimes = set(caps["regime_id"].to_list())
     if not set(variants["regime_id"].to_list()) <= regimes:
-        messages.append(
-            table_fault(VARIANTS_TABLE, f"{VARIANTS_TABLE}: regime_id must exist in {CAPS_TABLE}")
-        )
+        fault(VARIANTS_TABLE, f"regime_id must exist in {CAPS_TABLE}")
     variant_ids = set(variants["variant_id"].to_list())
     for field in (r.name for r in features.SCALE_FIELDS):
-        keys = set(year_table(tables, SCALES_TABLE, field).axes[1].keys)
-        if keys != variant_ids:
-            messages.append(
-                table_fault(
-                    SCALES_TABLE,
-                    f"{SCALES_TABLE}: keys of {field} must be exactly the variant_ids of "
-                    f"{VARIANTS_TABLE}",
-                )
+        if set(year_table(tables, SCALES_TABLE, field).axes[1].keys) != variant_ids:
+            fault(
+                SCALES_TABLE,
+                f"keys of {field} must be exactly the variant_ids of {VARIANTS_TABLE}",
             )
             break
     year_tables = [
@@ -867,9 +860,7 @@ def table_findings(tables: Mapping[str, Table]) -> list[Issue]:
     ] + [(RIY_CAPS_TABLE, tables[RIY_CAPS_TABLE])]
     for name, table in year_tables:
         if set(table.axes[1].keys) != regimes:
-            messages.append(
-                table_fault(name, f"{name}: keys must be exactly the regime_ids of {CAPS_TABLE}")
-            )
+            fault(name, f"keys must be exactly the regime_ids of {CAPS_TABLE}")
             break
     if messages:
         return messages
@@ -888,18 +879,15 @@ def _feature_findings(variants: pl.DataFrame) -> list[Issue]:
         ("pension_on", "pw_allowed", 0, "pension_on requires pw_allowed 0"),
     )
     for row in variants.iter_rows(named=True):
-        prefix = f"{VARIANTS_TABLE}: variant {row['key']}: "
+        prefix = f"variant {row['key']}: "
         messages.extend(
-            table_fault(VARIANTS_TABLE, prefix + message)
+            table_rule(VARIANTS_TABLE, prefix + message)
             for flag, field, required, message in checks
             if row[flag] and row[field] != required
         )
         if row["settlement_on"] and row["settlement_instalments"] < 2:
-            messages.append(
-                table_fault(
-                    VARIANTS_TABLE, prefix + "settlement_on requires at least 2 instalments"
-                )
-            )
+            rule = "settlement_on requires at least 2 instalments"
+            messages.append(table_rule(VARIANTS_TABLE, prefix + rule))
     return messages
 
 
@@ -927,46 +915,31 @@ def settlement_horizon_findings(prepared: pl.DataFrame, projection_years: int) -
 def _cap_findings(
     tables: Mapping[str, Table], variants: pl.DataFrame, caps: pl.DataFrame, dpf_fmc: float
 ) -> list[Issue]:
-    messages = []
+    messages: list[Issue] = []
+
+    def breach(cap: dict[str, Any], row: dict[str, Any], rule: str) -> None:
+        name = f"variant {row['key']} breaches {cap['key']}"
+        messages.append(table_rule(VARIANTS_TABLE, f"{name}: {rule}"))
+
+    def scale(field: str, row: dict[str, Any]) -> np.ndarray:
+        return _year_columns(year_table(tables, SCALES_TABLE, field), int(row["variant_id"]))
+
     capped = caps.filter(pl.col("caps_apply") == 1)
     for cap in capped.iter_rows(named=True):  # over regimes and variants, never policies
         regime = int(cap["regime_id"])
         for row in variants.filter(pl.col("regime_id") == regime).iter_rows(named=True):
-            name = f"{VARIANTS_TABLE}: variant {row['key']} breaches {cap['key']}"
             if row["dpf_enabled"] and row["lock_in_months"] > 0 and dpf_fmc > cap["dpf_fmc_max"]:
-                messages.append(table_fault(VARIANTS_TABLE, f"{name}: DPF fmc above dpf_fmc_max"))
-            variant = int(row["variant_id"])
-            pac = _year_columns(
-                year_table(tables, SCALES_TABLE, "premium_allocation_rate"), variant
-            )
-            if (pac > cap["pac_max"]).any():
-                messages.append(
-                    table_fault(VARIANTS_TABLE, f"{name}: premium_allocation_rate above pac_max")
-                )
-            topup = _year_columns(
-                year_table(tables, SCALES_TABLE, "topup_allocation_rate"), variant
-            )
-            if (topup > cap["pac_max"]).any():
-                messages.append(
-                    table_fault(VARIANTS_TABLE, f"{name}: topup_allocation_rate above pac_max")
-                )
-            first = pac[:5]
+                breach(cap, row, "DPF fmc above dpf_fmc_max")
+            for field in ("premium_allocation_rate", "topup_allocation_rate"):
+                if (scale(field, row) > cap["pac_max"]).any():
+                    breach(cap, row, f"{field} above pac_max")
+            first = scale("premium_allocation_rate", row)[:5]
             if (first > 0).any() and (
                 first.min() <= 0 or first.max() / first.min() > cap["pac_ratio_max_first5"]
             ):
-                messages.append(
-                    table_fault(
-                        VARIANTS_TABLE,
-                        f"{name}: first-five-year allocation ratio above pac_ratio_max_first5",
-                    )
-                )
-            admin = _year_columns(year_table(tables, SCALES_TABLE, "admin_charge_monthly"), variant)
-            if (admin > cap["admin_max_monthly"]).any():
-                messages.append(
-                    table_fault(
-                        VARIANTS_TABLE, f"{name}: admin_charge_monthly above admin_max_monthly"
-                    )
-                )
+                breach(cap, row, "first-five-year allocation ratio above pac_ratio_max_first5")
+            if (scale("admin_charge_monthly", row) > cap["admin_max_monthly"]).any():
+                breach(cap, row, "admin_charge_monthly above admin_max_monthly")
             for field, limit, above in (
                 ("admin_escalation", "admin_escalation_max", True),
                 ("guarantee_charge", "guarantee_charge_max", True),
@@ -975,19 +948,13 @@ def _cap_findings(
                 ("lock_in_months", "lock_in_months_min", False),
             ):
                 if (row[field] > cap[limit]) if above else (row[field] < cap[limit]):
-                    side = "above" if above else "below"
-                    messages.append(table_fault(VARIANTS_TABLE, f"{name}: {field} {side} {limit}"))
+                    breach(cap, row, f"{field} {'above' if above else 'below'} {limit}")
             for field in (r.name for r in features.DISC_CAP_FIELDS):
-                charged = _year_columns(year_table(tables, SCALES_TABLE, field), variant)
-                limit_values = _year_columns(year_table(tables, DISC_CAPS_TABLE, field), regime)
-                years = min(len(charged), len(limit_values))
-                if (
-                    len(charged) > len(limit_values)
-                    or (charged[:years] > limit_values[:years]).any()
-                ):
-                    messages.append(
-                        table_fault(VARIANTS_TABLE, f"{name}: {field} above {DISC_CAPS_TABLE}")
-                    )
+                charged = scale(field, row)
+                limits = _year_columns(year_table(tables, DISC_CAPS_TABLE, field), regime)
+                years = len(charged)
+                if years > len(limits) or (charged > limits[:years]).any():
+                    breach(cap, row, f"{field} above {DISC_CAPS_TABLE}")
     return messages
 
 
