@@ -477,4 +477,24 @@ describe("the first page", () => {
     await until(() => expect(page()).toContain("About Book b"));
     expect(page()).not.toContain("Try the demo");
   });
+
+  it("does not judge a question that is still being typed", async () => {
+    routes["/api/assistant/status"] = { available: false };
+    useStudio.setState({ workspace: "a" });
+    await show(<HomeScreen />);
+    await until(() => expect(document.querySelector("textarea")).toBeTruthy());
+    const box = document.querySelector("textarea")!;
+    const type = (text: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box, text);
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const said = "That was not understood";
+    await type("What if deaths");
+    expect(page()).not.toContain(said);
+    await act(async () => box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    expect(page()).toContain(said);
+    await type("What if deaths go");
+    expect(page()).not.toContain(said);
+    await vi.waitFor(async () => { await act(async () => undefined); expect(page()).toContain(said); }, { timeout: 3000 });
+  });
 });
