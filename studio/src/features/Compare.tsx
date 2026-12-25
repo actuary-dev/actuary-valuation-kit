@@ -428,7 +428,7 @@ export function Movers({ a, b, pair }: { a: RunDetail; b: RunDetail; pair?: stri
       title="Largest policy movements"
       subtitle={<>
         Full book{m?.scenario ? ` · Path ${m.scenario}` : ""}
-        {m && m.step !== m.headline_step && <div>{m.step == null ? "The month of the policy figures is not recorded" : `The policy figures stand at month ${m.step}, the totals at month ${m.headline_step}`}</div>}
+        {m && <div>{policyDate(m)}</div>}
       </>}
       actions={<div className="type-small flex flex-wrap items-center gap-2">
         {controls}
@@ -443,6 +443,13 @@ export function Movers({ a, b, pair }: { a: RunDetail; b: RunDetail; pair?: stri
       )}
     </Card>
   );
+}
+
+/** Whether the values by policy and the figures of the result are of one date. */
+export function policyDate(m: Pick<PolicyComparison, "step" | "headline_step" | "additive">): string {
+  if (m.step == null) return "The date of the values by policy is not recorded.";
+  if (m.step === m.headline_step) return `Same date as the result${m.additive ? ", and the policies add up to it" : ""}.`;
+  return `The policies are at projection step ${m.step} and the result is at step ${m.headline_step}, so they do not add up to it.`;
 }
 
 /** The policies behind a change, largest first, with what the whole book adds up to. */

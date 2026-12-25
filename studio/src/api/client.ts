@@ -246,7 +246,7 @@ export const useSeries = (run: string | null, path: string | null, columns: stri
 export const useMovers = (run: string, other: string, path: string | undefined, column: string, scenario?: string, pair?: string | null, other_path?: string) =>
   useQuery({
     queryKey: ["movers", run, other, path, column, scenario, pair, other_path],
-    queryFn: () => request<PolicyComparison>(`/api/runs/${run}/movers${qs({ other, path, column, scenario, pair, other_path })}`),
+    queryFn: () => request<PolicyComparison>(`/api/runs/${run}/movers${qs({ other, path, column, scenario, pair, other_path, headline: "true" })}`),
     enabled: !!path && !!column,
     retry: false,
     staleTime: Infinity,

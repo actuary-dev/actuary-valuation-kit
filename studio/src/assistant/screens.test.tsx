@@ -101,6 +101,23 @@ describe("new products", () => {
     await press("Build it");
     expect(sent[0]).toEqual({ call: "POST /api/assistant/builds", body: { brief: "Cover for 20 years" } });
   });
+  it("asks its questions, and takes the usual answer for an empty one", async () => {
+    const waiting = { ...BUILD, title: "", stage: "stopped", status: "waiting", files: [], checks: [], questions: [
+      { question: "What is paid on surrender?", why: "It changes the cash flows.", usual: "Nothing" },
+      { question: "How often are premiums paid?", why: "It sets the timing.", usual: "Monthly" },
+    ] };
+    routes["/api/assistant/builds"] = [waiting];
+    routes["/api/assistant/builds/b1"] = waiting;
+    routes["POST /api/assistant/builds/b1/revise"] = waiting;
+    await show(<BuildsScreen />);
+    await until(() => expect(page()).toContain("Has questions"));
+    await press(/^Falls to zero/);
+    await until(() => expect(button("Build it with the usual answers")).toBeDefined());
+    expect(button("Ask for a change")).toBeUndefined();
+    await fill(document.querySelectorAll("textarea")[1], "Once a year");
+    await press("Build it");
+    expect(sent[0]).toEqual({ call: "POST /api/assistant/builds/b1/revise", body: { text: "1. The usual answer: Nothing\n2. Once a year" } });
+  });
 });
 
 it("a key is typed hidden, sent once and then forgotten by the page", async () => {

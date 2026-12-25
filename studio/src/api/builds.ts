@@ -10,11 +10,14 @@ export interface BuildSummary {
   title?: string | null;
   brief?: string | null;
   stage: string;
+  status?: string;
   enabled?: boolean;
   updated_at?: string | null;
 }
 export interface Build extends BuildSummary {
   detail?: string | null;
+  /** Asked before anything is written; an empty answer takes the usual one. */
+  questions?: { question: string; why: string; usual: string }[];
   files: { path: string; added: number; removed: number }[];
   checks: { name: string; status: string; detail?: string | null }[];
   report_md?: string | null;
@@ -34,11 +37,12 @@ export const STAGES: [id: string, label: string][] = [
 ];
 const ENDS: Record<string, string> = { ready: "ready", enabled: "ready", failed: "failed", error: "failed", stopped: "stopped", discarded: "discarded" };
 
-export type Progress = { is: "working" | "ready" | "in use" | "failed" | "stopped" | "discarded"; at: number; label: string };
+export type Progress = { is: "working" | "waiting" | "ready" | "in use" | "failed" | "stopped" | "discarded"; at: number; label: string };
 
-export function progressOf(build: { stage: string; enabled?: boolean }): Progress {
+export function progressOf(build: { stage: string; status?: string; enabled?: boolean }): Progress {
   const end = ENDS[build.stage];
   if (build.enabled) return { is: "in use", at: STAGES.length, label: "In use" };
+  if (build.status === "waiting") return { is: "waiting", at: 0, label: "Has questions" };
   if (end === "ready") return { is: "ready", at: STAGES.length, label: "Ready to use" };
   if (end) return { is: end as Progress["is"], at: -1, label: { failed: "Not finished", stopped: "Stopped", discarded: "Discarded" }[end]! };
   const at = STAGES.findIndex(([id]) => id === build.stage);

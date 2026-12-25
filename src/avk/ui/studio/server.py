@@ -629,9 +629,11 @@ def create_app(
         scenario: str | None = None,
         pair: str | None = None,
         other_path: str | None = None,
+        headline: bool = False,
     ) -> dict[str, Any]:
         """Changes by policy. `pair` is the digest the comparison was opened with. With
-        `other_path`, the output of one case is compared with that of another."""
+        `other_path`, the output of one case is compared with that of another. `headline` asks
+        for the values at the step of the headline figures, where they can be calculated."""
         column = api.column_name(column)
         seen = run_pair(run_id, other)
         if pair is not None and pair != seen["digest"]:
@@ -656,8 +658,22 @@ def create_app(
         currency = api.pair_currency(held[0], held[1], ("A", "B"))
         try:
             additive = measure is not None and bool(measure["Summable"])
+            step = product["seriatim_steps"].get(column)
+            if headline and step not in (None, product["headline_step"]):
+                sides = [
+                    movers.at_headline(
+                        store.run_dir(key),
+                        file,
+                        info["product"],
+                        None if found["case"] in (None, "Base") else found["case"],
+                        column,
+                    )
+                    for key, file, found in ((run_id, a, info), (other, b, second))
+                ]
+                if sides[0] and sides[1]:
+                    a, b, step = sides[0], sides[1], product["headline_step"]
             return movers.compare(a, b, column, scenario, additive=additive) | {
-                "step": product["seriatim_steps"].get(column),
+                "step": step,
                 "headline_step": product["headline_step"],
                 "measure": None
                 if measure is None
