@@ -145,13 +145,16 @@ keeps your changes on screen. They are saved when the studio answers again.
 | **Product** | Each product's parameters and keyed feature tables, grouped by subject, with each field's rule; values outside a rule turn red. Also the output dictionary: every output column, the formula and basis it comes from, and its definition. |
 | **Assumptions** | Every table the run reads, grouped as mortality and morbidity, persistency, expenses and commission, interest and economic, factors and scales, reinsurance and analysis. Edit cells, paste or upload a CSV, or scale a selection with **Adjust values**. Keyed tables can be edited as a grid. |
 | **Policies** | Browse, filter and summarise the policy data. Select policies to value a subset, or to take into an audit workbook. |
-| **Results** | The answer of each run first: one headline figure, what changed since the run before and why. Then the measures at the reporting step, what each case or stress does and the policies behind it, one policy by number, IFRS 17 balances from opening to closing, charts by projection step, every output table and the run record with the SHA-256 of every input. **Edit and rerun** reloads a run's changes into the setup. |
+| **Results** | The answer of each run first: one headline figure, what changed since the run before and why. Then the measures on that date, what each case or stress does and the policies behind it, one policy by number, IFRS 17 balances from opening to closing, charts by month, every output table and the run record with the SHA-256 of every input. **Edit and rerun** reloads a run's changes into the setup. |
 | **Compare** | Two runs side by side, starting with the two latest of one kind: the change in the headline figure and what was changed, then headline and column differences, and the policies that moved most. |
 | **Audit workbook** | Writes and lists the formula-driven Excel workbooks of a completed run. |
 | **Review pack** | Writes a self-contained pack of a finished run, or of a run read against an earlier one, to hand to a reviewer: what needs attention, control totals, results, differences and open decisions. It records no approval. See [review packs](review-packs.md). |
 | **Operations** | The [operator guide](operator.md) on screen: validate a book, run it as a governed, research or plain job in the job store, watch, resume or cancel it, compare base and shock, trace an amount to its formula and policies, download the redacted run record and keep the approval register. |
 | **New products** | Describe a product and follow it while it is written and checked. |
 | **AI settings** | Choose, test and remove the model behind the assistant. |
+
+A line above the page leads through the first steps: what is on the page, and one thing to press
+next. Close it and it stays closed in this browser.
 
 The number of changes to the base run file shows in the top bar, with **Discard** to drop
 them. Every run stores the list in `changes.json`.
@@ -161,7 +164,8 @@ them. Every run stores the list in `changes.json`.
 The best estimate liability counts income as positive. Above zero, the policies are expected to
 bring in more than they pay out, so a rise is good for the insurer.
 
-**Results** shows the product's reporting step. A single path gives its own value.
+**Results** shows the figures on the valuation date and names it. Charts show each month by
+its date: projection step 1 is the first month after the valuation date. A single path gives its own value.
 For multiple economic paths, Studio matches the scenario IDs in the aggregate file
 to the IDs and probabilities stored for that product in `run_record.json` under
 `scenario_sets`. The overview names the measure and shows a probability-weighted
@@ -170,7 +174,7 @@ If paths are missing, duplicated or have no recorded probabilities, Studio withh
 the mean. Rerun older multi-path valuations to capture the probabilities.
 
 **Charts** shows an individual path. Change **Path** to inspect a different one.
-In **Compare**, the chart aligns the selected scenario by projection step across
+In **Compare**, the chart aligns the selected scenario month by month from the valuation date across
 both runs. A missing observation leaves a gap. The policy table has its own path
 selector. Confirm that the two runs use the same economics, currency, reporting
 basis and policy population before interpreting changes.
