@@ -382,8 +382,9 @@ export function Overlay({ a, b, blocked = false }: { a: RunDetail; b: RunDetail;
 /** The change split into the policies that left, that came in and that are in both runs. */
 function Came({ a, b, measure, pair }: { a: RunDetail; b: RunDetail; measure: string; pair?: string | null }) {
   const file = a.files.find((f) => f.kind === "seriatim" && b.files.some((g) => g.path === f.path));
-  const m = useMovers(a.run.id, b.run.id, file?.path, measure, undefined, pair).data;
+  const { data: m, isLoading } = useMovers(a.run.id, b.run.id, file?.path, measure, undefined, pair);
   const parts = m?.bridge;
+  if (isLoading && a.run.valuation_date !== b.run.valuation_date) return <div className="mb-4"><Spinner label="Working out which policies changed it" /></div>;
   if (!m || !parts || !m.additive || m.step !== m.headline_step || !(m.only_a || m.only_b)) return null;
   const policies = (n: number) => `${fmtNumber(n)} ${n === 1 ? "policy" : "policies"}`;
   return (
