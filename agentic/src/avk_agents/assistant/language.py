@@ -607,7 +607,7 @@ def guesses(text: str, products: Mapping[str, Json]) -> list[str]:
             found.setdefault(tool, 1)
     if family in ("mortality", "morbidity", "lapse", "interest"):
         found.setdefault("show_table", 1)
-    order = sorted(found, key=lambda tool: -found[tool])
+    order = sorted((tool for tool in found if tool in OFFERS), key=lambda tool: -found[tool])
     figure = f"the {measure}" if measure else "the result"
     return [OFFERS[tool].format(m=figure, f=family or "mortality") for tool in order][:3]
 
