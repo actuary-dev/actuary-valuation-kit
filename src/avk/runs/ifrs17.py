@@ -317,7 +317,8 @@ def _risk_grids(
 ) -> dict[str, Array]:
     """One logical block's capital by risk, from its base grids and stressed liabilities."""
     covered = grid["inforce"] + grid.get("claim_stock", 0.0)
-    if report.config.products_to_run[0].endswith("_RIDER"):
+    assert report.measurement is not None
+    if report.measurement.rider:
         covered = covered + grid["maturities"]
     if "bel_pp" in grid:
         pp = grid["bel_pp"]

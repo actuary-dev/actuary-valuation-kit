@@ -160,9 +160,9 @@ class ProductInfo:
 
 
 def _family(factory: ProductFactory) -> str:
-    if factory.code.endswith("_RIDER"):
+    if factory.made_from.endswith("_RIDER"):
         return "rider"
-    if factory.code in ("UNIT_LINKED", "PARTICIPATING"):
+    if factory.made_from in ("UNIT_LINKED", "PARTICIPATING"):
         return "savings"
     return "protection"
 

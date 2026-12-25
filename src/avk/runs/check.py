@@ -345,7 +345,8 @@ def _check_runoff(factory: ProductFactory, report: CheckReport) -> None:
             points,
             steps,
             months,
-            required=factory.code in horizon.REQUIRED,
+            made_from=factory.made_from,
+            required=factory.made_from in horizon.REQUIRED,
             valuation_date=valuation,
         )
     if _COMPLETE_RUNOFF.get():

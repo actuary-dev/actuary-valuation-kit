@@ -430,7 +430,7 @@ class StressCapital(RunType):
             """Capital by risk, the combined measures, and the premiums and best estimate
             that only the portfolio needs."""
             inforce = grid["lives_end"]
-            if code.endswith("_RIDER"):
+            if factory.made_from.endswith("_RIDER"):
                 inforce = inforce + grid["maturities"] + grid.get("claim_stock", 0.0)
             capital = risk_capital(
                 report.stresses,
