@@ -16,9 +16,10 @@ from typing import Any
 from pydantic import ValidationError
 
 from .cards import Json, NotFound
-from .hearing import UNSURE, hear, held_back, quoted
+from .hearing import UNSURE, hear, quoted
 from .language import CHANGING, EXAMPLES, Ask
 from .llm import ChatModel, HttpModel, ModelError, Reply, Tool
+from .parts import check, missing, undone
 from .prose import LEFT_OUT, Prose, Shown
 from .providers import Connection, Providers
 from .report import Words
@@ -26,7 +27,7 @@ from .specs import Context, Result, as_tools
 from .studio import Studio, StudioError
 from .threads import Threads, record, title_of
 from .tools import Changed, Toolbox
-from .unused import Left
+from .unused import Left, in_words
 
 log = logging.getLogger(__name__)
 ROUNDS = 8
@@ -37,6 +38,8 @@ HELD_BACK = (
     "words out without asking."
 )
 ASKED_THEM = "The person was asked about the words you did not use: {words}. Wait for the answer."
+GO_ON = " They also asked for this, so do it now: {rest}"
+LATER = ("build", "basis")  # the person puts what these make into use before it can be valued
 KEEP_ALIVE_SECONDS = 15.0
 LONGEST_PAST = 30  # requests a conversation is read against
 Emit = Callable[[str, Json], Awaitable[None]]
@@ -259,13 +262,17 @@ class Assistant:
         page = ", ".join(f"{key}: {value}" for key, value in asdict(context).items() if value)
         note = f"\n\n[Open in the Studio: {page}]" if page else ""
         earlier = " ; ".join(str(m["text"]) for m in thread["history"] if m.get("text"))
-        thread["request"] = {"text": text, "made": [], "earlier": earlier}
+        thread["request"] = {"text": text, "made": [], "earlier": earlier, "rest": [], "used": []}
         thread["history"].append({"role": "user", "text": text + note})
         try:
             await self._live(thread, connection, context, emit)
         except ModelError as error:
             products = await self.studio.products()
             heard = hear(text, products, _past(thread), await self._names())
+            if thread["request"].get("held"):  # the person still learns why there is no proposal
+                await emit("text", {"delta": f"{error.message}\n\n"})
+                await self._ask_held(thread, emit)
+                return
             if error_after_output(thread) or not (heard.asks or heard.lost):
                 raise
             await emit(
@@ -298,10 +305,10 @@ class Assistant:
             await self._welcome(heard.question, emit)
             return
         if not heard.asks:
-            await emit("text", {"delta": heard.question})
+            await emit("text", {"delta": heard.question or UNSURE})
             if heard.buttons:
                 await emit("suggestions", {"items": heard.buttons})
-            elif heard.question == UNSURE:
+            elif heard.question in ("", UNSURE):
                 await self._suggest("", emit, most=3)
             return
         if heard.note:
@@ -354,8 +361,10 @@ class Assistant:
         tools = [Tool(**tool) for tool in thread["prompt"]["tools"]]
         model = self._model(connection)
         prose = Prose(self._shown(thread), approved=approved)
-        last, asked, held = "", set(), False
+        last, asked, told, failed = "", set(), "", ""
+        held = refused = False
         buttons: list[str] = []
+        request = thread.setdefault("request", {})
         for _ in range(ROUNDS):
             reply = Reply()
             async for piece in model.stream(system, thread["history"], tools):
@@ -368,23 +377,27 @@ class Assistant:
             if not getattr(model, "tools", True) and connection.tools:
                 self.providers.without_tools(connection)
             thread["history"].append(reply.record())
+            told += reply.text
             if reply.cut:
                 await emit("text", {"delta": "\n\nThe answer was cut short. Ask me to go on."})
             if not reply.calls:
-                if not (reply.text.strip() or last or reply.cut):
+                if failed and not reply.text.strip():
+                    await emit("text", {"delta": failed})
+                elif not (reply.text.strip() or last or reply.cut):
                     raise ModelError(
                         "The model gave no answer.", "Word it differently, or choose another model."
                     )
                 break
             results, waiting = [], False
             left = await self._left_out(thread, reply)
+            failed = ""
             for call in reply.calls:
                 if left and call.name.startswith("propose_") and call.name in self.tools.specs:
                     about = {
                         "id": f"{len(thread['messages'])}-{call.id}",
                         "label": self.tools.specs[call.name][1],
                     }
-                    said = "Not proposed: it did not use everything you said"
+                    said = _not_used(left[0], request["text"])
                     await emit("tool", about | {"status": "failed", "summary": said})
                     content = (ASKED_THEM if held else HELD_BACK).format(
                         words=quoted(left[0].words)
@@ -407,25 +420,106 @@ class Assistant:
                 results.append(
                     {"id": call.id, "name": call.name, "content": content, "error": result is None}
                 )
-                if result is not None:
+                if result is None:
+                    failed = message
+                    refused = refused or call.name.startswith("propose_")
+                else:
+                    request.setdefault("used", []).append(call.name)
                     _remember(thread, call.name, call.arguments or {})
                     last, buttons = call.name, result.buttons
                     prose.shown.add(result.cards, result.say, _visible(result.proposal))
                     waiting = waiting or result.proposal is not None
             thread["history"].append({"role": "tools", "results": results})
             if waiting:
+                await self._keep_rest(thread, emit)
                 return
-            if left and held:  # the model had its second try, so the person decides
-                await emit("text", {"delta": left[1]})
-                await emit("suggestions", {"items": left[2]})
-                return
-            held = held or bool(left)
+            if left:
+                request["held"] = [left[1], left[2]]
+                if held:  # the model had its second try, so the person decides
+                    await self._ask_held(thread, emit)
+                    return
+                held, told = True, ""
         else:
             await emit("text", {"delta": "I stopped here after many steps. Ask me to go on."})
-        if buttons:
+        if request.get("held"):
+            await self._ask_held(thread, emit, asked="?" in told)
+        elif not (approved or refused or "?" in told) and await self._offer(thread, emit):
+            return
+        elif buttons:
             await emit("suggestions", {"items": buttons})
         else:
             await self._suggest(last, emit)
+
+    # No turn ends without an answer: what follows says what was not done, and what to press.
+
+    async def _ask_held(self, thread: Json, emit: Emit, *, asked: bool = False) -> None:
+        """Why a proposal was held back, and the answers to press. `asked` is true when the
+        model has put its own question about it."""
+        question, buttons = thread["request"].pop("held")
+        thread["request"]["asked"] = True
+        if not asked:
+            events = thread["messages"][-1]["events"]
+            gap = "\n\n" if events and events[-1]["event"] == "text" else ""
+            press = " Press an answer below, or type it in your own words." if buttons else ""
+            first = "" if question.startswith("Nothing") else "Nothing is set up yet. "
+            await emit("text", {"delta": f"{gap}{first}{question}{press}"})
+        if buttons:
+            await emit("suggestions", {"items": buttons})
+        else:
+            await self._suggest("", emit)
+
+    async def _offer(self, thread: Json, emit: Emit) -> bool:
+        """The run that was plainly asked for, when the model only talked about it."""
+        request, products = thread["request"], await self.studio.products()
+        past = _past(thread)[: -len(request["used"]) or None]
+        heard = hear(request["text"], products, past, await self._names())
+        words = [in_words(ask, products) for ask in missing(heard, request["used"])]
+        items = [text for text in words if text]
+        if items:
+            say = "\n\nNothing is set up yet. Press the request below and I prepare it for you."
+            await emit("text", {"delta": say})
+            await emit("suggestions", {"items": items[:3]})
+        return bool(items)
+
+    async def _keep_rest(self, thread: Json, emit: Emit) -> None:
+        """Say what waits for the approval of the proposal that was just shown."""
+        request = thread["request"]
+        request.pop("held", None)
+        shown = [i["data"] for i in thread["messages"][-1]["events"] if i["event"] == "proposal"]
+        request["proposal"] = shown[-1]["id"]
+        if rest := request.get("rest"):
+            say = f" Once it is approved and done, I go on with {_listed(rest)}."
+            await emit("text", {"delta": say})
+
+    async def _go_on(self, thread: Json, rest: list[str], ran: bool, emit: Emit) -> None:
+        """What is still open of a request after its proposal was carried out. The model had its
+        turn; what it did not do, the program does, or it says so."""
+        request, products = thread["request"], await self.studio.products()
+        events = thread["messages"][-1]["events"]
+        if any(item["event"] == "proposal" for item in events):
+            if not request.get("proposal"):  # the same one again: the book had changed
+                request["rest"] = rest
+                await self._keep_rest(thread, emit)
+            return
+        if ran:
+            if request.pop("asked", False):
+                return
+            rest = undone(rest, request["used"], products)
+        for place, part in enumerate(rest):
+            heard = hear(part, products, _past(thread), await self._names())
+            if not heard.asks or not ran:
+                say = f"\n\nStill open from your request: {_listed(rest[place:])}."
+                await emit("text", {"delta": say})
+                await emit("suggestions", {"items": rest[place:][:3]})
+                return
+            await emit("text", {"delta": "\n\n"})
+            now = thread["now"] or {}
+            await self._do(thread, heard.asks, Context(run_id=now.get("run")), emit)
+            self._tell_model(thread, f'The program itself did this part: "{part}".')
+            if any(item["event"] == "proposal" for item in events):
+                request["rest"] = rest[place + 1 :]
+                await self._keep_rest(thread, emit)
+                return
 
     async def _left_out(self, thread: Json, reply: Reply) -> tuple[Left, str, list[str]] | None:
         """What the proposals in a reply leave out of the person's message, with the question."""
@@ -443,7 +537,7 @@ class Assistant:
             return None
         before = [(tool, given) for tool, given in request["made"]]
         products = await self.studio.products()
-        left = held_back(
+        left, rest = check(
             request["text"],
             [*before, *made],
             products,
@@ -454,6 +548,7 @@ class Assistant:
         )
         if left is None:
             request["made"] += [list(ask) for ask in made]
+            request["rest"] = rest
         return left
 
     async def _own_tools(self, emit: Emit) -> list[Tool]:
@@ -572,17 +667,37 @@ class Assistant:
                 if item["event"] == "proposal" and item["data"]["id"] == proposal["id"]:
                     item["data"]["decision"] = decision
 
+        request = thread.get("request") or {}
+        mine = request.pop("proposal", None) == proposal["id"]
+        rest: list[str] = request.get("rest") or [] if mine else []
+
         async def work(emit: Emit) -> None:
             if decision == "decline":
                 self._tell_model(
                     thread, f'The person declined "{proposal["title"]}". It did not run.'
                 )
-                await emit("text", {"delta": "Nothing was run."})
-                await self._suggest("", emit)
+                say = "Nothing was run."
+                if rest:
+                    say += f" I did not start the rest of your request either: {_listed(rest)}."
+                await emit("text", {"delta": say})
+                if rest:
+                    await emit("suggestions", {"items": rest[:3]})
+                else:
+                    await self._suggest("", emit)
             elif decision == "edit":
                 await self._again(thread, plan["tool"], arguments, "", emit)
+                if mine:
+                    await self._keep_rest(thread, emit)
             else:
+                if rest:  # what a model proposes next is checked against what is left
+                    request["earlier"] += f" ; {request['text']}"
+                    request.update(text="\n".join(rest), made=[], rest=[])
+                request.update(used=[], open=rest)
                 await self._approved(thread, proposal, emit)
+                if rest:
+                    events = thread["messages"][-1]["events"]
+                    done = plan["mode"] not in LATER and all(i["event"] != "error" for i in events)
+                    await self._go_on(thread, rest, done, emit)
 
         return self._start(thread, work)
 
@@ -688,7 +803,11 @@ class Assistant:
             else:
                 await self._suggest(plan["tool"], emit)
             return
-        self._tell_model(thread, f'The person approved "{proposal["title"]}". {result.content()}')
+        rest = thread.get("request", {}).get("open")
+        more = GO_ON.format(rest=_listed(rest)) if rest else ""
+        self._tell_model(
+            thread, f'The person approved "{proposal["title"]}". {result.content()}{more}'
+        )
         context = Context(run_id=(result.now or {}).get("run"), product=plan.get("product"))
         try:
             await self._live(thread, connection, context, emit, approved=True)
@@ -701,6 +820,19 @@ def _visible(proposal: Json | None) -> Json:
     """A proposal as the screen gets it, without the plan behind it."""
     keys = ("id", "kind", "title", "summary", "changes", "estimate", "confirm_label")
     return {key: proposal[key] for key in keys} if proposal else {}
+
+
+def _listed(parts: list[str]) -> str:
+    """Parts of a request in the person's own words."""
+    return ", then ".join(f'"{part.strip(" .?!")}"' for part in parts)
+
+
+def _not_used(left: Left, text: str) -> str:
+    """Why a proposal was not shown, in the line of the tool."""
+    whole = any(len(words) > 40 or words == text.lower().strip(" ?!.") for words in left.words)
+    if whole or not left.words:
+        return "Not shown to you: it did not match what you asked"
+    return f"Not shown to you: it did not use {quoted(left.words)}"
 
 
 def _past(thread: Json) -> list[Ask]:

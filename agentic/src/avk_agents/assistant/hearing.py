@@ -54,11 +54,21 @@ KNOWN = sorted(
         "through under unit what which with workbook year years your".split()
     )
 )
-FIRST = r"(?:what|which|why|how|is|are|can|could|please|" + VERBS.replace(" ", "|") + r")\b"
-NEXT_WISH = re.compile(
-    rf"(?:[;.?!]\s+(?:and\s+|then\s+|also\s+)*|,?\s+(?:and\s+then|and\s+also|and|then|also)\s+)"
-    rf"(?={FIRST})"
+FIRST = (
+    r"(?:what|which|why|how|is|are|can|could|please|write|draft|summari[sz]e|repeat|"
+    + VERBS.replace(" ", "|")
+    + r")\b"
 )
+_THEN = (
+    r"(?:(?:and|then|also|next|finally|lastly|afterwards|after (?:that|this|which)"
+    r"|(?:when|once) (?:that|it|this) is (?:done|finished))\b,?\s+)"
+)
+NEXT_WISH = re.compile(
+    rf"(?:[;.?!]+\s+{_THEN}*|,?\s+{_THEN}+|,\s+(?=compare|show|tell|explain|write))(?={FIRST})",
+    re.I,
+)
+LISTED = re.compile(r"(?:^|\n)\s*(?:\d{1,2}[.)]|[-*•])\s+")
+NUMBERED = re.compile(r"\s+\d[.)]\s+")
 YES = re.compile(
     r"^(?:yes|yep|ok|okay|sure|approved?|confirm(?:ed)?|go(?: ahead)?|do it|proceed|run it now)\b"
     r"(?:[ ,]+(?:please|go ahead|do it|run it|then|thanks))*$"
@@ -127,6 +137,13 @@ FILE = re.compile(
     re.I,
 )
 MAKING = re.compile(r"\b(?:make|create|generate|build|new)\b")
+
+
+def unlisted(text: str) -> str:
+    """A list of requests as sentences: "1. value term 2. compare" is no 1 and 2."""
+    if re.match(r"\s*1[.)]\s", text):
+        text = NUMBERED.sub("; ", text)
+    return LISTED.sub("; ", text).lstrip("; ")
 
 
 def _files(text: str) -> tuple[str, dict[str, Json]]:
@@ -390,6 +407,7 @@ def hear(
     """The requests in a message. `past` holds the requests before it in the conversation, the
     latest one last. `opened` is the message before, when it was answered with a question.
     `names` are the runs and books there are: `{"run": id, "book": id, "named_run": bool}`."""
+    text = unlisted(text)
     marked, files = _files(text)
     said = re.sub(r"\s+", " ", marked.lower().replace("’", "'")).strip(" ?!.")
     said, held = set_aside(said, names or {}, products)
@@ -432,7 +450,7 @@ def held_back(
 ) -> tuple[Left, str, list[str]] | None:
     """The check of `hear` on requests that a model made of a message: what they leave out, the
     question to the person, and its buttons."""
-    marked, _ = _files(text)
+    marked, _ = _files(unlisted(text))
     said = re.sub(r"\s+", " ", marked.lower().replace("’", "'")).strip(" ?!.")
     said, _ = set_aside(said, names, products)
     said = COURTESY.sub("", said) or said
