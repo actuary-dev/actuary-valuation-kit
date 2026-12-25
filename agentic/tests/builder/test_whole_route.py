@@ -70,11 +70,6 @@ HAND = Hand.model_validate(
 )
 
 
-@pytest.fixture(autouse=True)
-def own_list(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("AVK_EXTENSIONS_FILE", str(tmp_path / "enabled.json"))
-
-
 def wrong_then_right() -> Scripted:
     """A model that first forgets one formula of the decreasing term example."""
     files = {

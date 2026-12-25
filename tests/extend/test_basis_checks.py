@@ -12,6 +12,7 @@ from avk.extend.checks import check_package
 from avk.extend.child import rows_of
 from avk.extend.code_rules import breaches
 from avk.extend.create import new_package
+from avk.extend.held import results_that_move
 from avk.runtime.errors import ConfigError
 
 GROSS = 'name = "Gross premium reserve"\nkey = "gpr"\nmethod = "gross premium"\n'
@@ -34,6 +35,12 @@ CASES = {
         "NONPAR_SAVINGS",
         GROSS + 'capital = true\nheld = true\nfloor = "surrender value"\n' + LEVEL,
     ),
+    "annuity": (
+        "IMMEDIATE_ANNUITY",
+        GROSS + '[interest]\ncurve = "vroi"\nmargin = -0.005\n[mortality]\nmargin = -0.2\n'
+        "[expenses]\nmargin = 0.1\ninflation = 0.03\n",
+    ),
+    "annuity-level": ("IMMEDIATE_ANNUITY", GROSS + LEVEL + "[expenses]\ninclude = false\n"),
     "savings-net": ("NONPAR_SAVINGS", NET + 'floor = "surrender value"\nheld = true\n' + LEVEL),
 }
 
@@ -77,11 +84,29 @@ def test_the_engine_agrees_with_both(name: str, tmp_path: Path) -> None:
     write_basis_checks(folder)
     report = check_package(folder, compare=True)
     assert report.proven, report.checks
+    base, text = CASES[name]
+    moved = {item["column"] for item in report.changed}
+    assert moved == (set(results_that_move(base)) if "held = true" in text else set())
 
 
 def test_a_product_without_reinsurance_refuses_it(tmp_path: Path) -> None:
     with pytest.raises(ConfigError, match="has no reinsurance"):
         described(tmp_path, "own", "NONPAR_SAVINGS", GROSS + "reinsurance = true\n" + LEVEL)
+
+
+@pytest.mark.parametrize(
+    ("text", "told"),
+    [
+        (NET + LEVEL, "one premium is already paid"),
+        (GROSS + "held = true\n" + LEVEL, "no other result"),
+        (GROSS + "capital = true\n" + LEVEL, "no required capital"),
+        (GROSS + LEVEL + "[lapse]\nmargin = 0.1\n", "no lapses"),
+        (GROSS + '[interest]\ncurve = "roi"\n', "vroi"),
+    ],
+)
+def test_an_annuity_refuses_what_it_cannot_carry(text: str, told: str, tmp_path: Path) -> None:
+    with pytest.raises(ConfigError, match=told):
+        described(tmp_path, "own", "IMMEDIATE_ANNUITY", text)
 
 
 def test_own_benefit_formulas_need_own_checks(tmp_path: Path) -> None:

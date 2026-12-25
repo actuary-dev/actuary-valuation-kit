@@ -25,6 +25,10 @@ by replacing or adding formulas in a starting product:
   policies, a surrender value of at least the guaranteed one or the asset share, a participating
   fund with a shareholder transfer, and a market-consistent basis beside the other two.
 If none can carry the product, say so in `cannot`. Never pretend.
+A reserve is held per policy in force, so nothing can be reserved for a policy after its death or
+lapse. Where payments go on after a death, count their whole value at the death, discounted to the
+end of that month at the interest of the basis, and give the payments themselves as a new result.
+That value then takes the place of the sum assured in reinsurance, sum at risk and coverage units.
 
 Rules:
 1. Ask a question only when the answer changes a formula and the usual practice is not clear.
@@ -76,7 +80,8 @@ How formulas are written:
 - Month 0 carries no cash flow: multiply by `(t > 0)`. `policy_month(t)` and `policy_year(t)` are
   below 1 before a policy starts; guard with `max(..., 1)`.
 - Import only from avk.model.lang, avk.products.* formulas and the package itself. The factory may
-  also import what the examples below import. Keep CODE, class names and pyproject as they are.
+  also import what the examples below import. Keep CODE, class names, capabilities
+  and pyproject as they are.
 - New results are entries (NAME, column, basis) added in the factory's `output_schema`; basis is
   "be", "reserving", or None for a column that is the same on both.
 - example/policies.csv holds four to six invented policies with the same columns, and the same
@@ -106,8 +111,9 @@ Write two things.
    Column, Step and Value. `policies` and each `tables[name]` are lists of dictionaries with the
    CSV's column names; numbers are floats, dates are text. `run` holds Valuation_Date and
    Projection_Term. Only the modules math, datetime, itertools, functools and collections may be
-   imported; nothing may read a file. Give every result named in the specification, for every
-   policy and every step from 1 to 12 x Projection_Term - 1, and step 0 where it is not zero.
+   imported; nothing may read a file, or use a name with two underscores such as x.__getitem__.
+   Give every result named in the specification, for every policy and every step from 1 to
+   12 x Projection_Term - 1, and step 0 where it is not zero.
    Start from the calculation you are given and change what the specification changes.
 2. `hand`: a short calculation for the policy HAND that a person can follow on paper: inputs that
    name one table row each, then arithmetic steps, then the figures they prove. Do not work out

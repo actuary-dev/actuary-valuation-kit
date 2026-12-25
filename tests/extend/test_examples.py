@@ -23,6 +23,7 @@ def copy(slug, tmp_path):
         "decreasing-term",
         "double-endowment",
         "endowment-additions",
+        "family-income",
         "limited-pay-term",
         "term-return-of-premium",
         "unit-linked-bonus",

@@ -6,13 +6,14 @@ date, so that anyone can repeat it with the tables of the example.
 """
 
 import csv
+import inspect
 import json
 import pprint
 from pathlib import Path
 from typing import Any
 
-from avk.extend import second_basis
-from avk.extend.bases import Basis, read_basis
+from avk.extend import annuity_basis, second_annuity, second_basis
+from avk.extend.bases import ANNUITY, Basis, read_basis
 from avk.extend.packages import read_package
 from avk.runtime.errors import ConfigError
 
@@ -28,7 +29,6 @@ TERMS: dict[str, dict[str, str]] = {
     },
 }
 COMMON = {
-    "Policy Number": HAND,
     "Policy Term (Years)": "1",
     "Premium Payment Term": "1",
     "Age at Policy Start": "45",
@@ -61,17 +61,16 @@ def settings(basis: Basis, base: str) -> dict[str, Any]:
 def write_basis_checks(folder: Path) -> None:
     """Add the hand policy to the example, and write everything in `checks/`."""
     package = read_package(folder)
-    basis = read_basis(folder / "basis.toml")
+    basis = read_basis(folder / "basis.toml", package.base)
     if basis.benefits:
         raise ConfigError("A basis with its own [benefits] formulas needs its own checks")
-    if package.base not in TERMS:
-        raise ConfigError(f"A basis for {package.base} needs its own checks")
     known = settings(basis, package.base)
-    source = Path(second_basis.__file__).read_text(encoding="utf-8")
+    known = {"name": basis.name, **known}
+    annuity, checks = package.base == ANNUITY, folder / "checks"
+    source = inspect.getsource(second_annuity if annuity else second_basis)
     empty = "BASIS: dict[str, Any] = {}\n"
     assert empty in source
     shown = f"BASIS: dict[str, Any] = {pprint.pformat(known, sort_dicts=False)}\n"
-    checks = folder / "checks"
     _write(checks / "independent.py", source.replace(empty, shown))
 
     example = folder / "example"
@@ -79,13 +78,20 @@ def write_basis_checks(folder: Path) -> None:
     policies = _rows(example / "policies.csv")
     year, month = (int(part) for part in run["Valuation_Date"].split("-")[:2])
     start = f"{year}-{month - 9:02d}-01" if month > 9 else f"{year - 1}-{month + 3:02d}-01"
-    hand = {**policies[0], **COMMON, **TERMS[package.base], "Policy Start Date": start}
+    tables = {p.stem: _rows(p) for p in (example / "basis").glob("*.csv")}
+    own = annuity_basis.hand_policy(tables) if annuity else {**COMMON, **TERMS[package.base]}
+    hand = {**policies[0], **own, "Policy Number": HAND, "Policy Start Date": start}
     with (example / "policies.csv").open("w", encoding="utf-8", newline="") as file:
         writer = csv.DictWriter(file, list(policies[0]), lineterminator="\n")
         writer.writeheader()
-        writer.writerows([hand, *(row for row in policies if row["Policy Number"] != HAND)])
-    tables = {p.stem: _rows(p) for p in (example / "basis").glob("*.csv")}
-    figures, text = by_hand(basis, package.base, hand, tables)
+        extra = [{**hand, **annuity_basis.GUARANTEE}] if annuity else []
+        own_rows = [hand, *extra]
+        numbers = {row["Policy Number"] for row in own_rows}
+        writer.writerows([*own_rows, *(r for r in policies if r["Policy Number"] not in numbers)])
+    if annuity:
+        figures, text = annuity_basis.by_hand(known, hand, tables)
+    else:
+        figures, text = by_hand(basis, package.base, hand, tables)
     lines = [
         f"CASHFLOWS_{name}_{basis.key.upper()},1,{figure:.6f},0.0005,{HAND}\n"
         for name, figure in figures.items()
