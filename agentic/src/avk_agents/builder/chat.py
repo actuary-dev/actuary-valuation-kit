@@ -4,6 +4,8 @@ person follows, and the finished product is compared with the one it started fro
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import tomllib
 from collections.abc import Callable
 from dataclasses import asdict
 from pathlib import Path
@@ -17,16 +19,22 @@ from avk_agents.assistant.comparing import Point
 from avk_agents.assistant.llm import ChatModel, HttpModel, Tool
 from avk_agents.assistant.loop import SYSTEM, Assistant, Emit
 from avk_agents.assistant.providers import Connection, Providers
-from avk_agents.assistant.specs import RUN, TOOLS, Args, Context, NoArgs, Result
+from avk_agents.assistant.specs import RUN, TOOLS, Args, Context, NoArgs, Result, RunArgs
 from avk_agents.assistant.studio import Studio
 from avk_agents.assistant.tools import Toolbox
+from avk_agents.builder import engine
 from avk_agents.builder.builds import BuildError, Builds
+from avk_agents.builder.described import PERCENT, BasisArgs, as_toml, in_words, numbers
 from avk_agents.builder.shapes import BASES
 
 PAUSE = 0.5  # seconds between two looks at a running build
 
 MORE = """
-- For a new product, a changed product feature or a new reserving basis, use propose_product. \
+- For a new reserving basis of term assurance or the savings endowment, use propose_basis. Fill \
+in only what the person said, and tell them which settings keep their usual value. If they did not \
+say what the interest is, or whether the premium is gross or net, ask. When the basis is in use, \
+compare_bases shows it beside the reserve held and the best estimate on their own book.
+- For a new product, a changed product feature or any other basis, use propose_product. \
 Put everything the person said about it in the brief, in their words, and add nothing they did \
 not say. When a build has questions, put the person's answers in the brief and name the build.
 - A built product is used only after the person presses Use this product on the New products \
@@ -49,12 +57,29 @@ class PairOfProducts(Args):
     )
 
 
+class BasesArgs(Args):
+    product: str = Field(description="The product with the added basis, by code or name")
+    book: str | None = Field(None, description="Book id. Leave out for the one that is open")
+    run: str | None = Field(None, description="A finished run of that product. " + RUN)
+
+
 SPECS: dict[str, tuple[type[Args], str, str]] = {
     "propose_product": (
         ProductArgs,
         "Preparing a new product",
-        "Have a new product, product feature or reserving basis built, or an earlier build "
-        "changed. Needs approval.",
+        "Have a new product or product feature built, or an earlier build changed. Needs approval.",
+    ),
+    "propose_basis": (
+        BasisArgs,
+        "Preparing a reserving basis",
+        "Add a gross or net premium reserving basis, with its own interest and margins, to term "
+        "assurance or the savings endowment. Needs approval.",
+    ),
+    "compare_bases": (
+        BasesArgs,
+        "Comparing the reserving bases",
+        "Show an added reserving basis beside the reserve held and the best estimate, on the same "
+        "policies. Values the book first if that has not been done, which needs approval.",
     ),
     "list_builds": (
         NoArgs,
@@ -116,6 +141,160 @@ class BuildingToolbox(Toolbox):
                      | {"after": brief}],
             confirm="Build it",
         )  # fmt: skip
+
+    async def propose_basis(self, args: BasisArgs, context: Context) -> Result:
+        try:
+            basis = engine.parse_basis(tomllib.loads(as_toml(args)))
+            engine.formulas(basis, args.product)
+        except (engine.AvkError, ValueError) as error:
+            raise NotFound(f"{error}. Change that setting.") from error
+        return self._propose(
+            "build",
+            f"Add the basis {basis.name}",
+            f"{in_words(basis, args.product)} It becomes a new product beside "
+            f"{BASES[args.product].lower()}, which does not change. It is checked against a "
+            "second calculation, and nothing is sent to a model.",
+            {"mode": "basis", "tool": "propose_basis", "args": args.model_dump()},
+            changed=[
+                {"label": PERCENT[name], "path": name, "before": None, "after": value}
+                for name, value in numbers(basis).items()
+            ],
+            confirm="Build it",
+        )
+
+    async def compare_bases(self, args: BasesArgs, context: Context) -> Result:
+        """The added basis beside the two that every product has, from one run of one book."""
+        info = await self._product(args.product)
+        added = await asyncio.to_thread(engine.added_basis, info["code"])
+        if added is None:
+            raise NotFound(f"{info['label']} has no added reserving basis.")
+        if args.run:
+            return await self._bases(await self._run_id(args.run, context, None), info["code"])
+        book, run_file = await self._own_book(added[1], args.book, context)
+        for run in await self.studio.runs():
+            if (
+                (run["workspace"], run["status"]) == (book["id"], "completed")
+                and info["code"] in run["products"]
+                and not (await self.studio.run(run["id"]))["drift"]
+            ):
+                return await self._bases(run["id"], info["code"])
+        setup: Json = {
+            "workspace": book["id"],
+            "run_file": run_file,
+            "label": f"{book['name']} as {info['label']}"[:120],
+            "tables": {},
+            "settings": {"Products_to_run": [info["code"]]},
+        }
+        checks = await self._check([setup])
+        seen = checks[0][1]
+        result = self._propose(
+            "run",
+            f"Value {book['name']} on all three bases",
+            f"Values the policies of {book['name']} once as {info['label']}, for the reserve "
+            "held, the best estimate and the new basis. Your files stay as they are.",
+            {
+                "mode": "run",
+                "tool": "compare_bases",
+                "args": args.model_dump() | {"book": book["id"]},
+                "setups": [setup],
+                "digests": [seen["digest"]],
+                "base": None,
+                "product": info["code"],
+            },
+            estimate={
+                "seconds": round(seen["timing"]["high"], 1) if seen["timing"] else None,
+                "policies": (seen["work"] or {}).get("policies"),
+            },
+        )
+        assert result.proposal is not None
+        self._checks[result.proposal["id"]] = checks
+        return result
+
+    async def _own_book(self, base: str, named: str | None, context: Context) -> tuple[Json, str]:
+        """The book that is named or open, else the newest one that is not a build's example."""
+        books = {book["id"]: book for book in await self.studio.books()}
+        if named:
+            found, file, _ = await self._book(RunArgs(product=base, book=named), context)
+            return books[found], file
+        examples = {
+            f"{(state['title'] or '')} example"
+            for state in await asyncio.to_thread(self.builds.listed)
+        }
+        opened = context.workspace_id
+        if context.run_id:
+            opened = (await self.studio.run(context.run_id))["run"]["workspace"]
+        order = sorted(
+            books.values(),
+            key=lambda book: (book["id"] == opened, book["name"] not in examples, book["created"]),
+            reverse=True,
+        )
+        for book in order:
+            with contextlib.suppress(NotFound):
+                _, file, _ = await self._book(RunArgs(product=base, book=book["id"]), context)
+                return book, file
+        raise NotFound(f"No book has a valuation of {BASES[base]}. Ask me to make a demo book.")
+
+    async def _outcome(self, plan: Json, runs: list[str]) -> Result:
+        if plan["tool"] == "compare_bases":
+            return await self._bases(runs[-1], plan["product"])
+        return await super()._outcome(plan, runs)
+
+    async def _bases(self, run_id: str, code: str) -> Result:
+        added = await asyncio.to_thread(engine.added_basis, code)
+        if added is None:
+            raise NotFound("That product is no longer in use.")
+        basis = added[0]
+        point = self._point(await self.studio.run(run_id), "Base")
+        at = point.source(code, None)
+        new = f"CASHFLOWS_RESERVE_{basis.key.upper()}"
+        # The best estimate is written with income positive; a liability is its negative.
+        wanted = (
+            (basis.name, new, 1),
+            ("Reserve held", "CASHFLOWS_BE_RESERVES_BE", 1),
+            ("Best estimate liability", "MCEV_BEL_BE", -1),
+        )
+        held = await self.studio.get(
+            f"/api/runs/{run_id}/series", path=at["file"], columns=[name for _, name, _ in wanted]
+        )
+        lines = {
+            label: [None if v is None else sign * v for v in held[name]]
+            for label, name, sign in wanted
+        }
+        months = [m for m in (1, 12, 60, 120, 240) if m < len(held[new])]
+        rows = [
+            {"basis": label} | {f"m{month}": values[month] for month in months}
+            for label, values in lines.items()
+        ]
+        columns = [("basis", "Basis", "text")]
+        columns += [
+            (
+                f"m{m}",
+                "After 1 month" if m == 1 else f"After {m // 12} year{'s' * (m > 12)}",
+                "number",
+            )
+            for m in months
+        ]
+        unit = point.detail["run"]["currency"] or ""
+        first = {label: cards.money(values[1], unit) for label, values in lines.items()}
+        years = {label: values[1::12] for label, values in lines.items()}
+        chart = {
+            "x": [1 + 12 * year for year in range(len(years[basis.name]))],
+            "lines": [{"label": label, "values": values} for label, values in years.items()],
+        }
+        return Result(
+            f"After one month the {basis.name} is {first[basis.name]}. The reserve held is "
+            f"{first['Reserve held']} and the best estimate liability "
+            f"{first['Best estimate liability']}."
+            + (
+                f" Both are after reinsurance; the {basis.name} is before it."
+                if added[1] == "TERM"
+                else ""
+            ),
+            [
+                cards.table("Three bases, same policies", columns, rows),
+                cards.card("series", "The bases by projection month", unit, chart, [at]),
+            ],
+        )
 
     @staticmethod
     def edited(proposal: Json, given: list[Json]) -> Json:
@@ -237,13 +416,21 @@ class BuildingAssistant(Assistant):
         return await super()._use(thread, call_id, name, arguments, context, named)
 
     async def _approved(self, thread: Json, proposal: Json, emit: Emit) -> None:
-        if proposal["plan"]["mode"] != "build":
+        if proposal["plan"]["mode"] not in ("build", "basis"):
             await super()._approved(thread, proposal, emit)
             return
-        args = proposal["plan"]["args"]
+        plan = proposal["plan"]
+        args = plan["args"]
         try:
-            build = args["build"]
-            if build:
+            build = args.get("build")
+            if plan["mode"] == "basis":
+                wanted = BasisArgs.model_validate(args)
+                brief = f"{proposal['title']}. {proposal['summary']}"
+                build = await asyncio.to_thread(
+                    self.builds.describe, wanted.product, wanted.name, brief, as_toml(wanted),
+                    thread["thread_id"],
+                )  # fmt: skip
+            elif build:
                 await asyncio.to_thread(self.builds.revise, build, args["brief"])
             else:
                 build = await asyncio.to_thread(

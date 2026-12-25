@@ -71,6 +71,24 @@ uv run avk extend new my-term --from TERM --basis net-premium.toml
 basis, the reserve per policy and in total, and for a net premium also the premium itself. Bases
 can be described for term assurance and for the non-participating savings endowment.
 
+### Ask for a basis in the chat
+
+Say what you want, for example "Add a gross premium reserve to term assurance: the valuation
+curve less half a point, 20% more deaths, 20% fewer lapses and 10% more expenses".
+
+1. The proposal shows every setting, also the ones you did not mention. Change a number, or press
+   **Build it**.
+2. AVK writes the formulas, a second calculation and one reserve worked out by hand, all from
+   those settings. No model writes formulas. The basis is ready only when all of them agree.
+3. Read the report on the **New products** page. Press **Use this product** if it is the basis you
+   meant.
+4. Ask "Show the bases on my book". After you approve, your book is valued once, and you see the
+   new basis beside the reserve held and the best estimate, as a table and by month. Your files
+   stay as they are.
+
+The product you started from does not change. The new basis is before reinsurance, and it is never
+the reserve that is held; for that, use a description file with `held = true`.
+
 ## Describe it and let a model build it
 
 In the app, ask the assistant for the product you want, for example "Build a term product whose

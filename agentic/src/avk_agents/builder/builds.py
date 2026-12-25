@@ -14,7 +14,8 @@ from pathlib import Path
 from typing import Any
 
 from avk_agents.builder import engine
-from avk_agents.builder.loop import Limits, Loop, State
+from avk_agents.builder.described import Described
+from avk_agents.builder.loop import Build, Limits, Loop, State
 from avk_agents.builder.models import Model, ModelError, find_model
 
 LONGEST_BRIEF = 20_000  # characters
@@ -81,6 +82,17 @@ class Builds:
             self._run(state)
         return state.id
 
+    def describe(
+        self, base: str, name: str, brief: str, basis: str, thread_id: str | None = None
+    ) -> str:
+        """Build a reserving basis from its description. This needs no model."""
+        state = State(id=uuid.uuid4().hex[:12], brief=brief, thread_id=thread_id, basis=basis)
+        state.spec = {"base": base, "name": name}
+        state.detail = "Reading the settings"
+        with self._lock:
+            self._run(state)
+        return state.id
+
     def revise(self, build_id: str, text: str) -> None:
         """Answer the questions of a build, ask for a change, or send it again."""
         with self._lock:
@@ -89,6 +101,11 @@ class Builds:
                 raise BuildError("This build is still running.")
             if state.stage == "discarded":
                 raise BuildError("This build was discarded. Start a new one.")
+            if state.basis:
+                raise BuildError(
+                    "Ask for this basis again in the chat, with the change. It becomes a new "
+                    "product, and you can discard this one."
+                )
             if len(text) > LONGEST_BRIEF:
                 raise BuildError(f"Use at most {LONGEST_BRIEF:,} characters.", 422)
             asked = "\n".join(f"- {item['question']}" for item in state.questions)
@@ -98,15 +115,18 @@ class Builds:
     def _run(self, state: State, note: str = "") -> None:
         if self._running is not None and self._running[0].is_alive():
             raise BuildError("Another build is running. Wait until it ends.")
-        try:
-            model = self.model()
-        except ModelError as error:
-            raise BuildError(str(error)) from error
+        model = None
+        if not state.basis:
+            try:
+                model = self.model()
+            except ModelError as error:
+                raise BuildError(str(error)) from error
         if state.slug:
             engine.disable(self.package(state))  # its code is about to change
         if note:
             state.notes.append(note)
-        state.status, state.model, state.report, state.checks = "running", model.label, "", []
+        state.status, state.report, state.checks = "running", "", []
+        state.model = "" if model is None else model.label
         self._states[state.id] = state
         self._events.setdefault(state.id, [])
         self._save(state)
@@ -116,8 +136,9 @@ class Builds:
             self._tell(state, name, data)
 
         original = self.folder / state.id / "original"
-        loop = Loop(state, model, self.workspace, original, told, stop, self.limits)
-        thread = threading.Thread(target=loop.run, name=f"build-{state.id}", daemon=True)
+        given = (self.workspace, original, told, stop, self.limits)
+        build: Build = Described(state, *given) if model is None else Loop(state, model, *given)
+        thread = threading.Thread(target=build.run, name=f"build-{state.id}", daemon=True)
         self._running = (thread, stop)
         thread.start()
 
@@ -174,6 +195,12 @@ class Builds:
         if build_id not in self._states:
             raise BuildError("There is no such build.", 404)
         return self._states[build_id]
+
+    def ended(self, build_id: str) -> bool:
+        """Whether a build has ended and told all its events."""
+        running = self._running is not None and self._running[0]
+        busy = running and running.name == f"build-{build_id}" and running.is_alive()
+        return self.state(build_id).status != "running" and not busy
 
     def package(self, state: State) -> Path:
         return engine.package_folder(self.workspace, state.slug)

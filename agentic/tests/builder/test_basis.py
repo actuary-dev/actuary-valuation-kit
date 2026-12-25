@@ -1,0 +1,132 @@
+"""A reserving basis asked for in the chat: approved, built without a model, and shown beside the
+bases that the product has."""
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from avk_agents.builder import engine
+from avk_agents.builder.builds import Builds
+from avk_agents.builder.described import BasisArgs, as_toml
+
+from .test_builds import Checks
+from .test_chat import App, Chat, of, opened, said
+
+Json = dict[str, Any]
+GROSS: Json = {
+    "product": "TERM",
+    "name": "Gross premium reserve",
+    "key": "gpr",
+    "method": "gross premium",
+    "curve": "vroi",
+    "interest_margin": -0.5,
+    "mortality_margin": 20,
+    "lapse_margin": -20,
+    "expense_margin": 10,
+}
+
+
+@pytest.fixture(autouse=True)
+def own_list(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AVK_EXTENSIONS_FILE", str(tmp_path / "enabled.json"))
+    monkeypatch.delenv("AVK_BUILDER", raising=False)
+
+
+def test_a_basis_is_proposed_changed_and_built_without_a_model(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(engine, "check_package", Checks())
+    with opened(tmp_path, Chat(("propose_basis", GROSS)), None) as client:
+        app = App(client)
+        [proposal] = of(app.say("Add a gross premium reserve with 20% on deaths"), "proposal")
+        assert client.get("/api/assistant/builds").json()["builds"] == []
+        shown = {item["path"]: item["after"] for item in proposal["changes"]}
+        assert shown["mortality_margin"] == 20 and shown["interest_margin"] == -0.5
+        assert shown["expense_inflation"] == 0  # a usual value is shown too
+        assert "lapses, expenses and commission" in proposal["summary"]
+        changes = [{"path": "mortality_margin", "label": "Deaths", "after": "25"}]
+        [again] = of(app.decide(proposal, "edit", changes=changes), "proposal")
+        done = app.decide(again, "approve")
+        assert "press Use this product" in said(done)
+        [build] = client.get("/api/assistant/builds").json()["builds"]
+        assert (build["title"], build["enabled"]) == ("Gross premium reserve", False)
+        path = f"/api/assistant/builds/{build['build_id']}"
+        held = client.get(path).json()
+        assert held["model"] == "" and "- Added to the death rates, %: 25" in held["report_md"]
+        assert "gpr_basis.py" in client.get(f"{path}/diff").json()["diff"]
+        assert client.post(f"{path}/revise", json={"text": "30%"}).status_code == 409
+
+
+@pytest.mark.parametrize(
+    ("change", "told"),
+    [
+        ({"floor": "surrender value"}, "no surrender value"),
+        ({"interest_rate": 3}, "either rate or curve"),
+        ({"method": "net premium"}, "level"),
+        ({"zillmer_rate": 2}, "Zillmer"),
+        ({"key": "G P R"}, "key must be"),
+    ],
+)
+def test_settings_that_do_not_fit_are_told_before_anything_is_built(
+    change: Json, told: str, tmp_path: Path
+) -> None:
+    with opened(tmp_path, Chat(("propose_basis", GROSS | change), "Sorry."), None) as client:
+        app = App(client)
+        events = app.say("Add a basis")
+        assert not of(events, "proposal")
+        assert told in str(of(events, "tool"))
+
+
+def test_a_failed_check_leaves_nothing_to_enable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(engine, "check_package", Checks("one figure differs"))
+    builds = Builds(tmp_path)
+    made = builds.describe("TERM", "Gross", "", as_toml(BasisArgs.model_validate(GROSS)))
+    builds.wait()
+    shown = builds.shown(made)
+    assert shown["status"] == "stopped" and "one figure differs" in shown["detail"]
+
+
+@pytest.mark.engine
+def test_the_basis_stands_beside_the_others_on_the_persons_own_book(tmp_path: Path) -> None:
+    ask = ("compare_bases", {"product": "TERM_GPR"})
+    chat = Chat(
+        ("propose_demo", {"product": "TERM", "policies": 40}),
+        "Ready.",
+        ("propose_basis", GROSS),
+        ask,
+        "There they are.",
+        ask,
+        "The same.",
+    )
+    with opened(tmp_path, chat, None) as client:
+        app = App(client)
+        app.decide(of(app.say("Make a demo book"), "proposal")[0], "approve")
+        [own] = client.get("/api/workspaces").json()["workspaces"]
+        app.decide(of(app.say("Add a gross premium reserve"), "proposal")[0], "approve")
+        [build] = client.get("/api/assistant/builds").json()["builds"]
+        assert build["status"] == "ready", build["detail"]
+        client.post(f"/api/assistant/builds/{build['build_id']}/enable", json={}).raise_for_status()
+        before = _files(client, own)
+        [proposal] = of(app.say("Show the bases on my book"), "proposal")
+        assert own["name"] in proposal["title"] and proposal["estimate"]["policies"] == 40
+        done = app.decide(proposal, "approve")
+        [table, chart] = of(done, "card")
+        rows = {row["basis"]: row for row in table["data"]["rows"]}
+        assert list(rows) == ["Gross premium reserve", "Reserve held", "Best estimate liability"]
+        assert len({row["m12"] for row in rows.values()}) == 3
+        assert all(line["values"] for line in chart["data"]["lines"])
+        assert _files(client, own) == before
+        [run] = client.get("/api/runs").json()["runs"]
+        assert (run["workspace"], run["products"]) == (own["id"], ["TERM_GPR"])
+        again = app.say("Show them again")  # the finished run is read, nothing new is proposed
+        assert not of(again, "proposal") and of(again, "card")[0]["data"] == table["data"]
+
+
+def _files(client: TestClient, book: Json) -> dict[str, bytes]:
+    listed = client.get("/api/workspaces").json()["workspaces"]
+    folder = Path(next(item["folder"] for item in listed if item["id"] == book["id"]))
+    return {p.name: p.read_bytes() for p in folder.rglob("*") if p.is_file()}

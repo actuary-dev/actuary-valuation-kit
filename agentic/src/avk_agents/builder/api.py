@@ -61,8 +61,8 @@ def router(builds: Builds, enabled: Callable[[str], Awaitable[Any]] | None = Non
         async def stream(seen: int) -> AsyncIterator[str]:
             quiet = 0.0
             while True:
-                # Read the status first: an event told before the end is then never missed.
-                ended = builds.state(build_id).status != "running"
+                # Ask this first: an event told before the end is then never missed.
+                ended = builds.ended(build_id)
                 for event in builds.events(build_id, seen):
                     seen, quiet = event["id"], 0.0
                     data = json.dumps(event["data"])

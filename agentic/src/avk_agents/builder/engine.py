@@ -10,6 +10,8 @@ import shutil
 import sys
 from pathlib import Path
 
+from avk.extend.bases import Basis, formulas, parse_basis, read_basis
+from avk.extend.basis_checks import write_basis_checks
 from avk.extend.checks import Report, check_package, last_report
 from avk.extend.commands import require_proof
 from avk.extend.create import base_factory, for_product, new_package
@@ -29,18 +31,23 @@ SECOND = "The second calculation agrees"  # the name of that check
 __all__ = [
     "SECOND",
     "AvkError",
+    "Basis",
     "Report",
     "check_package",
     "disable",
     "enable",
     "enabled_packages",
     "find_packages",
+    "formulas",
     "last_report",
     "module_name",
     "new_package",
     "package_folder",
+    "parse_basis",
+    "read_basis",
     "read_package",
     "require_proof",
+    "write_basis_checks",
 ]
 
 
@@ -153,3 +160,12 @@ def approve(folder: Path) -> None:
     package = read_package(folder)
     require_proof(package)
     enable(package)
+
+
+def added_basis(code: str) -> tuple[Basis, str] | None:
+    """The basis that an enabled product adds, and the product it is added to."""
+    for _, package in enabled_packages():
+        if package is not None and package.code == code:
+            path = package.folder / "basis.toml"
+            return (read_basis(path), package.base) if path.is_file() else None
+    return None
