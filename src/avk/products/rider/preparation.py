@@ -12,10 +12,15 @@ from avk.products.term.preparation import TermModelPointAdapter
 
 
 class RiderModelPointAdapter(TermModelPointAdapter):
+    rider: str  # the built-in rider that the product is, or is made from
+
     def product_codes(self, frame: pl.DataFrame) -> pl.Series:
         return frame.select(
             numeric("Rider Option")
-            .replace_strict(OPTIONS, return_dtype=pl.String)
+            .replace_strict(
+                {n: self.code if name == self.rider else name for n, name in OPTIONS.items()},
+                return_dtype=pl.String,
+            )
             .alias("Product_Code")
         ).to_series()
 

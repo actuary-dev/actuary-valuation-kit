@@ -27,6 +27,10 @@ BASES = (
     "UNIVERSAL_LIFE",
     "UNIT_LINKED",
     "PARTICIPATING",
+    "CREDIT_LIFE",
+    "ACCIDENTAL_DEATH_RIDER",
+    "CRITICAL_ILLNESS_RIDER",
+    "DISABILITY_RIDER",
 )
 POLICIES = 6
 LABEL = "Product Code"  # some policy tables name the product on every row
