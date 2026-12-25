@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useConnection } from "@/store/connection";
+import { download } from "@/lib/format";
 import type { Capability } from "@/lib/capabilities";
 import { active } from "@/lib/status";
 import type {
@@ -72,6 +73,15 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   else connection.answered();
   if (!response.ok) throw new ApiError(detail(body), response.status);
   return body as T;
+}
+
+/** A file the studio makes on request, given to the browser under this name. */
+export async function fetchFile(path: string, name: string): Promise<void> {
+  const response = await fetch(path).catch(() => {
+    throw new ApiError("The studio is not answering. Check that it is still running, then try again.", OFFLINE);
+  });
+  if (!response.ok) throw new ApiError(detail(await response.json().catch(() => null)), response.status);
+  download(name, await response.blob());
 }
 
 export const post = <T>(path: string, body: unknown) =>

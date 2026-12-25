@@ -12,8 +12,9 @@ import shutil
 import threading
 import time
 import webbrowser
+from contextlib import suppress
 from dataclasses import asdict
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -398,6 +399,10 @@ def create_app(
         policies = setup.get("policies")
         run_type = str(settings.get("Run_Type"))
         named = f"{api.run_type_label(run_type)} {', '.join(map(api.product_label, products_run))}"
+        # Two months of one book differ in their date only, so the name says it.
+        with suppress(ValueError):
+            day = date.fromisoformat(str(settings.get("Valuation_Date")))
+            named += f", {day.day} {day:%b %Y}"
         return RunMeta(
             id=run_id,
             label=setup.get("label") or named,
@@ -732,6 +737,21 @@ def create_app(
                 404, f"This run has no file {path}. Choose another under Tables."
             ) from error
         return FileResponse(target, filename=target.name)
+
+    @app.get("/api/runs/{run_id}/workbook")
+    def workbook(run_id: str) -> Response:
+        """The figures and tables of a run as one Excel workbook."""
+        detail = run_detail(run_id)
+        if detail["run"]["status"] != "completed":
+            raise HTTPException(
+                409, "This run is not completed, so it has no results to export. Press Rerun first."
+            )
+        book = results.workbook(
+            store.run_dir(run_id) / "output", detail["run"], detail["files"], detail["headline"]
+        )
+        return Response(
+            book, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
 
     @app.get("/api/runs/{run_id}/log")
     def run_log(run_id: str) -> dict[str, Any]:

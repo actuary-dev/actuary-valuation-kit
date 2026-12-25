@@ -35,6 +35,9 @@ function start(q: Question): string {
   return q.options.length === 1 ? text(q.options[0].value) : "";
 }
 
+/** The factor of a premium paid once a year is 1: that payment is the yearly premium. */
+const factorOf = (picks: Picks, q: Question, times: string) => picks[keyOf(q, times)] ?? (times === "1" ? "1" : "");
+
 /** The changes that settle one question about a column, or null while something is not chosen. */
 export function settle(q: Question, item: FieldMapping, field: PolicyField | undefined, picks: Picks, columns: string[]): Changes | null {
   const pick = (part = "") => (picks[keyOf(q, part)] ?? "").trim();
@@ -68,7 +71,7 @@ export function settle(q: Question, item: FieldMapping, field: PolicyField | und
       return { codes, exclude, confirmed: true };
     }
     case "modal_factors": {
-      const found = q.options.map((option): [string, number] => [String(option.value), Number(pick(String(option.value)))]);
+      const found = q.options.map((option): [string, number] => [String(option.value), Number(factorOf(picks, q, String(option.value)))]);
       return found.length && found.every(([, factor]) => factor > 0) ? { modal_factors: { ...item.modal_factors, ...Object.fromEntries(found) }, confirmed: true } : null;
     }
     default:
@@ -119,8 +122,9 @@ function Reading({ q, item, field, picks, put }: { q: Question; item: FieldMappi
       <Select label={`Numbers look like: ${name}`} value={at("format")} onChange={(next) => put(keyOf(q, "format"), next)} options={[["", "Choose"], ...NUMBER_FORMATS]} />
     </Field>}
   </>;
-  if (q.kind === "modal_factors") return q.options.length ? <>{q.options.map((o) => <Field key={String(o.value)} label={`Factor for ${o.value} payments a year`}>
-    <Input inputMode="decimal" value={at(String(o.value))} onChange={(event) => put(keyOf(q, String(o.value)), event.target.value)} aria-label={`Premium factor for ${o.value} payments a year`} />
+  if (q.kind === "modal_factors") return q.options.length ? <>{q.options.map((o) => <Field key={String(o.value)} label={String(o.value) === "1" ? "One payment a year, as a part of the yearly premium" : `One of ${o.value} payments a year, as a part of the yearly premium`}
+    hint={String(o.value) === "1" ? "1 means the whole yearly premium" : `Without a surcharge for paying in parts: ${(1 / Number(o.value)).toFixed(4)}`}>
+    <Input inputMode="decimal" value={factorOf(picks, q, String(o.value))} onChange={(event) => put(keyOf(q, String(o.value)), event.target.value)} aria-label={`Premium factor for ${o.value} payments a year`} />
   </Field>)}</> : <p className="text-text-2">Settle the premium frequency first.</p>;
   if (q.kind !== "codes") return null;
   const targets = distinctValues(field?.values ?? {});
@@ -278,7 +282,7 @@ export function ColumnsStep({ session, product, change, accept, error, busy }: {
         <Field label="Your name" hint="Recorded as the person who checked the columns"><Input value={by} required autoComplete="name" onChange={(event) => setBy(event.target.value)} /></Field>
         <Field label="Name of the book" hint="Also used next time a file has these columns"><Input value={name} required onChange={(event) => setName(event.target.value)} /></Field>
       </div>
-      <div aria-live="polite">{pressed && missing.length > 0 && <Notice tone="warn" className="mt-3">Choose a value for {missing.map((field) => inside(readable(field))).join(", ")}.</Notice>}
+      <div aria-live="polite">{pressed && missing.length > 0 && <Notice tone="warn" className="mt-3">Still to fill in: {missing.map((field) => inside(readable(field))).join(", ")}.</Notice>}
         {error !== undefined && <Notice tone="error" className="mt-3">{error instanceof Error ? error.message : "The columns could not be saved. Try again."}</Notice>}</div>
       <Button variant="primary" className="mt-4" busy={busy}>Use these columns</Button>
     </Card>}

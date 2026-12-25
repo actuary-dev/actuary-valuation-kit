@@ -1,6 +1,7 @@
 """Read a run's output folder for the studio: file list, pages of tables and headline
 figures. Reading never changes the outputs."""
 
+import io
 import math
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
@@ -9,7 +10,7 @@ from typing import Any
 
 import polars as pl
 
-from avk.api import with_column_names
+from avk.api import column_label, product_label, run_type_label, with_column_names
 
 RECORDS = ("run_record.json", "run_status.json", "main.log", "error.log")
 
@@ -423,3 +424,95 @@ def headline(
             }
         )
     return result
+
+
+# A sheet Excel opens without a long wait; a larger table stays a CSV file.
+MOST_CELLS = 1_000_000
+MOST_ROWS = 1_048_576 - 2
+SHEETS = {"impact": "cases", "aggregate": "by month", "seriatim": "by policy"}
+
+
+def workbook(
+    folder: Path,
+    run: Mapping[str, Any],
+    files: Sequence[Mapping[str, Any]],
+    figures: Sequence[Mapping[str, Any]],
+) -> bytes:
+    """The headline figures of a run and its tables, one sheet each, as an .xlsx file."""
+    import xlsxwriter
+
+    out = io.BytesIO()
+    options = {
+        "strings_to_formulas": False,
+        "strings_to_urls": False,
+        "strings_to_numbers": False,
+        "default_date_format": "yyyy-mm-dd",
+    }
+    with xlsxwriter.Workbook(out, options) as book:
+        bold = book.add_format({"bold": True})
+        faint = book.add_format({"font_color": "#666666"})
+        amount = book.add_format({"num_format": "#,##0.00"})
+        summary = book.add_worksheet("Results")
+        summary.set_column(0, 0, 22)
+        summary.set_column(1, 1, 22)
+        summary.set_column(2, 2, 52)
+        summary.set_column(3, 3, 20, amount)
+        facts = [
+            ("Run", run["label"]),
+            ("Run type", run_type_label(run["run_type"])),
+            ("Valuation date", run["valuation_date"]),
+            ("Currency", run.get("currency") or "Not recorded"),
+            ("Made", run["created"]),
+        ]
+        for row, (name, value) in enumerate(facts):
+            summary.write_string(row, 0, name, bold)
+            summary.write_string(row, 1, str(value))
+        row = len(facts) + 1
+        summary.write_row(row, 0, ["Product", "Case", "Figure", "Amount"], bold)
+        for item in figures:
+            for name, value in item["values"].items():
+                row += 1
+                cells = [product_label(item["product"]), item["case"], column_label(name)]
+                summary.write_row(row, 0, [*cells, "Not available" if value is None else value])
+        row += 2
+        summary.write_row(row, 0, ["Sheet", "File", "What it holds"], bold)
+        taken = {"results"}
+        for item in files:
+            if item["kind"] == "record" or Path(item["path"]).suffix not in (".csv", ".parquet"):
+                continue
+            row += 1
+            lazy = scan(folder / item["path"])
+            names = lazy.collect_schema().names()
+            height = lazy.select(pl.len()).collect().item()
+            if height > MOST_ROWS or height * len(names) > MOST_CELLS:
+                why = f"{height:,} rows are too many for a sheet. Download the file under Tables."
+                summary.write_row(row, 0, ["Not in this workbook", item["path"], why])
+                continue
+            base = " ".join(
+                part
+                for part in (item.get("product"), item.get("case"), SHEETS.get(item["kind"]))
+                if part
+            )
+            sheet_name = _sheet_name(
+                base if item["kind"] in SHEETS else Path(item["path"]).stem, taken
+            )
+            summary.write_row(row, 0, [sheet_name, item["path"], f"{height:,} rows"])
+            sheet = book.add_worksheet(sheet_name)
+            sheet.write_row(0, 0, [column_label(name) for name in names], bold)
+            sheet.write_row(1, 0, names, faint)
+            sheet.freeze_panes(2, 1)
+            sheet.set_column(0, len(names) - 1, 18)
+            for at, values in enumerate(lazy.collect().iter_rows(), 2):
+                sheet.write_row(at, 0, [_clean(value) for value in values])
+    return out.getvalue()
+
+
+def _sheet_name(name: str, taken: set[str]) -> str:
+    """A name Excel accepts: at most 31 characters, none of []:*?/\\, and not used yet."""
+    plain = "".join("-" if letter in "[]:*?/\\" else letter for letter in name).strip("' ")
+    chosen, count = plain[:31], 1
+    while chosen.casefold() in taken or not chosen:
+        count += 1
+        chosen = f"{plain[:27]} {count}"
+    taken.add(chosen.casefold())
+    return chosen

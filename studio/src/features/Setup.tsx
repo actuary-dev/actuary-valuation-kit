@@ -6,7 +6,7 @@ import { Button, Card, Chip, Field, InfoTip, Input, NumberInput, Notice, PageHea
 import { useCapabilities } from "@/api/client";
 import { useRunSetup } from "@/hooks/useRunSetup";
 import { unsupportedRunTypes } from "@/lib/capabilities";
-import { cn, runTypeLabel } from "@/lib/format";
+import { cn, fmtDate, runTypeLabel } from "@/lib/format";
 import { basisLabel, productLabel, readable, tableLabel, variableHint } from "@/lib/labels";
 import { navigate } from "@/shell/router";
 import { NeedRunFile } from "@/shell/Shell";
@@ -86,7 +86,7 @@ function RunCard() {
     <Card title="Run" subtitle="What is valued, when and how far">
       <div className="grid grid-cols-2 gap-4">
         <Field label="Run label" className="col-span-2" hint="Shown in results and comparisons">
-          <Input value={s.draft.label} placeholder={`${runTypeLabel(s.value<string>("Run_Type"))} ${s.products.map(productLabel).join(", ")}`} onChange={(e) => s.updateDraft((d) => ({ ...d, label: e.target.value }))} />
+          <Input value={s.draft.label} placeholder={`${runTypeLabel(s.value<string>("Run_Type"))} ${[s.products.map(productLabel).join(", "), fmtDate(s.value<string>("Valuation_Date") ?? "")].filter(Boolean).join(", ")}`} onChange={(e) => s.updateDraft((d) => ({ ...d, label: e.target.value }))} />
         </Field>
         <Labelled label="Run type" {...field("Run_Type")} className="col-span-2" hint="Valuation: reserves, best estimate liability, profits and capital. Sensitivities: named cases. Stress capital: stresses combined by correlation. IFRS 17: the general model or the variable fee approach, with an optional roll-forward.">
           <Segmented label="Run type" value={runType} onChange={(v) => s.setValue("Run_Type", v)} options={RUN_TYPES} disabled={unsupported} />

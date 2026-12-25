@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BarChart3, Check, Copy, Download, FileSpreadsheet, GitCompare, Pencil, RotateCw, Search, Square, Trash2 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import { request, useCatalog, useMovers, useOutput, useRun, useRuns, useSeries } from "@/api/client";
+import { fetchFile, request, useCatalog, useMovers, useOutput, useRun, useRuns, useSeries } from "@/api/client";
 import { rerun, type ScopeBody } from "@/api/scopes";
 import type { OutputFile, RunDetail, RunMeta } from "@/api/types";
 import { confirmed } from "@/components/confirm";
@@ -138,6 +138,7 @@ function RunView({ id }: { id: string }) {
       return client.invalidateQueries({ queryKey: ["runs"] });
     },
   });
+  const excel = useMutation({ mutationFn: () => fetchFile(`/api/runs/${id}/workbook`, `${(detail.data?.run.label ?? id).replace(/[\\/:*?"<>|]+/g, " ")}.xlsx`) });
   const again = useMutation({
     mutationFn: () => rerun(id),
     onSuccess: (started) => {
@@ -171,7 +172,7 @@ function RunView({ id }: { id: string }) {
   }
   const { run } = detail.data;
   const busy = active(run.status);
-  const problem = again.error ?? edit.error ?? stop.error ?? remove.error;
+  const problem = excel.error ?? again.error ?? edit.error ?? stop.error ?? remove.error;
   const tab = picked ?? (run.status === "failed" ? "logs" : "overview");
   const askRemove = async () => {
     if (await confirmed({ title: "Delete this run?", body: `“${run.label}”, its outputs and its audit workbooks are deleted. This cannot be undone.`, action: "Delete", danger: true })) remove.mutate();
@@ -208,6 +209,9 @@ function RunView({ id }: { id: string }) {
             </Button>
             <Button icon={<FileSpreadsheet size={14} />} disabled={run.status !== "completed"} onClick={() => { setAuditRun(id); navigate("audit"); }}>
               Audit workbook
+            </Button>
+            <Button icon={<Download size={14} />} disabled={run.status !== "completed"} busy={excel.isPending} onClick={() => excel.mutate()} title="The figures and tables of this run, one sheet each">
+              Excel
             </Button>
             <Button variant="ghost" icon={<Trash2 size={14} />} disabled={busy} busy={remove.isPending} onClick={() => void askRemove()} aria-label="Delete this run" title="Delete this run" />
           </div>

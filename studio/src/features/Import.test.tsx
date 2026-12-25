@@ -132,7 +132,7 @@ describe("Import policies", () => {
     expect(premium.value).toBe("");
     await click(button("Use these columns"));
     expect(sent).toEqual([]);
-    expect(host.textContent).toContain("Choose a value for premium amount.");
+    expect(host.textContent).toContain("Still to fill in: premium amount.");
     expect(document.activeElement).toBe(premium);
     await pick(premium, "annual");
     await click(button("Use these columns"));
@@ -176,7 +176,7 @@ describe("Import policies", () => {
     await until(() => expect(list("The premium is for: premium amount")).not.toBeNull());
     await pick(list("The premium is for: premium amount"), "instalment");
     await click(button("Use these columns"));
-    await until(() => expect(host.textContent).toContain("Factor for 12 payments a year"));
+    await until(() => expect(host.textContent).toContain("One of 12 payments a year"));
     expect(paths).toEqual(["answers"]);
   });
 

@@ -7,7 +7,7 @@ import { Button, Card, Chip, Empty, InfoTip, NoRun, Notice, Num, PageHeader, Sel
 import { Effects } from "@/components/Movement";
 import { caseChange, moved, reasons, runBefore, runChange } from "@/features/Answer";
 import { headlineFigure, opens, Reason } from "@/features/Trace";
-import { cn, columnFormat, fmtCell, fmtCompact, fmtNumber, fmtPct, fmtStep, fmtTime, NONE, runTypeLabel } from "@/lib/format";
+import { cn, columnFormat, fmtCell, fmtCompact, fmtDate, fmtNumber, fmtPct, fmtStep, fmtTime, NONE, runTypeLabel } from "@/lib/format";
 import { caseLabel, columnLabel, outputLabel, productLabel, readable, variableHint } from "@/lib/labels";
 import { commonPaths, leadMeasure, projection, statisticLabel } from "@/lib/reporting";
 import { useStudio } from "@/store/studio";
@@ -19,7 +19,7 @@ export function CompareScreen() {
   const done = (runs.data?.runs ?? []).filter((r) => r.status === "completed");
   // Nothing chosen yet: the newest run of this book that has one of the same kind before it.
   const [a, b] = compare[0] || compare[1] ? compare : latestPair(done.filter((r) => !workspace || r.workspace === workspace), done, books.data?.workspaces);
-  const options: [string, string][] = [["", runs.isSuccess && !done.length ? "No completed run yet" : "Choose a run"], ...done.map((r): [string, string] => [r.id, `${r.label} · ${runTypeLabel(r.run_type)} · ${fmtTime(r.created)}`])];
+  const options: [string, string][] = [["", runs.isSuccess && !done.length ? "No completed run yet" : "Choose a run"], ...done.map((r): [string, string] => [r.id, [r.label, !r.label.includes(fmtDate(r.valuation_date)) && `valued ${fmtDate(r.valuation_date)}`, runTypeLabel(r.run_type), fmtTime(r.created)].filter(Boolean).join(" · ")])];
   const left = useRun(a);
   const right = useRun(b);
   return (
@@ -106,7 +106,7 @@ function Comparison({ a, b }: { a: RunDetail; b: RunDetail }) {
     .filter((p) => p.b);
   return (
     <div className="flex flex-col gap-4">
-      {pair.data && <Verdict a={a} b={b} pairs={pairs} blocked={blocked} />}
+      {pair.data && <Verdict a={a} b={b} pairs={pairs} blocked={blocked} pair={pair.data.digest} />}
       {(!pair.data || !!pair.data.review || blocked) && <Comparability a={a.run.id} b={b.run.id} />}
       {!pair.data && !pair.error && <Spinner label="Checking whether the runs can be compared" />}
       {(pair.data || pair.error) && pairs.map(({ a: ha, b: hb }) => (
@@ -213,7 +213,7 @@ function Comparison({ a, b }: { a: RunDetail; b: RunDetail }) {
 }
 
 /** The change of the figure the runs are read for, in one sentence, and what was changed. */
-function Verdict({ a, b, pairs, blocked }: { a: RunDetail; b: RunDetail; pairs: { a: Headline; b: Headline | undefined }[]; blocked: boolean }) {
+function Verdict({ a, b, pairs, blocked, pair }: { a: RunDetail; b: RunDetail; pairs: { a: Headline; b: Headline | undefined }[]; blocked: boolean; pair?: string | null }) {
   if (blocked) return null;
   const lines = pairs.flatMap(({ a: ha, b: hb }) => {
     const measure = leadMeasure(Object.keys(ha.values));
@@ -253,6 +253,7 @@ function Verdict({ a, b, pairs, blocked }: { a: RunDetail; b: RunDetail; pairs: 
             <h2 className="type-subhead mb-2">What each case changes</h2>
             <Effects bars={own.slice(0, 8)} />
           </div>}
+          {lines.length === 1 && lines[0].change !== 0 && <Came a={a} b={b} measure={lines[0].measure} pair={pair} />}
           <h2 className="type-subhead">What is different in B</h2>
           {why.length ? <ul className="mt-1 list-disc space-y-1 pl-5 text-text-2">{why.slice(0, 6).map((line) => <li key={line} className="break-words">{line}</li>)}</ul>
             : <p className="mt-1 text-text-2">{a.run.run_file === b.run.run_file ? "No setting or table was edited in one run and not in the other." : `B starts from another run file, ${b.run.run_file}.`}</p>}
@@ -327,7 +328,7 @@ function useCommonOutput(a: RunDetail, b: RunDetail, kind: "aggregate" | "seriat
     (kind === "seriatim" || [first, second].every((page) => ["int", "float"].includes(page.dtypes[c])))
   ) : [];
   const [column, setColumn] = useState("");
-  const chosen = columns.includes(column) ? column : columns.find((c) => c.includes("BE_RESERVES")) ?? columns[0] ?? "";
+  const chosen = columns.includes(column) ? column : leadMeasure(columns) ?? "";
   const [selected, setSelected] = useState("");
   const problem = left.error?.message ?? right.error?.message ?? (first && second && !chosen ? "These outputs have no measure in common." : null);
   const controls = (
@@ -375,6 +376,21 @@ export function Overlay({ a, b, blocked = false }: { a: RunDetail; b: RunDetail;
         />
       )}
     </Card>
+  );
+}
+
+/** The change split into the policies that left, that came in and that are in both runs. */
+function Came({ a, b, measure, pair }: { a: RunDetail; b: RunDetail; measure: string; pair?: string | null }) {
+  const file = a.files.find((f) => f.kind === "seriatim" && b.files.some((g) => g.path === f.path));
+  const m = useMovers(a.run.id, b.run.id, file?.path, measure, undefined, pair).data;
+  const parts = m?.bridge;
+  if (!m || !parts || !m.additive || m.step !== m.headline_step || !(m.only_a || m.only_b)) return null;
+  const policies = (n: number) => `${fmtNumber(n)} ${n === 1 ? "policy" : "policies"}`;
+  return (
+    <div className="mb-4">
+      <h2 className="type-subhead mb-2">Which policies changed it</h2>
+      <Effects bars={[{ label: `${policies(m.only_a)} left`, value: parts.exited }, { label: `${policies(m.only_b)} came in`, value: parts.entered }, { label: `${policies(m.matched)} in both`, value: parts.matched }]} />
+    </div>
   );
 }
 

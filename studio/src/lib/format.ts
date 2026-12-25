@@ -110,7 +110,7 @@ export function fmtSeconds(seconds: number): string {
 const RUN_TYPE_LABELS: Record<string, string> = book.run_types;
 export const runTypeLabel = (runType: string) => RUN_TYPE_LABELS[runType] ?? runType;
 
-export function download(name: string, text: string, type = "text/csv") {
+export function download(name: string, text: BlobPart, type = "text/csv") {
   const url = URL.createObjectURL(new Blob([text], { type }));
   const link = document.createElement("a");
   link.href = url;
