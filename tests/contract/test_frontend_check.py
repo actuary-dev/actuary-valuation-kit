@@ -31,6 +31,8 @@ def test_changed_added_and_missing_files_are_named(script):
 
 def test_line_endings_of_text_files_do_not_count(script):
     assert script.differences({"a.js": b"x\ny"}, {"a.js": b"x\r\ny"}) == []
+    # A page built on Windows can hold a doubled return.
+    assert script.differences({"a.html": b"x\r\r\ny"}, {"a.html": b"x\ny"}) == []
 
 
 def test_the_committed_files_are_read_from_git(script, tmp_path):
