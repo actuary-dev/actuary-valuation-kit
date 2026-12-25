@@ -210,3 +210,16 @@ def _files(client: TestClient, book: Json) -> dict[str, bytes]:
     listed = client.get("/api/workspaces").json()["workspaces"]
     folder = Path(next(item["folder"] for item in listed if item["id"] == book["id"]))
     return {p.name: p.read_bytes() for p in folder.rglob("*") if p.is_file()}
+
+
+@pytest.mark.engine
+def test_the_basis_as_the_reserve_held_moves_what_was_listed(tmp_path: Path) -> None:
+    wanted = GROSS | {"reinsurance": True, "capital": True}
+    text = "held = true\n" + as_toml(BasisArgs.model_validate(wanted))
+    moves = engine.results_that_move("TERM")
+    builds = Builds(tmp_path)
+    made = builds.describe("TERM", "Gross as the reserve held", "", text, moves=moves)
+    builds.wait()
+    shown = builds.shown(made)
+    assert shown["status"] == "ready", shown["detail"]
+    assert f"so {len(moves)} results move" in shown["report_md"]
