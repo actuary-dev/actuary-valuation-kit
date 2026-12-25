@@ -18,7 +18,7 @@ import polars as pl
 from avk import api
 from pydantic import ValidationError
 
-from . import cards, changes, repeating, steps
+from . import cards, changes, repeating, steps, understood
 from .cards import Json, NotFound
 from .changes import Change
 from .checking import Checker
@@ -225,6 +225,7 @@ class Toolbox(Checker):
         changed: list[Json] | None = None,
         estimate: Json | None = None,
         confirm: str = "Run it",
+        understood: str = "",
     ) -> Result:
         proposal = {
             "id": secrets.token_hex(8),
@@ -235,6 +236,7 @@ class Toolbox(Checker):
             "estimate": estimate,
             "confirm_label": confirm,
             "state": "open",
+            "understood": understood,
             "plan": plan,
         }
         self.save(proposal)
@@ -389,6 +391,14 @@ class Toolbox(Checker):
             plan,
             changed=changes.shown(wanted),
             estimate=estimate,
+            understood=understood.line(
+                [checks[-1][1]],
+                [f"{name} ({info['label']})"],
+                run_file,
+                words,
+                how="all at the same time" if together else "each on its own",
+                measure=args.measure,
+            ),
         )
         assert result.proposal is not None
         self._checks[result.proposal["id"]] = checks
@@ -472,6 +482,14 @@ class Toolbox(Checker):
                 "seconds": round(sum(time["high"] for time in times), 1) if all(times) else None,
                 "policies": sum((seen["work"] or {}).get("policies") or 0 for _, seen in checks),
             },
+            understood=understood.line(
+                [seen for _, seen in checks],
+                [api.product_label(code) for code in codes],
+                listed(sorted({setup["run_file"] for setup in setups})),
+                words,
+                how="each on its own and all together",
+                measure=args.measure,
+            ),
         )  # fmt: skip
         assert result.proposal is not None
         self._checks[result.proposal["id"]] = checks
@@ -728,6 +746,12 @@ class Toolbox(Checker):
                 "seconds": round(timing["high"], 1) if timing else None,
                 "policies": (checked["work"] or {}).get("policies"),
             },
+            understood=understood.line(
+                [checked],
+                [f"{api.product_label(product)} from {new.name}"],
+                f"{meta['run_file']} as \"{meta['label']}\" used them",
+                besides=kept,
+            ),
         )  # fmt: skip
         assert result.proposal is not None
         self._checks[result.proposal["id"]] = checks

@@ -556,6 +556,8 @@ def left_out(
         said = re.sub(
             r"\b(?:last |latest |previous )?2\b(?: (?:\w+ )?(?:runs|valuations|sets)\b)?", " ", said
         )
+    elif len(given) != 2 and (both := re.search(r"\bboth\b(?! (?:ways|directions)\b)", said)):
+        left.words.append(both[0])
     held = {number for _, args in asks for number in _holds(args)}
     amounts = list(dict.fromkeys(_amounts(said, given, held)))
     asks_for_change = bool(_families(said)) and bool(UP.search(said) or DOWN.search(said))
@@ -603,6 +605,31 @@ def left_out(
     return left
 
 
+def added(text: str, asks: Sequence[Ask], earlier: str) -> tuple[list[Json], list[Json]]:
+    """Changes in a model's run that nobody asked for: on an assumption that was not named, and
+    of a size that was not given. `earlier` is what was said in the conversation before."""
+    said, before = plain(text), plain(earlier)
+    named = _families(said)
+    known = named or _families(before)
+    figures = {float(n.replace(",", "")) for n in NUMBER.findall(f"{said} ; {before}")}
+    in_words = SIZE_IN_WORDS.search(said) or SIZE_IN_WORDS.search(before)
+    strange, unsized = [], []
+    for tool, args in asks:
+        for change in args.get("changes") or () if tool == "propose_run" else ():
+            factor, points = change.get("multiply_by"), change.get("add")
+            sizes = (
+                [float(factor), float(factor) * 100, abs(float(factor) - 1) * 100]
+                if factor is not None
+                else [abs(float(points or 0)) * scale for scale in (1, 100, 10_000)]
+            )
+            if known and _meant(change) not in known:  # a model may know words that we do not
+                strange.append(change)
+            elif not in_words and not any(_near(size, n) for size in sizes for n in figures):
+                unsized.append(change)
+    return strange, unsized
+
+
+SIZE_IN_WORDS = re.compile(r"\b(?:doubl\w*|twice|tripl\w*|trebl\w*|hal(?:f|v\w+)|quarter|third)\b")
 LEAVE_IT = re.compile(r"^(?:please )?(?:leave|take) out\b|^(?:drop|omit|ignore|skip)\b")
 ONE_PART = re.compile(
     r"\b(?:non[- ]?)?smokers?\b|\bage[ds]?\b|\b(?:renewal|initial|claims?) (?=expenses?)"

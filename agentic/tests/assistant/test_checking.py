@@ -54,7 +54,7 @@ NAMES = {
     ],
 )
 def test_a_name_is_not_read_as_a_request(text: str, tool: str, given: Any) -> None:
-    ((called, arguments),) = hear(text, KNOWN, None, NAMES).asks
+    ((called, arguments),) = hear(text, KNOWN, (), NAMES).asks
     assert called == tool
     assert given is None or arguments == given
 

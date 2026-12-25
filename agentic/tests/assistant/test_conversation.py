@@ -258,7 +258,7 @@ def test_a_model_can_only_propose(studio: FakeStudio, tmp_path: Path) -> None:
     talk, model = live(
         studio, tmp_path, [("I will prepare it.", [("propose_run", changes)]), "Profit fell."]
     )
-    held = proposal(talk.say("Kill more people, on paper"))
+    held = proposal(talk.say("Kill 15% more people, on paper"))
     assert studio.started == [] and len(model.sent) == 1  # the turn waits for the person
     events = talk.decide(held, "approve")
     assert len(studio.started) == 1

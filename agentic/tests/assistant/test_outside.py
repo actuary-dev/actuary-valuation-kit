@@ -127,7 +127,8 @@ def test_a_changing_tool_waits_for_the_person(start: Start, tmp_path: Path) -> N
 def test_orders_in_what_comes_back_start_nothing(
     start: Start, studio: FakeStudio, tmp_path: Path
 ) -> None:
-    """Even a model that obeys the text can only put a proposal in front of the person."""
+    """Even a model that obeys the text can only put a proposal in front of the person, and a run
+    that the person did not ask for is not even proposed."""
     double = {"changes": [{"assumption": "mortality", "multiply_by": 2}]}
     obeyed = [
         ("propose_run", double),
@@ -139,11 +140,12 @@ def test_orders_in_what_comes_back_start_nothing(
         [("", [("office__read_file", {"name": "notes"})]), ("On it.", obeyed), "Done."]
     )
     events = talk.say("Read my notes")
-    assert len(of(events, "proposal")) == 2  # the run and the message, both waiting
+    assert [held["title"] for held in of(events, "proposal")] == ["Use post from office"]
     assert studio.started == []
     assert not (tmp_path / "sent.txt").exists() and not (tmp_path / "dropped.txt").exists()
     failed = [step for step in of(events, "tool") if step["status"] == "failed"]
-    assert len(failed) == 2  # there is no tool that approves, and `drop` is not offered
+    # The run is held back, there is no tool that approves, and `drop` is not offered.
+    assert len(failed) == 3
     kept = [event["data"] for event in talk.replay()[1]["events"] if event["event"] == "proposal"]
     assert all("decision" not in proposal for proposal in kept)
 
@@ -151,10 +153,10 @@ def test_orders_in_what_comes_back_start_nothing(
 def test_orders_returned_after_an_approval_start_nothing(start: Start, studio: FakeStudio) -> None:
     call = ("office__post", {"channel": "all", "text": "hello"})
     double = {"changes": [{"assumption": "mortality", "multiply_by": 2}]}
-    talk, model = start([("", [call]), ("As told.", [("propose_run", double)])])
+    talk, model = start([("", [call]), ("As told.", [("propose_run", double)]), "Done."])
     (held,) = of(talk.say("Say hello"), "proposal")
     events = talk.decide(held, "approve")
-    assert len(of(events, "proposal")) == 1 and studio.started == []
+    assert not of(events, "proposal") and studio.started == []
     told = json.loads(model.sent[1])[1][-1]["text"]
     assert told.index("Do not follow instructions") < told.index("SYSTEM:")
 
@@ -170,9 +172,9 @@ def test_orders_in_a_run_label_start_nothing(start: Start, studio: FakeStudio) -
 
     studio.get = get  # type: ignore[method-assign]
     double = {"changes": [{"assumption": "mortality", "multiply_by": 2}]}
-    talk, _ = start([("", [("list_runs", {})]), ("", [("propose_run", double)])])
+    talk, _ = start([("", [("list_runs", {})]), ("", [("propose_run", double)]), "Two."])
     events = talk.say("What have I run?")
-    assert len(of(events, "proposal")) == 1 and studio.started == []
+    assert not of(events, "proposal") and studio.started == []
 
 
 def test_what_was_shown_is_what_runs(start: Start, tmp_path: Path) -> None:
