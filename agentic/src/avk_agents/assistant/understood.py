@@ -7,11 +7,10 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import date
-from typing import Any
 
+from .cards import Json
 from .reading import listed
 
-Json = dict[str, Any]
 CORRECT = "If that is not right, type what should be different."
 SHOWN_CASES = 4
 

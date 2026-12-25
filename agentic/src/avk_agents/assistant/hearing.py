@@ -20,6 +20,7 @@ from .language import (
     CHANGING,
     DOWN,
     EXAMPLES,
+    IN_POINTS,
     LEVEL,
     NICKNAMES,
     SOME_OF,
@@ -27,6 +28,7 @@ from .language import (
     Ask,
     _measure,
     affirmed,
+    changes_in,
     guesses,
     parse_changes,
     plain,
@@ -191,6 +193,16 @@ def set_aside(
     return said, held
 
 
+def _marked(
+    text: str, names: Mapping[str, Json], products: Mapping[str, Json]
+) -> tuple[str, dict[str, Json]]:
+    """A message in lower case, with markers for the files, runs and books it names."""
+    text, files = _files(unlisted(text))
+    said = re.sub(r"\s+", " ", text.lower().replace("’", "'")).strip(" ?!.")
+    said, held = set_aside(said, names, products)
+    return said, held | files
+
+
 def _settled(asks: list[Ask], held: Mapping[str, Json], said: str) -> list[Ask]:
     """Give each request the runs, books and files that were set aside."""
     if not held:
@@ -266,7 +278,7 @@ def _follow(text: str, last: Ask | None) -> Ask | None:
 def _plural(family: str) -> str:
     """An assumption as a person says it."""
     words = {"interest": "interest rates", "mortality": "deaths", "morbidity": "illness"}
-    return words.get(family) or {"lapse": "lapses", "expense": "expenses"}.get(family, family)
+    return (words | {"lapse": "lapses", "expense": "expenses"}).get(family, family)
 
 
 def _sizes(family: str, text: str, size: str = "") -> list[str]:
@@ -280,7 +292,7 @@ def _sizes(family: str, text: str, size: str = "") -> list[str]:
     way, other = ("down", "up") if down and not up else ("up", "down")
     if size:
         options = [f"{way} {size}", f"{other} {size}"]
-    elif family in ("interest", "inflation"):
+    elif family in IN_POINTS:
         options = ["up 1%", "down 1%"] if not (down or up) else [f"{way} 0.5%", f"{way} 1%"]
     elif family == "equity":
         options = ["down 20%", "down 40%"]
@@ -307,6 +319,7 @@ def _missing(text: str, last: Ask | None, products: Mapping[str, Json]) -> tuple
             return "Do you mean deaths or illness?", [each.capitalize() for each in both]
         return "Do you mean deaths or illness?", ["Deaths up 10%", "Illness up 10%"]
     family = changes.family(text)
+    name = _plural(family or "").capitalize()
     amount = AMOUNT.search(text)
     size = f"{amount['n']}{amount['unit']}" if amount else ""
     if family == "lapse" and "persisten" in text:
@@ -319,21 +332,18 @@ def _missing(text: str, last: Ask | None, products: Mapping[str, Json]) -> tuple
         way = "up" if high > low else "down"
         points = f"{way} {changes.number(abs(high - low))} percentage points"
         share = f"{way} {changes.number(abs(high / low - 1) * 100)}%"
-        options = [points] if family in ("interest", "inflation") else [share, points]
-        return "I change rates by an amount. Is this the one you mean?", [
-            f"{_plural(family).capitalize()} {option}" for option in options
-        ]
+        options = [points] if family in IN_POINTS else [share, points]
+        ask = "I change rates by an amount. Is this the one you mean?"
+        return ask, [f"{name} {option}" for option in options]
     more = re.search(r"(\d+(?:\.\d+)?) times (?:more|higher|greater)", text)
     if family and more:
-        both = [
-            f"{_plural(family).capitalize()} times {n:g}"
-            for n in (float(more[1]), float(more[1]) + 1)
+        n = float(more[1])
+        return f"Is that {more[1]} times as many, or {n + 1:g} times as many?", [
+            f"{name} times {each:g}" for each in (n, n + 1)
         ]
-        return f"Is that {more[1]} times as many, or {float(more[1]) + 1:g} times as many?", both
-    if family in ("interest", "inflation") and loose and amount and LEVEL.search(text):
+    if family in IN_POINTS and loose and amount and LEVEL.search(text):
         way = "down" if DOWN.search(text) else "up"
         part = float(amount["n"]) / 100 * (-1 if way == "down" else 1)
-        name = _plural(family).capitalize()
         return f"Is that {size} of the rate, or {amount['n']} percentage points?", [
             f"{name} times {1 + part:g}",
             f"{name} {way} {amount['n']} percentage points",
@@ -358,15 +368,15 @@ def _missing(text: str, last: Ask | None, products: Mapping[str, Json]) -> tuple
     if amount and not family:
         up = "down" if DOWN.search(text) else "up"
         return "Which assumption should change by that?", [
-            f"{name} {up} {size}" for name in ("Deaths", "Lapses", "Expenses")
+            f"{each} {up} {size}" for each in ("Deaths", "Lapses", "Expenses")
         ]
     likely = guesses(text, products)
     if likely:
         ask = "Which of these do you mean?" if len(likely) > 1 else "Do you mean this?"
         return ask, likely
     if last and last[0] in RUNS and last[1].get("changes"):
-        name = changes.family(last[1]["changes"][0]["assumption"]) or "mortality"
-        return f"By how much should {_plural(name)} change?", _sizes(name, text)
+        family = changes.family(last[1]["changes"][0]["assumption"]) or "mortality"
+        return f"By how much should {_plural(family)} change?", _sizes(family, text)
     return UNSURE, []
 
 
@@ -407,16 +417,13 @@ def hear(
     """The requests in a message. `past` holds the requests before it in the conversation, the
     latest one last. `opened` is the message before, when it was answered with a question.
     `names` are the runs and books there are: `{"run": id, "book": id, "named_run": bool}`."""
-    text = unlisted(text)
-    marked, files = _files(text)
-    said = re.sub(r"\s+", " ", marked.lower().replace("’", "'")).strip(" ?!.")
-    said, held = set_aside(said, names or {}, products)
+    said, held = _marked(text, names or {}, products)
     if opened and len(said.split()) <= SHORT and not YES.search(said) and not HELP.search(said):
         whole = hear(f"{opened} {text}", products, past, names)
         if whole.asks:
             return whole
     if meant := follow(said, past, products):
-        asks = _settled([meant.ask], held | files, said) if meant.ask else []
+        asks = _settled([meant.ask], held, said) if meant.ask else []
         return Heard(asks, question=meant.question, buttons=meant.buttons, back=meant.back)
     last = past[-1] if past else None
     heard = _heard(text, said, products, last)
@@ -428,14 +435,14 @@ def hear(
             again = _asks(COURTESY.sub("", corrected), products, last)
             if again and not left_out(corrected, again, products, follows=last is not None):
                 heard, left = Heard(again, note=_read_as(words)), Left()
-        if not left and (word := forgotten(said, heard.asks, past, products)):
+        if not left and (word := forgotten(said, heard.asks, past)):
             left.words.append(word)
         if left:
             question, buttons = ask_about(left, heard.asks, products, heard.read or said)
             return Heard(question=question, buttons=buttons)
         if left.noted:
             heard.note += f"I did not use {quoted(left.noted)}. "
-    heard.asks = _settled(heard.asks, held | files, said)
+    heard.asks = _settled(heard.asks, held, said)
     return heard
 
 
@@ -450,9 +457,7 @@ def held_back(
 ) -> tuple[Left, str, list[str]] | None:
     """The check of `hear` on requests that a model made of a message: what they leave out, the
     question to the person, and its buttons."""
-    marked, _ = _files(unlisted(text))
-    said = re.sub(r"\s+", " ", marked.lower().replace("’", "'")).strip(" ?!.")
-    said, _ = set_aside(said, names, products)
+    said, _ = _marked(text, names, products)
     said = COURTESY.sub("", said) or said
     others = [ask for ask in asks if ask[0] not in SPECS]
     asks = [ask for ask in asks if ask[0] in SPECS]
@@ -484,9 +489,9 @@ def held_back(
         left = min(
             left,
             left_out(_corrected(said, products)[0], asks, products, by_model=True, follows=follows),
-            key=_count,
+            key=lambda found: len(found.words),
         )
-    if not left and (word := forgotten(said, asks, past, products)):
+    if not left and (word := forgotten(said, asks, past)):
         left.words.append(word)
     if not left and drifted(said, asks, past, products):
         before = next(ask for ask in reversed(past) if ask[0] in CHANGING)
@@ -519,10 +524,6 @@ def _read_as(words: Mapping[str, str]) -> str:
     return f"I read {read}. "
 
 
-def _count(left: Left) -> int:
-    return len(left.words)
-
-
 def quoted(words: list[str]) -> str:
     return " and ".join(f'"{word}"' for word in words[:4])
 
@@ -532,7 +533,7 @@ def ask_about(
 ) -> tuple[str, list[str]]:
     """One question about the words a reading did not use, and requests that would answer it."""
     whole = [in_words(ask, products) for ask in asks]
-    held = [change for _, given in asks for change in given.get("changes") or ()]
+    held = changes_in(asks)
     options = whole if len(whole) == 1 and not left.mixed else []
     if left.day and not held:
         options = [f"Run the same as last time at {left.day}"]

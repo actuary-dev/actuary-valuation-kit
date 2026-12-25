@@ -6,17 +6,19 @@ its own, and `forgotten` says when such a reading lost what the person wanted to
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
 from . import changes
+from .cards import Json
 from .language import (
     AMOUNT,
     BARE,
     CHANGING,
     DATE,
     DOWN,
+    IN_POINTS,
     SEX,
     TIMES,
     UP,
@@ -26,12 +28,13 @@ from .language import (
     _product,
     _ranges,
     affirmed,
+    changes_in,
     plain,
+    sex_of,
     understand,
 )
-from .unused import in_words, left_out
+from .unused import families, in_words, left_out
 
-Json = dict[str, Any]
 SIZES = ("multiply_by", "add")
 UNDO = re.compile(
     r"\b(?:go back to (?:what|how) (?:i|we|it) (?:had|was)(?: before)?"
@@ -120,12 +123,8 @@ def _only(text: str, *used: re.Pattern[str]) -> bool:
     return set(re.findall(r"[a-z0-9.%']+", re.sub(r"§\d+§", " ", text))) <= FILLER
 
 
-def _named(text: str) -> list[str]:
-    return [name for name, words in changes.ALIASES.items() if re.search(words, text)]
-
-
-def _names(families: Sequence[str]) -> list[re.Pattern[str]]:
-    return [re.compile(rf"(?:{changes.ALIASES[name]})\w*(?: rates?)?") for name in families]
+def _names(named: Iterable[str]) -> list[re.Pattern[str]]:
+    return [re.compile(rf"(?:{changes.ALIASES[name]})\w*(?: rates?)?") for name in named]
 
 
 def _resized(change: Json, text: str) -> Json | None:
@@ -166,7 +165,7 @@ def _more(text: str, before: Ask, products: Mapping[str, Json]) -> Follow | None
     kept = [dict(change) for change in held.get("changes") or ()]
     rest = re.sub(r"\s+", " ", ADDED.sub(" ", text)).strip(" ,")
     rest = re.sub(r"^(?:and |now |with )+", "", rest)
-    named = _named(rest)
+    named = families(rest)
     if not named:
         return None
     new = understand(rest, products)
@@ -176,8 +175,8 @@ def _more(text: str, before: Ask, products: Mapping[str, Json]) -> Follow | None
         fresh = [dict(change) for change in new[1]["changes"]]
     elif _only(rest, *_names(named)) and kept:
         sizes = {tuple(change.get(k) for k in SIZES) for change in kept}
-        rates = {name in ("interest", "inflation") for name in named}
-        alike = {change["assumption"] in ("interest", "inflation") for change in kept} == rates
+        rates = {name in IN_POINTS for name in named}
+        alike = {change["assumption"] in IN_POINTS for change in kept} == rates
         if len(sizes) > 1 or not alike:
             words = " and ".join(changes.FAMILIES[name][0].lower() for name in named)
             return Follow(
@@ -185,8 +184,9 @@ def _more(text: str, before: Ask, products: Mapping[str, Json]) -> Follow | None
                 buttons=[
                     in_words((tool, held | {"changes": kept + _sized(named, size)}), products)
                     for size in (
-                        {"add": 0.01} if rates == {True} else {"multiply_by": 1.1},
-                        {"add": -0.01} if rates == {True} else {"multiply_by": 0.9},
+                        ({"add": 0.01}, {"add": -0.01})
+                        if rates == {True}
+                        else ({"multiply_by": 1.1}, {"multiply_by": 0.9})
                     )
                 ],
             )
@@ -199,7 +199,7 @@ def _more(text: str, before: Ask, products: Mapping[str, Json]) -> Follow | None
     return Follow((tool, held | {"changes": whole} | ({"product": other} if other else {})))
 
 
-def _sized(named: Sequence[str], size: Json) -> list[Json]:
+def _sized(named: Iterable[str], size: Json) -> list[Json]:
     return [{"assumption": name, **size} for name in named]
 
 
@@ -244,7 +244,7 @@ def follow(text: str, past: Sequence[Ask], products: Mapping[str, Json]) -> Foll
         ends = f"{ends}%"
     marked, ranges = _ranges(affirmed(ends) if not TAKEN.search(ends) else ends)
     numbers = bool(AMOUNT.search(marked) or BARE.search(marked) or TIMES.search(marked))
-    named = _named(marked)
+    named = families(marked)
     mine = [change for change in kept if changes.family(str(change["assumption"])) in named]
 
     if TAKEN.search(ends) and not numbers:
@@ -285,7 +285,7 @@ def follow(text: str, past: Sequence[Ask], products: Mapping[str, Json]) -> Foll
     if (ranges or sex) and not numbers and _only(marked, SEX, *_names(named)):
         extra: Json = {key: value for limits in ranges for key, value in limits.items()}
         if sex:
-            extra["column"] = {"women": "female", "men": "male"}.get(sex[1], sex[1])
+            extra["column"] = sex_of(sex)
         if named and not mine:
             return None
         if len(mine or kept) > 1:
@@ -325,10 +325,14 @@ def _label(text: str, code: str, products: Mapping[str, Json]) -> list[str]:
     return [span for span in named if len(span.split()) == shortest] or ["§"]
 
 
+def _before(past: Sequence[Ask]) -> Json:
+    """What the latest run proposed in the conversation was given."""
+    return next((args for tool, args in reversed(past) if tool in CHANGING), {})
+
+
 def leaning(asks: list[Ask], text: str, past: Sequence[Ask]) -> list[Ask]:
     """What was said before and still holds: the product, and the figure that "it" means."""
-    before = next((args for tool, args in reversed(past) if tool in CHANGING), {})
-    if code := before.get("product"):
+    if code := _before(past).get("product"):
         asks = [
             (tool, given | {"product": code})
             if tool in ("propose_run", "propose_sensitivities")
@@ -372,18 +376,14 @@ MEASURED = (
 )
 
 
-def forgotten(
-    text: str, asks: Sequence[Ask], past: Sequence[Ask], products: Mapping[str, Json]
-) -> str:
+def forgotten(text: str, asks: Sequence[Ask], past: Sequence[Ask]) -> str:
     """A word such as "too" that a reading ignores: what was there before is not in it."""
     said = plain(text)
-    made = {_key(change) for _, args in asks for change in args.get("changes") or ()}
     word = ADDED.search(said) or UNDO.search(said) or re.search(r"\bsame\b", said)
-    before = next((args for tool, args in reversed(past) if tool in CHANGING), None)
-    if word is None or before is None or not any(tool in CHANGING for tool, _ in asks):
+    if word is None or not any(tool in CHANGING for tool, _ in asks):
         return ""
-    lost = {_key(change) for change in before.get("changes") or ()} - made
-    return word[0].strip() if lost else ""
+    kept = {_key(change) for change in _before(past).get("changes") or ()}
+    return word[0].strip() if kept - set(map(_key, changes_in(asks))) else ""
 
 
 def drifted(
@@ -391,19 +391,17 @@ def drifted(
 ) -> bool:
     """Whether a model's run loses or turns a change of the request before it, although nothing
     in the message asks for that."""
-    before = next((args for tool, args in reversed(past) if tool in CHANGING), {})
-    kept = list(before.get("changes") or ())
-    made = [change for _, args in asks for change in args.get("changes") or ()]
-    said = plain(text)
-    if not kept or {_key(change) for change in made} == {_key(change) for change in kept}:
+    kept, made = list(_before(past).get("changes") or ()), changes_in(asks)
+    said, keys = plain(text), set(map(_key, made))
+    if not kept or keys == set(map(_key, kept)):
         return False
     alone = understand(said, products)
     read = (alone[1].get("changes") or []) if alone and alone[0] in CHANGING else []
     if alone and alone[0] == "propose_run" and alone[1].get("product") and not (read or made):
         return False  # "value term" is a request of its own
-    if read and {_key(change) for change in read} == {_key(change) for change in made}:
+    if read and keys == set(map(_key, read)):
         return False
-    named, limits = _named(said), bool(_ranges(said)[1] or SEX.search(said))
+    named, limits = families(said), bool(_ranges(said)[1] or SEX.search(said))
     turning = UP.search(said) or DOWN.search(said) or FLIPPED.search(said)
     if not named and not limits and len(kept) > 1:
         return not WHOLE.search(said) or bool(made)
@@ -430,10 +428,9 @@ def _falling(sizes: tuple[float, ...]) -> bool:
 
 def agrees(asks: Sequence[Ask], meant: Ask) -> bool:
     """Whether proposals of a model are the request that a follow-up means."""
-    made = {_key(change) for _, args in asks for change in args.get("changes") or ()}
     code = str(meant[1].get("product") or "")
     named = {
         str(args["product"]).upper().replace(" ", "_") for _, args in asks if args.get("product")
     }
-    wanted = {_key(change) for change in meant[1].get("changes") or ()}
-    return made == wanted and (not code or not named or code in named)
+    same = set(map(_key, changes_in(asks))) == set(map(_key, changes_in([meant])))
+    return same and (not code or not named or code in named)

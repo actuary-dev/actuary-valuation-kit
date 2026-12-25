@@ -51,16 +51,32 @@ class Point:
         held = self.line(product)["values"].get(name)
         return None if held is None else float(held)
 
+    def by_policy(self, product: str) -> str | None:
+        """The file of this case with a row for each policy, where the run kept one."""
+        for item in self.detail["files"]:
+            if (item["kind"], item["product"], item["case"] or "Base") == (
+                "seriatim",
+                product,
+                self.case,
+            ):
+                return str(item["path"])
+        return None
+
     def source(self, product: str, column: str | None) -> Json:
         line = self.line(product)
         return cards.source(self.run, line["file"], column, line["step"], self.case)
 
 
-def _cases(detail: Json) -> list[str]:
+def cases(detail: Json) -> list[str]:
     """The cases of a run in the order they were asked for."""
     held = {item["case"] for item in detail["headline"]} - {None, "Base"}
     asked = [item["Name"] for item in (detail["run_file"] or {}).get("Cases") or []]
     return sorted(held, key=lambda name: asked.index(name) if name in asked else len(asked))
+
+
+def largest_part(bars: list[Json], unit: str) -> str:
+    largest = max(bars, key=lambda bar: abs(bar["value"]))
+    return f" The largest part is: {largest['label']}, {cards.money(largest['value'], unit)}."
 
 
 def plain_case(name: str) -> str:
@@ -82,7 +98,7 @@ class Comparer(Reader):
         raise NotFound("The steps cannot be run here.")
 
     def _point(self, detail: Json, case: str | None = None) -> Point:
-        meta, names = detail["run"], _cases(detail)
+        meta, names = detail["run"], cases(detail)
         if case is None:
             last = names and (len(names) == 1 or self.in_order(meta["id"]))
             case = names[-1] if last else "Base"
@@ -192,7 +208,7 @@ class Comparer(Reader):
             context = Context(product=walk["product"])
         elif not named:  # a run that holds its own before and after explains itself
             detail = await self.studio.run(await self._run_id(None, context, context.run_id))
-            if _cases(detail):
+            if cases(detail):
                 return self.case_effects(detail, context.product, args.measure)
         a, b = await self._pair(args, context)
         if a.run == b.run:
@@ -245,10 +261,7 @@ class Comparer(Reader):
         unit = lead.unit(b.detail["run"]["currency"])
         say = cards.moved(lead.label, cards.row(lead.label, start, end), unit)
         if bars:
-            largest = max(bars, key=lambda bar: abs(bar["value"]))
-            say += (
-                f" The largest part is: {largest['label']}, {cards.money(largest['value'], unit)}."
-            )
+            say += largest_part(bars, unit)
         elif same.get("Valuation date") == "same":
             say += " The two runs give the same results."
         held = cards.card(
@@ -303,7 +316,7 @@ class Comparer(Reader):
         """The steps from a run's base to the case a comparison uses."""
         if point.case == "Base":
             return []
-        steps = _cases(point.detail) if self.in_order(point.run) else [point.case]
+        steps = cases(point.detail) if self.in_order(point.run) else [point.case]
         bars, held = [], self._point(point.detail, "Base").value(product, name)
         for case in steps:
             value = self._point(point.detail, case).value(product, name)
@@ -318,7 +331,7 @@ class Comparer(Reader):
         codes = detail["run"]["products"]
         product = str(wanted if wanted in codes else codes[0])
         base = self._point(detail, "Base")
-        names = _cases(detail)
+        names = cases(detail)
         if names[-1] == TOGETHER:
             return self.impacts([(detail, product)], words)
         last = self._point(detail, names[-1])
@@ -378,7 +391,7 @@ class Comparer(Reader):
         def put(label: str, key: str, value: float | None) -> None:
             rows.setdefault(label, {"label": label})[key] = value
 
-        labels = [name for detail, _ in parts for name in _cases(detail) if name != TOGETHER]
+        labels = [name for detail, _ in parts for name in cases(detail) if name != TOGETHER]
         for name in ("Before any change", *map(plain_case, labels)):
             rows.setdefault(name, {"label": name})
         for place, (detail, product) in enumerate(parts):
@@ -386,7 +399,7 @@ class Comparer(Reader):
             lead = self._lead(base, self._point(detail, TOGETHER), product, words)
             unit = lead.unit(detail["run"]["currency"])
             start = base.value(product, lead.name)
-            points = [self._point(detail, name) for name in _cases(detail)]
+            points = [self._point(detail, name) for name in cases(detail)]
             values = [point.value(product, lead.name) for point in points]
             if start is None or None in values:
                 raise NotFound(f"{lead.label} is missing from one of the cases.")
@@ -487,16 +500,7 @@ class Comparer(Reader):
         engine can work the values out there."""
         paths: list[str] = []
         for point in (a, b):
-            path = next(
-                (
-                    item["path"]
-                    for item in point.detail["files"]
-                    if item["kind"] == "seriatim"
-                    and item["product"] == product
-                    and (item["case"] or "Base") == point.case
-                ),
-                None,
-            )
+            path = point.by_policy(product)
             if path is None:
                 raise NotFound(f"{point.label} kept no results by policy.")
             paths.append(path)
@@ -519,10 +523,10 @@ class Comparer(Reader):
     async def largest_policies(self, args: PoliciesArgs, context: Context) -> Result:
         named = args.run_a or args.run_b or (context.run_id and context.other_run_id)
         detail = await self.studio.run(await self._run_id(None, context, context.run_id))
-        if not named and _cases(detail):
+        if not named and cases(detail):
             a, b = self._point(detail, "Base"), self._point(detail)
             if b.case == "Base":  # several separate cases: the last one tried
-                b = self._point(detail, _cases(detail)[-1])
+                b = self._point(detail, cases(detail)[-1])
         else:
             a, b = await self._pair(args, context)
         product = self._shared(a, b, context)

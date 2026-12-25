@@ -181,27 +181,20 @@ class Toolbox(Checker):
                 refused = error
         else:
             raise NotFound(f"{str(refused).rstrip('.')}.")
-        times = [seen["timing"] for _, seen in checks]
         count = len(found.cases)
-        result = self._propose(
+        return self._propose(
             "run",
             "Split the change into steps",
             f"Values {a.label} again with {count} {'change' if count == 1 else 'changes'} made one "
             f"after another: {'; '.join(found.labels.values())}. What they leave is shown as "
             "unexplained.",
             {"mode": "steps", "tool": "explain_movement", "setups": setups, "base": None,
-             "in_one_run": in_one_run, "digests": [seen["digest"] for _, seen in checks],
+             "in_one_run": in_one_run,
              "opening": a.run, "closing": b.run, "product": product,
              "labels": found.labels, "left": found.left, "measure": words,
              "args": {"run_a": a.run, "run_b": b.run, "measure": words}},
-            estimate={
-                "seconds": round(sum(time["high"] for time in times), 1) if all(times) else None,
-                "policies": (checks[-1][1]["work"] or {}).get("policies"),
-            },
+            checks=checks,
         )  # fmt: skip
-        assert result.proposal is not None
-        self._checks[result.proposal["id"]] = checks
-        return result
 
     def save(self, proposal: Json) -> None:
         path = self.folder / f"{proposal['id']}.json"
@@ -223,10 +216,24 @@ class Toolbox(Checker):
         plan: Json,
         *,
         changed: list[Json] | None = None,
+        checks: list[tuple[Session, Json]] | None = None,
         estimate: Json | None = None,
         confirm: str = "Run it",
         understood: str = "",
     ) -> Result:
+        """Keep a proposal. `checks` are the engine's own of its runs, which an approval starts."""
+        if checks:
+            seen = [each for _, each in checks]
+            plan["digests"] = [each["digest"] for each in seen]
+            times = [each["timing"] for each in seen]
+            # A run beside the one with the changes values the same policies again.
+            counts = [(each["work"] or {}).get("policies") for each in seen]
+            estimate = {
+                "seconds": round(sum(time["high"] for time in times), 1) if all(times) else None,
+                "policies": sum(n or 0 for n in counts)
+                if plan["mode"] == "impacts"
+                else counts[-1],
+            }
         proposal = {
             "id": secrets.token_hex(8),
             "kind": kind,
@@ -240,6 +247,8 @@ class Toolbox(Checker):
             "plan": plan,
         }
         self.save(proposal)
+        if checks:
+            self._checks[str(proposal["id"])] = checks
         return Result(f"{summary} Nothing runs until you approve it.", proposal=proposal)
 
     async def _check(self, setups: list[Json]) -> list[tuple[Session, Json]]:
@@ -351,13 +360,6 @@ class Toolbox(Checker):
                     0, {"workspace": book, "run_file": run_file, "label": f"{name}, no changes"}
                 )
         checks = await self._check(setups)
-        times = [seen["timing"] for _, seen in checks]
-        work = checks[-1][1]["work"] or {}
-        policies = work.get("policies")
-        estimate = {
-            "seconds": round(sum(time["high"] for time in times), 1) if all(times) else None,
-            "policies": policies,
-        }
         plan = {
             "mode": "run" if together else "sensitivities",
             "tool": "propose_run" if together else "propose_sensitivities",
@@ -365,7 +367,6 @@ class Toolbox(Checker):
             | {"changes": [change.model_dump(exclude_none=True) for change in wanted]}
             | {"book": book, "run_file": run_file, "product": info["code"]},
             "setups": setups,
-            "digests": [seen["digest"] for _, seen in checks],
             "base": base,
             "product": info["code"],
             "measure": args.measure,
@@ -391,13 +392,13 @@ class Toolbox(Checker):
             summary += " " + await self._in_rates(book, run_file, info, wanted)
         if len(setups) > 1:
             summary += " It also runs the book with no changes, to compare with."
-        result = self._propose(
+        return self._propose(
             "change" if words else "run",
             title,
             summary,
             plan,
             changed=changes.shown(wanted),
-            estimate=estimate,
+            checks=checks,
             understood=understood.line(
                 [checks[-1][1]],
                 [f"{name} ({info['label']})"],
@@ -407,9 +408,6 @@ class Toolbox(Checker):
                 measure=args.measure,
             ),
         )
-        assert result.proposal is not None
-        self._checks[result.proposal["id"]] = checks
-        return result
 
     async def propose_run(self, args: RunArgs, context: Context) -> Result:
         return await self._propose_checked(args, context, together=True)
@@ -467,8 +465,7 @@ class Toolbox(Checker):
         first, info = setups[0], await self._product(codes[0])
         rates = await self._in_rates(first["workspace"], first["run_file"], info, used)
         names = listed([api.product_label(code) for code in codes])
-        times = [seen["timing"] for _, seen in checks]
-        result = self._propose(
+        return self._propose(
             "change",
             f"Show what {len(words)} assumption changes do",
             " ".join(
@@ -480,15 +477,11 @@ class Toolbox(Checker):
                 ]
             ),
             {"mode": "impacts", "tool": "propose_impacts", "setups": setups, "base": None,
-             "digests": [seen["digest"] for _, seen in checks],
              "product": codes[0], "products": codes, "measure": args.measure,
              "args": args.model_dump(exclude_none=True)
              | {"changes": [change.model_dump(exclude_none=True) for change in wanted]}},
             changed=changes.shown(wanted),
-            estimate={
-                "seconds": round(sum(time["high"] for time in times), 1) if all(times) else None,
-                "policies": sum((seen["work"] or {}).get("policies") or 0 for _, seen in checks),
-            },
+            checks=checks,
             understood=understood.line(
                 [seen for _, seen in checks],
                 [api.product_label(code) for code in codes],
@@ -498,9 +491,6 @@ class Toolbox(Checker):
                 measure=args.measure,
             ),
         )  # fmt: skip
-        assert result.proposal is not None
-        self._checks[result.proposal["id"]] = checks
-        return result
 
     async def _impact_setup(
         self, wanted: list[Change], product: str | None, args: ImpactArgs, context: Context
@@ -732,7 +722,6 @@ class Toolbox(Checker):
             rows,
         )
         shown["sources"] = [self._point(detail).source(product, None)]
-        timing = checked["timing"]
         path = new.files[table]  # beside the last file, the name alone says which
         source = args.policies or (path.name if path.parent == old[table].parent else str(path))
         result = self._propose(
@@ -741,7 +730,7 @@ class Toolbox(Checker):
             f'Values the {seen.after:,} policies of {new.name} at {day}{why}, the way "'
             f'{meta["label"]}" did. {kept} Your files stay as they are.',
             {"mode": "repeat", "tool": "propose_repeat", "setups": [setup], "base": None,
-             "digests": [checked["digest"]], "opening": run_id, "product": product,
+             "opening": run_id, "product": product,
              "args": {"run": run_id, "date": day,
                       "policies": source}},
             changed=[
@@ -749,10 +738,7 @@ class Toolbox(Checker):
                 {"label": "Policies from", "path": "policies", "before": old[table].name,
                  "after": source},
             ],
-            estimate={
-                "seconds": round(timing["high"], 1) if timing else None,
-                "policies": (checked["work"] or {}).get("policies"),
-            },
+            checks=checks,
             understood=understood.line(
                 [checked],
                 [f"{api.product_label(product)} from {new.name}"],
@@ -760,8 +746,6 @@ class Toolbox(Checker):
                 besides=kept,
             ),
         )  # fmt: skip
-        assert result.proposal is not None
-        self._checks[result.proposal["id"]] = checks
         result.cards = [shown]
         return result
 
@@ -815,15 +799,12 @@ class Toolbox(Checker):
         if plan["mode"] == "report":
             return await self.write_report(plan, words)
         if plan["mode"] == "demo":
-            job = await self.studio.post("/api/workspaces/demo", plan["body"])
-            done = await self.studio.finish_job(job["id"])
-            _succeeded(done["status"], done.get("error") or done.get("message"))
+            await self._finish(await self.studio.post("/api/workspaces/demo", plan["body"]))
             made = max(await self.studio.books(), key=lambda book: str(book["created"]))
             return await self._first_value(made, plan["product"], tell)
         if plan["mode"] == "workbook":
             started = await self.studio.post(f"/api/runs/{plan['run']}/audit", plan["body"])
-            done = await self.studio.finish_job(started["job"]["id"])
-            _succeeded(done["status"], done.get("error") or done.get("message"))
+            await self._finish(started["job"])
             return Result(
                 "The workbook is ready on the Audit page.",
                 open={"screen": "audit", "run_id": plan["run"]},
@@ -877,6 +858,10 @@ class Toolbox(Checker):
             result = await self._outcome(plan, runs)
         result.now = {"run": runs[-1]}
         return result
+
+    async def _finish(self, job: Json) -> None:
+        done = await self.studio.finish_job(job["id"])
+        _succeeded(done["status"], done.get("error") or done.get("message"))
 
     async def _first_value(self, book: Json, product: str, tell: Tell) -> Result:
         """The run that belongs to the approval of a demo book."""

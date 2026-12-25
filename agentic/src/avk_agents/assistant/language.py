@@ -9,7 +9,7 @@ ask instead of guessing.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from . import changes
@@ -40,6 +40,12 @@ AMOUNT = re.compile(
 TIMES = re.compile(
     r"(?:\btimes|\bx|×|multipl\w+ by|factor of)\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:x\b|times)"
 )
+WORDS_OF_SIZE = (
+    (re.compile(r"\b(?:doubl\w*|twice)\b"), 2.0),
+    (re.compile(r"\b(?:tripl\w*|treb\w*)\b"), 3.0),
+    (re.compile(r"\bhal(?:f|v\w+)\b"), 0.5),
+)
+IN_POINTS = ("interest", "inflation")  # rates that people change by points, not by a share
 # "+10" and "up 10": without a unit it is a percentage, except for interest and inflation.
 BARE = re.compile(
     r"(?:(?<![\w.])(?P<sign>[+-])|\b(?:up|down)(?: by)? )(?P<n>\d+(?:\.\d+)?)(?![\w.%-])"
@@ -238,22 +244,29 @@ def _falls(text: str, spot: int) -> bool | None:
     return min(near)[1] if near else None
 
 
+def sex_of(found: re.Match[str]) -> str:
+    """The column of a table for a match of `SEX`."""
+    return {"women": "female", "men": "male"}.get(found[1], found[1])
+
+
+def changes_in(asks: Sequence[Ask]) -> list[Json]:
+    """Every change that some requests hold."""
+    return [dict(change) for _, given in asks for change in given.get("changes") or ()]
+
+
 def _amount(text: str, name: str, before: str = "") -> Json | None:
     """How much, as the change model writes it. `before` holds the words that named it."""
-    if re.search(r"\b(doubl\w*|twice)\b", text):
-        return {"multiply_by": 2.0}
-    if re.search(r"\b(tripl\w*|treb\w*)\b", text):
-        return {"multiply_by": 3.0}
-    if re.search(rf"\bhalf(?: of)?(?: (?:the|our|all|my|these|those))*{SOME_OF}", text):
-        return None  # half of the customers is a share of them, not half the rate
-    if re.search(r"\bhal(f|v\w+)\b", text):
-        return {"multiply_by": 0.5}
+    for words, factor in WORDS_OF_SIZE:
+        if words.search(text):
+            some = rf"\bhalf(?: of)?(?: (?:the|our|all|my|these|those))*{SOME_OF}"
+            # Half of the customers is a share of them, not half the rate.
+            return None if factor < 1 and re.search(some, text) else {"multiply_by": factor}
     times = TIMES.search(text)
     if re.search(r"\btimes (?:more|higher|greater|less|lower|fewer)\b", text):
         return None  # three times more: three or four times as many?
     if times:
         return {"multiply_by": float(times[1] or times[2])}
-    points = name in ("interest", "inflation")
+    points = name in IN_POINTS
     level = LEVEL.search(text)
     if level and level[2] and (UP.search(text) or DOWN.search(text)):
         level = None  # "cut 10% of expenses" takes 10% off
@@ -323,9 +336,8 @@ def read_changes(text: str) -> tuple[list[Json], list[str]]:
             change: Json = {"assumption": each, **size}
             for marker in re.findall(r"§(\d+)§", words if name else words + part):
                 change |= ranges[int(marker)]
-            sex = SEX.search(words)
-            if sex:
-                change["column"] = {"women": "female", "men": "male"}.get(sex[1], sex[1])
+            if sex := SEX.search(words):
+                change["column"] = sex_of(sex)
             found.append(change)
             if both:
                 other = {k: v for k, v in change.items() if k not in size}
@@ -746,19 +758,9 @@ def understand(text: str, products: Mapping[str, Json]) -> Ask | None:
         re.search(r"\balone\b", kept) is not None
     )
     effect = r"\b(?:impacts?|effects?)\b"
-    if (
-        len(asked) > 1
-        and (
-            (combined and each)
-            or (
-                has(
-                    effect + r""
-                    r"|\btable\b"
-                )
-                and not combined
-            )
-        )
-    ) or (not asked and has(rf"{effect}.*\bassumptions?\b|\bassumptions?\b.*{effect}")):
+    if (len(asked) > 1 and (each if combined else has(rf"{effect}|\btable\b"))) or (
+        not asked and has(rf"{effect}.*\bassumptions?\b|\bassumptions?\b.*{effect}")
+    ):
         return _with(
             "propose_impacts", changes=asked, products=_products(said, products), measure=measure
         )

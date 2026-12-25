@@ -33,12 +33,12 @@ def split(text: str) -> list[tuple[str, bool]]:
 
 def reads_as(part: str, products: Mapping[str, Json]) -> str:
     """The tool a part asks for, or nothing where the program cannot tell."""
-    found = understand(plain(part.lower().strip(" ?!.")), products)
+    found = understand(plain(part), products)
     return found[0] if found else ""
 
 
 def _may_wait(part: str, later: bool, asks: Sequence[Ask], products: Mapping[str, Json]) -> bool:
-    said = plain(re.sub(r"\s+", " ", part.lower().strip(" ?!.")))
+    said = plain(part)
     found = understand(said, products)
     if found and found[0] in CHANGING and not later and any(tool in CHANGING for tool, _ in asks):
         return False  # "value term and run it with more deaths" may be one run

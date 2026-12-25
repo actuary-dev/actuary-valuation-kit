@@ -19,7 +19,7 @@ from avk import api
 
 from . import cards, changes
 from .cards import NotFound
-from .comparing import SAME, TOGETHER, Point, _cases, plain_case
+from .comparing import SAME, TOGETHER, Point, cases, plain_case
 from .reading import listed
 from .report import Reporter
 from .specs import Context, PairArgs, ReasonArgs, Result
@@ -341,9 +341,9 @@ class Reasoner(Reporter):
         pair = PairArgs(run_a=args.run_a, run_b=args.run_b, measure=args.measure)
         if not (named or walk):
             detail = await self.studio.run(await self._run_id(None, context, context.run_id))
-            pair.run_a = pair.run_b = detail["run"]["id"] if _cases(detail) else None
+            pair.run_a = pair.run_b = detail["run"]["id"] if cases(detail) else None
         a, b = await self._pair(pair, context)
-        names = _cases(b.detail) if a.run == b.run else []
+        names = cases(b.detail) if a.run == b.run else []
         family = changes.family(args.change) if args.change else None
         if family and names and family not in {changes.family(name.lower()) for name in names}:
             tried = listed([f'"{plain_case(name)}"' for name in names if name != TOGETHER])

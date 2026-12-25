@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence, Set
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -23,15 +23,19 @@ from .language import (
     CUES,
     DATE,
     DOWN,
+    IN_POINTS,
     LEVEL,
     NICKNAMES,
     NUMBERS,
+    PARTED,
     RULED_OUT,
     RUN_ID,
     SEX,
     UP,
+    WORDS_OF_SIZE,
     Ask,
     _products,
+    changes_in,
     plain,
 )
 
@@ -46,9 +50,7 @@ YEARS = re.compile(
 )
 COMPARES = ("explain_movement", "explain_reason", "compare_runs", "largest_policies")
 LOOKS_BACK = ("list_runs", "propose_report", *COMPARES)
-CLAUSE = re.compile(
-    r"\bwhile\b|\bwhereas\b|\band\b|\bor\b|\bthen\b|\bif\b|\bwhen\b|\bplus\b|\bwith\b|,|;|:|\.(?!\d)"
-)
+CLAUSE = re.compile(rf"{PARTED.pattern}|\bif\b|\bwhen\b")
 NUMBER = re.compile(r"(?<![\w#.])\d+(?:,\d{3})*(?:\.\d+)?")
 UNIT = re.compile(
     r"\s*(?:(?P<points>percentage points?|points?\b|pp\b)|(?P<bps>bps?\b|basis points?)"
@@ -66,11 +68,6 @@ RELATIVE = re.compile(
     r"|\byesterday\b|(?<!meeting )\btomorrow\b"
     r"|\b(?:19|20)\d\d\b(?!\s*(?:%|percent|per cent|bps|points?|times|x\b|polic|people))"
     r"|\b(?:month|quarter|year)[- ]end\b"
-)
-WORDS_OF_SIZE = (
-    (re.compile(r"\b(?:doubl\w*|twice)\b"), 2.0),
-    (re.compile(r"\b(?:tripl\w*|treb\w*)\b"), 3.0),
-    (re.compile(r"\bhal(?:f|v\w+)\b"), 0.5),
 )
 TYPED_AGAIN = re.compile(r"\b(?:\w+ )?as (?:many|much|high)\b.*?\bagain\b|\b\w+ again as \w+")
 AGAIN = re.compile(r"\bas (?:many|much|high)\b.*\bagain\b|\bmore again\b")
@@ -224,8 +221,17 @@ def _up(change: Json) -> bool:
     return factor > 1 if factor is not None else (change.get("add") or 0) > 0
 
 
-def _families(text: str) -> set[str]:
-    return {name for name, words in changes.ALIASES.items() if re.search(words, text)}
+def families(text: str) -> Set[str]:
+    """The assumptions a text names: a set that keeps the order of `ALIASES`."""
+    return {name: 0 for name, words in changes.ALIASES.items() if re.search(words, text)}.keys()
+
+
+def _numbers(said: str) -> Iterator[tuple[re.Match[str], float, str, str]]:
+    """Each number: its place, its value, the kind of its unit, and both as they are written."""
+    for match in NUMBER.finditer(said):
+        unit = UNIT.match(said, match.end())
+        kind = (unit.lastgroup or "") if unit else ""
+        yield match, float(match[0].replace(",", "")), kind, match[0] + (unit[0] if unit else "")
 
 
 def _meant(change: Json) -> str:
@@ -286,7 +292,7 @@ def _sized(said: str, at: re.Match[str], given: Sequence[Json]) -> bool:
         elif level:
             right = _near(factor, value / 100) or (not kind and _near(factor, value))
         else:
-            points = _meant(change) in ("interest", "inflation")
+            points = _meant(change) in IN_POINTS
             right = (
                 _near(factor, 1 + value / 100)
                 or _near(factor, 1 - value / 100)
@@ -307,15 +313,14 @@ def _amounts(said: str, given: list[Json], held: set[float]) -> Iterator[str]:
             for change in given
         ):
             said = said.replace(match[0], " " * len(match[0]))
-    for match in NUMBER.finditer(said):
-        unit = UNIT.match(said, match.end())
-        if not unit and float(match[0].replace(",", "")) in held:
+    for match, value, kind, written in _numbers(said):
+        if not kind and value in held:
             continue
         clause = _around(said, match.start())
-        named = _families(clause)
+        named = families(clause)
         near = [change for change in given if not named or _meant(change) in named]
         if not _sized(said, match, near):
-            yield (match[0] + (unit[0] if unit else "")).strip()
+            yield written.strip()
     for words, factor in WORDS_OF_SIZE:
         size = words.search(said)
         if size and not any(_near(change.get("multiply_by"), factor) for change in given):
@@ -336,7 +341,7 @@ def _ways(said: str, given: list[Json]) -> Iterator[str]:
     """Direction words that no change follows."""
     said = NOT_A_WAY.sub(" ", said)
     for part in CLAUSE.split(said):
-        named = _families(part)
+        named = families(part)
         if "persisten" in part or not (named or NUMBER.search(part)):
             continue
         near = [change for change in given if not named or _meant(change) in named] or given
@@ -394,9 +399,9 @@ def _ruled_out(
                 yield words
             continue
         others = {code for code in _products(words, products) if code != "all"}
-        if others and codes and not others & codes and not _families(words):
+        if others and codes and not others & codes and not families(words):
             continue  # "for unit linked, not term"
-        named, rest = _families(words), words
+        named, rest = families(words), words
         if not given and UNTOUCHED.search(words):
             continue  # "leave expenses alone", and nothing is changed
         against = [up for way, up in ((UP, True), (DOWN, False)) if way.search(words)]
@@ -495,9 +500,7 @@ def _undirected(said: str) -> Iterator[str]:
     """Sizes in a sentence that does not say up or down: "a 10% change in lapses"."""
     if UP.search(said) or DOWN.search(said) or RANGE.search(said):
         return
-    for match in NUMBER.finditer(said):
-        unit = UNIT.match(said, match.end())
-        kind = unit.lastgroup if unit else ""
+    for match, _, kind, written in _numbers(said):
         before = said[: match.start()]
         if (
             kind in ("percent", "points", "bps")
@@ -506,7 +509,7 @@ def _undirected(said: str) -> Iterator[str]:
                 kind == "percent" and (AS_LEVEL.search(before) or LEVEL.match(said, match.start()))
             )
         ):
-            yield match[0] + (unit[0] if unit else "")
+            yield written
 
 
 def changes_nothing(asks: Sequence[Ask]) -> bool:
@@ -528,7 +531,8 @@ def left_out(
     said = RUN_ID.sub(
         " ", re.sub(r"\b(?:book|file)#\d+|\bifrs[- ]?17\b|\bsolvency (?:2|ii)\b", " ", said)
     )
-    given = [dict(change) for _, args in asks for change in args.get("changes") or ()]
+    given = changes_in(asks)
+    back = any(tool in LOOKS_BACK for tool, _ in asks)
     changing = any(tool in CHANGING for tool, _ in asks)
     starts = any(tool.startswith("propose_") for tool, _ in asks)
     left = Left()
@@ -544,7 +548,7 @@ def left_out(
         left.words.append(as_is[0])
         said = AS_IT_IS.sub(" ", said)
 
-    codes = {str(args[key]) for _, args in asks for key in ("product",) if args.get(key)}
+    codes = {str(args["product"]) for _, args in asks if args.get("product")}
     codes |= {str(code) for _, args in asks for code in args.get("products") or ()}
     codes = {code.upper().replace(" ", "_") for code in codes}
     ruled = list(_ruled_out(said, asks, given, codes, products))
@@ -565,10 +569,9 @@ def left_out(
         if "all" in _products(said, products) and changing:
             left.words.append("all products")
         missed = [str(products[code]["label"]) for code in named if code not in codes]
-        back = any(tool in LOOKS_BACK for tool, _ in asks)
         (left.words if takes or not back else left.noted).extend(missed)
 
-    if any(tool in LOOKS_BACK for tool, _ in asks):
+    if back:
         said = re.sub(
             r"\b(?:last |latest |previous )?2\b(?: (?:\w+ )?(?:runs|valuations|sets)\b)?", " ", said
         )
@@ -576,7 +579,7 @@ def left_out(
         left.words.append(both[0])
     held = {number for _, args in asks for number in _holds(args)}
     amounts = list(dict.fromkeys(_amounts(said, given, held)))
-    asks_for_change = bool(_families(said)) and bool(UP.search(said) or DOWN.search(said))
+    asks_for_change = bool(families(said)) and bool(UP.search(said) or DOWN.search(said))
     (left.words if starts or asks_for_change else left.noted).extend(amounts)
     left.words += [match[0] for match in FRACTION.finditer(said)]
     if any(tool == "describe_run" for tool, _ in asks):
@@ -596,7 +599,7 @@ def left_out(
         measure = " ".join(str(args.get("measure") or "") for _, args in asks).lower()
         spoken = said.replace(measure, " ") if measure.strip() else said
         used = {_meant(change) for change in given}
-        others = sorted(_families(spoken) - used)
+        others = sorted(families(spoken) - used)
         left.mixed = bool(others) and bool(amounts or ways)
         for family in others:
             found = re.search(changes.ALIASES[family], spoken)
@@ -625,9 +628,9 @@ def added(text: str, asks: Sequence[Ask], earlier: str) -> tuple[list[Json], lis
     """Changes in a model's run that nobody asked for: on an assumption that was not named, and
     of a size that was not given. `earlier` is what was said in the conversation before."""
     said, before = plain(text), plain(earlier)
-    named = _families(said)
-    known = named or _families(before)
-    figures = {float(n.replace(",", "")) for n in NUMBER.findall(f"{said} ; {before}")}
+    named = families(said)
+    known = named or families(before)
+    figures = {value for _, value, *_ in _numbers(f"{said} ; {before}")}
     in_words = SIZE_IN_WORDS.search(said) or SIZE_IN_WORDS.search(before)
     strange, unsized = [], []
     for tool, args in asks:
@@ -673,7 +676,7 @@ def untold(text: str, asks: Sequence[Ask], products: Mapping[str, Json]) -> Left
     def of(family: str) -> list[Any]:
         found = []
         for name, value in settings.items():
-            about = _families(name.replace("_", " "))
+            about = families(name.replace("_", " "))
             if family in (about & {"inflation"} or about):  # expense_inflation is inflation
                 found.append(value)
         return found
@@ -685,15 +688,15 @@ def untold(text: str, asks: Sequence[Ask], products: Mapping[str, Json]) -> Left
             if isinstance(value, int | float) and not isinstance(value, bool)
         }
 
-    told = {float(number.replace(",", "")) for number in NUMBER.findall(briefs)}
+    told = {value for _, value, *_ in _numbers(briefs)}
     if LEAVE_IT.search(said):  # the answer to the question below
-        for family in _families(said):
+        for family in families(said):
             left.words += [family for value in of(family) if value]
         return left
 
     negated = " ".join(match[0] for match in RULED_OUT.finditer(briefs))
     for match in RULED_OUT.finditer(said):
-        named = _families(match[0])
+        named = families(match[0])
         if named and settings and not any(value for family in named for value in of(family)):
             continue
         content = {word for word in WORD.findall(BESIDE.sub(" ", match[0])) if len(word) > 1}
@@ -704,10 +707,10 @@ def untold(text: str, asks: Sequence[Ask], products: Mapping[str, Json]) -> Left
     said = RULED_OUT.sub(" , ", said)
 
     for part in CLAUSE.split(NOT_A_WAY.sub(" ", said)):
-        named = _families(part)
+        named = families(part)
         for family in named:
             values = of(family)
-            if family not in _families(briefs) and not any(v is not None for v in values):
+            if family not in families(briefs) and not any(v is not None for v in values):
                 found = re.search(changes.ALIASES[family], part)
                 left.words.append(found[0].strip() if found else family)
             for words, sign in ((UP, 1), (DOWN, -1)):
@@ -716,16 +719,14 @@ def untold(text: str, asks: Sequence[Ask], products: Mapping[str, Json]) -> Left
                     left.words.append(way[0])
         # "20% on deaths" must be the margin on deaths, not one on expenses.
         held = told | sizes(of(*named) if len(named) == 1 else settings.values())
-        for match in NUMBER.finditer(part):
-            value, unit = float(match[0].replace(",", "")), UNIT.match(part, match.end())
-            kind = unit.lastgroup if unit else ""
+        for _, value, kind, written in _numbers(part):
             if (
                 value in held
                 or (kind in ("times", "") and any(_near(abs(value - 1) * 100, n) for n in held))
                 or (kind == "bps" and value / 100 in held)
             ):
                 continue
-            left.words.append((match[0] + (unit[0] if unit else "")).strip())
+            left.words.append(written.strip())
     left.words += [match[0] for match in DATE.finditer(said) if match[0] not in briefs]
     if briefs:
         for words in (UP, DOWN):
@@ -796,13 +797,8 @@ def in_words(ask: Ask, products: Mapping[str, Json]) -> str:
     whose = f" for {' and '.join(labels)}" if labels else ""
     measure = f" on {args['measure']}" if args.get("measure") else ""
     if not held:
-        return (
-            f"Value {labels[0]} with no changes"
-            if labels and tool == "propose_run"
-            else ""
-            if tool != "propose_run"
-            else "Value it with no changes"
-        )
+        plainly = f"Value {labels[0] if labels else 'it'} with no changes"
+        return plainly if tool == "propose_run" else ""
     said = " and ".join(_change(change) for change in held)
     lead = {"propose_run": "", "propose_impacts": "Impact of "}.get(tool, "Separately: ")
     said = f"{lead}{said if not lead else said[0].lower() + said[1:]}{whose}{measure}"
