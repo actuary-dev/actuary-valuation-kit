@@ -34,6 +34,7 @@ class Result:
     proposal: Json | None = None
     open: Json | None = None
     now: Json | None = None  # what later messages mean by "it"
+    pair: tuple[str, str] | None = None  # the runs whose difference it shows, for "why?"
     buttons: list[str] = field(default_factory=list)  # answers to a question in `say`
     outside: Json | None = None  # the server a result came from and what it returned
 

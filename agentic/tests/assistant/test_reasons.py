@@ -157,3 +157,19 @@ def test_values_by_policy_say_when_they_do_not_add_up(talk: Talk, studio: FakeSt
     assert "do not add up" not in said(talk.say("Which policies changed most?"))
     studio.policy_step = 0
     assert "do not add up" in said(talk.say("Which policies changed most?"))
+
+
+def test_why_is_about_the_two_runs_that_were_just_shown(
+    talk: Talk, studio: FakeStudio, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Also when the last run holds a change of its own, and after another question of its kind."""
+    studio._add("20260103-100000-cccc", "Lapses", ["Lapses up 10pct"], scale=1)
+    flows(monkeypatch, studio, {})
+    studio.held = {key: studio.held[key] for key in sorted(studio.held, reverse=True)}
+    shown = said(talk.say("Compare the last two runs"))
+    assert "rose by INR 109,091" in shown and "rose by INR 109,091" in said(talk.say("why?"))
+    assert "Lapses" not in said(talk.say("why did profit rise?"))
+    (card,) = of(talk.say("Which policies changed most?"), "card")
+    assert [source["run_id"] for source in card["sources"]] == [WORSE, "20260103-100000-cccc"]
+    assert "INR 1,000,000 to INR 909,091" in said(talk.say("What moved?"))
+    assert "INR 1,000,000 to INR 909,091" in said(talk.say("why?"))

@@ -643,6 +643,12 @@ class Assistant:
                     shown.add(item["data"])
         return shown
 
+    @staticmethod
+    def _page(thread: Json) -> Json:
+        """The page the person had open with their last message, whatever its screen."""
+        now = thread.get("now") or {}
+        return (thread.get("seen") or now.get("seen") or {}) | {"screen": None}
+
     async def _use(
         self,
         thread: Json,
@@ -658,6 +664,12 @@ class Assistant:
         label = known[1] if known else name.replace("__", ": ")
         about = {"id": call_id, "label": label}
         await emit("tool", about | {"status": "running", "summary": ""})
+        shown = thread.get("pair")
+        given = {key: value for key, value in (arguments or {}).items() if value is not None}
+        if shown and shown["seen"] == self._page(thread) and not {"run_a", "run_b"} & given.keys():
+            first, second = shown["runs"]  # "why?" and "which policies?" are about these
+            if name == "explain_reason" or (name == "largest_policies" and first != second):
+                arguments = given | {"run_a": first, "run_b": second}
         try:
             result = await self.tools.call(name, arguments, context)
         except (NotFound, StudioError) as error:
@@ -668,6 +680,8 @@ class Assistant:
             message = "That did not work because of a fault in the program, not in your request."
             await emit("tool", about | {"status": "failed", "summary": message})
             return None, message
+        if result.pair is not None:
+            thread["pair"] = {"runs": list(result.pair), "seen": self._page(thread)}
         summary = ", ".join(card["title"] for card in result.cards)
         if result.proposal is not None:
             summary = "Waiting for your approval"
@@ -852,6 +866,7 @@ class Assistant:
         if result.now is not None:
             seen = thread.pop("seen", None) or asdict(Context())
             thread["now"] = result.now | {"seen": seen}
+            thread["pair"] = None
         await self._show(thread, result, emit)
         connection = self.providers.connection()
         if connection is None or thread["prompt"] is None:

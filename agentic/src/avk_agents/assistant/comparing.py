@@ -178,7 +178,7 @@ class Comparer(Reader):
         lead = self._lead(a, b, product, args.measure)
         line = cards.row(lead.label, a.value(product, lead.name), b.value(product, lead.name))
         say = cards.moved(lead.label, line, lead.unit(b.detail["run"]["currency"])) + note
-        return Result(say, [self._side_by_side(a, b, product)])
+        return Result(say, [self._side_by_side(a, b, product)], pair=(a.run, b.run))
 
     # What moved -------------------------------------------------------------------------------
 
@@ -263,7 +263,7 @@ class Comparer(Reader):
             [a.source(product, lead.name), b.source(product, lead.name), *sources],
         )
         shown = [held] if bars else [self._side_by_side(a, b, product)]
-        return Result(say + note + last, shown, proposal)
+        return Result(say + note + last, shown, proposal, pair=(a.run, b.run))
 
     async def _walked(
         self, plan: Json, first: Point, before: float, after: float, product: str, lead: Measure
@@ -338,7 +338,8 @@ class Comparer(Reader):
                 shown.append(
                     cards.card("waterfall", f"What each change did: {lead.label}", unit, data, ends)
                 )
-            return Result(cards.moved(lead.label, cards.row("", start, end), unit), shown)
+            say = cards.moved(lead.label, cards.row("", start, end), unit)
+            return Result(say, shown, pair=(base.run, base.run))
         rows, bars, sources = [], [], [base.source(product, lead.name)]
         for name in names:
             point = self._point(detail, name)
@@ -366,7 +367,7 @@ class Comparer(Reader):
             {"start": {"label": "Before any change", "value": start}, "bars": bars},
             sources,
         )
-        return Result(say, [chart, held])
+        return Result(say, [chart, held], pair=(base.run, base.run))
 
     def impacts(self, parts: list[tuple[Json, str]], words: str | None) -> Result:
         """Each change alone, all of them together and the difference, a column for each product."""
@@ -557,4 +558,4 @@ class Comparer(Reader):
         say = f"Policy {rows[0]['policy']} changed most, by {cards.money(rows[0]['change'])}."
         if seen["step"] != seen["headline_step"]:
             say += APART
-        return Result(say, [card])
+        return Result(say, [card], pair=(a.run, b.run))
